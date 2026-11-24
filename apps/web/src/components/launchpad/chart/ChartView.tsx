@@ -256,7 +256,9 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
   const visible = sources.filter(({ name }) => shown(name));
   const lastTrade = visible.flatMap(source => source.lastTrade ? [source.lastTrade] : [])
     .reduce<(typeof drawn)[number]["lastTrade"]>((latest, trade) => !latest || trade.timestampMs >= latest.timestampMs ? trade : latest, undefined);
-  const gapStatus = marketChart && !live ? chartGapStatus(visible, request, launchAt, migration?.timestampMs, chainTime) : undefined;
+  // A pool charted without a curve has traded since its own launch.
+  const venueAt = migration?.timestampMs ?? (source.curvePoolKey === null ? launchAt : undefined);
+  const gapStatus = marketChart && !live ? chartGapStatus(visible, request, launchAt, venueAt, migration?.timestampMs, chainTime) : undefined;
   const partial = marketChart && !live && partialHistory(visible, request, launchAt, drawn.length > 0);
   const liveIncomplete = liveStart !== null && visible.some(({ liveTapeStart }) => liveTapeStart !== undefined && liveTapeStart >= liveStart);
   const hasLiveTrades = visible.some(({ inWindow }) => inWindow);
@@ -282,9 +284,9 @@ function chartViewport(history: ChartRequest, marketChart: boolean, liveStart: n
 
 type PriceSource = ReturnType<typeof priceSource>;
 
-function chartGapStatus(sources: PriceSource[], request: ChartRequest, launchAt: number | undefined, migrationAt: number | undefined, chainTime: number) {
+function chartGapStatus(sources: PriceSource[], request: ChartRequest, launchAt: number | undefined, venueAt: number | undefined, migrationAt: number | undefined, chainTime: number) {
   const coverage = sources.flatMap(({ name, section }) => {
-    const from = name === "curve" ? launchAt : migrationAt;
+    const from = name === "curve" ? launchAt : venueAt;
     const observed = section && "provenance" in section ? section.provenance?.timestampMs : undefined;
     if (from === undefined || observed == null || !section || !["available", "stale", "empty"].includes(section.state)) return [];
     const data = hasData(section) ? section.data : undefined;

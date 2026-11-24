@@ -46,7 +46,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.doesNotMatch(container.textContent ?? "", /\$24K/);
 
   await act(async () => { market.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /Price—.*FDV\$24K/);
+  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$24K/);
   assert.match(container.textContent ?? "", /The Blast Bots coin\..*Total supply1,000,000,000.*Pool trading fee0\.3%/);
 
   assert.equal(reads, 1);
@@ -61,7 +61,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   price = "0.000017";
   fdv = "34000.00";
   await refresh();
-  assert.match(container.textContent ?? "", /Price—.*FDV\$34K/);
+  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$34K/);
 });
 
 test("JustOneSui shows its on-chain description and project links with the shared market header", async (t) => {
@@ -87,7 +87,7 @@ test("JustOneSui shows its on-chain description and project links with the share
     <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} verifiedCommunity />,
   )));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent ?? "", /Price—.*FDV\$240K/);
+  assert.match(container.textContent ?? "", /Current pool price—.*FDV\$240K/);
   const about = [...container.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent === "About");
   assert.equal(about?.querySelector("p")?.textContent, "Just One Sui, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
@@ -107,7 +107,7 @@ test("a refused V1 candle read shows its diagnostic and skips retries without Ab
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { LegacyCoinChart } = await import("../coins/LegacyCoinChart.tsx");
+  const { PoolChart } = await import("../coins/PoolChart.tsx");
   const any = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
   Object.defineProperty(AbortSignal, "any", { ...any, value: undefined });
   t.after(() => Object.defineProperty(AbortSignal, "any", any));
@@ -129,13 +129,13 @@ test("a refused V1 candle read shows its diagnostic and skips retries without Ab
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   await act(async () => {
-    root.render(withQueryClient(client, <LegacyCoinChart poolKey={`cetus:${"0x" + "a".repeat(64)}`} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />));
+    root.render(withQueryClient(client, <PoolChart poolKey={`cetus:${"0x" + "a".repeat(64)}`} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />));
   });
   await act(async () => settleQueries(client));
   const alert = container.querySelector('[role="alert"]');
   assert.match(alert?.textContent ?? "", /Code: not_found\. Reference: v1-candles-fixture\./);
   assert.doesNotMatch(alert?.textContent ?? "", /Untrusted upstream text/);
-  const error = client.getQueryCache().find({ queryKey: ["legacy-pool-candles"], exact: false })?.state.error;
+  const error = client.getQueryCache().find({ queryKey: ["pool-candles"], exact: false })?.state.error;
   assert.ok(error);
   assert.equal(Reflect.get(error, "httpStatus"), 404);
   assert.equal(Reflect.get(error, "retryAfterSeconds"), 90);
