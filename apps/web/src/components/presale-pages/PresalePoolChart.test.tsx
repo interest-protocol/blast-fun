@@ -165,3 +165,37 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   await swap(109, poolKey, "456");
   assert.equal(prices.at(-1), null, "a delayed fill clears the price until history catches up");
 });
+
+test("fresh All links request their literal interval before market metadata", async (t) => {
+  const { presale: sale } = fixtureDetail("kstl");
+  const original = window.location.href;
+  const requests: URLSearchParams[] = [];
+  t.after(() => window.history.replaceState(null, "", original));
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://blast.test");
+    assert.equal(url.pathname, "/api/social/prices");
+    requests.push(url.searchParams);
+    return new Response(null, { status: 503 });
+  });
+
+  for (const interval of ["5m", "15m"]) {
+    window.localStorage.removeItem("blast.coin-chart.controls");
+    window.history.replaceState(null, "", `?interval=${interval}&range=all`);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const client = createTestQueryClient();
+    try {
+      await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={null} />)));
+      await act(async () => settleQueries(client));
+      assert.equal(requests.at(-1)?.get("window"), "launch");
+      assert.equal(requests.at(-1)?.get("interval"), interval);
+      assert.match(container.textContent ?? "", new RegExp(`All · ${interval}`));
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+    }
+  }
+  assert.deepEqual([...new Set(requests.map(params => `${params.get("window")}/${params.get("interval")}`))], ["launch/5m", "launch/15m"]);
+});

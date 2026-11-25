@@ -2,7 +2,7 @@
 
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 
-import type { AutoscaleInfoProvider, LineType } from "lightweight-charts";
+import type { AutoscaleInfoProvider, LineStyle, LineType } from "lightweight-charts";
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -84,6 +84,7 @@ function liveTimeline(sources: readonly Source[], from: number, to: number, migr
 
 /** `LineType.WithSteps`; the library loads lazily, so its enum is not imported. */
 const STEP_LINE = 1 as LineType;
+const DASHED_LINE = 2 as LineStyle;
 
 const CHART_STYLES = [["line", "Line"], ["candles", "Candles"]] as const;
 export function PoolCandleChart({
@@ -493,6 +494,23 @@ function candleClosePoints(sources: readonly Source[], migrationAt?: number) {
 }
 
 type LinePoint = Readonly<{ timestampMs: number; price: string | null }>;
+type PricedPoint = Readonly<{ timestampMs: number; price: string }>;
+
+/** A whitespace row in Lightweight Charts preserves the time slot, but its line still crosses it. */
+function priceSegments(line: readonly LinePoint[]): PricedPoint[][] {
+  const segments: PricedPoint[][] = [];
+  let segment: PricedPoint[] = [];
+  for (const { timestampMs, price } of line) {
+    if (price === null) {
+      if (segment.length) segments.push(segment);
+      segment = [];
+    } else {
+      segment.push({ timestampMs, price });
+    }
+  }
+  if (segment.length) segments.push(segment);
+  return segments;
+}
 
 function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTrades, price, quantity, scale, autoscaleInfoProvider, pointsOnly, stepped }: Readonly<{
   sources: readonly Source[];
@@ -515,6 +533,7 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
   const lineStyle = compact || pointsOnly || stepped ? { lineColor: "var(--ink)", topColor: "transparent", bottomColor: "transparent" } : {};
   // The newest source owns the latest readout (after migration, the venue).
   const tagged = sources.findLastIndex(({ page, carriedClose }) => page.candles.length > 0 || carriedClose);
+  const singleExecution = stepped && sources.reduce((count, source) => count + (source.liveTrades?.length ?? 0), 0) === 1;
   const markers: PlottedWalletMarker[] = [];
   let seriesIndex = 0;
   const series: ChartSeries[] = sources.flatMap((history, sourceIndex) => {
@@ -533,28 +552,27 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
     // Only opt out. A tagged series still follows the chart's hidden-amounts rule.
     const tag = compact || sourceIndex !== tagged ? { lastValueVisible: false } : {};
     const line = lines[sourceIndex];
-    if (mode === "line" && !line.length) return [];
+    const quiet = stepped && !history.liveTrades?.length;
+    const point = singleExecution ? history.liveTrades?.[0] : undefined;
+    const segments = mode === "line" ? priceSegments(line) : [];
+    if (mode === "line" && !segments.length) return [];
     const priceSeries: ChartSeries[] =
       mode === "line"
-        ? [
-            {
-              type: "Area" as const,
-              data: chartData(
-                line.map(({ timestampMs, price: raw }) => raw === null
-                  ? { time: chartTimestamp(timestampMs) }
-                  : { time: chartTimestamp(timestampMs), value: pointValue(timestampMs, raw) }),
-              ),
-              options: {
-                priceLineVisible: false,
-                ...tag,
-                ...lineStyle,
-                ...(stepped ? { lineType: STEP_LINE } : {}),
-                lineVisible: !pointsOnly,
-                pointMarkersVisible: pointsOnly || line.length === 1,
-                autoscaleInfoProvider,
-              },
+        ? segments.map((segment, index) => ({
+            type: "Area" as const,
+            data: chartData(segment.map(({ timestampMs, price: raw }) => ({ time: chartTimestamp(timestampMs), value: pointValue(timestampMs, raw) }))),
+            options: {
+              priceLineVisible: false,
+              ...tag,
+              ...lineStyle,
+              ...(index < segments.length - 1 ? { lastValueVisible: false } : {}),
+              ...(stepped ? { lineType: STEP_LINE } : {}),
+              ...(quiet || point ? { lineStyle: DASHED_LINE, lineColor: "var(--muted)" } : {}),
+              lineVisible: !pointsOnly,
+              pointMarkersVisible: pointsOnly || (segment.length === 1 && !point),
+              autoscaleInfoProvider,
             },
-          ]
+          }))
         : [
             {
               type: "Candlestick" as const,
@@ -581,8 +599,18 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
               },
             },
           ];
-    if (compact) {
-      pointPrices.push({ values: points, candles, times: priceSeries[0].data.map((point) => Number(point.time)) });
+    if (point?.price != null) priceSeries.push({
+      type: "Area",
+      data: [{ time: chartTimestamp(point.timestampMs), value: pointValue(point.timestampMs, point.price) }],
+      options: { ...lineStyle, lineVisible: false, pointMarkersVisible: true, lastValueVisible: false, priceLineVisible: false, autoscaleInfoProvider },
+    });
+    if (compact) for (const spec of priceSeries) {
+      const times = spec.data.map(({ time }) => Number(time));
+      const values = priceSeries.length === 1 ? points : new Map(times.flatMap(time => {
+        const value = points.get(time);
+        return value === undefined ? [] : [[time, value] as const];
+      }));
+      pointPrices.push({ values, candles, times });
     }
     seriesIndex += priceSeries.length;
     return priceSeries;

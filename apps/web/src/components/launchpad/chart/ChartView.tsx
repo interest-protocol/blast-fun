@@ -184,6 +184,7 @@ function useChartViewControls({
   hidden,
   pending,
   updates,
+  streamCurrent = false,
   emptyMessage,
   livePreset = false,
   currentPrice,
@@ -203,6 +204,7 @@ function useChartViewControls({
   pending: boolean;
   /** Current streaming/recovery state, or null for a static chart. */
   updates: string | null;
+  streamCurrent?: boolean;
   emptyMessage?: string;
   livePreset?: boolean;
   currentPrice?: string | null;
@@ -214,9 +216,9 @@ function useChartViewControls({
 }>) {
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
-  const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, marketChart, currentPrice, streamCurrent: !updates });
+  const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, marketChart, currentPrice, streamCurrent });
   const delayed = live && drawing.sources.some(({ section }) => !section || section.state === "stale" || section.state === "unavailable");
-  return { source, quoteUsd, controls, pending, updates: updates ?? (delayed ? "Trade updates delayed." : null), emptyMessage, livePreset, diagnostic, marketChart, onControls, onToggle, onRefresh, ...drawing };
+  return { source, quoteUsd, controls, pending, updates: updates ?? (delayed ? "Trade updates delayed." : null), emptyMessage, livePreset, diagnostic, marketChart, streamCurrent, onControls, onToggle, onRefresh, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, marketChart, currentPrice, streamCurrent }: Readonly<{
@@ -320,7 +322,8 @@ function priceSource(
   if (!hasData(read)) return { name, section: read };
   if (liveStart !== null && liveEnd !== null) {
     const tape = read.data.liveTrades ?? [];
-    const executions = tape.filter(trade => trade.kind !== "opening_round_fill");
+    const unique = new Map(tape.map(trade => [trade.cursor, trade]));
+    const executions = Array.from(unique.values()).filter(trade => trade.kind !== "opening_round_fill");
     const inWindow = executions.filter(({ timestampMs }) => timestampMs >= liveStart && timestampMs <= liveEnd);
     const liveTrades = inWindow.filter(trade => trade.price !== null);
     const lastTrade = executions.at(-1);
@@ -670,7 +673,7 @@ function LiveTradeStatus({ view }: Readonly<{ view: ChartViewControls }>) {
       {lastTrade.price === null ? "Last trade · price unavailable" : `Last traded price ${amountsHidden ? HIDDEN_AMOUNT : tokenPrice(lastTrade.price, source, quoteUsd)}`}
       {" · "}<time dateTime={at}>{at.slice(0, 10)} · {at.slice(11, 19)} UTC</time>
     </p>}
-    {view.geometry && !view.hasLiveTrades && !updates && !liveIncomplete && <p className={styles.note} role="status">No trades in the last 5 min</p>}
+    {view.geometry && quietLiveTitle(view) === "No trades in the last 5 min" && <p className={styles.note} role="status">No trades in the last 5 min · Dashed line shows the last traded price.</p>}
     {updates && <p className={styles.note} role="status">{updates}</p>}
     {liveIncomplete && <p className={styles.note} role="status">Partial trade history in this window.</p>}
   </>;
@@ -707,7 +710,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
 }
 
 function quietLiveTitle(view: ChartViewControls) {
-  if (view.updates || view.liveIncomplete) return "Waiting for trade updates";
+  if (!view.streamCurrent || view.updates || view.liveIncomplete) return "Waiting for trade updates";
   return view.hasLiveTrades ? "Trade prices unavailable in this window" : "No trades in the last 5 min";
 }
 

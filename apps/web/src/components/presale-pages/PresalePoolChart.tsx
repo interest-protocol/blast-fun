@@ -29,7 +29,7 @@ const REFRESH_MS = 30_000;
 const MAX_LAG_MS = 60_000;
 const STARTUP_RETRY_MS = 350;
 const STARTUP_RETRY_JITTER_MS = 250;
-const HISTORY_TIMEOUT_MS = 4_000;
+const HISTORY_TIMEOUT_MS = 15_000;
 const MAX_LIVE_FILLS = 2_048;
 
 type PoolFills = Readonly<{
@@ -260,7 +260,7 @@ export function PresalePoolChart({ sale, market }: Readonly<{
   }, matched ? poolKey : null);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !matched) return;
     let active = true;
     const gap = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), refresh);
     function refresh(hint?: FreshnessHint) {
@@ -296,7 +296,7 @@ export function PresalePoolChart({ sale, market }: Readonly<{
       off();
       gap.cancel();
     };
-  }, [client, coinType, presaleId, queryKey, ready, refetch]);
+  }, [client, coinType, matched, presaleId, queryKey, ready, refetch]);
 
   const quote = useMemo(() => ({ type: quoteType, symbol: sale.quote_symbol, decimals: sale.quote_decimals }),
     [quoteType, sale.quote_symbol, sale.quote_decimals]);

@@ -380,14 +380,14 @@ test("Live holds the confirmed price as steps through quiet seconds and joins th
   const container = dom.document.createElement("div");
   const root = createRoot(container);
   t.after(() => act(async () => root.unmount()));
-  const render = (updates: string | null, liveTrades: readonly ReturnType<typeof trade>[], observedAt = now) => {
+  const render = (updates: string | null, liveTrades: readonly ReturnType<typeof trade>[], observedAt = now, streamCurrent = !updates) => {
     const provenance = { source: "blast-infra" as const, network: "localnet" as const, deployment: "fixture", checkpoint: 2, timestampMs: observedAt, observedAt, lagMs: 0 };
     const page = {
       poolKey, source: "curve" as const, venue: "blast_curve" as const, interval: "1s" as const, migration: null,
       liveTrades, candles: candles(liveTrades),
     };
     return act(async () => root.render(<ChartView
-      compact marketChart livePreset
+      compact marketChart livePreset streamCurrent={streamCurrent}
       source={{ expected: null, curvePoolKey: poolKey, venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
       state={{ key: "1s|live", curve: { state: "available", data: page, provenance }, venue: null, migration: null }}
       controls={controls} request={chartRequest(controls, now)} hidden={[]} updates={updates} pending={false}
@@ -401,8 +401,8 @@ test("Live holds the confirmed price as steps through quiet seconds and joins th
 
   // Active: the price before the window opens it, the trade changes it, and it holds to the clock.
   await render(null, [prior, active]);
-  assert.equal(plot()?.getAttribute("data-series"), "Area");
-  assert.equal(plot()?.getAttribute("data-line"), "step", "a connected step line, never disconnected points");
+  assert.equal(plot()?.getAttribute("data-series"), "Area,Area");
+  assert.equal(plot()?.getAttribute("data-line"), "step,points", "the lone execution has its own point on the reference trace");
   assert.match(points() ?? "", new RegExp(`^${at(start - 300_000)}:90,${at(active.timestampMs)}:92,${at(start)}:92`));
   assert.doesNotMatch(container.textContent ?? "", /No trades in the last 5 min/);
 
@@ -417,6 +417,11 @@ test("Live holds the confirmed price as steps through quiet seconds and joins th
     assert.equal(dateTime(), new Date(active.timestampMs).toISOString(), "heartbeats keep the real execution time");
   }
 
+  // A visible entry snapshot has no proof of quiet time before the stream is fenced.
+  await render(null, [prior, active], now - 30_000, false);
+  assert.match(points() ?? "", new RegExp(`,${at(now - 30_000)}:92$`));
+  assert.doesNotMatch(container.textContent ?? "", /No trades in the last 5 min/);
+
   // Delayed: the line stops at the last observed time and the quiet claim is withdrawn.
   await render("Trade updates delayed.", [prior, active], now - 30_000);
   assert.match(points() ?? "", new RegExp(`,${at(now - 30_000)}:92$`), "no price is drawn past confirmed coverage");
@@ -430,7 +435,7 @@ test("Live holds the confirmed price as steps through quiet seconds and joins th
   // The next trade joins the line once, even when delivered twice.
   now = next.timestampMs + 1_000;
   await render(null, [prior, active, next, next]);
-  assert.equal(plot()?.getAttribute("data-line"), "step");
+  assert.equal(plot()?.getAttribute("data-line"), "step,points");
   const drawn = points()?.split(",") ?? [];
   assert.equal(drawn.filter(point => point.startsWith(`${at(next.timestampMs)}:`)).length, 1);
   assert.match(drawn[0] ?? "", /:92$/, "the leading edge carries the earlier confirmed price");
@@ -440,8 +445,11 @@ test("Live holds the confirmed price as steps through quiet seconds and joins th
 
   // An execution without a price breaks the line: no price is invented after it.
   const unpriced = trade("4:0:0:0", now - 500, null);
-  await render(null, [prior, active, next, unpriced]);
-  assert.match(points() ?? "", new RegExp(`,${at(unpriced.timestampMs)}:gap$`));
+  const resumed = trade("5:0:0:0", now, "94");
+  await render(null, [prior, active, next, unpriced, resumed]);
+  assert.equal(plot()?.getAttribute("data-series"), "Area,Area", "separate paths cannot connect across the unpriced trade");
+  assert.match(points() ?? "", new RegExp(`,${at(unpriced.timestampMs - 0.5)}:93$`));
+  assert.equal(plot()?.getAttribute("data-last-points"), `${at(resumed.timestampMs)}:94`);
 
   // A coin with no confirmed price in or before the window keeps the empty state.
   await render(null, [trade("5:0:0:0", now - 400_000, null)]);
