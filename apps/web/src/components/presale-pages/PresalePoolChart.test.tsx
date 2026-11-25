@@ -90,7 +90,7 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   const emit = (checkpoint: number, presaleId: string, kind: "trade_buy" | "trade_sell") =>
     act(async () => streams[0]!.receive({ type: "activity", activity_id: `${checkpoint}:0:4294967295:0`, kind, presale_id: presaleId }));
 
-  await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={market} pool={pool} />)));
+  await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={null} />)));
   await settle();
   assert.deepEqual(page()?.candles, [earlier, open]);
   assert.equal(streams.length, 1);
@@ -102,6 +102,10 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   const chart = container.querySelector("[data-compact-chart]");
   assert.ok(chart, "the real chart root is mounted");
   const baseline = reads.length;
+  await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={market} />)));
+  await settle();
+  assert.equal(reads.length, baseline, "market metadata arriving after candles does not repeat the history read");
+  assert.strictEqual(container.querySelector("[data-compact-chart]"), chart);
 
   now += 6_000;
   await emit(101, pool.id, "trade_buy");

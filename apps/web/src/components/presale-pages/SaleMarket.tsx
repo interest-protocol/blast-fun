@@ -430,11 +430,11 @@ export function SaleMarket({
       nowMs={nowMs}
       onRetry={() => void query.refetch()}
       activity={activity}
-      chart={(extras) => market?.pool ? (
-        <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
+      chart={(extras) => sale.phase === "trading" || market?.pool ? (
+        <CoinPriceCurrencyProvider quoteType={sale.quote_type} quoteSymbol={sale.quote_symbol}>
           <div className={coinStyles.market} data-sale-market="">
-            <PresaleMarketPrice market={market} move={extras.move} />
-            <ChartCard><PresalePoolChart sale={sale} market={market} pool={market.pool} /></ChartCard>
+            {market && <PresaleMarketPrice market={market} move={extras.move} />}
+            <ChartCard><PresalePoolChart key={sale.presale_id} sale={sale} market={market} /></ChartCard>
           </div>
           {extras.note}
         </CoinPriceCurrencyProvider>
