@@ -216,7 +216,7 @@ function useTradingViewPlot({
     let viewReady = !rollingWindow && !coinViewport;
     // Live can remount the native plot when the first execution adds a marker series.
     const previousView = (!compact || rollingWindow) && savedView.current?.rollingWindow === rollingWindow ? savedView.current.view : null;
-    const followOnMount = rollingWindow && (
+    let followOnMount = rollingWindow && (
       !previousView || ("logical" in previousView && atLiveEdge(previousView.logical, previousView.times.length, previousView.width))
     );
     let cleanupReady: void | (() => void);
@@ -471,6 +471,8 @@ function useTradingViewPlot({
       }
     });
     resize.observe(node);
+    const keepUserView = () => { followOnMount = false; };
+    if (followOnMount) node.addEventListener("pointerdown", keepUserView, { capture: true, once: true });
     node.addEventListener("pointermove", schedule);
     node.addEventListener("pointerup", schedule);
     node.addEventListener("wheel", schedule, { passive: true });
@@ -481,6 +483,7 @@ function useTradingViewPlot({
       if (!range || !width) return;
       const next = keyboardChartRange(event.key, range, times.length, width);
       if (!next) return;
+      keepUserView();
       event.preventDefault();
       viewport.write(next);
     };
@@ -489,6 +492,7 @@ function useTradingViewPlot({
       if (!interactive || !chart) return;
       const action = wheelAction(event);
       if (action === "page") return showHint();
+      keepUserView();
       event.preventDefault();
       if (action === "pan") {
         // The live bar spacing: zooming changes it without updating the options.
@@ -509,6 +513,7 @@ function useTradingViewPlot({
     let pinch = 1;
     const gestureStart = (event: Event) => {
       if (!interactive || !chart) return;
+      keepUserView();
       event.preventDefault();
       pinch = (event as GestureLike).scale;
     };
@@ -530,6 +535,7 @@ function useTradingViewPlot({
       returnLive.current = null;
       writeModel.current = null;
       resize.disconnect();
+      node.removeEventListener("pointerdown", keepUserView, true);
       node.removeEventListener("pointermove", schedule);
       node.removeEventListener("pointerup", schedule);
       node.removeEventListener("wheel", schedule);
