@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch, preferredChartControls, rangeInterval, type ChartControls } from "./chart-model";
+import { CHART_CONTROLS_COOKIE, CHART_INTERVALS, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch, preferredChartControls, rangeInterval, type ChartControls } from "./chart-model";
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
@@ -66,7 +66,7 @@ export function saveChartControls(current: ChartControls, next: ChartControls, b
   saveChartControlsCookie(value);
 }
 
-export function useCoinChartControls(compact: boolean | undefined, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"]) {
+export function useCoinChartControls(compact: boolean | undefined, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"], historicalSeconds = true) {
   const saved = useChartPreference("controls");
   useEffect(() => {
     if (compact && saved) saveChartControlsCookie(saved);
@@ -78,10 +78,10 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
       const initial = { interval: initialInterval, range: initialRange };
       // A legacy local-only choice is mirrored for the next entry. Keep the current server plot intact.
       return !seeded && compact && saved !== null && typeof window !== "undefined"
-        ? preferredChartControls(saved, window.location.search, initial, live, livePreset)
+        ? preferredChartControls(saved, window.location.search, initial, live, livePreset, historicalSeconds)
         : initial;
     },
-    [seeded, compact, saved, initialInterval, initialRange, live, livePreset],
+    [seeded, compact, saved, initialInterval, initialRange, live, livePreset, historicalSeconds],
   );
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
@@ -92,7 +92,8 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
       const fields = new URLSearchParams(snapshot("controls"));
       const savedInterval = fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);
       const fallback = choice.range === "all" ? autoAll?.() ?? rangeInterval(choice.range) : rangeInterval(choice.range);
-      const interval = LIVE_CHART_INTERVALS.find(item => item === savedInterval);
+      const intervals = historicalSeconds || choice.range === "live" ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
+      const interval = intervals.find(item => item === savedInterval);
       next = { ...choice, interval: overrides.current.get(choice.range) ?? interval ?? fallback };
     }
     if (live && choice.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);

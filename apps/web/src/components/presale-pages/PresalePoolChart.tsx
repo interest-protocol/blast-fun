@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type ChartCandlePage, type ChartControls, type SourceState, chartKey, chartRequest, initialChart } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -10,11 +10,12 @@ import { PoolCandleTradeContext } from "#web/components/launchpad/chart/chart-tr
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { tradeCoinHistory } from "#web/components/social/blast-mode/workspace/panels/trade-coin-history.ts";
+import type { CoinAsset } from "#web/components/social/blast-mode/workspace/panels/coin-reads.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, type FreshnessHint } from "#web/components/social/home/feed-freshness.ts";
-import { PRICE_WINDOW_MS } from "@blast/core/web/contracts/prices.ts";
-import { candleIntervalMs } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { PRICE_WINDOW_MS, type PriceWindow } from "@blast/core/web/contracts/prices.ts";
+import { candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import { TRADE_CANDLE_LIMIT, type TradeCandlePage } from "@blast/core/web/contracts/trade-candles.ts";
@@ -40,6 +41,13 @@ type PoolFills = Readonly<{
   fence: number | null;
   delayedThrough: number;
 }>;
+
+type HistoryKey = readonly ["presale-pool-candles", string, string, string, poolKey?: string];
+type QueuedHistory = Readonly<{ key: HistoryKey; hint: FreshnessHint }>;
+
+function poolKeyOf(pool: TradeCandlePage["pool"] | HomeCoinMarket["pool"] | undefined) {
+  return pool ? `${pool.venue}:${pool.id}` : null;
+}
 
 function candleSection(page: TradeCandlePage, market: Pick<HomeCoinMarket, "quote" | "decimals">, pool: Pick<NonNullable<HomeCoinMarket["pool"]>, "id" | "venue">): SourceState {
   if (page.status === "too_many_trades") return { state: "unavailable", reason: "Choose a shorter range to view complete candle history." };
@@ -87,8 +95,24 @@ function poolMatches(page: TradeCandlePage, poolKey: string | null, quote: strin
     (poolKey === null || `${page.pool.venue}:${page.pool.id}` === poolKey) && page.quote?.coin_type === quote;
 }
 
+function presaleHistoryWindow(range: ChartControls["range"]) {
+  if (range === "all") return "launch";
+  return range === "live" ? "1h" : range;
+}
+
+function presaleChartRequest(page: TradeCandlePage | undefined, controls: ChartControls) {
+  return page
+    ? { interval: page.interval, from: page.window === "launch" ? undefined : page.from_ms, capped: page.truncated }
+    : chartRequest(controls, 0);
+}
+
+function olderHistory(next: TradeCandlePage, previous: TradeCandlePage) {
+  return next.as_of.checkpoint < previous.as_of.checkpoint || next.to_ms < previous.to_ms;
+}
+
 /** Replace complete, bucket-aligned overlap, including the previously open candle. */
 function mergeTail(previous: TradeCandlePage, tail: TradeCandlePage): TradeCandlePage | null {
+  if (olderHistory(tail, previous)) return previous;
   if (tail.from_ms > previous.to_ms || tail.truncated || previous.excluded_trades || tail.excluded_trades) return null;
   const width = candleIntervalMs(previous.interval);
   const start = previous.window === "launch" ? previous.from_ms : Math.max(0, tail.to_ms - PRICE_WINDOW_MS[previous.window]);
@@ -140,62 +164,54 @@ export function usePresalePoolPrice(pool: HomeCoinMarket["pool"]) {
   return pool && confirmedAt != null && confirmedAt > pool.as_of_ms ? price : null;
 }
 
-export function PresalePoolChart({ sale, market }: Readonly<{
-  sale: SocialPresaleDetail["presale"];
-  market: HomeCoinMarket | null;
-}>) {
-  const { controls, ready, commit } = useCoinChartControls(true, INITIAL_CONTROLS, false);
-  const currency = useCoinPriceCurrency();
-  const quoteUsd = currency?.quoteUsd;
+async function readPresaleHistory(asset: CoinAsset, window: PriceWindow, signal: AbortSignal, interval: CandleInterval, at?: number) {
+  signal.throwIfAborted();
+  const controller = new AbortController();
+  const cancel = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", cancel, { once: true });
+  const timeout = setTimeout(() => controller.abort(), HISTORY_TIMEOUT_MS);
+  try {
+    return await tradeCoinHistory(asset, window, controller.signal, interval, at);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (controller.signal.aborted) return null;
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+function usePresalePoolHistory(
+  sale: SocialPresaleDetail["presale"], marketPoolKey: string | null, controls: ChartControls, ready: boolean,
+  queuedRef: RefObject<QueuedHistory | undefined>, streamFenceRef: RefObject<number | null>,
+) {
   const key = chartKey(controls);
-  const window = controls.range === "all" ? "launch" : controls.range === "live" ? "1h" : controls.range;
-  const marketPool = market?.pool;
-  const marketPoolKey = marketPool ? `${marketPool.venue}:${marketPool.id}` : null;
+  const window = presaleHistoryWindow(controls.range);
   const client = useAppQueryClient();
-  const { presale_id: presaleId, sale_token: saleToken, coin_type: coinType } = sale;
-  // History resolves the migration pool from the sale and token. Market stats
-  // can corroborate that identity without gating or restarting the first read.
-  const queryKey = useMemo(() => ["presale-pool-candles", presaleId, saleToken, key] as const,
+  const { presale_id: presaleId, sale_token: saleToken, quote_type: quoteType } = sale;
+  const baseKey = useMemo(() => ["presale-pool-candles", presaleId, saleToken, key] as const,
     [presaleId, saleToken, key]);
-  const queued = useRef<{ key: typeof queryKey; hint: FreshnessHint } | undefined>(undefined);
-  const [live, setLive] = useState<PoolFills>();
-  const streamFence = useRef<number | null>(null);
-  const quoteType = sale.quote_type;
-  const { data: page, isPending, isFetching, isRefetchError, refetch } = useQuery({
+  const cached = client.getQueryData<TradeCandlePage>(baseKey);
+  // Market metadata only starts another read when it contradicts the history's pool.
+  const correction = cached && !poolMatches(cached, marketPoolKey, quoteType) ? marketPoolKey : null;
+  const queryKey = useMemo<HistoryKey>(() => correction ? [...baseKey, correction] : baseKey, [baseKey, correction]);
+  const { data, isPending, isFetching, isRefetchError, refetch } = useQuery({
     queryKey,
     async queryFn({ signal }): Promise<TradeCandlePage> {
-      const target = queued.current?.key === queryKey ? queued.current : undefined;
+      const target = queuedRef.current?.key === queryKey ? queuedRef.current : undefined;
       const previous = client.getQueryData<TradeCandlePage>(queryKey);
-      const fence = streamFence.current ?? -1;
+      const fence = streamFenceRef.current ?? -1;
       const at = target?.hint.trade?.checkpoint ??
         (fence > (previous?.as_of.checkpoint ?? -1) ? fence : undefined);
       const asset = { chain: "sui", network: "mainnet", coin_type: saleToken, presale_id: presaleId } as const;
       const expectedPool = marketPoolKey ?? (previous?.pool ? `${previous.pool.venue}:${previous.pool.id}` : null);
       const tailRead = at !== undefined && window !== "1h" && previous?.status === "available" && poolMatches(previous, expectedPool, quoteType);
-      async function read(selected: typeof window) {
-        signal.throwIfAborted();
-        const controller = new AbortController();
-        const cancel = () => controller.abort(signal.reason);
-        signal.addEventListener("abort", cancel, { once: true });
-        const timeout = setTimeout(() => controller.abort(), HISTORY_TIMEOUT_MS);
-        try {
-          return await tradeCoinHistory(asset, selected, controller.signal, controls.interval, at);
-        } catch (error) {
-          signal.throwIfAborted();
-          if (controller.signal.aborted) return null;
-          throw error;
-        } finally {
-          clearTimeout(timeout);
-          signal.removeEventListener("abort", cancel);
-        }
-      }
+      const read = (selected: PriceWindow) => readPresaleHistory(asset, selected, signal, controls.interval, at);
       const history = await read(tailRead ? "1h" : window);
       let next = history?.page;
       if (tailRead && next?.status === "available" && poolMatches(next, expectedPool, quoteType)) {
-        next = next.as_of.checkpoint < previous.as_of.checkpoint || next.to_ms < previous.to_ms
-          ? previous
-          : mergeTail(previous, next) ??
-            (await read(window))?.page;
+        next = mergeTail(previous, next) ?? (await read(window))?.page;
       } else if (tailRead && next?.status === "too_many_trades") {
         // A range containing the whole tail is over the same limit.
         next = { ...next, window, from_ms: previous.from_ms };
@@ -203,12 +219,12 @@ export function PresalePoolChart({ sale, market }: Readonly<{
       if (!next || next.status === "unavailable" || !poolMatches(next, expectedPool, quoteType) || next.window !== window) {
         throw new Error("Price history couldn’t load.");
       }
-      if (!signal.aborted && queued.current === target) queued.current = undefined;
-      if (previous && poolMatches(previous, expectedPool, quoteType) && (next.as_of.checkpoint < previous.as_of.checkpoint || next.to_ms < previous.to_ms)) return previous;
+      if (!signal.aborted && queuedRef.current === target) queuedRef.current = undefined;
+      if (previous && poolMatches(previous, expectedPool, quoteType) && olderHistory(next, previous)) return previous;
       return next;
     },
     enabled: ready,
-    staleTime: (query) => (query.state.data?.as_of.checkpoint ?? -1) < (streamFence.current ?? -1) ? 0 : REFRESH_MS,
+    staleTime: (query) => (query.state.data?.as_of.checkpoint ?? -1) < (streamFenceRef.current ?? -1) ? 0 : REFRESH_MS,
     refetchInterval: (query) => {
       const cached = query.state.data;
       return cached && poolMatches(cached, marketPoolKey, quoteType) ? false : pollInterval(REFRESH_MS, query);
@@ -220,13 +236,28 @@ export function PresalePoolChart({ sale, market }: Readonly<{
       ? NEW_POSTS_MIN_GAP_MS
       : STARTUP_RETRY_MS + Math.random() * STARTUP_RETRY_JITTER_MS,
   }, client);
+  return { data, isPending, isFetching, isRefetchError, refetch, queryKey, key };
+}
 
+export function PresalePoolChart({ sale, market }: Readonly<{
+  sale: SocialPresaleDetail["presale"];
+  market: HomeCoinMarket | null;
+}>) {
+  const { controls, ready, commit } = useCoinChartControls(true, INITIAL_CONTROLS, false);
+  const currency = useCoinPriceCurrency();
+  const quoteUsd = currency?.quoteUsd;
+  const marketPool = market?.pool;
+  const marketPoolKey = poolKeyOf(marketPool);
+  const client = useAppQueryClient();
+  const { presale_id: presaleId, coin_type: coinType, quote_type: quoteType } = sale;
+  const queued = useRef<QueuedHistory>(undefined);
+  const streamFence = useRef<number | null>(null);
+  const { data: page, isPending, isFetching, isRefetchError, refetch, queryKey, key } =
+    usePresalePoolHistory(sale, marketPoolKey, controls, ready, queued, streamFence);
+  const [live, setLive] = useState<PoolFills>();
   const pool = marketPool ?? page?.pool;
-  const poolKey = pool ? `${pool.venue}:${pool.id}` : null;
+  const poolKey = poolKeyOf(pool);
   const matched = !!poolKey && (!page || poolMatches(page, poolKey, quoteType));
-  useEffect(() => {
-    if (ready && page && marketPoolKey && !matched && !document.hidden) void refetch({ cancelRefetch: false });
-  }, [marketPoolKey, matched, page, ready, refetch]);
 
   usePresaleMarketStream(presaleId, (frame) => {
     if (!poolKey || !matched || frame.type !== "presale_pool_swap" || frame.pool_key !== poolKey) return;
@@ -312,7 +343,7 @@ export function PresalePoolChart({ sale, market }: Readonly<{
       off();
       gap.cancel();
     };
-  }, [client, coinType, matched, presaleId, queryKey, ready, refetch]);
+  }, [client, coinType, matched, presaleId, queryKey, queued, ready, refetch, streamFence]);
 
   const quote = useMemo(() => ({ type: quoteType, symbol: sale.quote_symbol, decimals: sale.quote_decimals }),
     [quoteType, sale.quote_symbol, sale.quote_decimals]);
@@ -353,7 +384,7 @@ export function PresalePoolChart({ sale, market }: Readonly<{
     state={{ ...initialChart(key, true), venue }}
     controls={controls}
     currentPrice={currentPrice?.price ?? null}
-    request={page ? { interval: page.interval, from: window === "launch" ? undefined : page.from_ms, capped: page.truncated } : chartRequest(controls, 0)}
+    request={presaleChartRequest(page, controls)}
     quoteUsd={quoteUsd}
     hidden={[]}
     pending={isFetching}

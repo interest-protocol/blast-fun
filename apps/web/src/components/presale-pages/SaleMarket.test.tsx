@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import type { MarketExtras } from "./SalePriceChart.tsx";
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -383,4 +384,108 @@ test("a graduated sale charts its verified pool on the shared market read, and k
 test("a graduated sale on a venue the shared market feed does not index keeps its earlier chart", async (t) => {
   const { asked, shared } = await mountGraduatedSale(t, "aftermath");
   assert.ok(!asked.includes(shared), "the shared read is never asked for a pool it cannot key");
+});
+
+test("a graduated sale's Live chart and Trades share one pool stream and catch up without duplicates", async (t) => {
+  const fixture = JSON.parse(readFileSync(
+    new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-bluefin.json", import.meta.url),
+    "utf8",
+  ));
+  const sample = fixture.trades[0];
+  const poolKey = sample.pool_key;
+  const poolId = poolKey.split(":")[1];
+  const poolTrades = `/api/launchpad/market/pools/bluefin/${poolId}/trades`;
+  const detail = fixtureDetail("kstl");
+  const sale = detail.presale;
+  const base = FIXTURE_NOW - 7 * 60_000;
+  let now = FIXTURE_NOW;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(Math, "random", () => 0);
+  const provenance = (checkpoint: number) => ({
+    ...fixture.provenance, checkpoint, timestamp_ms: now, observed_ms: now, lag_ms: 0,
+  });
+  const trade = (checkpoint: number, timestamp: number, digest: string) => ({
+    ...sample, cursor: `${checkpoint}:1:0:0`, checkpoint, timestamp_ms: timestamp,
+    coin: sale.sale_token, quote: sale.quote_type, quote_amount: "6000000", digest,
+    trader: `0x${String(checkpoint % 10).repeat(64)}`, side: "buy",
+  });
+  const last = trade(100, base, "B".repeat(44));
+  const next = trade(101, now + 2_000, "C".repeat(44));
+  const recovered = trade(102, now + 3_000, "D".repeat(44));
+  let snapshot = { provenance: provenance(100), trades: [last] };
+  const reads: URL[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), window.location.origin);
+    reads.push(url);
+    return url.pathname === poolTrades ? Response.json(snapshot) : Response.json({}, { status: 404 });
+  });
+
+  const streams: Stream[] = [];
+  class Stream {
+    private readonly listeners = new Map<string, (event: { data: string }) => void>();
+    constructor(readonly url: string) { streams.push(this); }
+    close() {}
+    addEventListener(type: string, receive: (event: { data: string }) => void) { this.listeners.set(type, receive); }
+    emit(type: string, frame: unknown) { this.listeners.get(type)?.({ data: JSON.stringify(frame) }); }
+    ready(checkpoint: number) {
+      this.emit("status", { state: "live", pool_key: poolKey, checkpoint, cursor: `${checkpoint}:0:0:0`, provenance: provenance(checkpoint) });
+    }
+  }
+  const source = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
+  Object.defineProperty(globalThis, "EventSource", { configurable: true, value: Stream });
+  const priorUrl = window.location.href;
+  window.history.replaceState(null, "", `/presale/${sale.presale_id}?range=live&interval=1s`);
+  const client = createTestQueryClient();
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], fixtureCoinMarket({
+    pool: { id: poolId, venue: "bluefin", coin_atoms: "1", quote_atoms: "1", as_of_ms: now },
+  }));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    window.history.replaceState(null, "", priorUrl);
+    if (source) Object.defineProperty(globalThis, "EventSource", source);
+    else Reflect.deleteProperty(globalThis, "EventSource");
+  });
+  const chart = () => container.querySelector('[aria-label="Price chart"]')!;
+  const lastTradeTime = () => chart()?.querySelector("p time")?.getAttribute("datetime");
+  const rowCount = (digest: string) =>
+    container.querySelectorAll(`ol[aria-label="Recent trades"] a[href$="/${digest}"]`).length;
+  const iso = (time: number) => new Date(time).toISOString();
+  const settle = (condition: () => boolean, description: string) => waitFor(condition, description, 3_500);
+  await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} nowMs={now} viewerEntry={null} />)));
+  await settle(() => streams.length === 1 && reads.filter(({ pathname }) => pathname === poolTrades).length >= 2, "pool stream and reads");
+  await act(async () => streams[0]!.ready(100));
+  await settle(() => lastTradeTime() === iso(base) && rowCount(last.digest) === 1, "last execution in chart and Trades");
+  assert.match(chart().textContent ?? "", /No trades in the last 5 min/);
+  assert.match(decodeURIComponent(streams[0]!.url), new RegExp(poolKey));
+  assert.doesNotMatch(streams[0]!.url, /[?&]presale=/);
+  const beforeTrade = reads.filter(({ pathname }) => pathname === poolTrades).length;
+  now += 1_000;
+  await act(async () => streams[0]!.emit("heartbeat", {}));
+  assert.equal(lastTradeTime(), iso(base), "heartbeats cannot change the last execution time");
+
+  now = next.timestamp_ms;
+  const frame = { type: "trade", cursor: "101:1:0:2", checkpoint: 101, timestamp_ms: now, provenance: provenance(101), trade: next };
+  await act(async () => {
+    streams[0]!.emit("market", frame);
+    streams[0]!.emit("market", { ...frame, cursor: "101:1:0:3" });
+  });
+  await settle(() => lastTradeTime() === iso(now) && rowCount(next.digest) === 1, "one new execution in chart and Trades");
+  assert.doesNotMatch(chart().textContent ?? "", /No trades in the last 5 min/);
+  assert.equal(reads.filter(({ pathname }) => pathname === poolTrades).length, beforeTrade);
+
+  now = recovered.timestamp_ms;
+  snapshot = { provenance: provenance(102), trades: [recovered, next, last] };
+  await act(async () => streams[0]!.emit("error", {}));
+  await settle(() => streams.length === 2, "reconnect");
+  await act(async () => streams[1]!.ready(102));
+  await settle(() => lastTradeTime() === iso(now) && rowCount(recovered.digest) === 1, "one recovered execution in chart and Trades");
+  assert.equal(rowCount(next.digest), 1, "snapshot deduplicates the streamed execution");
+  assert.ok(reads.some(({ pathname, searchParams }) => pathname === poolTrades && searchParams.get("at") === "102"));
+  assert.ok(!reads.some(({ pathname, search }) => pathname === "/api/social/prices" && search.includes("pool_swaps")));
+  assert.ok(!reads.some(({ pathname, search }) => pathname.includes("/activity") && search.includes("exact_trade_usd")));
 });

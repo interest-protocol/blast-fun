@@ -10,7 +10,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -42,6 +42,7 @@ import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { PresalePoolChart, usePresalePoolPrice } from "./PresalePoolChart";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
+import { SaleTradeFeed } from "./SaleTrades";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ChartCard, CoinPriceFigure, MarketOverview, MarketPriceRow } from "#web/components/social/bonding/CoinPageParts.tsx";
 import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
@@ -406,7 +407,8 @@ export function SaleMarket({
         item.coin_type === sale.sale_token &&
         item.lifecycle === "migrated",
     ) ?? null;
-  return (
+  const poolKey = market?.pool ? saleMarketPoolKey(market.pool) : null;
+  const view = (
     <SaleMarketView
       coin={coin}
       market={market}
@@ -436,6 +438,7 @@ export function SaleMarket({
           <div className={coinStyles.market} data-sale-market="">
             <PresaleMarketPrice market={market} move={extras.move} />
             <ChartCard>{market?.pool ? <SalePoolChart sale={sale} market={market} pool={market.pool} />
+              : marketQuery.isPending ? <SkeletonRegion className={cx("trading-chart-loading")} label="Loading price history">{null}</SkeletonRegion>
               : <PresalePoolChart key={sale.presale_id} sale={sale} market={market} />}</ChartCard>
           </div>
           {extras.note}
@@ -445,9 +448,15 @@ export function SaleMarket({
       {children}
     </SaleMarketView>
   );
+  return activity ? <SaleTradeFeed key={poolKey ?? sale.presale_id} sale={sale} poolKey={poolKey} ready={!marketQuery.isPending}>{view}</SaleTradeFeed> : view;
 }
 
-const POOL_CHART_CONTROLS = { range: "24h", interval: "5m" } as const;
+const POOL_CHART_CONTROLS = { range: "24h", interval: "15m" } as const;
+
+function saleMarketPoolKey(pool: NonNullable<HomeCoinMarket["pool"]>): string | null {
+  const key = `${pool.venue}:${pool.id}`;
+  return MIGRATOR_POOL_KEY.test(key) ? key : null;
+}
 
 /**
  * A graduated sale's pool on the chart and market feed every coin uses. Only swaps of the verified pool are
@@ -459,11 +468,11 @@ function SalePoolChart({ sale, market, pool }: Readonly<{
   market: HomeCoinMarket;
   pool: NonNullable<HomeCoinMarket["pool"]>;
 }>) {
-  const poolKey = `${pool.venue}:${pool.id}`;
+  const poolKey = saleMarketPoolKey(pool);
   const price = usePresalePoolPrice(pool);
   const earlier = <PresalePoolChart sale={sale} market={market} />;
   // The shared feed keys pools by the venues it indexes: a pool on any other venue has only the earlier chart.
-  if (!MIGRATOR_POOL_KEY.test(poolKey)) return earlier;
+  if (!poolKey) return earlier;
   return <PoolChart
     key={pool.id}
     poolKey={poolKey}

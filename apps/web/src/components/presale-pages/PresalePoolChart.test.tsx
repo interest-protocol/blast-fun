@@ -87,7 +87,8 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   });
 
   const settle = () => act(async () => settleQueries(client));
-  const page = () => client.getQueriesData<TradeCandlePage>({ queryKey: ["presale-pool-candles"] })[0]?.[1];
+  const page = (id = pool.id) => client.getQueriesData<TradeCandlePage>({ queryKey: ["presale-pool-candles"] })
+    .find(([, data]) => data?.pool?.id === id)?.[1];
   const emit = (checkpoint: number, presaleId: string, kind: "trade_buy" | "trade_sell") =>
     act(async () => streams[0]!.receive({ type: "activity", activity_id: `${checkpoint}:0:4294967295:0`, kind, presale_id: presaleId }));
 
@@ -186,7 +187,7 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   const corrected = { ...market, pool: { ...pool, id: historyPool } };
   await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={corrected} />)));
   await settle();
-  assert.equal(page()?.pool?.id, historyPool, "a pool mismatch triggers a verified history read without a click");
+  assert.equal(page(historyPool)?.pool?.id, historyPool, "a pool mismatch triggers a verified history read without a click");
   assert.strictEqual(container.querySelector("[data-compact-chart]"), chart);
 });
 

@@ -7,7 +7,7 @@ import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, type ChartStreamStatus } from "#web/components/launchpad/chart/chart-stream.ts";
 import { chartTailRequest, readChartPool } from "#web/components/launchpad/chart/chart-client.ts";
-import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -47,16 +47,21 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
   /** Shown instead while the market read does not know this pool. */
   uncovered?: ReactNode;
 }>) {
-  const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
+  const streams = market !== undefined;
+  const plot = useRef<HTMLDivElement>(null);
+  const { controls, ready, commit } = useCoinChartControls(true, initialControls, true, streams, false, () => {
+    const width = plot.current?.querySelector("[data-coin-plot]")?.clientWidth || plot.current?.clientWidth;
+    return allChartInterval(market?.launchAt, Date.now(), width);
+  }, false);
   const currency = useCoinPriceCurrency();
-  const key = chartKey(controls);
+  const key = `${poolKey}/${chartKey(controls)}`;
   const stream = useRef<ChartStream | null>(null);
   const recoveryCheckpoint = useRef<number | null>(null);
   const [state, setState] = useState(() => initialChart(key, true));
   const own = useChartPrice(poolKey);
   const latest = price === undefined ? own : price;
-  const [status, setStatus] = useState<ChartStreamStatus>("connecting");
-  const streams = market !== undefined;
+  const [streamState, setStreamState] = useState<{ key: string; status: ChartStreamStatus }>({ key, status: "connecting" });
+  const status = streamState.key === key ? streamState.status : "connecting";
   const client = useAppQueryClient();
   const queryKey = ["pool-candles", poolKey, key] as const;
   const polling = indexedPoolPolling(REFRESH_MS);
@@ -89,9 +94,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
       request: () => chartTailRequest(controls, Date.now()),
       load: (_, checkpoint) => load(checkpoint),
       pollMs: () => pollMs(), retryReadErrors: false,
-      onStatus: (next) => { if (streams && stream.current === client) setStatus(next); },
-      onSection: (_, section) => setState((previous) =>
-        afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null)),
+      onStatus: (next) => { if (streams && stream.current === client) setStreamState({ key, status: next }); },
+      onSection: (_, section) => {
+        if (stream.current !== client) return;
+        setState((previous) => afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null));
+      },
     });
     stream.current = client;
     client.start();
@@ -102,9 +109,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
   }, [poolKey, coinType, controls, key, ready, streams, unknown]);
 
   if (unknown) return uncovered;
-  return <ChartView
+  return <div ref={plot}><ChartView
     compact
     marketChart={streams}
+    livePreset={streams}
+    streamCurrent={status === "streaming"}
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol, launchAt: market?.launchAt }}
     state={state.key === key ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
@@ -118,5 +127,5 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
     onControls={commit}
     onToggle={() => {}}
     onRefresh={() => void stream.current?.refresh()}
-  />;
+  /></div>;
 }

@@ -556,10 +556,10 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
     const line = lines[sourceIndex];
     const quiet = stepped && !history.liveTrades?.length;
     const point = singleExecution ? history.liveTrades?.[0] : undefined;
-    const segments = mode === "line" ? priceSegments(line) : [];
-    if (mode === "line" && !segments.length) return [];
+    const segments = mode === "line" ? priceSegments(line) : undefined;
+    if (segments?.length === 0) return [];
     const priceSeries: ChartSeries[] =
-      mode === "line"
+      segments
         ? segments.map((segment, index) => ({
             type: "Area" as const,
             data: chartData(segment.map(({ timestampMs, price: raw }) => ({ time: chartTimestamp(timestampMs), value: pointValue(timestampMs, raw) }))),
@@ -606,14 +606,14 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
       data: [{ time: chartTimestamp(point.timestampMs), value: pointValue(point.timestampMs, point.price) }],
       options: { ...lineStyle, lineVisible: false, pointMarkersVisible: true, lastValueVisible: false, priceLineVisible: false, autoscaleInfoProvider },
     });
-    if (compact) for (const spec of priceSeries) {
+    if (compact) pointPrices.push(...priceSeries.map((spec) => {
       const times = spec.data.map(({ time }) => Number(time));
       const values = priceSeries.length === 1 ? points : new Map(times.flatMap(time => {
         const value = points.get(time);
         return value === undefined ? [] : [[time, value] as const];
       }));
-      pointPrices.push({ values, candles, times });
-    }
+      return { values, candles, times };
+    }));
     seriesIndex += priceSeries.length;
     return priceSeries;
   });

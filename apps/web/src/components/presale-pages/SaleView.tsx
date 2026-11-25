@@ -65,7 +65,7 @@ import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState,
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket } from "./SaleMarket";
-import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
+import { SaleTrades } from "./SaleTrades";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
@@ -1266,11 +1266,9 @@ function TradingSale({ detail, claims, children, nowMs }: Readonly<{ detail: Soc
   const claimCard = claims ? <div className={cx("trading-mobile-claims")}>{claims}</div> : null;
   return <>
     {phone ? claimCard : null}
-    <SaleTradeFeed key={detail.presale.presale_id} sale={detail.presale}>
-      <SaleMarket sale={detail.presale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS} activity={(holders) => <CoinActivity detail={detail} holders={holders} nowMs={nowMs} />}>
-        {phone ? null : claimCard}
-      </SaleMarket>
-    </SaleTradeFeed>
+    <SaleMarket sale={detail.presale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS} activity={(holders) => <CoinActivity detail={detail} holders={holders} nowMs={nowMs} />}>
+      {phone ? null : claimCard}
+    </SaleMarket>
     <AboutCard detail={detail} />
     <div className={cx("sale-pills")}><TrustBadges lpLocked sale={detail.presale} /></div>
     <TradingVesting detail={detail} />

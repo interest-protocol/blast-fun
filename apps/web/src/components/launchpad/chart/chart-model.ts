@@ -65,7 +65,7 @@ export function parseLiveChartControls(
   return { ...controls, interval: interval ?? (controls.range === fallback.range ? fallback.interval : rangeInterval(controls.range)) };
 }
 
-export function preferredChartControls(saved: string, search: string, initial: ChartControls, live = true, livePreset = live): ChartControls {
+export function preferredChartControls(saved: string, search: string, initial: ChartControls, live = true, livePreset = live, historicalSeconds = true): ChartControls {
   const fields = (value: string) => {
     const query = new URLSearchParams(value);
     return (key: string) => query.getAll(key).length === 1 ? query.get(key) ?? undefined : undefined;
@@ -78,7 +78,8 @@ export function preferredChartControls(saved: string, search: string, initial: C
   const savedRange = parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
   const options = [url("interval"), stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined];
-  const chosen = options.find(value => LIVE_CHART_INTERVALS.some(interval => interval === value));
+  const intervals = historicalSeconds ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
+  const chosen = options.find(value => intervals.some(interval => interval === value));
   return parse({ interval: chosen, range }, { range, interval: range === initial.range ? initial.interval : rangeInterval(range) });
 }
 

@@ -14,20 +14,20 @@ const { PoolChart } = await import("./PoolChart.tsx");
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url),
   "utf8",
-)) as { provenance: { timestamp_ms: number }; migration: { venue_pool_key: string }; candles: { close: string }[] };
+)) as { provenance: { timestamp_ms: number }; migration: { venue_pool_key: string }; candles: { close: string; bucket_start: number }[] };
 const POOL_KEY = CANDLES.migration.venue_pool_key;
 const AT = CANDLES.provenance.timestamp_ms + 400;
 const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string) => Response, launchAt?: number, price?: Price) {
+async function mount(t: test.TestContext, reply: (path: string, search: URLSearchParams) => Response, launchAt?: number, price?: Price) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const { pathname } = new URL(String(input), window.location.origin);
+    const { pathname, searchParams } = new URL(String(input), window.location.origin);
     asked.push(pathname);
-    return reply(pathname);
+    return reply(pathname, searchParams);
   });
   const client = createTestQueryClient({ queries: { retry: shouldRetry } });
   const container = document.createElement("div");
@@ -65,6 +65,28 @@ test("a sale pool the market read does not know keeps the sale's earlier chart a
   assert.match(chart.text(), /The earlier sale chart/);
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
 });
+
+for (const [interval, duration] of [["5m", 300_000], ["15m", 900_000]] as const) {
+  test(`All/${interval} opens the shared candle tape at the linked interval`, async (t) => {
+    const original = window.location.href;
+    window.history.replaceState(null, "", `/presale/sample?range=all&interval=${interval}`);
+    t.after(() => window.history.replaceState(null, "", original));
+    const [bar] = CANDLES.candles;
+    const observed: string[] = [];
+    const chart = await mount(t, (path, query) => {
+      if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+      observed.push(query.get("interval") ?? "");
+      return Response.json({
+        interval, migration: null,
+        provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+        candles: [{ ...bar, interval, bucket_start: Math.floor(bar.bucket_start / duration) * duration }],
+      });
+    }, AT - 3_600_000);
+    assert.deepEqual(observed, [interval]);
+    assert.match(chart.text(), /USDC/);
+    assert.doesNotMatch(chart.text(), /earlier sale chart|Price history couldn.t load/);
+  });
+}
 
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {
   const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
