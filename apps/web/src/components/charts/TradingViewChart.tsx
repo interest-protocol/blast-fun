@@ -214,7 +214,11 @@ function useTradingViewPlot({
     let mounting = false;
     let readyFrame = 0;
     let viewReady = !rollingWindow && !coinViewport;
-    const previousView = !compact && savedView.current?.rollingWindow === rollingWindow ? savedView.current.view : null;
+    // Live can remount the native plot when the first execution adds a marker series.
+    const previousView = (!compact || rollingWindow) && savedView.current?.rollingWindow === rollingWindow ? savedView.current.view : null;
+    const followOnMount = rollingWindow && (
+      !previousView || ("logical" in previousView && atLiveEdge(previousView.logical, previousView.times.length, previousView.width))
+    );
     let cleanupReady: void | (() => void);
     let times: number[] = [];
     const crosshairTone = coinAxes ? "--muted" : "--faint";
@@ -228,8 +232,11 @@ function useTradingViewPlot({
       if (coinViewport && viewReady) {
         const width = handle.chart.timeScale().width();
         const logical = viewport.read();
-        const initialFit = rollingWindow && !previousView && previousWidth === 0;
-        const resized = logical && resizedLiveChartRange(logical, times.length, previousWidth, width, initialFit);
+        const resized = logical && width && (
+          followOnMount && previousWidth === 0
+            ? liveChartRange(logical, times.length, width)
+            : resizedLiveChartRange(logical, times.length, previousWidth, width)
+        );
         previousWidth = width;
         if (resized) viewport.write(resized);
         const visible = resized ?? logical;
