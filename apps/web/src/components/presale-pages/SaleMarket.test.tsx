@@ -342,8 +342,12 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   client.clear();
 });
 
-/** A graduated sale's market on a pool of `venue`, with every read answering not found. */
-async function mountGraduatedSale(t: test.TestContext, venue: string) {
+const POOL_TRADES = JSON.parse(readFileSync(
+  new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-bluefin.json", import.meta.url),
+  "utf8",
+));
+
+async function mountGraduatedSale(t: test.TestContext, venue: string, initiallyQuiet = false) {
   const streams: string[] = [];
   class QuietStream {
     constructor(url: string) { streams.push(url); }
@@ -355,11 +359,17 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
   const pool = { id: `0x${"9".repeat(64)}`, venue, coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const shared = `/api/launchpad/market/pools/${venue}/${pool.id}`;
+  let tradesAvailable = initiallyQuiet;
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket({ pool }));
   const asked: URL[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
     asked.push(url);
+    if (tradesAvailable && url.pathname === `${shared}/trades`) {
+      const now = Date.now();
+      return Response.json({ provenance: { ...POOL_TRADES.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 }, trades: [] });
+    }
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
   });
   const container = document.createElement("div");
@@ -374,12 +384,17 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
   });
   await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
   const pageText = () => container.textContent ?? "";
+  if (initiallyQuiet) {
+    await waitFor(() => /No swaps indexed yet/.test(pageText()), "confirmed empty trade history", 5_000);
+    tradesAvailable = false;
+    await act(async () => client.refetchQueries({ queryKey: queryKeys.home.presaleTrades(detail.presale.presale_id) }));
+  }
   await waitFor(() => /Price history couldn’t load/.test(pageText()) && /Trades couldn’t load/.test(pageText()), "chart and Trades to show unavailable coverage", 5_000);
   assert.doesNotMatch(pageText(), /No swaps indexed yet|No trades in this range/);
   assert.ok(!asked.some(({ pathname, searchParams }) => pathname === "/api/social/prices" && searchParams.get("source") === "pool_swaps"));
   assert.ok(!asked.some(({ searchParams }) => searchParams.has("exact_trade_usd")));
   assert.ok(!streams.some((url) => /[?&]presale=/.test(url)));
-  return { asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}` };
+  return { asked, shared };
 }
 
 test("a graduated sale with unavailable shared coverage keeps its chart and trades on the shared feed", async (t) => {
@@ -393,12 +408,13 @@ test("a graduated sale on an unsupported venue shows unavailable coverage withou
   assert.ok(!asked.some(({ pathname }) => pathname.startsWith("/api/launchpad/market/pools/")));
 });
 
+test("when a shared Trades read loses coverage, the page stops claiming the pool is quiet", async (t) => {
+  const { asked, shared } = await mountGraduatedSale(t, "bluefin", true);
+  assert.equal(asked.filter(({ pathname }) => pathname === `${shared}/trades`).length, 2);
+});
+
 test("a graduated sale's Live chart and Trades share one pool stream and catch up without duplicates", async (t) => {
-  const fixture = JSON.parse(readFileSync(
-    new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-bluefin.json", import.meta.url),
-    "utf8",
-  ));
-  const sample = fixture.trades[0];
+  const sample = POOL_TRADES.trades[0];
   const poolKey = sample.pool_key;
   const poolId = poolKey.split(":")[1];
   const poolTrades = `/api/launchpad/market/pools/bluefin/${poolId}/trades`;
@@ -409,7 +425,7 @@ test("a graduated sale's Live chart and Trades share one pool stream and catch u
   t.mock.method(Date, "now", () => now);
   t.mock.method(Math, "random", () => 0);
   const provenance = (checkpoint: number) => ({
-    ...fixture.provenance, checkpoint, timestamp_ms: now, observed_ms: now, lag_ms: 0,
+    ...POOL_TRADES.provenance, checkpoint, timestamp_ms: now, observed_ms: now, lag_ms: 0,
   });
   const trade = (checkpoint: number, timestamp: number, digest: string) => ({
     ...sample, cursor: `${checkpoint}:1:0:0`, checkpoint, timestamp_ms: timestamp,

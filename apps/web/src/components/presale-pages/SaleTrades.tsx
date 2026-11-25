@@ -27,6 +27,8 @@ import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coin
 import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import activityStyles from "#web/components/launchpad/activity/Activity.module.css";
+
 const LIMIT = 10;
 
 type TradeRead = Readonly<{
@@ -104,7 +106,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], poolKey: string 
   const key = useMemo(() => poolKey ? [...queryKeys.home.presaleTrades(presaleId), poolKey] : queryKeys.home.presaleTrades(presaleId), [presaleId, poolKey]);
   const wanted = useRef<number | null>(null);
   const enabled = ready && poolKey !== null;
-  const { data, isPending, refetch } = useQuery<TradeRead>({
+  const { data, isError, isPending, refetch } = useQuery<TradeRead>({
     queryKey: key,
     ...indexedPoolPolling(NEW_POSTS_POLL_MS),
     enabled,
@@ -192,7 +194,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], poolKey: string 
   }, [client, enabled, key, poolKey, presaleId, refetch]);
 
   const loading = !ready || (enabled && isPending);
-  return useMemo(() => ({ data, loading, refetch, key, enabled }), [data, loading, refetch, key, enabled]);
+  return useMemo(() => ({ data, loading, refetch, key, enabled, isError }), [data, loading, refetch, key, enabled, isError]);
 }
 
 const SaleTradeRead = createContext<ReturnType<typeof useSaleTradeFeed> | null>(null);
@@ -238,14 +240,17 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row) => isHomeTradeUnderDollar(row.quote));
 
   if (!read) return null;
-  const { loading, refetch, enabled } = read;
+  const { loading, refetch, enabled, isError } = read;
   if (loading) return <TradeListSkeleton count={LIMIT} />;
-  if (!data) return <EmptyState action={enabled ? <Button onClick={() => void refetch()} size="sm">Try again</Button> : undefined} role="alert" title={TRADES_UNAVAILABLE} />;
+  if (!data || (isError && rows.length === 0)) return <EmptyState action={enabled ? <Button onClick={() => void refetch()} size="sm">Try again</Button> : undefined} role="alert" title={TRADES_UNAVAILABLE} />;
   if (!rows.length) return <EmptyState title="No swaps indexed yet" />;
 
-  return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
-  </CompactTradeList>;
+  return <>
+    {isError && <p className={activityStyles.note} role="status">Trade history couldn’t refresh. Showing last confirmed trades.</p>}
+    <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+      {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
+    </CompactTradeList>
+  </>;
 });
 
 const SaleTradeRow = memo(function SaleTradeRow({ row, sale, explorer, ...state }: TradeRowState & Readonly<{
