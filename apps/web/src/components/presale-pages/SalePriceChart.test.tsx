@@ -113,7 +113,7 @@ test("a migrated coin with no price or vesting keeps Trade available without inv
   const detail = { ...sale, vesting: null, team_vesting: null, presale: { ...sale.presale, price_usd: null, presale_price_usd: null, multiple: null } };
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(html, />Buy KSTL</);
-  assert.match(html, /No price history yet/);
+  assert.match(html, /Loading price history/);
   assert.doesNotMatch(html, /<h2>Team vesting<\/h2>|Vesting window|Since launch<\/h3>/);
   client.clear();
 });
@@ -136,7 +136,7 @@ test("the coin page shows a dash while the pool and current price are unconfirme
   const market = html.slice(html.indexOf("data-sale-market"), html.indexOf('id="presaleHistory"'));
   assert.match(market, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(market, /\$0\.0021/);
-  assert.match(market, /No price history yet/);
+  assert.match(market, /Loading price history/);
   assert.doesNotMatch(market, /data-price-history="available"/);
   client.clear();
 });
@@ -191,14 +191,15 @@ test("a price response for another token cannot label this token's chart", () =>
   client.clear();
 });
 
-test("quote history takes precedence over an untimestamped USD summary", () => {
+test("a graduated page waits for pool candles even when old quote history is cached", () => {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "24h"), {
     ...history, price_usd: null, points: [],
     quote: { coin_type: "test::sui::TSUI", symbol: "TSUI", price: "0.000088098231292", as_of_ms: FIXTURE_NOW, points: history.points, change_24h_bps: null },
   });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(html, /data-price-history="available"/);
+  assert.match(html, /Loading price history/);
+  assert.doesNotMatch(html, /data-price-history="available"/);
   assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(html, /Last observation|Last checked/);
   client.clear();

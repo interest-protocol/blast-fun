@@ -432,7 +432,7 @@ export function SaleMarket({
       chart={(extras) => sale.phase === "trading" || market?.pool ? (
         <CoinPriceCurrencyProvider quoteType={sale.quote_type} quoteSymbol={sale.quote_symbol}>
           <div className={coinStyles.market} data-sale-market="">
-            {market && <PresaleMarketPrice market={market} move={extras.move} />}
+            <PresaleMarketPrice market={market} move={extras.move} />
             <ChartCard><PresalePoolChart key={sale.presale_id} sale={sale} market={market} /></ChartCard>
           </div>
           {extras.note}
@@ -444,13 +444,13 @@ export function SaleMarket({
   );
 }
 
-function PresaleMarketPrice({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
+function PresaleMarketPrice({ market, move }: Readonly<{ market: HomeCoinMarket | null; move?: PriceMove | null }>) {
   const currency = useCoinPriceCurrency();
-  const live = usePresalePoolPrice(market.pool);
-  const prices = poolPrices(market.decimals, market.quote.decimals, currency?.quoteUsd);
+  const live = usePresalePoolPrice(market?.pool ?? null);
+  const prices = market && poolPrices(market.decimals, market.quote.decimals, currency?.quoteUsd);
   return <MarketPriceRow showCurrency={currency?.rate != null} showSound
     activity={<ChartLastTrade placement="headline" playSound />}
-    price={live ? <CoinPriceFigure price={prices.price(live.price)} quoteSymbol={prices.usd ? undefined : market.quote.symbol}
+    price={live && market && prices ? <CoinPriceFigure price={prices.price(live.price)} quoteSymbol={prices.usd ? undefined : market.quote.symbol}
       tradeId={live.cursor} /> : NO_VALUE}
-    change={move && live && prices.usd ? { value: <>{formatMove(move)} <span>today</span></>, direction: priceDirection(move.bps) } : null} />;
+    change={move && live && prices?.usd ? { value: <>{formatMove(move)} <span>today</span></>, direction: priceDirection(move.bps) } : null} />;
 }
