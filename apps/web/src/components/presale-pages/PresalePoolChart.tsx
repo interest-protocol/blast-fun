@@ -11,6 +11,7 @@ import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceC
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { tradeCoinHistory } from "#web/components/social/blast-mode/workspace/panels/trade-coin-history.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, type FreshnessHint } from "#web/components/social/home/feed-freshness.ts";
 import { PRICE_WINDOW_MS } from "@blast/core/web/contracts/prices.ts";
 import { candleIntervalMs } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -201,6 +202,10 @@ export function PresalePoolChart({ sale, market }: Readonly<{
     },
     enabled: ready,
     staleTime: (query) => (query.state.data?.as_of.checkpoint ?? -1) < (streamFence.current ?? -1) ? 0 : REFRESH_MS,
+    refetchInterval: (query) => {
+      const cached = query.state.data;
+      return cached && poolMatches(cached, marketPoolKey, quoteType) ? false : pollInterval(REFRESH_MS, query);
+    },
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 1,
@@ -212,6 +217,10 @@ export function PresalePoolChart({ sale, market }: Readonly<{
   const pool = marketPool ?? page?.pool;
   const poolKey = pool ? `${pool.venue}:${pool.id}` : null;
   const matched = !!poolKey && (!page || poolMatches(page, poolKey, quoteType));
+  useEffect(() => {
+    if (ready && page && marketPoolKey && !matched && !document.hidden) void refetch({ cancelRefetch: false });
+  }, [marketPoolKey, matched, page, ready, refetch]);
+
   usePresaleMarketStream(presaleId, (frame) => {
     if (!poolKey || !matched || frame.type !== "presale_pool_swap" || frame.pool_key !== poolKey) return;
     const fill = poolFill(frame);

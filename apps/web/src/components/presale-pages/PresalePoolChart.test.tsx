@@ -54,6 +54,7 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   const earlier = { ...open, at_ms: bucket - 7_200_000 };
   const filled = { ...open, close: "2", high: "2", volume: "5", trades: 2 };
   const reads: URLSearchParams[] = [];
+  let historyPool = pool.id;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
     assert.equal(url.pathname, "/api/social/prices");
@@ -63,7 +64,7 @@ test("a matching trade hint updates the migration pool's candles in the open cha
     const to = clock + checkpoint - 100;
     const crowded = checkpoint === 104;
     const page: TradeCandlePage = {
-      format: "ohlcv", source: "chain_pool_swaps", price_basis: "pool_swap", pool: { id: pool.id, venue: "bluefin" },
+      format: "ohlcv", source: "chain_pool_swaps", price_basis: "pool_swap", pool: { id: historyPool, venue: "bluefin" },
       network: "mainnet", coin_type: sale.sale_token, presale_id: sale.presale_id,
       window: tail ? "1h" : "24h", interval: "5m", status: crowded ? "too_many_trades" : "available", quote: { coin_type: quote.type, symbol: quote.symbol },
       from_ms: bucket - (tail ? 3_600_000 : 86_400_000), to_ms: to,
@@ -164,6 +165,13 @@ test("a matching trade hint updates the migration pool's candles in the open cha
   now += 61_000;
   await swap(109, poolKey, "456");
   assert.equal(prices.at(-1), null, "a delayed fill clears the price until history catches up");
+
+  historyPool = `0x${"4".repeat(64)}`;
+  const corrected = { ...market, pool: { ...pool, id: historyPool } };
+  await act(async () => root.render(withQueryClient(client, <PresalePoolChart sale={sale} market={corrected} />)));
+  await settle();
+  assert.equal(page()?.pool?.id, historyPool, "a pool mismatch triggers a verified history read without a click");
+  assert.strictEqual(container.querySelector("[data-compact-chart]"), chart);
 });
 
 test("fresh All links request their literal interval before market metadata", async (t) => {
