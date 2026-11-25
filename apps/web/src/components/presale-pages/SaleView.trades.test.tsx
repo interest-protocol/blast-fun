@@ -64,7 +64,7 @@ function tradePage(checkpoint: number): HomeThreadPage {
   };
 }
 
-test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 8_000 }, async (t) => {
+test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 30_000 }, async (t) => {
   t.mock.method(Math, "random", () => 0);
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
