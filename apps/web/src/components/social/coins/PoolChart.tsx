@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -37,15 +37,13 @@ const STREAM_TEXT: Readonly<Partial<Record<ChartStreamStatus, string>>> = {
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `market` is a pool the stream serves live: its open is `launchAt`, and history the page lacks is named.
  */
-export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, initialControls, market, price, uncovered }: Readonly<{
+export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, initialControls, market, price }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
   quote?: Readonly<{ symbol: string; decimals: number }>;
   initialControls: ChartControls;
   market?: Readonly<{ launchAt?: number }>;
   /** The current price the page shows beside the chart, held to the page's own rule; the chart's own price when absent. */
   price?: ChartPriceUpdate | null;
-  /** Shown instead while the market read does not know this pool. */
-  uncovered?: ReactNode;
 }>) {
   const streams = market !== undefined;
   const plot = useRef<HTMLDivElement>(null);
@@ -86,9 +84,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
     if (document.hidden) return delay;
     return Math.max(0, Math.max(state.dataUpdatedAt, state.errorUpdatedAt) + delay - Date.now());
   });
-  const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
-    if (!ready || unknown) return;
+    if (!ready) return;
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
@@ -106,9 +103,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI, in
       if (stream.current === client) stream.current = null;
       client.stop();
     };
-  }, [poolKey, coinType, controls, key, ready, streams, unknown]);
+  }, [poolKey, coinType, controls, key, ready, streams]);
 
-  if (unknown) return uncovered;
   return <div ref={plot}><ChartView
     compact
     marketChart={streams}

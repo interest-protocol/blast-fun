@@ -40,8 +40,9 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
-import { PresalePoolChart, usePresalePoolPrice } from "./PresalePoolChart";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
+import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { SaleTradeFeed } from "./SaleTrades";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ChartCard, CoinPriceFigure, MarketOverview, MarketPriceRow } from "#web/components/social/bonding/CoinPageParts.tsx";
@@ -436,10 +437,10 @@ export function SaleMarket({
       chart={(extras) => sale.phase === "trading" || market?.pool ? (
         <CoinPriceCurrencyProvider quoteType={sale.quote_type} quoteSymbol={sale.quote_symbol}>
           <div className={coinStyles.market} data-sale-market="">
-            <PresaleMarketPrice market={market} move={extras.move} />
-            <ChartCard>{market?.pool ? <SalePoolChart sale={sale} market={market} pool={market.pool} />
+            <PresaleMarketPrice market={market} poolKey={poolKey} move={extras.move} />
+            <ChartCard>{market && poolKey ? <SalePoolChart sale={sale} market={market} poolKey={poolKey} />
               : marketQuery.isPending ? <SkeletonRegion className={cx("trading-chart-loading")} label="Loading price history">{null}</SkeletonRegion>
-              : <PresalePoolChart key={sale.presale_id} sale={sale} market={market} />}</ChartCard>
+              : <EmptyState role="alert" title={PRICE_HISTORY_UNAVAILABLE} />}</ChartCard>
           </div>
           {extras.note}
         </CoinPriceCurrencyProvider>
@@ -458,23 +459,22 @@ function saleMarketPoolKey(pool: NonNullable<HomeCoinMarket["pool"]>): string | 
   return MIGRATOR_POOL_KEY.test(key) ? key : null;
 }
 
-/**
- * A graduated sale's pool on the chart and market feed every coin uses. Only swaps of the verified pool are
- * candles: contributions, claims and refunds stay in the sale's own record. A pool the market read does not
- * know when the page loads keeps the sale's earlier swap chart until reload.
- */
-function SalePoolChart({ sale, market, pool }: Readonly<{
+function usePresalePoolPrice(pool: HomeCoinMarket["pool"], poolKey: string | null) {
+  const price = useChartPrice(poolKey);
+  const confirmedAt = price?.provenance.timestampMs;
+  // Consecutive checkpoints can share a timestamp. Require proof past the last pool mutation.
+  return pool && confirmedAt != null && confirmedAt > pool.as_of_ms ? price : null;
+}
+
+/** Only swaps from the verified pool enter the graduated sale's price chart. */
+function SalePoolChart({ sale, market, poolKey }: Readonly<{
   sale: SocialPresaleDetail["presale"];
   market: HomeCoinMarket;
-  pool: NonNullable<HomeCoinMarket["pool"]>;
+  poolKey: string;
 }>) {
-  const poolKey = saleMarketPoolKey(pool);
-  const price = usePresalePoolPrice(pool);
-  const earlier = <PresalePoolChart sale={sale} market={market} />;
-  // The shared feed keys pools by the venues it indexes: a pool on any other venue has only the earlier chart.
-  if (!poolKey) return earlier;
+  const price = usePresalePoolPrice(market.pool, poolKey);
   return <PoolChart
-    key={pool.id}
+    key={poolKey}
     poolKey={poolKey}
     coinType={sale.sale_token}
     symbol={sale.symbol}
@@ -483,13 +483,12 @@ function SalePoolChart({ sale, market, pool }: Readonly<{
     initialControls={POOL_CHART_CONTROLS}
     market={{ launchAt: sale.launched_ms ?? undefined }}
     price={price}
-    uncovered={earlier}
   />;
 }
 
-function PresaleMarketPrice({ market, move }: Readonly<{ market: HomeCoinMarket | null; move?: PriceMove | null }>) {
+function PresaleMarketPrice({ market, poolKey, move }: Readonly<{ market: HomeCoinMarket | null; poolKey: string | null; move?: PriceMove | null }>) {
   const currency = useCoinPriceCurrency();
-  const live = usePresalePoolPrice(market?.pool ?? null);
+  const live = usePresalePoolPrice(market?.pool ?? null, poolKey);
   const prices = market && poolPrices(market.decimals, market.quote.decimals, currency?.quoteUsd);
   return <MarketPriceRow showCurrency={currency?.rate != null} showSound
     activity={<ChartLastTrade placement="headline" playSound />}

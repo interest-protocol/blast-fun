@@ -342,21 +342,24 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   client.clear();
 });
 
-const EARLIER_CHART = "/api/social/prices?source=pool_swaps";
-
 /** A graduated sale's market on a pool of `venue`, with every read answering not found. */
 async function mountGraduatedSale(t: test.TestContext, venue: string) {
-  class QuietStream { close() {} addEventListener() {} }
+  const streams: string[] = [];
+  class QuietStream {
+    constructor(url: string) { streams.push(url); }
+    close() {}
+    addEventListener() {}
+  }
   const source = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
   Object.defineProperty(globalThis, "EventSource", { configurable: true, value: QuietStream });
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
   const pool = { id: `0x${"9".repeat(64)}`, venue, coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket({ pool }));
-  const asked: string[] = [];
+  const asked: URL[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
-    asked.push(url.pathname + (url.searchParams.get("source") ? `?source=${url.searchParams.get("source")}` : ""));
+    asked.push(url);
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
   });
   const container = document.createElement("div");
@@ -369,21 +372,25 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
     if (source) Object.defineProperty(globalThis, "EventSource", source);
     else Reflect.deleteProperty(globalThis, "EventSource");
   });
-  await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
-  await waitFor(() => asked.includes(EARLIER_CHART), "the earlier chart to read", 5_000);
-  return { asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles` };
+  await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
+  const pageText = () => container.textContent ?? "";
+  await waitFor(() => /Price history couldn’t load/.test(pageText()) && /Trades couldn’t load/.test(pageText()), "chart and Trades to show unavailable coverage", 5_000);
+  assert.doesNotMatch(pageText(), /No swaps indexed yet|No trades in this range/);
+  assert.ok(!asked.some(({ pathname, searchParams }) => pathname === "/api/social/prices" && searchParams.get("source") === "pool_swaps"));
+  assert.ok(!asked.some(({ searchParams }) => searchParams.has("exact_trade_usd")));
+  assert.ok(!streams.some((url) => /[?&]presale=/.test(url)));
+  return { asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}` };
 }
 
-test("a graduated sale charts its verified pool on the shared market read, and keeps its earlier chart only when that read does not know the pool", async (t) => {
+test("a graduated sale with unavailable shared coverage keeps its chart and trades on the shared feed", async (t) => {
   const { asked, shared } = await mountGraduatedSale(t, "bluefin");
-  assert.ok(asked.includes(shared), "the verified venue and pool id select the candles");
-  assert.ok(asked.indexOf(shared) < asked.indexOf(EARLIER_CHART), "the earlier chart reads only after the shared read answered not found");
-  assert.equal(asked.filter((path) => path === shared).length, 1);
+  assert.equal(asked.filter(({ pathname }) => pathname === `${shared}/candles`).length, 1);
+  assert.equal(asked.filter(({ pathname }) => pathname === `${shared}/trades`).length, 1);
 });
 
-test("a graduated sale on a venue the shared market feed does not index keeps its earlier chart", async (t) => {
-  const { asked, shared } = await mountGraduatedSale(t, "aftermath");
-  assert.ok(!asked.includes(shared), "the shared read is never asked for a pool it cannot key");
+test("a graduated sale on an unsupported venue shows unavailable coverage without requesting an invalid pool", async (t) => {
+  const { asked } = await mountGraduatedSale(t, "aftermath");
+  assert.ok(!asked.some(({ pathname }) => pathname.startsWith("/api/launchpad/market/pools/")));
 });
 
 test("a graduated sale's Live chart and Trades share one pool stream and catch up without duplicates", async (t) => {
@@ -475,6 +482,8 @@ test("a graduated sale's Live chart and Trades share one pool stream and catch u
     streams[0]!.emit("market", { ...frame, cursor: "101:1:0:3" });
   });
   await settle(() => lastTradeTime() === iso(now) && rowCount(next.digest) === 1, "one new execution in chart and Trades");
+  assert.ok(container.querySelector('[data-chart-last-trade] [data-trade-cue="buy"]'), "the shared execution also updates the headline");
+  assert.ok(container.querySelector('ol[aria-label="Recent trades"] > li [aria-label*="6 USDC"]'), "the trade row uses the pool quote");
   assert.doesNotMatch(chart().textContent ?? "", /No trades in the last 5 min/);
   assert.equal(reads.filter(({ pathname }) => pathname === poolTrades).length, beforeTrade);
 

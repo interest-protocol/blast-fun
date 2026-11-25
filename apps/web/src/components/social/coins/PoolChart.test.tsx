@@ -41,7 +41,6 @@ async function mount(t: test.TestContext, reply: (path: string, search: URLSearc
     quote={{ symbol: "USDC", decimals: 6 }}
     initialControls={CONTROLS}
     market={{ launchAt }}
-    uncovered={<p>The earlier sale chart</p>}
     {...price === undefined ? {} : { price }}
   />)));
   await act(async () => settleQueries(client));
@@ -57,12 +56,11 @@ test("a sale pool the market read knows draws the shared pool chart in the sale'
   assert.ok(chart.asked.includes(CANDLE_PATH), "history is the pool's own candle read");
   assert.match(chart.text(), /USDC/);
   assert.match(chart.text(), /Partial price history/, "a pool with no known opening time never claims full history");
-  assert.doesNotMatch(chart.text(), /earlier sale chart/);
 });
 
-test("a sale pool the market read does not know keeps the sale's earlier chart after one read", async (t) => {
+test("an unknown pool reports unavailable history after one read", async (t) => {
   const chart = await mount(t, () => Response.json({ error: { code: "not_found" } }, { status: 404 }), AT - 3_600_000);
-  assert.match(chart.text(), /The earlier sale chart/);
+  assert.match(chart.text(), /Price history couldn’t load/);
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
 });
 
@@ -93,7 +91,7 @@ for (const [interval, duration] of [["5m", 300_000], ["15m", 900_000]] as const)
       }, AT - 3_600_000);
       assert.deepEqual(observed, [{ interval, from: null }]);
       assert.match(chart.text(), /USDC/);
-      assert.doesNotMatch(chart.text(), /earlier sale chart|Price history couldn.t load/);
+      assert.doesNotMatch(chart.text(), /Price history couldn.t load/);
     });
   }
 }
