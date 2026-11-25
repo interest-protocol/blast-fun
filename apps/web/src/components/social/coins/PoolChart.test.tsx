@@ -67,25 +67,35 @@ test("a sale pool the market read does not know keeps the sale's earlier chart a
 });
 
 for (const [interval, duration] of [["5m", 300_000], ["15m", 900_000]] as const) {
-  test(`All/${interval} opens the shared candle tape at the linked interval`, async (t) => {
-    const original = window.location.href;
-    window.history.replaceState(null, "", `/presale/sample?range=all&interval=${interval}`);
-    t.after(() => window.history.replaceState(null, "", original));
-    const [bar] = CANDLES.candles;
-    const observed: string[] = [];
-    const chart = await mount(t, (path, query) => {
-      if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
-      observed.push(query.get("interval") ?? "");
-      return Response.json({
-        interval, migration: null,
-        provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
-        candles: [{ ...bar, interval, bucket_start: Math.floor(bar.bucket_start / duration) * duration }],
+  for (const saved of [null, "range=24h&interval.24h=4h&interval.all=1h"]) {
+    test(`All/${interval} opens the shared candle tape on the first request with ${saved ? "conflicting" : "no"} saved controls`, async (t) => {
+      const original = window.location.href;
+      const key = "blast.coin-chart.controls";
+      const originalControls = window.localStorage.getItem(key);
+      window.history.replaceState(null, "", `/presale/sample?range=all&interval=${interval}`);
+      if (saved === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, saved);
+      t.after(() => {
+        window.history.replaceState(null, "", original);
+        if (originalControls === null) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, originalControls);
       });
-    }, AT - 3_600_000);
-    assert.deepEqual(observed, [interval]);
-    assert.match(chart.text(), /USDC/);
-    assert.doesNotMatch(chart.text(), /earlier sale chart|Price history couldn.t load/);
-  });
+      const [bar] = CANDLES.candles;
+      const observed: { interval: string | null; from: string | null }[] = [];
+      const chart = await mount(t, (path, query) => {
+        if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+        observed.push({ interval: query.get("interval"), from: query.get("from") });
+        return Response.json({
+          interval, migration: null,
+          provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+          candles: [{ ...bar, interval, bucket_start: Math.floor(bar.bucket_start / duration) * duration }],
+        });
+      }, AT - 3_600_000);
+      assert.deepEqual(observed, [{ interval, from: null }]);
+      assert.match(chart.text(), /USDC/);
+      assert.doesNotMatch(chart.text(), /earlier sale chart|Price history couldn.t load/);
+    });
+  }
 }
 
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {
