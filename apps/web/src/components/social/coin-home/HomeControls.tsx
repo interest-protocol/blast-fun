@@ -36,6 +36,7 @@ const TAB_OPTIONS = HOME_TAB_KEYS.map((key) => [key, HOME_TABS[key].label] as co
  */
 export function CoinTabs({ state, onChange, onIntent, panelId }: ViewProps & Readonly<{ panelId: string; onIntent?: (tab: HomeTab) => void }>) {
   return <Segmented<HomeTab | "">
+    className={styles.coinTabs}
     label="Coins"
     onChange={(key) => { if (key) onChange(withTab(state, key)); }}
     onIntent={onIntent && ((key) => { if (key) onIntent(key); })}

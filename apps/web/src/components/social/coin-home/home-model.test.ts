@@ -203,7 +203,7 @@ test("a sale opens its presale page, a curve coin its coin page, and a coin with
 
 test("Home's Trending asks for presales; every other tab's URL is unchanged, and Blast mode never asks", () => {
   const path = (state: HomeViewState) => socialHomePath(discoverQueryOf(state));
-  const trending: HomeViewState = { ...HOME_DEFAULT_FEED, stage: HOME_TABS.trending.stage, sort: HOME_TABS.trending.sort };
+  const trending = HOME_DEFAULT_FEED;
   assert.equal(path(trending), "/api/social/home?window=1h&presales=1");
   assert.equal(path({ ...trending, window: "24h", page: 2 }), "/api/social/home?presales=1&page=2");
   for (const key of HOME_TAB_KEYS.filter((tab) => tab !== "trending")) {
@@ -215,16 +215,18 @@ test("Home's Trending asks for presales; every other tab's URL is unchanged, and
 });
 
 test("the view state round-trips through the URL, with defaults left out and unknown values read as defaults", () => {
-  // Home opens on Closest to graduating (Jose, 2026-11-28).
+  // Home opens on Trending, its first tab, then Graduating (Jose, 2026-11-28).
+  assert.deepEqual(HOME_TAB_KEYS, ["trending", "almost", "new", "graduated", "last"]);
+  assert.equal(tabOf(HOME_DEFAULT_FEED), "trending");
   assert.deepEqual(viewStateOf(new URLSearchParams("")), HOME_DEFAULT_FEED);
   const defaultQuery = discoverQueryOf(viewStateOf(new URLSearchParams("")));
-  assert.deepEqual([defaultQuery.stage, defaultQuery.sort], ["almost", "progress"]);
+  assert.deepEqual([defaultQuery.stage, defaultQuery.sort, defaultQuery.presales], ["all", "relevant", true]);
   assert.equal(defaultQuery.window, "1h");
   assert.equal(discoverQueryOf(HOME_DEFAULT_FEED, 5).limit, 5);
   assert.equal(viewStateOf(new URLSearchParams("w=24h")).window, "24h");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("w=1h"))), "");
-  // Trending names its order, so its link still opens Trending; a link filtered or paged without a tab keeps its old list.
-  assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=relevant"))), "?sort=relevant");
+  // An old Trending link still opens Trending, now the bare address; a link filtered or paged without a tab keeps its old list.
+  assert.deepEqual(viewStateOf(new URLSearchParams("sort=relevant")), HOME_DEFAULT_FEED);
   const legacy = viewStateOf(new URLSearchParams("w=24h"));
   assert.deepEqual([legacy.stage, legacy.sort], ["all", "held"]);
   const state = { source: "following", stage: "all", sort: "newest", window: "24h", minParticipants: 5, age: "7d", tradable: true, knownDeployer: true, page: 3 } as const;
@@ -233,16 +235,21 @@ test("the view state round-trips through the URL, with defaults left out and unk
   assert.equal(viewSearchOf(HOME_DEFAULT_FEED), "");
   assert.equal(viewSearchOf(HOME_DEFAULT_VIEW), "?sort=held");
   assert.deepEqual(viewStateOf(new URLSearchParams("src=x&sort=cap&w=7d&min=3&age=1d&tradable=yes&known=yes&page=0")), HOME_DEFAULT_FEED);
-  // A tab's stage implies its order, so the link names only the stage (none for Home's own tab); a header sort within it is named.
+  // A tab's stage implies its order, so the link names only the stage; a header sort within it is named.
   const almost = viewStateOf(new URLSearchParams("stage=almost"));
   assert.deepEqual([almost.stage, almost.sort], ["almost", "progress"]);
-  assert.equal(viewSearchOf(almost), "");
+  assert.equal(viewSearchOf(almost), "?stage=almost");
   assert.equal(viewSearchOf({ ...almost, window: "24h" }), "?stage=almost&w=24h");
   assert.equal(viewSearchOf({ ...almost, sort: "held" }), "?stage=almost&sort=held");
   assert.equal(viewStateOf(new URLSearchParams("stage=graduated")).sort, "market_cap");
-  assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "almost");
+  assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "all");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=last_trade"))), "?sort=last_trade");
-  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Closest to graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
+  // Every tab's own link opens that tab again, with and without a saved window.
+  for (const key of HOME_TAB_KEYS) for (const window of ["1h", "24h"] as const) {
+    const view = { ...withTab(HOME_DEFAULT_FEED, key), window };
+    assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(view))), view, `${key} ${window}`);
+  }
+  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
   // The page: an integer from 1; anything else (0, a fraction, a word, beyond the last page allowed) is page 1.
   assert.equal(viewStateOf(new URLSearchParams("page=12")).page, 12);
   assert.equal(viewStateOf(new URLSearchParams("page=12")).sort, "held");

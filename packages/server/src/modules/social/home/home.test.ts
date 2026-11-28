@@ -255,17 +255,17 @@ test("orders are total and deterministic; paging skips the cursor's position and
 test("filters: unknown data never passes a numeric filter", () => {
   const query = { ...HOME_DEFAULT_QUERY, minParticipants: 2, age: "7d" as const, tradable: true };
   const now = 100 * 86_400_000;
-  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 86_400_000, tradable: true, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), true);
-  assert.equal(passesFilters(query, { participants: 1, launchedMs: now - 86_400_000, tradable: true, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), false);
-  assert.equal(passesFilters(query, { participants: 2, launchedMs: null, tradable: true, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), false);
-  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 8 * 86_400_000, tradable: true, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), false);
-  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 86_400_000, tradable: false, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), false);
-  assert.equal(passesFilters(HOME_DEFAULT_QUERY, { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, listed: true, progressBps: null, nowMs: now }), true);
+  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 86_400_000, tradable: true, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), true);
+  assert.equal(passesFilters(query, { participants: 1, launchedMs: now - 86_400_000, tradable: true, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), false);
+  assert.equal(passesFilters(query, { participants: 2, launchedMs: null, tradable: true, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), false);
+  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 8 * 86_400_000, tradable: true, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), false);
+  assert.equal(passesFilters(query, { participants: 2, launchedMs: now - 86_400_000, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), false);
+  assert.equal(passesFilters(HOME_DEFAULT_QUERY, { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), true);
 });
 
 test("filters: Known deployer only keeps the coins with the badge", () => {
   const query = { ...HOME_DEFAULT_QUERY, knownDeployer: true };
-  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, listed: true, progressBps: null, nowMs: 0 };
+  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: 0 };
   assert.equal(passesFilters(query, { ...candidate, knownDeployer: true }), true);
   assert.equal(passesFilters(query, candidate), false);
   assert.equal(passesFilters(HOME_DEFAULT_QUERY, candidate), true);

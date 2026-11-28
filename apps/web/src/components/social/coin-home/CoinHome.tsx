@@ -35,7 +35,6 @@ import { HeaderRankingControls } from "./RankingControls";
 import { createRankingsStore, RankingsSlot } from "./rankings-store.ts";
 import { DiscoverList, DiscoverPending, FollowingList, ListSkeleton, WatchlistList, type ListProps } from "./sources";
 import { TableCard } from "./TableFooter";
-import { HomeBondingCurves } from "./HomeBondingCurves";
 import { TradersSection } from "./TradersSection";
 import { setHomeSections, useHomeSections } from "./use-home-sections";
 
@@ -128,11 +127,10 @@ function scrollToCoins(animate = true): void {
 /**
  * Home (the Main board): the page header with Customize Home, the featured
  * carousel, the tape of followed trades, then the sections in
- * the device's order (by default the board's: Coins, Bonding Curves, Posts, Top
- * traders). Each section is a title line over its own surface: Coins
+ * the device's order (by default the board's: Coins, Posts, Top traders). Each section is a title line over its own surface: Coins
  * (Discover, Following and the Watchlist as the title line's sources; one
  * table with links to coin and presale pages; Trending lists presales next
- * to coins), Bonding Curves (launchpad stages), Posts and Top traders (tables) — movable and hideable from
+ * to coins), Posts and Top traders (tables) — movable and hideable from
  * Customize Home, the hidden ones never read. The page has no right column.
  */
 export function CoinHome({ initial, initialState, pinned, traders, posts = null, sections, initialRows, nowMs, trading }: CoinHomeReadProps) {
@@ -151,7 +149,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const listValue = useMemo(() => ({ rows, sections: prefs }), [rows, prefs]);
   const listRoot = useListRestoration(`home:${viewer.callsign ?? "public"}`, listValue, saved => {
     setRestoredRows(saved.rows);
-    // Older history entries (before Bonding Curves, or with the retired Presales section) need the same upgrade as saved cookies.
+    // Older history entries (with the retired Presales or Bonding Curves section) need the same upgrade as saved cookies.
     setHomeSections(parseHomeSections(serializeHomeSections(saved.sections)));
   }, { restoreOnMount: "history-traversal" });
   const change = (asked: HomeViewState) => {
@@ -240,9 +238,6 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
         <HomeRead read={traders}>{(data) => <TradersSection initial={data} initialMs={nowMs} nowMs={now} window={state.window} />}</HomeRead>
       </Suspense>
     ) },
-    bonding: {
-      children: <HomeBondingCurves nowMs={now} />,
-    },
   };
   const customize = <HomeSettingsMenu onSections={changeSections} sections={prefs} showLabel={phone} />;
   const tape = <FollowedTape key="tape" nowMs={now} window={state.window} />;
