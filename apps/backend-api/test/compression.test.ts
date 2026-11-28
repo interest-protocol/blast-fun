@@ -27,10 +27,22 @@ function ask(encoding?: string, method = "GET"): Request {
 }
 
 test("gzip is offered only to a caller that asked for it", () => {
-  for (const header of ["gzip", "br, gzip", "gzip;q=0.5", "*", "GZIP"]) {
+  for (const header of ["gzip", "br, gzip", "gzip;q=0.5", "*", "GZIP", "identity;q=0, *"]) {
     assert.equal(acceptsGzip(header), true, header);
   }
-  for (const header of [null, "", "identity", "br", "gzip;q=0", "*;q=0"]) {
+  // A named gzip decides in either order: the wildcard covers only what the
+  // caller left unnamed, so it never overrides an explicit refusal.
+  for (const header of [
+    null,
+    "",
+    "identity",
+    "br",
+    "gzip;q=0",
+    "*;q=0",
+    "gzip;q=0, *;q=1",
+    "*;q=1, gzip;q=0",
+    "br, gzip;q=0, *",
+  ]) {
     assert.equal(acceptsGzip(header), false, String(header));
   }
 });
@@ -109,7 +121,10 @@ test("the transport packs a real answer and the relay's own fetch reads it back"
   const packed = await fetch(`${origin}/api/v1/market/status`, {
     headers: { "Accept-Encoding": "gzip" },
   });
-  // Native fetch decodes the body and reports the decoded text, as the relay's does.
+  // The header proves the answer crossed the socket packed; native fetch then
+  // decodes the body and reports the decoded text, exactly as the relay's does.
+  assert.equal(packed.headers.get("content-encoding"), "gzip");
+  assert.equal(packed.headers.get("vary"), "Accept-Encoding");
   assert.equal(await packed.text(), body);
   assert.equal(packed.headers.get("x-content-type-options"), "nosniff");
 

@@ -217,7 +217,7 @@ test("the apex answers a permanent, cacheable redirect to the canonical host, be
       const answer = answers[key]!;
       assert.equal(answer.status, 308, `${key} ${label(flags)}`);
       assert.equal(answer.location, location, `${key} ${label(flags)}`);
-      assert.equal(answer.cacheControl, "public, max-age=31536000", `${key} ${label(flags)}`);
+      assert.equal(answer.cacheControl, "public, max-age=86400", `${key} ${label(flags)}`);
       assert.equal(answer.cookies, null, `${key} ${label(flags)}`);
     }
   }

@@ -42,5 +42,11 @@ export function canonicalHostRedirect(
   return target.href;
 }
 
-/** How long a browser may remember the apex redirect: `www` is permanent. */
-export const CANONICAL_REDIRECT_MAX_AGE = 31_536_000;
+/**
+ * How long a browser may remember the apex redirect.
+ *
+ * A browser that has cached this cannot be told otherwise, so the first value
+ * is one day: long enough that a returning visitor pays nothing, short enough
+ * that a mistake at the apex clears itself. Raise it once the flip is checked.
+ */
+export const CANONICAL_REDIRECT_MAX_AGE = 86_400;

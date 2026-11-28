@@ -11,6 +11,11 @@
  *
  * The body is piped, never buffered, so a response that holds its admission
  * until the last chunk leaves (`lifetime.ts`) keeps doing exactly that.
+ *
+ * Gzip does buffer the bytes themselves: without a flush between chunks, a
+ * body written piece by piece arrives only when it ends. No handler streams an
+ * answer today, so nothing waits on this, but a future streamed JSON or CSV
+ * answer would need a flush or an exemption here.
  */
 
 /** Only text answers compress. A PNG or a gRPC frame is already packed. */
@@ -19,21 +24,40 @@ const COMPRESSIBLE = /^(?:application\/json|text\/plain|text\/csv)\b/;
 /** A status that carries no body of its own. */
 const BODYLESS = new Set([204, 205, 304]);
 
-/** Whether the caller accepts gzip, honouring an explicit `q=0` refusal. */
+/**
+ * Whether the caller accepts gzip, honouring an explicit `q=0` refusal.
+ *
+ * An entry that names gzip decides on its own: `gzip;q=0, *;q=1` is a refusal,
+ * because the wildcard stands only for the encodings the caller did not name.
+ */
 export function acceptsGzip(header: string | null): boolean {
   if (!header) {
     return false;
   }
-  return header.split(",").some((part) => {
+  let wildcard: number | undefined;
+  for (const part of header.split(",")) {
     const [name, ...parameters] = part.trim().split(";");
-    if (name.toLowerCase() !== "gzip" && name !== "*") {
-      return false;
+    const quality = weight(parameters);
+    if (name.toLowerCase() === "gzip") {
+      return quality > 0;
     }
-    const quality = parameters
-      .map((parameter) => /^\s*q=([^\s;]*)/i.exec(parameter)?.[1])
-      .find((value) => value !== undefined);
-    return quality === undefined || Number(quality) > 0;
-  });
+    if (name === "*") {
+      wildcard = quality;
+    }
+  }
+  return wildcard !== undefined && wildcard > 0;
+}
+
+/** An entry's `q` value; anything missing or unreadable means full weight. */
+function weight(parameters: string[]): number {
+  const quality = parameters
+    .map((parameter) => /^\s*q=([^\s;]*)/i.exec(parameter)?.[1])
+    .find((value) => value !== undefined);
+  if (quality === undefined) {
+    return 1;
+  }
+  const parsed = Number(quality);
+  return Number.isNaN(parsed) ? 1 : parsed;
 }
 
 /**

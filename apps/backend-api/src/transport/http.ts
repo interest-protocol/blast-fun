@@ -1,7 +1,6 @@
 import { PRIVATE_ROUTES } from "@blast/core/modules/backend-api/private-routes.ts";
 import { createAfterResponseScheduler } from "@blast/server/lib/request-work.ts";
 import { createTransportAdmission } from "./admission.ts";
-import { gzipResponse } from "./compression.ts";
 import { privateWorkBudget } from "./budgets.ts";
 import type { BackendHttpOptions, TransportContext } from "./contracts.ts";
 import { executeOrdinaryRequest, executePartnerRequest } from "./execution.ts";
@@ -50,13 +49,13 @@ export function createTransportHttp(
           pendingRequests,
           authenticatedWork,
         });
-        return gzipResponse(request, withTransportHeaders(response));
+        return withTransportHeaders(response);
       } catch (error) {
         const response =
           error instanceof Response && error.status !== 0
             ? error
             : refusal(503, "service_unavailable", 5);
-        return gzipResponse(request, withTransportHeaders(response));
+        return withTransportHeaders(response);
       }
     },
 

@@ -1,5 +1,6 @@
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import type { Server } from "bun";
+import { gzipResponse } from "./compression.ts";
 import { TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
 import type { createTransportHttp } from "./http.ts";
 import { LIVE_SOCKET, type LiveSocket, type LiveSocketData } from "./live-socket.ts";
@@ -34,17 +35,22 @@ export function serveBackend(
       ) {
         native.timeout(request, 40);
       }
-      return http.fetch(
-        request,
-        native.requestIP(request)?.address ?? null,
-        native.pendingRequests,
-        (contract) => {
-          const seconds = Math.ceil((contract.workBudgetMs ?? 30_000) / 1_000) + 10;
-          // Bun accepts at most 255 seconds. Only an authenticated selected long
-          // request disables socket idleness; the finite HTTP lifetime still owns it.
-          native.timeout(request, seconds > 255 ? 0 : seconds);
-        },
-      );
+      // Packing belongs to the socket, not to the handler: a caller that reaches
+      // the transport in process gets the answer as the handler wrote it, while
+      // an answer that actually crosses the wire is gzipped here.
+      return http
+        .fetch(
+          request,
+          native.requestIP(request)?.address ?? null,
+          native.pendingRequests,
+          (contract) => {
+            const seconds = Math.ceil((contract.workBudgetMs ?? 30_000) / 1_000) + 10;
+            // Bun accepts at most 255 seconds. Only an authenticated selected long
+            // request disables socket idleness; the finite HTTP lifetime still owns it.
+            native.timeout(request, seconds > 255 ? 0 : seconds);
+          },
+        )
+        .then((response) => gzipResponse(request, response));
     },
     error() {
       return Response.json(
