@@ -21,6 +21,6 @@ export function ChartState({ state, retry, onAll, range }: Readonly<{ state: "lo
     ? onAll && <Button variant="secondary" size="sm" type="button" onClick={onAll}>View all history</Button>
     : state === "error" && retry && <Button variant="secondary" size="sm" type="button" aria-label="Retry price history" onClick={retry}>Retry</Button>;
   return <div className={styles.empty} data-chart-empty={state}>
-    <EmptyState action={action} compact role={state === "error" ? "alert" : "status"} title={state === "sparse" && range ? `Quiet in ${range}` : TITLES[state]} />
+    <EmptyState action={action} compact role={state === "error" ? "alert" : "status"} title={state === "sparse" && range ? `More trades fill ${range}` : TITLES[state]} />
   </div>;
 }

@@ -52,7 +52,7 @@ test("an empty recent TSUI period, an opening observation, older history and a f
     assert.doesNotMatch(document.body.textContent!, /USD pricing unavailable/);
     assert.doesNotMatch(document.body.textContent!, /0\.00%/);
     await show({ ...history, quote: { ...history.quote!, points: [oldPoints[0]] } });
-    assert.match(document.querySelector('[data-chart-empty="sparse"]')?.textContent ?? "", /Quiet in 24H/);
+    assert.match(document.querySelector('[data-chart-empty="sparse"]')?.textContent ?? "", /More trades fill 24H/);
     await show({ ...history, quote: { ...history.quote!, points: oldPoints } }, false, "launch");
     assert.equal(document.querySelector('[data-chart-empty]'), null);
     assert.match(document.querySelector('[role="img"][aria-label="Observed pool price history"]')?.textContent ?? '', /Close price in TSUI/);

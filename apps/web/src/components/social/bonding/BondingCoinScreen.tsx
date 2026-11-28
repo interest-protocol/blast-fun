@@ -62,7 +62,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, HELD_CHANGE, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -202,8 +202,8 @@ function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: 
   const change = capChange(changeBps);
   const reading = useCoinPriceCurrency()?.reading;
   // While the rate is still being read (cap null), and until the first stats frame lands, the move keeps its space unseen, so the byline below does not move.
-  if (cap === null && reading) return <PriceChange change={HELD_CHANGE} held />;
-  return cap && <><PriceChange change={change ?? HELD_CHANGE} held={change ? undefined : true} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
+  if (cap === null && reading) return <PriceChange />;
+  return cap && <><PriceChange change={change} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {

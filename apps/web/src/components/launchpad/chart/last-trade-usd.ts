@@ -2,6 +2,12 @@ import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
+/** A recorded dollar value, only when it is above zero: a recorded zero is an unknown, never $0. */
+export function recordedTradeUsd(recordedUsd: string | null | undefined): string | null {
+  const value = exactDecimal(recordedUsd);
+  return value && value.n > 0n ? recordedUsd! : null;
+}
+
 /** Whether the trade's quote is a different coin from the page's, so the page's rate cannot price it. */
 export function tradeInOtherQuote(tradeQuoteType: string | null | undefined, pageQuoteType: string | null | undefined): boolean {
   return !!tradeQuoteType && !!pageQuoteType && quotePriceType(tradeQuoteType) !== quotePriceType(pageQuoteType);
@@ -20,8 +26,8 @@ export function lastTradeUsd(
   ownQuoteUsd: string | null = null,
 ): string | null {
   if (currency?.currency !== "usd") return null;
-  // A recorded zero is not a value: an unknown is never shown as $0.
-  if (recordedUsd && exactDecimal(recordedUsd) && Number(recordedUsd) > 0) return readableUsd(recordedUsd);
+  const recorded = recordedTradeUsd(recordedUsd);
+  if (recorded) return readableUsd(recorded);
   const samePair = !!source.quoteType && currency.quoteType !== null && quotePriceType(source.quoteType) === quotePriceType(currency.quoteType);
   const otherPair = tradeInOtherQuote(source.quoteType, currency.quoteType);
   const rate = exactDecimal(samePair ? currency.quoteUsd : otherPair ? ownQuoteUsd : null);

@@ -43,7 +43,7 @@ import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
-import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, HELD_CHANGE, PriceChange, useLastPrice, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { ChartMarketCapSupply, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -576,7 +576,7 @@ function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; 
   const movable = market.windows["24h"].open_usd != null || move != null;
   const pending = movable && ((caps === null && currency?.reading) || (last == null && (prices.usd || caps != null)));
   return <>
-    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange change={HELD_CHANGE} held />}
+    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }

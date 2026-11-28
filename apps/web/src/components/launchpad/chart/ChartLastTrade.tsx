@@ -12,9 +12,9 @@ import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar } from "../activity/small-trades.ts";
-import { lastTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
+import { lastTradeUsd, recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
-import { ChartTradeContext, type ChartTradeCue, type TradePlacement } from "./chart-trade-context.ts";
+import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency.tsx";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./ChartLastTrade.module.css";
@@ -42,18 +42,26 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
     quoteUsd: dustQuoteUsd(shown.quoteType, currency),
   })) ? shown.trade : null;
   const trade = shown ? latestTrade(history, observed) : null;
-  const recordedUsd = trade === observed ? shown?.tradeUsd : trade?.usd;
-  // A trade in another quote coin than the page's (a SUI swap on a USDsui pool) with no recorded value
-  // takes that coin's own rate: the tab's shared stream or its 60 s read, never the page's rate.
-  const otherQuote = !!trade && !exactDecimal(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
-  const own = useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true });
+  const { usd, ownRate } = useLastTradeUsd(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null ? observed : null;
-  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, own.rate);
-  // While a dollar rate is still being read, the amount holds a dash rather than show the quote coin first.
-  const usd = trade && (lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (currency?.pending || own.pending ? NO_VALUE : null));
+  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate);
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
+}
+
+/**
+ * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
+ * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
+ * its 60 s read, never the page's rate. While a rate is read, the amount holds a dash rather than show
+ * the quote coin first. `ownRate`: that other quote's rate, for the large-buy cue.
+ */
+function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
+  const otherQuote = !!trade && !recordedTradeUsd(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
+  const own = useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true });
+  if (!trade || !shown) return { usd: null, ownRate: own.rate };
+  const usd = lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (currency?.pending || own.pending ? NO_VALUE : null);
+  return { usd, ownRate: own.rate };
 }
 
 function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observed: ChartTradeCue | null): LastTrade | null {
@@ -71,7 +79,7 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   if (cue?.side !== "buy") return false;
   const quote = source.quoteType ? createQuoteOf(source.quoteType) : null;
   if (quote?.symbol === "TEST_SUI") return false;
-  const recordedUsd = exactDecimal(source.tradeUsd);
+  const recordedUsd = exactDecimal(recordedTradeUsd(source.tradeUsd));
   if (recordedUsd) return atLeastPow10(recordedUsd, 3);
   if (!quote || !currency?.quoteType) return false;
   const samePair = quote.quote_type === createQuoteOf(currency.quoteType)?.quote_type;
