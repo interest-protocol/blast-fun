@@ -110,7 +110,9 @@ function relayRequestHeaders(
       "x-blast-partner-key",
       request.headers.get("x-blast-partner-key")!,
     );
-  headers.set("accept-encoding", "identity");
+  // Gzip on the Vercel-to-Render hop; the relay client decodes it and drops the
+  // upstream encoding and length before the answer leaves.
+  headers.set("accept-encoding", "gzip");
   return headers;
 }
 

@@ -1,6 +1,7 @@
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
 import { NextResponse, userAgent, type NextRequest } from "next/server";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
+import { CANONICAL_REDIRECT_MAX_AGE, canonicalHostRedirect } from "@blast/core/lib/site-origin.ts";
 import { presaleConnectSources } from "#web/components/presale/config.ts";
 import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
@@ -18,6 +19,7 @@ import {
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
 import { webConfig } from "#web/lib/server-config.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { isPartnerRequest, partnerResponseHeaders, PARTNER_KEY_HEADER } from "@blast/core/modules/backend-api/partner-http.ts";
 import { anonymousPartnerHeaders } from "@blast/server/modules/partner-api/v1/response.ts";
 import { applyPartnerBrowserHeaders } from "#web/lib/web-security/partner-response.ts";
@@ -76,6 +78,21 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * older than 30 minutes.
  */
 export function proxy(request: NextRequest) {
+  // The apex belongs on the canonical host. Answering it here, before anything
+  // reads a cookie or a credential, lets the redirect carry a long
+  // `Cache-Control`, so a returning visitor spends no round trip on it.
+  const canonical = canonicalHostRedirect(
+    request.headers.get("host"),
+    request.nextUrl.pathname,
+    request.nextUrl.search,
+    SITE_ORIGIN,
+  );
+  if (canonical) {
+    return NextResponse.redirect(canonical, {
+      status: 308,
+      headers: { "Cache-Control": `public, max-age=${CANONICAL_REDIRECT_MAX_AGE}` },
+    });
+  }
   // The dynamic regional route admits these reads before accessing data.
   // Forward the actual credential, never a spoofable authorization marker.
   if (isRegionalPartnerRead(request)) {
