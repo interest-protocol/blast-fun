@@ -172,6 +172,21 @@ test("ambiguous transaction ordering makes PnL history incomplete", () => {
   const ambiguous = lifetimePnl({ rows: [row("trade_buy", "100", "100"), row("trade_sell", "100", "120", { accounting_complete: false })], truncated: false }, wallet("0"), metadata, NOW);
   assert.equal(ambiguous.history_complete, false);
   assert.equal(ambiguous.totals.total_usd, null);
+  assert.equal(ambiguous.assets[0].realized_usd, null);
+});
+
+test("an unaccounted row hides only its own coin's figures; the account's totals stay unknown", () => {
+  const other = { presale_id: OTHER, coin_type: `${OTHER}::coin::OTHER`, symbol: "OTHER", icon_url: null, decimals: 0 };
+  const rows = [row("trade_buy", "100", "100"), row("trade_buy", "100", "50", { presale_id: OTHER }), row("trade_unresolved", "0", null, { presale_id: OTHER, accounting_complete: false })];
+  const answer = lifetimePnl({ rows, truncated: false }, wallet("100"), [...metadata, other], NOW);
+  const [coin, unaccounted] = answer.assets;
+  assert.deepEqual([coin.basis_usd, coin.unrealized_usd], ["100.00", "100.00"]);
+  assert.deepEqual([unaccounted.basis_usd, unaccounted.realized_usd], [null, null]);
+  assert.equal(answer.history_complete, false);
+  assert.deepEqual(answer.totals, { realized_usd: null, unrealized_usd: null, total_usd: null });
+  assert.deepEqual(validator.validate("pnl-response", answer).errors, []);
+  const truncated = lifetimePnl({ rows, truncated: true }, wallet("100"), [...metadata, other], NOW);
+  assert.equal(truncated.assets[0].basis_usd, null);
 });
 
 test("an unresolved net-zero round trip cannot silently preserve a prior PnL figure", () => {
