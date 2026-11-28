@@ -64,7 +64,7 @@ test("Home can open on the highest ranked live curve with two pinned presales", 
   const slides = [...container.querySelectorAll(".slide:not([data-visual-copy])")];
   assert.equal(slides.length, 3);
   const first = container.querySelector(".slide:not([inert])");
-  assert.match(first?.textContent ?? "", /Closest to graduation · 83\.33%/);
+  assert.match(first?.textContent ?? "", /Graduating · 83\.33%/);
   assert.match(first?.textContent ?? "", /Pixel 7/);
   assert.equal(first?.querySelector("a")?.getAttribute("href"), `/coin/${encodeURIComponent(`0x${"12".repeat(31)}ff::meme::MEME`)}`);
 });
@@ -72,7 +72,7 @@ test("Home can open on the highest ranked live curve with two pinned presales", 
 test("Home shows the closest coin once when Blast has already pinned it", async (t) => {
   const container = await mount(t, { presales, curves: await curves(true, `0x${"12".repeat(32)}`), ranking: await rankedCurves() });
   assert.equal(container.querySelectorAll(".slide:not([data-visual-copy])").length, 3);
-  assert.doesNotMatch(container.textContent ?? "", /Closest to graduation/);
+  assert.doesNotMatch(container.textContent ?? "", /Graduating/);
 });
 
 test("Home continues past a ranked page containing only curves that reached their target", async (t) => {

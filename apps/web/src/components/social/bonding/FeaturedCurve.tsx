@@ -122,7 +122,7 @@ export function FeaturedCurve({
 /** The slide's small title. Bidders still filling an opening round's pot have no curve progress yet. */
 function kickerOf(row: DiscoveryRow, featured: boolean): string {
   if (row.lifecycle === "opening_round") return "Opening round";
-  const kicker = featured ? "Featured curve" : "Closest to graduation";
+  const kicker = featured ? "Featured curve" : "Graduating";
   return row.progressBps === null ? kicker : `${kicker} · ${bpsPercent(row.progressBps)}${featured ? " to graduation" : ""}`;
 }
 
