@@ -167,9 +167,6 @@ function capChange(changeBps: number | null | undefined): PriceMoveLabel | null 
   return changeBps == null ? null : { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
 }
 
-/** The width a 24h move takes, kept unseen until the first one arrives. */
-const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
-
 /**
  * The market cap leads once the page has a supply and a rate; the price stays small under it in the
  * chosen currency. Without either, the price leads, as on a coin with no supply.
@@ -203,8 +200,12 @@ function MarketPrice({ units, price, tradeId = null, activity, showCurrency, cha
 function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: PriceUnits | null; price?: string | null; changeBps: number | null | undefined; coinType: string | null }>) {
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
-  // Until the first stats frame, the move keeps its space unseen, so the byline beside it does not move.
-  return cap && <><PriceChange change={change ?? HELD_CHANGE} held={change ? undefined : true} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
+  const reading = useCoinPriceCurrency()?.reading;
+  // While the rate is still being read (cap null), and until the first stats frame lands (changeBps
+  // undefined), the move keeps its space unseen, so the byline below does not move. A frame with no
+  // day's move (null) holds nothing.
+  if (cap === null && reading) return changeBps !== null && <PriceChange />;
+  return cap && <>{(change || changeBps === undefined) && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
@@ -476,7 +477,7 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const price = useChartPrice(poolKey, null, page.launchId);
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
-  // A phone reads the last trade under the chart (CSS shows one of the two), so the candles sit right under the price.
+  // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
   const recent = context && <ChartLastTrade placement="headline" />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market}>
@@ -485,7 +486,7 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         price={<MarketPrice units={priceUnits(view)} price={price?.price} tradeId={tradeId && price?.cursor ? tradeId : null}
           showCurrency={view.identity.quoteType !== null} activity={recent} changeBps={live.stats?.changeBps} coinType={view.identity.coinType} />}
-        foot={<><MarketCapFoot units={priceUnits(view)} price={price?.price} changeBps={live.stats?.changeBps} coinType={view.identity.coinType} /><span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>{recent}</>} />
+        foot={<><MarketCapFoot units={priceUnits(view)} price={price?.price} changeBps={live.stats?.changeBps} coinType={view.identity.coinType} /><span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span></>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }

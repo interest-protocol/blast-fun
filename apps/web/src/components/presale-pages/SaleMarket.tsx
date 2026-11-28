@@ -429,7 +429,7 @@ export function SaleMarket({
     client,
   );
   const liveScreen = useLiveScreen();
-  // A phone reads the last trade under the chart (CSS shows one of the two); the head's copy plays the sound.
+  // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
   const lastTrade = <ChartLastTrade placement="headline" playSound />;
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
   const poolKey = market?.pool ? `${market.pool.venue}:${market.pool.id}` : null;
@@ -476,7 +476,7 @@ export function SaleMarket({
           <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
             <div className={coinStyles.market} data-sale-market="">
               <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={lastTrade} />}
-                foot={<><PresaleMarketMove market={market} move={extras.move} /><ChartLastTrade placement="headline" /></>}><SalePoolChart sale={sale} market={market} pool={market.pool} /></ChartCard>
+                foot={<PresaleMarketMove market={market} move={extras.move} />}><SalePoolChart sale={sale} market={market} pool={market.pool} /></ChartCard>
             </div>
           </ChartMarketCapSupply>
           {extras.note}
@@ -571,10 +571,13 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { live, caps, change } = usePresaleHeadline(market, move);
-  // While an older price holds, the line keeps its space unseen, so the content below does not move.
+  const { currency, live, last, prices, caps, change } = usePresaleHeadline(market, move);
+  // While an older price holds, the rate is being read (caps null), or a priced move waits for the first price (only while a day's move exists), the line keeps its space unseen, so the content below does not move.
+  // A day's open of zero or malformed gives no live move, so it holds nothing.
+  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
+  const pending = movable && ((caps === null && currency?.reading) || (last == null && (prices.usd || caps != null)));
   return <>
-    {change && <PriceChange change={change} held={live ? undefined : true} />}
+    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }

@@ -47,7 +47,7 @@ function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, qu
   if (points.length >= 2) return <ClientOnly><PricePlot points={points} quoteSymbol={quoteSymbol} /></ClientOnly>;
   // The empty plot frame (its axes and gridlines) is the skeleton: the chart draws into the same box.
   if (loading) return <SkeletonRegion className={cx("trading-chart-loading")} label="Loading price history">{null}</SkeletonRegion>;
-  const title = points.length === 1 ? "Waiting for more indexed prices to draw the chart" : hasHistory ? "No recorded prices in this period" : "No price history yet";
+  const title = points.length === 1 ? "More trades fill the chart" : hasHistory ? "Quiet in this period" : "Chart starts with the next trade";
   return <EmptyState role="status" title={title} />;
 }
 

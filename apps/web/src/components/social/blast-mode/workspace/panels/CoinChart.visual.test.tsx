@@ -48,11 +48,11 @@ test("an empty recent TSUI period, an opening observation, older history and a f
   };
   try {
     await show(history);
-    assert.match(document.querySelector('[data-chart-empty="empty"]')?.textContent ?? "", /No recorded prices in this range/);
+    assert.match(document.querySelector('[data-chart-empty="empty"]')?.textContent ?? "", /Quiet in this range/);
     assert.doesNotMatch(document.body.textContent!, /USD pricing unavailable/);
     assert.doesNotMatch(document.body.textContent!, /0\.00%/);
     await show({ ...history, quote: { ...history.quote!, points: [oldPoints[0]] } });
-    assert.match(document.querySelector('[data-chart-empty="sparse"]')?.textContent ?? "", /Not enough price history/);
+    assert.match(document.querySelector('[data-chart-empty="sparse"]')?.textContent ?? "", /More trades fill 24H/);
     await show({ ...history, quote: { ...history.quote!, points: oldPoints } }, false, "launch");
     assert.equal(document.querySelector('[data-chart-empty]'), null);
     assert.match(document.querySelector('[role="img"][aria-label="Observed pool price history"]')?.textContent ?? '', /Close price in TSUI/);
@@ -94,11 +94,11 @@ test("native charts distinguish no trades from unreadable prices", async () => {
     const noTrades = { state: "empty", provenance } as const;
     await show(noTrades);
     assert.ok(document.querySelector('[data-chart-empty="empty"]'));
-    assert.match(document.body.textContent!, /No trades in this range/);
+    assert.match(document.body.textContent!, /Quiet in this range/);
 
     await show({ state: "unavailable", reason: "failed read" });
     assert.ok(document.querySelector('[data-chart-empty="unavailable"]'));
-    assert.doesNotMatch(document.body.textContent!, /No trades in this range/);
+    assert.doesNotMatch(document.body.textContent!, /Quiet in this range/);
 
     await show({
       state: "available", provenance,
@@ -112,7 +112,7 @@ test("native charts distinguish no trades from unreadable prices", async () => {
     }, null);
     assert.ok(document.querySelector('[data-chart-empty="unavailable"]'));
     assert.match(document.body.textContent!, /Price units couldn’t load/);
-    assert.doesNotMatch(document.body.textContent!, /No trades in this range/);
+    assert.doesNotMatch(document.body.textContent!, /Quiet in this range/);
 
     const chartSlot = document.createElement("div");
     const tradeSlot = document.createElement("div");
@@ -137,7 +137,7 @@ test("native charts distinguish no trades from unreadable prices", async () => {
       trigger.dispatchEvent(testEvent("click", { button: 0, detail: 1 }));
     });
     const details = document.querySelector('[role="dialog"][aria-label="View chart values"]');
-    assert.match(details?.textContent ?? "", /No trades in this range/);
+    assert.match(details?.textContent ?? "", /Quiet in this range/);
   } finally {
     await act(async () => root.unmount());
     document.body.innerHTML = "";
