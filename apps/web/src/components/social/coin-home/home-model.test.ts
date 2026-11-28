@@ -80,6 +80,7 @@ const activity = (over: Partial<HomeActivity> = {}): HomeActivity => ({
 
 test("amounts name their asset: USDC as dollars, SUI in SUI, an unknown asset said so; USD only as priced", () => {
   assert.equal(amountText(amount()), "$370");
+  assert.equal(amountText(amount({ atoms: "60000", usd: "0.06" })), "$0.06");
   assert.equal(amountText(sui("100000000000")), "100 SUI");
   assert.equal(amountText(sui("1234500000000")), "1,234.5 SUI");
   assert.equal(amountText(amount({ quote_symbol: null, quote_decimals: null })), "an unlisted coin");

@@ -1,4 +1,4 @@
-import { atomsValue, cents, qm, qs, quoteOf, quoteUsd, readsInCoin } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, shortSaleDollars } from "@blast/core/web/format.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import type { FeedItem, FeedItemBacker, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { WHY_WINDOW_MS } from "@blast/core/modules/social/whys/validate.ts";
@@ -13,7 +13,6 @@ import {
   px,
   qty,
   short,
-  usd0,
   venueName,
   walletHue,
 } from "./post-format";
@@ -115,14 +114,9 @@ const ACTION_KINDS = new Set(["presale_commit", "presale_claim", "trade_buy", "t
 function quoteAmount(atoms: string, presale: FeedItemPresale): string | null {
   if (readsInCoin(quoteOf(presale))) return qm(quoteOf(presale), { usd: null, atoms });
   const dollars = quoteUsd(presale, atoms);
-  if (dollars !== null) return usd0(dollars);
+  if (dollars !== null) return dollarsText(dollars);
   const amount = atomsValue(atoms, presale.quote_decimals);
   return amount === null ? null : `${Math.round(amount).toLocaleString("en-US")} ${presale.quote_symbol}`;
-}
-
-/** Dollars, whole (`$850`); under a dollar in cents (`$0.30`, `<$0.01`), so a real amount never reads `$0`. */
-function dollarsText(dollars: number): string {
-  return dollars > 0 && dollars < 1 ? cents(dollars) : usd0(dollars);
 }
 
 /**
@@ -231,7 +225,7 @@ function openedNews(presale: FeedItemPresale): PostBody {
   return {
     kind: "news",
     headline,
-    sub: goal === null ? null : `Raising ${short(goal)} in ${presale.quote_symbol}.`,
+    sub: goal === null ? null : `Raising ${shortSaleDollars(goal)} in ${presale.quote_symbol}.`,
     closesAtMs,
   };
 }
@@ -419,7 +413,7 @@ export function postView(item: FeedItem, viewerCallsign: string | null, moves: C
     backers: backers && backers.list.length > 0 ? backers : null,
     rockets: item.reactions.rocket ?? 0,
     // A trade's through line counts the buys made through it (a trade intent's attributions), never commits.
-    through: item.through.people > 0 ? { people: item.through.people, volume: short(volume) } : null,
+    through: item.through.people > 0 ? { people: item.through.people, volume: shortSaleDollars(volume) } : null,
     throughWord: trade ? "bought too" : "blasted too",
     cta,
     followCallsign: actor?.type === "account" && !own ? actor.callsign : null,

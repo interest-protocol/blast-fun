@@ -33,7 +33,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
-import { NOT_OPEN_YET, ago, atomsValue, bpsShare, opensAt, ppmPct, px, qm, qp, qty, quoteOf, readsInCoin, shortAddress, usd, usd0, usdc } from "@blast/core/web/format.ts";
+import { NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, ppmPct, px, qm, qp, qty, quoteOf, readsInCoin, shortAddress, usd, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -449,7 +449,7 @@ function RaiseCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
   const currency = coreCoin(sale.quote_type);
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const pending = sale.phase === "pending";
-  const dollars = readsInCoin(quote) && sale.raised_usd !== null && !pending ? ` · ≈ ${usd0(n(sale.raised_usd))}` : "";
+  const dollars = readsInCoin(quote) && sale.raised_usd !== null && !pending ? ` · ≈ ${dollarsText(n(sale.raised_usd))}` : "";
   return (
     <section aria-label="Raise" className={cx("card sale-raise")} data-phase={funding.phase}>
       <span className={cx("sale-raised")}>

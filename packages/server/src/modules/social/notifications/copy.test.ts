@@ -64,6 +64,7 @@ test("UI-13 copy: the lines the design does not draw", () => {
   assert.equal(renderNotification(row({ data: { m: "filled", v: 80 } }), NOW).title, "Meridian is 80% filled");
   const refund = renderNotification(row({ kind: "claim", lifecycle: "cancelled", data: { refund: true, c: "250000000" } }), NOW);
   assert.deepEqual([refund.title, refund.sub], ["Refunds are open for Meridian", "Your $250 refund is ready"]);
+  assert.equal(renderNotification(row({ kind: "claim", lifecycle: "cancelled", data: { refund: true, c: "60000" } }), NOW).sub, "Your $0.06 refund is ready");
   const exact = renderNotification(row({ kind: "funded", raise_target: "100", total_commitments: "100", venue: "cetus" }), NOW);
   assert.equal(exact.sub, "Trading opens on Cetus");
   const noWhy = renderNotification(row({ kind: "follow", data: {}, callsign: "anon_1", display_name: null }), NOW);

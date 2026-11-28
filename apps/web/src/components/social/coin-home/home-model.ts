@@ -1,6 +1,6 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, fillPercent, qs, qsRaised, qm, raisedShort, short, shortAddress, signPct, timeUntil, usd0 } from "@blast/core/web/format.ts";
-import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { ago, bxSigned, dollarsText, fillPercent, qs, qsRaised, qm, raisedShort, short, shortAddress, shortSaleDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactText, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
@@ -46,7 +46,9 @@ export function coinFigure(atoms: string, symbol: string | null, decimals: numbe
 export function amountText(amount: HomeAmount): string {
   if (amount.quote_symbol?.toUpperCase() === "USDC" && amount.quote_decimals !== null) {
     const value = exactAtoms(amount.atoms, amount.quote_decimals);
-    return value === null ? "an unlisted coin" : `$${groupedExact(value, 0)}`;
+    if (value === null) return "an unlisted coin";
+    const dollars = Number(exactText(value));
+    return dollars < 1 ? dollarsText(dollars) : `$${groupedExact(value, 0)}`;
   }
   return coinFigure(amount.atoms, amount.quote_symbol, amount.quote_decimals) ?? "an unlisted coin";
 }
@@ -186,7 +188,7 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
-  const value = usd0(Number(amount.usd));
+  const value = dollarsText(Number(amount.usd));
   return amount.usd_complete ? value : `${value}+`;
 }
 
@@ -440,7 +442,7 @@ export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{
     const targetUsd = dollars(target);
     return {
       raised: raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd),
-      target: targetUsd === null ? null : short(targetUsd),
+      target: targetUsd === null ? null : shortSaleDollars(targetUsd),
     };
   }
   return {

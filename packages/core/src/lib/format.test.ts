@@ -276,3 +276,15 @@ test("qty, bxUsd and bxPx round the printed number half up and keep its minus un
   assert.deepEqual([qty(1_005_000), bxUsd(1.005), bxPx(1.115)], ["1.01M", "$1.01", "$1.12"]);
   assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["-2.5M", "-$5.50", "$0", "$1,410.35"]);
 });
+
+// Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.
+test("a USDC sale's amount under a dollar reads in cents, never as nothing", async () => {
+  const f = await import("./format.ts");
+  const quote = { symbol: "USDC", decimals: 6 };
+  assert.equal(f.qm(quote, { usd: "0.06", atoms: "60000" }), "0.06 USDC");
+  assert.equal(f.qs(quote, { usd: "0.60", atoms: "600000" }), "0.60 USDC");
+  assert.equal(f.usdc(0.003), "<0.01 USDC");
+  assert.equal(f.raisedShort(0.06, 400_000), "$0.06");
+  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortSaleDollars(1)], ["$0", "$1", "$1"]);
+  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortSaleDollars(1_250_000)], ["250 USDC", "-5 USDC", "$1.25M"]);
+});

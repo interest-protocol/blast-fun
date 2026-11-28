@@ -1,4 +1,4 @@
-import { HIDDEN_AMOUNT, multiple, px, qm, qty, quoteOf, readsInCoin, timeLeft, usd, usd0 } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, dollarsText, multiple, px, qm, qty, quoteOf, readsInCoin, timeLeft } from "@blast/core/web/format.ts";
 import { exactAtoms, exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
@@ -32,14 +32,20 @@ export const STATUS_LABELS: Readonly<Record<ProfilePresaleStatus, string>> = {
 
 const num = (value: string | null): number | null => (value === null ? null : Number(value));
 
+/** A route's two-place dollars. It sends a real amount under half a cent as "0.00"; `real` says there is one. */
+function servedDollars(usdValue: string, real: boolean): string {
+  const dollars = Number(usdValue);
+  return real && dollars === 0 ? "<$0.01" : dollarsText(dollars);
+}
+
 /**
- * A sale amount on a profile row: whole dollars for every sale, as the gate's
- * calls, positions and "in right now" rows draw them (`usd(x.amt)`,
- * `usd(x.usd)`; a SUI sale's dollars from the read). R3-40: a SUI amount with
- * no dollar figure (no SUI price) reads in SUI from its atoms, never a guess.
+ * A sale amount on a profile row: whole dollars for every sale (cents under a
+ * dollar), as the gate's calls, positions and "in right now" rows draw them
+ * (a SUI sale's dollars from the read). R3-40: a SUI amount with no dollar
+ * figure (no SUI price) reads in SUI from its atoms, never a guess.
  */
 export function rowMoney(presale: ProfilePresale, usdValue: string | null, atoms: string | null): string {
-  if (usdValue !== null) return usd(Math.round(Number(usdValue)));
+  if (usdValue !== null) return servedDollars(usdValue, /[1-9]/.test(atoms ?? ""));
   if (!readsInCoin(quoteOf(presale))) return "—";
   const amount = exactAtoms(atoms, presale.quote_decimals);
   return amount === null ? "—" : `${groupedExact(amount, presale.quote_decimals)} ${presale.quote_symbol}`;
@@ -286,7 +292,7 @@ function deliveredPosition(position: MePresalePosition, committed: string, hide:
       sub: tokens === null ? `${committed} committed` : `${hide(qty(tokens))} ${presale.symbol} claimed`,
       right: {
         kind: "figures",
-        top: position.value_usd === null ? "Claimed" : hide(usd0(Number(position.value_usd))),
+        top: position.value_usd === null ? "Claimed" : hide(servedDollars(position.value_usd, (tokens ?? 0) > 0)),
         bottom: m === null ? STATUS_LABELS[presale.status] : multiple(m),
         tone: m === null ? null : m >= 1 ? "up" : "down",
       },

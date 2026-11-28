@@ -38,6 +38,11 @@ export function usd0(value: number): string {
   return usd(Math.round(value));
 }
 
+/** Whole dollars (`$850`); under a dollar in cents (`$0.30`, `<$0.01`), so a real amount never reads `$0`. */
+export function dollarsText(dollars: number): string {
+  return dollars > 0 && dollars < 1 ? cents(dollars) : usd0(dollars);
+}
+
 /** Drops trailing fraction zeros: `5.0` → `5`, `1.20` → `1.2`. */
 function trimZeros(text: string): string {
   return text.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
@@ -47,6 +52,11 @@ function trimZeros(text: string): string {
 export function short(value: number): string {
   const exact = value >= 1e3 ? exactNumber(value) : null;
   return exact === null ? usd(value) : `$${numShortExact(exact)}`;
+}
+
+/** `short` for a sale's amount: under a dollar as `dollarsText` writes it. */
+export function shortSaleDollars(value: number): string {
+  return value < 1 ? dollarsText(value) : short(value);
 }
 
 /**
@@ -296,10 +306,11 @@ export function shortFloor(value: number): string {
 /**
  * A raised figure as every surface shows it (the USDC path of the reference's
  * `qsRaised`): rounded down while the sale is still filling, and `short()`
- * from its target, where rounding down would hide an oversubscription.
+ * from its target, where rounding down would hide an oversubscription, and
+ * under a dollar, where it would read as nothing.
  */
 export function raisedShort(raised: number, target: number): string {
-  return raised >= target ? short(raised) : `$${shortFloor(raised)}`;
+  return raised >= target || raised < 1 ? shortSaleDollars(raised) : `$${shortFloor(raised)}`;
 }
 
 /**
@@ -476,7 +487,7 @@ export function qm(quote: SaleQuote | null | undefined, amount: SaleAmount, digi
     const value = coinOf(quote, amount.atoms);
     return value === null ? null : `${groupedExact(value, digits || 2)} ${quote.symbol}`;
   }
-  return amount.usd === null ? null : inUsdc(usd(Number(amount.usd), digits));
+  return amount.usd === null ? null : usdc(Number(amount.usd), digits);
 }
 
 /**
@@ -485,12 +496,12 @@ export function qm(quote: SaleQuote | null | undefined, amount: SaleAmount, digi
  * becomes `184,221 USDC`. Prices (`qp`) stay in dollars.
  */
 function inUsdc(dollars: string): string {
-  return dollars.startsWith("-$") ? `-${dollars.slice(2)} USDC` : `${dollars.replace(/^\$/, "")} USDC`;
+  return `${dollars.replace("$", "")} USDC`;
 }
 
-/** A USDC sale's money figure as the tweened counters draw it: `184,221 USDC`. */
+/** A USDC sale's money figure, as the tweened counters draw it: `184,221 USDC`; without `digits`, by `dollarsText`'s rule. */
 export function usdc(value: number, digits = 0): string {
-  return inUsdc(usd(value, digits));
+  return inUsdc(digits === 0 ? dollarsText(value) : usd(value, digits));
 }
 
 /** The gate's `qs`: compact — `short()` for a USDC sale, else `numShort` with the symbol: `400K SUI`, `1.25M SUI`. */
@@ -499,7 +510,7 @@ export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): str
     const value = coinOf(quote, amount.atoms);
     return value === null ? null : `${numShortExact(value)} ${quote.symbol}`;
   }
-  return amount.usd === null ? null : inUsdc(short(Number(amount.usd)));
+  return amount.usd === null ? null : inUsdc(shortSaleDollars(Number(amount.usd)));
 }
 
 /**
