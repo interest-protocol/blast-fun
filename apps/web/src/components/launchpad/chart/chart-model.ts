@@ -92,15 +92,35 @@ const QUIET_RANGE_TRADES = 3;
 /**
  * Whether a bounded range the viewer did not link to holds under `QUIET_RANGE_TRADES` trades while the coin
  * traded before it: a saved 6H on a quiet coin then opens on all history instead of one candle.
- * `pages` are the range's reads: their tail can reach before the range (`chartTailRequest`).
+ * `reads` are every pool's read of the range (their tail can reach before it, `chartTailRequest`). It judges only
+ * when every read answered: a failed or stale read says nothing about how quiet the coin is.
  */
-export function quietRange(controls: ChartControls, pages: readonly Pick<ChartCandlePage, "candles">[], now: number, launchAt?: number): boolean {
+export function quietRange(controls: ChartControls, reads: readonly Section<Pick<ChartCandlePage, "candles">>[], now: number, launchAt?: number): boolean {
   const from = chartRequest(controls, now).from;
-  if (from === undefined || controls.range === "live") return false;
-  const candles = pages.flatMap((page) => page.candles);
+  if (from === undefined || controls.range === "live" || reads.length === 0) return false;
+  if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
+  const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
   const trades = candles.reduce((sum, candle) => candle.bucketStart >= from ? sum + candle.trades : sum, 0);
   const older = (launchAt ?? Infinity) < from || candles.some((candle) => candle.bucketStart < from);
   return trades < QUIET_RANGE_TRADES && older;
+}
+
+/** The one field a link names, or `undefined` when it is absent or doubled. */
+function linkedField(search: string, key: string): string | undefined {
+  const values = new URLSearchParams(search).getAll(key);
+  return values.length === 1 ? values[0] : undefined;
+}
+
+/** Whether a link names one valid range: an invalid or doubled `?range=` names none. */
+export function linkedRange(search: string): boolean {
+  const range = linkedField(search, "range");
+  return range === "live" || CHART_RANGES.some((item) => item === range);
+}
+
+/** The one valid interval a link names, if any. */
+export function linkedInterval(search: string): ChartInterval | undefined {
+  const interval = linkedField(search, "interval");
+  return LIVE_CHART_INTERVALS.find((item) => item === interval);
 }
 
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;

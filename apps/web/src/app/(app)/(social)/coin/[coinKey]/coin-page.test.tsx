@@ -363,7 +363,7 @@ test("indexed lifecycle data never enables execution before the launch can be re
   Object.assign(fixture.state, {indexed: "live", fresh: "live"});
 });
 
-test("a direct link's chart interval and range reach the chart, so a refresh reads the same history", async () => {
+test("a direct link's chart interval and range reach the chart, so a reload reads the same history", async () => {
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   try {
     const chart = async (search: Record<string, string>) => {
@@ -374,9 +374,9 @@ test("a direct link's chart interval and range reach the chart, so a refresh rea
     assert.deepEqual(linked.props.controls, { interval: "1h", range: "7d" });
     const details = JSDOM.fragment(renderToStaticMarkup(linked)).querySelector('button[aria-label="Source details"]');
     assert.equal(details, null);
+    // This fixture serves no candles: a failed chart read judges nothing, so the saved default stays (`quietRange`).
     const plain = await chart({ interval: "bogus" });
-    assert.deepEqual(plain.props.controls, { interval: "1w", range: "all" }, "the default 24 hours, quiet on this coin, opens on all history");
-    assert.deepEqual((await chart({ range: "24h", interval: "bogus" })).props.controls, { interval: "15m", range: "24h" }, "a linked range stays");
+    assert.deepEqual(plain.props.controls, { interval: "15m", range: "24h" }, "a failed chart read keeps the default 24 hours");
     assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "1w", range: "all" });
     assert.deepEqual((await chart({ range: "live", interval: "1h" })).props.controls, { interval: "1s", range: "live" });
     Object.assign(fixture.state, { indexed: "live", fresh: "live" });

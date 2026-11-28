@@ -294,28 +294,49 @@ export function barFit(plot: number, count: number): Readonly<{ space: number; o
 export const PRICE_TAG_PX = 18;
 
 /**
- * Which high and low marks to draw over `bars` in a `plot` px tall price pane. One flat price needs neither (each
- * would print the same figure); a mark within a price tag's height of the last close would sit under its tag.
+ * Which high and low marks to draw over the `visible` bars, as the price axis places them (`y`, px). One flat price
+ * needs neither (each would print the same figure); a mark within a price tag's height of the tag on the latest
+ * close would sit under it.
  */
-export function priceMarks(bars: readonly Bar[], plot: number, last: boolean): Readonly<{ high: boolean; low: boolean }> {
-  if (!bars.length) return { high: false, low: false };
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null): Readonly<{ high: boolean; low: boolean }> {
+  if (!visible.length) return { high: false, low: false };
   let high = -Infinity, low = Infinity;
-  for (const bar of bars) {
+  for (const bar of visible) {
     high = Math.max(high, bar.high);
     low = Math.min(low, bar.low);
   }
   if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
-  const close = bars.at(-1)!.close;
-  const near = (value: number) => last && Math.abs(value - close) / (high - low) * plot < PRICE_TAG_PX;
+  const tag = close === null ? null : y(close);
+  const near = (value: number) => {
+    const at = y(value);
+    return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
+  };
   return { high: !near(high), low: !near(low) };
 }
 
-/** The price axis's labels less any the current-price tag at `value` would cover. */
-export function ticksClearOf<T extends Readonly<{ coord: number; value: number | string }>>(ticks: readonly T[], value: number | null): T[] {
+/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick. */
+export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null): number[] {
   const first = ticks[0], last = ticks.at(-1);
-  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [...ticks];
+  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [];
   const coord = first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value));
-  return ticks.filter((tick) => Math.abs(tick.coord - coord) >= PRICE_TAG_PX);
+  return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
+}
+
+/** The ticks with the covered ones' labels blank: their grid lines stay. */
+export function blankTicks<T extends Readonly<{ text: string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+  const blank = new Set(covered);
+  return ticks.map((tick, index) => blank.has(index) ? { ...tick, text: "" } : tick);
+}
+
+/**
+ * How a bar is coloured. A bar with no volume is a held bucket carrying the last price, never a trade: it is drawn
+ * faint. A traded bar is up or down on its own open, or flat when it closed where it opened.
+ */
+export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null): "up" | "down" | "flat" | "held" {
+  if (!bar || !bar.volume) return "held";
+  if (bar.close > bar.open) return "up";
+  if (bar.close < bar.open) return "down";
+  return "flat";
 }
 
 /**

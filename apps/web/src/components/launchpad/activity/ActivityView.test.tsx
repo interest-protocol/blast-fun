@@ -25,7 +25,7 @@ import {
   type FlowState,
   type ListState,
 } from "./activity-model";
-import { WalletTradesProvider } from "./wallet-trades";
+import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
 import { ActivityView, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./CoinActivity";
 
@@ -401,6 +401,31 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.equal(toggle.getAttribute("aria-checked"), "false");
   assert.deepEqual(times(), dates.slice(0, 4));
   assert.equal(requests.length, 1);
+});
+
+test("the last trade the chart names skips only tiny trades, so a 50-cent trade still counts", async (t) => {
+  const { rows: all, next, provenance } = activity("migrated").view!;
+  const [first, second] = all.filter(isActivityTrade);
+  const rows = [{ ...first!, amounts: { ...first!.amounts, quote: 1_000n } }, { ...second!, amounts: { ...second!.amounts, quote: 500_000n } }];
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => root.unmount()); });
+  const seen: { latest: ActivityRow | null } = { latest: null };
+  function Latest() {
+    seen.latest = useLatestActivityTrade();
+    return null;
+  }
+  await act(async () => root.render(<WalletTradesProvider deployer={null}>
+    <CoinActivity
+      compact
+      source={{ launchId: COIN_FIXTURE.launchId, expected: null, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 }, explorer: EXPLORER, anchor: null }}
+      initialActivity={{ kind: "rows", rows, next, provenance, lagging: false }}
+    />
+    <Latest />
+  </WalletTradesProvider>));
+  assert.equal(seen.latest?.position, rows[1]!.position, "a tenth of a cent is dust; fifty cents is a trade, the switch on or off");
 });
 
 test("a vault claim preserves the trades and appears only in the full activity ledger", () => {

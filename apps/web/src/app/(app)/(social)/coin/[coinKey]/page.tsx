@@ -8,7 +8,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
-import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
+import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, pageLifecycle, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
@@ -105,8 +105,9 @@ async function readEntryChart(
   if (!market || typeof chart === "string") return { chart, snapshot: undefined };
   const now = Date.now();
   const snapshot = await readChartSnapshot(chart.source, chart.initialControls, market, now);
-  const pages = snapshot.pools.flatMap(([, read]) => read.page ? [read.page] : []);
-  if (query.has("range") || !quietRange(chart.initialControls, pages, now, chart.source.launchAt)) return { chart, snapshot };
+  // A failed pool read judges nothing, and costs no second read (`quietRange`).
+  const reads = snapshot.pools.map(([, read]) => read.section);
+  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now, chart.source.launchAt)) return { chart, snapshot };
   const all = new URLSearchParams(query);
   all.set("range", "all");
   const wide = chartFor(all);

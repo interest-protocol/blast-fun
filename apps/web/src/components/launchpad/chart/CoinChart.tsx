@@ -5,13 +5,14 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { chartFromSnapshot, chartPoolKeys, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { afterChartSourceRead, allChartInterval, chartKey, denseInterval, quietRange, tradedBuckets, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, allChartInterval, chartKey, denseInterval, tradedBuckets, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
 import { useChartUnits } from "./chart-market-cap";
-import { ChartStream, type ChartStreamStatus } from "./chart-stream";
+import { ChartStream } from "./chart-stream";
+import { streamNotice, streamStart, type ChartNoticeStatus } from "./chart-stream-notice";
 import { useChartPrice } from "./chart-live-price";
-import { useCoinChartControls } from "./chart-preferences";
+import { useCoinChartControls, useEntryRange } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
@@ -43,7 +44,7 @@ export function CoinChart({
   const expected = useMemo(() => network && deployment ? { network, deployment } : null, [network, deployment]);
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const stream = useRef<ChartStream | null>(null);
-  const [streamStatus, setStreamStatus] = useState<ChartStreamStatus>("connecting");
+  const [streamStatus, setStreamStatus] = useState<ChartNoticeStatus>("starting");
   const liveScreen = useLiveScreen();
   const known = useRef(state.migration);
   const [requestAt, setRequestAt] = useState(entry?.readAt ?? 0);
@@ -59,11 +60,10 @@ export function CoinChart({
     ? { cursor: migrationCursor, timestampMs: migrationTimestamp, curvePoolKey: migrationCurve, venuePoolKey: migrationVenue }
     : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
 
-  // A saved range this coin barely traded in opens on all history instead, once, as the server does (`quietRange`).
-  // The viewer's own pick is never stepped away from.
-  const rangeChecked = useRef(false);
+  // A saved range this coin barely traded in opens on all history instead, once, as the server does.
+  const entryRange = useEntryRange(source.launchAt);
   const change = (choice: ChartControls, remember = true) => {
-    if (remember) rangeChecked.current = true;
+    if (remember) entryRange.picked();
     stream.current?.stop();
     setUseEntry(false);
     const next = commit(choice, remember);
@@ -77,20 +77,17 @@ export function CoinChart({
   const stepToDensity = useEffectEvent((reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
     if (reads.size < pools.length) return;
     const sections = [...reads.values()];
-    if (sections.some((section) => section.state === "unavailable" || section.state === "stale")) return;
-    if (!rangeChecked.current) {
-      rangeChecked.current = true;
-      const pages = sections.flatMap((section) => section.state === "available" ? [section.data] : []);
-      if (!new URLSearchParams(window.location.search).has("range") && quietRange(controls, pages, Date.now(), source.launchAt)) {
-        queueMicrotask(() => { if (current()) change({ ...controls, range: "all" }, false); });
-        return;
-      }
+    // Outside the stream's callback: changing controls stops this stream.
+    const wide = entryRange.step(controls, sections);
+    if (wide) {
+      queueMicrotask(() => { if (current()) change(wide, false); });
+      return;
     }
+    if (sections.some((section) => section.state === "unavailable" || section.state === "stale")) return;
     if (!liveScreen || chosen || densityChecked.current) return;
     densityChecked.current = true;
     const traded = sections.flatMap((section) => section.state === "available" ? tradedBuckets(section.data.candles) : []);
     const interval = denseInterval(traded, controls, Date.now());
-    // Outside the stream's callback: changing controls stops this stream.
     if (interval !== controls.interval) queueMicrotask(() => { if (current()) change({ ...controls, interval }, false); });
   });
 
@@ -101,9 +98,7 @@ export function CoinChart({
     const startedAt = seed?.readAt ?? Date.now();
     const pools = chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, controls, startedAt);
     const densityReads = new Map<string, Section<ChartCandlePage>>();
-    // A stream's first fences are its start, not a recovery: until it first streams they read as connecting
-    // (silent over the server's chart), so a reload never flashes "Updating price history…".
-    let streamed = false;
+    const start = streamStart(setStreamStatus);
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
       pools,
@@ -127,15 +122,13 @@ export function CoinChart({
         });
         setRequestAt(Date.now());
       },
-      onStatus: (status) => {
-        if (status === "streaming") streamed = true;
-        setStreamStatus(!streamed && status === "recovering" ? "connecting" : status);
-      },
+      onStatus: (status) => { if (stream.current === client) start.status(status); },
       livePolls: !liveScreen,
     });
     stream.current = client;
     client.start(seed?.pools);
     return () => {
+      start.stop();
       client.stop();
       if (stream.current === client) stream.current = null;
     };
@@ -147,8 +140,7 @@ export function CoinChart({
   };
 
   const key = chartKey(controls);
-  const preview = useEntry && entry?.key === key;
-  const updates = chartUpdateText(streamStatus, preview);
+  const updates = streamNotice(streamStatus);
   const { shown, plotCurve } = plotForControls(state, source, controls, committed, venuePoolKey, requestAt);
 
   return (
@@ -175,19 +167,6 @@ export function CoinChart({
     />
     </ChartCoin.Provider>
   );
-}
-
-const STREAM_TEXT: Readonly<Record<ChartStreamStatus, string | null>> = {
-  streaming: null,
-  paused: null,
-  recovering: "Updating price history…",
-  reconnecting: "Trade updates delayed.",
-  unavailable: "Trade updates delayed.",
-  connecting: "Connecting price updates…",
-};
-
-function chartUpdateText(status: ChartStreamStatus, preview: boolean): string | null {
-  return preview && status === "connecting" ? null : STREAM_TEXT[status];
 }
 
 /**
