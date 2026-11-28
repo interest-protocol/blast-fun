@@ -152,6 +152,10 @@ test("the rate is pending until the first read answers, and a failed read ends i
   assert.equal(shown(), "none pending", "the first read is out");
   assert.equal(unit(), "USD pending", "the page holds its dollar view, never the quote coin first");
 
+  // The price client batches its reads a tick before it fetches: fail the read only once it is out.
+  await waitFor(() => reads.mock.callCount() > 0, "the first read is out", 5_000);
+  assert.equal(shown(), "none pending", "still pending once the read is out");
+  assert.equal(unit(), "USD pending", "still the dollar view once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => shown() === "none settled", "the failed read ends the pending state", 5_000);
   assert.equal(unit(), "SUI settled", "with no rate the page falls back to the quote coin");
@@ -171,7 +175,7 @@ test("the rate is pending until the first read answers, and a failed read ends i
 test("a stale cached rate is pending while its refetch is out", async (t) => {
   const { client, container, root } = harness(t);
   let answer: (response: Response) => void = () => {};
-  t.mock.method(globalThis, "fetch", () => new Promise((resolve) => { answer = resolve; }));
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((resolve) => { answer = resolve; }));
   const { queryKey } = priceQuery({ kind: "coin", id: CREATE_SUI_QUOTE_TYPE, window: "1h" });
   client.setQueryData<SocialPriceHistory | null>(queryKey, () => ({
     presale_id: null, coin_type: CREATE_SUI_QUOTE_TYPE, tier: "5m", from_ms: 0, points: [],
@@ -181,6 +185,9 @@ test("a stale cached rate is pending while its refetch is out", async (t) => {
   const shown = () => container.querySelector("output")?.textContent;
   await act(async () => root.render(<QueryProvider client={client}><RateState /></QueryProvider>));
   assert.equal(shown(), "none pending", "the stale price is no rate, and its refetch is out");
+  // The price client batches its reads a tick before it fetches: answer the refetch only once it is out.
+  await waitFor(() => reads.mock.callCount() > 0, "the refetch is out", 5_000);
+  assert.equal(shown(), "none pending", "still pending once the refetch is out");
   await act(async () => answer(new Response("{}", { status: 500 })));
   await waitFor(() => shown() === "none settled", "the failed refetch ends the pending state", 5_000);
 });

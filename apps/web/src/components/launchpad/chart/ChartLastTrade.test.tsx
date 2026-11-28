@@ -162,7 +162,7 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
   const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
   let fail: (error: Error) => void = () => {};
-  t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
   const host = dom.document.createElement("div");
   const root = createRoot(host);
   t.after(async () => { await act(() => root.unmount()); });
@@ -175,6 +175,9 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
     </CoinPriceCurrencyProvider>
   </QueryProvider>));
   assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —");
+  // The price client batches its reads a tick before it fetches: fail the read only once it is out.
+  await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —", "still pending once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
 });
@@ -186,7 +189,7 @@ test("picking the quote coin while the dollar rate is read keeps USD pickable un
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
   const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
   let fail: (error: Error) => void = () => {};
-  t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
   const host = dom.document.createElement("div");
   const root = createRoot(host);
   t.after(async () => { await act(() => root.unmount()); });
@@ -200,6 +203,8 @@ test("picking the quote coin while the dollar rate is read keeps USD pickable un
   // This fails if the USD option is guarded by `pending`, which is false once SUI is chosen.
   assert.equal(option("SUI").getAttribute("aria-pressed"), "true", "the page shows SUI");
   assert.equal(option("USD").disabled, false, "the read is still out: USD stays a choice");
+  await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
+  assert.equal(option("USD").disabled, false, "USD stays a choice once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => option("USD").disabled, "no rate: USD is off", 5_000);
 });
