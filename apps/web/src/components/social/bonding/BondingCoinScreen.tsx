@@ -46,7 +46,7 @@ import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
 import { ChartPriceLaunch, useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
-import { ChartMarketCapSupply, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
@@ -62,7 +62,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, HELD_CHANGE, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -167,16 +167,15 @@ function capChange(changeBps: number | null | undefined): PriceMoveLabel | null 
   return changeBps == null ? null : { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
 }
 
-/** The width a 24h move takes, kept unseen until the first one arrives. */
-const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
-
 /**
- * The market cap leads once the page has a supply and a rate; the price stays small under it in the
- * chosen currency. Without either, the price leads, as on a coin with no supply.
+ * The market cap leads once the page has a supply and a rate, and as a dash while that rate is read; the
+ * price stays small under it in the chosen currency. Without either, the price leads, as on a coin with no supply.
  */
 function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
   const capRate = useMarketCapRate();
-  if (capRate == null || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
+  const leads = useMarketCapLeads();
+  if (!leads || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
+  if (capRate == null) return { cap: { figure: NO_VALUE, reserve: null }, capUsd: null };
   const caps = poolPrices(units.memeDecimals, units.quoteDecimals, capRate);
   return {
     cap: {

@@ -329,6 +329,16 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   assert.ok(progress(), "the progress card is drawn");
   assert.doesNotMatch(progress(), /Holders/, "an unknown count is no figure, never 0");
   assert.equal(rate(), "USD 2", "the 60 s read stands in before the stream's first price");
+  // A quiet coin's replayed frame sits at or before the page's read: its 24h move still shows, since the read has none.
+  const quiet = read.provenance.checkpoint!;
+  const row = () => container.querySelector('[class*="marketPrice"]')?.textContent ?? "";
+  await act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint: quiet, timestamp_ms: Date.now(), cursor: `${quiet}:0:0:0`, provenance: {}, market: { change_24h_bps: "1250" } });
+    }
+  });
+  await waitFor(() => /\+12\.50%/.test(row()), "the replayed frame's 24h move", 5_000);
   const checkpoint = read.provenance.checkpoint! + 5;
   const quoteKey = coinKey(quote);
   assert.ok(quoteKey);

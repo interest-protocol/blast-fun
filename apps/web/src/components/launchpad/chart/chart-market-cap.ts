@@ -23,13 +23,27 @@ export function useMarketCapRate(): string | null | undefined {
 }
 
 /**
+ * Whether the page leads with the market cap: it knows its supply and has the rate, or is still reading
+ * the rate (the cap shows a dash meanwhile, so the labels do not change when it lands). Undefined on a
+ * page with no supply; false once a read ends with no rate, and the price leads.
+ */
+export function useMarketCapLeads(): boolean | undefined {
+  const capRate = useMarketCapRate();
+  const reading = useCoinPriceCurrency()?.reading === true;
+  return capRate === undefined ? undefined : capRate !== null || reading;
+}
+
+/**
  * The chart's unit. `quoteUsd` scales every price the chart shows: to market cap in USD when the
  * page has a supply and a rate, else to the price in the chosen currency. `tradeUsd` stays the
- * quote's own rate, for each trade's dollar size.
+ * quote's own rate, for each trade's dollar size. `marketCap` holds from the first paint on a page
+ * that will lead with the cap; `holding` is set until its rate lands (the chart keeps its loading frame
+ * rather than plot prices under a market-cap label), and while the page's USD rate is still out.
  */
 export function useChartUnits(standaloneRate: string | null = null) {
   const currency = useCoinPriceCurrency();
   const capRate = useMarketCapRate();
+  const leads = useMarketCapLeads() === true;
   const tradeUsd = currency ? currency.quoteUsd : standaloneRate;
-  return { quoteUsd: capRate ?? tradeUsd, tradeUsd, marketCap: capRate != null };
+  return { quoteUsd: capRate ?? tradeUsd, tradeUsd, marketCap: leads, holding: currency?.pending === true || (leads && capRate == null) };
 }

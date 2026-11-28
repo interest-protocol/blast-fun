@@ -500,11 +500,12 @@ function chartWalletTrades(activity: ReturnType<typeof useWalletTrades>, deploye
 
 /** The figure's accessible name: what is plotted (for market cap, its basis), over which range, and the graduation when it is in view. */
 function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartGeometry>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
-  const plotted = marketCap ? "market cap in USD, each price times today's supply in circulation at today's rate" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
+  const plotted = marketCap ? "market cap in USD" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
   const metric = !compact ? plotted : `${plotted} and volume in ${source.quoteSymbol}`;
+  const basis = marketCap ? ` Each price times today's supply in circulation, at today's ${source.quoteSymbol} price in USD.` : "";
   const markerVisible = migrationAt !== undefined && migrationAt >= geometry.start && migrationAt <= geometry.end;
   const event = markerVisible ? ` ${graduation} on ${clock(migrationAt)}.` : "";
-  return `${source.symbol} ${metric}. ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
+  return `${source.symbol} ${metric}.${basis} ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
 }
 
 function walletRipple(trades: readonly WalletChartTrade[], live: ReturnType<typeof useCandleTrade>, interval: ChartControls["interval"]): WalletRipple | null {

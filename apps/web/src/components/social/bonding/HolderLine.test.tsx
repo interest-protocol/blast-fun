@@ -36,8 +36,9 @@ world.portfolio = {
 };
 
 // A rail elsewhere on the page (a sale's sits in the shell's aside), reporting the coin in another spelling.
-function Rail({ atoms }: Readonly<{ atoms: bigint | null }>) {
-  usePublishHeldBalance("0x0000000000000000000000000000000000000000000000000000000000000002::nogas::NOGAS", atoms);
+const WALLET = "0xa";
+function Rail({ atoms, wallet }: Readonly<{ atoms: bigint | null; wallet: string }>) {
+  usePublishHeldBalance("0x0000000000000000000000000000000000000000000000000000000000000002::nogas::NOGAS", atoms, wallet);
   return null;
 }
 
@@ -49,9 +50,9 @@ async function mount(signedIn: boolean, atoms: bigint | null, callsign: string |
   dom.document.body.append(container);
   const root = createRoot(container);
   test.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
-  const render = (next: bigint | null) => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
+  const render = (next: bigint | null, wallet = WALLET) => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
     <ChartMarketCapSupply value={{ atoms: "1000", decimals: 0 }}><HolderLine coinType={COIN} capUsd="1000" /></ChartMarketCapSupply>
-    <Rail atoms={next} />
+    <Rail atoms={next} wallet={wallet} />
   </HeldBalanceProvider></QueryProvider>));
   await render(atoms);
   return { client, container, render };
@@ -90,6 +91,19 @@ test("another account starts with no balance, so nothing is read for it until it
   await render(10n);
   assert.equal(container.textContent, "");
   assert.equal(world.reads, 1);
+});
+
+test("another wallet starts with no balance, so the line goes until that wallet's own read", async () => {
+  const { container, render } = await mount(true, 10n);
+  assert.match(container.textContent ?? "", /^In at \$100/);
+  // The trader switches wallets: the rail's read for the new one is out, and the last wallet's balance does not stand for it.
+  await render(null, "0xb");
+  assert.equal(container.textContent, "");
+  // The same address in its long spelling is the same wallet.
+  await render(10n, `0x${"0".repeat(63)}b`);
+  assert.match(container.textContent ?? "", /^In at \$100/);
+  await render(null, "0xb");
+  assert.match(container.textContent ?? "", /^In at \$100/);
 });
 
 test("nothing is read for a signed-out viewer, a non-holder, or before the rail knows the balance", async () => {

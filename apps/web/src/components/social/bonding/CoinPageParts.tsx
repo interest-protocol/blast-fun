@@ -13,6 +13,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
+import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import styles from "./bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
@@ -106,6 +107,9 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
 
 /** The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an older price holds the slot. */
+/** The width a 24h move takes, kept unseen until the first one arrives. */
+export const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
+
 export function PriceChange({ change, held }: Readonly<{ change: PriceMoveLabel; held?: true }>) {
   const { amountsHidden } = useShellPrefs();
   if (amountsHidden) return null;
@@ -154,7 +158,8 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
   const leadReserve = cap ? cap.reserve : reserve;
   return <>
     <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
-    {change && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
+    {/* Beside a market cap, the move keeps its space until it arrives, so the line does not wrap late. */}
+    {(change || cap) && <PriceChange change={change ?? HELD_CHANGE} held={change && leadReserve == null ? undefined : true} />}
     {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
       {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
     </span>}

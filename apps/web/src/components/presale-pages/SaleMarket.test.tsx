@@ -349,7 +349,9 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   // The circulating supply and the rate make the market cap the headline; the price waits under it.
-  assert.match(html, /<span>Market cap<\/span><strong>—<\/strong><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/);
+  // The 24h move keeps its space, unseen, between the cap and the price.
+  const dashed = /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true" aria-hidden="true">[^<]*<span>24h<\/span><\/span><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/;
+  assert.match(html, dashed);
   assert.doesNotMatch(html, /\+\$0\.0137/);
   // The chart's axis reads the same market cap.
   assert.match(html, /<h2>Market cap<\/h2>/);
@@ -361,6 +363,29 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   assert.doesNotMatch(priced, /<h2>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
+  client.clear();
+});
+
+test("while the dollar rate is read, a sale with a supply already leads with a dashed market cap", () => {
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl");
+  const sale = { ...detail.presale, price_usd: null };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const market = fixtureCoinMarket({ pool, price_usd: null, price_as_of_ms: null });
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], market);
+  const render = () => renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
+  const reading = render();
+  // No rate yet: the labels are the ones the rate will fill, so nothing renames when it lands.
+  assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(reading, /<h2>Market cap<\/h2>/);
+  assert.doesNotMatch(reading, /<span>Price<\/span>/);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale_id}`, "24h"), {
+    coin_type: sale.sale_token,
+    quote: { coin_type: market.quote.type, symbol: market.quote.symbol, price: "0.0123", as_of_ms: FIXTURE_NOW },
+  });
+  const rated = render();
+  assert.match(rated, /<span>Market cap<\/span>/);
+  assert.match(rated, /<h2>Market cap<\/h2>/);
   client.clear();
 });
 

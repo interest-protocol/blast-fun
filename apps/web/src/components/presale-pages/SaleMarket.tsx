@@ -43,8 +43,8 @@ import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
-import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
-import { ChartMarketCapSupply, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { ChartCard, CoinCapFigure, CoinPriceFigure, HELD_CHANGE, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -541,9 +541,10 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const prices = poolPrices(market.decimals, market.quote.decimals, currency?.quoteUsd);
   const capRate = useMarketCapRate();
   const caps = capRate == null ? capRate : poolPrices(market.decimals, market.quote.decimals, capRate);
+  const leads = useMarketCapLeads() === true;
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const dayMove = (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move;
-  return { currency, live, last, prices, caps, change: presaleChange(dayMove, last, prices.usd, caps != null) };
+  return { currency, live, last, prices, caps, leads, change: presaleChange(dayMove, last, prices.usd, caps != null) };
 }
 
 /** With the market cap leading, the move is its percentage alone: the price line below names the currency. */
@@ -553,14 +554,16 @@ function presaleChange(move: PriceMove | null | undefined, last: string | null, 
 }
 
 function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode }>) {
-  const { currency, live, last, prices, caps, change } = usePresaleHeadline(market, move);
+  const { currency, live, last, prices, caps, leads, change } = usePresaleHeadline(market, move);
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
   const held = !shown && !currency?.pending && last != null;
-  const cap = caps && {
+  let cap: CapFigure | null | undefined = caps && {
     figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={shown.cursor} /> : NO_VALUE,
     reserve: held ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
   };
+  // While the rate is read on a page with a supply, the market cap leads as a dash, so its label never changes.
+  if (!caps && leads) cap = { figure: NO_VALUE, reserve: null };
   return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={shown.cursor} /> : NO_VALUE}
@@ -571,10 +574,10 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { live, caps, change } = usePresaleHeadline(market, move);
+  const { live, caps, leads, change } = usePresaleHeadline(market, move);
   // While an older price holds, the line keeps its space unseen, so the content below does not move.
   return <>
-    {change && <PriceChange change={change} held={live ? undefined : true} />}
+    {(change || leads) && <PriceChange change={change ?? HELD_CHANGE} held={change && live ? undefined : true} />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }
