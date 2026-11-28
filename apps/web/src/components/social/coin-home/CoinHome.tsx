@@ -22,7 +22,7 @@ import { useSocialViewer } from "../SignInGate";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
 import { rememberHomeFilters, restoreHomeFilters } from "./home-filter-preferences";
-import { parseHomeSections, serializeHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
+import { parseHomeSections, serializeHomeSections, shownHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
 import { HOME_DEFAULT_FEED, activeFilterCount, discoverQueryOf, stageDefaultSort, tabOf, viewSearchOf, viewStateOf, withView, type HomeViewState } from "./home-state";
 import { useTabPrefetch } from "./use-sort-prefetch";
 import { setHomeRows, useHomeRows } from "./use-home-rows";
@@ -244,7 +244,9 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const discovery = (
     <RankingsSlot.Provider key="discovery" value={rankingsStore}>
       <HomeSections
-        empty={<EmptyState framed title="Every section is hidden">Restore sections from Customize Home.</EmptyState>}
+        empty={phone
+          ? <EmptyState action={customize} framed title="Pick what Home shows" />
+          : <EmptyState framed title="Pick what Home shows">Use Customize Home, top right.</EmptyState>}
         prefs={prefs}
         sections={specs}
       />
@@ -259,7 +261,8 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
         {late ? <ListsLate className={styles.lateLine} /> : null}
         <PinnedLaunches curves={pinned?.curves} now={now} nowMs={nowMs} initialPinSeed={pinned?.seed ?? ""} presales={pinned?.presales} />
         {phone ? [discovery, tape] : [tape, discovery]}
-        {phone ? <div className={styles.customize}>{customize}</div> : null}
+        {/* With every section hidden, the empty card carries the control instead. */}
+        {phone && shownHomeSections(prefs).length > 0 ? <div className={styles.customize}>{customize}</div> : null}
       </div>
     </div>
 

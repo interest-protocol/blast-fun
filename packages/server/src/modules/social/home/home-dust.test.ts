@@ -104,7 +104,7 @@ test("progress, market cap and last trade: highest first, unknown last, ties by 
   assert.deepEqual(walk(rows, "last_trade"), lastTrade);
 });
 
-test("Closest to graduating: curves traded in the last 24 hours lead by progress, so a dormant curve never tops a live one; paging crosses the groups", () => {
+test("Graduating: curves traded in the last 24 hours lead by progress, so a dormant curve never tops a live one; paging crosses the groups", () => {
   const rows = [
     rankable("dormant-ready", { progressBps: 10_000 }),
     rankable("dormant-high", { progressBps: 9_000 }),
@@ -125,7 +125,7 @@ test("a cursor carries progress, market cap and last trade, and the idle bit (ve
   assert.deepEqual(decodeHomeCursor(encodeHomeCursor({ ...position, idle: true }), "progress"), position);
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [5, "progress", "x", 0, 0, 0, 0, 0, null, null, null, null, 10_001, null, null]), "progress"), "progress is at most 100%");
   const v4 = encodeCursor("discover", [4, "relevant", "dust", 903, 0, 0, 0, 0, null, null, 8, 3.2]);
-  // A recently traded curve (Closest to graduating's first group): version 7 carries the bit.
+  // A recently traded curve (Graduating's first group): version 7 carries the bit.
   assert.deepEqual(decodeHomeCursor(encodeHomeCursor({ ...position, idle: true, recentlyTraded: true }), "progress"), { ...position, idle: true, recentlyTraded: true });
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [7, "progress", "x", 0, 0, 0, 0, 0, null, null, null, null, 10, null, null, true, false]), "progress"), "version 7 is only written for a recently traded curve");
   assert.deepEqual(decodeHomeCursor(v4, "relevant"), { sort: "relevant", coinType: "dust", score: 903, breadth: 0, activity: 0, recency: 0, volume: 0, latestMs: null, launchedMs: null, holders: 8, fdvUsd: 3.2 });
@@ -137,7 +137,7 @@ test("stages: almost needs a known progress, however low; graduated needs a DEX 
   const graduated = { ...HOME_DEFAULT_QUERY, stage: "graduated" as const };
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 2_829 }), true, "no fixed line: a curve at 28% lists");
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 0 }), true);
-  assert.equal(passesFilters(almost, candidate), false, "a curve with an unknown target is not on Closest to graduating");
+  assert.equal(passesFilters(almost, candidate), false, "a curve with an unknown target is not on Graduating");
   assert.equal(passesFilters(almost, { ...candidate, graduated: true }), false);
   assert.equal(passesFilters(graduated, { ...candidate, graduated: true }), true);
   assert.equal(passesFilters(graduated, { ...candidate, progressBps: 9_000 }), false, "a curve still filling is not graduated");

@@ -600,7 +600,7 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_tracked_coverage");
     assert.deepEqual(await manifestVolume(), nativeVolume);
 
-    // A curve still filling trades on its curve, not a DEX: no DEX figure. Discover leaves it out (it lists only on Closest to graduating); a saved read finds it.
+    // A curve still filling trades on its curve, not a DEX: no DEX figure. Discover leaves it out (it lists only on Graduating); a saved read finds it.
     const filling = coinOf(hex("cf1"), "FILLING");
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'FILLING','FILLING',9)", [filling]);
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -1396,7 +1396,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual([coin.activity.events,coin.activity.buyers], [1,1]);
     assert.equal(coin.rank.why, "1 participant · 1 trade in the last 24h in its pool");
     assert.equal(page.coins.filter((coin) => coin.symbol === "AFTR").length, 1);
-    // Bonding curves still filling have no vault yet; Closest to graduating lists them from their curve pool.
+    // Bonding curves still filling have no vault yet; Graduating lists them from their curve pool.
     const curveCoin = async (id: string, symbol: string, reserve: string, target: string | null, lifecycle = "live") => {
       const coinType = coinOf(hex(id), symbol);
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coinType, symbol]);
@@ -1411,7 +1411,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     // No floor: 28% lists too. LOW traded today; DORMANT, at 40%, has never traded.
     const low = await curveCoin("c28", "LOW", "2240000000", "8000000000");
     await curveCoin("c40", "DORMANT", "3200000000", "8000000000");
-    // Closest to graduating reads its curves' own trades.
+    // Graduating reads its curves' own trades.
     await seedChainRead(admin, {
       activity: [
         activity("trade_buy", W.anon, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: seventy, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" }),
@@ -1427,7 +1427,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)", [seventy, W.anon, `blast_curve:${hex("c700")}`, now - DAY]);
     const seventyHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(seventy)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(seventyHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["4000000000", 40]]);
-    // A presale's token keeps its presale: a curve on it never makes it a Closest to graduating curve.
+    // A presale's token keeps its presale: a curve on it never makes it a Graduating curve.
     const presaleToken = page.coins.find((coin) => coin.presale_id !== null)!.coin_type;
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'SALE','SALE',9) ON CONFLICT DO NOTHING", [presaleToken]);
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -1453,8 +1453,11 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(almost.coins[2]?.curve?.lifecycle, "migration_ready");
     // Every other stage leaves curves still filling out: about a thousand of them made the default read time out (#71).
     const all = await ok<HomeCoinsPage>(await discover("?sort=progress&limit=50"), "home-coins-page");
-    assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Closest to graduating");
+    assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Graduating");
     assert.ok(all.coins.every((coin) => !("curve" in coin)), "the curve fields are opt-in");
+    // A coin on the tracked pool list that also launched on Blast is a real graduate: its launch vault wins over the tracked row.
+    const ecosystemGraduate = TRACKED.find((coin) => !BLAST_V1_COINS.some((v1coin) => v1coin.coinType === coin.coinType))!;
+    await insert(hex("ec1"), ecosystemGraduate.coinType, "cetus", ecosystemGraduate.symbol);
     const graduated = await ok<HomeCoinsPage>(await discover("?stage=graduated&sort=market_cap&curve=1&limit=50"), "home-coins-page");
     assert.ok(graduated.coins.every((coin) => coin.lifecycle === "migrated" && coin.curve?.lifecycle !== "live"), "no sale and no curve still filling");
     assert.deepEqual(graduated.coins.find((coin) => coin.coin_type === native)?.curve, { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" });
@@ -1463,7 +1466,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     // Graduated is Blast's own: migrated curves, migrated sales and V1 coins, never an ecosystem coin, which Trending still lists.
     const v1: readonly string[] = BLAST_V1_COINS.map((coin) => coin.symbol);
     const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
-    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1].sort());
+    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
     assert.equal(graduated.total, graduated.coins.length, "the count is taken after the ecosystem coins leave");
     const trending = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50"), "home-coins-page");

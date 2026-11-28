@@ -23,15 +23,21 @@ import { placeSegThumb, revealSegSelection } from "./seg-thumb-placement.ts";
 
 let observer: ResizeObserver | null = null;
 
-/** The shared observer that re-places a control's thumb when the control resizes. */
+/**
+ * The shared observer that re-places a control's thumb when the control
+ * resizes, and scrolls the picked segment back into view: a row that only
+ * overflows once its fonts land, or once it is shown, had nothing to scroll
+ * when it mounted.
+ */
 function segObserver(): ResizeObserver | null {
   if (observer) return observer;
   if (typeof ResizeObserver === "undefined") return null;
   observer = new ResizeObserver((entries) => {
     for (const entry of entries) {
-      const seg = entry.target.classList.contains("seg") ? entry.target : entry.target.parentElement;
-      if (entry.target.isConnected) placeSegThumb(seg as HTMLElement);
-      else observer?.unobserve?.(entry.target);
+      const seg = (entry.target.classList.contains("seg") ? entry.target : entry.target.parentElement) as HTMLElement;
+      if (!entry.target.isConnected) { observer?.unobserve?.(entry.target); continue; }
+      placeSegThumb(seg);
+      revealSegSelection(seg);
     }
   });
   return observer;

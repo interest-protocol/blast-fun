@@ -3,7 +3,6 @@
 export type BondingStage = "bonding" | "graduated" | "all";
 export type BondingSort = "progress" | "newest";
 export const GRADUATED_MARKET_CAP_CATALOG = "graduated-market-cap";
-export const GRADUATED_MARKET_CAP_PATH = `/api/launchpad/discovery?catalog=${GRADUATED_MARKET_CAP_CATALOG}`;
 export const HOME_BONDING_ROWS = 10;
 
 export function normalizeBondingSearch(raw: string): string | null {

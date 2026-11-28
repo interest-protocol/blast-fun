@@ -88,7 +88,7 @@ export function homeSpan(window: HomeWindow, bounds: HomeBounds): HomeSpan {
 
 /**
  * Which markets a read attributes: public Discover (`almost`: only its
- * Closest to graduating curves, `homeClosestCurveSources`, the ones traded
+ * Graduating curves, `homeClosestCurveSources`, the ones traded
  * in its span first; `launched`: only the coins launched after `fromMs`,
  * `homeNewCoinSources`), all shown sales, or
  * specific markets. `includeStandalone` widens `all` and `ids` from shown
@@ -152,7 +152,7 @@ function presaleScopeSql(alias: string, presales: Readonly<{ clockMs: number; fr
  * The span a live curve counts as traded in: a buy or sell of the curve's
  * coin inside `(fromMs, toMs]`, committed by `marketCheckpoint`, of a visible
  * trade kind, as the window's own rows count it (`rowsWithSql`). Trending
- * lists the curves traded in its window; Closest to graduating ranks the
+ * lists the curves traded in its window; Graduating ranks the
  * ones traded in the last 24 hours first.
  */
 export type TradedCurves = Readonly<{ fromMs: number; toMs: number; marketCheckpoint: number; kinds: readonly string[] }>;
@@ -211,7 +211,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
     : "";
   const source = scopedHomeCoinsSql(sales, params);
   // A few coins: their own rows through the coin and sale indexes, not the whole window
-  // (Closest to graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
+  // (Graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
   const fewCoins = sales.kind !== "discover" ? ""
     : sales.almost ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
     : sales.launched ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)
