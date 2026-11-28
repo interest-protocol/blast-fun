@@ -14,6 +14,8 @@ type CoinPriceCurrency = Readonly<{
   quoteUsd: string | null;
   /** The dollar view is chosen and its rate is still being read: show no quote-coin figure meanwhile. */
   pending: boolean;
+  /** The rate is still being read, whichever view is chosen: USD stays pickable meanwhile. */
+  reading: boolean;
 }>;
 
 const CurrencyContext = createContext<CoinPriceCurrency | null>(null);
@@ -35,9 +37,9 @@ export function CoinPriceCurrencyProvider({ quoteType, quoteSymbol, children }: 
   const currency = rate || reading ? selected : "quote";
   const pending = currency === "usd" && !rate;
   const value = useMemo<CoinPriceCurrency>(() => ({
-    currency, setCurrency, quoteType, quoteSymbol, rate, pending,
+    currency, setCurrency, quoteType, quoteSymbol, rate, pending, reading,
     unit: currency === "usd" ? "USD" : quoteSymbol,
     quoteUsd: currency === "usd" ? rate : null,
-  }), [currency, quoteType, quoteSymbol, rate, pending]);
+  }), [currency, quoteType, quoteSymbol, rate, pending, reading]);
   return <CurrencyContext value={value}>{children}</CurrencyContext>;
 }
