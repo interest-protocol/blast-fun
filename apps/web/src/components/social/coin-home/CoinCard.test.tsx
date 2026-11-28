@@ -278,6 +278,30 @@ test("an unknown market cap or holder count reads as a dash, a pending read show
   } finally { dom.window.close(); }
 });
 
+// This fails if an open sale's row shows dashes for a cap and holders it cannot have yet, instead of its raise and backers.
+test("an open sale shows its raise in its own coin and its backers; before it opens and once it lists, the coin's figures", () => {
+  const start = 10_000_000;
+  const sale: HomeCoin = {
+    ...coin, presale_id: "0xsale", lifecycle: "open", tradable: false, venue: "bluefin",
+    quote: { type: "0xdba3::usdc::USDC", symbol: "USDC", decimals: 6 },
+    sale: { start_ms: start, end_ms: start + 86_400_000, raise_target: "20000000000", raised: "1241835120", participants: 14 },
+  };
+  const cells = (value: HomeCoin, nowMs: number) => {
+    const dom = render(value, false, nowMs);
+    try {
+      const { document } = dom.window;
+      return [document.querySelector(".mcap")?.textContent, document.querySelector(".holders")?.textContent, document.querySelector(".change")?.textContent];
+    } finally { dom.window.close(); }
+  };
+  const [raised, backers, change] = cells(sale, start + 1);
+  assert.equal(change, "");
+  assert.equal(raised, "1.2KRaised 1.2K of 20K USDC");
+  assert.equal(backers, "14 backers");
+  assert.deepEqual(cells({ ...sale, sale: { ...sale.sale!, participants: 0, raised: "0" } }, start + 1).at(1), "");
+  assert.deepEqual(cells(sale, start - 1).slice(0, 2), ["—Market cap unknown", "—Holders unknown"]);
+  assert.deepEqual(cells({ ...sale, lifecycle: "migrated", holders: 30, mobile_market: { market_cap_usd: "50000", change_1h_bps: null } }, start + 1).slice(0, 2), ["$50K", "30"]);
+});
+
 test("the age follows the name and the top 10's share sits under the holders, each only when known", () => {
   const now = Date.UTC(2026, 10, 25, 12);
   const known = render({ ...coin, holders: 412, launched_ms: now - 2 * 3_600_000, top_holders: { holders: [], share_bps: 3800 } }, false, now);

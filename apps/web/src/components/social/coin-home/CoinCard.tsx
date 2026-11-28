@@ -26,6 +26,9 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
+import { exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
+import { QuoteMark } from "./glyphs";
 
 export type CoinCardProps = Readonly<{
   coin: HomeCoin;
@@ -57,17 +60,19 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
   // The Status cell already says where the coin trades while it names a venue or a curve still filling.
   const filling = coin.curve != null && coin.curve.lifecycle !== "migrated";
   const { text: volume, label: volumeLabel } = marketVolume(coin);
+  const sale = openSaleOf(coin, nowMs);
   return (
     <li className={styles.item} data-lifecycle={coin.lifecycle} data-list-row={homeCoinKey(coin)} role="none">
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
         <CoinIdentity coin={coin} pops={pops} id={id} nowMs={nowMs} venue={status.venue || filling ? null : coin.venue} />
-        <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />
-        <PriceChange coin={marketCoin} trade={trade} window={window} />
+        {sale ? <SaleRaised coin={coin} sale={sale} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
+        {/* A sale has no price to move: its cell stays empty rather than a dash. */}
+        {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
         <span className={clsx("num", styles.vol)} role="cell">
           <span aria-hidden="true">{volume ?? NO_VALUE}</span>
           <span className="sr-only">{volumeLabel}</span>
         </span>
-        <HoldersCell coin={coin} />
+        {sale ? <SaleBackers count={sale.participants} /> : <HoldersCell coin={coin} />}
         <StatusCell status={status} />
         <span className={styles.rowActions} role="cell">
           {route ? <RowBuy coin={coin} route={route} /> : null}
@@ -76,6 +81,45 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
       </div>
     </li>
   );
+}
+
+type OpenSale = NonNullable<HomeCoin["sale"]>;
+
+/** A sale taking contributions now: it has no price, cap or holders yet (`isUnsettled` on the server), so its row shows the raise and its backers. */
+function openSaleOf(coin: HomeCoin, nowMs: number): OpenSale | null {
+  const { sale } = coin;
+  if (!sale || coin.lifecycle === "migrated" || saleLifecycleAt(coin.lifecycle, sale.start_ms, nowMs) !== "open") return null;
+  return sale;
+}
+
+/** The raise so far in its own coin, in the market cap's place; it rolls as each contribution lands (the row's re-read). */
+function SaleRaised({ coin, sale }: Readonly<{ coin: HomeCoin; sale: OpenSale }>) {
+  const node = useRef<HTMLSpanElement>(null);
+  const { symbol, decimals } = coin.quote;
+  const amount = shortRaise(sale.raised, decimals);
+  const target = shortRaise(sale.raise_target, decimals);
+  usePriceTick(node, sale.raised, amount, 0);
+  const named = symbol.toLowerCase() === "usdc" || symbol.toLowerCase() === "sui";
+  return <span className={clsx("num", styles.mcap, styles.saleRaised)} role="cell">
+    <span aria-hidden="true" data-slot="coin-mcap" ref={node}><QuoteMark symbol={symbol} />{amount}{named ? null : ` ${symbol}`}</span>
+    <span className="sr-only">{`Raised ${amount} of ${target} ${symbol}`}</span>
+  </span>;
+}
+
+/** A raise rounded down (`1.2K`, `399K`), so it never reads as its target early; a sliver reads `<1`, never `0`. */
+function shortRaise(atoms: string, decimals: number): string {
+  const exact = exactAtoms(atoms, decimals);
+  if (exact === null) return NO_VALUE;
+  const text = shortFloorExact(exact);
+  return text === "0" && exact.n > 0n ? "<1" : text;
+}
+
+/** The people in the sale, where a coin shows its holders. */
+function SaleBackers({ count }: Readonly<{ count: number }>) {
+  if (count === 0) return <span className={clsx("num", styles.holders)} role="cell" />;
+  return <span className={clsx("num", styles.holders)} data-backers="" role="cell">
+    {count.toLocaleString("en-US")}<span className="sr-only">{count === 1 ? " backer" : " backers"}</span>
+  </span>;
 }
 
 /** An unknown figure: a dash on screen, its name for assistive technology. */

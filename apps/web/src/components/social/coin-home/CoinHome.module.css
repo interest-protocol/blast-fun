@@ -153,6 +153,7 @@
 .mcap, .change, .vol, .holders { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mcap { font-weight: 600; }
 .mcap[data-stale] { color: var(--muted); }
+.saleRaised > [data-slot] { display: inline-flex; align-items: center; gap: 0.25rem; }
 .changeWindow { font-size: 0.75rem; color: var(--muted); font-weight: 400; }
 .change { font-size: 0.875rem; color: var(--ink-2); }
 /* Room for a trade's brief wash, without moving the figure. */
@@ -423,6 +424,8 @@ a.name:active { opacity: .6; }
   .vol, .holders { color: var(--ink); font-weight: 600; }
   .vol::after { content: " vol"; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
   .holders::after { content: " holders"; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+  .holders[data-backers]::after { content: " backers"; }
+  .holders:empty::after { content: none; }
   .change { grid-column: 3; grid-row: 2; font-size: 0.75rem; line-height: 1.3; }
   .rowActions { grid-column: 4; grid-row: 1 / 3; min-width: 0; opacity: 1; }
   .rowActions:empty { display: none; }
