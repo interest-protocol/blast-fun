@@ -36,9 +36,12 @@ export function acceptsGzip(header: string | null): boolean {
   }
   let wildcard: number | undefined;
   for (const part of header.split(",")) {
-    const [name, ...parameters] = part.trim().split(";");
+    const [token, ...parameters] = part.split(";");
+    // The space in `gzip ;q=0` is allowed, so the name is trimmed on its own:
+    // an untrimmed `"gzip "` would miss the refusal and let the wildcard win.
+    const name = token.trim().toLowerCase();
     const quality = weight(parameters);
-    if (name.toLowerCase() === "gzip") {
+    if (name === "gzip") {
       return quality > 0;
     }
     if (name === "*") {
@@ -48,7 +51,12 @@ export function acceptsGzip(header: string | null): boolean {
   return wildcard !== undefined && wildcard > 0;
 }
 
-/** An entry's `q` value; anything missing or unreadable means full weight. */
+/**
+ * An entry's `q` value. No `q` at all means full weight, and so does a value
+ * `Number` cannot read, such as `q=abc`. A value it reads as zero, including
+ * an empty `q=`, counts as zero: the safe direction, since the only effect is
+ * that the answer goes out unpacked.
+ */
 function weight(parameters: string[]): number {
   const quality = parameters
     .map((parameter) => /^\s*q=([^\s;]*)/i.exec(parameter)?.[1])

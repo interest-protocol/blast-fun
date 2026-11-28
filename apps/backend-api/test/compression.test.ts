@@ -41,6 +41,9 @@ test("gzip is offered only to a caller that asked for it", () => {
     "*;q=0",
     "gzip;q=0, *;q=1",
     "*;q=1, gzip;q=0",
+    // A space before the `;` is allowed, and still a refusal in either order.
+    "gzip ;q=0, *;q=1",
+    "*;q=1, gzip ;q=0",
     "br, gzip;q=0, *",
   ]) {
     assert.equal(acceptsGzip(header), false, String(header));
