@@ -39,7 +39,7 @@ test("Home validates stored filters and tolerates denied storage", (t) => {
   // An unknown sort is dropped with the tab: the window alone comes back, on Trending.
   assert.equal(restoreHomeFilters(new URL(home))?.href, `${home}?sort=relevant&w=24h`);
 
-  // A value saved while Home opened on Closest to graduating keeps its filters, not that tab.
+  // A value saved while Home opened on Graduating keeps its filters, not that tab.
   window.localStorage.setItem(STORAGE_KEY, "?stage=almost&w=24h&min=5");
   assert.equal(restoreHomeFilters(new URL(home))?.href, `${home}?sort=relevant&w=24h&min=5`);
 

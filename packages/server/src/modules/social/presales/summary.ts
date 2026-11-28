@@ -46,6 +46,8 @@ export type SummaryRow = SaleMetadataRow & Readonly<{
   total_commitments: string;
   quote_decimals: number;
   stable: boolean;
+  /** USD per whole quote coin: 1 for a one-dollar quote, else its display price (null without one). */
+  quote_usd: string | null;
   target_usd: string | null;
   raised_usd: string | null;
   allowlisted: boolean;
@@ -116,6 +118,7 @@ function summarySelect(parQuotes: string): string {
     p.sale_token, p.sale_decimals::int AS sale_decimals, p.quote_symbol, p.quote_type,
     p.raise_target::text AS raise_target, p.total_commitments::text AS total_commitments, p.quote_decimals::int AS quote_decimals,
     ${quoteAtParSql(parQuotes)} AS stable,
+    ${quoteUsdSql(parQuotes)}::text AS quote_usd,
     ${usdSql("p.raise_target", parQuotes)} AS target_usd,
     ${usdSql("p.total_commitments", parQuotes)} AS raised_usd,
     -- An allowlisted sale (no wallet cap: each wallet's is its allowlist leaf's) takes any positive amount (min 1 atom).

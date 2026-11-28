@@ -53,7 +53,7 @@ import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
 import { qrMatrix } from "./qr";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { canTrade, pairFor, pickedPair, tradeTitle, type SwapPair } from "./swap-model";
+import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -449,7 +449,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const tradeScreen = (): ReactNode => {
     // OA-48: named for the action that opened it (`Buy KSTL`, `Sell KSTL`, `Trade`); the flip and the picker re-name it at once.
     if (outCoin.presale?.inPresale) return <>
-      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy ${outCoin.symbol}`} />
+      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
       {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
         purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
           draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
@@ -458,7 +458,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
     return (
       <>
         {/* Inline, the card around it shows the title (the Coin board's "Buy {name}"): this one stays for assistive technology and focus return, unseen. */}
-        {head(tradeTitle(inCoin, outCoin, trade.focus), undefined, props.inline && !canBack)}
+        {head(tradeHeading(inCoin, outCoin, trade.focus), undefined, props.inline && !canBack)}
         <SwapForm
           active={props.open}
           persistent={props.inline}
@@ -794,7 +794,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, amountR
             value={amount}
           />
         </AmountFit>
-        {usdc ? null : <span className={styles.amtSym}>{coin.symbol}</span>}
+        {usdc ? null : <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>}
       </div>
       <div className={styles.amtFoot}>
         <span>{value}</span>

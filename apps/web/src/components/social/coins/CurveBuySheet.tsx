@@ -75,7 +75,8 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const { availability } = setup;
   const available = availability.status === "available" ? availability.config : null;
   const mounted = Object.entries(coins).filter(([id]) => id === shown || held.has(id));
-  const title = shown && coins[shown] ? `Buy $${coins[shown].symbol}` : "Buy";
+  // The rail holds Buy and Sell, so the title names the coin, as the coin page's Trade sheet does.
+  const title = shown && coins[shown] ? `Trade $${coins[shown].symbol}` : "Trade";
   return <>
     <TradeSheet open={open} title={title} onClose={() => setOpen(false)} onClosed={closed}>
       {availability.status === "available" ? <div ref={setPlacement} /> : <CurveTradeUnavailable reason={availability.reason} />}
@@ -86,7 +87,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
           config={available}
           connection={setup.connection}
           launchId={launchId}
-          coinType={coin.coin_type}
+          coin={{ coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }}
           live
           onInvalidate={keepHomeLive}
           onMigrated={() => graduated(launchId)}

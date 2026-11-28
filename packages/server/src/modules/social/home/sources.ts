@@ -85,11 +85,11 @@ export const homeTrendingCoinSources = (tradedIn: string) =>
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
 export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}\n    ${TRACKED_POOL_SOURCE}`);
 
-/** How many curves Closest to graduating lists at most: two pages of the largest page size. */
+/** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
 
 /**
- * Discover's Closest to graduating list (`stage=almost`): the live curves
+ * Discover's Graduating list (`stage=almost`): the live curves
  * and curves ready to migrate nearest their target, no fixed line. Curves
  * with a buy or sell in the last 24 hours come first (`tradedIn`, one probe
  * of the activity coin index per live curve, as Trending's), so a dormant

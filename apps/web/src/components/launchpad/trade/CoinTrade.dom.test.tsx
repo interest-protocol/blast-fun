@@ -22,7 +22,7 @@ const { CoinExecution } = await import("../coin/CoinExecution");
 
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };
 const connection = { nonce: "", privyAppId: null, migrationPosition: null };
-const page = (availability: CoinPage["availability"]) => ({ launchId: "0x1", fresh: { status: "unavailable", reason: "Fixture read" }, availability }) as CoinPage;
+const page = (availability: CoinPage["availability"]) => ({ launchId: "0x1", fresh: { status: "unavailable", reason: "Fixture read" }, curve: { state: "unavailable", reason: "Fixture read" }, coin: { state: "unavailable", reason: "Fixture read" }, availability }) as CoinPage;
 
 test("a degraded refresh and a lifecycle change preserve an ambiguous digest and block replacement sessions", async () => {
   const container = dom.document.createElement("div");

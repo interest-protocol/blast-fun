@@ -59,7 +59,22 @@ export async function freshTestDatabase(): Promise<TestDatabase> {
   return {
     url,
     drop: async () => {
-      await onServer((server) => server.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+      await onServer(async (server) => {
+        // pg-pool's end() resolves once it has asked each client to close, not once
+        // the sockets are gone. FORCE on a closing backend sends that client
+        // "terminating connection due to administrator command", which a pool with
+        // no error listener throws into whichever test runs next. Wait for the
+        // test's own disconnects first; FORCE is left only for a real leak.
+        for (let waited = 0; waited < 5_000; waited += 50) {
+          const { rows } = await server.query<{ open: number }>(
+            "SELECT count(*)::int AS open FROM pg_stat_activity WHERE datname = $1",
+            [name],
+          );
+          if (!rows[0]?.open) break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        await server.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      });
     },
   };
 }

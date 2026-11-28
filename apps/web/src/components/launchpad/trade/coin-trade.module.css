@@ -3,6 +3,8 @@
 .review,
 .actions {
   display: grid;
+  /* One column no wider than the sheet: a long ticker shortens instead of pushing the rail past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
 }
@@ -21,9 +23,11 @@
   font-size: 0.8125rem;
   color: var(--muted);
 }
+/* An inline unit inside a figure: the same mark-to-ticker gap as `.coin-amount`. */
 .quoteMark {
   display: inline-flex;
   align-items: center;
+  gap: 0.25rem;
   vertical-align: middle;
   padding-inline: 0.125rem;
   flex-shrink: 0;
@@ -32,9 +36,15 @@
   display: inline-block;
   max-inline-size: 100%;
 }
-.symbol {
-  padding-inline: 0.75rem;
-  font-size: 0.8125rem;
+/* The action names the whole coin: a long ticker breaks inside itself and the button grows a line (rule 25). */
+.actionLabel {
+  display: block;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+/* A grown button keeps the label off its edges; one line still sits at the 52px control height. */
+.actions [data-trade] {
+  --control-pad-block: 0.625rem;
 }
 .note,
 .error,
