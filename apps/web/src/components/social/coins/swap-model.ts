@@ -364,10 +364,15 @@ export function tradeAction(inCoin: Pick<WalletCoinView, "key">, outCoin: Pick<W
   return "trade";
 }
 
-/** The trade screen's title (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
-export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+/** The trade's words on its button before a quote (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
+export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null, mark = ""): string {
   const action = tradeAction(inCoin, outCoin, focus);
-  return action === "buy" ? `Buy ${outCoin.symbol}` : action === "sell" ? `Sell ${inCoin.symbol}` : "Swap";
+  return action === "buy" ? `Buy ${mark}${outCoin.symbol}` : action === "sell" ? `Sell ${mark}${inCoin.symbol}` : "Swap";
+}
+
+/** The trade sheet's heading: `Buy $KSTL`, `Sell $KSTL` or `Swap`, the `$` ticker of the curve sheet's `Trade $KSTL`. */
+export function tradeHeading(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+  return tradeTitle(inCoin, outCoin, focus, "$");
 }
 
 /**

@@ -31,13 +31,13 @@ const { createRoot } = await import("react-dom/client");
 const { CurveBuySheet } = await import("./CurveBuySheet");
 type Request = import("./CurveBuySheet").CurveBuyRequest;
 type Coin = import("@blast/core/modules/social/contracts/trades.ts").SocialTradeCoin;
-type RailProps = Readonly<{ onHeldChange: (held: boolean) => void; onMigrated: () => void }>;
+type RailProps = Readonly<{ onHeldChange: (held: boolean) => void; onMigrated: () => void; coin: Readonly<{ symbol: string | null; iconUrl: string | null }> }>;
 type SheetProps = Readonly<{ open: boolean; onClose: () => void; onClosed: () => void }>;
 
 const world = globalThis as unknown as { rails: Record<string, RailProps>; mounted: Set<string>; sheet: SheetProps };
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };
 const setup = { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } } as const;
-const coin = (symbol: string): Coin => ({ coin_type: `0x1::${symbol.toLowerCase()}::${symbol}`, symbol, name: symbol, decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: `0x${symbol.toLowerCase()}` });
+const coin = (symbol: string): Coin => ({ coin_type: `0x1::${symbol.toLowerCase()}::${symbol}`, symbol, name: symbol, decimals: 9, icon_url: `https://cdn.example/${symbol}.png`, usd_price: null, presale_id: null, launch_id: `0x${symbol.toLowerCase()}` });
 const buy = (symbol: string, seq: number): Request => ({ buy: { launchId: `0x${symbol.toLowerCase()}`, coin: coin(symbol) }, seq });
 
 async function mount() {
@@ -53,12 +53,13 @@ async function mount() {
 test("a pending buy keeps its rail when another coin's Buy opens, and goes once it settles", async () => {
   const { container, show } = await mount();
   await show(buy("AAA", 1));
-  assert.equal(container.querySelector("[data-sheet]")?.getAttribute("data-sheet"), "Buy $AAA");
+  assert.equal(container.querySelector("[data-sheet]")?.getAttribute("data-sheet"), "Trade $AAA");
   assert.equal(container.textContent, "rail:0xaaa");
+  assert.deepEqual(world.rails["0xaaa"]!.coin, { coinType: "0x1::aaa::AAA", symbol: "AAA", iconUrl: "https://cdn.example/AAA.png" }, "the rail names the row's coin and picture before its read lands");
 
   await act(async () => world.rails["0xaaa"]!.onHeldChange(true));
   await show(buy("BBB", 2));
-  assert.equal(container.querySelector("[data-sheet]")?.getAttribute("data-sheet"), "Buy $BBB");
+  assert.equal(container.querySelector("[data-sheet]")?.getAttribute("data-sheet"), "Trade $BBB");
   assert.equal(container.textContent, "rail:0xbbb");
   assert.deepEqual([...world.mounted].sort(), ["0xaaa", "0xbbb"]);
 

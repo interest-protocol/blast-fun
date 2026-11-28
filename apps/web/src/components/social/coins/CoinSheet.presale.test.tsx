@@ -52,7 +52,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await type($("[data-coin-focus]"), "75");
   await click($('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
-  assert.equal($("h2")?.textContent, "Buy ALON");
+  assert.equal($("h2")?.textContent, "Buy $ALON");
   assert.ok($('[aria-label="Back"]'), "Buy has a return path");
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "", "the swap draft does not become a presale payment");
   await click($('[aria-label="Pay with USDC"]'));
@@ -88,7 +88,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   assert.equal(closes, 0, "a refused purchase does not report completion");
   await act(async () => root.render(render({ kind: "trade", key: quoteCoin.key, out: ALON_ID }, 2)));
   await settle();
-  assert.equal($("h2")?.textContent, "Buy ALON");
+  assert.equal($("h2")?.textContent, "Buy $ALON");
   await click($('[aria-label="Back"]'));
   assert.equal($("h2")?.textContent, "Swap", "a directly opened Buy can return to Swap");
 });

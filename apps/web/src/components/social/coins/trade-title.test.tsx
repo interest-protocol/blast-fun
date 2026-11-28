@@ -114,8 +114,8 @@ const amount = (h: Awaited<ReturnType<typeof mount>>) => h.$("[data-coin-focus]"
 
 test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with focus on the amount; the button says the buy", async (t) => {
   const h = await mount(t, tradeOpening(KSTL_ACTION("buy"))!.screen);
-  assert.equal(h.title(), "Buy KSTL");
-  assert.equal(h.name(), "Buy KSTL", "the dialog's accessible name is the title");
+  assert.equal(h.title(), "Buy $KSTL");
+  assert.equal(h.name(), "Buy $KSTL", "the dialog's accessible name is the title");
   assert.ok(document.activeElement === amount(h), "focus is on the amount field");
   assert.equal(h.cta(), "Buy KSTL", "no amount: the button keeps the buy, off, and the line above asks for one");
   await typeInto(amount(h), "100");
@@ -126,8 +126,8 @@ test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with fo
 
 test("OA-48: a sale's Sell opens `Sell KSTL`; the button reads Sell {in} KSTL for {out} USDC", async (t) => {
   const h = await mount(t, tradeOpening(KSTL_ACTION("sell"))!.screen);
-  assert.equal(h.title(), "Sell KSTL");
-  assert.equal(h.name(), "Sell KSTL");
+  assert.equal(h.title(), "Sell $KSTL");
+  assert.equal(h.name(), "Sell $KSTL");
   await typeInto(amount(h), "1000");
   await settle(400);
   assert.match(h.cta()!, /^Sell 1,000\u00a0KSTL$/);
@@ -140,14 +140,14 @@ test("OA-48: the flip turns Buy into Sell and back at once, title and button", a
   await typeInto(amount(h), "100");
   await settle(400);
   await click(h.$("[data-flip]"));
-  assert.equal(h.title(), "Sell KSTL", "renamed in the same press, before any answer");
-  assert.equal(h.name(), "Sell KSTL");
+  assert.equal(h.title(), "Sell $KSTL", "renamed in the same press, before any answer");
+  assert.equal(h.name(), "Sell $KSTL");
   assert.equal([...h.$('[role="dialog"]')!.querySelectorAll<HTMLElement>("[data-trade]")].length, 1, "the same screen, flipped in place (no step swap)");
   assert.ok(document.activeElement === amount(h), "focus stays on the amount");
   await settle(400);
   assert.match(h.cta()!, /^Sell [\d,.]+\u00a0KSTL$/);
   await click(h.$("[data-flip]"));
-  assert.equal(h.title(), "Buy KSTL");
+  assert.equal(h.title(), "Buy $KSTL");
   assert.equal(h.$("[data-flip]")!.style.transform, "rotate(360deg)", "the button turns on from where it is: two flips, one full turn");
   await settle(400);
   assert.match(h.cta()!, /^Buy [\d,.]+\u00a0KSTL$/);
@@ -161,8 +161,8 @@ test("the focused coin stays a buy when the payment coin changes", async (t) => 
   assert.equal(h.title(), "Select payment coin");
   await click([...document.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find((chip) => chip.textContent.includes("SUI")) ?? null);
   await settle(0);
-  assert.equal(h.title(), "Buy KSTL", "buying the focused coin works with SUI too");
-  assert.equal(h.name(), "Buy KSTL");
+  assert.equal(h.title(), "Buy $KSTL", "buying the focused coin works with SUI too");
+  assert.equal(h.name(), "Buy $KSTL");
   await typeInto(amount(h), "10");
   await settle(400);
   assert.match(h.cta()!, /^Buy [\d,.]+\u00a0KSTL$/);
@@ -171,7 +171,7 @@ test("the focused coin stays a buy when the payment coin changes", async (t) => 
   await settle(0);
   await click([...document.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find((chip) => chip.textContent.includes("USDC")) ?? null);
   await settle(0);
-  assert.equal(h.title(), "Buy KSTL");
+  assert.equal(h.title(), "Buy $KSTL");
 });
 
 test("OA-48: the coin in focus is kept through the sealed quote a press asks for", async (t) => {
@@ -184,8 +184,8 @@ test("OA-48: the coin in focus is kept through the sealed quote a press asks for
   await click(h.$("[data-trade]"));
   await settle(50);
   assert.ok(h.asked.length > first, "the press sealed a fresh quote");
-  assert.equal(h.title(), "Sell KSTL");
-  assert.equal(h.name(), "Sell KSTL");
+  assert.equal(h.title(), "Sell $KSTL");
+  assert.equal(h.name(), "Sell $KSTL");
 });
 
 test("OA-48: the Money menu's plain swap and a coin's own Trade stay `Swap`, flipped or not", async (t) => {
