@@ -495,7 +495,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   return {
     volume: dayVolumeText(coin, stats) ?? (isLoading ? <SkeletonText>0000</SkeletonText> : undefined),
     holders: shownHolders(stats, coin?.holders),
-    fdvUsd: coin?.fdv_usd ?? null,
+    fdvUsd: stats?.fdvUsd ?? coin?.fdv_usd ?? null,
   };
 }
 
@@ -606,7 +606,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { market, fdvUsd: readFdvUsd } = useLegacyMarket(coinType, !major, useLiveListening());
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats);
-  const fdvUsd = live.stats?.fdvUsd ?? readFdvUsd ?? homeMarket.fdvUsd;
+  const fdvUsd = homeMarket.fdvUsd ?? readFdvUsd;
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="">
     <CoinBackLink origin={origin} tradeJump={trade != null} home={major} />
