@@ -184,7 +184,7 @@ export type FactsRow = Readonly<{
   savers?: number | null;
   savers_1h?: number | null;
   savers_24h?: number | null;
-  /** A Closest to graduating curve with a buy or sell in the last 24 hours (`homeClosestCurveSources`); absent on every other read. */
+  /** A Graduating curve with a buy or sell in the last 24 hours (`homeClosestCurveSources`); absent on every other read. */
   recently_traded?: boolean;
 }>;
 
@@ -1051,12 +1051,12 @@ export type HomeDiscoverBase = Readonly<{
 }>;
 
 /**
- * Which coins a {@link HomeDiscoverBase} holds: Closest to graduating reads its
+ * Which coins a {@link HomeDiscoverBase} holds: Graduating reads its
  * bounded curves alone (`homeClosestCurveSources`), New its newest launches
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
 const baseSetOf = (stage: HomeStage) => (stage === "almost" || stage === "new" ? stage : "all");
-/** Presales, and live curves traded in the window, join the whole list only: the Closest to graduating curves never hold one. */
+/** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
@@ -1082,7 +1082,7 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
     kind: "discover",
-    // Closest to graduating ranks the curves traded in the last 24 hours first, whatever the window.
+    // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
