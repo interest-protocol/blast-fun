@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -42,7 +42,8 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   const trade = latestTrade(history, observed);
   const cue = trade === observed && source.receivedAt !== null ? observed : null;
   const largeBuy = placement === "headline" && isLargeBuy(cue, source, currency);
-  const usd = trade && lastTradeUsd(trade.quoteAmount, trade === observed ? source.tradeUsd : null, source, currency);
+  // While the page's dollar rate is still being read, the amount holds a dash rather than show the quote coin first.
+  const usd = trade && (lastTradeUsd(trade.quoteAmount, trade === observed ? source.tradeUsd : null, source, currency) ?? (currency?.pending ? NO_VALUE : null));
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={source.decimals} symbol={source.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
 }
