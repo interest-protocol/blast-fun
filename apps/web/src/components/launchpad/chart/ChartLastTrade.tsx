@@ -54,7 +54,8 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
  * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
  * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
  * its 60 s read, never the page's rate. While the rate that prices it is read (the page's for its own
- * quote, the trade's own for another), the amount holds a dash rather than show the quote coin first. `ownRate`: that other quote's rate, for the large-buy cue.
+ * quote, the trade's own for another), the amount holds a dash rather than show the quote coin first.
+ * `ownRate`: that other quote's rate, for the large-buy cue.
  */
 function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
   const otherQuote = !!trade && !recordedTradeUsd(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);

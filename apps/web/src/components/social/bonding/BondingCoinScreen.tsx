@@ -204,7 +204,7 @@ function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: 
   // While the rate is still being read (cap null), and until the first stats frame lands (changeBps
   // undefined), the move keeps its space unseen, so the byline below does not move. A frame with no
   // day's move (null) holds nothing.
-  if (cap === null && reading) return <PriceChange />;
+  if (cap === null && reading) return changeBps !== null && <PriceChange />;
   return cap && <>{(change || changeBps === undefined) && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
