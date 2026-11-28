@@ -118,7 +118,7 @@ export const socialPresaleThesisSchema = z.strictObject({
 
 export const socialPresaleRaiseMarkerSchema = z.strictObject({
   t: presaleIntegerSchema,
-  raised_usd: presaleUsdSchema,
+  raised_usd: z.union([z.null(), presaleUsdSchema]),
   commit_usd: z.union([z.null(), presaleUsdSchema]),
   raised_atoms: presaleAtomsSchema,
   commit_atoms: presaleAtomsSchema,
@@ -130,7 +130,7 @@ export const socialPresaleRaiseMarkerSchema = z.strictObject({
 export const socialPresaleRaiseSchema = z.strictObject({
   points: z
     .array(
-      z.tuple([presaleIntegerSchema, presaleUsdSchema, presaleAtomsSchema]),
+      z.tuple([presaleIntegerSchema, z.union([z.null(), presaleUsdSchema]), presaleAtomsSchema]),
     )
     .max(PRESALE_RAISE_POINTS),
   markers: z.array(socialPresaleRaiseMarkerSchema).max(60),

@@ -41,6 +41,8 @@ test("R3-74: the three figures add up to the total, as the gate's do", () => {
   // The Portfolio page's tiles write cents (the board's "$8,986.11").
   assert.deepEqual(heroFigures(figures, false, true).map((f) => f.value), ["$3,660.34", "$850.00", "$250.00"]);
   assert.deepEqual(totalParts(figures.total, true), { whole: "$••••••", cents: "" });
+  // A real holding under fifty cents is never written as $0.
+  assert.deepEqual(heroFigures({ total: 0.404, coins: 0.4, committed: 0.004, claimable: 0 }, false).map((f) => f.value), ["$0.40", "<$0.01", "$0"]);
 });
 
 test("the allocation bar shares the three known figures and draws nothing for a partial or empty valuation", () => {

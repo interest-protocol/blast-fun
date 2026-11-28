@@ -255,7 +255,7 @@ async function readRaise(
   ];
   const seen = new Set<string>();
   return {
-    points: points.rows.map((point) => [Number(point.t), atomsUsd(point.total, row, quoteUsd) ?? "0.00", point.total ?? "0"] as const),
+    points: points.rows.map((point) => [Number(point.t), atomsUsd(point.total, row, quoteUsd), point.total ?? "0"] as const),
     markers: markers
       .filter((marker) => {
         const key = `${marker.t}:${marker.actor}`;
@@ -265,7 +265,7 @@ async function readRaise(
       })
       .map((marker) => ({
         t: Number(marker.t),
-        raised_usd: atomsUsd(marker.total, row, quoteUsd) ?? "0.00",
+        raised_usd: atomsUsd(marker.total, row, quoteUsd),
         commit_usd: marker.usd === null ? null : Number(marker.usd).toFixed(2),
         raised_atoms: marker.total ?? "0",
         commit_atoms: marker.quote_amount,

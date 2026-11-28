@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureList, fixtureViewer, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { fundingPercentText, isOversubscribed, claimableTokenText, nextFigure, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
+import { fundingPercentText, isOversubscribed, claimableTokenText, nextFigure, saleMoney, saleShare, saleShort, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
 
 test("claim quantities preserve every indexed atom, including fractions and large balances", () => {
   const sale = { ...fixtureDetail("kstl").presale, sale_decimals: 9 };
@@ -11,6 +11,14 @@ test("claim quantities preserve every indexed atom, including fractions and larg
   assert.equal(claimableTokenText(sale, { ...mine, claimable_tokens: "440000000000000000" }), "440,000,000 KSTL");
   assert.equal(claimableTokenText(sale, { ...mine, claimable_tokens: "9007199254740993000000001" }), "9,007,199,254,740,993.000000001 KSTL");
   for (const claimable_tokens of [null, undefined, "-1", "1e9"]) assert.equal(claimableTokenText(sale, { ...mine, claimable_tokens }), null);
+});
+
+// Fails if a sale figure nobody knows is printed as zero.
+test("a sale figure that is unknown reads as unknown, never as zero", () => {
+  const sale = fixtureDetail("mrdn").presale;
+  const sui = { ...sale, quote_symbol: "SUI", quote_decimals: 9 };
+  assert.deepEqual([saleMoney(sale, null, null), saleShort(sale, null, null), saleShare(sale, null, null, 5_000)], ["–", "–", "–"]);
+  assert.deepEqual([saleMoney(sui, "1.00", null), saleShort(sui, "1.00", null), saleShare(sui, "1.00", null, 5_000)], ["–", "–", "–"]);
 });
 
 const byName = (status: "live" | "upcoming" | "ended", name: string) =>

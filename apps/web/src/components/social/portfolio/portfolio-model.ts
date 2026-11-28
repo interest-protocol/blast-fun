@@ -2,7 +2,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinDisplay } from "../coins/coin-display";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { coreCoin, curatedIdentity } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { atomsGrouped, cents, HIDDEN_AMOUNT, qty, signPct, usd, usd0 } from "@blast/core/web/format.ts";
+import { atomsGrouped, cents, dollarsText, HIDDEN_AMOUNT, qty, signPct, usd } from "@blast/core/web/format.ts";
 import type { PortfolioCoinPage, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
@@ -122,10 +122,10 @@ export function portfolioCoverage(portfolio: SocialPortfolio | null): Readonly<{
 }
 
 
-/** A figure's text: whole dollars (to the cent with `precise`, the Portfolio board's), `••••` when hidden, empty when unknown (the gate's `hidden(usd0(v))`). */
+/** A figure's text: whole dollars, cents under a dollar (to the cent with `precise`, the Portfolio board's), `••••` when hidden, empty when unknown (the gate's `hidden(usd0(v))`). */
 export function figureText(value: number | null, hidden: boolean, precise = false): string {
   if (hidden) return HIDDEN_AMOUNT;
-  return value === null ? "" : precise ? cents(value) : usd0(value);
+  return value === null ? "" : precise ? cents(value) : dollarsText(value);
 }
 
 /** The total as the gate's `money()` draws it: `$4,760` and `.34` at half size; `$••••••` hidden; null when unknown. */

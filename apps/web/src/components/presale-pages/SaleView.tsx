@@ -33,7 +33,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
-import { NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, ppmPct, px, qm, qp, qty, quoteOf, readsInCoin, shortAddress, usd, usdc } from "@blast/core/web/format.ts";
+import { NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -449,7 +449,7 @@ function RaiseCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
   const currency = coreCoin(sale.quote_type);
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const pending = sale.phase === "pending";
-  const dollars = readsInCoin(quote) && sale.raised_usd !== null && !pending ? ` · ≈ ${dollarsText(n(sale.raised_usd))}` : "";
+  const dollars = readsInCoin(quote) && sale.raised_usd !== null && !pending ? ` · ≈ ${dollarsText(servedUsd(sale.raised_usd, sale.raised_atoms))}` : "";
   return (
     <section aria-label="Raise" className={cx("card sale-raise")} data-phase={funding.phase}>
       <span className={cx("sale-raised")}>
@@ -554,10 +554,10 @@ export function FriendsCard({
  */
 function RaisedTween({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const quote = quoteOf(sale);
-  if (!readsInCoin(quote) && sale.raised_usd === null) return <>Unavailable</>;
-  if (!readsInCoin(quote)) return <TweenNum format={usdc} value={n(sale.raised_usd)} />;
-  const count = coinCount(quote, sale.raised_atoms);
-  return count === null ? <>{saleMoney(sale, sale.raised_usd, sale.raised_atoms)}</> : <CoinTweenNum count={count} />;
+  const raised = raisedAmount(quote, { usd: sale.raised_usd, atoms: sale.raised_atoms }, { usd: sale.target_usd, atoms: sale.target_atoms });
+  if (!readsInCoin(quote)) return raised.usd === null ? <>Unavailable</> : <TweenNum format={usdc} value={servedUsd(raised.usd, raised.atoms)} />;
+  const count = coinCount(quote, raised.atoms);
+  return count === null ? <>{saleMoney(sale, raised.usd, raised.atoms)}</> : <CoinTweenNum count={count} />;
 }
 
 /**
@@ -772,7 +772,7 @@ function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
           <div className={cx("th-h")}>
             <PersonAvatar person={thesis.account} size={30} />
             <b>{thesis.account.display_name ?? `@${thesis.account.callsign}`}</b>
-            <span className={cx("th-amt num")}>{thesis.commit_usd === null ? "" : `${usd(n(thesis.commit_usd))} in`}</span>
+            <span className={cx("th-amt num")}>{thesis.commit_usd === null ? "" : `${dollarsText(servedUsd(thesis.commit_usd, thesis.commit_atoms))} in`}</span>
             <span aria-label={`${thesis.rockets.toLocaleString("en-US")} ${thesis.rockets === 1 ? "rocket" : "rockets"}`} className={cx("th-r")}>
               <RocketIcon />
               {thesis.rockets.toLocaleString("en-US")}
@@ -841,8 +841,8 @@ function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonl
         }
         const claim = item.kind === "presale_claim";
         const tokens = atomsValue(item.amounts?.tokens, sale.sale_decimals) ?? 0;
-        // The gate's `usd(p.usd)` for every sale: a SUI commit's dollars at its own time.
-        const amount = claim ? `${qty(tokens)} ${sale.symbol}` : item.amounts?.usd ? usd(n(item.amounts.usd)) : "";
+        // Dollars for every sale (`dollarsText`): a SUI commit's at its own time.
+        const amount = claim ? `${qty(tokens)} ${sale.symbol}` : item.amounts?.usd ? dollarsText(servedUsd(item.amounts.usd, item.amounts.quote)) : "";
         const name = item.actor.type === "account" ? (item.actor.display_name ?? `@${item.actor.callsign}`) : <span className="mono">{item.actor.short}</span>;
         const inner: ReactNode = (
           <>

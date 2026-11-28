@@ -234,24 +234,18 @@ export function vestCurve(durationMs: number, cliffMs: number): Readonly<{ cliff
 /** A payload carrying its sale's quote coin (R3-40). */
 export type QuoteSource = Readonly<{ quote_symbol: string; quote_decimals: number }>;
 
-/** A figure of zero, in either form. */
-const ZERO = { usd: "0", atoms: "0" } as const;
-
 /**
- * R3-40: a sale figure in the sale's own coin, the gate's `qm` — `$184,221`
- * for a USDC sale (its `*_usd`, exactly as `usd(n(…))` read before), `184,221
- * SUI` for a SUI sale (its atoms and decimals). An unknown figure reads as
- * zero in that coin, as `n()` always made it.
+ * R3-40: a sale figure in the sale's own coin, the gate's `qm` — `184,221
+ * USDC` for a USDC sale (its `*_usd`), `184,221 SUI` for a SUI sale (its
+ * atoms and decimals). An unknown figure reads `–`, never zero.
  */
 export function saleMoney(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined, digits = 0): string {
-  const quote = quoteOf(sale);
-  return qm(quote, { usd: usdValue ?? null, atoms: atoms ?? null }, digits) ?? qm(quote, ZERO, digits)!;
+  return qm(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }, digits) ?? "–";
 }
 
-/** R3-40: the same figure compact, the gate's `qs` — `$250K`, `100K SUI`. */
+/** R3-40: the same figure compact, the gate's `qs` — `250K USDC`, `100K SUI`. */
 export function saleShort(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined): string {
-  const quote = quoteOf(sale);
-  return qs(quote, { usd: usdValue ?? null, atoms: atoms ?? null }) ?? qs(quote, ZERO)!;
+  return qs(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }) ?? "–";
 }
 
 /**
@@ -261,10 +255,10 @@ export function saleShort(sale: QuoteSource, usdValue: string | null | undefined
  */
 export function saleShare(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined, bps: number): string {
   const quote = quoteOf(sale);
-  const shareUsd = (n(usdValue) * bps) / 10_000;
-  if (atoms === null || atoms === undefined || !/^(0|[1-9][0-9]*)$/.test(atoms)) return saleMoney(sale, String(shareUsd), "0");
+  const shareUsd = usdValue === null || usdValue === undefined ? null : String((n(usdValue) * bps) / 10_000);
+  if (atoms === null || atoms === undefined || !/^(0|[1-9][0-9]*)$/.test(atoms)) return saleMoney(sale, shareUsd, null);
   const widened = { symbol: quote.symbol, decimals: quote.decimals + 4 };
-  return qm(widened, { usd: String(shareUsd), atoms: (BigInt(atoms) * BigInt(Math.max(0, Math.round(bps)))).toString() })!;
+  return qm(widened, { usd: shareUsd, atoms: (BigInt(atoms) * BigInt(Math.max(0, Math.round(bps)))).toString() }) ?? "–";
 }
 
 /**
@@ -279,7 +273,7 @@ export function orDash(value: string | null | undefined, format: (value: number)
 /** The Oversubscribed example amount: twice the target, short (in the sale's coin). */
 export function doubleTarget(sale: Pick<SocialPresaleSummary, "target_usd" | "target_atoms" | "quote_symbol" | "quote_decimals">): string {
   const atoms = /^(0|[1-9][0-9]*)$/.test(sale.target_atoms) ? (BigInt(sale.target_atoms) * 2n).toString() : null;
-  return saleShort(sale, String(n(sale.target_usd) * 2), atoms);
+  return saleShort(sale, sale.target_usd === null ? null : String(n(sale.target_usd) * 2), atoms);
 }
 
 export { utcDay };

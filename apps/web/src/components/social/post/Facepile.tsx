@@ -40,7 +40,8 @@ export function Facepile({
         {faces.map((backer) => {
           const name = faceName(backer, viewer.callsign);
           const amount = decimal(backer.usd);
-          const inLine = amount === null || !Number.isFinite(amount) ? "in" : `${amount >= 1_000_000 ? short(amount) : dollarsText(amount)} in`;
+          // The read serves dollars alone, so a `0.00` may be under half a cent or nothing: no figure then.
+          const inLine = amount === null || !(amount > 0) ? "in" : `${amount >= 1_000_000 ? short(amount) : dollarsText(amount)} in`;
           return (
             <Link aria-label={`${name}, ${inLine}`} className={styles.face} href={backer.path} key={backer.callsign}>
               <Avatar callsign={backer.callsign} size={30} src={backer.avatar_url} />

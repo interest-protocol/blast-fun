@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -67,6 +67,20 @@ test("wallet coins: USDC and SUI by type, a sale coin by its presale; exact amou
   assert.equal(unknown.amount, 123);
   assert.equal(unknown.metadataAvailable, false);
   assert.equal(unknown.name, "TOKEN (base units)");
+});
+
+// Fails if a real holding under fifty cents reads $0, or a coin priced at zero is given a value.
+test("a holding under a dollar reads in cents, and one served as 0.00 with a price is under a cent", () => {
+  const held = (usd_price: string, value_usd: string) => coinValue(coinView({ coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "SUI", decimals: 9, atoms: "1000", usd_price, value_usd, icon_url: null, presale: null }));
+  assert.deepEqual([held("3.42", "0.40"), held("3.42", "0.00"), held("0", "0.00")], ["$0.40", "<$0.01", "$0"]);
+});
+
+// Fails if the wallet's total reads $0 over a coin worth under half a cent, or invents a total the read left unpriced.
+test("the wallet total keeps a tiny holding, a true zero and an unpriced read apart", () => {
+  assert.equal(walletTotal("0.00", [{ value: Number.MIN_VALUE }]), Number.MIN_VALUE);
+  assert.equal(walletTotal("0.00", [{ value: 0 }]), 0);
+  assert.equal(walletTotal(null, [{ value: 2 }]), null);
+  assert.equal(walletTotal(undefined, [{ value: 0.25 }, { value: 0.5 }]), 0.75);
 });
 
 test("R3-33-AC-10: price lines drop the venue — USDC is always $1, SUI its price, a sale coin its multiple; what each says without data", () => {

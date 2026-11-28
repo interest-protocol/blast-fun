@@ -233,6 +233,23 @@ test("OA-24: the phone's social-proof line, \"through this post\" or \"through y
   assert.equal(phoneThroughLine(view({ through: { people: 0, volume_usd: "0.00" } })!), null);
 });
 
+// Fails if the through line prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
+test("a through total under a dollar reads in cents, and one that served as nothing is left out", () => {
+  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.40" } })!), "2 blasted too through this post · $0.40");
+  assert.deepEqual(view({ through: { people: 2, volume_usd: "0.00" } })?.through, { people: 2, volume: null });
+  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.00" } })!), "2 blasted too through this post");
+});
+
+// Fails if a claim worth under a dollar reads "worth $0 now".
+test("a claim worth under a dollar says its cents, never nothing", () => {
+  const tail = (tokens: string) => (view({
+    kind: "presale_claim", presale: { ...KESTREL, decimals: 6 }, do_the_same: VIEW(KESTREL.presale_id), why: null,
+    amounts: { quote: "0", quote_symbol: "USDC", quote_decimals: 6, usd: null, tokens, quote_refund: null },
+  })?.body as { tail: string }).tail;
+  assert.equal(tail("100000000"), "worth $0.21 now");
+  assert.equal(tail("1000000"), "worth <$0.01 now");
+});
+
 /**
  * R3-40 in the feed: a post of a SUI-quoted sale reads in SUI where the gate
  * does — the commit (the gate's `qm(s, p.q)`), the opening line (`Raising

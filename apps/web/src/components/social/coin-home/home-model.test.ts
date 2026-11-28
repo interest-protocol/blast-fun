@@ -327,17 +327,26 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   const only = (bought: HomeAmount[], sold: HomeAmount[] = []) => volumeText(activity({ bought, sold, committed: [] }));
   assert.equal(only([priced("0.05")]), "$0.05");
   assert.equal(only([priced("0.03")], [priced("0.12")]), "$0.15");
-  assert.equal(only([priced("0.0000001")]), "$0.0₆1");
+  assert.equal(only([priced("0.0000001")]), "<$0.01");
   assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05+");
-  assert.equal(only([priced("0.00")]), "$0");
+  assert.equal(only([amount({ atoms: "0", usd: "0.00" })]), "$0");
   assert.equal(only([priced("1.40")]), "$1");
   assert.equal(only([priced("0.9999")]), "$0.9999");
-  assert.equal(only([priced("0.005")]), "$0.005");
+  assert.equal(only([priced("0.005")]), "$0.01");
   // The same rule holds for a trader's portfolio and P&L; a P&L under half a cent stays flat.
   assert.equal(portfolioText("0.30"), "$0.3");
   assert.deepEqual(pnlText("0.30"), { text: "+$0.3", tone: "up" });
   assert.deepEqual(pnlText("-0.05"), { text: "−$0.05", tone: "down" });
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });
+});
+
+// Fails if a partial total reads "<$0.01+" (under a cent and at least that), or a `0.00` with raw units reads as nothing.
+test("an amount served as 0.00 with raw units is under a cent, and a partial one under a cent shows no figure", () => {
+  assert.equal(usdText(amount({ atoms: "4000", usd: "0.00" })), "<$0.01");
+  assert.equal(usdText(amount({ atoms: "4000", usd: "0.00", usd_complete: false })), null);
+  assert.equal(usdText(amount({ atoms: "0", usd: "0.00" })), "$0");
+  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [], committed: [] })), "<$0.01");
+  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [sui("1000000000")], committed: [] })), null);
 });
 
 // Fails if a live buy reads long, loses its dollars, or a small buy lands as loud as a large one.

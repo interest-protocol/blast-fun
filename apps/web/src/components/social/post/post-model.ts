@@ -1,4 +1,4 @@
-import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, shortSaleDollars } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, shortDollars } from "@blast/core/web/format.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import type { FeedItem, FeedItemBacker, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { WHY_WINDOW_MS } from "@blast/core/modules/social/whys/validate.ts";
@@ -12,7 +12,6 @@ import {
   pct1,
   px,
   qty,
-  short,
   venueName,
   walletHue,
 } from "./post-format";
@@ -95,8 +94,8 @@ export type PostView = Readonly<{
   /** The presale's named backers (lifecycle and milestone posts), and its participant count. */
   backers: Readonly<{ presaleId: string; list: readonly FeedItemBacker[]; participants: number }> | null;
   rockets: number;
-  /** "6 blasted too · $3.1K"; null when nobody acted through the post. */
-  through: Readonly<{ people: number; volume: string }> | null;
+  /** "6 blasted too · $3.1K"; null when nobody acted through the post, and `volume` is null without a dollar total. */
+  through: Readonly<{ people: number; volume: string | null }> | null;
   /** What the through line says the people did: `blasted too`, or `bought too` on a trade (R3-83). */
   throughWord: "blasted too" | "bought too";
   cta: PostCta | null;
@@ -154,7 +153,7 @@ function claimBody(item: FeedItem): PostBody {
   const claimed = tokens(item);
   const price = decimal(market?.price_usd);
   if (claimed !== null && claimed > 0) {
-    return { kind: "action", chip: "claim", amount: qty(claimed), presale, tail: price === null ? null : `worth ${short(claimed * price)} now` };
+    return { kind: "action", chip: "claim", amount: qty(claimed), presale, tail: price === null || price <= 0 ? null : `worth ${shortDollars(claimed * price)} now` };
   }
   // A refund-only claim (a cancelled sale): the refund in dollars, or in SUI for a SUI sale (R3-40).
   const refund = isZero(item.amounts?.quote_refund) || !presale ? null : quoteAmount(item.amounts!.quote_refund!, presale);
@@ -225,7 +224,7 @@ function openedNews(presale: FeedItemPresale): PostBody {
   return {
     kind: "news",
     headline,
-    sub: goal === null ? null : `Raising ${shortSaleDollars(goal)} in ${presale.quote_symbol}.`,
+    sub: goal === null ? null : `Raising ${shortDollars(goal)} in ${presale.quote_symbol}.`,
     closesAtMs,
   };
 }
@@ -379,6 +378,13 @@ function postBody(item: FeedItem): PostBody | null {
   return newsBody(item, presale);
 }
 
+/** The through line's figures. The read sums an unpriced buy as nothing, so a total of zero is not a figure to print. */
+function throughOf(through: FeedItem["through"]): PostView["through"] {
+  if (through.people <= 0) return null;
+  const volume = decimal(through.volume_usd) ?? 0;
+  return { people: through.people, volume: volume > 0 ? shortDollars(volume) : null };
+}
+
 /**
  * The post of `item` for the viewer with `viewerCallsign` (null for a
  * visitor), or null for an item the card does not show (a kind it does not
@@ -394,7 +400,6 @@ export function postView(item: FeedItem, viewerCallsign: string | null, moves: C
   const own = header.kind === "account" && header.own;
   const trade = TRADE_KINDS.has(item.kind);
   const cta = postCta(item, own);
-  const volume = decimal(item.through.volume_usd) ?? 0;
   const backers = item.backers && presale ? { presaleId: presale.presale_id, list: item.backers, participants: presale.participants } : null;
 
   return {
@@ -413,7 +418,7 @@ export function postView(item: FeedItem, viewerCallsign: string | null, moves: C
     backers: backers && backers.list.length > 0 ? backers : null,
     rockets: item.reactions.rocket ?? 0,
     // A trade's through line counts the buys made through it (a trade intent's attributions), never commits.
-    through: item.through.people > 0 ? { people: item.through.people, volume: shortSaleDollars(volume) } : null,
+    through: throughOf(item.through),
     throughWord: trade ? "bought too" : "blasted too",
     cta,
     followCallsign: actor?.type === "account" && !own ? actor.callsign : null,
@@ -469,7 +474,8 @@ export function whyPrompt(kind: string): string {
  */
 export function phoneThroughLine(post: PostView): string | null {
   if (!post.through) return null;
-  return `${post.through.people.toLocaleString("en-US")} ${post.throughWord} through ${ownPost(post) ? "you" : "this post"} · ${post.through.volume}`;
+  const volume = post.through.volume === null ? "" : ` · ${post.through.volume}`;
+  return `${post.through.people.toLocaleString("en-US")} ${post.throughWord} through ${ownPost(post) ? "you" : "this post"}${volume}`;
 }
 
 /** Whether the post is the viewer's own (its named actor is the viewer). */
