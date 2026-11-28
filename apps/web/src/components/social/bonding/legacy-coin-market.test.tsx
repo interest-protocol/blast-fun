@@ -255,7 +255,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.deepEqual(times, [new Date(1790338175000 + 41_000).toISOString(), new Date(1790338175000 + 40_000).toISOString()]);
 });
 
-test("an ecosystem coin shows Home's 24h volume, holders and FDV on first load, before any stats frame", async (t) => {
+test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -265,7 +265,7 @@ test("an ecosystem coin shows Home's 24h volume, holders and FDV on first load, 
   const volume = { usd: "316000.00", usd_complete: false };
   const home = {
     coins: [{
-      ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: 12_345, fdv_usd: "109030000.00",
+      ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
       dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
     }],
     missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
@@ -291,6 +291,7 @@ test("an ecosystem coin shows Home's 24h volume, holders and FDV on first load, 
   await act(async () => { homeRead.resolve(); await settleQueries(client); });
   assert.deepEqual(asked, [coin.coinType]);
   assert.match(overview(), /FDV\$109\.03M/);
-  assert.match(overview(), /Holders12,345/);
+  // Home sends holders null for tracked coins: no figure, never 0.
+  assert.doesNotMatch(overview(), /Holders/);
   assert.match(overview(), /Volume 24h\$316K\+/);
 });

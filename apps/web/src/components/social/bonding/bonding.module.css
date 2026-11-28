@@ -157,6 +157,8 @@
 /* The route fallback's stand-ins, at the live heights measured 2026-11-28: carousel 282 px and controls 40 px on desktop, 102 px and 104 px on a phone, where controls come first. A skeleton waits 300 ms (design system rule 20). */
 .loadingBody { display: flex; flex-direction: column; gap: inherit; animation: loadingWait var(--t4) step-end; }
 @keyframes loadingWait { from { opacity: 0; } }
+/* A pending figure's skeleton keeps its place but shows only after --t4, so a fast read never flashes it. */
+.loadingWait { animation: loadingWait var(--t4) step-end; }
 .featuredSkeleton { height: 17.625rem; border-radius: var(--r-md); }
 .controlsSkeleton { height: 2.5rem; border-radius: var(--r-sm); }
 /* Slides share the tallest one's height: a shorter card keeps its content at the top. */

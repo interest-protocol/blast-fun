@@ -169,9 +169,9 @@ function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeI
   </section>;
 }
 
-/** The live holder count once live stats exist, unknown (null) included; the page's read only before them. */
+/** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
 function shownHolders(stats: LiveCoinStats | null, read: number | null | undefined): number | null {
-  return stats ? stats.holders : read ?? null;
+  return stats?.holders ?? read ?? null;
 }
 
 /**
@@ -493,7 +493,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   return {
-    volume: dayVolumeText(coin, stats) ?? (isLoading ? <SkeletonText>0000</SkeletonText> : undefined),
+    volume: dayVolumeText(coin, stats) ?? (isLoading ? <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span> : undefined),
     holders: shownHolders(stats, coin?.holders),
     fdvUsd: stats?.fdvUsd ?? coin?.fdv_usd ?? null,
   };
