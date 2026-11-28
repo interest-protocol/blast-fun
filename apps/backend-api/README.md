@@ -374,7 +374,10 @@ Before SQL, recognized traffic uses a per-key operational rate bound and a
 bounded scheduler: round-robin tenant, then nonempty key queues, sharing two
 fresh authorization workers. Aggregate queue and concurrency limits do not grow
 with key count. A paid or revoked key cannot exhaust another key's pre-SQL
-tenant/IP budget. After fresh authorization, paid calls use a paid response lane first. Commercial minute/day, endpoint and tenant operational
+tenant/IP budget. After fresh authorization, requests can wait up to
+`queueWaitMs` for a response slot under the configured tenant and per-key queue
+bounds. The shared internal backlog can hold at most as many requests as it can
+serve concurrently. Commercial minute/day, endpoint and tenant operational
 counters are then admitted in one Redis transaction, after method/path/Origin
 checks; a refusal spends none of these allowances. There is no tenant-IP
 operational counter; internal calls use a separate bounded
