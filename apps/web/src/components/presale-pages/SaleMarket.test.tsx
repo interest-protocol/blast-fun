@@ -501,6 +501,11 @@ test("a graduated pool's price names its move as the last 24 hours", async (t) =
   assert.doesNotMatch(container.textContent!, /today/);
   await publish("0.000798", 6);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
+  // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
+  const quote = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent !== "USD")!;
+  await act(async () => quote.click());
+  assert.equal(quote.getAttribute("aria-pressed"), "true");
+  assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
 });
 
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
