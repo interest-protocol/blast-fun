@@ -201,9 +201,11 @@ function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: 
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
   const reading = useCoinPriceCurrency()?.reading;
-  // While the rate is still being read (cap null), and until the first stats frame lands, the move keeps its space unseen, so the byline below does not move.
+  // While the rate is still being read (cap null), and until the first stats frame lands (changeBps
+  // undefined), the move keeps its space unseen, so the byline below does not move. A frame with no
+  // day's move (null) holds nothing.
   if (cap === null && reading) return <PriceChange />;
-  return cap && <><PriceChange change={change} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
+  return cap && <>{(change || changeBps === undefined) && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {

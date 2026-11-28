@@ -53,14 +53,14 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
 /**
  * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
  * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
- * its 60 s read, never the page's rate. While a rate is read, the amount holds a dash rather than show
- * the quote coin first. `ownRate`: that other quote's rate, for the large-buy cue.
+ * its 60 s read, never the page's rate. While the rate that prices it is read (the page's for its own
+ * quote, the trade's own for another), the amount holds a dash rather than show the quote coin first. `ownRate`: that other quote's rate, for the large-buy cue.
  */
 function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
   const otherQuote = !!trade && !recordedTradeUsd(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
   const own = useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true });
   if (!trade || !shown) return { usd: null, ownRate: own.rate };
-  const usd = lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (currency?.pending || own.pending ? NO_VALUE : null);
+  const usd = lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (own.pending || (!otherQuote && currency?.pending) ? NO_VALUE : null);
   return { usd, ownRate: own.rate };
 }
 
