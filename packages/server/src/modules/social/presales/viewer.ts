@@ -115,14 +115,36 @@ function followedSql(params: Params, viewer: string, presales: string): string {
 /** What prices a sale's quote atoms: its decimals, whether it is a one-dollar quote, and USD per whole quote coin (null without a price). */
 type SaleQuote = Readonly<{ quote_decimals: number; stable: boolean; quote_usd: string | null }>;
 
-/** The quotes of the shown sales among `presales` (a text[] placeholder), each priced once. */
-function saleQuotesSql(params: Params, presales: string): string {
+/**
+ * A read shared by every viewer: `publicRead` coalesces it and keeps it
+ * `cacheMs`, the same as the public presale pages' cache life.
+ */
+export type SharedRead = <T>(key: string, load: () => Promise<T>, cacheMs: number) => Promise<T>;
+
+/** Without a shared cache, each call reads for itself. */
+const uncached: SharedRead = (_key, load) => load();
+
+/** The public presale pages' cache life: viewer reads see sale prices and the sales shown no older than those pages. */
+const SHARED_CACHE_MS = 10_000;
+
+type SaleQuoteRow = SaleQuote & Readonly<{ presale_id: string }>;
+
+/** The quote of every shown sale, each priced once. */
+function saleQuotesSql(params: Params): string {
   const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
   return `SELECT p.presale_id, p.quote_decimals::int AS quote_decimals, ${quoteAtParSql(parQuotes)} AS stable,
       ${quoteUsdSql(parQuotes)}::text AS quote_usd
     FROM ${SHOWN_PRESALES} p
-    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
-    WHERE p.presale_id = ANY(${presales}::text[])`;
+    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE`;
+}
+
+/** Every shown sale's quote, one read for all viewers per cache life. */
+async function readSaleQuotes(db: ReadableDatabase, publicRead: SharedRead): Promise<Map<string, SaleQuote>> {
+  const rows = await publicRead("viewer:sale-quotes", async () => {
+    const params = new Params();
+    return (await db.read<SaleQuoteRow>(saleQuotesSql(params), params.values)).rows;
+  }, SHARED_CACHE_MS);
+  return new Map(rows.map((row) => [row.presale_id, row]));
 }
 
 /** `atoms` at `usdPerCoin` to the cent, half away from zero: Postgres `round(atoms / 10^decimals * usd, 2)::text`. */
@@ -257,25 +279,24 @@ export async function readViewerPresales(
   claimWallet: string | null = ownAddresses.length === 1 ? ownAddresses[0]! : null,
   includeCommitFields = false,
   optionalFollowing?: Readonly<{ database: ReadableDatabase; onUnavailable: () => void }>,
+  publicRead: SharedRead = uncached,
 ): Promise<SocialPresaleViewerResponse> {
   const ids = [...new Set(presaleIds)];
   const mineParams = new Params();
   const addresses = mineParams.add([...new Set(ownAddresses)]);
   const presales = mineParams.add(ids);
-  const quoteParams = new Params();
-  const quoteSql = saleQuotesSql(quoteParams, quoteParams.add(ids));
-  const [mine, quotes, followed] = await Promise.all([
+  const [mine, followed] = await Promise.all([
     ownAddresses.length ? db.read<MineRow>(mineSql(mineParams, addresses, presales, claimWallet), mineParams.values) : null,
-    db.read<SaleQuote & Readonly<{ presale_id: string }>>(quoteSql, quoteParams.values),
+    // Quotes are read only to price followed rows; their failure recovers like the follow read's.
     readFollowed(optionalFollowing?.database ?? db, viewerAccountId, ids, "ids")
+      .then(async (rows) => rows.length ? priceFollowed(rows, await readSaleQuotes(db, publicRead)) : [])
       .catch((error: unknown) => {
         if (!optionalFollowing) throw error;
         optionalFollowing.onUnavailable();
         return [];
       }),
   ]);
-  const quoteOf = new Map(quotes.rows.map((row) => [row.presale_id, row]));
-  return { presales: entries(priceFollowed(followed, quoteOf), mine?.rows ?? [], ids, includeCommitFields), rows: null };
+  return { presales: entries(followed, mine?.rows ?? [], ids, includeCommitFields), rows: null };
 }
 
 /**
@@ -291,14 +312,15 @@ export async function readViewerBackedPresales(
   nowMs: number,
   claimWallet: string | null = ownAddresses.length === 1 ? ownAddresses[0]! : null,
   followingDatabase: ReadableDatabase = db,
+  publicRead: SharedRead = uncached,
 ): Promise<SocialPresaleViewerResponse> {
-  const params = new Params();
-  const scope = statusFilterSql(status, () => `${params.add(nowMs)}::bigint`);
-  const { rows: inStatus } = await db.read<Readonly<{ presale_id: string }>>(
-    `SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE ${scope}`,
-    params.values,
-  );
-  const followed = await readFollowed(followingDatabase, viewerAccountId, inStatus.map((row) => row.presale_id), "status");
+  const inStatus = await publicRead(`viewer:status-ids:${status}`, async () => {
+    const params = new Params();
+    const scope = statusFilterSql(status, () => `${params.add(nowMs)}::bigint`);
+    const { rows } = await db.read<Readonly<{ presale_id: string }>>(`SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE ${scope}`, params.values);
+    return rows.map((row) => row.presale_id);
+  }, SHARED_CACHE_MS);
+  const followed = await readFollowed(followingDatabase, viewerAccountId, inStatus, "status");
   const counts = new Map<string, number>();
   for (const row of followed) counts.set(row.presale_id, (counts.get(row.presale_id) ?? 0) + 1);
   const summaries = await readSummaries(db, [...counts.keys()]);

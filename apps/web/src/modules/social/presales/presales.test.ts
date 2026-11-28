@@ -11,6 +11,7 @@ import { teamVestingOf, termsOf } from "@blast/server/modules/social/presales/de
 import { parsePresaleListQuery, presaleIdParameter } from "@blast/server/modules/social/presales/route.ts";
 import { decimalRatio, decodeListCursor, encodeListCursor, ratioBps, summaryOf, trustFilterSql, type SummaryRow } from "@blast/server/modules/social/presales/summary.ts";
 import { readViewerPresales } from "@blast/server/modules/social/presales/viewer.ts";
+import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 
 const ID = `0x${"a".repeat(64)}`;
 
@@ -64,8 +65,72 @@ test("UI-10: every presale-page statement reads chain data through chain_read_v1
   const statements: string[] = [];
   const db = { read: async (text: string) => { assertChainReadThroughViews(text); statements.push(text); return { rows: [] } as never; } };
   await readViewerPresales(db, "00000000-0000-4000-8000-000000000001", [ID], [ID]);
-  assert.equal(statements.length, 3);
+  assert.equal(statements.length, 2);
   assert.ok(statements.every((text) => !/\b(?:FROM|JOIN)\s+(?:public\.)?(?:positions|balances|trades|coins|pools)\b/i.test(text)));
+});
+
+test("sale quotes are read only to price followed rows, once per cache life for every viewer", async () => {
+  const VIEWER = "00000000-0000-4000-8000-000000000001";
+  let quoteReads = 0;
+  const reader = (followed: unknown[] | Error) => ({
+    read: async (text: string) => {
+      if (text.includes("quote_usd")) {
+        quoteReads++;
+        return { rows: [{ presale_id: ID, quote_decimals: 6, stable: true, quote_usd: "1" }] } as never;
+      }
+      if (text.includes("social_follows")) {
+        if (followed instanceof Error) throw followed;
+        return { rows: followed } as never;
+      }
+      return { rows: [] } as never;
+    },
+  });
+  // Nobody followed, or no followed account backed these sales: no quote read.
+  await readViewerPresales(reader([{ followed_count: 0, presale_id: null }]), VIEWER, [], [ID]);
+  await readViewerPresales(reader([{ followed_count: 3, presale_id: null }]), VIEWER, [], [ID]);
+  // The follow read refused: the answer leaves following out, still with no quote read.
+  let unavailable = 0;
+  const refused = await readViewerPresales(reader([]), VIEWER, [], [ID], null, false,
+    { database: reader(new Error("follow slots full")), onUnavailable: () => { unavailable++; } });
+  assert.equal(unavailable, 1);
+  assert.deepEqual(refused.presales[ID]?.following, []);
+  assert.equal(quoteReads, 0);
+  // Followed rows: one shared quote read prices them for every viewer within the cache life.
+  const backed = reader([{
+    followed_count: 1, presale_id: ID, account_id: "00000000-0000-4000-8000-000000000002", person_callsign: "ana",
+    person_display_name: "Ana", person_avatar_url: null, person_verified: false,
+    commitment_atoms: "2500005", last_commit_ms: "1", why: null, commits: [["1", null, "2500005"]],
+  }]);
+  const publicRead = createPublicPresaleReader();
+  const first = await readViewerPresales(backed, VIEWER, [], [ID], null, false, undefined, publicRead);
+  await readViewerPresales(backed, "00000000-0000-4000-8000-000000000003", [], [ID], null, false, undefined, publicRead);
+  assert.equal(quoteReads, 1);
+  assert.equal(first.presales[ID]?.following[0]?.commitment_usd, "2.50");
+});
+
+test("a failed quote read recovers like a failed follow read: following left out, own position kept", async () => {
+  const VIEWER = "00000000-0000-4000-8000-000000000001";
+  const OWN = `0x${"b".repeat(64)}`;
+  const followed = [{
+    followed_count: 1, presale_id: ID, account_id: "00000000-0000-4000-8000-000000000002", person_callsign: "ana",
+    person_display_name: "Ana", person_avatar_url: null, person_verified: false,
+    commitment_atoms: "1", last_commit_ms: "1", why: null, commits: [],
+  }];
+  const mine = { presale_id: ID, commitment_usd: "1.00", commitment_atoms: "1000000", last_commit_ms: "1", commits: [] };
+  const db = {
+    read: async (text: string) => {
+      if (text.includes("quote_usd")) throw new Error("replica busy");
+      if (text.includes("social_follows")) return { rows: followed } as never;
+      return { rows: [mine] } as never;
+    },
+  };
+  let unavailable = 0;
+  const answer = await readViewerPresales(db, VIEWER, [OWN], [ID], OWN, false, { database: db, onUnavailable: () => { unavailable++; } });
+  assert.equal(unavailable, 1);
+  assert.deepEqual(answer.presales[ID]?.following, []);
+  assert.equal(answer.presales[ID]?.mine?.commitment_atoms, "1000000");
+  // Without the optional-following contract the failure still reaches the caller.
+  await assert.rejects(readViewerPresales(db, VIEWER, [OWN], [ID], OWN), /replica busy/);
 });
 
 test("R3-29-AC-3: the published presale schemas require `interested` as a non-negative integer", () => {
