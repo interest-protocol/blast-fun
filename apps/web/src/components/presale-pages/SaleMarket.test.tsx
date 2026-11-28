@@ -348,8 +348,17 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
     quote: { coin_type: market.quote.type, symbol: market.quote.symbol, price: "0.0123", as_of_ms: FIXTURE_NOW },
   });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
-  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
+  // The circulating supply and the rate make the market cap the headline; the price waits under it.
+  assert.match(html, /<span>Market cap<\/span><strong>—<\/strong><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/);
   assert.doesNotMatch(html, /\+\$0\.0137/);
+  // The chart's axis reads the same market cap.
+  assert.match(html, /<h2>Market cap<\/h2>/);
+  // Without a circulating supply the price leads, as before.
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], { ...market, supply: null });
+  const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
+  assert.match(priced, /<span>Price<\/span><strong>—<\/strong>/);
+  assert.doesNotMatch(priced, /data-cap-price/);
+  assert.doesNotMatch(priced, /<h2>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
   client.clear();
@@ -445,7 +454,7 @@ test("a resting read's age is no delay while the live screen hears the coin; a f
 
 test("the live coin's FDV, holders and day's volume replace the last read's", () => {
   const coin = fixtureMarket();
-  const live = { poolKey: "cetus:0x9", checkpoint: 9, lifecycle: "migrated", holders: 1_204, fdvUsd: "1250000.5", volumeUsd: "8400.25", volumeComplete: true };
+  const live = { poolKey: "cetus:0x9", checkpoint: 9, lifecycle: "migrated", holders: 1_204, fdvUsd: "1250000.5", volumeUsd: "8400.25", volumeComplete: true, changeBps: null };
   const html = renderToStaticMarkup(view(coin, { market: fixtureCoinMarket(), live, chart: () => <section>Chart fixture</section> }));
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$1\.25M/);
   assert.match(html, /<dt>Holders<\/dt><dd>[^<]*1,204/);
@@ -485,12 +494,13 @@ test("a graduated pool's price names its move as the last 24 hours", async (t) =
   }));
   await publish("0.0004127", 5);
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
-  // The move is the shown price against the read's price 24 hours back ($0.399), not the read's own move.
-  await waitFor(() => /\+\$0\.0137/.test(container.textContent ?? ""), "the day's move", 5_000);
-  assert.match(container.textContent!, /\+\$0\.0137 \(3\.43%\) 24h/);
+  // The move is the shown price against the read's price 24 hours back ($0.399), not the read's own move. The market
+  // cap leads, so the move is its percentage alone; the price sits small under it.
+  await waitFor(() => /\+3\.43% 24h/.test(container.textContent ?? ""), "the day's move", 5_000);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127");
   assert.doesNotMatch(container.textContent!, /today/);
   await publish("0.000798", 6);
-  await waitFor(() => /\+\$0\.399 \(100\.00%\) 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
+  await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
 });
 
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
