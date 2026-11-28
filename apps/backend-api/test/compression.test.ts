@@ -58,10 +58,28 @@ test("what cannot or must not be packed is left exactly as it was", async () => 
   const cases: [string, Response, Request][] = [
     ["a caller that did not ask", text("x".repeat(4_000)), ask("identity")],
     ["a caller that refused", text("x".repeat(4_000)), ask("gzip;q=0")],
-    ["an image", new Response("x".repeat(4_000), { headers: { "Content-Type": "image/png" } }), ask("gzip")],
-    ["a gRPC frame", new Response("x", { headers: { "Content-Type": "application/grpc-web+proto" } }), ask("gzip")],
-    ["an already packed answer", new Response("x", { headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" } }), ask("gzip")],
-    ["a bodyless status", new Response(null, { status: 204, headers: { "Content-Type": "application/json" } }), ask("gzip")],
+    [
+      "an image",
+      new Response("x".repeat(4_000), { headers: { "Content-Type": "image/png" } }),
+      ask("gzip"),
+    ],
+    [
+      "a gRPC frame",
+      new Response("x", { headers: { "Content-Type": "application/grpc-web+proto" } }),
+      ask("gzip"),
+    ],
+    [
+      "an already packed answer",
+      new Response("x", {
+        headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+      }),
+      ask("gzip"),
+    ],
+    [
+      "a bodyless status",
+      new Response(null, { status: 204, headers: { "Content-Type": "application/json" } }),
+      ask("gzip"),
+    ],
     ["a HEAD", text("x".repeat(4_000)), ask("gzip", "HEAD")],
   ];
   for (const [name, response, request] of cases) {
