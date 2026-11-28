@@ -201,3 +201,10 @@
 }
 
 .progressPercent { margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* A pending figure's skeleton keeps its place but shows only after --t4, so a fast read never flashes it (design system rule 20). */
+.loadingWait { animation: loadingWait var(--t4) step-end; }
+@keyframes loadingWait { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .loadingWait { animation: loadingWait var(--t4) step-end !important; }
+}
