@@ -12,6 +12,7 @@ import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartC
 import { useCoinChartControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -49,6 +50,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   uncovered?: ReactNode;
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
+  const currency = useCoinPriceCurrency();
   const { quoteUsd, tradeUsd, marketCap } = useChartUnits();
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
