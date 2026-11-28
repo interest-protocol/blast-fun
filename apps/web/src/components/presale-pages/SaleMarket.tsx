@@ -572,8 +572,9 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
   const { currency, live, last, prices, caps, change } = usePresaleHeadline(market, move);
-  // While an older price holds, the rate is being read (caps null), or a priced move waits for the first price, the line keeps its space unseen, so the content below does not move.
-  const pending = (caps === null && currency?.reading) || (last == null && (prices.usd || caps != null));
+  // While an older price holds, the rate is being read (caps null), or a priced move waits for the first price (only while a day's move exists), the line keeps its space unseen, so the content below does not move.
+  const movable = market.windows["24h"].open_usd != null || move != null;
+  const pending = movable && ((caps === null && currency?.reading) || (last == null && (prices.usd || caps != null)));
   return <>
     {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange change={HELD_CHANGE} held />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}

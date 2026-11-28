@@ -49,7 +49,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   const own = useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true });
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null ? observed : null;
-  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency);
+  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, own.rate);
   // While a dollar rate is still being read, the amount holds a dash rather than show the quote coin first.
   const usd = trade && (lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (currency?.pending || own.pending ? NO_VALUE : null));
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
@@ -66,15 +66,17 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
   };
 }
 
-function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: string | null; tradeUsd?: string | null; decimals: number | null }>, currency: ReturnType<typeof useCoinPriceCurrency>) {
+/** `ownQuoteUsd`: the trade's own quote rate, for a trade in another quote than the page's. */
+function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: string | null; tradeUsd?: string | null; decimals: number | null }>, currency: ReturnType<typeof useCoinPriceCurrency>, ownQuoteUsd: string | null) {
   if (cue?.side !== "buy") return false;
   const quote = source.quoteType ? createQuoteOf(source.quoteType) : null;
   if (quote?.symbol === "TEST_SUI") return false;
   const recordedUsd = exactDecimal(source.tradeUsd);
   if (recordedUsd) return atLeastPow10(recordedUsd, 3);
-  if (!quote || !currency?.quoteType || quote.quote_type !== createQuoteOf(currency.quoteType)?.quote_type) return false;
+  if (!quote || !currency?.quoteType) return false;
+  const samePair = quote.quote_type === createQuoteOf(currency.quoteType)?.quote_type;
   const amount = exactAtoms(cue.quoteAmount, source.decimals);
-  const rate = exactDecimal(currency.rate);
+  const rate = exactDecimal(samePair ? currency.rate : ownQuoteUsd);
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), 3);
 }
 

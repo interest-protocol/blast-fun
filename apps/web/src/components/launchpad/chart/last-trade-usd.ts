@@ -20,7 +20,8 @@ export function lastTradeUsd(
   ownQuoteUsd: string | null = null,
 ): string | null {
   if (currency?.currency !== "usd") return null;
-  if (recordedUsd && exactDecimal(recordedUsd)) return readableUsd(recordedUsd);
+  // A recorded zero is not a value: an unknown is never shown as $0.
+  if (recordedUsd && exactDecimal(recordedUsd) && Number(recordedUsd) > 0) return readableUsd(recordedUsd);
   const samePair = !!source.quoteType && currency.quoteType !== null && quotePriceType(source.quoteType) === quotePriceType(currency.quoteType);
   const otherPair = tradeInOtherQuote(source.quoteType, currency.quoteType);
   const rate = exactDecimal(samePair ? currency.quoteUsd : otherPair ? ownQuoteUsd : null);
