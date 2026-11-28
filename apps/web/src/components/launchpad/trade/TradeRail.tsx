@@ -16,7 +16,6 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
-  PendingStatus,
   SkeletonBox,
   SkeletonRegion,
 } from "#web/components/blast-ui/Skeleton.tsx";
@@ -56,6 +55,9 @@ type TradeInput = Readonly<{
 }>;
 /** The traded coin: its picture comes from `iconUrl`, or its generated mark from `coinType`. */
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset; coinType?: string; iconUrl?: string | null }>;
+/** The traded coin as the page already knows it, shown before the route read lands. */
+export type KnownCoin = Readonly<{ symbol: string | null; coinType: string; iconUrl: string | null }>;
+type UnitCoin = Parameters<typeof CoinIdentity>[0]["coin"];
 type Session<Input> = Readonly<{
   controllers: Readonly<Record<TradeDirection, ActionController<Input>>>;
   direction: TradeDirection;
@@ -74,12 +76,14 @@ type StateProps<Input extends TradeInput> = Readonly<{
   blockedByOther: boolean;
   verb: string;
   label?: string;
+  /** The route read is out: the entry button shows the wait inside itself, at its own height. */
+  reading?: boolean;
   sellHint?: string;
   receipt(digest: string): ReactNode;
   venue?: MigratorVenue;
 }>;
 
-function quoteCoin(quote: QuoteAsset) {
+function quoteCoin(quote: QuoteAsset): UnitCoin {
   const symbol = coinDisplay(quote.coinType, quote.symbol, quote.symbol).symbol;
   const key =
     quote.symbol === "SUI"
@@ -90,9 +94,12 @@ function quoteCoin(quote: QuoteAsset) {
   return { key, coinType: quote.coinType, round: true, symbol, name: symbol, iconUrl: quote.iconUrl };
 }
 
-function tradedCoin(asset: Asset) {
-  const { symbol, coinType } = asset;
-  return { key: coinType ?? symbol, coinType, round: false, symbol, name: symbol, iconUrl: asset.iconUrl ?? null };
+/** The read asset wins; until it lands, the page's own coin keeps the fields and the action named. */
+function tradedCoin(asset: Asset | null, known: KnownCoin | null | undefined): UnitCoin | null {
+  const symbol = asset?.symbol ?? known?.symbol;
+  if (!symbol) return null;
+  const coinType = asset?.coinType ?? known?.coinType;
+  return { key: coinType ?? symbol, coinType, round: false, symbol, name: symbol, iconUrl: asset?.iconUrl ?? known?.iconUrl ?? null };
 }
 
 function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
@@ -188,6 +195,12 @@ function balanceDisplay(balance: bigint | null, decimals: number | null) {
   return { balanceText: atomsGrouped(balance, decimals), balanceShort: amtExact({ n: balance, scale: decimals }) };
 }
 
+/** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
+function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: Asset | null, traded: ReturnType<typeof tradedCoin>) {
+  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded };
+  return { pay: traded, receive: asset && quoteCoin(asset.quote) };
+}
+
 export function TradeRail<Input extends TradeInput>({
   session,
   asset,
@@ -199,7 +212,10 @@ export function TradeRail<Input extends TradeInput>({
   estimate,
   receipt,
   paymentControl, paymentNote, payAsset, paymentReady = true, payBalance,
+  coin,
 }: Readonly<{
+  /** The traded coin as the page knows it, so its mark and ticker show before the route read. */
+  coin?: KnownCoin | null;
   paymentControl?: ReactNode; paymentNote?: ReactNode; payAsset?: Asset | null; paymentReady?: boolean; payBalance?: WalletCoinBalance;
   session: Session<Input>;
   asset: Asset | null;
@@ -238,7 +254,9 @@ export function TradeRail<Input extends TradeInput>({
   const preview = estimate?.(state.input, direction);
   const shownEstimate = reviewedEstimate(state, venue) ?? preview;
   const received = receiveAmount(shownEstimate, asset, direction);
-  const actionLabel = curveLabel(direction, state.input.amount, asset, received);
+  const traded = tradedCoin(asset, coin);
+  const units = railUnits(direction, amountAsset, asset, traded);
+  const actionLabel = curveLabel(direction, state.input.amount, asset, received, traded?.symbol);
   const rate = curveRate(state.input.amount, amountAsset, asset, direction, received);
   const hasQuote = Boolean(venue) || preview?.minimumAtomic !== undefined;
   const canReview = canReviewTrade(ready, paymentReady, amount.valid, unresolved === null, hasQuote);
@@ -255,6 +273,7 @@ export function TradeRail<Input extends TradeInput>({
     label={actionLabel}
     receipt={receipt}
     venue={venue}
+    reading={reading}
     sellHint={compactSell ? sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved: unresolved !== null }) : undefined}
   />;
   return (
@@ -274,7 +293,6 @@ export function TradeRail<Input extends TradeInput>({
       />
       <RouteStatus
         venue={venue}
-        reading={reading}
         problem={problem}
         refresh={session.refresh}
       />
@@ -292,6 +310,7 @@ export function TradeRail<Input extends TradeInput>({
           ready={ready}
           controller={controller}
           paymentControl={paymentControl}
+          units={units}
           receiveAsset={asset}
           received={received}
           compactSell={compactSell}
@@ -372,7 +391,8 @@ function sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresol
   amount: ReturnType<typeof amountView>; ready: boolean; reading: boolean; paymentReady: boolean; hasQuote: boolean; unresolved: boolean;
 }>) {
   if (unresolved || !paymentReady) return "";
-  if (!ready) return reading ? "Checking the trading route…" : "Trading is unavailable.";
+  // While the route reads, the button itself spins, so no line appears above it.
+  if (!ready) return reading ? "" : "Trading is unavailable.";
   if (amount.error) return "";
   if (!amount.valid) return "Enter an amount to see your quote.";
   return hasQuote ? "" : "A quote is unavailable for this amount.";
@@ -380,12 +400,10 @@ function sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresol
 
 function RouteStatus({
   venue,
-  reading,
   problem,
   refresh,
 }: Readonly<{
   venue?: MigratorVenue;
-  reading: boolean;
   problem: string | null;
   refresh(): void;
 }>) {
@@ -397,8 +415,6 @@ function RouteStatus({
           <span>Recorded graduation pool</span>
         </div>
       ) : null}
-      {/* The form below holds its place and its action stays disabled, so the read draws nothing that would move it. */}
-      {reading ? <PendingStatus label="Reading trading route" /> : null}
       {problem ? (
         <EmptyState
           title="Trading couldn't load"
@@ -417,22 +433,20 @@ function CurveSellNote({ direction, venue, asset }: Readonly<{ direction: TradeD
   return <p className={styles.note}>Curve sells receive {asset.quote.symbol} only.</p>;
 }
 
-function AmountUnit({
-  asset,
-  buying,
-}: Readonly<{ asset: Asset | null; buying: boolean }>) {
-  if (!asset) return null;
-  const coin = buying ? quoteCoin(asset.quote) : tradedCoin(asset);
+/** A field's fixed coin, sized and inset like the pay picker beside it. */
+function AmountUnit({ coin }: Readonly<{ coin: UnitCoin | null }>) {
+  if (!coin) return null;
   return (
-    <span className={styles.unit}>
-      <CoinIdentity coin={coin} showName={false} />
+    <span className={swapStyles.amtUnit}>
+      <CoinIdentity coin={coin} compact showName={false} />
     </span>
   );
 }
 
 function TradeAmount<Input extends TradeInput>({
-  id, state, asset, amount, ready, controller, paymentControl, receiveAsset, received, compactSell,
+  id, state, asset, amount, ready, controller, paymentControl, units, receiveAsset, received, compactSell,
 }: Readonly<{
+  units: Readonly<{ pay: UnitCoin | null; receive: UnitCoin | null }>;
   id: string;
   state: ActionState<Input>;
   asset: Asset | null;
@@ -465,11 +479,11 @@ function TradeAmount<Input extends TradeInput>({
               onChange={(event) => controller.edit({ ...state.input, amount: event.target.value })}
             />
           </AmountFit>
-          {paymentControl ?? <AmountUnit asset={asset} buying={amount.buying} />}
+          {paymentControl ?? <AmountUnit coin={units.pay} />}
         </div>
       </FieldGroup>
       <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
-      <TradeReceive asset={receiveAsset} received={received} buying={amount.buying} compactSell={compactSell} />
+      <TradeReceive asset={receiveAsset} unit={units.receive} received={received} buying={amount.buying} compactSell={compactSell} />
     </div>
   );
 }
@@ -480,8 +494,8 @@ function receiveLabel(asset: Asset | null, buying: boolean, compactSell: boolean
   return "You get";
 }
 
-function TradeReceive({ asset, received, buying, compactSell }: Readonly<{
-  asset: Asset | null; received: bigint | null; buying: boolean; compactSell: boolean;
+function TradeReceive({ asset, unit, received, buying, compactSell }: Readonly<{
+  asset: Asset | null; unit: UnitCoin | null; received: bigint | null; buying: boolean; compactSell: boolean;
 }>) {
   const decimals = (buying ? asset?.decimals : asset?.quote.decimals) ?? 0;
   const empty = compactSell ? NO_VALUE : "0";
@@ -496,7 +510,7 @@ function TradeReceive({ asset, received, buying, compactSell }: Readonly<{
             {exact === undefined ? receivedText : <InspectValue label="receive amount" value={exact}>{receivedText}</InspectValue>}
           </b>
         </AmountFit>
-        <AmountUnit asset={asset} buying={!buying} />
+        <AmountUnit coin={unit} />
       </div>
     </div>
   );
@@ -560,9 +574,9 @@ function receiveAmount(preview: IndicativeEstimate | null | undefined, asset: As
   return parseFormattedAtomic(preview.receive.slice(0, -(symbol.length + 1)), direction === "buy" ? asset.decimals : asset.quote.decimals);
 }
 
-function curveLabel(direction: TradeDirection, input: string, asset: Asset | null, received: bigint | null): string {
+function curveLabel(direction: TradeDirection, input: string, asset: Asset | null, received: bigint | null, symbol?: string): string {
   const verb = direction === "buy" ? "Buy" : "Sell";
-  if (!asset) return verb;
+  if (!asset) return symbol ? `${verb} ${symbol}` : verb;
   const sold = parseTradeAmount(input, asset.decimals);
   const atoms = direction === "buy" ? received : sold.ok ? sold.atomic : null;
   return `${verb} ${atoms === null ? "" : `${amtExact({ n: atoms, scale: asset.decimals })} `}${asset.symbol}`;
@@ -731,7 +745,7 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
           loadingLabel={PENDING_LABELS[state.phase]}
           data-trade=""
         >
-          {props.label ?? tradeLabel(verb, props.asset)}
+          <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
         </Button>
       );
     case "choosing-signer":
@@ -764,7 +778,7 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
             disabled={!props.canReview || props.blockedByOther}
             onClick={() => controller.approve(state.review.id)}
           >
-            {props.label ?? tradeLabel(verb, props.asset)}
+            <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
           </Button>
           <Button variant="ghost" onClick={controller.cancel}>
             Cancel
@@ -946,6 +960,7 @@ function TradeEntry<Input extends TradeInput>({
   venue,
   minimumOut,
   label,
+  reading = false,
   sellHint,
 }: StateProps<Input>) {
   const wallet = useCoinTradeWallet();
@@ -959,7 +974,7 @@ function TradeEntry<Input extends TradeInput>({
   const action = walletEntryAction(wallet, gate) ?? (
     <>
       {hint ? <p id={hintId} className={styles.note} role="status">{hint}</p> : null}
-      <Button data-trade="" variant="primary" size="lg" aria-describedby={hint ? hintId : undefined} disabled={disabled} onClick={submit}>{buttonLabel}</Button>
+      <Button data-trade="" variant="primary" size="lg" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></Button>
     </>
   );
   return (

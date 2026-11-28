@@ -34,7 +34,7 @@ import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./Cur
 import { indicativeEstimate } from "./curve-trade-rail-model";
 import { CurveTradeFill } from "./CurveTradeFill";
 import type { TradeAvailability } from "./server-availability";
-import { TradeRail } from "./TradeRail";
+import { TradeRail, type KnownCoin } from "./TradeRail";
 import {
   sessionHeld,
   targetKey,
@@ -121,7 +121,7 @@ function ConnectedExecution({
           coinIconUrl={sectionData(page.curve)?.launch.metadata?.iconUrl ?? null}
           onInvalidate={refresh}
         >
-          <CurveSession active={active} execution={execution} />
+          <CurveSession active={active} execution={execution} coin={pageCoin(page)} />
         </CurveTradeProvider>
       ) : active ? (
         <GraduatedSession
@@ -222,10 +222,11 @@ function ExecutionOutlet({
 function CurveSession({
   active,
   execution,
-}: Readonly<{ active: TradeTarget; execution: Execution }>) {
+  coin,
+}: Readonly<{ active: TradeTarget; execution: Execution; coin: KnownCoin | null }>) {
   const session = useCurveTrade();
   const gate = useExecution(session, active, execution);
-  const rail = useCurveRail(session, gate);
+  const rail = useCurveRail(session, gate, coin);
   return (
     <ExecutionOutlet rail={rail} recovery={gate.recovery}>
       {execution.fallback}
@@ -247,10 +248,17 @@ function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
   return chain;
 }
 
+/** The coin page's own coin, so the rail names it before the route read lands. */
+function pageCoin(page: CoinPage): KnownCoin | null {
+  const { coinType, symbol, iconUrl } = coinIdentity(page);
+  return coinType ? { coinType, symbol, iconUrl } : null;
+}
+
 /** The curve's buy and sell rail for the session's launch: buys pay with any wallet coin through the curve payment route. */
 function useCurveRail(
   session: CurveTradeSession,
   gate: Readonly<{ enabled: boolean; controllers: CurveTradeSession["controllers"] }>,
+  coin: KnownCoin | null,
 ): ReactNode {
   const curve = session.curve.status === "ok" ? session.curve.curve : null;
   const buy = useSyncExternalStore(session.controllers.buy.subscribe, session.controllers.buy.getState, session.controllers.buy.getState);
@@ -263,6 +271,7 @@ function useCurveRail(
   return (
     <TradeRail
       session={{ ...session, controllers }}
+      coin={coin}
       asset={
         curve && {
           symbol: curve.symbol,
@@ -310,8 +319,7 @@ export function StandaloneCurveTrade({
   config,
   connection,
   launchId,
-  coinType,
-  coinIconUrl,
+  coin,
   live,
   onInvalidate,
   onMigrated,
@@ -321,10 +329,11 @@ export function StandaloneCurveTrade({
   config: SigningChainConfig;
   connection: Pick<CoinTradeConnection, "privyAppId" | "nonce">;
   launchId: string;
-  /** The panel's coin: a launch that mints another coin never gets a rail under its header. */
-  coinType: string;
-  /** The coin's picture beside its ticker in the rail; without one the coin's generated mark shows. */
-  coinIconUrl: string | null;
+  /**
+   * The panel's coin: a launch that mints another coin never gets a rail under
+   * its header. Its ticker and picture name the rail before the route read lands.
+   */
+  coin: KnownCoin;
   live: boolean;
   onInvalidate: () => void;
   onMigrated: () => void;
@@ -338,22 +347,22 @@ export function StandaloneCurveTrade({
       nonce={connection.nonce}
       network={config.network}
     >
-      <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coinIconUrl} onInvalidate={onInvalidate}>
-        <StandaloneCurveSession coinType={coinType} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
+      <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate}>
+        <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
       </CurveTradeProvider>
     </CoinTradeSignerProvider>
   );
 }
 
 function StandaloneCurveSession({
-  coinType,
+  coin,
   live: listed,
   onMigrated,
   onHeldChange,
   fallback,
-}: Readonly<{ coinType: string; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode }>) {
+}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode }>) {
   const session = useCurveTrade();
-  const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coinType);
+  const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coin.coinType);
   const live = listed && !mismatched;
   const { buy, sell } = session.controllers;
   const buyState = useSyncExternalStore(buy.subscribe, buy.getState, buy.getState);
@@ -362,7 +371,7 @@ function StandaloneCurveSession({
   const rail = useCurveRail(session, {
     enabled: live,
     controllers: { buy: gatedController(buy, live), sell: gatedController(sell, live) },
-  });
+  }, coin);
   const migrated = session.curve.status === "ok" && session.curve.curve.launch.lifecycle === "Migrated";
   const migratedRef = useRef(onMigrated);
   const heldRef = useRef(onHeldChange);

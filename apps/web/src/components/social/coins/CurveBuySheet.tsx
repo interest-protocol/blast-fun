@@ -87,8 +87,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
           config={available}
           connection={setup.connection}
           launchId={launchId}
-          coinType={coin.coin_type}
-          coinIconUrl={coin.icon_url}
+          coin={{ coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }}
           live
           onInvalidate={keepHomeLive}
           onMigrated={() => graduated(launchId)}

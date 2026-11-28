@@ -115,11 +115,12 @@
 .amtTop > span:last-child { min-width: 0; text-align: right; }
 .balFigure { white-space: nowrap; }
 .amtRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
-.amtRow:has(> .cur) { flex-wrap: nowrap; }
+.amtRow:has(> .cur, > .amtUnit) { flex-wrap: nowrap; }
 .amtRow .cur { font-size: 2.125rem; font-weight: 600; letter-spacing: -.045em; color: var(--ink); }
 [data-blast-ui] .amtRow input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0; font-size: var(--amount-font-size, 2.125rem); font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 [data-blast-ui] .amtRow input:focus-visible { box-shadow: none; }
-.amtSym { flex: none; margin-left: 0.5rem; font-size: 1.3125rem; font-weight: 600; letter-spacing: -.02em; color: var(--muted); }
+/* A field's fixed coin: the pay picker's 22px mark and 0.5rem inset, so fixed and pickable coins line up. It stays on the amount's row (rule 25): a long ticker breaks inside itself. */
+.amtUnit { flex: 0 1 auto; min-width: 0; max-width: 50%; padding-inline: 0.5rem; }
 .amtFoot { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
 /* A quick amount is a chip: its fill alone, never a fill and a hairline. */
@@ -335,7 +336,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 /* The header: the title and the shared close on one 36px line, 16px over the first box. */
 .swapDialog.screen { gap: 1rem; }
 .swapDialog .head { align-items: center; min-height: 2.25rem; }
-.swapDialog .head h2 { font-family: var(--font); font-size: 1.375rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; }
+.swapDialog .head h2 { font-family: var(--font); font-size: 1.375rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
 .swapDialog.flow .head h2 { font-family: var(--display); font-size: 1.4375rem; font-weight: 700; }
 [data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.375rem; right: 1.375rem; }
 .swapDialog .tradeBody { --trade-gap: 0.375rem; }
@@ -351,7 +352,8 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
 .swapDialog .validationSlot .status { max-width: none; }
 /* The board's 54px action with 15px corners. */
-[data-blast-ui] .swapDialog [data-trade] { height: 3.375rem; min-height: 3.375rem; border-radius: 0.9375rem; font-size: 1rem; }
+/* A long ticker grows the button a line instead of spilling past it (rule 25); one line stays 54px. */
+[data-blast-ui] .swapDialog [data-trade] { --control-height: 3.375rem; border-radius: 0.9375rem; font-size: 1rem; }
 .swapDialog .tpBody { gap: 1rem; }
 .swapDialog .tpChips { margin-top: -0.25rem; }
 .swapDialog .tpChip { min-height: 2.25rem; height: 2.25rem; border-radius: var(--r-button); background: var(--raised); box-shadow: none; }

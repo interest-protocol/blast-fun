@@ -31,7 +31,7 @@ const { createRoot } = await import("react-dom/client");
 const { CurveBuySheet } = await import("./CurveBuySheet");
 type Request = import("./CurveBuySheet").CurveBuyRequest;
 type Coin = import("@blast/core/modules/social/contracts/trades.ts").SocialTradeCoin;
-type RailProps = Readonly<{ onHeldChange: (held: boolean) => void; onMigrated: () => void; coinIconUrl: string | null }>;
+type RailProps = Readonly<{ onHeldChange: (held: boolean) => void; onMigrated: () => void; coin: Readonly<{ symbol: string | null; iconUrl: string | null }> }>;
 type SheetProps = Readonly<{ open: boolean; onClose: () => void; onClosed: () => void }>;
 
 const world = globalThis as unknown as { rails: Record<string, RailProps>; mounted: Set<string>; sheet: SheetProps };
@@ -55,7 +55,7 @@ test("a pending buy keeps its rail when another coin's Buy opens, and goes once 
   await show(buy("AAA", 1));
   assert.equal(container.querySelector("[data-sheet]")?.getAttribute("data-sheet"), "Trade $AAA");
   assert.equal(container.textContent, "rail:0xaaa");
-  assert.equal(world.rails["0xaaa"]!.coinIconUrl, "https://cdn.example/AAA.png", "the rail shows the row's coin picture");
+  assert.deepEqual(world.rails["0xaaa"]!.coin, { coinType: "0x1::aaa::AAA", symbol: "AAA", iconUrl: "https://cdn.example/AAA.png" }, "the rail names the row's coin and picture before its read lands");
 
   await act(async () => world.rails["0xaaa"]!.onHeldChange(true));
   await show(buy("BBB", 2));
