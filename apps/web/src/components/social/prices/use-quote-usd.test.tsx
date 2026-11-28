@@ -137,11 +137,12 @@ function PageUnit() {
 }
 
 // This fails if a page shows its quote coin before the first rate read answers (the SUI-then-USD flip),
-// or if a failed read leaves the page pending instead of falling back to the quote coin.
+// if a failed read leaves the page pending instead of falling back to the quote coin, or if a later poll
+// takes that page back to USD.
 test("the rate is pending until the first read answers, and a failed read ends it with no rate", async (t) => {
   const { client, container, root } = harness(t);
   let fail: (error: Error) => void = () => {};
-  t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
   const shown = () => container.querySelector("output")?.textContent;
   const unit = () => container.querySelector("data")?.textContent;
   await act(async () => root.render(<QueryProvider client={client}>
@@ -154,6 +155,16 @@ test("the rate is pending until the first read answers, and a failed read ends i
   await act(async () => fail(new Error("offline")));
   await waitFor(() => shown() === "none settled", "the failed read ends the pending state", 5_000);
   assert.equal(unit(), "SUI settled", "with no rate the page falls back to the quote coin");
+
+  // A later poll is not the mount's read: the page stays on the quote coin while it runs.
+  const { queryKey } = priceQuery({ kind: "coin", id: CREATE_SUI_QUOTE_TYPE, window: "1h" });
+  const first = reads.mock.callCount();
+  const poll = client.refetchQueries({ queryKey }).catch(() => {});
+  await waitFor(() => reads.mock.callCount() > first, "the poll is out", 5_000);
+  assert.equal(shown(), "none settled");
+  assert.equal(unit(), "SUI settled", "a poll never takes the page back to USD");
+  await act(async () => { fail(new Error("offline")); await poll; });
+  assert.equal(unit(), "SUI settled");
 });
 
 // This fails if a stale cached rate shows the quote coin while its refetch is out, then flips to dollars.

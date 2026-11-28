@@ -108,9 +108,9 @@ function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, r
   return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
 }
 
-/** The read's fresh price, and whether a read for one is on the way: the first, or a refetch of a stale one. */
+/** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */
 function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; pending: boolean }> {
-  const { data, isStale, isFetching } = useQuery({
+  const { data, isStale, isFetching, isFetchedAfterMount } = useQuery({
     ...priceQuery({ kind: "coin", id: type ?? "", window: "1h" }),
     enabled: !!type && enabled,
     staleTime: ({ state }) => {
@@ -118,11 +118,11 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
       if (asOf == null || asOf > state.dataUpdatedAt) return 0;
       return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - state.dataUpdatedAt);
     },
-    notifyOnChangeProps: ["data", "isStale", "isFetching"],
+    notifyOnChangeProps: ["data", "isStale", "isFetching", "isFetchedAfterMount"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
-  // A paused read (offline) is not on the way: the page falls back to the quote coin instead of waiting.
-  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching };
+  // Only the mount's read: once it answers, a later poll never takes a page that fell back to the quote coin back to USD.
+  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
 
 /** A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing the quote coin first. */
