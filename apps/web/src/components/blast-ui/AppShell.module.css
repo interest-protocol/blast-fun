@@ -655,6 +655,10 @@
   .rail { display: none; }
   /* Reserve the docked tab bar's height. */
   .main, .shell[data-no-aside] .main { padding: 0 0 calc(var(--shell-phone-nav-height) + 1rem); }
+  /* A coin page has no tab bar: its chart takes the room, back is on the page, and its docked bar sits on the bottom edge. */
+  .shell:has([data-coin-page]) { --shell-phone-nav-height: 0px; }
+  .shell:has([data-coin-page]) .main { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .shell:has([data-coin-page]) .tabbar { display: none; }
 
   /* Keep discovery content in a scrollport above the navigation, at every scroll position. */
   .shell:has(:global(.presale-discovery)) {

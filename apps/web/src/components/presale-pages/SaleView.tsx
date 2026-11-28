@@ -1381,6 +1381,15 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
   ) : charts;
 }
 
+const COIN_PAGE = { "data-coin-page": "" } as const;
+const NOT_COIN_PAGE = {} as const;
+
+/** A trading sale is a coin page: the shell drops the tab bar for it (AppShell), so nothing should slide it. */
+function useSaleCoinPage(trading: boolean) {
+  useTabBarAutoHide(!trading);
+  return trading ? COIN_PAGE : NOT_COIN_PAGE;
+}
+
 /** Everything the sale page shows in its main column (FEATURE-MAP §10.1–§10.3), as the Sale board (live) or the Coin board (trading) draws it. */
 export function SaleView({
   detail,
@@ -1408,8 +1417,8 @@ export function SaleView({
   // The page's time moves only when an open sale ends (`fundingState` closes it then); the countdowns,
   // "ago" labels and chart read their own clocks. Opening waits for the server's read.
   const now = useBoundaryClock(sale.phase === "open" ? sale.end_ms : null, nowMs);
-  useTabBarAutoHide();
   const trading = sale.phase === "trading";
+  const coinPage = useSaleCoinPage(trading);
   const initialTab = useLinkedSaleTab();
   const [tab, setTab] = useState<TabKey>(initialTab);
   const tabBody = useRef<HTMLDivElement>(null);
@@ -1472,7 +1481,7 @@ export function SaleView({
       {record}
   </>);
   return (
-    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" data-shell-aside="wide" onFocusCapture={(event) => {
+    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" {...coinPage} data-shell-aside="wide" onFocusCapture={(event) => {
       const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
       if (!bar || bar.contains(event.target)) return;
       const boundary = bar.getBoundingClientRect();
