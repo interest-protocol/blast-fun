@@ -301,6 +301,8 @@
   .featuredTitle { gap: 0.25rem; }
   .featuredTitle b { font-size: 1.0625rem; }
   .tagline, .featuredRaise, .featuredBody > .figures, .cardMetrics { display: none; }
+  /* The round is the slide's only figure before it settles, so it stays on a phone. */
+  .featuredRaise.roundPot { display: block; font-size: 1.25rem; }
   .card { gap: 0.5rem; padding: 0.75rem; }
   .grid { gap: 0.625rem; }
   .title > span { white-space: normal; overflow-wrap: anywhere; }

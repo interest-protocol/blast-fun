@@ -622,7 +622,7 @@ const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) =
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
   const hourStart = nowMs - HOME_WINDOW_MS["1h"];
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
+  const price = settledPriceOf(facts, nowMs);
   const { baselineUntil, openUsd, ...dayChange } = dayChangeOf(facts, price, input.rollingChangeClockMs);
   const circulating = mobileMarket ? supplyOf(supply, mobileMarket.escrowed)?.circulating ?? null : null;
   const hourEligible = facts.launched_ms === null || Number(facts.launched_ms) <= hourStart;
@@ -649,7 +649,8 @@ export function coinOf(input: CoinInputs): HomeCoin {
     holders: facts.holders === null ? null : Number(facts.holders),
     holders_as_of_ms: facts.holders_as_of_ms === null ? null : Number(facts.holders_as_of_ms),
     fdv_usd: fdvOf(price?.price ?? null, totalSupply, facts.sale_decimals),
-    ...(input.includeLiveInputs && mobileMarket && {
+    // An unsettled sale gets no inputs, so the browser never paints a cap from a stray tick.
+    ...(input.includeLiveInputs && mobileMarket && !isUnsettled(facts) && {
       live_inputs: {
         ...(price && facts.price_checkpoint != null && { price_checkpoint: Number(facts.price_checkpoint) }),
         total_supply: totalSupply,
@@ -706,6 +707,14 @@ type RaiseFacts = Pick<FactsRow, "presale_id" | "lifecycle" | "raised" | "raise_
 
 /** A presale not trading yet: upcoming, live, ended or funded (Discover lists one only on Trending with `presales=1`). */
 export const isPresaleNotTrading = (facts: Pick<FactsRow, "presale_id" | "lifecycle">) => facts.presale_id !== null && facts.lifecycle !== "migrated";
+
+/** A sale that has not settled: a curve in its opening round (bidders fill a pot before trading), or a presale not trading yet. It shows its round, never a price, cap or FDV. */
+export const isUnsettled = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle">) =>
+  facts.curve_lifecycle === "opening_round" || isPresaleNotTrading(facts);
+
+/** The coin's observed price, or null while its sale has not settled (`isUnsettled`). */
+export const settledPriceOf = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle" | "price_usd" | "price_as_of_ms">, nowMs: number) =>
+  isUnsettled(facts) ? null : observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
 
 /**
  * A Blast coin's raise in USD at the quote's price now: what a trading sale
@@ -788,7 +797,7 @@ function candidateOf(facts: FactsRow, counts: WindowCountsRow | undefined, span:
   const holders = facts.holders === null ? null : Number(facts.holders);
   const netInflow = Math.max(0, Number(counts?.net_inflow_usd ?? 0)) || 0;
   const newHolders = newHoldersOf(facts, span);
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, span.toMs)?.price ?? null;
+  const price = settledPriceOf(facts, span.toMs)?.price ?? null;
   const lastTradeMs = counts?.last_trade_ms === null || counts?.last_trade_ms === undefined ? null : Number(counts.last_trade_ms);
   return {
     facts,

@@ -150,7 +150,7 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
   function viewBonding() {
     changeView({ search: "", tab: "bonding" });
   }
-  const feature = tab === "bonding" && !search.trim() ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} details={hero?.details} /> : null;
+  const feature = tab === "bonding" && !search.trim() ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} details={hero?.details} nowMs={hero?.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
   // A list left with only carousel coins has nothing to arrange.
@@ -210,15 +210,16 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   />;
 }
 
-function FeaturedCurves({ heroes, answer, details }: Readonly<{
+function FeaturedCurves({ heroes, answer, details, nowMs }: Readonly<{
   heroes: readonly DiscoveryRow[];
   answer: DiscoveryResponse | undefined;
   details?: BondingHeroSeed["details"];
+  nowMs?: number;
 }>) {
   if (heroes.length === 0) return null;
   return <section aria-label="Selected bonding curves">
     <FeaturedCarousel kind="bonding curves">
-      {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
+      {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} nowMs={nowMs} openingRound={answer?.openingRounds?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
     </FeaturedCarousel>
   </section>;
 }
@@ -624,10 +625,10 @@ function BondingCard({
               {view === "graduated" ? `graduated ${age}` : age}
             </span>
           </span>
-          <PriceChangeBadge bps={metrics?.market?.change_24h_bps} />
+          {row.lifecycle === "opening_round" ? null : <PriceChangeBadge bps={metrics?.market?.change_24h_bps} />}
         </span>
         {row.lifecycle !== "migrated" ? <GraduationProgress row={row} /> : null}
-        <MarketMetrics className={styles.cardMetrics} metrics={metrics} />
+        <MarketMetrics className={styles.cardMetrics} lifecycle={row.lifecycle} metrics={metrics} />
       </IntentLink>
     </li>
   );

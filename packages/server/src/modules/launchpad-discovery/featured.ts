@@ -18,7 +18,7 @@ import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { isHighlightable } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { handleBondingRequest } from "./bonding.ts";
-import { discoveryRow, isPublicLaunch } from "./row.ts";
+import { discoveryRow, isPublicLaunch, openingRoundsOf } from "./row.ts";
 import { verifiedTeamOf, type VerifiedReader } from "./verified.ts";
 
 const HEADERS = { "Cache-Control": "private, no-store" };
@@ -102,6 +102,7 @@ async function selectedFeatures(
   if (!ids.length) return null;
   const market = dependencies ?? defaultMarketDataDependencies();
   const rows: DiscoveryRow[] = [];
+  const launches: LaunchSummary[] = [];
   const metrics: Record<string, DiscoveryMetrics> = {};
   let oldest: AnsweredSection | undefined;
   // The market contract resolves exact IDs individually; keep upstream concurrency bounded.
@@ -112,6 +113,7 @@ async function selectedFeatures(
       if (!section) continue;
       const launch = section.data;
       const row = discoveryRow(launch);
+      launches.push(launch);
       rows.push(
         launch.lifecycle === "migrated"
           ? { ...row, progressBps: null, quoteRemaining: null }
@@ -130,6 +132,7 @@ async function selectedFeatures(
       view: "new",
       featured: true,
       metrics,
+      ...openingRoundsOf(launches),
       ...(await verifiedTeamOf(rows, readVerified)),
       section: { ...oldest, data: { rows, nextCursor: null } },
     };
@@ -189,16 +192,18 @@ async function composeFeatured(
     ...new Set(await readFeatures()),
   ], readVerified);
   if (selected) return selected;
-  const body = await closestToGraduation(request, dependencies);
+  const { openingRounds, ...body } = await closestToGraduation(request, dependencies);
   const section = body.section;
   if (section.state !== "available" && section.state !== "stale") return { ...body, featured: false };
   // Slurs, coins about the founder and sexual coins are never highlighted; the next closest curve is.
   const shown = section.data.rows.find(isHighlightable);
   if (!shown) return { ...body, metrics: {}, featured: false, section: { state: "empty", provenance: section.provenance } };
   const shownMetrics = body.metrics?.[shown.launchId];
+  const shownRound = openingRounds?.[shown.launchId];
   return {
     ...body,
     metrics: shownMetrics ? { [shown.launchId]: shownMetrics } : {},
+    ...(shownRound && { openingRounds: { [shown.launchId]: shownRound } }),
     ...(await verifiedTeamOf([shown], readVerified)),
     featured: false,
     section: { ...section, data: { rows: [shown], nextCursor: null } },

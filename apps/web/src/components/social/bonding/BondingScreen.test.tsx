@@ -329,7 +329,9 @@ test("My launches requires sign-in, scopes reads to linked wallets and clears ro
 
 test("an operator-picked banner keeps launch details and identifies the manual selection", async (t) => {
   const { container } = await mount(t, false, false, [`0x${"04".repeat(32)}`]);
-  assert.match(container.textContent, /Featured curve · .* to graduation/);
+  // The pinned fixture curve is still in its opening round: the slide names the round, never progress.
+  assert.match(container.textContent, /Opening round/);
+  assert.doesNotMatch(container.querySelector('[data-list-row^="featured:"]')?.textContent ?? "", /graduat|FDV/);
   assert.match(container.textContent, /A published cover story/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
 });
@@ -389,7 +391,9 @@ test("a server-read hero is in the first paint, above the tabs, with its tagline
 test("a server-read hero is not read again by the browser", async (t) => {
   const saved = [`0x${"04".repeat(32)}`];
   const { container, requests } = await mount(t, false, false, saved, await heroSeed(saved));
-  assert.match(container.textContent, /Featured curve · .* to graduation/);
+  // The pinned fixture curve is still in its opening round: the slide names the round, never progress.
+  assert.match(container.textContent, /Opening round/);
+  assert.doesNotMatch(container.querySelector('[data-list-row^="featured:"]')?.textContent ?? "", /graduat|FDV/);
   assert.match(container.textContent, /A server-read story/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
   assert.equal(requests.some((path) => path.includes("catalog=featured") || path.includes("/launch-details/")), false);
