@@ -33,13 +33,17 @@ test("fair scheduler bounds primary work and isolates tenant queues, cancellatio
   );
   await Promise.all(noisy);
   assert.equal(peak, 2);
-  const lanes = Array.from({ length: 4 }, () => scheduler.lane("noisy"));
-  assert.throws(() => scheduler.lane("noisy"));
-  const quietRelease = scheduler.lane("quiet");
+  const lanes = await Promise.all(
+    Array.from({ length: 4 }, () => scheduler.lane("noisy", "noisy-key", signal)),
+  );
+  const waiting = scheduler.lane("noisy", "noisy-key", signal);
+  assert.equal(scheduler.snapshot().lanes, 4);
+  const quietRelease = await scheduler.lane("quiet", "quiet-key", signal);
   for (const release of lanes) {
     release();
     release();
   }
+  (await waiting)();
   quietRelease();
   const controller = new AbortController();
   const running = [work("noisy"), work("noisy")];
@@ -97,16 +101,16 @@ test("key quanta share two workers while internal and paid response permits rema
     order.indexOf("internal") <= 1,
     "same-tenant internal key obtains a key quantum before the paid backlog drains",
   );
-  const paidLanes = Array.from({ length: 4 }, () => scheduler.lane("quiet"));
-  assert.throws(() => scheduler.lane("quiet"));
-  const internalLanes = Array.from({ length: 4 }, () =>
-    scheduler.lane("quiet", true),
+  const paidLanes = await Promise.all(
+    Array.from({ length: 4 }, () => scheduler.lane("quiet", "paid", signal)),
   );
-  assert.throws(
-    () => scheduler.lane("noisy", true),
-    "internal bound is fleet-scoped across configured tenants",
+  const internalLanes = await Promise.all(
+    Array.from({ length: 4 }, () => scheduler.lane("quiet", "internal", signal, true)),
   );
+  const waiting = scheduler.lane("noisy", "internal-noisy", signal, true);
+  assert.equal(scheduler.snapshot().internal, 4, "The internal limit spans tenants.");
   for (const done of [...paidLanes, ...internalLanes]) done();
+  (await waiting)();
   await setTimeout(0);
   assert.deepEqual(scheduler.snapshot(), {
     active: 0,
@@ -115,4 +119,26 @@ test("key quanta share two workers while internal and paid response permits rema
     internal: 0,
     classifier: 0,
   });
+});
+
+test("a full response queue refuses excess work and removes cancelled and expired waiters", async () => {
+  const scheduler = new PartnerScheduler(
+    partnerCapacity(JSON.stringify(syntheticCapacity)),
+  );
+  const signal = new AbortController().signal;
+  const lanes = await Promise.all(
+    Array.from({ length: 4 }, () => scheduler.lane("quiet", "paid", signal)),
+  );
+  const cancelled = new AbortController();
+  const first = scheduler.lane("quiet", "paid", cancelled.signal);
+  const second = scheduler.lane("quiet", "paid", signal);
+  await assert.rejects(scheduler.lane("quiet", "paid", signal), {
+    reason: "response_queue_full",
+  });
+  cancelled.abort();
+  await assert.rejects(first, { reason: "response_cancelled" });
+  await assert.rejects(second, { reason: "response_queue_timeout" });
+  lanes.forEach((release) => release());
+  assert.equal(scheduler.snapshot().lanes, 0);
+  (await scheduler.lane("quiet", "paid", signal))();
 });

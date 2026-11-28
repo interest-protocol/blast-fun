@@ -131,6 +131,8 @@ export type RouteLimitCodes = Readonly<{
   rateLimited?: string;
   /** The 503's `error.code` when the limiter cannot answer (default `SERVICE_UNAVAILABLE`). */
   unavailable?: string;
+  /** A fixed label for the limiter's 503 log entry. */
+  unavailableRoute?: string;
 }>;
 
 export type RouteLimitOptions = RouteLimitCodes & Readonly<{
@@ -140,9 +142,10 @@ export type RouteLimitOptions = RouteLimitCodes & Readonly<{
   subject?: RateLimitSubject;
 }>;
 
-function errorResponse(status: number, code: string, message: string, retryAfterSeconds: number, cause?: unknown): Response {
+function errorResponse(status: number, code: string, message: string, retryAfterSeconds: number, cause?: unknown, route?: string): Response {
   return publicErrorResponse(code, message, status, {
     cause,
+    route,
     headers: { "Retry-After": String(retryAfterSeconds) },
   });
 }
@@ -157,7 +160,8 @@ export async function routeLimitRefusal(
   buckets: readonly RateBucket[],
   options: RouteLimitOptions = {},
 ): Promise<Response | null> {
-  const unavailable = (cause?: unknown) => errorResponse(503, options.unavailable ?? "SERVICE_UNAVAILABLE", "This service is temporarily unavailable.", 5, cause);
+  const unavailable = (cause?: unknown, retryAfterSeconds = 5) =>
+    errorResponse(503, options.unavailable ?? "SERVICE_UNAVAILABLE", "This service is temporarily unavailable.", retryAfterSeconds, cause, options.unavailableRoute);
   try {
     const limiter = await ("limiter" in options ? options.limiter : sharedRouteLimiter());
     if (!limiter) return unavailable();
@@ -175,7 +179,7 @@ export async function routeLimitRefusal(
     return null;
   } catch (error) {
     if (error instanceof OperationalRateLimited)
-      return errorResponse(503, options.unavailable ?? "SERVICE_UNAVAILABLE", "This service is temporarily unavailable.", error.retryAfterSeconds);
+      return unavailable({ code: "operational_capacity" }, error.retryAfterSeconds);
     return unavailable(error);
   }
 }

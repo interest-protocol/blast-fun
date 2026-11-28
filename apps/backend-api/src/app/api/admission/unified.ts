@@ -27,16 +27,16 @@ import {
   type PartnerGrant,
   type PartnerKeyPolicy,
 } from "@blast/server/modules/partner-api-keys/contracts.ts";
-import type {
-  RecognitionIdentity,
-  RecognitionLimit,
-} from "@blast/server/modules/partner-api-keys/recognition-store.ts";
+import type { RecognitionLimit } from "@blast/server/modules/partner-api-keys/recognition-store.ts";
 import type { PartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import {
   PARTNER_ENDPOINT_POLICIES,
   partnerRatePolicies,
 } from "@blast/server/modules/partner-api-keys/runtime.ts";
-import { PartnerScheduler } from "@blast/server/modules/partner-api-keys/scheduler.ts";
+import {
+  PartnerResponseUnavailable,
+  PartnerScheduler,
+} from "@blast/server/modules/partner-api-keys/scheduler.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
   firstPartyEndpointBucket,
@@ -191,6 +191,7 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       return answered(await refusePartnerRoute(request));
     }
     let classifyRelease: (() => void) | undefined;
+    let unavailableRoute = "partner.gateway_nonce";
     try {
       const key = request.headers.get(PARTNER_KEY_HEADER) ?? "";
       if (request.method !== "OPTIONS" && !isPartnerApiKey(key)) {
@@ -200,7 +201,9 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
         }
         return answered(partnerFailure("partner_key_invalid"));
       }
+      unavailableRoute = "partner.classifier_capacity";
       classifyRelease = scheduler.classifier();
+      unavailableRoute = "partner.recognition";
       // Recognition's own EVAL spends the gateway proof.
       const decision = await classifyPartnerRequest(
         recognition,
@@ -213,31 +216,53 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       classifyRelease();
       classifyRelease = undefined;
       if (decision.kind === "limited") {
-        return answered(partnerFailure(limitedRefusal(decision.limit), decision.retryAfter));
+        return answered(
+          partnerFailure(
+            limitedRefusal(decision.limit),
+            decision.retryAfter,
+            decision.limit === "preflight" ? "partner.preflight_capacity" : undefined,
+          ),
+        );
       }
       if (decision.kind === "unknown" && request.method !== "OPTIONS") {
         return answered(partnerFailure("partner_key_invalid"));
       }
       if (request.method === "OPTIONS") {
+        unavailableRoute = "partner.preflight";
         return answered(await partnerPreflight(request, decision.kind === "origin"));
       }
       const identity = decision.identity;
       if (!identity) {
-        return answered(partnerFailure("partner_api_unavailable"));
+        return answered(partnerFailure("partner_api_unavailable", 1, "partner.missing_identity"));
       }
       // One fresh primary grant belongs only to this request; Redis never supplies policy.
-      const grant = await scheduler.run(identity.tenant, identity.keyId, request.signal, () =>
-        freshGrant(dependencies, recognition, key, identity),
-      );
+      unavailableRoute = "partner.primary_queue";
+      const grant = await scheduler.run(identity.tenant, identity.keyId, request.signal, () => {
+        unavailableRoute = "partner.key_verification";
+        return dependencies.keys.verify(key);
+      });
       if (!grant) {
         return answered(await refuseRevokedKey(request));
       }
-      return granted(request, client, recognition, scheduler, identity.tenant, grant);
+      if (grant.id !== identity.tenant || grant.keyId !== identity.keyId) {
+        recognition.invalidate();
+        return answered(partnerFailure("partner_api_unavailable", 5, "partner.identity_mismatch"));
+      }
+      unavailableRoute = "partner.response_lane";
+      const release = await scheduler.lane(
+        grant.id,
+        grant.keyId,
+        request.signal,
+        grant.policy.tier === "internal",
+      );
+      return granted(request, client, recognition, grant, release);
     } catch (error) {
       if (error instanceof GatewayReplayError) {
         return answered(partnerFailure("gateway_forbidden"));
       }
-      return answered(partnerFailure("partner_api_unavailable", 5));
+      const route =
+        error instanceof PartnerResponseUnavailable ? `partner.${error.reason}` : unavailableRoute;
+      return answered(partnerFailure("partner_api_unavailable", 5, route));
     } finally {
       classifyRelease?.();
     }
@@ -248,14 +273,13 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
     request: Request,
     client: ClientAddress,
     recognition: PartnerRecognition,
-    scheduler: PartnerScheduler,
-    tenant: string,
     grant: PartnerGrant,
+    release: () => void,
   ): Granted {
     let decided = false;
     return {
       kind: "granted",
-      release: scheduler.lane(tenant, grant.policy.tier === "internal"),
+      release,
       async consumeQuota() {
         if (decided) {
           throw new Error("Admission already decided this request's quota.");
@@ -285,8 +309,8 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
     grant: PartnerGrant,
   ): Promise<Readonly<{ response: Response | null; headers: Headers }>> {
     const headers = partnerResponseHeaders(null);
-    const refuse = (status: number, code: string, message: string) => ({
-      response: publicErrorResponse(code, message, status, { headers }),
+    const refuse = (status: number, code: string, message: string, route?: string) => ({
+      response: publicErrorResponse(code, message, status, { headers, route }),
       headers,
     });
     try {
@@ -315,13 +339,17 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
           ),
         ),
         subject: { apiKeyId: grant.keyId },
+        unavailableRoute: "partner.quota_decision",
         ...PARTNER_CODES,
       });
       return { response, headers: partnerResponseHeaders(origin) };
     } catch {
-      // Never log the key, query parameters, or schema error (which can contain values).
-      headers.set("Retry-After", "5");
-      return refuse(503, "partner_api_unavailable", "Partner access is temporarily unavailable.");
+      return refuse(
+        503,
+        "partner_api_unavailable",
+        "Partner access is temporarily unavailable.",
+        "partner.quota_preparation",
+      );
     }
   }
 
@@ -470,7 +498,14 @@ function answered(response: Response): Answered {
 
 /** Without recognition and its capacity the backend serves no partner read. */
 export function partnerClassificationRequired(): Response {
-  return publicErrorResponse("partner_api_unavailable", "Partner classification is required.", 503);
+  return publicErrorResponse(
+    "partner_api_unavailable",
+    "Partner classification is required.",
+    503,
+    {
+      route: "partner.classification_required",
+    },
+  );
 }
 
 /** A path outside the partner allowlist, or a method partners cannot use. */
@@ -548,11 +583,16 @@ const PARTNER_FAILURES = {
   },
 } as const;
 
-function partnerFailure(code: keyof typeof PARTNER_FAILURES, retryAfter = 1): Response {
+function partnerFailure(
+  code: keyof typeof PARTNER_FAILURES,
+  retryAfter = 1,
+  route?: string,
+): Response {
   const { status, message, retry } = PARTNER_FAILURES[code];
   return applyPartnerApiHeaders(
     publicErrorResponse(code, message, status, {
       headers: retry ? { "Retry-After": String(retryAfter) } : {},
+      route,
     }),
     partnerResponseHeaders(null),
   );
@@ -602,21 +642,6 @@ function classifyPartnerRequest(
     nonce,
     nonceNamespace,
   });
-}
-
-/** One fresh primary grant; a disagreeing Redis identity requests a repair and refuses. */
-async function freshGrant(
-  dependencies: AdmissionDependencies,
-  recognition: PartnerRecognition,
-  key: string,
-  identity: RecognitionIdentity,
-) {
-  const verified = await dependencies.keys.verify(key);
-  if (verified && (verified.id !== identity.tenant || verified.keyId !== identity.keyId)) {
-    recognition.invalidate();
-    throw new Error("Scheduling identity disagrees with primary authorization.");
-  }
-  return verified;
 }
 
 /**
