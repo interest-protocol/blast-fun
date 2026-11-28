@@ -8,7 +8,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 type Balances = Readonly<Record<string, bigint>>;
 
 const Held = createContext<Balances>({});
-const Publish = createContext<((coinType: string, atoms: bigint | null, wallet: string) => void) | null>(null);
+const Publish = createContext<((coinType: string | null, atoms: bigint | null, wallet: string) => void) | null>(null);
 const NONE = BigInt(0);
 const EMPTY: Balances = {};
 
