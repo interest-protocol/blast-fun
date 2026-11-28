@@ -268,6 +268,8 @@ function useCurveRail(
           symbol: curve.symbol,
           decimals: curve.decimals,
           quote: curve.quote,
+          coinType: curve.launch.memeType,
+          iconUrl: session.coinIconUrl,
         }
       }
       ready={gate.enabled && curve?.launch.lifecycle === "Live"}
@@ -309,6 +311,7 @@ export function StandaloneCurveTrade({
   connection,
   launchId,
   coinType,
+  coinIconUrl,
   live,
   onInvalidate,
   onMigrated,
@@ -320,6 +323,8 @@ export function StandaloneCurveTrade({
   launchId: string;
   /** The panel's coin: a launch that mints another coin never gets a rail under its header. */
   coinType: string;
+  /** The coin's picture beside its ticker in the rail; without one the coin's generated mark shows. */
+  coinIconUrl: string | null;
   live: boolean;
   onInvalidate: () => void;
   onMigrated: () => void;
@@ -333,7 +338,7 @@ export function StandaloneCurveTrade({
       nonce={connection.nonce}
       network={config.network}
     >
-      <CurveTradeProvider chain={chain} launchId={launchId} onInvalidate={onInvalidate}>
+      <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coinIconUrl} onInvalidate={onInvalidate}>
         <StandaloneCurveSession coinType={coinType} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
       </CurveTradeProvider>
     </CoinTradeSignerProvider>

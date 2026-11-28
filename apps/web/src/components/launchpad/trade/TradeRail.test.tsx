@@ -24,7 +24,7 @@ function frozen(state: ActionState<CurveTradeInput>): ActionController<CurveTrad
   };
 }
 
-function render(state = editing, options: { reading?: boolean; problem?: string; asset?: typeof asset; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
+function render(state = editing, options: { reading?: boolean; problem?: string; asset?: typeof asset & { coinType?: string; iconUrl?: string | null }; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
   let bridges = 0;
   const session = {
     controllers: { buy: frozen(state), sell: frozen({ ...editing, input: { ...input, direction: "sell" } }) },
@@ -41,7 +41,7 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   assert.match(text, /Buy Sell/);
   assert.match(text, /Balance: 20 TSUI/);
   assert.match(html, /<button [^>]*aria-label="Inspect full balance: 20 TEST_SUI"[^>]*>20\sTSUI<\/button>/);
-  assert.equal([...html.matchAll(/aria-label="TEST_SUI"/g)].length, 1, "only the pay coin has a logo");
+  assert.equal([...html.matchAll(/<span class="identity">/g)].length, 2, "the pay coin and the coin bought each show their mark");
   assert.match(text, /TSUI/);
   assert.doesNotMatch(text, /TEST_SUI|\bSUI\b|\bUSDC\b/);
   assert.match(html, /aria-label="Trade direction"/);
@@ -121,7 +121,7 @@ test("quote marks preserve meme symbols that contain the quote symbol", () => {
   assert.match(rendered.text, /Check the updated trade/);
   assert.doesNotMatch(rendered.text, /Your quote balance|20 SUICAT/);
   assert.match(rendered.text, /\bSUI\b/);
-  assert.match(rendered.html, /aria-label="SUI"/);
+  assert.match(rendered.html, /class="mk-sui"[^]*?<b>SUI<\/b>/);
 });
 
 
@@ -172,4 +172,17 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
   assert.equal(tradePresetAmount("25", 412380000000n, 9), "103.095");
   assert.equal(tradePresetAmount("max", 123456789123456789n, 9), "123,456,789.123456789");
   assert.equal(tradePresetAmount("50", 2n, 9), "0.000000001");
+});
+
+test("both fields show their coin as a mark beside its ticker, on Buy and on Sell", () => {
+  const pictured = { ...asset, coinType: "0x2::toad::TOAD", iconUrl: "https://cdn.example/toad.png" };
+  const fields = (html: string) => [html.slice(0, html.indexOf('class="amt amtOut')), html.slice(html.indexOf('class="amt amtOut'))];
+  const identity = /<span class="identity">.*?<\/b>/;
+  const [, gets] = fields(render(editing, { asset: pictured }).html);
+  assert.match(gets.match(identity)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png".*<b>TOAD<\/b>/);
+  const [sells, receives] = fields(render(editing, { asset: pictured, direction: "sell" }).html);
+  assert.match(sells.match(identity)?.[0] ?? "", /src="https:\/\/cdn\.example\/toad\.png".*<b>TOAD<\/b>/);
+  assert.match(receives.match(identity)?.[0] ?? "", /data-coin-mark.*<b>TSUI<\/b>/);
+  const [unpictured] = fields(render(editing, { asset: { ...asset, coinType: "0x2::toad::TOAD" }, direction: "sell" }).html);
+  assert.match(unpictured.match(identity)?.[0] ?? "", /data-generated.*<b>TOAD<\/b>/);
 });

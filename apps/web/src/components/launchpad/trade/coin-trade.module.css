@@ -21,9 +21,11 @@
   font-size: 0.8125rem;
   color: var(--muted);
 }
+/* An inline unit inside a figure: the same mark-to-ticker gap as `.coin-amount`. */
 .quoteMark {
   display: inline-flex;
   align-items: center;
+  gap: 0.25rem;
   vertical-align: middle;
   padding-inline: 0.125rem;
   flex-shrink: 0;
@@ -32,9 +34,11 @@
   display: inline-block;
   max-inline-size: 100%;
 }
-.symbol {
+/* A field's fixed coin (mark and ticker), inset to line up with the pay picker's. */
+.unit {
+  flex: none;
+  max-inline-size: 100%;
   padding-inline: 0.75rem;
-  font-size: 0.8125rem;
 }
 .note,
 .error,

@@ -23,6 +23,7 @@ import {
 import { TextField, FieldGroup } from "#web/components/blast-ui/TextField.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
+import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
@@ -53,7 +54,8 @@ type TradeInput = Readonly<{
   direction: TradeDirection;
   minimumOut?: bigint;
 }>;
-type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset }>;
+/** The traded coin: its picture comes from `iconUrl`, or its generated mark from `coinType`. */
+type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset; coinType?: string; iconUrl?: string | null }>;
 type Session<Input> = Readonly<{
   controllers: Readonly<Record<TradeDirection, ActionController<Input>>>;
   direction: TradeDirection;
@@ -77,7 +79,7 @@ type StateProps<Input extends TradeInput> = Readonly<{
   venue?: MigratorVenue;
 }>;
 
-function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
+function quoteCoin(quote: QuoteAsset) {
   const symbol = coinDisplay(quote.coinType, quote.symbol, quote.symbol).symbol;
   const key =
     quote.symbol === "SUI"
@@ -85,6 +87,16 @@ function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
       : quote.symbol === "USDC"
         ? "usdc"
         : quote.coinType;
+  return { key, coinType: quote.coinType, round: true, symbol, name: symbol, iconUrl: quote.iconUrl };
+}
+
+function tradedCoin(asset: Asset) {
+  const { symbol, coinType } = asset;
+  return { key: coinType ?? symbol, coinType, round: false, symbol, name: symbol, iconUrl: asset.iconUrl ?? null };
+}
+
+function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
+  const coin = quoteCoin(quote);
   return (
     <span
       title={quote.symbol}
@@ -92,17 +104,8 @@ function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
       aria-label={quote.symbol}
       className={styles.quoteMark}
     >
-      <CoinMark
-        coin={{
-          key,
-          coinType: quote.coinType,
-          round: true,
-          symbol,
-          iconUrl: quote.iconUrl,
-        }}
-        size={18}
-      />
-      {symbol}
+      <CoinMark coin={coin} size={18} />
+      {coin.symbol}
     </span>
   );
 }
@@ -419,10 +422,11 @@ function AmountUnit({
   buying,
 }: Readonly<{ asset: Asset | null; buying: boolean }>) {
   if (!asset) return null;
-  return buying ? (
-    <QuoteMark quote={asset.quote} />
-  ) : (
-    <span className={styles.symbol}>{asset.symbol}</span>
+  const coin = buying ? quoteCoin(asset.quote) : tradedCoin(asset);
+  return (
+    <span className={styles.unit}>
+      <CoinIdentity coin={coin} showName={false} />
+    </span>
   );
 }
 
