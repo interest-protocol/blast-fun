@@ -30,6 +30,8 @@ const { HolderLine } = await import("./HolderLine.tsx");
 
 const COIN = "0x2::nogas::NOGAS";
 const world = globalThis as unknown as { viewer: unknown; reads: number; portfolio: unknown };
+// TanStack hands a read's answer to React on a zero-delay timer, which a busy machine can run after `act` returns:
+// a line that waits on the portfolio read is awaited, not asserted at once.
 world.portfolio = {
   wallet_sync: { status: "ready" },
   coins: [{ coin_type: COIN, balance: "10", basis_usd: "1", basis_complete: true, pnl_usd: null, pnl_multiple: null }],
@@ -61,7 +63,7 @@ async function mount(signedIn: boolean, atoms: bigint | null, callsign: string |
 test("a signed-in holder reads the portfolio once per open, and once more after their own trade", async () => {
   const { client, container, render } = await mount(true, 10n);
   assert.equal(world.reads, 1);
-  assert.match(container.textContent ?? "", /^In at \$100/);
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the portfolio read shows the line", 5_000);
   await render(10n);
   assert.equal(world.reads, 1);
   await act(async () => invalidateAfter(client, { kind: "trade" }));
@@ -80,7 +82,7 @@ test("a callsign that arrives after the rail read is the same account", async ()
   const { container, render } = await mount(true, 10n, null);
   world.viewer = { signedIn: true, callsign: "me", getAccessToken: async () => "token" };
   await render(10n);
-  assert.match(container.textContent ?? "", /^In at \$100/);
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the portfolio read shows the line", 5_000);
   assert.equal(world.reads, 1);
 });
 
@@ -95,7 +97,7 @@ test("another account starts with no balance, so nothing is read for it until it
 
 test("another wallet starts with no balance, so the line goes until that wallet's own read", async () => {
   const { container, render } = await mount(true, 10n);
-  assert.match(container.textContent ?? "", /^In at \$100/);
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the portfolio read shows the line", 5_000);
   // The trader switches wallets: the rail's read for the new one is out, and the last wallet's balance does not stand for it.
   await render(null, "0xb");
   assert.equal(container.textContent, "");
