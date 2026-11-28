@@ -15,6 +15,7 @@ import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceC
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 const REFRESH_MS = 15_000;
 
@@ -102,7 +103,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
 
   if (unknown) return uncovered;
-  return <ChartView
+  const view = <ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
     state={state.key === key ? state : initialChart(key, true)}
@@ -118,4 +119,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     onToggle={() => {}}
     onRefresh={() => void stream.current?.refresh()}
   />;
+  // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
+  return live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
 }

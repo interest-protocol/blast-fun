@@ -18,6 +18,7 @@ import {
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
+import { TradeFloats } from "./TradeFloats.tsx";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
 import styles from "./KLineCoinChart.module.css";
@@ -265,6 +266,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
         <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} unit={quoteUsd ? "USD" : quoteSymbol} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot=""
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         {traders && <PeopleBubbles chart={chart} bars={bars} interval={interval} coinTrades={coinTrades} quoteDecimals={quoteDecimals} quoteUsd={quoteUsd} topInset={8} />}
@@ -291,6 +293,11 @@ function signal<T>(initial: T): Signal<T> {
   };
 }
 const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe, value.get, value.get);
+
+/** The floating trades, out of the way while a bar is being read. */
+function Floats({ hovered }: Readonly<{ hovered: Signal<number | null> }>) {
+  return <TradeFloats hidden={useSignal(hovered) !== null} />;
+}
 
 /** The bar's timestamp under `x` px on the price pane; null past the newest bar. */
 function barAt(chart: Chart, x: number): number | null {

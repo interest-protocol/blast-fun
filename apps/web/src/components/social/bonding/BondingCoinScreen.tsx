@@ -61,6 +61,7 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import styles from "./bonding-coin.module.css";
 import { ChartCard, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, useLastPrice } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
+import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -595,7 +596,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         <div className={styles.market}>
           <Reconnecting live={live} />
           <ChartCard head={<MarketPrice units={units} price={price?.price} tradeId={price?.cursor} showCurrency={!major} />}
-            foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart">{chart}</SectionBoundary></ChartCard>
+            foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
           <MarketOverview fdv={major ? null : fdvUsd} holders={live.stats?.holders}
             volumeFigure={dayVolumeText(null, live.stats) ?? undefined} venue={major ? null : poolKey.split(":")[0]} />
           <Card title="Trades">
