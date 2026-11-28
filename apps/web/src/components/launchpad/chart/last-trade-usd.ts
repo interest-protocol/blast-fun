@@ -4,8 +4,7 @@ import { readableUsd } from "#web/lib/market-format.ts";
 
 /** A recorded dollar value, only when it is above zero: a recorded zero is an unknown, never $0. */
 export function recordedTradeUsd(recordedUsd: string | null | undefined): string | null {
-  const value = exactDecimal(recordedUsd);
-  return value && value.n > 0n ? recordedUsd! : null;
+  return typeof recordedUsd === "string" && (exactDecimal(recordedUsd)?.n ?? 0n) > 0n ? recordedUsd : null;
 }
 
 /** Whether the trade's quote is a different coin from the page's, so the page's rate cannot price it. */
