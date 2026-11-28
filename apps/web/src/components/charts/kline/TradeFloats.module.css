@@ -1,10 +1,10 @@
 /*
- * The floating trades: a column 12 px in from the plot's left. The newest row sits at 60% of the plot's
- * height and pops in; each older one moves up one 20 px slot (transform only). A row is full for 1.5 s,
+ * The floating trades: a column 12 px (.75rem) in from the plot's left. The newest row sits at 60% of the plot's
+ * height and pops in; each older one moves up one 20 px (1.25rem) slot (transform only). A row is full for 1.5 s,
  * then fades to nothing by 6 s (trade-floats `FLOATS.lifeMs`). It comes before the plot, so the candles and
  * face bubbles draw over it; it takes no touches, and hides while a finger or pointer reads a bar.
  */
-.floats { position: absolute; inset-block: 0; inset-inline-start: 12px; pointer-events: none; }
+.floats { position: absolute; inset-block: 0; inset-inline-start: .75rem; pointer-events: none; }
 .floats[data-hidden] { visibility: hidden; }
 .float {
   --slot: 0;
@@ -12,11 +12,11 @@
   inset-block-start: 60%;
   inset-inline-start: 0;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: 1.25rem;
   white-space: nowrap;
-  transform: translateY(calc(var(--slot) * -20px));
+  transform: translateY(calc(var(--slot) * -1.25rem));
   transition: transform 200ms var(--ease-std);
   animation: pop 200ms var(--ease-std), fade 6s linear forwards;
 }
@@ -26,8 +26,8 @@
 .float[data-slot="4"] { --slot: 4; }
 .float[data-side="buy"] { color: var(--up); }
 .float[data-side="sell"] { color: var(--down); }
-.float[data-tier="big"] { font-size: 14px; font-weight: 700; }
-.float[data-tier="huge"] { font-size: 16px; font-weight: 700; text-shadow: 0 0 12px var(--pink, currentColor); animation: pop 200ms var(--ease-std), beat 400ms 200ms var(--ease-std), fade 6s linear forwards; }
+.float[data-tier="big"] { font-size: .875rem; font-weight: 700; }
+.float[data-tier="huge"] { font-size: 1rem; font-weight: 700; text-shadow: 0 0 .75rem var(--pink, currentColor); animation: pop 200ms var(--ease-std), beat 400ms 200ms var(--ease-std), fade 6s linear forwards; }
 .float small { font-size: inherit; opacity: .8; }
 
 @keyframes pop { from { scale: .6; } }
