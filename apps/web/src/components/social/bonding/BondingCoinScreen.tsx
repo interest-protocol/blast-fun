@@ -587,7 +587,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { market, fdvUsd: readFdvUsd } = useLegacyMarket(coinType, !major, useLiveListening());
   const fdvUsd = live.stats?.fdvUsd ?? readFdvUsd;
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
-  return <div className={styles.page} data-legacy-coin="">
+  return <div className={styles.page} data-legacy-coin="" data-coin-page="">
     <CoinBackLink origin={origin} tradeJump={trade != null} home={major} />
     <CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={major ? "" : "Graduated"} graduated={!major} mark={mark} compact />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
@@ -623,7 +623,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
   const liveScreen = useLiveScreen();
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
-  return <div className={styles.page} data-bonding-coin="">
+  return <div className={styles.page} data-bonding-coin="" data-coin-page="">
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>

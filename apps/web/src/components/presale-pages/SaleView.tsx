@@ -1408,8 +1408,9 @@ export function SaleView({
   // The page's time moves only when an open sale ends (`fundingState` closes it then); the countdowns,
   // "ago" labels and chart read their own clocks. Opening waits for the server's read.
   const now = useBoundaryClock(sale.phase === "open" ? sale.end_ms : null, nowMs);
-  useTabBarAutoHide();
   const trading = sale.phase === "trading";
+  // A trading sale is a coin page: the shell drops the tab bar for it, so nothing should slide it.
+  useTabBarAutoHide(!trading);
   const initialTab = useLinkedSaleTab();
   const [tab, setTab] = useState<TabKey>(initialTab);
   const tabBody = useRef<HTMLDivElement>(null);
@@ -1472,7 +1473,7 @@ export function SaleView({
       {record}
   </>);
   return (
-    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" data-shell-aside="wide" onFocusCapture={(event) => {
+    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" data-coin-page={trading ? "" : undefined} data-shell-aside="wide" onFocusCapture={(event) => {
       const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
       if (!bar || bar.contains(event.target)) return;
       const boundary = bar.getBoundingClientRect();

@@ -21,8 +21,9 @@ const SHORT_PAGE = 200;
  * but Safari has no scroll-state queries yet. Delete this hook once that query
  * is Baseline: check that the bar hides and returns on an iPhone.
  */
-export function useTabBarAutoHide() {
+export function useTabBarAutoHide(enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const root = document.documentElement;
     const phone = window.matchMedia(SHELL_PHONE_QUERY);
     let last = window.scrollY;
@@ -49,5 +50,5 @@ export function useTabBarAutoHide() {
       cancelAnimationFrame(frame);
       delete root.dataset.tabbar;
     };
-  }, []);
+  }, [enabled]);
 }

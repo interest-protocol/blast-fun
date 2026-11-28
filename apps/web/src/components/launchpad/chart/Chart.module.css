@@ -318,10 +318,10 @@
 /*
  * A phone's chart is the screen less the rows around it and the safe areas, from 360 px to 520 px; the
  * price pane takes the change from its 428 px plot (kline-model `plotHeightFor`). `--coin-chart-chrome`
- * is those rows at a 390 px phone (452 px at its 16 px root): 234 px above the plot on a bonding coin (the
+ * is those rows at a 390 px phone (368 px at its 16 px root): 234 px above the plot on a bonding coin (the
  * shell header, the back row with the balance, the coin's row, the price row), the 52 px controls row under
- * it, and the Trade dock with the tab bar (165 px). It is in rem, as those rows grow with the root text on a
- * wider phone.
+ * it, and the Trade dock (81 px; a coin page has no tab bar, AppShell). It is in rem, as those rows grow with
+ * the root text on a wider phone.
  * Below that plus 360 px the floor wins and the plot's foot reaches under the dock until the page scrolls;
  * a phone on its side lowers the floor, so the whole plot still fits its screen under the header.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
@@ -330,7 +330,7 @@
  */
 @media (max-width: 760px), (pointer: coarse) {
   .chart[data-compact-chart] {
-    --coin-chart-chrome: 28.25rem;
+    --coin-chart-chrome: 23rem;
     --kline-grow: calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px);
   }
   .chart[data-compact-chart] > .compactHead { order: 1; }
