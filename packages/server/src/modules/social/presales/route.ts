@@ -240,13 +240,13 @@ export function createSocialPresaleRoutes(dependencies: SocialPresaleRouteDepend
               database: followingDatabase,
               onUnavailable: () => { followingUnavailable = true; },
             } : undefined;
-            const answer = await readViewerPresales(db, accountId, own, body.presale_ids, claimWallet, includeCommitFields, following);
+            const answer = await readViewerPresales(db, accountId, own, body.presale_ids, claimWallet, includeCommitFields, following, publicRead);
             recordMetric("social.presales", { route: "viewer", scope: "ids", ms: Math.round(performance.now() - started) });
             const response = context.json(answer);
             if (followingUnavailable) response.headers.set("X-Blast-Presale-Following", "unavailable");
             return response;
           }
-          const answer = await readViewerBackedPresales(db, accountId, own, body.status, now(), claimWallet, followingDatabase);
+          const answer = await readViewerBackedPresales(db, accountId, own, body.status, now(), claimWallet, followingDatabase, publicRead);
           recordMetric("social.presales", { route: "viewer", scope: "status", ms: Math.round(performance.now() - started) });
           return context.json({ ...answer, rows: await withCatalogTerms(answer.rows ?? [], terms) });
         },
