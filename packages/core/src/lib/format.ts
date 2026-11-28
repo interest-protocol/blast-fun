@@ -190,6 +190,17 @@ export function shortAddress(address: string, head = 6, tail = 4): string {
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
 }
 
+const RAW_ADDRESS = /^0x[0-9a-fA-F]{10,}$/;
+
+/**
+ * A person's name for a row: their display name, else their callsign (`@callsign` with `handle`). A raw
+ * address used as a name is shortened like an address (`0x1a2b…9f0e`); copy the full value elsewhere.
+ */
+export function personName(person: Readonly<{ display_name?: string | null; callsign: string }>, handle?: "@"): string {
+  const name = person.display_name?.trim() || `${handle ?? ""}${person.callsign}`;
+  return RAW_ADDRESS.test(name) ? shortAddress(name) : name;
+}
+
 /** `one` for exactly one, else `many`: `plural(n, "coin", "coins")`. */
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;

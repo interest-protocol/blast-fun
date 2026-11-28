@@ -1,4 +1,4 @@
-import { atomsValue, cents, qm, qs, quoteOf, quoteUsd, readsInCoin } from "@blast/core/web/format.ts";
+import { atomsValue, cents, qm, qs, quoteOf, quoteUsd, readsInCoin, personName } from "@blast/core/web/format.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import type { FeedItem, FeedItemBacker, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { WHY_WINDOW_MS } from "@blast/core/modules/social/whys/validate.ts";
@@ -344,7 +344,7 @@ function postIdentity(actor: FeedItem["actor"], presale: FeedItem["presale"], vi
   let lead: PostLead;
   let header: PostHeader;
   if (actor?.type === "account") {
-    const name = actor.display_name ?? actor.callsign;
+    const name = personName(actor);
     lead = { kind: "account", callsign: actor.callsign, name, avatarUrl: actor.avatar_url, path: actor.path };
     header = { kind: "account", name, callsign: actor.callsign, verified: actor.verified, path: actor.path, own: actor.callsign === viewerCallsign };
   } else if (actor?.type === "address") {

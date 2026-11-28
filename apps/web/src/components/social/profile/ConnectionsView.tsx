@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   const label = activeTab === "followers" ? "Followers" : "Following";
   return <>
     <BackBar href={`/@${profile.callsign}`} label={`@${profile.callsign}`} pageHead={false} />
-    <PageHeader title={label} sub={profile.display_name ?? `@${profile.callsign}`} />
+    <PageHeader title={label} sub={personName(profile, "@")} />
     <section className={`card ${styles.panel}`} aria-label={`${profile.callsign} connections`}>
       <ConnectionTabs callsign={profile.callsign} tab={activeTab} counts={hidden ? undefined : counts.data} countsLoading={!hidden && counts.isLoading} prefetch={prefetch} select={(selected) => {
         setSelection({ route: tab, selected }); setListVisit((visit) => visit + 1); setSearch(""); setQuery("");
@@ -106,7 +107,7 @@ function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }:
   return <li className={styles.row}>
     <IntentLink className={styles.person} href={`/@${account.callsign}`}>
       <Avatar seed={account.callsign} url={account.avatar_url} size={40} />
-      <span className={styles.identity}><b><span>{account.display_name ?? account.callsign}</span>{account.verified ? <VerifiedBadge className="verified" /> : null}</b><span>@{account.callsign}</span>
+      <span className={styles.identity}><b><span>{personName(account)}</span>{account.verified ? <VerifiedBadge className="verified" /> : null}</b><span>@{account.callsign}</span>
         <small className={styles.relationship}>{account.private ? "Private account" : followsYou && !hideFollowsYou ? "Follows you" : ""}</small>
       </span>
     </IntentLink>

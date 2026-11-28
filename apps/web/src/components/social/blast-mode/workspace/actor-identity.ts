@@ -1,3 +1,4 @@
+import { personName } from "@blast/core/web/format.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialPresalePerson } from "@blast/core/web/contracts/presales.ts";
 
@@ -13,7 +14,7 @@ export function actorIdentity(actor: FeedItemActor): ActorIdentity {
     ? {
         kind: "account",
         callsign: actor.callsign,
-        name: (actor.display_name ?? "").trim() || actor.callsign,
+        name: personName(actor),
         avatarUrl: actor.avatar_url,
         verified: actor.verified,
       }
@@ -24,7 +25,7 @@ export function personIdentity(person: SocialPresalePerson): ActorIdentity {
   return {
     kind: "account",
     callsign: person.callsign,
-    name: (person.display_name ?? "").trim() || person.callsign,
+    name: personName(person),
     avatarUrl: person.avatar_url,
     verified: person.verified,
   };

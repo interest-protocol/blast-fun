@@ -33,7 +33,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
-import { NOT_OPEN_YET, ago, atomsValue, bpsShare, opensAt, ppmPct, px, qm, qp, qty, quoteOf, readsInCoin, shortAddress, usd, usd0, usdc } from "@blast/core/web/format.ts";
+import { NOT_OPEN_YET, ago, atomsValue, bpsShare, opensAt, ppmPct, px, qm, qp, qty, quoteOf, readsInCoin, shortAddress, usd, usd0, usdc, personName } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -221,7 +221,7 @@ function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) 
 function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creator"] }>) {
   if (!creator) return null;
   const { wallet, account } = creator;
-  const name = account ? account.display_name ?? `@${account.callsign}` : undefined;
+  const name = account ? personName(account, "@") : undefined;
   return (
     <span className={cx("sale-creator")}>
       <CopyAddress value={wallet} label="Created by" copyLabel="Copy creator wallet address" name={name} />
@@ -530,7 +530,7 @@ export function FriendsCard({
           <Link className={cx("fr-row")} href={`/@${row.account.callsign}`} key={row.account.callsign}>
             <PersonAvatar person={row.account} size={34} />
             <span className={cx("t")}>
-              <b>{row.account.display_name ?? `@${row.account.callsign}`}</b>
+              <b>{personName(row.account, "@")}</b>
               {row.why ? <span className={cx("fr-why")}>{row.why}</span> : null}
             </span>
             <b className={cx("fr-amt num")}>{qm(quoteOf(sale), { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quoteOf(sale)) ? 2 : 0) ?? "Unavailable"}</b>
@@ -726,7 +726,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
 }>) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const name = row.account ? row.account.display_name ?? `@${row.account.callsign}` : shortAddress(row.wallet);
+  const name = row.account ? personName(row.account, "@") : shortAddress(row.wallet);
   const quote = quoteOf(sale);
   const committed = qm(quote, { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quote) ? 2 : 0) ?? "Unavailable";
   const share = `${(row.share_bps / 100).toFixed(2)}%`;
@@ -771,7 +771,7 @@ function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
         <article className={cx("thesis")} key={thesis.why_id}>
           <div className={cx("th-h")}>
             <PersonAvatar person={thesis.account} size={30} />
-            <b>{thesis.account.display_name ?? `@${thesis.account.callsign}`}</b>
+            <b>{personName(thesis.account, "@")}</b>
             <span className={cx("th-amt num")}>{thesis.commit_usd === null ? "" : `${usd(n(thesis.commit_usd))} in`}</span>
             <span aria-label={`${thesis.rockets.toLocaleString("en-US")} ${thesis.rockets === 1 ? "rocket" : "rockets"}`} className={cx("th-r")}>
               <RocketIcon />
@@ -843,7 +843,7 @@ function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonl
         const tokens = atomsValue(item.amounts?.tokens, sale.sale_decimals) ?? 0;
         // The gate's `usd(p.usd)` for every sale: a SUI commit's dollars at its own time.
         const amount = claim ? `${qty(tokens)} ${sale.symbol}` : item.amounts?.usd ? usd(n(item.amounts.usd)) : "";
-        const name = item.actor.type === "account" ? (item.actor.display_name ?? `@${item.actor.callsign}`) : <span className="mono">{item.actor.short}</span>;
+        const name = item.actor.type === "account" ? personName(item.actor, "@") : <span className="mono">{item.actor.short}</span>;
         const inner: ReactNode = (
           <>
             {item.actor.type === "account"

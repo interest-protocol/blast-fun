@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -133,7 +134,7 @@ export function PresaleRow({ sale, now, viewer }: Readonly<{ sale: SocialPresale
   const following = viewer?.[sale.presale_id]?.following ?? [];
   const followed = following.slice(0, 3);
   const attribution = following.length === 1
-    ? `${following[0].account.display_name ?? following[0].account.callsign} backed`
+    ? `${personName(following[0].account)} backed`
     : `${following.length} people you follow backed`;
   const funding = catalogFunding(sale);
   const fundingDescriptionId = useId();
