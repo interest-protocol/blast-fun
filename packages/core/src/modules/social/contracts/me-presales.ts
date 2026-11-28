@@ -100,7 +100,7 @@ export const meVestingSchema = z.strictObject({
   }),
   symbol: z.string().min(1).optional().meta({
     description:
-      "The coin the schedule pays: the sale coin's symbol, or the quote coin's for a creator's raise. Optional while older web builds still parse this answer strictly; when absent the payout coin is unknown, and web shows the sale coin's symbol.",
+      "The coin the schedule pays: the sale coin's symbol, or the quote coin's for a creator's raise. The backend always sends it; it stays optional so a web build never depends on the backend deploying first, and web falls back to the sale coin's symbol.",
   }),
   total: presalePriceSchema,
   claimed: presalePriceSchema,
