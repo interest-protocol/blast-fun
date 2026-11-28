@@ -27,7 +27,10 @@ import {
   type PartnerGrant,
   type PartnerKeyPolicy,
 } from "@blast/server/modules/partner-api-keys/contracts.ts";
-import type { RecognitionLimit } from "@blast/server/modules/partner-api-keys/recognition-store.ts";
+import type {
+  RecognitionIdentity,
+  RecognitionLimit,
+} from "@blast/server/modules/partner-api-keys/recognition-store.ts";
 import type { PartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import {
   PARTNER_ENDPOINT_POLICIES,
@@ -216,13 +219,7 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       classifyRelease();
       classifyRelease = undefined;
       if (decision.kind === "limited") {
-        return answered(
-          partnerFailure(
-            limitedRefusal(decision.limit),
-            decision.retryAfter,
-            decision.limit === "preflight" ? "partner.preflight_capacity" : undefined,
-          ),
-        );
+        return answered(partnerLimitFailure(decision.limit, decision.retryAfter));
       }
       if (decision.kind === "unknown" && request.method !== "OPTIONS") {
         return answered(partnerFailure("partner_key_invalid"));
@@ -235,8 +232,28 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       if (!identity) {
         return answered(partnerFailure("partner_api_unavailable", 1, "partner.missing_identity"));
       }
+      return grantRecognizedPartner(request, client, key, identity, recognition, scheduler);
+    } catch (error) {
+      if (error instanceof GatewayReplayError) {
+        return answered(partnerFailure("gateway_forbidden"));
+      }
+      return answered(partnerFailure("partner_api_unavailable", 5, unavailableRoute));
+    } finally {
+      classifyRelease?.();
+    }
+  }
+
+  async function grantRecognizedPartner(
+    request: Request,
+    client: ClientAddress,
+    key: string,
+    identity: RecognitionIdentity,
+    recognition: PartnerRecognition,
+    scheduler: PartnerScheduler,
+  ): Promise<Granted | Answered> {
+    let unavailableRoute = "partner.primary_queue";
+    try {
       // One fresh primary grant belongs only to this request; Redis never supplies policy.
-      unavailableRoute = "partner.primary_queue";
       const grant = await scheduler.run(identity.tenant, identity.keyId, request.signal, () => {
         unavailableRoute = "partner.key_verification";
         return dependencies.keys.verify(key);
@@ -263,8 +280,6 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       const route =
         error instanceof PartnerResponseUnavailable ? `partner.${error.reason}` : unavailableRoute;
       return answered(partnerFailure("partner_api_unavailable", 5, route));
-    } finally {
-      classifyRelease?.();
     }
   }
 
@@ -648,6 +663,8 @@ function classifyPartnerRequest(
  * Only the shared preflight reserve is service capacity. A caller over its own key
  * or network limit gets 429; nothing here precedes a grant, so no origin is echoed.
  */
-function limitedRefusal(limit: RecognitionLimit | undefined) {
-  return limit === "preflight" ? "partner_api_unavailable" : "partner_rate_limited";
+function partnerLimitFailure(limit: RecognitionLimit | undefined, retryAfter?: number) {
+  return limit === "preflight"
+    ? partnerFailure("partner_api_unavailable", retryAfter, "partner.preflight_capacity")
+    : partnerFailure("partner_rate_limited", retryAfter);
 }
