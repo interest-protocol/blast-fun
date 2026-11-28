@@ -66,6 +66,15 @@ outside `/api`) when the request has no valid gate cookie or one older than
   never blocked (pages are not gated);
 - `GET /api/gate` (below) for a tab whose cookie has expired.
 
+One exception: a page the page Worker (`apps/edge`) asks for with its edge key
+(docs/security/edge-pages.md). Those answers must be the same bytes for every
+anonymous visitor so Cloudflare can keep one copy, so the proxy sets **no**
+gate cookie on them. The Worker sets it instead, after the cache, with the
+same rule (`pageGateSetCookie`, the same `BLAST_GATE_SECRET`): a visitor's
+first document still arrives with its cookie. Requests without the key (every
+request while www.blast.fun is not proxied by Cloudflare, signed-in visitors,
+RSC navigations, any path outside the Worker's routes) are unchanged.
+
 API responses never carry a gate cookie, so a CDN-cached API answer never
 holds one.
 
@@ -287,7 +296,9 @@ one counter update per bucket in its selected store, stopping at the first full 
 
 **Rotating `BLAST_GATE_SECRET`:** set `BLAST_GATE_SECRET_PREVIOUS` to the
 current value and `BLAST_GATE_SECRET` to a new one, redeploy, and remove
-`BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime). Without
+`BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime). Once the
+page Worker is live, set the same two values as its secrets in the same step
+(apps/edge/README.md), or cached pages mint cookies the API refuses. Without
 the previous value a rotation is still safe: open tabs get one 401, refresh
 through `/api/gate` and retry. To revoke every cookie at once (a leaked
 secret), rotate without `BLAST_GATE_SECRET_PREVIOUS`.

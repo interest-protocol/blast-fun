@@ -17,6 +17,13 @@ import {
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import {
+  EDGE_CACHE_HEADER,
+  EDGE_KEY_HEADER,
+  EDGE_PAGE_CACHE,
+  EDGE_PAGE_HEADER,
+  edgeKeyMatches,
+} from "@blast/core/lib/web-security/edge-page.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { isPartnerRequest, partnerResponseHeaders, PARTNER_KEY_HEADER } from "@blast/core/modules/backend-api/partner-http.ts";
 import { anonymousPartnerHeaders } from "@blast/server/modules/partner-api/v1/response.ts";
@@ -59,6 +66,42 @@ const PNL_CARD_PAGE = /^\/card\/pnl\/[^/]+$/;
 // source content belong here; every other page keeps the nonce.
 const PRERENDERED_PAGES = new Set(["/privacy", "/terms"]);
 
+function randomNonce(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+/**
+ * Whether the page Worker (`apps/edge`) asked for this page with
+ * `BLAST_EDGE_SECRET`. The page still gets a random nonce: the Worker
+ * replaces it with a fresh one for each visitor. Without the Worker in front,
+ * or before the secret is set, this is always false.
+ */
+function isEdgeRequest(request: NextRequest): boolean {
+  const edge = webConfig().edge;
+  if (!edge || (request.method !== "GET" && request.method !== "HEAD")) return false;
+  if (PRERENDERED_PAGES.has(request.nextUrl.pathname)) return false;
+  return edgeKeyMatches(request.headers.get(EDGE_KEY_HEADER), edge.secret);
+}
+
+/**
+ * Marks an answer for the Worker to stamp, and lets
+ * Cloudflare keep it when it is a page (served or rewritten, as Home and
+ * `/@<callsign>` are) that sets no cookie for a request that sent none, so the
+ * copy is the anonymous page every visitor would get. Redirects and the 404
+ * rewrite are stamped but never kept.
+ */
+function markEdgePage(request: NextRequest, response: NextResponse): void {
+  response.headers.set(EDGE_PAGE_HEADER, "1");
+  const page = response.headers.get("x-middleware-next") === "1" || response.headers.has("x-middleware-rewrite");
+  const shared =
+    page &&
+    response.status === 200 &&
+    !response.headers.has("set-cookie") &&
+    !request.headers.has("cookie") &&
+    !request.headers.has("authorization");
+  if (shared) response.headers.set(EDGE_CACHE_HEADER, EDGE_PAGE_CACHE);
+}
+
 function applyBrowserSecurity(response: NextResponse, nonce: string | null): NextResponse {
   for (const [name, value] of Object.entries(browserSecurityHeaders(nonce))) {
     response.headers.set(name, value);
@@ -73,7 +116,8 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * gate's allowlist, is refused here (401 `gate_required`), so neither a route,
  * a rate-limit write nor the CDN cache sees it. Every page response the proxy
  * answers carries a fresh gate cookie when the request's is missing or
- * older than 30 minutes.
+ * older than 30 minutes, except a page the Worker serves from the edge
+ * cache: the Worker sets that cookie itself (`apps/edge`).
  */
 export function proxy(request: NextRequest) {
   // The dynamic regional route admits these reads before accessing data.
@@ -92,17 +136,19 @@ export function proxy(request: NextRequest) {
     const refusal = gate.kind === "refuse" ? gateRefusalResponse() : gateUnavailableResponse();
     return applyBrowserSecurity(
       new NextResponse(refusal.body, { status: refusal.status, headers: refusal.headers }),
-      crypto.randomUUID().replaceAll("-", ""),
+      randomNonce(),
     );
   }
-  const response = routeRequest(request);
-  const cookie = gate.kind === "page" ? pageGateCookie(request, { gate: webConfig().gate }) : null;
+  const edge = gate.kind === "page" && isEdgeRequest(request);
+  const response = routeRequest(request, randomNonce());
+  const cookie = gate.kind === "page" && !edge ? pageGateCookie(request, { gate: webConfig().gate }) : null;
   if (cookie) response.headers.append("Set-Cookie", cookie);
   const referral = referralCallsign(request.nextUrl.searchParams.get("ref"));
   if (request.method === "GET" && !request.nextUrl.pathname.startsWith("/api/") && referral && response.status < 400) {
     response.cookies.set(REFERRAL_COOKIE, referral, { path: "/", maxAge: REFERRAL_MAX_AGE, secure: true, httpOnly: true, sameSite: "lax" });
     response.headers.set("Cache-Control", "private, no-store");
   }
+  if (edge) markEdgePage(request, response);
   return response;
 }
 
@@ -131,9 +177,10 @@ function pnlCardRedirect(request: NextRequest): NextResponse | null {
   });
 }
 
-function routeRequest(request: NextRequest): NextResponse {
-  const nonce = crypto.randomUUID().replaceAll("-", "");
+function routeRequest(request: NextRequest, nonce: string): NextResponse {
   const requestHeaders = new Headers(request.headers);
+  // Pages forward request headers to the backend; the Worker's key stays here.
+  requestHeaders.delete(EDGE_KEY_HEADER);
   const headers = browserSecurityHeaders(nonce);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", headers["Content-Security-Policy"]);

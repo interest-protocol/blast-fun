@@ -1,0 +1,115 @@
+import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
+import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";
+import { EDGE_CACHE_HEADER, EDGE_KEY_HEADER, EDGE_PAGE_HEADER } from "@blast/core/lib/web-security/edge-page.ts";
+import { pageGateSetCookie, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
+import { freshNonce, fromFirstCopy, policyNonces, stamped, type Tally } from "./stamp.ts";
+
+/**
+ * The page Worker in front of www.blast.fun (docs/security/edge-pages.md).
+ *
+ * An anonymous page load is fetched without cookies and with the edge key, so
+ * the web proxy sets no gate cookie and Cloudflare may keep one copy, policy
+ * and body together, for everyone. On the way out, hit or miss, the nonce
+ * that render made (read from its policy) becomes a nonce made for this load
+ * in every header and the whole body, and the visitor gets the gate cookie
+ * the proxy would have set. Everything else goes to the origin untouched.
+ */
+
+export type Env = Readonly<{
+  BLAST_EDGE_SECRET?: string;
+  BLAST_GATE_SECRET?: string;
+  BLAST_GATE_SECRET_PREVIOUS?: string;
+}>;
+
+/** Cloudflare's per-subrequest cache controls (all plans). */
+type EdgeInit = RequestInit & {
+  cf?: Readonly<{ cacheEverything: boolean; cacheTtlByStatus: Readonly<Record<string, number>> }>;
+};
+export type Origin = (request: Request, init?: EdgeInit) => Promise<Response>;
+
+/** Cookies that never change what a page renders: the gate's own, and Cloudflare's bot cookies. */
+const NEUTRAL_COOKIES = new Set([GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, "__cf_bm", "cf_clearance", "_cfuvid"]);
+/** Request headers that ask Next for router data rather than a page. */
+const ROUTER_HEADERS = ["rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"];
+/** Removed from shared requests: who the visitor is, and validators that would let a 304 skip the stamp. */
+const PRIVATE_HEADERS = [
+  "authorization",
+  "cookie",
+  "if-match",
+  "if-modified-since",
+  "if-none-match",
+  "if-range",
+  "if-unmodified-since",
+  "range",
+];
+/** Cache what the origin marks cacheable (`Cloudflare-CDN-Cache-Control`); never a redirect or an error. */
+const SHARED_CACHE = { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } as const;
+const TEXT_HTML = /^text\/html\b/i;
+
+function cookieNames(header: string | null): string[] {
+  return (header ?? "")
+    .split(";")
+    .map((part) => part.split("=", 1)[0]!.trim())
+    .filter((name) => name !== "");
+}
+
+function configured(env: Env): env is Env & { BLAST_EDGE_SECRET: string; BLAST_GATE_SECRET: string } {
+  return (env.BLAST_EDGE_SECRET?.length ?? 0) >= MINIMUM_SECRET_LENGTH && (env.BLAST_GATE_SECRET?.length ?? 0) >= MINIMUM_SECRET_LENGTH;
+}
+
+/** A page load that renders the same for every visitor: anonymous, for HTML, not router data. */
+export function isSharedPageLoad(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (!(request.headers.get("accept") ?? "").includes("text/html")) return false;
+  if (ROUTER_HEADERS.some((name) => request.headers.has(name))) return false;
+  if (new URL(request.url).searchParams.has("_rsc")) return false;
+  if (request.headers.has("authorization")) return false;
+  return cookieNames(request.headers.get("cookie")).every((name) => NEUTRAL_COOKIES.has(name));
+}
+
+function refused(reason: string, path: string): Response {
+  console.error(JSON.stringify({ event: "edge.page.refused", reason, path }));
+  return new Response("Bad gateway", { status: 502, headers: { "cache-control": "no-store", "content-type": "text/plain" } });
+}
+
+export async function handle(request: Request, env: Env, origin: Origin = fetch): Promise<Response> {
+  const headers = new Headers(request.headers);
+  // Only this Worker may present the key, and only on the requests it stamps.
+  headers.delete(EDGE_KEY_HEADER);
+  if (!configured(env) || !isSharedPageLoad(request)) {
+    return origin(new Request(request, { headers }));
+  }
+
+  for (const name of PRIVATE_HEADERS) headers.delete(name);
+  headers.set(EDGE_KEY_HEADER, env.BLAST_EDGE_SECRET);
+  const answer = await origin(new Request(request.url, { method: request.method, headers, redirect: "manual" }), {
+    cf: SHARED_CACHE,
+  });
+  const path = new URL(request.url).pathname;
+  if (!answer.headers.has(EDGE_PAGE_HEADER)) {
+    // The origin does not know the key: it rendered with its own nonce and set its own gate cookie.
+    console.error(JSON.stringify({ event: "edge.page.unmarked", path }));
+    return answer;
+  }
+
+  const nonces = policyNonces(answer.headers.get("content-security-policy"));
+  const html = TEXT_HTML.test(answer.headers.get("content-type") ?? "");
+  if (nonces.length > 1) return refused("several nonces", path);
+  if (nonces.length === 0 && html && answer.ok) return refused("no nonce", path);
+
+  const tally: Tally = { copies: 0 };
+  const swap = nonces.length === 0 ? null : { from: nonces[0]!, to: freshNonce(), tally };
+  let response = stamped(answer, swap, [EDGE_PAGE_HEADER, EDGE_CACHE_HEADER]);
+  if (html && answer.ok && response.body !== null) {
+    const page = await fromFirstCopy(response, tally);
+    if (page === null) return refused("nonce missing from body", path);
+    response = page;
+  }
+  const previous = env.BLAST_GATE_SECRET_PREVIOUS ?? "";
+  const keys = rotatingGateKeys(env.BLAST_GATE_SECRET, previous.length >= MINIMUM_SECRET_LENGTH ? previous : null);
+  const gate = pageGateSetCookie(request, keys);
+  if (gate !== null) response.headers.append("set-cookie", gate);
+  return response;
+}
+
+export default { fetch: (request: Request, env: Env) => handle(request, env) };

@@ -1,0 +1,14 @@
+{
+  "name": "@blast/edge",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --test --experimental-strip-types 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "dev": "npx --yes wrangler@4.169.0 dev",
+    "deploy": "npx --yes wrangler@4.169.0 deploy"
+  },
+  "dependencies": {
+    "@blast/core": "*"
+  }
+}
