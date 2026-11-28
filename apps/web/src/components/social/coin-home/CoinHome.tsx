@@ -244,14 +244,15 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const discovery = (
     <RankingsSlot.Provider key="discovery" value={rankingsStore}>
       <HomeSections
-        empty={phone
-          ? <EmptyState action={customize} framed title="Pick what Home shows" />
-          : <EmptyState framed title="Pick what Home shows">Use Customize Home, top right.</EmptyState>}
+        empty={<EmptyState framed title="Pick what Home shows">{phone ? "Use Customize Home, below." : "Use Customize Home, top right."}</EmptyState>}
         prefs={prefs}
         sections={specs}
       />
     </RankingsSlot.Provider>
   );
+  // A phone keeps one Customize Home in this keyed list, so its open menu survives a move: under the empty card while every section is hidden, last otherwise.
+  const phoneCustomize = <div className={styles.customize} key="customize">{customize}</div>;
+  const phoneBoard = shownHomeSections(prefs).length === 0 ? [discovery, phoneCustomize, tape] : [discovery, tape, phoneCustomize];
   return (
 
     // While lists are late, one line stands in for every section whose list came back empty (CoinHome.module.css).
@@ -260,9 +261,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
         <PinnedLaunches curves={pinned?.curves} now={now} nowMs={nowMs} initialPinSeed={pinned?.seed ?? ""} presales={pinned?.presales} />
-        {phone ? [discovery, tape] : [tape, discovery]}
-        {/* With every section hidden, the empty card carries the control instead. */}
-        {phone && shownHomeSections(prefs).length > 0 ? <div className={styles.customize}>{customize}</div> : null}
+        {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>
 

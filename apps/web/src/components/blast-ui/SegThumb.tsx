@@ -33,12 +33,13 @@ function segObserver(): ResizeObserver | null {
   if (observer) return observer;
   if (typeof ResizeObserver === "undefined") return null;
   observer = new ResizeObserver((entries) => {
+    // One callback can report a control and each of its segments: settle each control once.
+    const segs = new Set<HTMLElement>();
     for (const entry of entries) {
-      const seg = (entry.target.classList.contains("seg") ? entry.target : entry.target.parentElement) as HTMLElement;
       if (!entry.target.isConnected) { observer?.unobserve?.(entry.target); continue; }
-      placeSegThumb(seg);
-      revealSegSelection(seg);
+      segs.add((entry.target.classList.contains("seg") ? entry.target : entry.target.parentElement) as HTMLElement);
     }
+    for (const seg of segs) { placeSegThumb(seg); revealSegSelection(seg); }
   });
   return observer;
 }
