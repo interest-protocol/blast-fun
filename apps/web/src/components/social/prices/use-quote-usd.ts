@@ -121,7 +121,8 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
     notifyOnChangeProps: ["data", "isStale", "isFetching", "isFetchedAfterMount"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
-  // Only the mount's read: once it answers, a later poll never takes a page that fell back to the quote coin back to USD.
+  // Only the mount's read holds USD: once it answers, a later poll never makes a fallen-back page pending again (a poll that
+  // brings a rate does restore the trader's USD choice).
   // A paused (offline) read is not fetching, so it is not pending either.
   return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
