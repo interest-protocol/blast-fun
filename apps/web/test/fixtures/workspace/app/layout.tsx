@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import "../../../../src/app/globals.css";
 import "../../../../src/components/blast-ui/blast-ui.css";
-import "@fontsource/patrick-hand/400.css";
 
 export default function Layout({
   children,

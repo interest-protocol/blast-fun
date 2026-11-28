@@ -22,6 +22,8 @@ const ROOT_WITH_QUERY = "/?ref=abc&utm_source=x";
 const PNL_PAGE = `/card/pnl/${"a".repeat(64)}`;
 const PNL_WITH_REFERRAL = `${PNL_PAGE}?ref=nova&utm_source=x`;
 const PNL_IMAGE = `${PNL_PAGE}/image`;
+// Reached on the bare apex: the proxy must send it to the canonical host.
+const APEX_COIN = `/coin/${LAUNCH_ID}?ref=nova`;
 // Edge-cached public reads: the proxy must leave them without a cookie or its own Cache-Control.
 const PUBLIC_READS = [`/api/launchpad/launch-details/${LAUNCH_ID}?ref=abc`, "/api/launchpad/market/status"];
 const PATHS = ["/", ROOT_WITH_QUERY, PNL_PAGE, PNL_WITH_REFERRAL, PNL_IMAGE, "/presale", "/api/presale/presales", "/team", "/privacy", ...LAUNCHPAD_PAGES, ...LAUNCHPAD_APIS, ...REMOVED_DEV_PAGES, ...PUBLIC_READS];
@@ -58,8 +60,10 @@ const gate = (path, headers) => path.startsWith("/api/") ? { ...headers, cookie:
 const answers = {};
 const paths = ${JSON.stringify(PATHS.map((path) => ({ key: path, path })))};
 paths.push({ key: "pnl-preview", path: ${JSON.stringify(PNL_WITH_REFERRAL)}, userAgent: "Twitterbot/1.0" });
-for (const { key, path, userAgent } of paths) {
-  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0" });
+paths.push({ key: "apex-root", path: "/", host: "blast.fun" });
+paths.push({ key: "apex-coin", path: ${JSON.stringify(APEX_COIN)}, host: "blast.fun" });
+for (const { key, path, userAgent, host } of paths) {
+  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0", ...(host ? { host } : {}) });
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + path, { headers }));
   answers[key] = {
     status: response.status,
@@ -201,4 +205,20 @@ test("PnL share links work without a referral and serve social previews and imag
   assert.equal(answers[PNL_PAGE]!.cacheControl, "private, no-store");
   assert.equal(answers["pnl-preview"]!.next, true);
   assert.equal(answers[PNL_IMAGE]!.next, true);
+});
+
+test("the apex answers a permanent, cacheable redirect to the canonical host, before any cookie", () => {
+  for (const flags of COMBINATIONS) {
+    const answers = outcome(flags);
+    for (const [key, location] of [
+      ["apex-root", `${ORIGIN}/`],
+      ["apex-coin", `${ORIGIN}${APEX_COIN}`],
+    ] as const) {
+      const answer = answers[key]!;
+      assert.equal(answer.status, 308, `${key} ${label(flags)}`);
+      assert.equal(answer.location, location, `${key} ${label(flags)}`);
+      assert.equal(answer.cacheControl, "public, max-age=31536000", `${key} ${label(flags)}`);
+      assert.equal(answer.cookies, null, `${key} ${label(flags)}`);
+    }
+  }
 });
