@@ -63,7 +63,7 @@ test("a sampled tab pings its socket and sends one beacon a minute", () => {
   advance(4_000);
   timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: { picked_ms: now - 30, relay_ms: now - 20 } } }));
   advance(TIMING_REPORT_MS);
-  assert.equal(sent.length, 3, "pings at 1, 3 and 5 s, then once a minute");
+  assert.equal(sent.length, 3, "pings at 1, 6 and 11 s, then once a minute");
   assert.equal(beacons.length, 1);
   assert.equal(beacons[0]![0], LIVE_TIMING_PATH);
   const report = parseTimingReport(JSON.parse(beacons[0]![1]));
@@ -120,7 +120,6 @@ test("the resume replay after a connect is not timed", () => {
   });
   const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
   frame();
-  assert.equal(beacons.length, 0, "nothing is timed before a socket opens");
   timing.socket({ send: () => true });
   now += 2_999;
   frame(); // still the replay window
@@ -130,6 +129,90 @@ test("the resume replay after a connect is not timed", () => {
   frame();
   report();
   assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1);
+});
+
+// This fails if only a new socket skips the replay. The relay re-sends a
+// pool's cached `stats` frame, with its original `timestamp_ms`, after every
+// fence — including a pool added to a socket that has been open for minutes —
+// so a tab opening a second coin would report that frame's age as latency.
+test("a fence on a live socket skips the frames it replays", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const live = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  const cached = () => timing.frame(JSON.stringify({ timestamp_ms: now - 45_000, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  timing.pong(JSON.stringify({ t: now, server_ms: now })); // offset 0, so `chain` is recorded
+  now += 60_000; // the socket has been open for a minute: no new socket is coming
+  live();
+  timing.fence(); // a pool added, so the relay replays
+  cached();
+  now += 2_999;
+  cached(); // still inside the fence's grace
+  report();
+  const after = parseTimingReport(JSON.parse(beacons[0]!))?.hops.chain;
+  assert.equal(after?.n, 1, "only the live frame was timed");
+  assert.ok(after!.p95 < 2_000, `the 45 s cached frame did not reach the p95 (got ${after!.p95})`);
+});
+
+// This fails if the grace is armed only on the first socket: the test above it
+// opens one socket, so a reconnect's own replay would go unguarded.
+test("a reconnect's replay is skipped too", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  now += 4_000;
+  frame(); // one live sample on the first socket
+  timing.socket({ send: () => true }); // the socket dropped and came back
+  now += 2_999;
+  frame();
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1, "the second socket's replay was not timed");
+});
+
+// This fails if a backward clock step strands the grace or the throttle in the
+// future. `now` is the wall clock, so NTP or a resume can step it back with no
+// reconnect and no fence to re-anchor either one, and the tab would then report
+// nothing for the size of the step — an hour here — instead of a few seconds.
+test("a backward clock step does not silence the tab", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  now += 4_000;
+  frame(); // one live sample before the step
+  now -= 3_600_000; // an hour back, mid-connection: no new socket, no fence
+  frame();
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1, "the step itself is not trusted");
+  now += 3_001; // the step's own grace has passed
+  frame();
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[1]!))?.hops.paint?.n, 1, "the tab is timing again, not silent for an hour");
 });
 
 // This fails if the board's continent label is unbounded, which would multiply

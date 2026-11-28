@@ -9,7 +9,7 @@ const MAX_BODY_CHARS = 2_048;
 const BODY_DEADLINE_MS = 5_000;
 /**
  * Vercel's continent code for the requester (`x-vercel-ip-continent`). The
- * board splits the three numbers by continent, and a continent is as fine as
+ * board splits each hop by continent, and a continent is as fine as
  * this goes: no country, city or address is read or logged. An unknown or
  * unset value becomes `unknown`, so the label stays one of eight values and
  * the metric's series count stays bounded.

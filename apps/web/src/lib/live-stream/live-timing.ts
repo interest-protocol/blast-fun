@@ -12,10 +12,8 @@
 
 export const LIVE_TIMING_PATH = "/api/launchpad/market/timing";
 /**
- * One tab in ten. At 1% no report ever arrived in 23 hours of production
- * traffic: only a pool subscriber's `market` frame was recorded, and 1% of
- * those tabs rounded to zero. Ten percent of 10,000 tabs is 1,000 beacons a
- * minute, 16.7 requests a second.
+ * One tab in ten: 1,000 beacons a minute at 10,000 tabs, 16.7 requests a
+ * second. One in a hundred was too few to produce a single report.
  */
 export const TIMING_SAMPLE_RATE = 0.1;
 export const TIMING_REPORT_MS = 60_000;
@@ -32,9 +30,10 @@ const MAX_HOP_MS = 120_000;
  * `stats` frames can both land on one checkpoint, and a burst arrives after a
  * resume; timing every frame would cost a second `JSON.parse` and a
  * `requestAnimationFrame` each, on the screen this lane exists to make faster.
- * Four a second still gives about 240 samples a minute, far more than a p95
- * needs. It biases the sample towards the first frame of a burst, which is why
- * these are the stream's own percentiles and not the population's.
+ * Four a second is the ceiling, not the yield: a coin that trades every few
+ * seconds gives ten or twenty samples a minute, where the nearest-rank p95 is
+ * simply the slowest one. A burst counts once, so a catch-up run of late
+ * frames is weighted by the time it spans, not by how many frames it held.
  */
 const FRAME_THROTTLE_MS = 250;
 /**
@@ -174,14 +173,30 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   };
   deps.schedule(report, TIMING_REPORT_MS);
 
+/** Skip the replay that follows a connect or a fence. */
+  const grace = () => {
+    timeFromMs = deps.now() + RESUME_GRACE_MS;
+  };
+
   return {
     /** A new socket carries this tab's stream; it gets the clock pings. */
     socket(next: TimingSocket): void {
       socket = next;
       // Another instance, a sleep or a clock step: the old offset may no longer hold.
       clock = new ClockOffset();
-      timeFromMs = deps.now() + RESUME_GRACE_MS;
+      grace();
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
+    },
+    /**
+     * A `status` frame: the relay has fenced this pool and is about to replay
+     * its ring and re-send its cached `stats`, in the same turn. Those carry
+     * their original `timestamp_ms`, so the grace has to start again here, not
+     * only when a socket opens. A fence follows a subscribe, a resume, a pool
+     * added to a live socket, or a refence, so this costs a few seconds of
+     * samples a handful of times per tab.
+     */
+    fence(): void {
+      grace();
     },
     pong(data: string | undefined): void {
       try {
@@ -198,6 +213,15 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
     frame(data: string | undefined): void {
       if (!deps.visible()) return;
       const receipt = deps.now();
+      // `now` is the wall clock, which NTP or a resume can step backwards. That
+      // strands both anchors in the future, and throttling or gating on a stale
+      // one would silence the tab for the size of the step, however large. A
+      // step also invalidates the clock offset, so start over: clear the stamp
+      // and take the grace again rather than trusting the frames either side.
+      if (receipt < lastFrameMs) {
+        lastFrameMs = Number.NEGATIVE_INFINITY;
+        grace();
+      }
       if (receipt < timeFromMs) return;
       if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
       lastFrameMs = receipt;
