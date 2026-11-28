@@ -7,6 +7,19 @@ export const dynamic = "force-dynamic";
 
 const MAX_BODY_CHARS = 2_048;
 const BODY_DEADLINE_MS = 5_000;
+/**
+ * Vercel's continent code for the requester (`x-vercel-ip-continent`). The
+ * board splits the three numbers by continent, and a continent is as fine as
+ * this goes: no country, city or address is read or logged. An unknown or
+ * unset value becomes `unknown`, so the label stays one of eight values and
+ * the metric's series count stays bounded.
+ */
+const CONTINENTS = new Set(["AF", "AN", "AS", "EU", "NA", "OC", "SA"]);
+
+export function continent(request: Request): string {
+  const value = request.headers.get("x-vercel-ip-continent")?.toUpperCase() ?? "";
+  return CONTINENTS.has(value) ? value : "unknown";
+}
 
 /** One sampled tab's minute of hop timing (`live-timing.ts`), logged as one metric line. */
 export async function POST(request: Request): Promise<Response> {
@@ -19,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch { /* refused below */ }
   const report = parseTimingReport(body);
   if (!report) return new Response(null, { status: 400 });
-  const fields: Record<string, string | number> = { transport: report.transport };
+  const fields: Record<string, string | number> = { transport: report.transport, continent: continent(request) };
   if (report.offset_rtt_ms !== null) fields.offset_rtt_ms = report.offset_rtt_ms;
   for (const [segment, stats] of Object.entries(report.hops)) {
     fields[`${segment}_n`] = stats.n;

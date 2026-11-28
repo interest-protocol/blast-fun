@@ -1,6 +1,6 @@
 /**
- * Chain-to-screen timing for live market frames (plan PR 1.2). One tab in a
- * hundred measures; each minute it sends p50/p95 per hop in one beacon.
+ * Chain-to-screen timing for live market frames (plan PR 1.2). One tab in ten
+ * measures; each minute it sends p50/p95 per hop in one beacon.
  *
  * - Engine hops come from `provenance.hops` (protocol.md section 4), and the
  *   relay adds `relay_ms`.
@@ -11,7 +11,13 @@
  */
 
 export const LIVE_TIMING_PATH = "/api/launchpad/market/timing";
-export const TIMING_SAMPLE_RATE = 0.01;
+/**
+ * One tab in ten. At 1% no report ever arrived in 23 hours of production
+ * traffic: only a pool subscriber's `market` frame was recorded, and 1% of
+ * those tabs rounded to zero. Ten percent of 10,000 tabs is 1,000 beacons a
+ * minute, 16.7 requests a second.
+ */
+export const TIMING_SAMPLE_RATE = 0.1;
 export const TIMING_REPORT_MS = 60_000;
 /** Pings at 1, 6 and 11 s after a socket opens, then once a minute: the server closes on two within a second, so a stalled pair must not reach it together. */
 const PING_DELAYS_MS = [1_000, 5_000, 5_000];
@@ -21,6 +27,29 @@ const PING_RETRIES = 15;
 const PING_EVERY_MS = 60_000;
 /** A hop longer than this is a replayed or stale frame, not a live one. */
 const MAX_HOP_MS = 120_000;
+/**
+ * At most one timed frame per quarter second per tab. A pool's `market` and
+ * `stats` frames can both land on one checkpoint, and a burst arrives after a
+ * resume; timing every frame would cost a second `JSON.parse` and a
+ * `requestAnimationFrame` each, on the screen this lane exists to make faster.
+ * Four a second still gives about 240 samples a minute, far more than a p95
+ * needs. It biases the sample towards the first frame of a burst, which is why
+ * these are the stream's own percentiles and not the population's.
+ */
+const FRAME_THROTTLE_MS = 250;
+/**
+ * Frames are not timed for this long after a socket opens. On connect the
+ * relay replays its resume ring, up to 120 s of trades, with their original
+ * `timestamp_ms`. Those are live frames by every test the recorder can apply
+ * (`MAX_HOP_MS` lets a 120 s age through), so timing them would report a tab's
+ * own reconnect as pipeline latency and wreck the p95.
+ *
+ * It is deliberately a window after connect rather than a ceiling on the
+ * measurement: a stalled pipeline genuinely puts an old number on screen and
+ * must count, and dropping slow frames by age would quietly flatter the p95 in
+ * exactly the case this lane exists to catch.
+ */
+const RESUME_GRACE_MS = 3_000;
 const MAX_SAMPLES = 1_000;
 
 export const TIMING_SEGMENTS = ["intake", "market", "reader", "hints", "wire", "paint", "chain"] as const;
@@ -119,6 +148,8 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let clock = new ClockOffset();
   const samples = new Map<TimingSegment, number[]>();
   let socket: TimingSocket | null = null;
+  let lastFrameMs = Number.NEGATIVE_INFINITY;
+  let timeFromMs = Number.POSITIVE_INFINITY;
 
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
@@ -149,6 +180,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       socket = next;
       // Another instance, a sleep or a clock step: the old offset may no longer hold.
       clock = new ClockOffset();
+      timeFromMs = deps.now() + RESUME_GRACE_MS;
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
     },
     pong(data: string | undefined): void {
@@ -157,9 +189,18 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
         if (typeof t === "number" && typeof serverMs === "number") clock.sample(t, serverMs, deps.now());
       } catch { /* a malformed pong is just not a sample */ }
     },
-    market(data: string | undefined): void {
+    /**
+     * One live frame carrying `timestamp_ms` and `provenance`: the chart's
+     * `market` frame and a coin's `stats` frame both do. `chain` needs only
+     * `timestamp_ms` and the clock offset, so it is recorded whether or not
+     * the reader is sending `provenance.hops`.
+     */
+    frame(data: string | undefined): void {
       if (!deps.visible()) return;
       const receipt = deps.now();
+      if (receipt < timeFromMs) return;
+      if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
+      lastFrameMs = receipt;
       let stamps: Stamps;
       try {
         const frame = JSON.parse(data ?? "") as { timestamp_ms?: unknown; provenance?: { hops?: unknown } };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { POST } from "#web/app/api/launchpad/market/timing/route.ts";
+import { continent, POST } from "#web/app/api/launchpad/market/timing/route.ts";
 import { ClockOffset, createLiveTiming, frameSegments, LIVE_TIMING_PATH, parseTimingReport, percentile, TIMING_REPORT_MS } from "./live-timing.ts";
 
 // This fails if the reported p50/p95 are not nearest-rank over the minute's samples.
@@ -58,7 +58,10 @@ test("a sampled tab pings its socket and sends one beacon a minute", () => {
   assert.deepEqual(JSON.parse(sent[0]!), { op: "ping", t: 101_000 });
   now += 40;
   timing.pong(JSON.stringify({ t: 101_000, server_ms: 101_020 })); // offset 0, rtt 40
-  timing.market(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: { picked_ms: now - 30, relay_ms: now - 20 } } }));
+  // Inside the resume grace a frame is a replay, not a measurement.
+  timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: { picked_ms: now - 30, relay_ms: now - 20 } } }));
+  advance(4_000);
+  timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: { picked_ms: now - 30, relay_ms: now - 20 } } }));
   advance(TIMING_REPORT_MS);
   assert.equal(sent.length, 3, "pings at 1, 3 and 5 s, then once a minute");
   assert.equal(beacons.length, 1);
@@ -71,6 +74,73 @@ test("a sampled tab pings its socket and sends one beacon a minute", () => {
   });
   advance(TIMING_REPORT_MS);
   assert.equal(beacons.length, 1, "an empty minute sends nothing");
+});
+
+// This fails if a burst of `stats` frames is timed frame by frame: each timed
+// frame costs a second JSON.parse and a requestAnimationFrame on the screen
+// this measurement exists to speed up.
+test("a burst of frames is timed four times a second, not frame by frame", () => {
+  let now = 100_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  now += 3_000; // past the resume grace
+  // Fifty coins answering one checkpoint inside the same millisecond.
+  for (let i = 0; i < 50; i += 1) frame();
+  now += 250;
+  frame();
+  now += 249;
+  frame();
+  report();
+  // `paint` is recorded for every timed frame, with or without a clock offset,
+  // so its count is exactly how many frames were timed.
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 2, "one frame per 250 ms, not 52");
+});
+
+// This fails if a reconnect's resume replay is timed as live pipeline latency:
+// those frames keep their original timestamps and would wreck the p95.
+test("the resume replay after a connect is not timed", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  frame();
+  assert.equal(beacons.length, 0, "nothing is timed before a socket opens");
+  timing.socket({ send: () => true });
+  now += 2_999;
+  frame(); // still the replay window
+  report();
+  assert.equal(beacons.length, 0, "the replay produced no samples");
+  now += 1;
+  frame();
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1);
+});
+
+// This fails if the board's continent label is unbounded, which would multiply
+// the metric's series and start billing on Grafana's 10,000-series free tier.
+test("the continent label stays one of eight bounded values", () => {
+  const asked = (headers: Record<string, string>) => continent(new Request("http://localhost/api/launchpad/market/timing", { method: "POST", headers }));
+  assert.equal(asked({ "x-vercel-ip-continent": "EU" }), "EU");
+  assert.equal(asked({ "x-vercel-ip-continent": "na" }), "NA", "Vercel does not promise the case");
+  assert.equal(asked({}), "unknown", "local runs set no geolocation header");
+  assert.equal(asked({ "x-vercel-ip-continent": "" }), "unknown");
+  assert.equal(asked({ "x-vercel-ip-continent": "Europe" }), "unknown", "a surprise value is bucketed, not passed through");
 });
 
 // This fails if the beacon route logs arbitrary keys or accepts oversized bodies.

@@ -1340,7 +1340,19 @@ export function tabMarketStream(): MarketStreamHub | null {
     createSource: (url) => {
       const source = browserLiveSource(url, timing ? (socket) => timing.socket(socket) : undefined);
       if (timing) {
-        source.addEventListener("market", ({ data }) => timing.market(data));
+        // Both carry a top-level `timestamp_ms` and `provenance`, which is what
+        // the recorder reads: `market` is a pool's trades and candles, `stats`
+        // the coin's own numbers (price, market cap, holders, volume). Timing
+        // both covers the figures a trader reads, not just the curve.
+        //
+        // This covers coin pages only. The relay sends `market` and `stats` to
+        // a pool's subscribers, and Home subscribes with no pools, so a Home
+        // tab still contributes nothing. Of the frames Home does get
+        // (`prices`, `discovery`, `trade_cue`, `hint`) only `trade_cue` has a
+        // top-level `timestamp_ms`, so covering Home needs new recorder code,
+        // not another listener here.
+        source.addEventListener("market", ({ data }) => timing.frame(data));
+        source.addEventListener("stats", ({ data }) => timing.frame(data));
         source.addEventListener("pong", ({ data }) => timing.pong(data));
       }
       return source;
