@@ -150,8 +150,9 @@ function CurveProgress({ row }: Readonly<{ row: DiscoveryRow }>) {
 /** "1,500 SUI in · Ends in 1h 3m": what bidders put in the pot so far. An empty pot shows only its countdown. */
 function RoundPot({ row, round, nowMs }: Readonly<{ row: DiscoveryRow; round: DiscoveryOpeningRound; nowMs?: number }>) {
   const pot = round.potQuote !== "0";
+  if (!pot && round.endsAtMs === null) return null;
   return (
-    <span className={styles.featuredRaise}>
+    <span className={`${styles.featuredRaise} ${styles.roundPot}`}>
       {pot ? <>{compactQuoteAmount(round.potQuote, row.quoteDecimals, row.quoteType)} {quoteSymbol(row.quoteType)} <small>in</small></> : null}
       {round.endsAtMs !== null ? <RoundEnds endsAtMs={round.endsAtMs} lead={pot} nowMs={nowMs} /> : null}
     </span>

@@ -625,7 +625,7 @@ function BondingCard({
               {view === "graduated" ? `graduated ${age}` : age}
             </span>
           </span>
-          <PriceChangeBadge bps={metrics?.market?.change_24h_bps} />
+          {row.lifecycle === "opening_round" ? null : <PriceChangeBadge bps={metrics?.market?.change_24h_bps} />}
         </span>
         {row.lifecycle !== "migrated" ? <GraduationProgress row={row} /> : null}
         <MarketMetrics className={styles.cardMetrics} lifecycle={row.lifecycle} metrics={metrics} />
