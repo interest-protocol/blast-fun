@@ -358,7 +358,7 @@ test("Swap board: the sheet, its boxes, the flip, the presets and the action kee
   assert.match(css, /\.swapDialog \.presets \{ gap: 6px; \}/);
   assert.match(css, /\.swapPair > \.presets \{ margin-block: 2px 8px; \}/);
   assert.match(css, /\.swapDialog \.preset \{ height: 36px; border-radius: var\(--r-button\); font-size: 13px; background: var\(--chip\); box-shadow: none; \}/);
-  assert.match(css, /\.swapDialog \[data-trade\] \{ height: 54px; min-height: 54px; border-radius: 15px; font-size: 16px; \}/);
+  assert.match(css, /\.swapDialog \[data-trade\] \{ --control-height: 54px; border-radius: 15px; font-size: 16px; \}/);
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 
