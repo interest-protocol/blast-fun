@@ -188,7 +188,8 @@
     position: fixed;
     z-index: 49;
     inset-inline: 0;
-    bottom: 0;
+    /* 0 on a coin page (AppShell); a browser without :has() keeps the tab bar, so the dock stays over it. */
+    bottom: var(--shell-phone-nav-height, 5.25rem);
     padding: 1.3125rem max(var(--page-gutter), env(safe-area-inset-right, 0px)) calc(0.5rem + env(safe-area-inset-bottom, 0px)) max(var(--page-gutter), env(safe-area-inset-left, 0px));
     background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem);
   }
