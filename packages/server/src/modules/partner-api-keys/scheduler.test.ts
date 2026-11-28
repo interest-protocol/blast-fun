@@ -107,10 +107,15 @@ test("key quanta share two workers while internal and paid response permits rema
   const internalLanes = await Promise.all(
     Array.from({ length: 4 }, () => scheduler.lane("quiet", "internal", signal, true)),
   );
-  const waiting = scheduler.lane("noisy", "internal-noisy", signal, true);
+  const waiting = ["noisy", "quiet", "noisy", "quiet"].map((tenant, index) =>
+    scheduler.lane(tenant, `internal-${index}`, signal, true),
+  );
+  await assert.rejects(scheduler.lane("noisy", "overflow", signal, true), {
+    reason: "response_queue_full",
+  });
   assert.equal(scheduler.snapshot().internal, 4, "The internal limit spans tenants.");
   for (const done of [...paidLanes, ...internalLanes]) done();
-  (await waiting)();
+  (await Promise.all(waiting)).forEach((release) => release());
   await setTimeout(0);
   assert.deepEqual(scheduler.snapshot(), {
     active: 0,
@@ -135,9 +140,20 @@ test("a full response queue refuses excess work and removes cancelled and expire
   await assert.rejects(scheduler.lane("quiet", "paid", signal), {
     reason: "response_queue_full",
   });
+  const otherKeys = [
+    scheduler.lane("quiet", "paid-2", signal),
+    scheduler.lane("quiet", "paid-3", signal),
+  ];
+  await assert.rejects(scheduler.lane("quiet", "paid-4", signal), {
+    reason: "response_queue_full",
+  });
   cancelled.abort();
   await assert.rejects(first, { reason: "response_cancelled" });
-  await assert.rejects(second, { reason: "response_queue_timeout" });
+  await Promise.all(
+    [second, ...otherKeys].map((waiting) =>
+      assert.rejects(waiting, { reason: "response_queue_timeout" }),
+    ),
+  );
   lanes.forEach((release) => release());
   assert.equal(scheduler.snapshot().lanes, 0);
   (await scheduler.lane("quiet", "paid", signal))();
