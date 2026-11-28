@@ -184,3 +184,38 @@ test("a stale cached rate is pending while its refetch is out", async (t) => {
   await act(async () => answer(new Response("{}", { status: 500 })));
   await waitFor(() => shown() === "none settled", "the failed refetch ends the pending state", 5_000);
 });
+
+// This fails if a page that opened on a fresh cached rate, then fell back to the quote coin when that rate went
+// stale, flips back to USD with a dash while the next poll is out.
+test("a cached rate that goes stale falls back to the quote coin, and the next poll keeps it there", async (t) => {
+  const { client, container, root } = harness(t);
+  let fail: (error: Error) => void = () => {};
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const { queryKey } = priceQuery({ kind: "coin", id: CREATE_SUI_QUOTE_TYPE, window: "1h" });
+  client.setQueryData<SocialPriceHistory | null>(queryKey, () => ({
+    presale_id: null, coin_type: CREATE_SUI_QUOTE_TYPE, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const shown = () => container.querySelector("output")?.textContent;
+  const unit = () => container.querySelector("data")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}>
+    <RateState />
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI"><PageUnit /></CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  assert.equal(shown(), "2 settled", "the cached rate is fresh at mount, so nothing is read");
+  assert.equal(unit(), "USD settled");
+  assert.equal(reads.mock.callCount(), 0);
+
+  // The cached rate ages out (marked stale here with no read, as its freshness limit does in a tab).
+  await act(async () => client.invalidateQueries({ queryKey, refetchType: "none" }));
+  await waitFor(() => shown() === "none settled", "the stale price is no rate", 5_000);
+  assert.equal(unit(), "SUI settled", "with no rate the page falls back to the quote coin");
+
+  const poll = client.refetchQueries({ queryKey }).catch(() => {});
+  await waitFor(() => reads.mock.callCount() > 0, "the poll is out", 5_000);
+  assert.equal(shown(), "none settled", "a poll is not the mount's read");
+  assert.equal(unit(), "SUI settled", "the poll never takes the page back to USD");
+  await act(async () => { fail(new Error("offline")); await poll; });
+  assert.equal(unit(), "SUI settled");
+});

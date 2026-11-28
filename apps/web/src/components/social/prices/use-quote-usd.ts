@@ -2,7 +2,7 @@
 
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -144,6 +144,7 @@ export function useQuoteUsd(quoteType: string | null, options: Readonly<{ market
 /**
  * The rate with its pending state. With no rate, `pending` holds while this mount's own read is on the way; a failed,
  * empty or stale answer ends it with no rate, so the page falls back to the quote coin, and later polls never reopen it.
+ * Once the mount has had a rate, losing it falls back at once too.
  */
 export function useQuoteUsdState(quoteType: string | null, { marketRate = false, live = false }: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): QuoteUsdState {
   const type = quoteType ? quotePriceType(quoteType) : null;
@@ -152,5 +153,9 @@ export function useQuoteUsdState(quoteType: string | null, { marketRate = false,
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !currentRate(streamed));
   const rate = chooseRate(atPar, live && par, streamed, read.price);
-  return { rate, pending: rate === null && read.pending };
+  // A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
+  // mount's read, even though no read has answered since mount.
+  const [ratedType, setRatedType] = useState<string | null>(null);
+  if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
+  return { rate, pending: rate === null && read.pending && ratedType !== type };
 }
