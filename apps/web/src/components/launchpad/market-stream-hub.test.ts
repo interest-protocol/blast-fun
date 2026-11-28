@@ -1054,7 +1054,7 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
     volume_24h: { usd: "8400.25", usd_complete: true },
     holders: 412, progress_bps: 7250, liquidity_quote: "310000000000",
   });
-  assert.deepEqual(seen, [{ poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, fdvUsd: "5230.75", volumeUsd: "8400.25", volumeComplete: true }]);
+  assert.deepEqual(seen, [{ poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, fdvUsd: "5230.75", volumeUsd: "8400.25", volumeComplete: true, changeBps: -2124 }]);
 });
 
 // This fails if a migrated coin's frozen curve stats replace its venue stats, or a late screen waits for the next change.
