@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import { exactAtoms } from "@blast/core/web/exact-amount.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
 
@@ -13,13 +14,15 @@ export const ChartMarketCapSupply = createContext<MarketCapSupply | null>(null);
 /**
  * USD per quote coin times the whole coins in circulation. A whole-token price in the quote times
  * it is the market cap in USD, whichever currency the price line shows, so the headline and the
- * chart's axis read the same figure. Undefined on a page with no supply; null while the supply or
- * the rate is unknown.
+ * chart's axis read the same figure. Undefined on a page with no supply, or none in circulation;
+ * null while the rate is unknown.
  */
 export function useMarketCapRate(): string | null | undefined {
   const supply = useContext(ChartMarketCapSupply);
   const rate = useCoinPriceCurrency()?.rate;
-  return supply ? marketCapRate(rate, supply.atoms, supply.decimals) : undefined;
+  // No coins in circulation means no market cap to lead with: the price leads, as with no supply.
+  if (!supply || !exactAtoms(supply.atoms, supply.decimals)?.n) return undefined;
+  return marketCapRate(rate, supply.atoms, supply.decimals);
 }
 
 /**

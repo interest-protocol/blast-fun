@@ -39,8 +39,9 @@ world.portfolio = {
 
 // A rail elsewhere on the page (a sale's sits in the shell's aside), reporting the coin in another spelling.
 const WALLET = "0xa";
-function Rail({ atoms, wallet }: Readonly<{ atoms: bigint | null; wallet: string }>) {
-  usePublishHeldBalance("0x0000000000000000000000000000000000000000000000000000000000000002::nogas::NOGAS", atoms, wallet);
+const RAIL_COIN = "0x0000000000000000000000000000000000000000000000000000000000000002::nogas::NOGAS";
+function Rail({ atoms, wallet, coin }: Readonly<{ atoms: bigint | null; wallet: string; coin: string | null }>) {
+  usePublishHeldBalance(coin, atoms, wallet);
   return null;
 }
 
@@ -52,9 +53,9 @@ async function mount(signedIn: boolean, atoms: bigint | null, callsign: string |
   dom.document.body.append(container);
   const root = createRoot(container);
   test.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
-  const render = (next: bigint | null, wallet = WALLET) => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
+  const render = (next: bigint | null, wallet = WALLET, coin: string | null = RAIL_COIN) => act(async () => root.render(<QueryProvider client={client}><HeldBalanceProvider>
     <ChartMarketCapSupply value={{ atoms: "1000", decimals: 0 }}><HolderLine coinType={COIN} capUsd="1000" /></ChartMarketCapSupply>
-    <Rail atoms={next} wallet={wallet} />
+    <Rail atoms={next} wallet={wallet} coin={coin} />
   </HeldBalanceProvider></QueryProvider>));
   await render(atoms);
   return { client, container, render };
@@ -106,6 +107,17 @@ test("another wallet starts with no balance, so the line goes until that wallet'
   assert.match(container.textContent ?? "", /^In at \$100/);
   await render(null, "0xb");
   assert.match(container.textContent ?? "", /^In at \$100/);
+});
+
+test("another wallet forgets the last one's balance even while the rail's coin read has failed", async () => {
+  const { container, render } = await mount(true, 10n);
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the portfolio read shows the line", 5_000);
+  // The rail's refresh fails, so it names no coin: the same wallet keeps its last read.
+  await render(null, WALLET, null);
+  assert.match(container.textContent ?? "", /^In at \$100/);
+  // A switch to another wallet still clears it.
+  await render(null, "0xb", null);
+  assert.equal(container.textContent, "");
 });
 
 test("nothing is read for a signed-out viewer, a non-holder, or before the rail knows the balance", async () => {

@@ -106,23 +106,28 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
  */
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
 
-/** The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an older price holds the slot. */
 /** The width a 24h move takes, kept unseen until the first one arrives. */
-export const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
+const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
 
-export function PriceChange({ change, held }: Readonly<{ change: PriceMoveLabel; held?: true }>) {
+/**
+ * The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an older price
+ * holds the slot. Without a move yet, the slot keeps a 24h move's width, unseen.
+ */
+export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel | null; held?: true }>) {
   const { amountsHidden } = useShellPrefs();
   if (amountsHidden) return null;
-  return <span className={styles.priceChange} data-direction={change.direction} data-held={held} aria-hidden={held}>{change.value}</span>;
+  const shown = change ?? HELD_CHANGE;
+  const unseen = held ?? (change ? undefined : true);
+  return <span className={styles.priceChange} data-direction={shown.direction} data-held={unseen} aria-hidden={unseen}>{shown.value}</span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */
 export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
 
 /**
- * `cap`: the market cap leads, the price small beside it in the chosen currency. Null when the
- * page knows the supply but not yet a rate: the price leads, and the small line keeps its space,
- * so nothing moves when the rate arrives. Left out on a page with no supply: the price alone.
+ * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
+ * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
+ * a page with no supply: the price alone.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{
@@ -159,7 +164,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
   return <>
     <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
     {/* Beside a market cap, the move keeps its space until it arrives, so the line does not wrap late. */}
-    {(change || cap) && <PriceChange change={change ?? HELD_CHANGE} held={change && leadReserve == null ? undefined : true} />}
+    {(change || cap) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
     {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
       {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
     </span>}

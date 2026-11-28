@@ -43,7 +43,7 @@ import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
-import { ChartCard, CoinCapFigure, CoinPriceFigure, HELD_CHANGE, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -577,7 +577,7 @@ function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; 
   const { live, caps, leads, change } = usePresaleHeadline(market, move);
   // While an older price holds, the line keeps its space unseen, so the content below does not move.
   return <>
-    {(change || leads) && <PriceChange change={change ?? HELD_CHANGE} held={change && live ? undefined : true} />}
+    {(change || leads) && <PriceChange change={change} held={live ? undefined : true} />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }
