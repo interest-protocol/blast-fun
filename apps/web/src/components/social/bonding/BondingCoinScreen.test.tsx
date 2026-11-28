@@ -256,6 +256,25 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   assert.doesNotMatch(overview(), /Volume 24h/);
 });
 
+// This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
+test("a bonding page's 24h volume is Home's figure for the coin on first load, and an unpriced sum shows no figure", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const client = createTestQueryClient();
+  const coin: HomeCoin = { ...fixtureMarket(), presale_id: null, coin_type: coinType, dex_volume: { usd: "428", usd_complete: true, venues: { cetus: { usd: null, usd_complete: true }, bluefin: { usd: null, usd_complete: true } } } };
+  const seed = (each: HomeCoin) => client.setQueryData(
+    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+  );
+  const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
+    .querySelector('[aria-label="Launch progress"]')!.textContent!;
+  seed(coin);
+  assert.ok(progress().includes(`Volume 24h${marketVolume(coin).text}`), progress());
+  seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
+  assert.doesNotMatch(progress(), /Volume 24h/);
+});
+
 
 test("active curve puts activity before tokenomics and exposes a single Trades/Holders switch", () => {
   const doc = render(coinScreenFixture("live"));

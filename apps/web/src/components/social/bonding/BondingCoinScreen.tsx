@@ -174,18 +174,23 @@ function shownHolders(stats: LiveCoinStats | null, read: number | null | undefin
   return stats ? stats.holders : read ?? null;
 }
 
-/** `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade. */
-function ProgressFacts({ view, tradeId, stats }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null }>) {
+/**
+ * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
+ * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
+ */
+function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null }>) {
   const { economics, coin, venue, lifecycle } = view;
   const holders = shownHolders(stats, coin?.stats.holders);
+  const volume = useHomeDayVolume(view.identity.coinType, streamed);
   const currency = useCoinPriceCurrency();
   const rate = exactDecimal(currency?.rate);
   const fdv = fdvInQuote(economics?.price, economics?.inputs.currencySupply, economics?.inputs.quoteDecimals);
   const fdvLabel = fdv && rate ? readableUsd(exactText(multiplyExact(fdv, rate))) : null;
-  if (!fdvLabel && holders === null && !venue) return null;
+  if (!fdvLabel && holders === null && volume == null && !venue) return null;
   return <dl className={styles.stats}>
     {fdvLabel && <Fact label="FDV"><LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvLabel}</LiveFigureCue></Fact>}
     {holders === null ? null : <Fact label="Holders">{holders.toLocaleString("en-US")}</Fact>}
+    {volume == null ? null : <Fact label="Volume 24h">{volume}</Fact>}
     {venue ? <Fact label={lifecycle === "migrated" ? "Trading on" : "Graduates to"}><DexIdentity venue={venue} size={18} /></Fact> : null}
   </dl>;
 }
@@ -446,7 +451,7 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, char
 }>) {
   const phone = usePhoneLayout();
   const phoneProgress = phone && !graduated;
-  const facts = view.curve && view.inputs ? <ProgressFacts view={view} tradeId={tradeId} stats={stats} /> : null;
+  const facts = view.curve && view.inputs ? <ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /> : null;
   const overview = graduated ? <GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} /> : (
     <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
   );
