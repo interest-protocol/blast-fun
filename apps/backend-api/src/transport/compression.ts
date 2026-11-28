@@ -21,10 +21,14 @@ const BODYLESS = new Set([204, 205, 304]);
 
 /** Whether the caller accepts gzip, honouring an explicit `q=0` refusal. */
 export function acceptsGzip(header: string | null): boolean {
-  if (!header) return false;
+  if (!header) {
+    return false;
+  }
   return header.split(",").some((part) => {
     const [name, ...parameters] = part.trim().split(";");
-    if (name.toLowerCase() !== "gzip" && name !== "*") return false;
+    if (name.toLowerCase() !== "gzip" && name !== "*") {
+      return false;
+    }
     const quality = parameters
       .map((parameter) => /^\s*q=([^\s;]*)/i.exec(parameter)?.[1])
       .find((value) => value !== undefined);
