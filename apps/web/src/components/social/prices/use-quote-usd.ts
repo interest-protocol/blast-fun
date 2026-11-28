@@ -122,6 +122,7 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
   // Only the mount's read: once it answers, a later poll never takes a page that fell back to the quote coin back to USD.
+  // A paused (offline) read is not fetching, so it is not pending either.
   return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
 
@@ -140,8 +141,8 @@ export function useQuoteUsd(quoteType: string | null, options: Readonly<{ market
 }
 
 /**
- * The rate with its pending state. With no rate, `pending` holds while a read is on the way; a failed, empty or
- * stale answer ends it with no rate, so the page falls back to the quote coin.
+ * The rate with its pending state. With no rate, `pending` holds while this mount's own read is on the way; a failed,
+ * empty or stale answer ends it with no rate, so the page falls back to the quote coin, and later polls never reopen it.
  */
 export function useQuoteUsdState(quoteType: string | null, { marketRate = false, live = false }: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): QuoteUsdState {
   const type = quoteType ? quotePriceType(quoteType) : null;
