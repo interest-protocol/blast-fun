@@ -108,6 +108,45 @@ test("sale quotes are read only to price followed rows, once per cache life for 
   assert.equal(first.presales[ID]?.following[0]?.commitment_usd, "2.50");
 });
 
+test("a sale shown after the shared quotes were read is priced by a direct read, never dropped or totalled as zero", async () => {
+  const VIEWER = "00000000-0000-4000-8000-000000000001";
+  const LATER = `0x${"c".repeat(64)}`;
+  const HIDDEN = `0x${"d".repeat(64)}`;
+  const shown = new Set([ID]);
+  const quoteReads: string[] = [];
+  const backer = (presaleId: string) => ({
+    followed_count: 1, presale_id: presaleId, account_id: "00000000-0000-4000-8000-000000000002", person_callsign: "ana",
+    person_display_name: "Ana", person_avatar_url: null, person_verified: false,
+    commitment_atoms: "2500005", last_commit_ms: "1", why: null, commits: [["1", null, "2500005"]],
+  });
+  const db = (presaleIds: string[]) => ({
+    read: async (text: string, values: unknown[]) => {
+      if (text.includes("quote_usd")) {
+        quoteReads.push(text);
+        const only = text.includes("p.presale_id = ANY(") ? values.at(-1) as string[] : null;
+        return { rows: [...shown].filter((id) => !only || only.includes(id)).map((id) => ({ presale_id: id, quote_decimals: 6, stable: true, quote_usd: "1" })) } as never;
+      }
+      if (text.includes("social_follows")) return { rows: presaleIds.map(backer) } as never;
+      return { rows: [] } as never;
+    },
+  });
+  const publicRead = createPublicPresaleReader();
+  // Fill the shared cache while only ID is shown.
+  await readViewerPresales(db([ID]), VIEWER, [], [ID], null, false, undefined, publicRead);
+  assert.equal(quoteReads.length, 1);
+  // LATER is shown now; the shared entry is still the old one.
+  shown.add(LATER);
+  const answer = await readViewerPresales(db([ID, LATER, HIDDEN]), VIEWER, [], [ID, LATER, HIDDEN], null, false, undefined, publicRead);
+  assert.equal(quoteReads.length, 2);
+  assert.match(quoteReads[1]!, /p\.presale_id = ANY\(/);
+  assert.equal(answer.presales[LATER]?.following[0]?.commitment_usd, "2.50");
+  assert.equal(answer.presales[LATER]?.following_total_usd, "2.50");
+  assert.equal(answer.presales[LATER]?.following_total_atoms, "2500005");
+  assert.equal(answer.presales[ID]?.following_total_usd, "2.50");
+  // A sale that is not shown at all stays out, as before.
+  assert.deepEqual(answer.presales[HIDDEN]?.following, []);
+});
+
 test("a failed quote read recovers like a failed follow read: following left out, own position kept", async () => {
   const VIEWER = "00000000-0000-4000-8000-000000000001";
   const OWN = `0x${"b".repeat(64)}`;

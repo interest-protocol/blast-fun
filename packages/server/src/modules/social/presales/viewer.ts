@@ -129,22 +129,32 @@ const SHARED_CACHE_MS = 10_000;
 
 type SaleQuoteRow = SaleQuote & Readonly<{ presale_id: string }>;
 
-/** The quote of every shown sale, each priced once. */
-function saleQuotesSql(params: Params): string {
+/** The quote of every shown sale (or of `only`), each priced once. */
+function saleQuotesSql(params: Params, only?: readonly string[]): string {
   const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
   return `SELECT p.presale_id, p.quote_decimals::int AS quote_decimals, ${quoteAtParSql(parQuotes)} AS stable,
       ${quoteUsdSql(parQuotes)}::text AS quote_usd
     FROM ${SHOWN_PRESALES} p
-    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE`;
+    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE${only ? `
+    WHERE p.presale_id = ANY(${params.add(only)}::text[])` : ""}`;
 }
 
-/** Every shown sale's quote, one read for all viewers per cache life. */
-async function readSaleQuotes(db: ReadableDatabase, publicRead: SharedRead): Promise<Map<string, SaleQuote>> {
-  const rows = await publicRead("viewer:sale-quotes", async () => {
+/**
+ * The quotes of `needed`: every shown sale's from one read for all viewers per
+ * cache life, and any sale shown after that read from a direct read, so a
+ * followed position is never dropped for a stale shared entry.
+ */
+async function readSaleQuotes(db: ReadableDatabase, publicRead: SharedRead, needed: readonly string[]): Promise<Map<string, SaleQuote>> {
+  const read = async (only?: readonly string[]) => {
     const params = new Params();
-    return (await db.read<SaleQuoteRow>(saleQuotesSql(params), params.values)).rows;
-  }, SHARED_CACHE_MS);
-  return new Map(rows.map((row) => [row.presale_id, row]));
+    return (await db.read<SaleQuoteRow>(saleQuotesSql(params, only), params.values)).rows;
+  };
+  const quotes = new Map((await publicRead("viewer:sale-quotes", () => read(), SHARED_CACHE_MS)).map((row) => [row.presale_id, row]));
+  const missing = [...new Set(needed)].filter((id) => !quotes.has(id));
+  if (missing.length) {
+    for (const row of await read(missing)) quotes.set(row.presale_id, row);
+  }
+  return quotes;
 }
 
 /** `atoms` at `usdPerCoin` to the cent, half away from zero: Postgres `round(atoms / 10^decimals * usd, 2)::text`. */
@@ -289,7 +299,7 @@ export async function readViewerPresales(
     ownAddresses.length ? db.read<MineRow>(mineSql(mineParams, addresses, presales, claimWallet), mineParams.values) : null,
     // Quotes are read only to price followed rows; their failure recovers like the follow read's.
     readFollowed(optionalFollowing?.database ?? db, viewerAccountId, ids, "ids")
-      .then(async (rows) => rows.length ? priceFollowed(rows, await readSaleQuotes(db, publicRead)) : [])
+      .then(async (rows) => rows.length ? priceFollowed(rows, await readSaleQuotes(db, publicRead, rows.map((row) => row.presale_id))) : [])
       .catch((error: unknown) => {
         if (!optionalFollowing) throw error;
         optionalFollowing.onUnavailable();
@@ -314,6 +324,8 @@ export async function readViewerBackedPresales(
   followingDatabase: ReadableDatabase = db,
   publicRead: SharedRead = uncached,
 ): Promise<SocialPresaleViewerResponse> {
+  // A stale id list only delays a sale joining or leaving `status` by the cache life, as on the public lists:
+  // the entries shown are priced from fresh summaries, so none drops a position or reads zero for it.
   const inStatus = await publicRead(`viewer:status-ids:${status}`, async () => {
     const params = new Params();
     const scope = statusFilterSql(status, () => `${params.add(nowMs)}::bigint`);

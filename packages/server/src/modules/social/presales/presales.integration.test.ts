@@ -479,6 +479,14 @@ test("UI-10: the viewer read names the caller's followed backers and own positio
     ]);
     assert.equal(mrdn.following_total_usd, "20100.00");
     assert.equal(mrdn.following[0].commits.length, 1);
+    // A shared quote entry filled before these sales were shown: the direct read prices them the same.
+    const ids = [story.presaleIds.MRDN, story.presaleIds.SABL];
+    const reader = autocommitReader(admin, "social");
+    const staleQuotes = (async <T>(key: string, load: () => Promise<T>) => key === "viewer:sale-quotes" ? [] as T : load());
+    assert.deepEqual(
+      await readViewerPresales(reader, PRESALE_STORY_ACCOUNTS.kai, [], ids, null, false, undefined, staleQuotes),
+      await readViewerPresales(reader, PRESALE_STORY_ACCOUNTS.kai, [], ids),
+    );
     assert.equal(mrdn.mine?.commitment_usd, "100.00");
     assert.equal(mrdn.mine?.claim_wallet_commitment_atoms, undefined);
     const commitRead = await viewer(KAI, { presale_ids: [story.presaleIds.MRDN] }, { [PRESALE_COMMIT_FIELDS_HEADER]: "1" });
