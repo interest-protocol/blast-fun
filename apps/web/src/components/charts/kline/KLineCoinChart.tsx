@@ -15,7 +15,7 @@ import {
   barChanges, capText, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
+import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
@@ -98,6 +98,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const element = host.current;
     if (!element) return;
     registerStudies();
+    registerMarketCapAxis();
     const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)) });
     if (!created) return;
     const container = element.firstElementChild instanceof HTMLElement ? element.firstElementChild : null;
@@ -257,6 +258,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const room = traders ? bubbleHeadroom(BUBBLE_SIZE) : 0;
     chart.current?.overrideYAxis({
       paneId: "candle_pane",
+      name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
       gap: paneGaps(12 + room, floor, priceHeight),
       createTicks: ({ defaultTicks }) => marketCap ? defaultTicks.map((tick) => ({ ...tick, text: capText(Number(tick.value), 2) })) : defaultTicks,
     });
