@@ -13,6 +13,7 @@ import { useChartPrice } from "./chart-live-price";
 import { useCoinChartControls } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
+import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number) {
   const key = chartKey(controls);
@@ -132,6 +133,7 @@ export function CoinChart({
   const { shown, plotCurve } = plotForControls(state, source, controls, committed, venuePoolKey, requestAt);
 
   return (
+    <ChartCoin.Provider value={coinType}>
     <ChartView
       compact={compact}
       state={shown}
@@ -150,6 +152,7 @@ export function CoinChart({
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}
       onRefresh={() => void refresh()}
     />
+    </ChartCoin.Provider>
   );
 }
 
