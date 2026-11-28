@@ -43,7 +43,7 @@ import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
-import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, HELD_CHANGE, PriceChange, useLastPrice, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { ChartMarketCapSupply, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/social/bonding/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -429,7 +429,7 @@ export function SaleMarket({
     client,
   );
   const liveScreen = useLiveScreen();
-  // A phone reads the last trade under the chart (CSS shows one of the two); the head's copy plays the sound.
+  // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
   const lastTrade = <ChartLastTrade placement="headline" playSound />;
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
   const poolKey = market?.pool ? `${market.pool.venue}:${market.pool.id}` : null;
@@ -571,10 +571,11 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { live, caps, change } = usePresaleHeadline(market, move);
-  // While an older price holds, the line keeps its space unseen, so the content below does not move.
+  const { live, last, caps, change } = usePresaleHeadline(market, move);
+  // While an older price holds, or the rate or the first price is still on its way, the line keeps its space unseen, so the content below does not move.
+  const pending = caps === undefined || last == null;
   return <>
-    {change && <PriceChange change={change} held={live ? undefined : true} />}
+    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange change={HELD_CHANGE} held />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }

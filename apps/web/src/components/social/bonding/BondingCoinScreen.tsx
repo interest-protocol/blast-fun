@@ -62,7 +62,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ChartCard, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, HELD_CHANGE, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -168,7 +168,6 @@ function capChange(changeBps: number | null | undefined): PriceMoveLabel | null 
 }
 
 /** The width a 24h move takes, kept unseen until the first one arrives. */
-const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
 
 /**
  * The market cap leads once the page has a supply and a rate; the price stays small under it in the
@@ -203,7 +202,8 @@ function MarketPrice({ units, price, tradeId = null, activity, showCurrency, cha
 function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: PriceUnits | null; price?: string | null; changeBps: number | null | undefined; coinType: string | null }>) {
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
-  // Until the first stats frame, the move keeps its space unseen, so the byline beside it does not move.
+  // Until the rate and the first stats frame land, the move keeps its space unseen, so the byline below does not move.
+  if (cap === undefined) return <PriceChange change={HELD_CHANGE} held />;
   return cap && <><PriceChange change={change ?? HELD_CHANGE} held={change ? undefined : true} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
@@ -471,7 +471,7 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const price = useChartPrice(poolKey, null, page.launchId);
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
-  // A phone reads the last trade under the chart (CSS shows one of the two), so the candles sit right under the price.
+  // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
   const recent = context && <ChartLastTrade placement="headline" />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market}>

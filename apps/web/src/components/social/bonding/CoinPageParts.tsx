@@ -13,6 +13,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
+import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import styles from "./bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
@@ -104,6 +105,9 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
  * `priceNamesUnit`: the price is a figure that shows its unit ($ or the quote symbol), not a placeholder.
  */
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
+
+/** A move's size with no direction: held unseen in a move's slot while its figure waits, so nothing below shifts when it lands. */
+export const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
 
 /** The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an older price holds the slot. */
 export function PriceChange({ change, held }: Readonly<{ change: PriceMoveLabel; held?: true }>) {

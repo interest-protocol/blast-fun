@@ -4,11 +4,11 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./CoinChartVisual.module.css";
 
 const TITLES = {
-  empty: "No recorded prices in this range",
-  "no-history": "No price history yet",
+  empty: "Quiet in this range",
+  "no-history": "First trade starts the chart",
   unavailable: "Price history unavailable",
   error: "Price history could not load",
-  sparse: "Not enough price history",
+  sparse: "More trades fill the chart",
 } as const;
 
 /**
@@ -21,6 +21,6 @@ export function ChartState({ state, retry, onAll, range }: Readonly<{ state: "lo
     ? onAll && <Button variant="secondary" size="sm" type="button" onClick={onAll}>View all history</Button>
     : state === "error" && retry && <Button variant="secondary" size="sm" type="button" aria-label="Retry price history" onClick={retry}>Retry</Button>;
   return <div className={styles.empty} data-chart-empty={state}>
-    <EmptyState action={action} compact role={state === "error" ? "alert" : "status"} title={state === "sparse" && range ? `${TITLES.sparse} for ${range}` : TITLES[state]} />
+    <EmptyState action={action} compact role={state === "error" ? "alert" : "status"} title={state === "sparse" && range ? `Quiet in ${range}` : TITLES[state]} />
   </div>;
 }

@@ -279,7 +279,7 @@
 }
 /* "All venues" sits under "Traders", so the row stays short enough for a 320 px phone. */
 .tradersLabel { display: grid; justify-items: end; line-height: 1.2; }
-.tradersLabel small { font-size: .75rem; font-weight: 500; }
+.tradersLabel small { font-size: .8125rem; font-weight: 500; }
 /* Takes only the room left beside the title and tools (a zero basis, so its text never wraps the row), on one line. */
 .headNotice { flex: 1 1 0; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
@@ -303,7 +303,7 @@
   .compactTools { flex-grow: 1; margin-inline-start: 0; }
   .compactTools > .tradersToggle { margin-inline-start: auto; }
   /* The range's text starts on the plot's left edge, in line with the move and byline under it. */
-  .compactTools .filterTrigger { --control-pad-start: 0; }
+  .compactHead .compactTools .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] { --control-pad-start: 0; }
 }
 .filters .filterClose,
 .chart .chartRetry { --control-height: max(44px, 2.75rem); }
