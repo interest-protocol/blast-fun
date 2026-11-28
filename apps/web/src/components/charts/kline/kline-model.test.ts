@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, priceMarks, steadyAxisRange, ticksClearOf, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -166,4 +166,30 @@ test("a floor volume bar is its share of the tallest bar in view, at least a pix
   assert.equal(floorBarHeight(0, 100, 60), 0);
   assert.equal(floorBarHeight(undefined, 100, 60), 0);
   assert.equal(floorBarHeight(5, 0, 60), 0, "a quiet view draws nothing");
+});
+
+test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on a 10K market cap", () => {
+  const tight = { from: 10_970, to: 10_979, range: 9, realFrom: 10_970, realTo: 10_979, realRange: 9, displayFrom: 10_970, displayTo: 10_979, displayRange: 9 };
+  const steady = steadyAxisRange(tight);
+  assert.ok(Math.abs(steady.range - 10_974.5 * .02) < 1e-9 && Math.abs((steady.from + steady.to) / 2 - 10_974.5) < 1e-9);
+  assert.equal(steady.displayRange, steady.range);
+  const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
+  assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
+});
+
+test("the current-price tag covers no axis label and no high or low mark", () => {
+  const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
+  assert.deepEqual(ticksClearOf(ticks, 25_210).map((tick) => tick.value), [25_100, 25_300, 25_400], "$25.21K hides the 25.2K beside it");
+  assert.equal(ticksClearOf(ticks, null).length, 4, "no tag, every label");
+  assert.deepEqual(priceMarks([bar(T0, 100, 100.5, 99.8, 100.2)], 200, true), { high: false, low: false }, "one flat price");
+  assert.deepEqual(priceMarks([bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 104, 95.5, 95.5)], 200, true), { high: true, low: false }, "the close sits on the low");
+  assert.deepEqual(priceMarks([bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 104, 95.5, 95.5)], 200, false), { high: true, low: true }, "no tag drawn");
+  assert.deepEqual(priceMarks([], 200, true), { high: false, low: false });
+});
+
+test("a few bars widen and sit mid-plot; many fill it from the right", () => {
+  assert.deepEqual(barFit(612, 2), { space: 24, offset: 282 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
+  assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
+  assert.deepEqual(barFit(612, 1_000), { space: 2, offset: 12 }, "a long run scrolls");
 });

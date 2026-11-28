@@ -5,7 +5,7 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { chartFromSnapshot, chartPoolKeys, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { afterChartSourceRead, chartKey, denseInterval, tradedBuckets, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, allChartInterval, chartKey, denseInterval, quietRange, tradedBuckets, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
 import { useChartUnits } from "./chart-market-cap";
@@ -35,7 +35,7 @@ export function CoinChart({
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap } = useChartUnits(rate);
   const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined);
+  const { controls, ready, commit, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
   const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
@@ -59,7 +59,11 @@ export function CoinChart({
     ? { cursor: migrationCursor, timestampMs: migrationTimestamp, curvePoolKey: migrationCurve, venuePoolKey: migrationVenue }
     : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
 
+  // A saved range this coin barely traded in opens on all history instead, once, as the server does (`quietRange`).
+  // The viewer's own pick is never stepped away from.
+  const rangeChecked = useRef(false);
   const change = (choice: ChartControls, remember = true) => {
+    if (remember) rangeChecked.current = true;
     stream.current?.stop();
     setUseEntry(false);
     const next = commit(choice, remember);
@@ -71,9 +75,18 @@ export function CoinChart({
   const densityChecked = useRef(false);
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const stepToDensity = useEffectEvent((reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
-    if (!liveScreen || chosen || densityChecked.current || reads.size < pools.length) return;
+    if (reads.size < pools.length) return;
     const sections = [...reads.values()];
     if (sections.some((section) => section.state === "unavailable" || section.state === "stale")) return;
+    if (!rangeChecked.current) {
+      rangeChecked.current = true;
+      const pages = sections.flatMap((section) => section.state === "available" ? [section.data] : []);
+      if (!new URLSearchParams(window.location.search).has("range") && quietRange(controls, pages, Date.now(), source.launchAt)) {
+        queueMicrotask(() => { if (current()) change({ ...controls, range: "all" }, false); });
+        return;
+      }
+    }
+    if (!liveScreen || chosen || densityChecked.current) return;
     densityChecked.current = true;
     const traded = sections.flatMap((section) => section.state === "available" ? tradedBuckets(section.data.candles) : []);
     const interval = denseInterval(traded, controls, Date.now());
@@ -88,6 +101,9 @@ export function CoinChart({
     const startedAt = seed?.readAt ?? Date.now();
     const pools = chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, controls, startedAt);
     const densityReads = new Map<string, Section<ChartCandlePage>>();
+    // A stream's first fences are its start, not a recovery: until it first streams they read as connecting
+    // (silent over the server's chart), so a reload never flashes "Updating price history…".
+    let streamed = false;
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
       pools,
@@ -111,7 +127,10 @@ export function CoinChart({
         });
         setRequestAt(Date.now());
       },
-      onStatus: setStreamStatus,
+      onStatus: (status) => {
+        if (status === "streaming") streamed = true;
+        setStreamStatus(!streamed && status === "recovering" ? "connecting" : status);
+      },
       livePolls: !liveScreen,
     });
     stream.current = client;

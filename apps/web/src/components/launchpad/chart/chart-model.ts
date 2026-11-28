@@ -86,6 +86,23 @@ export function denseInterval(tradeTimes: readonly number[], controls: ChartCont
   return candidates.at(-1) ?? controls.interval;
 }
 
+/** A bounded range with fewer trades than this reads as broken on entry, so the chart opens on all history. */
+const QUIET_RANGE_TRADES = 3;
+
+/**
+ * Whether a bounded range the viewer did not link to holds under `QUIET_RANGE_TRADES` trades while the coin
+ * traded before it: a saved 6H on a quiet coin then opens on all history instead of one candle.
+ * `pages` are the range's reads: their tail can reach before the range (`chartTailRequest`).
+ */
+export function quietRange(controls: ChartControls, pages: readonly Pick<ChartCandlePage, "candles">[], now: number, launchAt?: number): boolean {
+  const from = chartRequest(controls, now).from;
+  if (from === undefined || controls.range === "live") return false;
+  const candles = pages.flatMap((page) => page.candles);
+  const trades = candles.reduce((sum, candle) => candle.bucketStart >= from ? sum + candle.trades : sum, 0);
+  const older = (launchAt ?? Infinity) < from || candles.some((candle) => candle.bucketStart < from);
+  return trades < QUIET_RANGE_TRADES && older;
+}
+
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
 export const CHART_CONTROLS_COOKIE = "blast-chart-controls";

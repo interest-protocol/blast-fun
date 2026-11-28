@@ -697,8 +697,15 @@ const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candl
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   // A quiet Live window draws the last price carried in from before it: say so, so flat bars never read as trades.
   // A delayed source cannot say there were no trades, so its own alert speaks instead.
-  const quiet = view.controls.range === "live" && !view.sources.some(({ section }) => isBehind(section)) && view.drawn.every(({ page }) => noTrades(page));
+  const behind = view.sources.some(({ section }) => isBehind(section));
+  const quiet = view.controls.range === "live" && !behind && view.drawn.every(({ page }) => noTrades(page));
   if (quiet) return <p className={styles.note}>No trades in the last 5 min. The bars hold the last traded price.</p>;
+  // One trade in a bounded range draws one candle among held bars: name it, and open onto every trade in one tap.
+  const trades = view.drawn.reduce((sum, { page }) => sum + page.candles.reduce((count, candle) => count + candle.trades, 0), 0);
+  if (!behind && trades === 1 && view.controls.range !== "live" && view.controls.range !== "all") return <p className={styles.note}>
+    One trade in this range.{" "}
+    <Button size="sm" variant="ghost" onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</Button>
+  </p>;
   return <>{view.sources.map(({ name, section }) => {
     if (!hasData(section)) return null;
     const note = limitedNote(section.data, view.request, view.controls.range);

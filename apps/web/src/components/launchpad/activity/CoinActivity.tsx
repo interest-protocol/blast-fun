@@ -93,10 +93,11 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const state = useSyncExternalStore(feed.subscribe, feed.state, feed.state);
   const activity = useMemo(() => shownActivity(state), [state]);
   // An activity permalink starts partway through the tape and cannot name its latest trade.
-  // The Last-trade pill skips dust, as the trades list does.
+  // The Last-trade pill names the newest trade the chart draws: only tiny trades are skipped, whatever
+  // "Hide trades under $1" says, so the pill and the last candle agree.
   const quoteUsd = dustQuoteUsd(source.units.quoteType, useCoinPriceCurrency(), source.units.quoteUsd);
   const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: row.volumeUsd, quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
-  const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row);
+  const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
   const lastTrade = start === null
     ? activity.newer?.rows.find(shownTrade) ?? activity.view?.rows.find(shownTrade)
     : null;

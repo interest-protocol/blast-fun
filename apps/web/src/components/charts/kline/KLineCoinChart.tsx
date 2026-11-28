@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, capLabels, capTickLabels, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, barFit, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksClearOf, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -228,9 +228,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     view.away.set(null);
   }, [bars, precision, interval, view]);
 
+  // Where the current-price tag sits; the library builds axis labels only on a new range, so a move re-lays the axis.
+  const tagAt = latestAvailable ? bars.at(-1)?.close ?? null : null;
+  // High and low marks only where they say something: not on one flat price, not under the current-price tag.
+  const marks = priceMarks(bars, priceHeight, latestAvailable);
   useEffect(() => {
-    chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable } } } });
-  }, [latestAvailable, theme]);
+    chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
+  }, [latestAvailable, marks.high, marks.low, theme]);
 
   // Volume, rebuilt with the theme for its colours: its own pane under the price, or on a phone faint bars on the price pane's floor.
   useEffect(() => {
@@ -261,13 +265,16 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       paneId: "candle_pane",
       name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
       gap: paneGaps(12 + room, floor, priceHeight),
+      createRange: ({ defaultRange }) => steadyAxisRange(defaultRange),
       createTicks: ({ defaultTicks }) => {
-        if (!marketCap) return defaultTicks;
-        const texts = capTickLabels(defaultTicks.map((tick) => Number(tick.value)));
-        return defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! }));
+        // The current-price tag covers the axis label beside it: that label steps aside.
+        const ticks = ticksClearOf(defaultTicks, tagAt);
+        if (!marketCap) return ticks;
+        const texts = capTickLabels(ticks.map((tick) => Number(tick.value)));
+        return ticks.map((tick, index) => ({ ...tick, text: texts[index]! }));
       },
     });
-  }, [priceHeight, traders, floor, marketCap]);
+  }, [priceHeight, traders, floor, marketCap, tagAt]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.findLast((bar) => bar.timestamp <= migrationAt)?.timestamp;
   useEffect(() => {
@@ -445,9 +452,9 @@ function useBucketStart(interval: CandleInterval): number {
 /** The chosen range fills the plot (the chart less its price axis); a range too long for 2 px a bar scrolls from its newest bar. */
 function fitBars(chart: Chart, element: HTMLElement | null, count: number) {
   if (!element || count === 0) return;
-  const plot = element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
-  chart.setOffsetRightDistance(12);
-  chart.setBarSpace(Math.min(12, Math.max(2, (plot - 12) / count)));
+  const { space, offset } = barFit(element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72), count);
+  chart.setOffsetRightDistance(offset);
+  chart.setBarSpace(space);
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "tint1" | "tint2" | "tint3" | "family", string>>;
@@ -486,11 +493,13 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
   const { up, down, ink, muted, hair, card, family } = colors;
   const text = { color: muted, size: 11, family };
   const label = { color: card, family };
+  const still = faded(muted, .45);
   return {
     grid: { horizontal: { color: hair }, vertical: { show: false } },
     candle: {
       type: "candle_solid",
-      bar: { upColor: up, downColor: down, noChangeColor: muted, upBorderColor: up, downBorderColor: down, noChangeBorderColor: muted, upWickColor: up, downWickColor: down, noChangeWickColor: muted },
+      // A bar that did not move is drawn faint: most are quiet buckets carrying the last price, never trades.
+      bar: { upColor: up, downColor: down, noChangeColor: still, upBorderColor: up, downBorderColor: down, noChangeBorderColor: still, upWickColor: up, downWickColor: down, noChangeWickColor: still },
       priceMark: { high: { color: muted, textFamily: family }, low: { color: muted, textFamily: family }, last: { upColor: up, downColor: down, noChangeColor: muted, text: label } },
       // The readout over the plot carries the bar's time, prices and volume.
       tooltip: { showRule: "none" },

@@ -257,6 +257,67 @@ export function ticksInside<T extends { coord: number; text: string | number }>(
   });
 }
 
+/** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
+export const MIN_AXIS_SHARE = .02;
+
+type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: number; realTo: number; realRange: number; displayFrom: number; displayTo: number; displayRange: number }>;
+
+/**
+ * The price axis over `range`, widened about its middle to `MIN_AXIS_SHARE` of the price when the prices in view
+ * barely move: one flat bar at $10.97K reads $10.9K to $11.1K, not $10.970K to $10.979K. The bars keep their values.
+ * The axis has no value transform, so its real and display values are its values.
+ */
+export function steadyAxisRange<T extends AxisSpan>(range: T): T {
+  const middle = (range.from + range.to) / 2;
+  const least = Math.abs(middle) * MIN_AXIS_SHARE;
+  if (!(least > 0) || range.range >= least) return range;
+  const from = middle - least / 2, to = middle + least / 2;
+  return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
+}
+
+/** Bars may widen to this px when few: a candle a thumb can find. */
+const FEW_BARS_SPACE = 24;
+
+/**
+ * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
+ * at the right with 12 px to spare, 2 to 12 px each (a longer run scrolls). A few bars widen up to
+ * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
+ */
+export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
+  const space = Math.max(2, Math.min(12, (plot - 12) / count));
+  if (space < 12) return { space, offset: 12 };
+  const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);
+  return { space: wide, offset: Math.max(12, (plot - wide * count) / 2) };
+}
+
+/** The current-price tag's height on the price axis, px, with a little room either side. */
+export const PRICE_TAG_PX = 18;
+
+/**
+ * Which high and low marks to draw over `bars` in a `plot` px tall price pane. One flat price needs neither (each
+ * would print the same figure); a mark within a price tag's height of the last close would sit under its tag.
+ */
+export function priceMarks(bars: readonly Bar[], plot: number, last: boolean): Readonly<{ high: boolean; low: boolean }> {
+  if (!bars.length) return { high: false, low: false };
+  let high = -Infinity, low = Infinity;
+  for (const bar of bars) {
+    high = Math.max(high, bar.high);
+    low = Math.min(low, bar.low);
+  }
+  if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
+  const close = bars.at(-1)!.close;
+  const near = (value: number) => last && Math.abs(value - close) / (high - low) * plot < PRICE_TAG_PX;
+  return { high: !near(high), low: !near(low) };
+}
+
+/** The price axis's labels less any the current-price tag at `value` would cover. */
+export function ticksClearOf<T extends Readonly<{ coord: number; value: number | string }>>(ticks: readonly T[], value: number | null): T[] {
+  const first = ticks[0], last = ticks.at(-1);
+  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [...ticks];
+  const coord = first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value));
+  return ticks.filter((tick) => Math.abs(tick.coord - coord) >= PRICE_TAG_PX);
+}
+
 /**
  * The y-axis gaps that keep `top` px free above the highest value and `bottom` px free under the
  * lowest in a `height` px pane. KLineCharts adds each gap as a share of the value range, not of
