@@ -132,14 +132,14 @@ test("a cursor carries progress, market cap and last trade, and the idle bit (ve
 });
 
 test("stages: almost needs a known progress, however low; graduated needs a DEX listing", () => {
-  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, listed: false, progressBps: null as number | null, nowMs: 0 };
+  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: false, progressBps: null as number | null, nowMs: 0 };
   const almost = { ...HOME_DEFAULT_QUERY, stage: "almost" as const };
   const graduated = { ...HOME_DEFAULT_QUERY, stage: "graduated" as const };
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 2_829 }), true, "no fixed line: a curve at 28% lists");
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 0 }), true);
   assert.equal(passesFilters(almost, candidate), false, "a curve with an unknown target is not on Closest to graduating");
-  assert.equal(passesFilters(almost, { ...candidate, listed: true }), false);
-  assert.equal(passesFilters(graduated, { ...candidate, listed: true }), true);
+  assert.equal(passesFilters(almost, { ...candidate, graduated: true }), false);
+  assert.equal(passesFilters(graduated, { ...candidate, graduated: true }), true);
   assert.equal(passesFilters(graduated, { ...candidate, progressBps: 9_000 }), false, "a curve still filling is not graduated");
   assert.equal(passesFilters(HOME_DEFAULT_QUERY, candidate), true);
 });
@@ -171,7 +171,7 @@ test("New has its own capped base and key; its age narrows that base", () => {
   assert.equal(key("graduated"), key("all"), "Graduated filters the whole list");
   assert.match(homeNewCoinSources("$3::bigint"), new RegExp(`ORDER BY n\\.launched_ms DESC,n\\.source_id\\s+LIMIT ${HOME_NEW_LIMIT}\\)$`));
   const now = 10 * 86_400_000;
-  const candidate = { participants: 0, launchedMs: now - 2 * 3_600_000, tradable: false, knownDeployer: false, listed: false, progressBps: 100, nowMs: now };
+  const candidate = { participants: 0, launchedMs: now - 2 * 3_600_000, tradable: false, knownDeployer: false, graduated: false, progressBps: 100, nowMs: now };
   const fresh = { ...HOME_DEFAULT_QUERY, stage: "new" as const };
   assert.equal(passesFilters({ ...fresh, age: "24h" }, candidate), true, "a curve still filling is new");
   assert.equal(passesFilters({ ...fresh, age: "1h" }, candidate), false);

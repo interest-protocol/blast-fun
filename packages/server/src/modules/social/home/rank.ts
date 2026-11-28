@@ -95,7 +95,8 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  *
  * **Stages.** `almost` keeps curves still filling with a known progress,
  * however far along, and curves ready to migrate; `graduated`
- * keeps coins that trade on a DEX (no sale and no curve still filling); `all`
+ * keeps coins that graduated on Blast (migrated sales and curves, V1 coins),
+ * never an ecosystem coin; `all`
  * keeps every candidate, which has no curve still filling except Trending's
  * traded ones; `new` keeps every candidate of its own base, which `age`
  * narrows.
@@ -520,11 +521,11 @@ export function pageOf<Candidate extends Rankable>(
  */
 export function passesFilters(
   query: Pick<HomeQuery, "minParticipants" | "age" | "tradable" | "knownDeployer" | "stage">,
-  candidate: Readonly<{ participants: number; launchedMs: number | null; tradable: boolean; knownDeployer: boolean; listed: boolean; progressBps: number | null; nowMs: number }>,
+  candidate: Readonly<{ participants: number; launchedMs: number | null; tradable: boolean; knownDeployer: boolean; graduated: boolean; progressBps: number | null; nowMs: number }>,
 ): boolean {
   // Only a curve still filling has a progress; one with an unknown target is never on Closest to graduating.
   if (query.stage === "almost" && candidate.progressBps == null) return false;
-  if (query.stage === "graduated" && !candidate.listed) return false;
+  if (query.stage === "graduated" && !candidate.graduated) return false;
   if (candidate.participants < query.minParticipants) return false;
   if (query.tradable && !candidate.tradable) return false;
   if (query.knownDeployer && !candidate.knownDeployer) return false;

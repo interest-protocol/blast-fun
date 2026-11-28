@@ -56,11 +56,10 @@ export const HOME_DEFAULT_VIEW: HomeViewState = Object.freeze({
 });
 
 /**
- * Home opens on Closest to graduating (Jose, 2026-11-28): the live curves
- * nearest their target, the ones traded in the last 24 hours first
- * (`home/rank.ts`). A link that names a tab opens that tab.
+ * Home opens on Trending (Jose, 2026-11-28): every coin by the blended score,
+ * presales next to coins. A link that names a tab opens that tab.
  */
-export const HOME_DEFAULT_FEED: HomeViewState = Object.freeze({ ...HOME_DEFAULT_VIEW, stage: "almost", sort: "progress" });
+export const HOME_DEFAULT_FEED: HomeViewState = Object.freeze({ ...HOME_DEFAULT_VIEW, sort: "relevant" });
 
 /** The minimum-participants choices the filter offers. */
 export const MIN_PARTICIPANT_CHOICES = [0, 2, 5, 10] as const;
@@ -97,7 +96,7 @@ export function viewStateOf(params: URLSearchParams): HomeViewState {
   };
   const page = pageOf(params.get(KEYS.page));
   const ranked = hasRankedQueryFields({ ...filters, page });
-  const stage = isHomeStage(rawStage) ? rawStage : impliedStage(isHomeSort(sort), ranked);
+  const stage = isHomeStage(rawStage) ? rawStage : HOME_DEFAULT_VIEW.stage;
   return {
     source: isHomeSource(source) ? source : HOME_DEFAULT_VIEW.source,
     stage,
@@ -116,24 +115,12 @@ function impliedSort(stage: HomeStage, ranked: boolean): HomeSort {
   return stage === "all" && ranked ? HOME_DEFAULT_VIEW.sort : stageDefaultSort(stage);
 }
 
-/**
- * The stage a link without `stage` means: a bare link is Home's opening tab
- * (`HOME_DEFAULT_FEED`); a link with a sort, a filter, a window or a page
- * predates that and means every coin, as it always did.
- */
-function impliedStage(sorted: boolean, ranked: boolean): HomeStage {
-  return sorted || ranked ? "all" : HOME_DEFAULT_FEED.stage;
-}
-
 /** The query string of a view state, `""` for the default view. */
 export function viewSearchOf(state: HomeViewState): string {
   const params = new URLSearchParams();
-  const ranked = hasRankedQueryFields(state);
-  // Trending's bare link would now open Home's opening tab, so every coin keeps its sort.
-  const sorted = state.sort !== impliedSort(state.stage, ranked) || (state.stage === "all" && !ranked);
   if (state.source !== HOME_DEFAULT_VIEW.source) params.set(KEYS.source, state.source);
-  if (state.stage !== impliedStage(sorted, ranked)) params.set(KEYS.stage, state.stage);
-  if (sorted) params.set(KEYS.sort, state.sort);
+  if (state.stage !== HOME_DEFAULT_VIEW.stage) params.set(KEYS.stage, state.stage);
+  if (state.sort !== impliedSort(state.stage, hasRankedQueryFields(state))) params.set(KEYS.sort, state.sort);
   if (state.window !== HOME_DEFAULT_VIEW.window) params.set(KEYS.window, state.window);
   if (state.minParticipants !== 0) params.set(KEYS.minParticipants, String(state.minParticipants));
   if (state.age !== stageDefaultAge(state.stage)) params.set(KEYS.age, state.age);
@@ -189,12 +176,14 @@ export const SORT_LABELS: Readonly<Record<HomeSort, string>> = { relevant: "Tren
 export const BLAST_MODE_SORT_LABELS: Readonly<Record<HomeSort, string>> = { ...SORT_LABELS, relevant: "Relevant" };
 /**
  * Home's five coin tabs (plan decision 1): each is a stage and the order it
- * opens on. Closest to graduating leads and is where Home opens (Jose,
- * 2026-11-28). Trending is the blended score (URL key `relevant`).
+ * opens on. The tab Home opens on is always first: Trending, then
+ * Graduating (the curves closest to graduating), New, Graduated and Last
+ * trade (Jose, 2026-11-28). Trending is the blended score (URL key
+ * `relevant`).
  */
 export const HOME_TABS = {
-  almost: { label: "Closest to graduating", stage: "almost", sort: "progress" },
   trending: { label: "Trending", stage: "all", sort: "relevant" },
+  almost: { label: "Graduating", stage: "almost", sort: "progress" },
   new: { label: "New", stage: "new", sort: "newest" },
   graduated: { label: "Graduated", stage: "graduated", sort: "market_cap" },
   last: { label: "Last trade", stage: "all", sort: "last_trade" },
@@ -241,7 +230,7 @@ export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour"
 export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };
 export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Watchlist" };
 
-/** The spoken summary after a change: `Discover · Closest to graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
+/** The spoken summary after a change: `Discover · Graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
 export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort" | "window">, count: number | null, pages = 1): string {
   const parts = [SOURCE_LABELS[state.source]];
   if (controlsApply(state.source) && state.stage !== "all") parts.push(HOME_TABS[state.stage].label);
