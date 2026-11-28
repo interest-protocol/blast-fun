@@ -71,7 +71,8 @@ One exception: a page the page Worker (`apps/edge`) asks for with its edge key
 anonymous visitor so Cloudflare can keep one copy, so the proxy sets **no**
 gate cookie on them. The Worker sets it instead, after the cache, with the
 same rule (`pageGateSetCookie`, the same `BLAST_GATE_SECRET`): a visitor's
-first document still arrives with its cookie. Requests without the key (every
+first document still arrives with its cookie. A cached copy, though, never
+passes the Vercel Firewall (see "Once Cloudflare proxies www"). Requests without the key (every
 request while www.blast.fun is not proxied by Cloudflare, signed-in visitors,
 RSC navigations, any path outside the Worker's routes) are unchanged.
 
@@ -354,6 +355,26 @@ dashboard's traffic for the rule, then switch to `rate_limit` / `challenge` /
    action on page rules.
 6. **Attack Mode** is the emergency switch for an active attack (the owner
    enables it from the dashboard or `vercel firewall attack-mode enable`).
+
+### Once Cloudflare proxies www (the page Worker)
+
+The rules above assume Vercel sees every request. With `www.blast.fun`
+orange-clouded (docs/security/edge-pages.md) two things change, and both must
+be settled before that switch:
+
+- **A cache hit never reaches Vercel.** The Firewall's page rules (Bot
+  Protection's challenge, the SSR rate limits) and the proxy never see it, yet
+  the Worker still sets the gate cookie. A client the Firewall would challenge
+  can get a cookie from a cached page; its API calls still pass the Firewall's
+  API rules. Put the page-side protection on Cloudflare for the Worker's
+  routes (Bot Fight Mode and a rate rule per IP), or accept that pages are
+  only rate-limited by Cloudflare's own DDoS layer.
+- **Vercel may see Cloudflare's addresses.** Every request then arrives from
+  a Cloudflare edge. Check which address the Firewall's per-IP rules count
+  behind a proxy; if it is Cloudflare's, those rules would lump visitors
+  together and must move to Cloudflare or be switched to `log`. The app's own
+  per-IP buckets need the client-IP fix in the cutover list
+  (apps/edge/README.md).
 
 ## Tests
 

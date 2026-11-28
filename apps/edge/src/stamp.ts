@@ -23,9 +23,14 @@ export function policyNonces(policy: string | null): string[] {
   return [...new Set([...(policy ?? "").matchAll(NONCE)].map((match) => match[1]!))];
 }
 
-/** 32 random bytes as base64url: 43 characters, what the policy builder accepts (`assertNonce`). */
-export function freshNonce(): string {
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+/**
+ * A random base64url nonce exactly as long as `rendered`, so the page's bytes
+ * keep their length: React's flight data prefixes some text rows with their
+ * byte length. The origin's 32-character nonce gives 192 random bits.
+ */
+export function freshNonce(rendered: string): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(Math.ceil((rendered.length * 3) / 4)));
+  return Buffer.from(bytes).toString("base64url").slice(0, rendered.length);
 }
 
 /** Copies replaced so far; a chunk is counted before it is passed on. */

@@ -70,8 +70,11 @@ const edgeKey = process.env.TEST_EDGE_KEY ? { ${JSON.stringify(EDGE_KEY_HEADER)}
 const answers = {};
 const paths = ${JSON.stringify(PATHS.map((path) => ({ key: path, path })))};
 paths.push({ key: "pnl-preview", path: ${JSON.stringify(PNL_WITH_REFERRAL)}, userAgent: "Twitterbot/1.0" });
-for (const { key, path, userAgent } of paths) {
-  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0", ...edgeKey });
+// A visitor's own credentials: the page must never be kept for others.
+paths.push({ key: "home-with-cookie", path: "/", extra: { cookie: "privy-token=abc" } });
+paths.push({ key: "home-with-authorization", path: "/", extra: { authorization: "Bearer abc" } });
+for (const { key, path, userAgent, extra } of paths) {
+  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0", ...edgeKey, ...extra });
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + path, { headers }));
   answers[key] = {
     status: response.status,
@@ -246,6 +249,13 @@ test("with the Worker's key, pages keep a random strict nonce, set no gate cooki
   assert.equal(answers[ROOT_WITH_QUERY]!.edgePage, "1");
   assert.equal(answers[ROOT_WITH_QUERY]!.edgeCache, null);
   assert.match(answers[ROOT_WITH_QUERY]!.cookies ?? "", /__Host-blast_referral=abc/);
+  // A redirect, a 404 and a request with the visitor's own credentials are stamped but never kept.
+  for (const key of [PNL_WITH_REFERRAL, "/team", "home-with-cookie", "home-with-authorization"]) {
+    assert.equal(answers[key]!.edgePage, "1", key);
+    assert.equal(answers[key]!.edgeCache, null, key);
+  }
+  assert.equal(answers[PNL_WITH_REFERRAL]!.status, 307);
+  assert.equal(answers["/team"]!.status, 404);
   // Prerendered pages and API calls keep today's behaviour.
   for (const path of ["/privacy", ...LAUNCHPAD_APIS]) {
     assert.equal(answers[path]!.edgePage, null, path);

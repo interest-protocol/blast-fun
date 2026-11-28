@@ -31,17 +31,15 @@ export type Origin = (request: Request, init?: EdgeInit) => Promise<Response>;
 const NEUTRAL_COOKIES = new Set([GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, "__cf_bm", "cf_clearance", "_cfuvid"]);
 /** Request headers that ask Next for router data rather than a page. */
 const ROUTER_HEADERS = ["rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch"];
-/** Removed from shared requests: who the visitor is, and validators that would let a 304 skip the stamp. */
-const PRIVATE_HEADERS = [
-  "authorization",
-  "cookie",
-  "if-match",
-  "if-modified-since",
-  "if-none-match",
-  "if-range",
-  "if-unmodified-since",
-  "range",
-];
+/**
+ * The only visitor headers a shared request carries. None is in the cache
+ * key, so any other header the render reads (a prefetch hint, an internal
+ * rewrite marker, a validator that lets a 304 skip the stamp) could shape the
+ * copy everyone gets.
+ */
+const SHARED_REQUEST_HEADERS = ["accept", "user-agent"];
+/** Asset-like paths: the proxy does not run on them (its matcher), so they never get the key. */
+const ASSET_PATH = /\.[A-Za-z0-9]+$/;
 /** Cache what the origin marks cacheable (`Cloudflare-CDN-Cache-Control`); never a redirect or an error. */
 const SHARED_CACHE = { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } as const;
 const TEXT_HTML = /^text\/html\b/i;
@@ -62,7 +60,8 @@ export function isSharedPageLoad(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (!(request.headers.get("accept") ?? "").includes("text/html")) return false;
   if (ROUTER_HEADERS.some((name) => request.headers.has(name))) return false;
-  if (new URL(request.url).searchParams.has("_rsc")) return false;
+  const url = new URL(request.url);
+  if (url.searchParams.has("_rsc") || ASSET_PATH.test(url.pathname)) return false;
   if (request.headers.has("authorization")) return false;
   return cookieNames(request.headers.get("cookie")).every((name) => NEUTRAL_COOKIES.has(name));
 }
@@ -80,9 +79,12 @@ export async function handle(request: Request, env: Env, origin: Origin = fetch)
     return origin(new Request(request, { headers }));
   }
 
-  for (const name of PRIVATE_HEADERS) headers.delete(name);
-  headers.set(EDGE_KEY_HEADER, env.BLAST_EDGE_SECRET);
-  const answer = await origin(new Request(request.url, { method: request.method, headers, redirect: "manual" }), {
+  const shared = new Headers({ [EDGE_KEY_HEADER]: env.BLAST_EDGE_SECRET });
+  for (const name of SHARED_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) shared.set(name, value);
+  }
+  const answer = await origin(new Request(request.url, { method: request.method, headers: shared, redirect: "manual" }), {
     cf: SHARED_CACHE,
   });
   const path = new URL(request.url).pathname;
@@ -98,7 +100,7 @@ export async function handle(request: Request, env: Env, origin: Origin = fetch)
   if (nonces.length === 0 && html && answer.ok) return refused("no nonce", path);
 
   const tally: Tally = { copies: 0 };
-  const swap = nonces.length === 0 ? null : { from: nonces[0]!, to: freshNonce(), tally };
+  const swap = nonces.length === 0 ? null : { from: nonces[0]!, to: freshNonce(nonces[0]!), tally };
   let response = stamped(answer, swap, [EDGE_PAGE_HEADER, EDGE_CACHE_HEADER]);
   if (html && answer.ok && response.body !== null) {
     const page = await fromFirstCopy(response, tally);

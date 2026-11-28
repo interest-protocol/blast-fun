@@ -14,7 +14,7 @@ const URL_PAGE = "https://www.blast.fun/coin/0xabc";
 const CSP = `default-src 'self'; script-src 'self' 'nonce-${RENDERED}' 'strict-dynamic'`;
 // The nonce sits in attributes and in the server props React streams inside inline scripts.
 const HTML = `<!DOCTYPE html><script nonce="${RENDERED}" src="/a.js"></script><p>é ✓</p><script nonce="${RENDERED}">self.__next_f.push([1,"{\\"nonce\\":\\"${RENDERED}\\"}"])</script>`;
-const NONCE = /^[A-Za-z0-9_-]{43}$/;
+const NONCE = new RegExp(`^[A-Za-z0-9_-]{${RENDERED.length}}$`); // as long as the render's, so byte lengths hold
 
 function chunked(text: string, size: number): ReadableStream<Uint8Array> {
   const bytes = new TextEncoder().encode(text);
@@ -80,6 +80,7 @@ test("a shared page gets a fresh nonce per visit in its policy and every body oc
     const body = await response.text();
     assert.match(nonce, NONCE);
     assert.equal(body, HTML.replaceAll(RENDERED, nonce));
+    assert.equal(new TextEncoder().encode(body).length, new TextEncoder().encode(HTML).length);
     assert.ok(!body.includes(RENDERED) && !response.headers.get("content-security-policy")!.includes(RENDERED));
     for (const name of [EDGE_PAGE_HEADER, EDGE_CACHE_HEADER, "content-length", "etag"]) assert.equal(response.headers.get(name), null, name);
     assert.match(response.headers.get("set-cookie") ?? "", /^__Host-blast_gate=v1\..+; HttpOnly; Secure; SameSite=Lax$/);
@@ -88,14 +89,26 @@ test("a shared page gets a fresh nonce per visit in its policy and every body oc
   assert.equal(seen.size, 3);
 });
 
-test("the shared request carries the key and nothing about the visitor", async () => {
+test("the shared request carries the key, Accept and User-Agent, and nothing else about the visitor", async () => {
   const upstream = origin(() => edgePage());
   const token = mintGateToken(rotatingGateKeys(ENV.BLAST_GATE_SECRET!, null));
-  await handle(visit({ cookie: `__Host-blast_gate=${token}; __cf_bm=x`, "if-none-match": '"x"', [EDGE_KEY_HEADER]: "forged" }), ENV, upstream.fetch);
+  // Each of these would shape the copy everyone gets: a prefetch drops the coin page's first market, the rewrite marker skips a redirect.
+  const shaping = {
+    cookie: `__Host-blast_gate=${token}; __cf_bm=x`,
+    "if-none-match": '"x"',
+    range: "bytes=0-10",
+    "sec-purpose": "prefetch",
+    purpose: "prefetch",
+    "x-blast-profile-rewrite": "1",
+    "accept-language": "pt",
+    "user-agent": "Mozilla/5.0 test",
+    [EDGE_KEY_HEADER]: "forged",
+  };
+  await handle(visit(shaping), ENV, upstream.fetch);
   const [{ request, init }] = upstream.calls as [Call];
+  assert.deepEqual([...request.headers.keys()].sort(), ["accept", "user-agent", EDGE_KEY_HEADER].sort());
   assert.equal(request.headers.get(EDGE_KEY_HEADER), ENV.BLAST_EDGE_SECRET);
-  assert.equal(request.headers.get("cookie"), null);
-  assert.equal(request.headers.get("if-none-match"), null);
+  assert.equal(request.headers.get("user-agent"), "Mozilla/5.0 test");
   assert.equal(request.redirect, "manual");
   assert.deepEqual(init?.cf, { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } });
 });
@@ -113,6 +126,7 @@ test("visitors with their own cookies, router requests and API calls go to the o
     visit({ authorization: "Bearer x" }),
     visit({ rsc: "1" }),
     visit({}, `${URL_PAGE}?_rsc=1`),
+    visit({}, "https://www.blast.fun/p/robots.txt"),
     visit({ accept: "application/json" }),
     new Request(URL_PAGE, { method: "POST", headers: { accept: "text/html" }, body: "x" }),
   ];

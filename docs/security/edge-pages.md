@@ -12,9 +12,14 @@ from the origin to a Cloudflare Worker.
    is a **shared page load**: GET or HEAD, `Accept: text/html`, no RSC router
    headers or `_rsc` parameter, no `Authorization`, and no cookies other than
    the gate cookie and Cloudflare's bot cookies.
-2. It asks the origin for the page with `x-blast-edge-key: BLAST_EDGE_SECRET`
-   and with the visitor's cookies, `Authorization` and conditional headers
-   (`If-None-Match` and the rest) removed, through Cloudflare's cache.
+2. It asks the origin for the page through Cloudflare's cache with
+   `x-blast-edge-key: BLAST_EDGE_SECRET` and only two of the visitor's
+   headers, `Accept` and `User-Agent` (no page renders by either; the
+   Firewall wants a browser's `User-Agent`). No other request header is in the
+   cache key, so any other one the render read (cookies, `Authorization`,
+   validators, a `Sec-Purpose: prefetch` hint, an internal rewrite marker)
+   could shape the copy everyone gets. Paths that look like files (a dot in
+   the last segment) are not shared: the proxy does not run on them.
 3. The web proxy (`apps/web/src/proxy.ts`) checks the key. With the right key
    it renders the page as always, with a **random nonce of its own**, but sets
    **no** gate cookie, adds `x-blast-edge-page: 1` and, for a 200 page with
@@ -22,9 +27,14 @@ from the origin to a Cloudflare Worker.
    stale-while-revalidate=20`. Cloudflare keeps that copy, policy and body
    together, for ten seconds; Vercel and browsers ignore the header, and the
    page's own `Cache-Control` (`private, no-store`) still reaches the browser.
+   The proxy runs before the render, so a page that renders a 404 itself (a
+   coin that does not exist) still carries the header; the Worker's fetch
+   sets `cacheTtlByStatus` so Cloudflare never keeps a redirect or an error.
 4. On the way out, hit or miss, the Worker reads that render's nonce from the
-   answer's Content-Security-Policy, makes a fresh one (32 random bytes,
-   base64url) and replaces every copy of the render's nonce in **every header
+   answer's Content-Security-Policy, makes a fresh random one of the same
+   length (base64url, 192 bits for the proxy's 32 characters, so the page
+   keeps its byte length, which React's flight rows can depend on) and
+   replaces every copy of the render's nonce in **every header
    and the whole body**, streaming. It then adds the gate cookie the proxy
    would have set (`pageGateSetCookie`, same rule, same `BLAST_GATE_SECRET`).
 

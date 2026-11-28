@@ -88,7 +88,8 @@ function isEdgeRequest(request: NextRequest): boolean {
  * Cloudflare keep it when it is a page (served or rewritten, as Home and
  * `/@<callsign>` are) that sets no cookie for a request that sent none, so the
  * copy is the anonymous page every visitor would get. Redirects and the 404
- * rewrite are stamped but never kept.
+ * rewrite are stamped but never kept. A page that renders its own 404 still
+ * carries the header (the status comes later); the Worker never caches errors.
  */
 function markEdgePage(request: NextRequest, response: NextResponse): void {
   response.headers.set(EDGE_PAGE_HEADER, "1");

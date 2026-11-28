@@ -43,9 +43,11 @@ says go.
    changes: no request carries the key.
 3. Put the three secrets on the Worker and run `npm run deploy -w @blast/edge`.
    Still idle: www is grey-clouded.
-4. Fix the client address behind Cloudflare first (the API gate's rate
-   limits read `x-vercel-forwarded-for`, which becomes a Cloudflare address
-   once www is proxied).
+4. Before proxying, settle the two gaps in "Once Cloudflare proxies www"
+   (docs/security/bot-protection.md): fix the client address (the app's rate
+   limits read `x-vercel-forwarded-for`, which becomes a Cloudflare address),
+   and give the Worker's routes Cloudflare bot and rate rules, because a cache
+   hit never reaches the Vercel Firewall.
 5. Orange-cloud `www.blast.fun`. Check: an anonymous `curl -sI -H 'accept:
    text/html' https://www.blast.fun/` shows `cf-cache-status` (MISS, then
    HIT), a different `'nonce-…'` on every request, and a `__Host-blast_gate`
