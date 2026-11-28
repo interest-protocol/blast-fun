@@ -1,4 +1,4 @@
-import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, shortDollars } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, servedUsd, shortDollars } from "@blast/core/web/format.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import type { FeedItem, FeedItemBacker, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { WHY_WINDOW_MS } from "@blast/core/modules/social/whys/validate.ts";
@@ -128,14 +128,15 @@ function itemAmount(item: FeedItem, inCoin = true): string | null {
     ? { symbol: item.amounts.quote_symbol, decimals: item.amounts.quote_decimals }
     : null;
   if (inCoin && readsInCoin(coin) && item.kind.startsWith("presale_")) return qm(coin, { usd: null, atoms: item.amounts!.quote });
-  const dollars = decimal(item.amounts?.usd);
-  if (dollars !== null) return dollarsText(dollars);
   const amounts = item.amounts;
   if (!amounts) return null;
+  // A refund-only claim pays nothing in (`quote` is 0): its dollars and raw units are the refund's.
+  const atoms = isZero(amounts.quote) ? amounts.quote_refund ?? amounts.quote : amounts.quote;
+  if (decimal(amounts.usd) !== null) return dollarsText(servedUsd(amounts.usd!, atoms));
   const quote = { quote_symbol: amounts.quote_symbol ?? "", quote_decimals: amounts.quote_decimals, quote_usd: null };
-  const fallback = quoteUsd(quote, amounts.quote);
+  const fallback = quoteUsd(quote, atoms);
   if (fallback !== null) return dollarsText(fallback);
-  const amount = atomsValue(amounts.quote, amounts.quote_decimals);
+  const amount = atomsValue(atoms, amounts.quote_decimals);
   return amount !== null && amounts.quote_symbol ? `${Math.round(amount).toLocaleString("en-US")} ${amounts.quote_symbol}` : null;
 }
 

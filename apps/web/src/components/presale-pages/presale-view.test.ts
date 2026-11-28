@@ -17,8 +17,8 @@ test("claim quantities preserve every indexed atom, including fractions and larg
 test("a sale figure that is unknown reads as unknown, never as zero", () => {
   const sale = fixtureDetail("mrdn").presale;
   const sui = { ...sale, quote_symbol: "SUI", quote_decimals: 9 };
-  assert.deepEqual([saleMoney(sale, null, null), saleShort(sale, null, null), saleShare(sale, null, null, 5_000)], ["–", "–", "–"]);
-  assert.deepEqual([saleMoney(sui, "1.00", null), saleShort(sui, "1.00", null), saleShare(sui, "1.00", null, 5_000)], ["–", "–", "–"]);
+  assert.deepEqual([saleMoney(sale, null, null), saleShort(sale, null, null), saleShare(sale, null, null, 5_000)], ["—", "—", "—"]);
+  assert.deepEqual([saleMoney(sui, "1.00", null), saleShort(sui, "1.00", null), saleShare(sui, "1.00", null, 5_000)], ["—", "—", "—"]);
 });
 
 const byName = (status: "live" | "upcoming" | "ended", name: string) =>

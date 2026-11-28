@@ -220,6 +220,27 @@ test("a coin with no trades in any window shows one compact Flow line", async ()
   }
 });
 
+// Fails if a side's dollars under one read `$0`, or a side with unpriced trades rounds up under its `+`.
+test("Flow writes a side under a dollar in cents, and a partial side rounded down", async () => {
+  const dom = mountDom();
+  const coinType = fixtureCoinType("WL20");
+  const now = Date.now();
+  const window = { from_ms: now - 3_600_000, to_ms: now, open_usd: null, open_as_of_ms: null, change_bps: null, change_usd: null, buys: 1, sells: 2, bought_atoms: "1", sold_atoms: "2", bought_usd: "0.40", sold_usd: "1999.99", unpriced_buys: 0, unpriced_sells: 1, buyers: 1, sellers: 1 };
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ coin_type: coinType, presale_id: null, decimals: 9, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, clock_ms: now, price_usd: null, price_as_of_ms: null, windows: { "5m": window, "1h": window, "4h": window, "24h": window }, supply: null, fdv_usd: null, market_cap_usd: null, pool: null, liquidity_usd: null, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } });
+  const root = createRoot(document.getElementById("mount")!);
+  try {
+    await act(async () => root.render(<FlowCard asset={{ chain: "sui", network: "mainnet", coin_type: coinType, presale_id: null }} coin={null} visible />));
+    await settle();
+    await settle();
+    assert.match(text('[aria-label="Flow"]'), /\$0\.4 bought\$1\.9K\+ sold/);
+  } finally {
+    globalThis.fetch = original;
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("switching A → B → C never shows a late answer for A or B under C", async () => {
   const dom = mountDom();
   const client = createTestQueryClient();

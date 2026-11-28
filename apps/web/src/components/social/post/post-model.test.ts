@@ -337,6 +337,17 @@ test("a trade's price comes from its unrounded dollars; amounts under a dollar r
   assert.equal((postView(cents, null)?.body as { amount: string }).amount, "$0.30");
 });
 
+test("a post's amount follows its raw units: money that moved never reads $0, a refund included", () => {
+  // Fails if a post card trusts a served 0.00 over the raw units, or prices a refund-only claim (quote 0) on its zero commit.
+  const amount = (kind: string, quote: string, usd: string | null, quoteRefund: string | null) =>
+    (postView(feedItem({ kind, amounts: { quote, quote_symbol: "USDC", quote_decimals: 6, usd, tokens: "0", quote_refund: quoteRefund } }), null)?.body as { amount: string }).amount;
+  assert.equal(amount("presale_commit", "1", "0.00", null), "<$0.01");
+  assert.equal(amount("presale_commit", "0", "0.00", null), "$0");
+  assert.equal(amount("presale_claim", "0", "0.00", "1"), "<$0.01");
+  assert.equal(amount("presale_claim", "0", null, "250000000"), "$250");
+  assert.equal(amount("presale_claim", "0", null, "60000"), "$0.06");
+});
+
 test("R3-83: the move since shows from 0.1 % either way and never without a fresh price", () => {
   // Sam bought Quarry at its price now: no move.
   assert.equal((postView(SAM_BUY!, null)?.body as { now: unknown }).now, null);

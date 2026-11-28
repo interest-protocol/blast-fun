@@ -56,8 +56,15 @@ export function servedUsd(dollars: string, atoms: string | bigint | null | undef
   return value === 0 && /[1-9]/.test(String(atoms ?? "")) ? Number.MIN_VALUE : value;
 }
 
+/** The amount a rounded figure reads as (`$1.2K` is 1,200); 0 for a `<` figure, which has nothing under it. */
+function readsAs(figure: string): number {
+  if (figure.startsWith("<")) return 0;
+  const unit = { K: 1e3, M: 1e6, B: 1e9 }[figure.slice(-1)] ?? 1;
+  return Math.round(Number(figure.replace(/[$,KMB]/g, "")) * unit * 100) / 100;
+}
+
 /** `dollars` rounded down to what `dollarsText` prints: to the cent under a dollar, else whole; a positive amount stays positive. */
-function flooredDollars(dollars: number): number {
+export function flooredDollars(dollars: number): number {
   const exact = exactNumber(dollars);
   if (exact === null) return dollars;
   const places = dollars < 1 ? 2 : 0;
@@ -328,12 +335,16 @@ export function shortFloor(value: number): string {
 /**
  * A raised figure as every surface shows it (the USDC path of the reference's
  * `qsRaised`): rounded down while the sale is still filling (to the cent
- * under a dollar), and `short()` from its target, where rounding down would
- * hide an oversubscription.
+ * under a dollar), one step under its target where that would read the same,
+ * and `short()` from its target, where rounding down would hide an
+ * oversubscription.
  */
 export function raisedShort(raised: number, target: number): string {
   if (raised >= target) return shortDollars(raised);
-  return raised < 1 ? dollarsText(flooredDollars(raised)) : `$${shortFloor(raised)}`;
+  const floored = (value: number) => (value < 1 ? dollarsText(flooredDollars(value)) : `$${shortFloor(value)}`);
+  const goal = readsAs(shortDollars(target));
+  const text = floored(raised);
+  return goal > 0 && readsAs(text) >= goal ? floored(goal - 0.005) : text;
 }
 
 /**
@@ -549,18 +560,38 @@ export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): str
 }
 
 /**
+ * A coin raise's compact figure while it is under its target: rounded down, and one step under the target's figure
+ * where it would read the same. Nothing whole is under a `<1` target, so a raise beside one shows its two places.
+ */
+function fillingCoin(value: Exact, goal: Exact): string {
+  const cut = (amount: Exact) => {
+    const text = groupedExact(amount, 2, "floor");
+    return text === "0" && amount.n > 0n ? "<0.01" : text;
+  };
+  const text = shortFloorExact(value);
+  const shownGoal = numShortExact(goal);
+  if (shownGoal === "0") return cut(value);
+  const reads = readsAs(shownGoal);
+  if (readsAs(text) < reads) return text === "0" && value.n > 0n ? "<1" : text;
+  const under = exactNumber((Math.round(reads * 100) - 1) / 100)!;
+  return reads > 1 ? shortFloorExact(under) : cut(under);
+}
+
+/**
  * The gate's `qsRaised`: a raised figure that floors while the sale fills, in
  * the sale's own coin, so a SUI raise at 99.97% reads `399K SUI`, never its
- * target; `qs` from the target on. The USDC path is `raisedShort` unchanged.
+ * target; `qs` from the target on. The USDC path is `raisedShort`.
  */
 export function qsRaised(quote: SaleQuote | null | undefined, raised: SaleAmount, target: SaleAmount): string | null {
   if (readsInCoin(quote)) {
     const value = coinOf(quote, raised.atoms);
     const goal = coinOf(quote, target.atoms);
     if (value === null || goal === null) return null;
-    return compactCoin(compareExact(value, goal) >= 0 ? numShortExact(value) : shortFloorExact(value), value, quote.symbol);
+    return compareExact(value, goal) >= 0 ? compactCoin(numShortExact(value), value, quote.symbol) : `${fillingCoin(value, goal)} ${quote.symbol}`;
   }
-  return raised.usd === null || target.usd === null ? null : inUsdc(raisedShort(Number(raisedUsd(raised, target)), Number(target.usd)));
+  const shown = raisedUsd(raised, target);
+  if (shown === null || target.usd === null) return null;
+  return inUsdc(raisedShort(servedUsd(shown, raised.atoms), servedUsd(target.usd, target.atoms)));
 }
 
 /** A USDC raise's dollars beside its target (`raisedAmount`). */
@@ -575,16 +606,23 @@ function raisedUsd(raised: SaleAmount, target: SaleAmount): string | null {
     // The served two places rounded it up onto the target: it is just under.
     value = Math.max(0, goal - 0.005);
   } else if (value >= 1 && dollarsText(value) !== dollarsText(goal)) return raised.usd;
-  return String(flooredDollars(value));
+  const floored = flooredDollars(value);
+  const shownGoal = readsAs(dollarsText(goal));
+  return String(shownGoal > 0 && floored >= shownGoal ? flooredDollars(shownGoal - 0.005) : floored);
 }
 
-/** A coin raise's atoms beside its target (`raisedAmount`): cut to two places where rounding would reach the target's figure. */
+/**
+ * A coin raise's atoms beside its target (`raisedAmount`): where rounding would reach the target's figure, cut to two
+ * places, and one hundredth under that figure if the cut still reads the same.
+ */
 function raisedAtoms(quote: SaleQuote, raised: string | null, target: string | null): string | null {
   const value = coinOf(quote, raised);
   const goal = coinOf(quote, target);
   if (value === null || goal === null || compareExact(value, goal) >= 0 || groupedExact(value, 2) !== groupedExact(goal, 2)) return raised;
   const step = 10n ** BigInt(Math.max(0, quote.decimals - 2));
-  const floored = (value.n / step) * step;
+  const shownGoal = unitsAt(goal, 2, "half-up") * step;
+  const cut = (value.n / step) * step;
+  const floored = shownGoal > 0n && cut >= shownGoal ? shownGoal - step : cut;
   return String(floored === 0n && value.n > 0n ? 1n : floored);
 }
 

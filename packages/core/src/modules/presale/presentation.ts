@@ -1,5 +1,6 @@
 import {
   NOT_OPEN_YET,
+  NO_VALUE,
   fillPct,
   multiple,
   opensAt,
@@ -237,15 +238,15 @@ export type QuoteSource = Readonly<{ quote_symbol: string; quote_decimals: numbe
 /**
  * R3-40: a sale figure in the sale's own coin, the gate's `qm` — `184,221
  * USDC` for a USDC sale (its `*_usd`), `184,221 SUI` for a SUI sale (its
- * atoms and decimals). An unknown figure reads `–`, never zero.
+ * atoms and decimals). An unknown figure reads `NO_VALUE`, never zero.
  */
 export function saleMoney(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined, digits = 0): string {
-  return qm(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }, digits) ?? "–";
+  return qm(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }, digits) ?? NO_VALUE;
 }
 
 /** R3-40: the same figure compact, the gate's `qs` — `250K USDC`, `100K SUI`. */
 export function saleShort(sale: QuoteSource, usdValue: string | null | undefined, atoms: string | null | undefined): string {
-  return qs(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }) ?? "–";
+  return qs(quoteOf(sale), { usd: usdValue ?? null, atoms: atoms ?? null }) ?? NO_VALUE;
 }
 
 /**
@@ -258,7 +259,7 @@ export function saleShare(sale: QuoteSource, usdValue: string | null | undefined
   const shareUsd = usdValue === null || usdValue === undefined ? null : String((n(usdValue) * bps) / 10_000);
   if (atoms === null || atoms === undefined || !/^(0|[1-9][0-9]*)$/.test(atoms)) return saleMoney(sale, shareUsd, null);
   const widened = { symbol: quote.symbol, decimals: quote.decimals + 4 };
-  return qm(widened, { usd: shareUsd, atoms: (BigInt(atoms) * BigInt(Math.max(0, Math.round(bps)))).toString() }) ?? "–";
+  return qm(widened, { usd: shareUsd, atoms: (BigInt(atoms) * BigInt(Math.max(0, Math.round(bps)))).toString() }) ?? NO_VALUE;
 }
 
 /**

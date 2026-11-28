@@ -34,8 +34,8 @@ export const RAISE_CHART_HEIGHT = 220;
 export const RAISE_PAD_TOP = 24;
 export const RAISE_PAD_BOTTOM = 26;
 
-/** A raise point as the read answers it: `[ms, usd, atoms]` (R3-40 added the atoms); `usd` is null when unpriced. */
-export type RaiseSample = readonly [number, string | null, string?];
+/** A raise point as the read answers it: `[ms, usd, atoms]` (R3-40 added the atoms). */
+export type RaiseSample = readonly [number, string, string?];
 
 /**
  * R3-40: a point's height in the sale's own coin — its dollars for a USDC

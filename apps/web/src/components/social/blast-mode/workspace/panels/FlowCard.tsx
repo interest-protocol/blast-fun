@@ -2,7 +2,8 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { short, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
+import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { HOME_MARKET_WINDOWS, type HomeCoinMarket, type HomeMarketWindow, type HomeMarketWindowName } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -109,7 +110,7 @@ const plural = (value: number, word: string) => (value === 1 ? word : `${word}s`
 /** A side's priced dollars (a + when some trades had no price), exact amounts in the inspector. */
 function SideDollars({ usd, unpriced, label }: Readonly<{ usd: string | null; unpriced: number; label: string }>) {
   if (usd === null) return NO_VALUE;
-  return <InspectValue label={label} value={`$${usd}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{`${short(Number(usd))}${unpriced > 0 ? "+" : ""}`}</InspectValue>;
+  return <InspectValue label={label} value={`$${usd}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{usdVolumeText({ usd, usd_complete: unpriced === 0 }) ?? NO_VALUE}</InspectValue>;
 }
 
 function PressureRow({ a, aLabel, b, bLabel, share }: Readonly<{ a: ReactNode; aLabel: string; b: ReactNode; bLabel: string; share: readonly [number, number] }>) {

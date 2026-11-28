@@ -47,6 +47,7 @@ import {
   raiseFigures,
   sideLine,
   volumeText,
+  usdVolumeText,
   tapeParts,
   usdText,
   pnlText,
@@ -347,6 +348,20 @@ test("an amount served as 0.00 with raw units is under a cent, and a partial one
   assert.equal(usdText(amount({ atoms: "0", usd: "0.00" })), "$0");
   assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [], committed: [] })), "<$0.01");
   assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [sui("1000000000")], committed: [] })), null);
+});
+
+// Fails if a `+` figure rounds up, and so claims more than was priced, or float noise in a sum drops it a step.
+test("a partial total rounds down under its plus", () => {
+  const partial = (usd: string) => usdVolumeText({ usd, usd_complete: false });
+  assert.deepEqual(
+    ["0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
+    [null, "$0.0199+", "$1+", "$1.1K+", "$999K+", "$1B+"],
+  );
+  assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100+");
+  assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02+");
+  const total = (...bought: string[]) => volumeText(activity({ bought: bought.map((usd) => amount({ usd })), sold: [sui("1000000000")], committed: [] }));
+  assert.equal(total("1999.99"), "$1.9K+");
+  assert.equal(total("0.70", "0.10"), "$0.8+");
 });
 
 // Fails if a live buy reads long, loses its dollars, or a small buy lands as loud as a large one.

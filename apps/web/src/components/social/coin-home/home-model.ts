@@ -1,6 +1,6 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, dollarsText, fillPercent, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
-import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactText, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
@@ -188,13 +188,16 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
-  return atLeast(dollarsText(servedUsd(amount.usd, amount.atoms)), amount.usd_complete);
+  const value = servedUsd(amount.usd, amount.atoms);
+  return amount.usd_complete ? dollarsText(value) : atLeast(value, dollarsText(flooredDollars(value)));
 }
 
-/** `figure`, marked `+` where it is only a lower bound; null for a lower bound under a cent, which says nothing. */
-function atLeast(figure: string, complete: boolean): string | null {
-  if (complete) return figure;
-  return figure.startsWith("<") ? null : `${figure}+`;
+/**
+ * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
+ * `+`; null under a cent, which says nothing.
+ */
+function atLeast(value: number, floored: string): string | null {
+  return value > 0 && value < 0.01 ? null : `${floored}+`;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
@@ -291,6 +294,13 @@ function dollars(value: number): string {
   return value < 0.01 ? dollarsText(value) : readableUsd(numberDecimal(value));
 }
 
+/** `dollars` rounded down to the step it prints: `$1.1K` for 1,199.99; to four places under a dollar. */
+function flooredCompact(value: number): string {
+  const exact = exactNumber(value);
+  if (exact === null) return dollars(value);
+  return value < 1 ? dollars(Number(unitsAt(exact, 4, "floor")) / 1e4) : `$${shortFloorExact(exact)}`;
+}
+
 /**
  * The window's volume in dollars: everything bought and sold (a presale's
  * commitments), `$1.2K`; `$370+` where the indexer left a row unpriced;
@@ -301,9 +311,11 @@ export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "com
   if (amounts.length === 0) return "$0";
   const priced = amounts.filter((amount) => amount.usd !== null);
   if (priced.length === 0) return null;
-  const total = priced.reduce((sum, amount) => sum + servedUsd(amount.usd!, amount.atoms), 0);
+  const sum = priced.reduce((added, amount) => added + servedUsd(amount.usd!, amount.atoms), 0);
+  // The served amounts are cents: drop the float sum's noise, so rounding down never loses a step.
+  const total = Number(sum.toFixed(8)) || sum;
   const complete = amounts.every((amount) => amount.usd !== null && amount.usd_complete);
-  return atLeast(dollars(total), complete);
+  return complete ? dollars(total) : atLeast(total, flooredCompact(total));
 }
 
 /** A USD amount for a tight figure, as volumes read: `$1.2K`, `$821`, `$0.42`. */
@@ -321,7 +333,9 @@ export function volumeLabel(window: HomeWindow, text: string | null, scope?: Hom
 
 /** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
 export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
-  return atLeast(compactUsdText(volume.usd), volume.usd_complete);
+  if (volume.usd_complete) return compactUsdText(volume.usd);
+  const value = Number(volume.usd);
+  return atLeast(value, flooredCompact(value));
 }
 
 /**
