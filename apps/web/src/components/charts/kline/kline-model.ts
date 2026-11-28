@@ -93,12 +93,45 @@ function joinBars(earlier: Bar, later: Bar): Bar {
  * Decimals that keep four significant digits of the smallest price shown, from 2 (a
  * dollar coin) to 16 (a coin at 1e-12). The axis folds the leading zeros (0.0₉1234).
  */
-export function pricePrecision(bars: readonly Bar[]): number {
+export function pricePrecision(bars: readonly Bar[], floor = 2): number {
   let smallest = Infinity;
   for (const bar of bars) if (bar.low > 0 && bar.low < smallest) smallest = bar.low;
-  if (!Number.isFinite(smallest)) return 2;
-  return Math.min(16, Math.max(2, 3 - Math.floor(Math.log10(smallest))));
+  if (!Number.isFinite(smallest)) return floor;
+  return Math.min(16, Math.max(floor, 3 - Math.floor(Math.log10(smallest))));
 }
+
+/** A market cap, short: 84.2K, 1.25M; under a thousand, whole dollars. */
+export function capText(value: number, places = 1): string {
+  return compact(value, Math.abs(value) < 1_000 ? 0 : places);
+}
+
+const FULL_CAP = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+
+function compact(value: number, places: number): string {
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: places }).format(value);
+}
+
+/**
+ * Market caps shown together (a candle's open to close), short: `from` places, or more until every two values that
+ * read apart at six places read apart here, as near $1.25M or under $1,000. A dust-sized gap that six places cannot
+ * show adds no places.
+ */
+export function capLabels(values: readonly number[], from: number): string[] {
+  const finest = values.map((value) => compact(value, 6));
+  for (let places = from; places < 6; places++) {
+    const texts = values.map((value) => compact(value, places));
+    if (finest.every((text, i) => finest.every((other, j) => text === other || texts[i] !== texts[j]))) return texts;
+  }
+  return finest;
+}
+
+/** Axis ticks, short as {@link capLabels}; ticks too close for six short places read in full: 1,250,000.2. */
+export function capTickLabels(values: readonly number[]): string[] {
+  const texts = capLabels(values, 2);
+  const blurred = values.some((value, i) => values.some((other, j) => value !== other && texts[i] === texts[j]));
+  return blurred ? values.map((value) => FULL_CAP.format(value)) : texts;
+}
+
 
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:

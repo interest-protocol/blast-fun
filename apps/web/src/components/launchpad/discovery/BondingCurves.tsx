@@ -20,7 +20,7 @@ import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { compactQuoteAmount, quoteSymbol } from "./discovery-model";
 import styles from "./BondingCurves.module.css";
 
-/** The two curve stages Blast mode's Discover rail lists (owner ruling 2026-11-20: no Graduated stage there, no refresh button); Home shows three columns (`HomeBondingCurves`). */
+/** The two curve stages Blast mode's Discover rail lists (owner ruling 2026-11-20: no Graduated stage there, no refresh button). */
 type Stage = Exclude<DiscoveryViewName, "graduated">;
 
 const VIEWS: readonly (readonly [Stage, string])[] = [

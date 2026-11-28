@@ -351,7 +351,7 @@ export function DiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyP
   return <FilteredDiscoverEmpty compact={compact} onAge={onAge} onReset={onReset} query={query} />;
 }
 
-/** An empty tab says what it is waiting for; Closest to graduating, with no live curve at all, offers the launch instead. */
+/** An empty tab says what it is waiting for; Graduating, with no live curve at all, offers the launch instead. */
 const STAGE_EMPTY: Readonly<Record<Exclude<HomeStage, "new">, string>> = {
   all: "No coins to discover.",
   almost: "Launch the next curve",

@@ -21,6 +21,8 @@ export type LiveCoinStats = Readonly<{
   volumeUsd: string | null;
   /** False when `volumeUsd` is a partial sum (an unpriced trade, or coverage short of the window): it shows "+". */
   volumeComplete: boolean;
+  /** The market cap's move over 24 hours, in basis points. */
+  changeBps: number | null;
 }>;
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
@@ -31,6 +33,11 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function decimal(value: unknown): string | null {
   return typeof value === "string" && value.length <= 80 && DECIMAL.test(value) ? value : null;
+}
+
+/** A whole number the frame sends as text, such as `"-2124"`. */
+function signed(value: unknown): number | null {
+  return typeof value === "string" && /^-?\d{1,12}$/.test(value) ? Number(value) : null;
 }
 
 function count(value: unknown): number | null {
@@ -51,6 +58,7 @@ export function liveCoinStats(value: unknown): LiveCoinStats | null {
     fdvUsd: decimal(record(frame.market)?.fdv_usd),
     volumeUsd: decimal(volume?.usd),
     volumeComplete: volume?.usd_complete !== false,
+    changeBps: signed(record(frame.market)?.change_24h_bps),
   };
 }
 

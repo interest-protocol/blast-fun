@@ -600,8 +600,12 @@ export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
 
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.
 const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) => rows.filter((row) => !isFillingCurve(row));
-/** A coin that trades on a DEX: a migrated sale or curve, a V1 or catalog coin; never a sale or a curve still filling. */
-const isListed = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle">) => facts.lifecycle === "migrated" && !isFillingCurve(facts);
+/**
+ * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
+ * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
+ */
+const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
+  facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
 const curveFieldsOf = (facts: FactsRow) => ({
@@ -1131,7 +1135,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, c
     // A sale not trading yet has its venue already, but nothing to trade there.
     tradable: isTradable(candidate.facts),
     knownDeployer: isKnownDeployer(candidate.facts),
-    listed: isListed(candidate.facts),
+    graduated: isGraduated(candidate.facts),
     progressBps: candidate.progressBps ?? null,
     nowMs: bounds.clockMs,
   }));

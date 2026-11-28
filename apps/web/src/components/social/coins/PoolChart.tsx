@@ -11,6 +11,7 @@ import { chartTailRequest, readChartPool } from "#web/components/launchpad/chart
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
+import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
@@ -50,6 +51,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   const currency = useCoinPriceCurrency();
+  const { quoteUsd, tradeUsd, marketCap } = useChartUnits();
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
@@ -106,11 +108,14 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const view = <ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
-    state={state.key === key ? state : initialChart(key, true)}
+    // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
+    state={state.key === key && !currency?.pending ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
     controls={controls}
     request={chartRequest(controls, query.data?.readAt ?? 0)}
-    quoteUsd={currency?.quoteUsd}
+    quoteUsd={quoteUsd}
+    tradeUsd={tradeUsd}
+    marketCap={marketCap}
     hidden={[]}
     pending={query.isFetching}
     updates={live ? STREAM_TEXT[status] ?? null : null}

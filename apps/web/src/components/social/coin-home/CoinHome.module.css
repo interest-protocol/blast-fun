@@ -466,6 +466,10 @@ a.name:active { opacity: .6; }
   .sectionTools:has(> .coinHead) { flex-basis: 100%; }
   .coinHead > .sources:global(.seg) { display: grid; flex: 1 0 100%; min-width: 0; grid-auto-columns: minmax(0, 1fr); }
   .coinHead > .sources:global(.seg) :global([role="tab"]) { min-height: 44px; padding-inline: 0.5rem; }
+  /* The five coin tabs fit a 375px phone: the word is the target (44px tall, 8px apart). Narrower, the row scrolls. */
+  .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { min-width: 44px; padding-inline: 0; }
+  /* The thumb reaches into the gaps, so the picked word keeps its breathing room. */
+  .coinTabs :global(.seg-ind) { box-sizing: content-box; margin-inline-start: -0.1875rem; padding-inline: 0.1875rem; }
   .coinHead > .coinSearch { max-width: none; }
   .coinHead .coinSearch:global([data-ui-size]) { --control-height: max(44px, 2.75rem); }
   .coinControls { display: contents; }

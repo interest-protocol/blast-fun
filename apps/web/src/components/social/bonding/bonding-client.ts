@@ -4,7 +4,7 @@ import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/
 import { socialRequestAuth, type AccessTokenSource } from "../social-fetch.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { parseDiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { GRADUATED_MARKET_CAP_PATH, type BondingSort } from "@blast/core/modules/launchpad-discovery/bonding.ts";
+import type { BondingSort } from "@blast/core/modules/launchpad-discovery/bonding.ts";
 import { launchDetailsPath, parseLaunchDetails } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import { isHighlightable } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { discoveryNext, discoveryRows, readVisiblePage, withoutTestLaunches } from "#web/lib/test-launches.ts";
@@ -92,18 +92,9 @@ export function legacyCoinMarketQuery() {
   });
 }
 
-export function graduatedMarketCapQuery() {
-  return queryOptions({
-    queryKey: ["blast", "public", "bonding-catalog", "graduated-market-cap"],
-    queryFn: async ({ signal }) => withoutTestLaunches(await fetchBondingCatalog(GRADUATED_MARKET_CAP_PATH, signal)),
-    retry: false,
-    staleTime: 15_000,
-  });
-}
-
 /**
- * One catalog page as a query, shared by the Bonding page and Home's Bonding
- * Curves, so both read the same CDN-cached URL and the same cache entry.
+ * One catalog page as a query, shared by the Bonding page and Home's pins, so
+ * both read the same CDN-cached URL and the same cache entry.
  */
 export function bondingCatalogQuery(
   stage: "bonding" | "graduated",
