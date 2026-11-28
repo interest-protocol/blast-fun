@@ -545,7 +545,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   const { currency, live, last, prices, change } = usePresaleHeadline(market, move);
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
-  return <MarketPriceRow showCurrency={currency?.rate != null || currency?.pending === true} priceNamesUnit={shown != null}
+  return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={shown.cursor} /> : NO_VALUE}
     reserve={!shown && !currency?.pending && last != null ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}

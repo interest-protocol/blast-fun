@@ -108,9 +108,9 @@ function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, r
   return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
 }
 
-/** The read's fresh price, and whether its first answer is still on the way (no price, no failure yet). */
+/** The read's fresh price, and whether a read for one is on the way: the first, or a refetch of a stale one. */
 function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; pending: boolean }> {
-  const { data, isStale, isPending } = useQuery({
+  const { data, isStale, isFetching } = useQuery({
     ...priceQuery({ kind: "coin", id: type ?? "", window: "1h" }),
     enabled: !!type && enabled,
     staleTime: ({ state }) => {
@@ -118,10 +118,11 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
       if (asOf == null || asOf > state.dataUpdatedAt) return 0;
       return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - state.dataUpdatedAt);
     },
-    notifyOnChangeProps: ["data", "isStale", "status"],
+    notifyOnChangeProps: ["data", "isStale", "isFetching"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
-  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isPending };
+  // A paused read (offline) is not on the way: the page falls back to the quote coin instead of waiting.
+  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching };
 }
 
 /** A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing the quote coin first. */
@@ -139,8 +140,8 @@ export function useQuoteUsd(quoteType: string | null, options: Readonly<{ market
 }
 
 /**
- * The rate with its pending state. `pending` holds only until the first read answers: a failed, empty or stale
- * read ends it with no rate, so the page falls back to the quote coin.
+ * The rate with its pending state. With no rate, `pending` holds while a read is on the way; a failed, empty or
+ * stale answer ends it with no rate, so the page falls back to the quote coin.
  */
 export function useQuoteUsdState(quoteType: string | null, { marketRate = false, live = false }: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): QuoteUsdState {
   const type = quoteType ? quotePriceType(quoteType) : null;

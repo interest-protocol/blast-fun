@@ -155,3 +155,21 @@ test("the rate is pending until the first read answers, and a failed read ends i
   await waitFor(() => shown() === "none settled", "the failed read ends the pending state", 5_000);
   assert.equal(unit(), "SUI settled", "with no rate the page falls back to the quote coin");
 });
+
+// This fails if a stale cached rate shows the quote coin while its refetch is out, then flips to dollars.
+test("a stale cached rate is pending while its refetch is out", async (t) => {
+  const { client, container, root } = harness(t);
+  let answer: (response: Response) => void = () => {};
+  t.mock.method(globalThis, "fetch", () => new Promise((resolve) => { answer = resolve; }));
+  const { queryKey } = priceQuery({ kind: "coin", id: CREATE_SUI_QUOTE_TYPE, window: "1h" });
+  client.setQueryData<SocialPriceHistory | null>(queryKey, () => ({
+    presale_id: null, coin_type: CREATE_SUI_QUOTE_TYPE, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now() - 2 * PORTFOLIO_PRICE_MAX_AGE_MS, price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const shown = () => container.querySelector("output")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}><RateState /></QueryProvider>));
+  assert.equal(shown(), "none pending", "the stale price is no rate, and its refetch is out");
+  await act(async () => answer(new Response("{}", { status: 500 })));
+  await waitFor(() => shown() === "none settled", "the failed refetch ends the pending state", 5_000);
+});

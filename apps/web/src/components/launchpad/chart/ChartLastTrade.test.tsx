@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { MarketTrade } from "../market-stream-hub.ts";
 
@@ -153,4 +153,28 @@ test("lastTradeUsd: recorded dollars first, then the page's rate for the page's 
   assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, { ...usd, currency: "quote" }), null, "a page in the quote shows the quote");
   assert.equal(lastTradeUsd(4_000_000_000n, null, sui, null), null);
   assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: null, decimals: 9 }, usd), null, "a trade of unknown quote is never priced at this rate");
+});
+
+// This fails if the pill shows the quote amount while the page's dollar rate is still being read, then flips to dollars.
+test("the pill holds a dash while the page's dollar rate is read, and shows the quote coin once a read fails", async t => {
+  const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
+  const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+  const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+  let fail: (error: Error) => void = () => {};
+  t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); });
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 12_400_000_000n } as MarketTrade["trade"];
+  await act(async () => root.render(<QueryProvider client={createTestQueryClient()}>
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI">
+      <ChartTradeContext value={{ trade, poolKey: "venue", receivedAt: null, decimals: 9, symbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE }}>
+        <ChartLastTrade />
+      </ChartTradeContext>
+    </CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —");
+  await act(async () => fail(new Error("offline")));
+  await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
 });

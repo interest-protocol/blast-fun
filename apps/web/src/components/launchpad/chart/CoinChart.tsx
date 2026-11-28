@@ -133,7 +133,7 @@ export function CoinChart({
     <ChartView
       compact={compact}
       state={holding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
-      // Until the stream's first price arrives, the last REST close is the price shown, never "—".
+      // Until the stream's first price arrives, the last REST close is the price shown (while the chart is not holding for the rate).
       currentPrice={currentPrice}
       source={source}
       omitCurve={!plotCurve}
