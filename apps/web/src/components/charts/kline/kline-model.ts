@@ -102,17 +102,25 @@ export function pricePrecision(bars: readonly Bar[], floor = 2): number {
 
 /** A market cap, short: 84.2K, 1.25M; under a thousand, whole dollars. */
 export function capText(value: number, places = 1): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: Math.abs(value) < 1_000 ? 0 : places }).format(value);
+  return compact(value, Math.abs(value) < 1_000 ? 0 : places);
 }
 
-/** Market-cap axis labels: two places, or more until neighbouring ticks read apart (a narrow range near $1.25M). */
-export function capTicks(values: readonly number[]): string[] {
-  let texts: string[] = [];
-  for (let places = 2; places <= 6; places++) {
-    texts = values.map((value) => capText(value, places));
-    if (texts.every((text, index) => index === 0 || text !== texts[index - 1])) break;
+function compact(value: number, places: number): string {
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: places }).format(value);
+}
+
+/**
+ * Market caps shown together (axis ticks, a candle's open to close), short: `from` places, or more until every two
+ * different values read apart, as near $1.25M or under $1,000. Equal values may read the same, and so may values
+ * still alike at six places.
+ */
+export function capLabels(values: readonly number[], from: number): string[] {
+  for (let places = from; places <= 6; places++) {
+    const texts = values.map((value) => compact(value, places));
+    if (values.every((value, i) => values.every((other, j) => Object.is(value, other) || texts[i] !== texts[j]))) return texts;
   }
-  return texts;
+  // Values too close to read apart even at six places (a dust trade) keep the short form.
+  return values.map((value) => compact(value, from));
 }
 
 /**

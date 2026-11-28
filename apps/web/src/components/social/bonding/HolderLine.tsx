@@ -14,14 +14,15 @@ import { holderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
 const noToken = async () => null;
-/** The cost basis moves only with the trader's own trades, which invalidate it; no timer reads it again. */
+/** The cost basis moves only with the trader's own trades, which invalidate it; a timer reads it again only while the wallet is not ready. */
 const HOLDER_STALE_MS = 30 * 60_000;
+const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
 
 /**
  * "In at $12K · +$340 · +600%" for a holder of `coinType`, from the account's cost basis: the shared
  * full portfolio (Blast mode's coin panels read the same entry). It reads only for a signed-in
  * trader whose wallet a trade rail on screen has seen holding this coin: once per page open, and once
- * again after each of their own committed trades, plus one every 15 s while the wallet's history is still syncing.
+ * again after each of their own committed trades, plus one every 15 s while the wallet's history is still syncing and every 60 s while it is delayed.
  * No other polling and no read on focus. Without a portfolio,
  * or until a rail has read this account holding the coin (and after a sell of all of it), it shows nothing. While the read is in flight
  * the line keeps its space unseen, so nothing moves when it lands.
@@ -37,8 +38,11 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    // A wallet still syncing its history has no cost basis yet: read again until it is ready, as the portfolio does.
-    refetchInterval: (query) => query.state.data?.wallet_sync?.status === "syncing" ? pollInterval(15_000, query) : false,
+    // A wallet still syncing or delayed has no cost basis to trust yet: read again until it is ready, at the portfolio's pace.
+    refetchInterval: (query) => {
+      const every = NOT_READY_POLL_MS.get(query.state.data?.wallet_sync?.status ?? "ready");
+      return every === undefined ? false : pollInterval(every, query);
+    },
     retry: false,
   }, useAppQueryClient());
   if (!coinType || !supply || amountsHidden || !signedIn || held !== "holds") return null;

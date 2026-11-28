@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, capText, capTicks, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, capLabels, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -263,7 +263,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       gap: paneGaps(12 + room, floor, priceHeight),
       createTicks: ({ defaultTicks }) => {
         if (!marketCap) return defaultTicks;
-        const texts = capTicks(defaultTicks.map((tick) => Number(tick.value)));
+        const texts = capLabels(defaultTicks.map((tick) => Number(tick.value)), 2);
         return defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! }));
       },
     });
@@ -355,12 +355,14 @@ const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : und
 /** Open, high, low and close, coloured by the bar's direction, then the change from the close before. */
 function ReadoutPrices({ bar, previous, precision, marketCap }: Readonly<{ bar: Bar; previous: number; precision: number; marketCap: boolean }>) {
   const change = previous > 0 ? (bar.close - previous) / previous : 0;
+  // A candle's four market caps take the places they need to read apart: $1.25M to $1.251M is not $1.3M twice.
+  const caps = capLabels([bar.open, bar.high, bar.low, bar.close], 1);
   return <span className={styles.readoutPrices} data-side={direction(bar.close - bar.open)}>
-    {(["O", "H", "L", "C"] as const).map((key) => {
+    {(["O", "H", "L", "C"] as const).map((key, index) => {
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
       return <span key={key}>
         <abbr title={{ O: "Open", H: "High", L: "Low", C: "Close" }[key]}>{key}</abbr>{" "}
-        {marketCap ? <span className={styles.price}>${capText(value)}</span> : <PriceText value={value} precision={precision} />}
+        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} />}
       </span>;
     })}
     <span data-side={direction(change)}>{change > 0 ? "+" : ""}{(change * 100).toFixed(2)}%</span>

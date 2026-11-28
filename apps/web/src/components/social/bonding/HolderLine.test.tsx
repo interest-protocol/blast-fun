@@ -114,7 +114,7 @@ test("signing out forgets the balances, so the next account reads nothing before
 });
 
 // The test DOM runs TanStack as on a server, where no interval runs: this asks the read's own interval rule.
-test("a wallet still syncing is read again every 15 s until it is ready, and a ready one is not polled", async (t) => {
+test("a wallet still syncing or delayed is read again until it is ready, and a ready one is not polled", async (t) => {
   const ready = world.portfolio;
   world.portfolio = { ...(ready as object), wallet_sync: { status: "syncing" } };
   t.after(() => { world.portfolio = ready; });
@@ -132,9 +132,16 @@ test("a wallet still syncing is read again every 15 s until it is ready, and a r
   await act(async () => query.fetch());
   await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the ready answer shows the line", 5_000);
   assert.equal(interval(), false, "a ready wallet is not polled");
+  // A delayed wallet is read again every 60 s, as the portfolio screen does, and its ready answer brings the line back.
   world.portfolio = { ...(ready as object), wallet_sync: { status: "stale" } };
   await act(async () => query.fetch());
-  assert.equal(interval(), false, "a delayed (stale) wallet is not polled either");
+  await waitFor(() => container.textContent === "", "a delayed answer hides the line", 5_000);
+  const delayed = interval();
+  assert.ok(typeof delayed === "number" && delayed >= 60_000 && delayed <= 72_000, `delayed polls every 60 s, got ${delayed}`);
+  world.portfolio = ready;
+  await act(async () => query.fetch());
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the ready answer brings the line back", 5_000);
+  assert.equal(interval(), false);
 });
 
 test("a switch straight to an account whose callsign is still loading starts with no balance", async () => {
