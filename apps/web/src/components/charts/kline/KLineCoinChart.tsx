@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, capLabels, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, capLabels, capTickLabels, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -263,7 +263,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       gap: paneGaps(12 + room, floor, priceHeight),
       createTicks: ({ defaultTicks }) => {
         if (!marketCap) return defaultTicks;
-        const texts = capLabels(defaultTicks.map((tick) => Number(tick.value)), 2);
+        const texts = capTickLabels(defaultTicks.map((tick) => Number(tick.value)));
         return defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! }));
       },
     });

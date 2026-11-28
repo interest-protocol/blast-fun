@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, capLabels, capText, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -50,10 +50,12 @@ test("a market-cap axis reads whole dollars, short", () => {
   assert.equal(capText(1_250_000, 2), "1.25M");
   assert.equal(capText(512.7), "513");
   // A narrow range: two places would read 1.25M twice.
-  assert.deepEqual(capLabels([1_250_000, 1_251_000, 1_252_000], 2), ["1.25M", "1.251M", "1.252M"]);
-  assert.deepEqual(capLabels([80_000, 85_000, 90_000], 2), ["80K", "85K", "90K"]);
+  assert.deepEqual(capTickLabels([1_250_000, 1_251_000, 1_252_000]), ["1.25M", "1.251M", "1.252M"]);
+  assert.deepEqual(capTickLabels([80_000, 85_000, 90_000]), ["80K", "85K", "90K"]);
   // Under $1,000 the places still grow, so neighbouring ticks never read the same.
-  assert.deepEqual(capLabels([512, 512.1, 512.2], 2), ["512", "512.1", "512.2"]);
+  assert.deepEqual(capTickLabels([512, 512.1, 512.2]), ["512", "512.1", "512.2"]);
+  // A flat coin's ticks $0.20 apart near $1.25M: six short places cannot part them, so they read in full.
+  assert.deepEqual(capTickLabels([1_250_000, 1_250_000.2, 1_250_000.4]), ["1,250,000", "1,250,000.2", "1,250,000.4"]);
   // A candle's readout: $1.25M to $1.251M is not $1.3M twice; an equal open and low read the same.
   assert.deepEqual(capLabels([1_250_000, 1_251_000, 1_250_000, 1_251_000], 1), ["1.25M", "1.251M", "1.25M", "1.251M"]);
   assert.deepEqual(capLabels([84_213, 90_000, 80_000, 85_000], 1), ["84.2K", "90K", "80K", "85K"]);
@@ -61,6 +63,10 @@ test("a market-cap axis reads whole dollars, short", () => {
   assert.deepEqual(capLabels([84_213, 84_213, 80_000, 81_000], 1), ["84.2K", "84.2K", "80K", "81K"]);
   // A dust trade too small to read apart even at six places keeps the short form.
   assert.deepEqual(capLabels([84_213.4567, 84_213.4568, 84_000, 84_100], 1), ["84.2K", "84.2K", "84K", "84.1K"]);
+  // A dust gap beside a real one: the real $1,000 gap still reads apart.
+  assert.deepEqual(capLabels([1_250_000, 1_251_000, 1_250_000, 1_250_000.0001], 1), ["1.25M", "1.251M", "1.25M", "1.25M"]);
+  // A $1 gap near $1.25M takes all six places.
+  assert.deepEqual(capLabels([1_250_000, 1_250_001], 1), ["1.25M", "1.250001M"]);
 });
 
 test("a newer tail updates in place; changed history resets", () => {
