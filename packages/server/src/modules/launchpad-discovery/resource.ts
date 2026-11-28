@@ -44,7 +44,7 @@ function refuse(status: number, code: string, message: string): Response {
 }
 
 export { discoveryRow } from "./row.ts";
-import { discoveryRow, isPublicLaunch } from "./row.ts";
+import { discoveryRow, isPublicLaunch, openingRoundsOf } from "./row.ts";
 
 function pageData(page: DiscoveryPage): DiscoveryPageData {
   return { rows: page.launches.map(discoveryRow), nextCursor: page.nextCursor };
@@ -192,6 +192,6 @@ export async function handleDiscoveryRequest(
       { holders: launch.holders ?? null, market: launch.market ?? null },
     ]),
   );
-  const body: DiscoveryResponse = { view, section, metrics, ...(await verifiedTeamOf(data.rows, readVerified)) };
+  const body: DiscoveryResponse = { view, section, metrics, ...openingRoundsOf(answer.launches), ...(await verifiedTeamOf(data.rows, readVerified)) };
   return withCachePolicy(request, "chain-derived", publicJson(body));
 }

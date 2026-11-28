@@ -378,6 +378,17 @@ test("a newer Home price revalues each supply independently and preserves missin
   assert.equal(unknown.mobile_market?.market_cap_usd, null);
 });
 
+// Fails if a stray tick paints a price on a sale that has not settled.
+test("a price tick leaves an opening-round curve and a live presale unpriced; a migrated sale still takes it", async () => {
+  const { coinAtPrice } = await import("./live-market");
+  const tick = { coin_type: coin.coin_type, usd_price: "2", as_of_ms: 600 };
+  const round: HomeCoin = { ...coin, curve: { lifecycle: "opening_round", progress_bps: null, quote_remaining: null } };
+  const presale: HomeCoin = { ...coin, presale_id: "0xsale", lifecycle: "open" };
+  assert.equal(coinAtPrice(round, tick), round);
+  assert.equal(coinAtPrice(presale, tick), presale);
+  assert.equal(coinAtPrice({ ...presale, lifecycle: "migrated" }, tick).price_usd, "2");
+});
+
 // Fails if a pop's figure is missing, a large buy lands as quietly as a small one, a sell reads as a buy,
 // or pops landing together stack on one spot.
 test("a row pops each trade, sized and coloured by the trade, each in its own slot", () => {
