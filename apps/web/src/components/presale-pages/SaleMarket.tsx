@@ -476,7 +476,7 @@ export function SaleMarket({
           <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
             <div className={coinStyles.market} data-sale-market="">
               <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={lastTrade} />}
-                foot={<><PresaleMarketMove market={market} move={extras.move} /><ChartLastTrade placement="headline" /></>}><SalePoolChart sale={sale} market={market} pool={market.pool} /></ChartCard>
+                foot={<PresaleMarketMove market={market} move={extras.move} />}><SalePoolChart sale={sale} market={market} pool={market.pool} /></ChartCard>
             </div>
           </ChartMarketCapSupply>
           {extras.note}

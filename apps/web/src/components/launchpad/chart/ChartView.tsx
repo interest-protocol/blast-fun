@@ -571,7 +571,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         <ChartFilters view={view} />
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <label className={styles.tradersToggle}>
-          {allVenues ? "Traders (all venues)" : "Traders"}
+          <span className={styles.tradersLabel}>Traders{allVenues ? <small>All venues</small> : null}</span>
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
