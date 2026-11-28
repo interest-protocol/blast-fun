@@ -14,11 +14,14 @@ const EMPTY: Balances = {};
 
 type Owner = Readonly<{ session: string | null; callsign: string | null }>;
 
-/** One signed-in account: a session or callsign known on both sides must match; one not yet known matches. */
+/**
+ * One signed-in account: a session known on both sides must match. A callsign the store did not know yet matches
+ * the one that arrives; one it knew never matches a viewer whose callsign is still loading (another account).
+ */
 function sameOwner(stored: Owner | null, now: Owner | null): boolean {
   if (!stored || !now) return false;
-  const agree = (a: string | null, b: string | null) => a === null || b === null || a === b;
-  return agree(stored.session, now.session) && agree(stored.callsign, now.callsign);
+  const sessions = stored.session === null || now.session === null || stored.session === now.session;
+  return sessions && (stored.callsign === null || stored.callsign === now.callsign);
 }
 
 const canonical = (coinType: string | null) => (coinType && isValidStructTag(coinType) ? normalizeStructTag(coinType) : null);
@@ -37,6 +40,8 @@ export function HeldBalanceProvider({ children }: Readonly<{ children: ReactNode
   const viewer = useSocialViewer();
   const owner: Owner | null = viewer.signedIn ? { session: viewer.sessionIdentity ?? null, callsign: viewer.callsign } : null;
   const [store, setStore] = useState<Readonly<{ owner: Owner | null; balances: Balances }>>({ owner, balances: EMPTY });
+  // Signing out forgets the account, so the next one to sign in never matches it while its callsign loads.
+  if (!owner && store.owner) setStore({ owner: null, balances: EMPTY });
   const balances = sameOwner(store.owner, owner) ? store.balances : EMPTY;
   // Rails publish from passive effects, after this layout effect: a read lands with the account it was made for.
   // A ref, not a dependency, so a new account does not make every rail publish its last account's balance again.

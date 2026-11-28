@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, capText, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, capText, capTicks, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -94,6 +94,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     view.hovered.set(bars[Math.min(bars.length - 1, Math.max(0, next))]!.timestamp);
   };
 
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- The lift handler's timer is cleared by this effect's cleanup (window.clearTimeout(lifted)).
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -260,7 +261,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       paneId: "candle_pane",
       name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
       gap: paneGaps(12 + room, floor, priceHeight),
-      createTicks: ({ defaultTicks }) => marketCap ? defaultTicks.map((tick) => ({ ...tick, text: capText(Number(tick.value), 2) })) : defaultTicks,
+      createTicks: ({ defaultTicks }) => {
+        if (!marketCap) return defaultTicks;
+        const texts = capTicks(defaultTicks.map((tick) => Number(tick.value)));
+        return defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! }));
+      },
     });
   }, [priceHeight, traders, floor, marketCap]);
 

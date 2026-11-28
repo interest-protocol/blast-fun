@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 // The viewer and the portfolio read stand in for the app's: the test sets who is signed in and counts the reads.
 const viewer = "export const useSocialViewer = () => globalThis.viewer;";
@@ -99,4 +99,49 @@ test("nothing is read for a signed-out viewer, a non-holder, or before the rail 
   assert.equal(world.reads, 0);
   await render(null);
   assert.equal(world.reads, 0);
+});
+
+test("signing out forgets the balances, so the next account reads nothing before its own rail does", async () => {
+  const { container, render } = await mount(true, 10n, null);
+  assert.equal(world.reads, 1);
+  world.viewer = { signedIn: false, callsign: null };
+  await render(10n);
+  // Another account signs in on a wallet session; its callsign is still loading.
+  world.viewer = { signedIn: true, callsign: null, getAccessToken: async () => "token" };
+  await render(10n);
+  assert.equal(container.textContent, "");
+  assert.equal(world.reads, 1);
+});
+
+// The test DOM runs TanStack as on a server, where no interval runs: this asks the read's own interval rule.
+test("a wallet still syncing is read again every 15 s until it is ready, and a ready one is not polled", async (t) => {
+  const ready = world.portfolio;
+  world.portfolio = { ...(ready as object), wallet_sync: { status: "syncing" } };
+  t.after(() => { world.portfolio = ready; });
+  const { client, container } = await mount(true, 10n);
+  assert.equal(world.reads, 1);
+  assert.equal(container.textContent, "");
+  const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "holdings"] })!;
+  const interval = () => {
+    const every = query.observers[0]!.options.refetchInterval;
+    return typeof every === "function" ? every(query) : every;
+  };
+  const syncing = interval();
+  assert.ok(typeof syncing === "number" && syncing >= 3_000 && syncing <= 18_000, `syncing polls within 15 s, got ${syncing}`);
+  world.portfolio = ready;
+  await act(async () => query.fetch());
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the ready answer shows the line", 5_000);
+  assert.equal(interval(), false, "a ready wallet is not polled");
+  world.portfolio = { ...(ready as object), wallet_sync: { status: "stale" } };
+  await act(async () => query.fetch());
+  assert.equal(interval(), false, "a delayed (stale) wallet is not polled either");
+});
+
+test("a switch straight to an account whose callsign is still loading starts with no balance", async () => {
+  const { container, render } = await mount(true, 10n);
+  assert.equal(world.reads, 1);
+  world.viewer = { signedIn: true, callsign: null, getAccessToken: async () => "token" };
+  await render(10n);
+  assert.equal(container.textContent, "");
+  assert.equal(world.reads, 1);
 });

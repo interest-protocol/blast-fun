@@ -105,6 +105,16 @@ export function capText(value: number, places = 1): string {
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: Math.abs(value) < 1_000 ? 0 : places }).format(value);
 }
 
+/** Market-cap axis labels: two places, or more until neighbouring ticks read apart (a narrow range near $1.25M). */
+export function capTicks(values: readonly number[]): string[] {
+  let texts: string[] = [];
+  for (let places = 2; places <= 6; places++) {
+    texts = values.map((value) => capText(value, places));
+    if (texts.every((text, index) => index === 0 || text !== texts[index - 1])) break;
+  }
+  return texts;
+}
+
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:
  * `update` when only the newest bars changed or were added (each is pushed in order; a

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, capText, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, capText, capTicks, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -49,6 +49,9 @@ test("a market-cap axis reads whole dollars, short", () => {
   assert.equal(capText(84_213), "84.2K");
   assert.equal(capText(1_250_000, 2), "1.25M");
   assert.equal(capText(512.7), "513");
+  // A narrow range: two places would read 1.25M twice.
+  assert.deepEqual(capTicks([1_250_000, 1_251_000, 1_252_000]), ["1.25M", "1.251M", "1.252M"]);
+  assert.deepEqual(capTicks([80_000, 85_000, 90_000]), ["80K", "85K", "90K"]);
 });
 
 test("a newer tail updates in place; changed history resets", () => {

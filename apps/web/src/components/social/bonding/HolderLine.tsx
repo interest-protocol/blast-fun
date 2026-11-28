@@ -8,6 +8,7 @@ import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-mark
 import { useHeldCoin } from "#web/components/launchpad/trade/held-balance.tsx";
 import { portfolioQuery } from "#web/components/social/queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { holderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
@@ -20,7 +21,8 @@ const HOLDER_STALE_MS = 30 * 60_000;
  * "In at $12K · +$340 · +600%" for a holder of `coinType`, from the account's cost basis: the shared
  * full portfolio (Blast mode's coin panels read the same entry). It reads only for a signed-in
  * trader whose wallet a trade rail on screen has seen holding this coin: once per page open, and once
- * again after each of their own committed trades. No polling and no read on focus. Without a portfolio,
+ * again after each of their own committed trades, plus one every 15 s while the wallet's history is still syncing.
+ * No other polling and no read on focus. Without a portfolio,
  * or until a rail has read this account holding the coin (and after a sell of all of it), it shows nothing. While the read is in flight
  * the line keeps its space unseen, so nothing moves when it lands.
  */
@@ -31,10 +33,12 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   const held = useHeldCoin(coinType);
   const { data, isFetching } = useQuery({
     ...portfolioQuery(getAccessToken ?? noToken, undefined, false),
-    enabled: signedIn && getAccessToken !== undefined && held === "holds",
+    enabled: signedIn && getAccessToken !== undefined && held === "holds" && !amountsHidden,
     staleTime: HOLDER_STALE_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    // A wallet still syncing its history has no cost basis yet: read again until it is ready, as the portfolio does.
+    refetchInterval: (query) => query.state.data?.wallet_sync?.status === "syncing" ? pollInterval(15_000, query) : false,
     retry: false,
   }, useAppQueryClient());
   if (!coinType || !supply || amountsHidden || !signedIn || held !== "holds") return null;
