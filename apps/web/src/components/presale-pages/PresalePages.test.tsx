@@ -223,6 +223,12 @@ test("R3-23: the sale page's trust pills read the operator-set flags in the boar
   assert.match(cancelled, /full refund/);
 });
 
+test("a trading sale is a coin page, which drops the phone tab bar; an open sale is not", () => {
+  const page = (key: string) => renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />));
+  assert.match(page("kstl"), /data-sale-page="" data-coin-page=""/);
+  assert.doesNotMatch(page("mrdn"), /data-coin-page/);
+});
+
 test("UI-10: each phase's side box says the design's words", () => {
   const box = (key: string, signed = true) => text(renderToStaticMarkup(
     signed ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)

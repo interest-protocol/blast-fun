@@ -213,7 +213,7 @@
   /* A trading sale is a coin page with no tab bar (AppShell): Sell / Buy sits over the home bar instead. */
   :global([data-blast-ui] [data-coin-page]) .m-commitbar { bottom: max(.375rem, env(safe-area-inset-bottom, 0px)); }
   /* While the tab bar slides away, Sell / Buy follows it down to the bottom edge. */
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) :global([data-blast-ui]) .m-commitbar { transform: translateY(calc(var(--shell-phone-nav-height, 5.25rem) + .375rem - max(.625rem, env(safe-area-inset-bottom, 0px)))); }
+  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible)):not(:has([data-coin-page]))) :global([data-blast-ui]) .m-commitbar { transform: translateY(calc(var(--shell-phone-nav-height, 5.25rem) + .375rem - max(.625rem, env(safe-area-inset-bottom, 0px)))); }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .m-commitbar { transition: none; }

@@ -189,7 +189,7 @@
     z-index: 49;
     inset-inline: 0;
     bottom: 0;
-    padding: 1.3125rem max(var(--page-gutter), env(safe-area-inset-right, 0px)) max(0.5rem, env(safe-area-inset-bottom, 0px)) max(var(--page-gutter), env(safe-area-inset-left, 0px));
+    padding: 1.3125rem max(var(--page-gutter), env(safe-area-inset-right, 0px)) calc(0.5rem + env(safe-area-inset-bottom, 0px)) max(var(--page-gutter), env(safe-area-inset-left, 0px));
     background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem);
   }
   .tradeDock button { width: 100%; }
