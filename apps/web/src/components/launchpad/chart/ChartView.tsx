@@ -653,9 +653,9 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (view.controls.range === "live" && view.updates) {
     return <EmptyState className={state} role="status" title={view.updates}>The chart refreshes automatically.</EmptyState>;
   }
-  // Said as the next move: the first trade starts the chart, and a quiet range opens onto every trade in one tap.
+  // Said as the next move: the next trade starts the chart, and a quiet range opens onto every trade in one tap.
   return view.controls.range === "all"
-    ? <EmptyState className={state} title="First trade starts the chart" />
+    ? <EmptyState className={state} title="Chart starts with the next trade" />
     : <EmptyState className={state} title="Quiet in this range" action={
       <Button className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</Button>
     } />;

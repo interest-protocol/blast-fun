@@ -5,7 +5,7 @@ import styles from "./CoinChartVisual.module.css";
 
 const TITLES = {
   empty: "Quiet in this range",
-  "no-history": "First trade starts the chart",
+  "no-history": "Chart starts with the next trade",
   unavailable: "Price history unavailable",
   error: "Price history could not load",
   sparse: "More trades fill the chart",

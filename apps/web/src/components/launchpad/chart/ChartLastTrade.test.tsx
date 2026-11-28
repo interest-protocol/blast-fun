@@ -153,6 +153,9 @@ test("lastTradeUsd: recorded dollars first, then the page's rate for the page's 
   assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, { ...usd, currency: "quote" }), null, "a page in the quote shows the quote");
   assert.equal(lastTradeUsd(4_000_000_000n, null, sui, null), null);
   assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: null, decimals: 9 }, usd), null, "a trade of unknown quote is never priced at this rate");
+  const other = { quoteType: "0xabc::other::OTHER", decimals: 9 };
+  assert.equal(lastTradeUsd(4_000_000_000n, null, other, usd, "3"), "$12", "a trade in another quote takes that quote's own rate");
+  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, usd, "3"), "$10", "the page's own quote keeps the page's rate");
 });
 
 // This fails if the pill shows the quote amount while the page's dollar rate is still being read, then flips to dollars.

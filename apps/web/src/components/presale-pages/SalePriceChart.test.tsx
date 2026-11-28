@@ -41,7 +41,7 @@ test("quote history draws without supplying a current price", () => {
   assert.doesNotMatch(html, /\$|\+5\.00%/);
   const opening = chart({ ...data, quote: { ...quote, points: [quote.points[0]!] } });
   assert.doesNotMatch(opening, /data-price-history="available"/);
-  assert.match(opening, /Chart draws after the next trade/);
+  assert.match(opening, /More trades fill the chart/);
   assert.doesNotMatch(chart({ ...data, price_usd: "0.0021" }), /data-price-history="available"/, "the USD series takes priority");
 });
 
@@ -59,7 +59,7 @@ test("old quote observations stay in the historical range", () => {
   assert.doesNotMatch(all, /USD price unavailable/);
   assert.doesNotMatch(all, /0\.00%|\$|converted to USD/);
   const opening = chart({ ...oldHistory, quote: { ...quote, points: [oldPoints[0]] } });
-  assert.match(opening, /Chart draws after the next trade/);
+  assert.match(opening, /More trades fill the chart/);
   assert.doesNotMatch(opening, /today/);
   assert.doesNotMatch(opening, /0\.00%|data-price-history="available"/);
 });
@@ -86,7 +86,7 @@ test("the chart draws indexed history when at least two points are available", (
     assert.match(html, /Trade KSTL/);
   }
   assert.match(chart(undefined, true), /Loading price history/);
-  assert.match(chart(null), /First trade starts the chart/);
+  assert.match(chart(null), /Chart starts with the next trade/);
   assert.doesNotMatch(chart({ ...history, price_usd: null, change_24h_bps: null }), /today|>-</);
 });
 
@@ -113,7 +113,7 @@ test("a migrated coin with no price or vesting keeps Trade available without inv
   const detail = { ...sale, vesting: null, team_vesting: null, presale: { ...sale.presale, price_usd: null, presale_price_usd: null, multiple: null } };
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(html, />Buy KSTL</);
-  assert.match(html, /First trade starts the chart/);
+  assert.match(html, /Chart starts with the next trade/);
   assert.doesNotMatch(html, /<h2>Team vesting<\/h2>|Vesting window|Since launch<\/h3>/);
   client.clear();
 });
@@ -136,7 +136,7 @@ test("the coin page shows a dash while the pool and current price are unconfirme
   const market = html.slice(html.indexOf("data-sale-market"), html.indexOf('id="presaleHistory"'));
   assert.match(market, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(market, /\$0\.0021/);
-  assert.match(market, /First trade starts the chart/);
+  assert.match(market, /Chart starts with the next trade/);
   assert.doesNotMatch(market, /data-price-history="available"/);
   client.clear();
 });
@@ -211,6 +211,6 @@ test("chart timestamps and explanatory captions are omitted while empty and fail
   for (const data of [history, { ...history, points: [] }, null]) {
     assert.doesNotMatch(render(data), /Last observation|Last checked|Observation time unavailable|Indexed pool prices|executable quotes|Refreshes every/);
   }
-  assert.match(render(null), /First trade starts the chart/);
+  assert.match(render(null), /Chart starts with the next trade/);
   assert.match(render(history, true), /Price history could not load/);
 });

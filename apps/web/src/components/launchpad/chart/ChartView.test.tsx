@@ -250,7 +250,7 @@ test("delayed history with no known candles does not claim that there were no tr
   const html = render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true);
   assert.match(html, /role="alert"/);
   assert.match(text(html), /Price history is delayed\. Try again/);
-  assert.doesNotMatch(text(html), /First trade starts the chart|Quiet in this range/);
+  assert.doesNotMatch(text(html), /Chart starts with the next trade|Quiet in this range/);
 });
 
 test("a delayed source says when it last updated, with the day when that was not today", () => {

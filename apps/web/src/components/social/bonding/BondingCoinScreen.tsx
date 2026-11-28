@@ -167,8 +167,6 @@ function capChange(changeBps: number | null | undefined): PriceMoveLabel | null 
   return changeBps == null ? null : { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
 }
 
-/** The width a 24h move takes, kept unseen until the first one arrives. */
-
 /**
  * The market cap leads once the page has a supply and a rate; the price stays small under it in the
  * chosen currency. Without either, the price leads, as on a coin with no supply.
@@ -202,8 +200,9 @@ function MarketPrice({ units, price, tradeId = null, activity, showCurrency, cha
 function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: PriceUnits | null; price?: string | null; changeBps: number | null | undefined; coinType: string | null }>) {
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
-  // Until the rate and the first stats frame land, the move keeps its space unseen, so the byline below does not move.
-  if (cap === undefined) return <PriceChange change={HELD_CHANGE} held />;
+  const reading = useCoinPriceCurrency()?.reading;
+  // While the rate is still being read (cap null), and until the first stats frame lands, the move keeps its space unseen, so the byline below does not move.
+  if (cap === null && reading) return <PriceChange change={HELD_CHANGE} held />;
   return cap && <><PriceChange change={change ?? HELD_CHANGE} held={change ? undefined : true} /><HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
