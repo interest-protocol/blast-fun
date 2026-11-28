@@ -64,7 +64,7 @@ test("UI-10: every presale-page statement reads chain data through chain_read_v1
   const statements: string[] = [];
   const db = { read: async (text: string) => { assertChainReadThroughViews(text); statements.push(text); return { rows: [] } as never; } };
   await readViewerPresales(db, "00000000-0000-4000-8000-000000000001", [ID], [ID]);
-  assert.equal(statements.length, 2);
+  assert.equal(statements.length, 3);
   assert.ok(statements.every((text) => !/\b(?:FROM|JOIN)\s+(?:public\.)?(?:positions|balances|trades|coins|pools)\b/i.test(text)));
 });
 
@@ -92,7 +92,7 @@ test("R3-29: every phase passes the row's follow count through unchanged, 0 incl
   const base: SummaryRow = {
     presale_id: ID, name: "Sable", symbol: "SABL", icon_url: "https://cdn.blast.fun/sabl.png", lifecycle: "pending", start_ms: "100", end_ms: "200",
     venue: "cetus", participants: "0", sale_token: `${ID}::sabl::SABL`, sale_decimals: 9, quote_type: "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", quote_symbol: "USDC", raise_target: "1", total_commitments: "0",
-    quote_decimals: 6, stable: true, target_usd: "1.00", raised_usd: "0.00", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
+    quote_decimals: 6, stable: true, quote_usd: "1", target_usd: "1.00", raised_usd: "0.00", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
     min_commitment_atoms: null, wallet_cap_atoms: null,
     opened_ms: null, funded_ms: null, migrated_ms: null, cancelled_ms: null, interested: 0, claimed_price_usd: null, claimed_price_quote: null, price_usd: null,
     verified_team: false, audited: false, sort_key: null,
@@ -151,7 +151,7 @@ test("R3-23: every phase passes the row's trust flags through, false when the sa
   const base: SummaryRow = {
     presale_id: ID, name: "Sable", symbol: "SABL", icon_url: "https://cdn.blast.fun/sabl.png", lifecycle: "pending", start_ms: "100", end_ms: "200",
     venue: "cetus", participants: "0", sale_token: `${ID}::sabl::SABL`, sale_decimals: 9, quote_type: "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", quote_symbol: "USDC", raise_target: "1", total_commitments: "0",
-    quote_decimals: 6, stable: true, target_usd: "1.00", raised_usd: "0.00", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
+    quote_decimals: 6, stable: true, quote_usd: "1", target_usd: "1.00", raised_usd: "0.00", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
     min_commitment_atoms: null, wallet_cap_atoms: null,
     opened_ms: null, funded_ms: null, migrated_ms: null, cancelled_ms: null, interested: 0, claimed_price_usd: null, claimed_price_quote: null, price_usd: null,
     verified_team: false, audited: false, sort_key: null,
