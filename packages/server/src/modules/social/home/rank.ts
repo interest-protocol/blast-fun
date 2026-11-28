@@ -29,7 +29,7 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  *
  * **Candidate universe.** Shown migrated presales, standalone launch vault
  * coins and the tracked pool catalog (`HOME_DISCOVER_COIN_SOURCES`); on
- * `stage=almost` (Closest to graduating), only the live bonding curves and
+ * `stage=almost` (Graduating), only the live bonding curves and
  * those ready to migrate, the ones traded in the last 24 hours first, then
  * nearest their target, at most `HOME_CLOSEST_CURVES`
  * (`homeClosestCurveSources`); on `stage=new`, only the
@@ -316,7 +316,7 @@ export type Rankable = Readonly<{
   marketCapUsd?: number | null;
   /** The window's newest buy or sell; null without one. */
   lastTradeMs?: number | null;
-  /** A Closest to graduating curve with a buy or sell in the last 24 hours, whatever the window; unset on every other coin. */
+  /** A Graduating curve with a buy or sell in the last 24 hours, whatever the window; unset on every other coin. */
   recentlyTraded?: boolean;
   /** Set for a presale not trading yet (`saleIsIdle`); a coin's idleness follows from its inputs. */
   idle?: boolean;
@@ -399,7 +399,7 @@ export type HomeCursor = Readonly<{
 }>;
 
 /**
- * Version 7 adds the recently traded bit (Closest to graduating's first
+ * Version 7 adds the recently traded bit (Graduating's first
  * group). Version 6 adds the idle bit (a presale opening soon can be active with no
  * participants); version 5 added progress, market cap and the last trade (their orders);
  * version 4 added the FDV (idle coins' order); version 3 the holder count
@@ -517,13 +517,13 @@ export function pageOf<Candidate extends Rankable>(
 /**
  * Whether a candidate passes the query's filters and stage. Unknown is never
  * a pass: a coin with no launch time fails an age filter, a curve with no
- * known progress is not on Closest to graduating.
+ * known progress is not on Graduating.
  */
 export function passesFilters(
   query: Pick<HomeQuery, "minParticipants" | "age" | "tradable" | "knownDeployer" | "stage">,
   candidate: Readonly<{ participants: number; launchedMs: number | null; tradable: boolean; knownDeployer: boolean; graduated: boolean; progressBps: number | null; nowMs: number }>,
 ): boolean {
-  // Only a curve still filling has a progress; one with an unknown target is never on Closest to graduating.
+  // Only a curve still filling has a progress; one with an unknown target is never on Graduating.
   if (query.stage === "almost" && candidate.progressBps == null) return false;
   if (query.stage === "graduated" && !candidate.graduated) return false;
   if (candidate.participants < query.minParticipants) return false;

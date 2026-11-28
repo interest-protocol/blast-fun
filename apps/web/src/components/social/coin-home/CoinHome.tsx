@@ -22,7 +22,7 @@ import { useSocialViewer } from "../SignInGate";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
 import { rememberHomeFilters, restoreHomeFilters } from "./home-filter-preferences";
-import { parseHomeSections, serializeHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
+import { parseHomeSections, serializeHomeSections, shownHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
 import { HOME_DEFAULT_FEED, activeFilterCount, discoverQueryOf, stageDefaultSort, tabOf, viewSearchOf, viewStateOf, withView, type HomeViewState } from "./home-state";
 import { useTabPrefetch } from "./use-sort-prefetch";
 import { setHomeRows, useHomeRows } from "./use-home-rows";
@@ -244,12 +244,15 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const discovery = (
     <RankingsSlot.Provider key="discovery" value={rankingsStore}>
       <HomeSections
-        empty={<EmptyState framed title="Every section is hidden">Restore sections from Customize Home.</EmptyState>}
+        empty={<EmptyState framed title="Pick what Home shows">{phone ? "Use Customize Home, below." : "Use Customize Home, top right."}</EmptyState>}
         prefs={prefs}
         sections={specs}
       />
     </RankingsSlot.Provider>
   );
+  // A phone keeps one Customize Home in this keyed list, so its open menu survives a move: under the empty card while every section is hidden, last otherwise.
+  const phoneCustomize = <div className={styles.customize} key="customize">{customize}</div>;
+  const phoneBoard = shownHomeSections(prefs).length === 0 ? [discovery, phoneCustomize, tape] : [discovery, tape, phoneCustomize];
   return (
 
     // While lists are late, one line stands in for every section whose list came back empty (CoinHome.module.css).
@@ -258,8 +261,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
         <PinnedLaunches curves={pinned?.curves} now={now} nowMs={nowMs} initialPinSeed={pinned?.seed ?? ""} presales={pinned?.presales} />
-        {phone ? [discovery, tape] : [tape, discovery]}
-        {phone ? <div className={styles.customize}>{customize}</div> : null}
+        {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>
 
