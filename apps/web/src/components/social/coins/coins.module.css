@@ -108,8 +108,9 @@
 .amt:has(input:disabled) { cursor: var(--blast-cursor-blocked, not-allowed); }
 .amt:has(input:focus-visible) { box-shadow: inset 0 0 0 0.125rem var(--focus-color, var(--ink)); }
 .amt label { cursor: inherit !important; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
-/* The Swap board's top line: the side's label and its balance, 12px muted, at either end. It holds the balance chip's height (a line plus 6px of padding, under 24px) from the first paint, so the box does not grow when the balance arrives. */
-.amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 1.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The Swap board's top line: the side's label and its balance, 12px muted, at either end. The trade rail's pay line holds its balance chip's height (a line plus 6px of padding, under 24px) from the first paint, so the box does not grow when the balance arrives; lines with no chip keep their own height. */
+.amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.amt[data-ui-field-variant="amount"] > .amtTop { min-height: 1.5rem; }
 .amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
 /* The balance beside its label: the figure stays on one line, held to its ticker by a no-break space; a long ticker breaks inside itself (the shared `.ticker`), so it shows in full here. */
 .amtTop > span:last-child { min-width: 0; text-align: right; }
@@ -368,11 +369,11 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   [data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.625rem; right: 1.25rem; }
   .swapDialog .tpChip { min-height: 2.5rem; height: 2.5rem; }
 }
-/* On touch: the amount keeps its size at rest as well as in focus (the shared 16px touch input rule would shrink it until tapped), and quick amounts sit 8px apart. The trade rail's balance chip (an InspectValue) answers a 44px target that grows mostly upward, inside the box's 16px padding, and only 6px down, so it stays 8px clear of the control above the box and of the coin picker below it. */
+/* On touch: the amount keeps its size at rest as well as in focus (the shared 16px touch input rule would shrink it until tapped), and quick amounts sit 8px apart. The trade rail's balance chip (an InspectValue) answers a 44px target that grows mostly upward, inside the box's 16px padding, and only 6px down; its box keeps a 14px row gap, so the target stays 8px clear of the control above the box and of the coin picker below it. */
 @media (pointer: coarse) {
   [data-blast-ui] .amtRow.amtRow input { font-size: max(1rem, var(--amount-font-size, 2.125rem)); }
-  .swapDialog .amt { row-gap: max(14px, 0.875rem); }
-  .amtTop [data-inspect-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
+  .swapDialog .amt[data-ui-field-variant="amount"] { row-gap: max(14px, 0.875rem); }
+  .swapDialog .amtTop [data-inspect-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
   .swapDialog .presets { gap: max(8px, 0.5rem); }
   .swapDialog .preset, .swapDialog .tpChip { min-height: 44px; }
   .swapFlip::after { content: ""; position: absolute; inset: -4px; }

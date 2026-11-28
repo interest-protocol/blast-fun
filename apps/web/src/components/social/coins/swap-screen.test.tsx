@@ -349,7 +349,9 @@ test("Swap hides TSUI and its known presales from rows and quick choices", () =>
 test("the amount box's top line holds the balance chip's height before the balance arrives", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   // The chip is a 12px line (17.6px) plus 6px of padding: 23.6px. Without this the box grows 6px when the balance lands.
-  assert.match(css, /\.amtTop \{[^}]*min-height: 24px;/);
+  assert.match(css, /\.amt\[data-ui-field-variant="amount"\] > \.amtTop \{ min-height: 24px; \}/);
+  // Lines with no chip (the rail's "You get", the Swap board's plain balances) keep their own height.
+  assert.doesNotMatch(css, /^\.amtTop \{[^}]*min-height/m);
 });
 
 test("on touch the amount keeps its size at rest, quick amounts sit 8px apart and the trade rail's balance chip target clears its neighbours", () => {
@@ -359,8 +361,9 @@ test("on touch the amount keeps its size at rest, quick amounts sit 8px apart an
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
   // 44px target: 38px less the chip's height above it (inside the 16px padding), 6px below; 6px + 8px clear = the 14px row gap.
-  assert.match(touch, /\.swapDialog \.amt \{ row-gap: 14px; \}/);
-  assert.match(touch, /\.amtTop \[data-inspect-value\]::after \{ top: min\(0px, calc\(100% - 38px\)\); bottom: -6px; \}/);
+  assert.match(touch, /\.swapDialog \.amt\[data-ui-field-variant="amount"\] \{ row-gap: 14px; \}/);
+  // (0,3,1) outranks the workspace's coarse InspectValue target, (0,2,1), whatever the stylesheet order.
+  assert.match(touch, /\.swapDialog \.amtTop \[data-inspect-value\]::after \{ top: min\(0px, calc\(100% - 38px\)\); bottom: -6px; \}/);
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
   assert.match(touch, /\.swapDialog \.presets \{ gap: 8px; \}/);
 });
