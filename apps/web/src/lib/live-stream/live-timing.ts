@@ -149,6 +149,8 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let socket: TimingSocket | null = null;
   let lastFrameMs = Number.NEGATIVE_INFINITY;
   let timeFromMs = Number.POSITIVE_INFINITY;
+  /** The last reading of the wall clock, kept frame or not: a step is measured against this. */
+  let lastSeenMs = Number.NEGATIVE_INFINITY;
 
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
@@ -175,7 +177,9 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
 
 /** Skip the replay that follows a connect or a fence. */
   const grace = () => {
-    timeFromMs = deps.now() + RESUME_GRACE_MS;
+    const at = deps.now();
+    timeFromMs = at + RESUME_GRACE_MS;
+    lastSeenMs = at;
   };
 
   return {
@@ -215,13 +219,24 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       const receipt = deps.now();
       // `now` is the wall clock, which NTP or a resume can step backwards. That
       // strands both anchors in the future, and throttling or gating on a stale
-      // one would silence the tab for the size of the step, however large. A
-      // step also invalidates the clock offset, so start over: clear the stamp
-      // and take the grace again rather than trusting the frames either side.
-      if (receipt < lastFrameMs) {
+      // one would silence the tab for the size of the step, however large. So
+      // start over: clear the stamp and take the grace again rather than trust
+      // the frames either side. The step is measured against the last time this
+      // tab looked at the clock, not the last frame it kept, because a step
+      // inside the grace itself happens before any frame is kept and would
+      // otherwise go unnoticed until the stranded deadline expired.
+      //
+      // A step also moves the clock out from under the offset, and the offset
+      // keeps whichever sample had the shortest round trip, so a stale one can
+      // outlive many pongs. Drop it: `frameSegments` omits the cross-clock
+      // segments until this socket's next ping answers, which is better than
+      // reporting a `chain` that is wrong by the size of the step.
+      if (receipt < lastSeenMs) {
         lastFrameMs = Number.NEGATIVE_INFINITY;
+        clock = new ClockOffset();
         grace();
       }
+      lastSeenMs = receipt;
       if (receipt < timeFromMs) return;
       if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
       lastFrameMs = receipt;

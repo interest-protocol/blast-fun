@@ -215,6 +215,62 @@ test("a backward clock step does not silence the tab", () => {
   assert.equal(parseTimingReport(JSON.parse(beacons[1]!))?.hops.paint?.n, 1, "the tab is timing again, not silent for an hour");
 });
 
+// This fails if a step is measured against the last kept frame instead of the
+// last look at the clock. A step inside the grace happens before any frame is
+// kept, so the anchor is still negative infinity and the step goes unnoticed —
+// leaving the grace deadline stranded for the size of the step, not 3 s.
+test("a clock step inside the grace is noticed too", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true }); // grace runs to 503,000
+  now -= 100_000; // a step back before any frame was kept
+  frame();
+  now += 3_001; // the new grace has passed; the stranded one would not have
+  frame();
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1, "the tab recovered 3 s after the step, not 100 s");
+});
+
+// This fails if a backward step keeps the old clock offset. The offset holds
+// whichever pong had the shortest round trip, so a stale one outlives many
+// pongs, and `chain` would be wrong by the size of the step.
+test("a backward clock step drops the stale offset", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  timing.pong(JSON.stringify({ t: now, server_ms: now })); // a tight offset, hard to displace
+  now += 4_000;
+  frame();
+  report();
+  assert.ok(parseTimingReport(JSON.parse(beacons[0]!))?.hops.chain, "chain is recorded while the offset holds");
+  now -= 100_000;
+  frame();
+  now += 3_001;
+  frame();
+  report();
+  const after = parseTimingReport(JSON.parse(beacons[1]!))?.hops;
+  assert.ok(after?.paint, "the tab is still timing");
+  assert.equal(after?.chain, undefined, "chain waits for a fresh offset rather than reporting the step");
+});
+
 // This fails if the board's continent label is unbounded, which would multiply
 // the metric's series and start billing on Grafana's 10,000-series free tier.
 test("the continent label stays one of eight bounded values", () => {
