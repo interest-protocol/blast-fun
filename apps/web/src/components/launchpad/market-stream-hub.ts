@@ -1346,12 +1346,14 @@ export function tabMarketStream(): MarketStreamHub | null {
         // checkpoint that traded, the trade frame arrives first and takes the
         // throttle's slot, so `stats` is what gets timed on a quiet coin.
         //
-        // `status` is not timed; it re-arms the skip. The relay fences a pool
-        // on subscribe, on resume, when one is added to a live socket, and on
-        // a refence, and in that same turn replays its ring and re-sends the
-        // cached `stats` frame, both with their original `timestamp_ms`. Only
-        // the fence marks them, so without this a tab that opens a second coin
-        // reports the cached frame's age as pipeline latency.
+        // `status` is not timed; a fence in it re-arms the skip. The relay
+        // fences a pool on subscribe, on resume, when one is added to a live
+        // socket, and on a refence, and in that same turn replays its ring and
+        // re-sends the cached `stats` frame, both with their original
+        // `timestamp_ms`. Only the fence marks them, so without this a tab that
+        // opens a second coin reports the cached frame's age as latency. The
+        // recorder reads the state, because `status` also carries the relay's
+        // stale and fresh notices, which must not re-arm anything.
         //
         // This covers coin pages only. The relay sends `market` and `stats` to
         // a pool's subscribers, and Home subscribes with no pools, so a Home
@@ -1362,7 +1364,7 @@ export function tabMarketStream(): MarketStreamHub | null {
         // should count those is a product call, not a gap here.
         source.addEventListener("market", ({ data }) => timing.frame(data));
         source.addEventListener("stats", ({ data }) => timing.frame(data));
-        source.addEventListener("status", () => timing.fence());
+        source.addEventListener("status", ({ data }) => timing.fence(data));
         source.addEventListener("pong", ({ data }) => timing.pong(data));
       }
       return source;

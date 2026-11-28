@@ -175,9 +175,33 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   };
   deps.schedule(report, TIMING_REPORT_MS);
 
-/** Skip the replay that follows a connect or a fence. */
-  const grace = () => {
-    const at = deps.now();
+  /**
+   * Skip the replay that follows a connect or a fence, and notice a backward
+   * clock step on the way in.
+   *
+   * `now` is the wall clock, which NTP or a resume can step backwards. That
+   * strands both anchors in the future, and throttling or gating on a stale one
+   * would silence the tab for the size of the step, however large. So clear the
+   * stamp rather than trust the frames either side. The step is measured
+   * against the last time this tab looked at the clock, not the last frame it
+   * kept, because a step inside the grace itself happens before any frame is
+   * kept and would otherwise go unnoticed until the stranded deadline expired.
+   *
+   * A step also moves the clock out from under the offset, and the offset keeps
+   * whichever sample had the shortest round trip, so a stale one can outlive
+   * many pongs. Drop it: `frameSegments` omits the cross-clock segments until
+   * this socket's next ping answers, which is better than reporting a `chain`
+   * that is wrong by the size of the step.
+   *
+   * The check lives here, and not only in `frame`, because a connect or a fence
+   * between the step and the next frame would otherwise move `lastSeenMs`
+   * forward and hide it — leaving the throttle and the offset stranded.
+   */
+  const grace = (at = deps.now()) => {
+    if (at < lastSeenMs) {
+      lastFrameMs = Number.NEGATIVE_INFINITY;
+      clock = new ClockOffset();
+    }
     timeFromMs = at + RESUME_GRACE_MS;
     lastSeenMs = at;
   };
@@ -192,15 +216,25 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
     },
     /**
-     * A `status` frame: the relay has fenced this pool and is about to replay
-     * its ring and re-send its cached `stats`, in the same turn. Those carry
-     * their original `timestamp_ms`, so the grace has to start again here, not
-     * only when a socket opens. A fence follows a subscribe, a resume, a pool
-     * added to a live socket, or a refence, so this costs a few seconds of
-     * samples a handful of times per tab.
+     * A `status` frame. Only a fence re-arms the skip: a fence is about to
+     * replay its ring and re-send its cached `stats` in the same turn, and
+     * those carry their original `timestamp_ms`, so the grace has to start
+     * again here and not only when a socket opens. A fence follows a
+     * subscribe, a resume, a pool added to a live socket, or a refence, so
+     * this costs a few seconds of samples a handful of times per tab.
+     *
+     * `status` is not only a fence, which is why the state is read. The relay
+     * also broadcasts `stale` after 30 s without engine progress and `fresh`
+     * when it moves again — and it sends `fresh` *before* delivering the
+     * backlog that recovery produced. Re-arming on that would skip the whole
+     * stall, so the board would show a healthy p95 straight through the one
+     * incident it exists to show. Only a real fence carries `live`.
      */
-    fence(): void {
-      grace();
+    fence(data: string | undefined): void {
+      try {
+        const { state } = JSON.parse(data ?? "") as { state?: unknown };
+        if (state === "live") grace();
+      } catch { /* a malformed status is not a fence */ }
     },
     pong(data: string | undefined): void {
       try {
@@ -217,25 +251,9 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
     frame(data: string | undefined): void {
       if (!deps.visible()) return;
       const receipt = deps.now();
-      // `now` is the wall clock, which NTP or a resume can step backwards. That
-      // strands both anchors in the future, and throttling or gating on a stale
-      // one would silence the tab for the size of the step, however large. So
-      // start over: clear the stamp and take the grace again rather than trust
-      // the frames either side. The step is measured against the last time this
-      // tab looked at the clock, not the last frame it kept, because a step
-      // inside the grace itself happens before any frame is kept and would
-      // otherwise go unnoticed until the stranded deadline expired.
-      //
-      // A step also moves the clock out from under the offset, and the offset
-      // keeps whichever sample had the shortest round trip, so a stale one can
-      // outlive many pongs. Drop it: `frameSegments` omits the cross-clock
-      // segments until this socket's next ping answers, which is better than
-      // reporting a `chain` that is wrong by the size of the step.
-      if (receipt < lastSeenMs) {
-        lastFrameMs = Number.NEGATIVE_INFINITY;
-        clock = new ClockOffset();
-        grace();
-      }
+      // A backward clock step takes the grace again, and clears the anchors it
+      // stranded; see `grace`.
+      if (receipt < lastSeenMs) grace(receipt);
       lastSeenMs = receipt;
       if (receipt < timeFromMs) return;
       if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
