@@ -13,7 +13,7 @@ import {
   isHTTPAccessFallbackError,
 } from "next/dist/client/components/http-access-fallback/http-access-fallback.js";
 
-import type { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
+import { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import type { ComponentProps } from "react";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
@@ -25,6 +25,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { COIN_FIXTURE } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FOREIGN_OBJECT_ID, startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
+import { BLAST_INFRA_KEY_HEADER } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { TEST_BLAST_INFRA_KEY } from "../../../../../../test/fixtures/modules/launchpad-market/testing.ts";
 
 // The page reads through the private backend relay. This presentation test keeps the
@@ -34,6 +35,7 @@ const webReader = import.meta.resolve("#web/lib/backend-api/coin-page.ts");
 const backendHandler = import.meta.resolve("@blast/server/private/coin-page.ts");
 const runtime = import.meta.resolve("@blast/server/modules/launchpad-coin/runtime.ts");
 const serverRead = import.meta.resolve("@blast/server/modules/launchpad-coin/read.ts");
+const initialMarket = import.meta.resolve("#web/modules/launchpad-coin/initial-market.ts");
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
@@ -72,6 +74,22 @@ registerHooks({
           export const readCoinTypePageFromBackend = coinTypeBackendPageRead(dependencies);
         `)}`,
       };
+    // The page's first market read goes through the backend relay, which this test has not; while a test sets
+    // `globalThis.coinPageMarket` to the fixture's origin, it reads the keyed fixture directly instead.
+    if (specifier === "#web/modules/launchpad-coin/initial-market.ts")
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(`
+          import * as relayed from ${JSON.stringify(initialMarket)};
+          export const { wantsInitialMarket, initialQuoteRate } = relayed;
+          export function initialMarketDependencies(expected, headers) {
+            const origin = globalThis.coinPageMarket;
+            if (!origin) return relayed.initialMarketDependencies(expected, headers);
+            const keyed = (input, init) => fetch(input, { ...init, headers: { ${JSON.stringify(BLAST_INFRA_KEY_HEADER)}: ${JSON.stringify(TEST_BLAST_INFRA_KEY)} } });
+            return { origin, fetch: keyed, now: Date.now, timeoutMs: 3000, statusCacheMs: 0, expected };
+          }
+        `)}`,
+      };
     return nextResolve(specifier, context);
   },
 });
@@ -96,10 +114,17 @@ before(async () => {
 
 after(() => fixture.close());
 
-/** The page's terminal: its first child. */
+function screenOf(element: ReactElement): ReactElement<ComponentProps<typeof BondingCoinScreen>> {
+  const [boundary] = (element as ReactElement<{ children: ReactElement[] }>).props.children;
+  assert.ok(isValidElement<{ children: ReactNode }>(boundary));
+  const screen = boundary.props.children;
+  assert.ok(isValidElement<ComponentProps<typeof BondingCoinScreen>>(screen) && screen.type === BondingCoinScreen);
+  return screen;
+}
+
 function terminalOf<P>(element: ReactElement): ReactElement<P> {
-  const [screen] = (element as ReactElement<{ children: ReactElement<{ slots: P }>[] }>).props.children;
-  return { ...screen!, props: screen!.props.slots };
+  const screen = screenOf(element);
+  return { ...screen, props: screen.props.slots as P };
 }
 
 function params(coinKey: string, search: Record<string, string | string[]> = {}) {
@@ -224,7 +249,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.equal(badge?.textContent, "V1");
     assert.equal(badge?.querySelector("svg"), null);
     assert.equal(dom.querySelector('.status[data-tone="live"]')?.textContent, "Graduated");
-    assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy BLAST.*You pay.*You get/);
+    assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
     assert.equal(dom.querySelector('[role="dialog"], [aria-label="Trading activity"]'), null);
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Trade details");
@@ -363,24 +388,42 @@ test("indexed lifecycle data never enables execution before the launch can be re
   Object.assign(fixture.state, {indexed: "live", fresh: "live"});
 });
 
-test("a direct link's chart interval and range reach the chart, so a refresh reads the same history", async () => {
+test("a direct link's chart interval and range reach the chart, so a reload reads the same history", async () => {
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  const chart = async (search: Record<string, string>) => {
+    const element = (await CoinPage(params(COIN_FIXTURE.launchId, search))) as ReactElement;
+    return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
+  };
   try {
-    const chart = async (search: Record<string, string>) => {
-      const element = (await CoinPage(params(COIN_FIXTURE.launchId, search))) as ReactElement;
-      return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
-    };
     const linked = await chart({ interval: "1h", range: "7d" });
     assert.deepEqual(linked.props.controls, { interval: "1h", range: "7d" });
     const details = JSDOM.fragment(renderToStaticMarkup(linked)).querySelector('button[aria-label="Source details"]');
     assert.equal(details, null);
+    // Without the relay the chart read fails, and a failed read judges nothing: the default 24 hours stays (`quietRange`).
     const plain = await chart({ interval: "bogus" });
-    assert.deepEqual(plain.props.controls, { interval: "15m", range: "24h" });
+    assert.deepEqual(plain.props.controls, { interval: "15m", range: "24h" }, "a failed chart read keeps the default 24 hours");
     assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "1w", range: "all" });
     assert.deepEqual((await chart({ range: "live", interval: "1h" })).props.controls, { interval: "1s", range: "live" });
     Object.assign(fixture.state, { indexed: "live", fresh: "live" });
     assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" });
   } finally {
+    Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
+  }
+});
+
+test("with candles, a quiet default range opens on all history and a linked range stays", async () => {
+  // The fixture's trades are all older than a day, so the migrated default 24 hours holds none of them.
+  Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  (globalThis as { coinPageMarket?: string }).coinPageMarket = fixture.origin;
+  const chart = async (search: Record<string, string>) => {
+    const element = (await CoinPage(params(COIN_FIXTURE.launchId, search))) as ReactElement;
+    return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
+  };
+  try {
+    assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" }, "a quiet 24 hours opens on every trade");
+    assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
+  } finally {
+    delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   }
 });
@@ -420,7 +463,7 @@ test("a durable activity link opens Activity at its record, with the configured 
 test("the Blast coin page uses quote and venue icons, preserves cover and links, and mounts trading once", async () => {
   Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
   const element = await CoinPage(params(COIN_FIXTURE.launchId)) as ReactElement<{ children: ReactElement[] }>;
-  const screen = element.props.children[0]! as ReactElement<ComponentProps<typeof BondingCoinScreen>>;
+  const screen = screenOf(element);
   const html = renderToStaticMarkup(cloneElement(screen, {
     details: { tagline: "A permanent launch", cover: { url: "https://example.com/cover.webp", width: 1536, height: 512 }, links: [{ label: "Docs", url: "https://example.com/docs" }] },
     slots: { ...screen.props.slots, chart: <p>Chart fixture</p>, execution: <p>Trading fixture</p>, activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>, theses: <p>Theses fixture</p> },

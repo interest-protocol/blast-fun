@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
@@ -8,15 +9,15 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
-import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, preferredChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, pageLifecycle, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
-import { readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
-import { initialMarketDependencies, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
+import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
@@ -92,6 +93,32 @@ function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query:
   return { ...chart, initialControls: { ...chart.initialControls, interval: allChartInterval(chart.source.launchAt, Date.now()) } };
 }
 
+/**
+ * The chart a visit opens on, with its first read. A saved range that is quiet on this coin opens on all
+ * history instead (`quietRange`), once, unsaved and out of the URL; a linked range stays as linked.
+ */
+async function readEntryChart(
+  chartFor: (query: URLSearchParams) => ReturnType<typeof chartWithAllInterval>,
+  query: URLSearchParams,
+  market: Parameters<typeof readChartSnapshot>[2] | null,
+) {
+  const chart = chartFor(query);
+  if (!market || typeof chart === "string") return { chart, snapshot: undefined };
+  const now = Date.now();
+  const snapshot = await readChartSnapshot(chart.source, chart.initialControls, market, now);
+  // A failed pool read judges nothing, and costs no second read (`quietRange`).
+  const reads = snapshot.pools.map(([, read]) => read.section);
+  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now)) return { chart, snapshot };
+  const all = new URLSearchParams(query);
+  all.set("range", "all");
+  const wide = chartFor(all);
+  if (typeof wide === "string") return { chart, snapshot };
+  const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
+  const bounded = new Map(snapshot.pools);
+  if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
+  return { chart: wide, snapshot: wider };
+}
+
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
   const resolved = await resolveCoinPage(params);
   if (resolved.kind === "not-found") notFound();
@@ -112,7 +139,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   if (!poolCoin) {
     return (
       <>
-        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />} />
+        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
+          timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
         <CoinTypeTag coinType={coin.coinType} />
       </>
     );
@@ -178,10 +206,13 @@ async function renderLaunchCoin(
   const market = browserMarket && page.confirmed && wantsInitialMarket(new Headers(requestHeaders), `/coin/${coinKey}`)
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
-  const chart = chartWithAllInterval(coinChartOptions(page, browserMarket, requestedControls), chartQuery, savedControls);
-  const [initialChart, initialActivity] = await Promise.all([
-    market && typeof chart !== "string" ? readChartSnapshot(chart.source, chart.initialControls, market, Date.now()) : undefined,
+  const chartFor = (query: URLSearchParams) =>
+    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, savedControls);
+  // Seed the quote rate alongside the entry chart so its market cap can paint with the first HTML.
+  const [{ chart, snapshot: initialChart }, initialActivity, quoteRate] = await Promise.all([
+    readEntryChart(chartFor, chartQuery, market),
     market ? readActivityPage(launchId, listStart(launchId, anchor), market) : undefined,
+    market ? initialQuoteRate(identity.quoteType, new Headers(requestHeaders)) : null,
   ]);
   const slots = coinTerminalSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
@@ -192,7 +223,9 @@ async function renderLaunchCoin(
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;
   return (
     <LiveScreen enabled={flags.liveScreen}>
-      <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      <HydrationBoundary state={quoteRate ?? undefined}>
+        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>
   );

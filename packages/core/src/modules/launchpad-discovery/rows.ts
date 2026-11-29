@@ -77,9 +77,13 @@ export type LegacyCoinMarket = Readonly<{
   totalSupplyAtoms?: string;
   circulatingSupplyAtoms?: string;
   marketCapUsd?: string;
+  fdvAsOfMs?: number;
   feeRate?: number;
   description?: string;
 }>;
+
+/** A curve's opening round as a card shows it: the quote atoms bidders put in, and when the round ends (null before it is shared). */
+export type DiscoveryOpeningRound = Readonly<{ potQuote: string; endsAtMs: number | null }>;
 
 export type LegacyDiscoveryMarket = Readonly<Pick<DiscoveryResponse, "legacyFdvUsd" | "legacyMarket">>;
 
@@ -94,6 +98,8 @@ export type DiscoveryResponse = Readonly<{
   legacyMarket?: Readonly<Record<string, LegacyCoinMarket>>;
   /** R3-23: the launch IDs on this page whose coin Blast verified; absent when none (and from older servers). */
   verifiedTeam?: readonly string[];
+  /** The opening rounds of this page's `opening_round` rows, keyed by launch ID; outside the strict row like `metrics`. Absent when none (and from older servers). */
+  openingRounds?: Readonly<Record<string, DiscoveryOpeningRound>>;
 }>;
 
 /** What `GET /api/launchpad/wallets/{address}/launches` serves: one page of the wallet's launches as display rows. */
@@ -219,6 +225,7 @@ export function parseDiscoveryResponse(value: unknown): DiscoveryResponse {
     ...(featured === undefined ? {} : { featured }),
     ...(error ? { error } : {}),
     ...(rawMetrics ? { metrics } : {}),
+    ...parseOpeningRounds(section, (value as { openingRounds?: unknown }).openingRounds),
     ...parseLegacyFdv(view, (value as { legacyFdvUsd?: unknown }).legacyFdvUsd),
     ...parseLegacyMarket(view, (value as { legacyMarket?: unknown }).legacyMarket),
   };
@@ -248,6 +255,7 @@ const legacyCoinMarketSchema = z.object({
   totalSupplyAtoms: z.string().regex(ATOMIC).optional().catch(undefined),
   circulatingSupplyAtoms: z.string().regex(ATOMIC).optional().catch(undefined),
   marketCapUsd: z.string().regex(/^(0|[1-9][0-9]{0,39})(\.[0-9]{1,192})?$/).optional().catch(undefined),
+  fdvAsOfMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional().catch(undefined),
   feeRate: z.number().int().nonnegative().lt(1_000_000).optional().catch(undefined),
   description: z.string().trim().min(1).max(1024).optional().catch(undefined),
 });
@@ -261,6 +269,23 @@ function parseLegacyMarket(view: unknown, value: unknown): Pick<DiscoveryRespons
     if (entry.success) legacyMarket[coinType] = entry.data;
   }
   return { legacyMarket };
+}
+
+const openingRoundSchema = z.object({
+  potQuote: z.string().regex(ATOMIC),
+  endsAtMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable(),
+});
+
+/** The opening rounds of the section's `opening_round` rows. They are extra: a malformed entry is dropped, never the section. */
+function parseOpeningRounds(section: Section<DiscoveryPageData>, value: unknown): Pick<DiscoveryResponse, "openingRounds"> {
+  if (!value || typeof value !== "object" || (section.state !== "available" && section.state !== "stale")) return {};
+  const raw = value as Record<string, unknown>;
+  const rounds: Record<string, DiscoveryOpeningRound> = {};
+  for (const row of section.data.rows) {
+    const entry = row.lifecycle === "opening_round" ? openingRoundSchema.safeParse(raw[row.launchId]) : null;
+    if (entry?.success) rounds[row.launchId] = { potQuote: entry.data.potQuote, endsAtMs: entry.data.endsAtMs };
+  }
+  return Object.keys(rounds).length > 0 ? { openingRounds: rounds } : {};
 }
 
 /** Marks the rows the response's `verifiedTeam` names. The mark is extra: a malformed list marks nothing. */

@@ -9,6 +9,7 @@ import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { walletCoinViews } from "#web/components/social/coins/coin-model.ts";
 import { ACCESS_TOKEN, walletReads } from "../../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { createWorkspaceStore } from "../model";
 import { CoinPanel, type CoinPanelProps } from "./CoinPanel";
 import { PresalePanel, type PresalePanelProps } from "./PresalePanel";
@@ -47,23 +48,24 @@ test("returning to a coin waits for an invalidated exact wallet balance and a ne
   const reads: CoinPanelProps["reads"] = { coin: async () => ({ coin_type: original.coin_type, symbol: "KSTL", name: "Kestrel", decimals: 9, price_usd: "0.0021" }), chart: async () => null, holders: async () => null, activity: async () => null };
   const render = async (visible: boolean) => { await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}><CoinPanel panel_id="A" asset={original} coin_setup={setup} onSetupChange={() => {}} effective_visibility={visible} actions={{ trade: kit, authenticated: true, actor_key: "account:A", confirmation: { status: "ready", enabled: false }, signIn() {} }} reads={reads} /></SocialViewerProvider></QueryProvider>)); };
   const submit = () => document.querySelector<HTMLButtonElement>("[data-coin-submit]")!;
+  // Past the quote pause, so a cached quote or old balance has had its chance to enable Buy.
   const debounce = async () => { await act(async () => new Promise((resolve) => setTimeout(resolve, 350))); };
+  // The enabling chain (balance, holdings, quote pause, quote) runs on real timers: a loaded host needs more than one pause.
+  const enabled = (description: string) => waitFor(() => !submit().disabled, description);
   try {
     await render(true);
     assert.equal(releaseBalance.length, 1);
     await act(async () => releaseBalance[0]!());
-    await debounce();
-    assert.equal(submit().disabled, false);
+    await enabled("Buy after the first exact balance and quote");
     assert.equal(quotes, 1);
     await render(false);
     await client.invalidateQueries({ queryKey: queryKeys.me.walletBalances, refetchType: "none" });
     await render(true);
+    await waitFor(() => releaseBalance.length === 2, "a new exact balance read on return");
     await debounce();
-    assert.equal(releaseBalance.length, 2);
     assert.equal(submit().disabled, true, "an old wallet and cached quote cannot authorize a returned panel");
     await act(async () => releaseBalance[1]!());
-    await debounce();
-    assert.equal(submit().disabled, false);
+    await enabled("Buy after the new exact balance and quote");
     assert.equal(quotes, 2, "a return obtains a new executable quote");
   } finally {
     await act(async () => root.unmount());

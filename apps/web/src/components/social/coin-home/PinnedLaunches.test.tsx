@@ -8,6 +8,8 @@ import { fixtureList, FIXTURE_NOW } from "../../../../../../packages/core/test/f
 import { handleDiscoveryRequest } from "@blast/server/modules/launchpad-discovery/resource.ts";
 import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 import { parseDiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
+import { FEATURED_PRESALES_AS_OF_HEADER, type FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts";
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -33,14 +35,14 @@ async function rankedCurves() {
   return parseDiscoveryResponse(await response.json());
 }
 
-async function mount(t: TestContext, seed: Readonly<{ presales?: typeof presales; curves?: Awaited<ReturnType<typeof curves>>; ranking?: Awaited<ReturnType<typeof rankedCurves>>; now?: number; pinSeed?: string; fetch?: typeof fetch; seeded?: Readonly<{ presales?: typeof presales; curves?: BondingHeroSeed }> }>) {
+async function mount(t: TestContext, seed: Readonly<{ presales?: typeof presales; curves?: Awaited<ReturnType<typeof curves>>; ranking?: Awaited<ReturnType<typeof rankedCurves>>; now?: number; pinSeed?: string; fetch?: typeof fetch; seeded?: Readonly<{ presales?: FeaturedPresalesRead; curves?: BondingHeroSeed }> }>) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = seed.fetch ?? (async () => Response.json({ details: { tagline: null, cover: null, links: [] } }));
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  if (seed.presales) client.setQueryData(featuredPresalesQuery().queryKey, seed.presales);
+  if (seed.presales) client.setQueryData(featuredPresalesQuery().queryKey, { presales: seed.presales, asOfMs: Date.now() });
   if (seed.curves) client.setQueryData(bondingFeaturedQuery().queryKey, seed.curves);
   if (seed.ranking) client.setQueryData(bondingCatalogQuery("bonding", "progress", "", null).queryKey, seed.ranking);
   t.after(async () => {
@@ -64,7 +66,7 @@ test("Home can open on the highest ranked live curve with two pinned presales", 
   const slides = [...container.querySelectorAll(".slide:not([data-visual-copy])")];
   assert.equal(slides.length, 3);
   const first = container.querySelector(".slide:not([inert])");
-  assert.match(first?.textContent ?? "", /Closest to graduation · 83\.33%/);
+  assert.match(first?.textContent ?? "", /Graduating · 83\.33%/);
   assert.match(first?.textContent ?? "", /Pixel 7/);
   assert.equal(first?.querySelector("a")?.getAttribute("href"), `/coin/${encodeURIComponent(`0x${"12".repeat(31)}ff::meme::MEME`)}`);
 });
@@ -72,7 +74,20 @@ test("Home can open on the highest ranked live curve with two pinned presales", 
 test("Home shows the closest coin once when Blast has already pinned it", async (t) => {
   const container = await mount(t, { presales, curves: await curves(true, `0x${"12".repeat(32)}`), ranking: await rankedCurves() });
   assert.equal(container.querySelectorAll(".slide:not([data-visual-copy])").length, 3);
-  assert.doesNotMatch(container.textContent ?? "", /Closest to graduation/);
+  assert.doesNotMatch(container.textContent ?? "", /Graduating/);
+});
+
+test("a reused stale Bonding hero keeps its timestamp and stays pending on Home", async (t) => {
+  const { section, ...ranked } = await rankedCurves();
+  assert.equal(section.state, "available");
+  const container = await mount(t, {
+    presales, pinSeed: "page-a",
+    curves: { ...ranked, featured: false, section: { ...section, state: "stale", reason: "indexer-lag" } },
+  });
+  const first = container.querySelector(".slide:not([inert])");
+  assert.match(first?.textContent ?? "", /Graduating · 83\.33%/);
+  assert.ok(first?.querySelector(`[data-timing-state="pending"][data-timing-as-of="${section.provenance.timestampMs}"]`));
+  assert.ok(container.querySelector('.slide[inert] [data-timing-state="settled"]'));
 });
 
 test("Home continues past a ranked page containing only curves that reached their target", async (t) => {
@@ -141,26 +156,41 @@ test("the carousel names its slides as launches", async (t) => {
 });
 
 test("without a server seed the bar fills in when the browser's reads answer", async (t) => {
+  const maxAge = WORKLOAD_ROUTES.market.maxLagMs;
+  const staleObservation = Date.now() - maxAge - 1_000;
   const raw = async () => (await handleDiscoveryRequest(new Request("https://blast.test/api/launchpad/discovery?catalog=featured"), discoveryFixtureEngine({ state: () => "serving", now: () => FIXTURE_TIMESTAMP_MS }), async () => [])).json() as Promise<Record<string, unknown>>;
   const body = { ...(await raw()), featured: true };
   const answer = async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes("/api/social/presales/featured")) return Response.json({ presales });
+    if (url.includes("/api/social/presales/featured")) return Response.json({ presales }, {
+      headers: { [FEATURED_PRESALES_AS_OF_HEADER]: String(staleObservation) },
+    });
     if (url.includes("catalog=featured")) return Response.json(body);
     return Response.json({ details: { tagline: null, cover: null, links: [] } });
   };
   const container = await mount(t, { fetch: answer as typeof fetch });
   await waitFor(() => container.querySelector('[aria-roledescription="carousel"]'), "the carousel");
   assert.ok(container.querySelectorAll(".slide:not([data-visual-copy]) a").length > presales.length, "presales and curves both arrived");
+  const funding = container.querySelector(`[data-timing-as-of="${staleObservation}"][data-timing-max-age-ms="${maxAge}"]`);
+  assert.match(funding?.textContent ?? "", /filled| of /, "a newly fetched card still exposes its stale funding age");
 });
 
 test("server seeds paint the bar with no browser read", async (t) => {
   const pinned = await curves(true);
+  const asOfMs = Date.now() - 1_000;
   const reads: string[] = [];
   const container = await mount(t, {
     fetch: (async (input: RequestInfo | URL) => { reads.push(String(input)); return Response.json({ details: { tagline: null, cover: null, links: [] } }); }) as typeof fetch,
-    seeded: { presales, curves: { answer: pinned, details: {}, nowMs: Date.now() } },
+    seeded: { presales: { presales, asOfMs }, curves: { answer: pinned, details: {}, nowMs: Date.now() } },
   });
   assert.equal(container.querySelectorAll('[aria-roledescription="carousel"]').length, 1);
+  assert.ok(container.querySelector(`[data-timing-state="settled"][data-timing-as-of="${asOfMs}"]`));
   assert.deepEqual(reads.filter((url) => url.includes("/featured")), [], "fresh seeds are not read again");
+});
+
+test("a featured sale remains timing-pending when its server seed has no funding observation", async (t) => {
+  const container = await mount(t, { curves: await curves(false), seeded: { presales: { presales: [presales[0]!] } } });
+  const timing = container.querySelector('a[href^="/presale/"] [data-timing-state="pending"]');
+  assert.ok(timing);
+  assert.equal(timing.hasAttribute("data-timing-as-of"), false);
 });

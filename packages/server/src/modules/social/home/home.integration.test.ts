@@ -1,10 +1,12 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test from "node:test";
 
 import type { Pool } from "pg";
 
+import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
+import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
@@ -31,8 +33,9 @@ import {
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
@@ -140,6 +143,7 @@ type Fixture = Readonly<{
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   following(callsign: string | null, body: unknown, query?: string): Promise<Response>;
   ids: Readonly<{ mayaBuy1: string; leoSell: string; cyQuietBuy: string }>;
+  discoverInstance(overrides: Partial<SocialHomeRouteDependencies>): Fixture["discover"];
   /** Empties this process's caches, as another API process starts: the fleet-wide tier stays. */
   forget(): void;
 }>;
@@ -309,11 +313,17 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
+    const discoverWith = (visible: typeof all, tradeHidden: typeof hidden): Fixture["discover"] => (query = "", options = {}) =>
+      (options.trades === false ? tradeHidden : visible).DISCOVER(get(`/api/social/home${query}`, options.headers), testClient());
     await run({
       admin,
       now,
       replica,
-      discover: (query = "", options = {}) => (options.trades === false ? hidden : all).DISCOVER(get(`/api/social/home${query}`, options.headers), testClient()),
+      discover: discoverWith(all, hidden),
+      discoverInstance: (overrides) => discoverWith(
+        createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
+        createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(false) }),
+      ),
       coins: (query, options = {}) => (options.trades === false ? hidden : all).COINS(get(`/api/social/home/coins${query}`), testClient()),
       thread: (query) => all.ACTIVITY(get(`/api/social/home/activity${query}`), testClient()),
       market: (query) => all.MARKET(get(`/api/social/home/market${query}`), testClient()),
@@ -364,7 +374,7 @@ test("Home origin cache spends the edge freshness budget, is one read for every 
     assert.notDeepEqual(hidden.coins, first.coins, "Trade-hidden requests must not reuse visible trade results");
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_symbol = 'REFRESHED' WHERE presale_id = $1", [P.orbit]);
     // Another sort of the same window reuses the window read: same coins, no new read.
-    const volume = await ok<HomeCoinsPage>(await discover("?sort=trending"), "home-coins-page");
+    const volume = await ok<HomeCoinsPage>(await discover("?sort=trending"), "home-coins-page", "public, s-maxage=7, stale-while-revalidate=20");
     assert.equal(volume.coins.find((coin) => coin.presale_id === P.orbit)?.symbol, first.coins.find((coin) => coin.presale_id === P.orbit)?.symbol);
     // Another process sends the same read with the same remaining freshness, without reading the window again.
     forget();
@@ -373,6 +383,90 @@ test("Home origin cache spends the edge freshness budget, is one read for every 
     const refreshed = await ok<HomeCoinsPage>(await discover(), "home-coins-page");
     assert.equal(refreshed.coins.find((coin) => coin.presale_id === P.orbit)?.symbol, "REFRESHED");
   }, { cached: true, elapsedMs: () => elapsed });
+});
+
+test("Discover reuses one facts read across API instances and preserves the full page, its scope and its age", { skip }, async (t) => {
+  const url = process.env.BLAST_TEST_REDIS_URL;
+  assert.ok(url);
+  assert.equal(new URL(url).hostname, "127.0.0.1");
+  const connections = [createRedisConnection(url, "cache"), createRedisConnection(url, "cache")];
+  t.after(() => { for (const connection of connections) connection.close(); });
+  for (const connection of connections) {
+    await connection.warm();
+    assert.equal(await connection.execute(["PING"]), "PONG");
+  }
+  const namespace = `home-facts:${randomUUID()}`;
+  await withFixture(async ({ now, replica, discoverInstance }) => {
+    let reads = 0;
+    let pageBuilds = 0;
+    let proveOverlap = false;
+    const sharedActivity = Promise.withResolvers<void>();
+    let elapsed = 0;
+    const readNow = () => now + elapsed;
+    t.mock.method(Date, "now", readNow);
+    const db: ReadableDatabase = {
+      async read(text, values, rowMode) {
+        if (text.includes("AS holders_at_start")) reads++;
+        if (text.includes("AS events_total")) pageBuilds++;
+        if (proveOverlap && text.includes("AS atoms") && text.includes("home_who")) {
+          if (text.includes("jsonb_to_recordset")) sharedActivity.resolve();
+          else await sharedActivity.promise;
+        }
+        // Give each request the same observed watermark for full JSON comparisons.
+        return replica.read(text.replace("presale_timestamp_ms, observed_ms", `presale_timestamp_ms, ${now}::text AS observed_ms`), values, rowMode);
+      },
+    };
+    const api = (connection: typeof connections[number]) => discoverInstance({
+      database: () => db,
+      now: readNow,
+      shared: createPublicReadCache(connection, namespace, PEPPER, { expireFromReadStart: true }),
+      caches: {
+        discover: createReadCache(10_000, 64, readNow),
+        discoverBase: createReadCache(10_000, 12, readNow),
+      },
+    });
+    const [first, second] = connections.map(api);
+    const uncached = discoverInstance({ database: () => db, now: readNow });
+    const flags = "mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&recent_buys=2&ranked=1";
+    const cases = [
+      ["stage=all&sort=relevant&presales=1", true],
+      ["stage=almost&sort=progress", true],
+      ["stage=new&sort=newest", true],
+      ["stage=all&sort=held", false],
+    ] as const;
+    for (const window of ["1h", "24h"]) {
+      for (const [query, trades] of cases) {
+        const path = `?window=${window}&${query}&${flags}&limit=2`;
+        const expected = await ok<HomeCoinsPage>(await uncached(path, { trades }), "home-coins-page");
+        const nextPage = expected.next_cursor ? `&cursor=${encodeURIComponent(expected.next_cursor)}` : "&page=2";
+        const nextPath = path + nextPage;
+        const expectedNext = await ok<HomeCoinsPage>(await uncached(nextPath, { trades }), "home-coins-page");
+        const before = reads;
+        // Different pages contend for the same facts. On the first pair, hold the
+        // owner's activity read until the peer reads activity from the shared facts.
+        proveOverlap = window === "1h" && query === cases[0][0];
+        const deadline = setTimeout(() => sharedActivity.reject(new Error("Facts must publish while activity is pending")), 5_000);
+        const [page, next] = await Promise.all([first(path, { trades }), second(nextPath, { trades })])
+          .finally(() => clearTimeout(deadline));
+        proveOverlap = false;
+        assert.deepEqual(await ok<HomeCoinsPage>(page, "home-coins-page"), expected);
+        assert.deepEqual(await ok<HomeCoinsPage>(next, "home-coins-page"), expectedNext);
+        assert.equal(reads - before, 1, `exactly one facts query across both instances for ${path}`);
+      }
+    }
+    const query = "?window=24h&stage=all&sort=relevant&presales=1&" + flags;
+    elapsed = 2_500;
+    const later = await ok<HomeCoinsPage>(await second(query + "&limit=3"), "home-coins-page", "public, s-maxage=7, stale-while-revalidate=20");
+    assert.equal(later.as_of.lag_ms, 0);
+    const before = reads;
+    const pagesBefore = pageBuilds;
+    elapsed = 10_000;
+    const refreshed = await Promise.all(connections.map((connection) => api(connection)(query + "&limit=3")));
+    const [pageA, pageB] = await Promise.all(refreshed.map((response) => ok<HomeCoinsPage>(response, "home-coins-page")));
+    assert.deepEqual(pageA, pageB);
+    assert.equal(reads - before, 1, "a page added later cannot outlive its facts");
+    assert.equal(pageBuilds - pagesBefore, 1, "the refreshed page is shared across instances");
+  });
 });
 
 test("Discover exposes only the latest confirmed buy per coin in its opt-in response", { skip }, () =>
@@ -488,7 +582,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       ($1,'bluefin',$4,$7,NULL), ($2,'bluefin',$5,$7,'0.773101637'),
       ($3,'cetus',$4,$7,'0.004'), ($3,'bluefin',$4,$7,'0.007'),
       ($1,'cetus',$4,$8,'99999'), ($1,'cetus',$6,$7,'99999')`,
-    [joey, bcat, coinOf(P.orbit, "ORBIT"), now, now - 2 * HOUR, now - DAY, marketCheckpoint, marketCheckpoint + 1]);
+    // The window counts whole minutes, from the first minute start at or after the clock less 24 h. This row opens the window
+    // of a clock one minute back (the market-lag case below), so it sits one minute before the window of a clock at `now`.
+    [joey, bcat, coinOf(P.orbit, "ORBIT"), now, now - 2 * HOUR, Math.ceil((now - MINUTE - DAY) / MINUTE) * MINUTE, marketCheckpoint, marketCheckpoint + 1]);
 
     const pending = await ok<HomeCoinsPage>(await discover(dailyTrending), "home-coins-page");
     assert.deepEqual(pending.coins, withoutView.coins);
@@ -520,6 +616,17 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
 
     const watchlist = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(joey)}&dex_volume=1`), "home-coins-page");
     assert.deepEqual(watchlist.coins[0]?.dex_volume, joeyVolume);
+    // Its curve's trades in the window count with its swaps (the volume does not drop at graduation); a DEX trade's tape row
+    // is that swap's, never counted twice, and a curve trade before the window's first minute is out.
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,usd_value,venue)
+      VALUES ($1,9001,4294967295,0,$2,'curve','trade_buy','market',$4,$4,$3,$5,1,1,'1.5','blast_curve'),
+        ($1,9002,4294967295,0,$2,'swap','trade_sell','market',$4,$4,$3,$5,1,1,'7','cetus'),
+        ($1,9003,4294967295,0,$6,'old','trade_buy','market',$4,$4,$3,$5,1,1,'7','blast_curve')`,
+    [marketCheckpoint, now, joey, hex("a11"), SUI, now - DAY - MINUTE]);
+    const withCurve = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(joey)}&dex_volume=1`), "home-coins-page");
+    assert.deepEqual(withCurve.coins[0]?.dex_volume, { ...joeyVolume, usd: "1.543878733" });
+    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint = $1 AND tx_slot IN (9001, 9002, 9003)", [marketCheckpoint]);
     const followed = await ok<HomeFollowingResponse>(await following("ben", { mode: "coins", window: "24h" }, "?dex_volume=1"), "home-following-response", "private, no-store");
     assert.equal(followed.mode, "coins");
     assert.equal(followed.coins.find((coin) => coin.symbol === "ORBIT")?.dex_volume?.usd, "0.011");
@@ -586,7 +693,7 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_tracked_coverage");
     assert.deepEqual(await manifestVolume(), nativeVolume);
 
-    // A curve still filling trades on its curve, not a DEX: no DEX figure. Discover leaves it out (it lists only on Almost graduated); a saved read finds it.
+    // A curve still filling trades on its curve, not a DEX: no DEX figure. Discover leaves it out (it lists only on Graduating); a saved read finds it.
     const filling = coinOf(hex("cf1"), "FILLING");
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'FILLING','FILLING',9)", [filling]);
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -1318,7 +1425,7 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
 });
 
 test("Standalone Cetus and Bluefin coins use Discover, without a presale or duplicate coin rows", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, thread, market, holders, now }) => {
+  withFixture(async ({ admin, discoverInstance, discover, coins, thread, market, holders, now }) => {
     const native = coinOf(hex("ca7"), "NATIVE");
     const blue = coinOf(hex("b1"), "BLUE");
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
@@ -1382,7 +1489,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual([coin.activity.events,coin.activity.buyers], [1,1]);
     assert.equal(coin.rank.why, "1 participant · 1 trade in the last 24h in its pool");
     assert.equal(page.coins.filter((coin) => coin.symbol === "AFTR").length, 1);
-    // Bonding curves still filling have no vault yet; Almost graduated lists them from their curve pool.
+    // Bonding curves still filling have no vault yet; Graduating lists them from their curve pool.
     const curveCoin = async (id: string, symbol: string, reserve: string, target: string | null, lifecycle = "live") => {
       const coinType = coinOf(hex(id), symbol);
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coinType, symbol]);
@@ -1394,9 +1501,15 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const seventy = await curveCoin("c70", "SEVENTY", "5600000000", "8000000000");
     // Ready to migrate counts whatever its reserve reads.
     await curveCoin("c99", "READY", "100000000", "8000000000", "migration_ready");
-    // Almost graduated reads its curves' own trades.
+    // No floor: 28% lists too. LOW traded today; DORMANT, at 40%, has never traded.
+    const low = await curveCoin("c28", "LOW", "2240000000", "8000000000");
+    await curveCoin("c40", "DORMANT", "3200000000", "8000000000");
+    // Graduating reads its curves' own trades.
     await seedChainRead(admin, {
-      activity: [activity("trade_buy", W.anon, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: seventy, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })],
+      activity: [
+        activity("trade_buy", W.anon, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: seventy, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" }),
+        activity("trade_buy", W.anon, null, now - 3 * MINUTE, { checkpoint: 49997, coin_type: low, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" }),
+      ],
       coin_balances: [
         { coin_type: seventy, owner: W.jules, balance: "4000000000", updated_checkpoint: 45_000 },
         // The curve holds the unsold coins: never a holder.
@@ -1407,7 +1520,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)", [seventy, W.anon, `blast_curve:${hex("c700")}`, now - DAY]);
     const seventyHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(seventy)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(seventyHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["4000000000", 40]]);
-    // A presale's token keeps its presale: a curve on it never makes it an Almost graduated curve.
+    // A presale's token keeps its presale: a curve on it never makes it a Graduating curve.
     const presaleToken = page.coins.find((coin) => coin.presale_id !== null)!.coin_type;
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'SALE','SALE',9) ON CONFLICT DO NOTHING", [presaleToken]);
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -1417,20 +1530,42 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     // NATIVE's Cetus pool opened two days ago: when it graduated.
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms)
       VALUES ($1,'cetus',$2,$3,'live',40000,$4)`, [`cetus:${hex("ca1")}`, native, QUOTE, now - 2 * DAY]);
+    // More traded curves than the list holds, each with a dust or unknown target: the rank would drop them, so none takes a slot.
+    const junk = await Promise.all(Array.from({ length: HOME_CLOSEST_CURVES + 1 }, (_, i) => {
+      const id = `b${i.toString(16).padStart(3, "0")}`;
+      return i % 2 === 0 ? curveCoin(id, `DUST${i}`, "900000000", "999000000") : curveCoin(id, `NONE${i}`, "1", null);
+    }));
+    await seedChainRead(admin, {
+      activity: junk.map((coin_type, i) => activity("trade_buy", W.anon, null, now - 4 * MINUTE, { checkpoint: 49_000 + i, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })),
+    });
     const almost = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
-    assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["READY", "SEVENTY"], "no presale token, dust target or unknown target");
-    const seventyCoin = almost.coins[1];
+    // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
+    assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
+    const seventyCoin = almost.coins[0];
     assert.deepEqual([seventyCoin?.curve, seventyCoin?.tradable, seventyCoin?.graduated_ms, seventyCoin?.activity.events], [{ lifecycle: "live", progress_bps: 7_000, quote_remaining: "2400000000" }, false, null, 1]);
-    assert.equal(almost.coins[0]?.curve?.lifecycle, "migration_ready");
+    assert.equal(almost.coins[2]?.curve?.lifecycle, "migration_ready");
     // Every other stage leaves curves still filling out: about a thousand of them made the default read time out (#71).
     const all = await ok<HomeCoinsPage>(await discover("?sort=progress&limit=50"), "home-coins-page");
-    assert.equal(all.coins.some((coin) => ["SEVENTY", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Almost graduated");
+    assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Graduating");
     assert.ok(all.coins.every((coin) => !("curve" in coin)), "the curve fields are opt-in");
+    // A coin on the tracked pool list that also launched on Blast is a real graduate: its launch vault wins over the tracked row.
+    const ecosystemGraduate = TRACKED.find((coin) => !BLAST_V1_COINS.some((v1coin) => v1coin.coinType === coin.coinType))!;
+    await insert(hex("ec1"), ecosystemGraduate.coinType, "cetus", ecosystemGraduate.symbol);
     const graduated = await ok<HomeCoinsPage>(await discover("?stage=graduated&sort=market_cap&curve=1&limit=50"), "home-coins-page");
     assert.ok(graduated.coins.every((coin) => coin.lifecycle === "migrated" && coin.curve?.lifecycle !== "live"), "no sale and no curve still filling");
     assert.deepEqual(graduated.coins.find((coin) => coin.coin_type === native)?.curve, { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" });
     assert.equal(graduated.coins.find((coin) => coin.coin_type === native)?.graduated_ms, now - 2 * DAY);
     assert.equal(graduated.coins.find((coin) => coin.symbol === "BLUE")?.curve, null, "a coin that never had a curve");
+    // Graduated is Blast's own: migrated curves, migrated sales and V1 coins, never an ecosystem coin, which Trending still lists.
+    const v1: readonly string[] = BLAST_V1_COINS.map((coin) => coin.symbol);
+    const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
+    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
+    assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
+    assert.equal(graduated.total, graduated.coins.length, "the count is taken after the ecosystem coins leave");
+    const trending = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50"), "home-coins-page");
+    const rest = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&limit=50&cursor=${encodeURIComponent(trending.next_cursor!)}`), "home-coins-page");
+    assert.equal(rest.next_cursor, null);
+    assert.ok(ecosystem.every((symbol) => symbols([...trending.coins, ...rest.coins]).includes(symbol)), "ecosystem coins stay on Trending");
     // Dust stays hidden on every stage and every order.
     for (const stage of ["all", "almost", "graduated"]) for (const sort of ["relevant", "progress", "market_cap", "last_trade"]) {
       const listed = await ok<HomeCoinsPage>(await discover(`?stage=${stage}&sort=${sort}&limit=50`), "home-coins-page");
@@ -1455,6 +1590,15 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual(nativeHolders.holders.map((holder) => holder.share_bps), [2500, 500]);
     // Only a coin Home does not know is missing, and a hidden sale's coin stays unknown.
     for (const coinType of [unknownType, coinOf(P.incomplete, "INC")]) assert.equal((await holders(`?coin=${encodeURIComponent(coinType)}&limit=10`)).status, 404, coinType);
+
+    const shared = createPublicPresaleReader(() => now);
+    const fromInstance = () => discoverInstance({ shared });
+    const cached = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
+    await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE coin_type = $1 AND venue = 'blast_curve'", [seventy]);
+    const fresh = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
+    assert.ok(fresh.coins.every((coin) => coin.coin_type !== seventy));
+    const fromFacts = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=49"), "home-coins-page");
+    assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
 
 test("Trending with presales: upcoming, live and ended sales in their bounds, savers counted from verified accounts only", { skip }, () =>
@@ -1589,4 +1733,44 @@ test("Trending with presales: live curves traded in the window rank beside every
       assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover(query), "home-coins-page")), [], query);
     }
     assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50", { trades: false }), "home-coins-page")), [], "trades hidden");
+  }));
+
+test("New: every coin launched in its age, newest first, live-curve dust kept; older, test-SUI and catalog coins stay off", { skip }, () =>
+  withFixture(async ({ admin, discover, now }) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6),($2,'Test SUI','TSUI',9)", [QUOTE, CREATE_TEST_SUI_QUOTE_TYPE]);
+    const curve = async (id: string, symbol: string, agoMs: number, { lifecycle = "live", quote = QUOTE, raised = "100000000", target = "999000000" }: { lifecycle?: string; quote?: string; raised?: string; target?: string } = {}) => {
+      const coinType = coinOf(hex(id), symbol);
+      await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coinType, symbol]);
+      // 100 of 999 USDC by default: a fresh curve, under the dust line.
+      await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$7,$6)`, [`blast_curve:${hex(`${id}0`)}`, coinType, quote, lifecycle, now - agoMs, { graduation_target: target }, raised]);
+      return coinType;
+    };
+    await curve("d01", "FRESH", 10 * MINUTE);
+    await curve("d02", "MORNING", 5 * HOUR);
+    await curve("d03", "MONDAY", 3 * DAY);
+    await curve("d04", "STALE", 9 * DAY);
+    await curve("d05", "TESTQ", 5 * MINUTE, { quote: CREATE_TEST_SUI_QUOTE_TYPE });
+    // A curve that graduated counts from its curve's creation, through its launch vault; its 2,000 USDC target is over the dust line.
+    const grad = await curve("d06", "GRAD", 6 * HOUR, { lifecycle: "migrated", raised: "2000000000", target: "2000000000" });
+    // A graduated coin under the dust line stays off New: only a live curve is exempt.
+    const tiny = await curve("d07", "TINY", 4 * HOUR, { lifecycle: "migrated" });
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults
+      (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+      VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`, [hex("d070"), tiny, `${hex("f")}::cetus::Venue`, QUOTE]);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults
+      (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+      VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`, [hex("d060"), grad, `${hex("f")}::cetus::Venue`, QUOTE]);
+    const symbolsOf = (page: HomeCoinsPage) => symbols(page.coins);
+    // ORBIT migrated 2 days ago and CROWD 5; EMAN, AFTR and QUIET over a week ago.
+    const week = await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&age=7d&curve=1&limit=50"), "home-coins-page");
+    assert.deepEqual(symbolsOf(week), ["FRESH", "MORNING", "GRAD", "ORBIT", "MONDAY", "CROWD"]);
+    assert.deepEqual(week.coins[0]?.curve, { lifecycle: "live", progress_bps: 1_001, quote_remaining: "899000000" });
+    assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&age=24h&limit=50"), "home-coins-page")), ["FRESH", "MORNING", "GRAD"]);
+    assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&age=1h&limit=50"), "home-coins-page")), ["FRESH"]);
+    // Any other age reads New's whole week.
+    assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&limit=50"), "home-coins-page")), symbolsOf(week));
+    // The other stages keep their own lists: no curve still filling, dust off.
+    const all = await ok<HomeCoinsPage>(await discover("?sort=newest&limit=50"), "home-coins-page");
+    assert.equal(symbols(all.coins).some((symbol) => ["FRESH", "MORNING", "MONDAY"].includes(symbol)), false);
   }));

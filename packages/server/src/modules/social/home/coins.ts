@@ -21,6 +21,7 @@ import {
   HOME_TOP_HOLDERS,
   HOME_WINDOW_MS,
   HOME_MAX_HOLDERS,
+  HOME_NEW_SPAN_MS,
   type HomeActivity,
   type HomeTopHolders,
   type HomeCoin,
@@ -42,6 +43,8 @@ import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/s
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { LAUNCH_LIFECYCLES, quoteRemaining, type LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery-views.ts";
@@ -183,6 +186,8 @@ export type FactsRow = Readonly<{
   savers?: number | null;
   savers_1h?: number | null;
   savers_24h?: number | null;
+  /** A Graduating curve with a buy or sell in the last 24 hours (`homeClosestCurveSources`); absent on every other read. */
+  recently_traded?: boolean;
 }>;
 
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
@@ -202,6 +207,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0
   ) sv ON TRUE`,
   } : { columns: "", join: "" };
+  const recentlyTraded = scope.kind === "discover" && scope.almost ? ", p.recently_traded" : "";
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
     THEN greatest(${cutoff}, pr.as_of_ms) ELSE ${cutoff} END`;
   const lastPrice = options.includeRollingChange ? `LEFT JOIN LATERAL (
@@ -231,7 +237,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     lp.lifecycle AS curve_lifecycle, trunc(lp.quote_reserve)::text AS quote_reserve, trunc(lp.graduation_target)::text AS graduation_target,
     CASE WHEN lp.lifecycle = 'migrated' THEN (
       SELECT min(gp.created_at_ms) FROM chain_read_v1.pools gp WHERE gp.coin_type = p.sale_token AND gp.venue <> 'blast_curve'
-    )::text END AS graduated_ms${savers.columns}
+    )::text END AS graduated_ms${savers.columns}${recentlyTraded}
   FROM ${source} p
   LEFT JOIN LATERAL (
     SELECT max(l.timestamp_ms) FILTER (WHERE l.state = 'opened') AS opened_ms,
@@ -286,9 +292,30 @@ async function trackedLaunchesOf(rows: readonly FactsRow[], read: HomeReadContex
   return optionalSource("tracked_pool_launches", () => read(coinTypes), new Map());
 }
 
+/** Keep the original sources when a process assembles activity from shared facts. */
+function selectedScope(facts: Iterable<FactsRow>, restrictActivity: boolean): SaleScope {
+  return {
+    kind: "selected",
+    restrictActivity,
+    coins: Array.from(facts, (row) => ({
+      source_id: row.presale_id ?? row.coin_type,
+      presale_id: row.presale_id,
+      sale_token: row.coin_type,
+      quote_type: row.quote_type,
+      quote_symbol: row.quote_symbol,
+      quote_decimals: row.quote_decimals,
+      sale_decimals: row.sale_decimals,
+      sale_symbol: row.symbol,
+      sale_name: row.name,
+      sale_icon_url: row.icon_url,
+      lifecycle: row.lifecycle,
+    })),
+  };
+}
+
 /** The window's sums per (sale, identity, kind, quote asset). */
 export async function readSides(db: ReadableDatabase, request: RowsRequest, recentBuyFromMs?: number): Promise<readonly SideRow[]> {
-  if (request.sales.kind === "ids" && request.sales.presaleIds.length === 0) return [];
+  if ((request.sales.kind === "ids" && request.sales.presaleIds.length === 0) || (request.sales.kind === "selected" && request.sales.coins.length === 0)) return [];
   const params = new Params();
   // Tiny trades stay for the volume sums; the counts skip them (`sidesSelect`).
   const rows = rowsWithSql({ ...request, keepTiny: true }, params);
@@ -305,7 +332,7 @@ export async function readSides(db: ReadableDatabase, request: RowsRequest, rece
 
 /** The newest `perSale` participants of each sale in the request's scope. */
 export async function readTopParticipants(db: ReadableDatabase, request: RowsRequest, perSale: number): Promise<readonly GroupedRow[]> {
-  if (request.sales.kind === "ids" && request.sales.presaleIds.length === 0) return [];
+  if ((request.sales.kind === "ids" && request.sales.presaleIds.length === 0) || (request.sales.kind === "selected" && request.sales.coins.length === 0)) return [];
   const params = new Params();
   const limit = params.add(perSale);
   const text = selectHome(`${rowsWithSql(request, params)},
@@ -596,8 +623,12 @@ export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
 
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.
 const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) => rows.filter((row) => !isFillingCurve(row));
-/** A coin that trades on a DEX: a migrated sale or curve, a V1 or catalog coin; never a sale or a curve still filling. */
-const isListed = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle">) => facts.lifecycle === "migrated" && !isFillingCurve(facts);
+/**
+ * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
+ * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
+ */
+const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
+  facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
 const curveFieldsOf = (facts: FactsRow) => ({
@@ -618,7 +649,7 @@ const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) =
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
   const hourStart = nowMs - HOME_WINDOW_MS["1h"];
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
+  const price = settledPriceOf(facts, nowMs);
   const { baselineUntil, openUsd, ...dayChange } = dayChangeOf(facts, price, input.rollingChangeClockMs);
   const circulating = mobileMarket ? supplyOf(supply, mobileMarket.escrowed)?.circulating ?? null : null;
   const hourEligible = facts.launched_ms === null || Number(facts.launched_ms) <= hourStart;
@@ -645,7 +676,8 @@ export function coinOf(input: CoinInputs): HomeCoin {
     holders: facts.holders === null ? null : Number(facts.holders),
     holders_as_of_ms: facts.holders_as_of_ms === null ? null : Number(facts.holders_as_of_ms),
     fdv_usd: fdvOf(price?.price ?? null, totalSupply, facts.sale_decimals),
-    ...(input.includeLiveInputs && mobileMarket && {
+    // An unsettled sale gets no inputs, so the browser never paints a cap from a stray tick.
+    ...(input.includeLiveInputs && mobileMarket && !isUnsettled(facts) && {
       live_inputs: {
         ...(price && facts.price_checkpoint != null && { price_checkpoint: Number(facts.price_checkpoint) }),
         total_supply: totalSupply,
@@ -702,6 +734,14 @@ type RaiseFacts = Pick<FactsRow, "presale_id" | "lifecycle" | "raised" | "raise_
 
 /** A presale not trading yet: upcoming, live, ended or funded (Discover lists one only on Trending with `presales=1`). */
 export const isPresaleNotTrading = (facts: Pick<FactsRow, "presale_id" | "lifecycle">) => facts.presale_id !== null && facts.lifecycle !== "migrated";
+
+/** A sale that has not settled: a curve in its opening round (bidders fill a pot before trading), or a presale not trading yet. It shows its round, never a price, cap or FDV. */
+export const isUnsettled = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle">) =>
+  facts.curve_lifecycle === "opening_round" || isPresaleNotTrading(facts);
+
+/** The coin's observed price, or null while its sale has not settled (`isUnsettled`). */
+export const settledPriceOf = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle" | "price_usd" | "price_as_of_ms">, nowMs: number) =>
+  isUnsettled(facts) ? null : observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
 
 /**
  * A Blast coin's raise in USD at the quote's price now: what a trading sale
@@ -784,7 +824,7 @@ function candidateOf(facts: FactsRow, counts: WindowCountsRow | undefined, span:
   const holders = facts.holders === null ? null : Number(facts.holders);
   const netInflow = Math.max(0, Number(counts?.net_inflow_usd ?? 0)) || 0;
   const newHolders = newHoldersOf(facts, span);
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, span.toMs)?.price ?? null;
+  const price = settledPriceOf(facts, span.toMs)?.price ?? null;
   const lastTradeMs = counts?.last_trade_ms === null || counts?.last_trade_ms === undefined ? null : Number(counts.last_trade_ms);
   return {
     facts,
@@ -803,6 +843,7 @@ function candidateOf(facts: FactsRow, counts: WindowCountsRow | undefined, span:
     // Only a curve still filling has a place in the progress order.
     progressBps: isFillingCurve(facts) ? curveOf(facts)?.progress_bps ?? null : null,
     lastTradeMs,
+    ...(facts.recently_traded ? { recentlyTraded: true } : {}),
   };
 }
 
@@ -893,9 +934,10 @@ export async function assembleCoins(
   const trackedMarketRead = input.trackedMarkets ?? (needsTrackedMarket && trackedPoolMarket
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
+  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
   const [grouped, holders, dexVolumes] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
-    step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales: { kind: "ids", presaleIds: ids, includeStandalone: candidates.some(({ facts }) => facts.presale_id === null) }, actors }, HOME_PREVIEW_ROWS * 2)),
+    step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
@@ -1032,9 +1074,13 @@ export type HomeDiscoverBase = Readonly<{
   trackedMarkets?: TrackedMarkets;
 }>;
 
-/** Which coins a {@link HomeDiscoverBase} holds: Almost graduated reads its few curves alone (`HOME_ALMOST_CURVE_SOURCES`); every other stage, the whole list. */
-const baseSetOf = (stage: HomeStage) => (stage === "almost" ? "almost" : "all");
-/** Presales, and live curves traded in the window, join the whole list only: the Almost graduated curves never hold one. */
+/**
+ * Which coins a {@link HomeDiscoverBase} holds: Graduating reads its
+ * bounded curves alone (`homeClosestCurveSources`), New its newest launches
+ * (`homeNewCoinSources`); every other stage, the whole list.
+ */
+const baseSetOf = (stage: HomeStage) => (stage === "almost" || stage === "new" ? stage : "all");
+/** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
@@ -1051,27 +1097,60 @@ async function readBoundsAndAsOf(db: ReadableDatabase, nowMs: number): Promise<r
   return [bounds, asOf];
 }
 
-export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWindow, stage: HomeStage, context: HomeReadContext): Promise<HomeDiscoverBase> {
-  const labels = { window, set: baseSetOf(stage), presales: basePresales(stage, context) };
-  const step = readSteps("home_discover", labels);
-  const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
+function discoverScope(window: HomeWindow, stage: HomeStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
   const span = homeSpan(window, bounds);
-  const kinds = visibleKinds(context.hiddenKinds);
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
     kind: "discover",
-    almost: baseSetOf(stage) === "almost",
+    // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
+    ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
+    // New's widest age: the age filter then narrows the same base (`passesFilters`).
+    ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
       ...(tradeKinds.length > 0 ? { curves: { fromMs: span.fromMs, toMs: span.toMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     } : {}),
   };
-  const [facts, sides] = await Promise.all([
-    step("facts", () => readCoinFacts(db, scope, span, context)),
-    // The first scan of the window's activity (`assembleCoins` scans it again for the page's traders).
-    step("sides", () => readSides(db, { span, bounds, kinds, sales: scope, actors: { kind: "everyone" } }, context.includeRecentBuys ? context.nowMs - HOME_RECENT_BUY_MS : undefined)),
-  ]);
+  return { span, scope };
+}
+
+export async function readHomeDiscoverBase(
+  db: ReadableDatabase,
+  window: HomeWindow,
+  stage: HomeStage,
+  context: HomeReadContext,
+  cache?: Readonly<{ shared: SharedPublicRead; now: () => number; readAt: (ms: number) => void }>,
+): Promise<HomeDiscoverBase> {
+  const labels = { window, set: baseSetOf(stage), presales: basePresales(stage, context) };
+  const step = readSteps("home_discover", labels);
+  const kinds = visibleKinds(context.hiddenKinds);
+  // The first scan of the window's activity (assembleCoins scans it again for the page's traders).
+  const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
+    step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
+      context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
+  const load = async () => {
+    const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
+    const snapshot = {
+      window,
+      bounds,
+      asOf,
+      requestMs: context.nowMs,
+    };
+    const { span, scope } = discoverScope(window, stage, context, kinds, bounds);
+    const facts = step("facts", () => readCoinFacts(db, scope, span, context));
+    const sides = sidesOf(snapshot, scope);
+    // Activity can fail before facts publish. The caller still awaits its original promise.
+    void sides.catch(() => {});
+    return { snapshot, facts: await facts, sides };
+  };
+  const { snapshot, facts, sides: pendingSides } = cache
+    ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
+      (snapshot, facts) => sidesOf(snapshot, selectedScope(facts.values(), baseSetOf(stage) !== "all")))
+    : await load();
+  const sides = await pendingSides;
+  const { asOf, bounds } = snapshot;
+  const span = homeSpan(window, bounds);
   const counts = countsOf(sides);
   // A sale not trading yet scores its commits only: a claim is a refund or a payout, never traction.
   const commits = context.includePresales ? countsOf(sides.filter((row) => row.kind === "presale_commit")) : null;
@@ -1080,9 +1159,10 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
       const id = row.presale_id ?? row.coin_type;
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
-    .filter((candidate) => !isBlastDust(candidate.facts, candidate.marketCapUsd));
+    // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
+    .filter((candidate) => (baseSetOf(stage) === "new" && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
-    withTrackedMarket(live, context, step),
+    withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
@@ -1109,7 +1189,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, c
     // A sale not trading yet has its venue already, but nothing to trade there.
     tradable: isTradable(candidate.facts),
     knownDeployer: isKnownDeployer(candidate.facts),
-    listed: isListed(candidate.facts),
+    graduated: isGraduated(candidate.facts),
     progressBps: candidate.progressBps ?? null,
     nowMs: bounds.clockMs,
   }));

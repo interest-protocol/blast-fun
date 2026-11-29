@@ -17,13 +17,14 @@ import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useMemo, useRef, useState } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
 
 import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { formatPricePerToken, formatTime, shiftDecimal } from "../coin/coin-format";
 import { sectionState } from "../coin/coin-view";
 import { DataState } from "../primitives/DataState";
@@ -45,7 +46,7 @@ export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 /** The coin page's chart library loads only when a chart is on screen. */
 const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
   ssr: false,
-  loading: () => <span className={klineStyles.loadingFrame}><SkeletonBox className={klineStyles.loading} /></span>,
+  loading: () => <span className={klineStyles.loadingFrame} data-timing-state="pending"><SkeletonBox className={klineStyles.loading} /></span>,
 });
 
 export type ChartSourceName = "curve" | "venue";
@@ -71,13 +72,18 @@ const hasData = (section: SourceState | null): section is Extract<Section<ChartC
 
 const clock = (ms: number) => formatTime(ms);
 
-/** A price in quote per whole token, cut to seven significant digits; in USD when the quote's rate is known. */
-function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: string | null): string {
+/**
+ * One plotted figure as shown: a price in quote per whole token, cut to seven significant digits, or in USD when the
+ * quote's rate is known. With `marketCap` the rate already holds the supply, so the figure is a market cap, read as a
+ * dollar total (`$1.2K`), not a unit price.
+ */
+function figureText(price: string | null, source: ChartViewSource, quoteUsd?: string | null, marketCap = false): string {
   if (price === null || source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const rate = exactDecimal(quoteUsd);
   const whole = rate && exactDecimal(shiftDecimal(price, source.memeDecimals - source.quoteDecimals));
-  if (rate && whole) return readableUsd(exactText(multiplyExact(whole, rate)));
-  return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  if (!rate || !whole) return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  const usd = exactText(multiplyExact(whole, rate));
+  return marketCap ? readableUsd(usd) : readableUsdPrice(usd);
 }
 
 /** How one source is named: the bonding curve, or its venue's pool. */
@@ -185,6 +191,9 @@ function useChartViewControls({
   source,
   omitCurve,
   quoteUsd,
+  tradeUsd = quoteUsd,
+  marketCap = false,
+  unitChoice,
   controls,
   request: historyRequest,
   hidden,
@@ -201,7 +210,13 @@ function useChartViewControls({
   state: ChartState;
   source: ChartViewSource;
   omitCurve?: boolean;
+  /** Scales every price shown: USD per quote coin, or that times the supply in circulation with `marketCap`. */
   quoteUsd?: string | null;
+  /** USD per quote coin for a trade's dollar size; `quoteUsd` when absent. */
+  tradeUsd?: string | null;
+  /** The prices are the coin's market cap in USD (price × today's supply in circulation). */
+  marketCap?: boolean;
+  unitChoice?: ChartUnitChoice;
   controls: ChartControls;
   request: ChartRequest;
   hidden: readonly ChartSourceName[];
@@ -219,7 +234,14 @@ function useChartViewControls({
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
-  return { source, quoteUsd, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, ...drawing };
+  const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
+  const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
+  const timing = {
+    "data-timing-state": visible.length > 0 && visible.every(({ section }) => section?.state === "available" || section?.state === "empty") && !drawing.missingPriceUnits
+      ? "settled" : "pending",
+    "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
+  };
+  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -239,9 +261,11 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
   const migration = state.migration;
   const holdCurveAfterMigration = live && migration !== null && state.venue?.state === "empty";
   const venuePoolKey = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
-  const sources = chartSources(state)
-    .filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null))
-    .map((read) => priceSource(read, request, liveStart, source.opening, migration?.timestampMs, holdCurveAfterMigration));
+  const reads = chartSources(state).filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null));
+  // Whether the reads, before they are cut to the range, hold a trade older than it.
+  const from = request.from;
+  const olderTrades = from !== undefined && reads.some(({ section }) => hasData(section) && section.data.candles.some((candle) => candle.bucketStart < from && candle.trades > 0));
+  const sources = reads.map((read) => priceSource(read, request, liveStart, source.opening, migration?.timestampMs, holdCurveAfterMigration));
   const label = (name: ChartSourceName) => sourceLabel(name, venuePoolKey);
   const selectable = sources.filter(({ section, carriedClose }) => hasData(section) && (section.data.candles.length > 0 || carriedClose));
   const shown = (name: ChartSourceName) =>
@@ -262,7 +286,7 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
   const hasPriceUnits = source.memeDecimals !== null && source.quoteDecimals !== null;
   const geometry = hasPriceUnits ? chartGeometry(drawn, migration, request.from, liveEnd ?? (request.from === undefined ? null : chainTime || null)) : null;
   const missingPriceUnits = Boolean(latest) && !hasPriceUnits;
-  return { venuePoolKey, request, migration, sources, selectable, drawn, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
+  return { venuePoolKey, request, migration, sources, selectable, drawn, olderTrades, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
 }
 
 function priceSource(
@@ -303,10 +327,10 @@ function priceSource(
 
 export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Readonly<{ compact?: boolean }>) {
   const view = useChartViewControls(props);
-  const { source, venuePoolKey, quoteUsd, controls, updates, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
+  const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, updates, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
   if (props.compact) return <CompactChart view={view} />;
   return (
-    <div className={styles.chart}>
+    <div className={styles.chart} {...view.timing}>
       <ChartControlsPanel view={view} />
 
       <ChartLegend view={view} />
@@ -316,10 +340,10 @@ export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Re
       ) : null}
 
       {geometry ? (
-        <ChartFigure key={`${controls.range}:${controls.interval}`} quoteUsd={quoteUsd} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />
+        <ChartFigure key={`${controls.range}:${controls.interval}`} quoteUsd={quoteUsd} tradeUsd={tradeUsd} marketCap={marketCap} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />
       ) : null}
 
-      {geometry && exactDecimal(quoteUsd) ? <p className={styles.note}>USD prices use the current {source.quoteSymbol} rate.</p> : null}
+      {geometry && !marketCap && exactDecimal(quoteUsd) ? <p className={styles.note}>USD prices use the current {source.quoteSymbol} rate.</p> : null}
       {missingPriceUnits ? <p className={styles.note}>Price units couldn’t load.</p> : null}
       {/* The status region stays, empty and with no height, so a screen reader hears the note when it comes. */}
       <p className={styles.note} role="status">{updates}</p>
@@ -434,7 +458,7 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range,
   );
 }
 
-function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, latestAvailable, source, controls, compact = false, traders = true, quoteUsd, candleTrade }: Readonly<{
+function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, latestAvailable, source, controls, compact = false, traders = true, quoteUsd, tradeUsd = quoteUsd, marketCap = false, candleTrade }: Readonly<{
   drawn: readonly DrawnSeries[];
   migrationAt?: number;
   venuePoolKey: string | null;
@@ -448,6 +472,8 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   traders?: boolean;
   candleTrade?: ReturnType<typeof useCandleTrade>;
   quoteUsd?: string | null;
+  tradeUsd?: string | null;
+  marketCap?: boolean;
 }>) {
   const deployer = useLaunchWallet();
   const activity = useWalletTrades();
@@ -455,16 +481,16 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   const walletTrades = useMemo(() => chartWalletTrades(activity, deployer, source.curvePoolKey), [activity, deployer, source.curvePoolKey]);
   const venue = venuePoolKey?.split(":")[0];
   const graduation = venue ? `Graduated to ${venueName(venue)}` : "Graduated";
-  const label = figureLabel(source, controls, geometry, { compact, quoteUsd, graduation, migrationAt });
+  const label = figureLabel(source, controls, geometry, { compact, quoteUsd, marketCap, graduation, migrationAt });
   return (
     <figure className={styles.figure}>
       {compact ? null : <p className={styles.axis} aria-hidden="true">
-        <>Last {tokenPrice(latestAvailable ? latest : null, source, quoteUsd)} · </>High {tokenPrice(geometry.highest, source, quoteUsd)} · Low {tokenPrice(geometry.lowest, source, quoteUsd)}
+        <>Last {figureText(latestAvailable ? latest : null, source, quoteUsd, marketCap)} · </>High {figureText(geometry.highest, source, quoteUsd, marketCap)} · Low {figureText(geometry.lowest, source, quoteUsd, marketCap)}
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
-          ? <KLineCoinChart sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
-          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
+          ? <KLineCoinChart sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
+          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} marketCap={marketCap} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
       </div>
     </figure>
   );
@@ -489,13 +515,14 @@ function chartWalletTrades(activity: ReturnType<typeof useWalletTrades>, deploye
   });
 }
 
-/** The figure's accessible name: what is plotted, over which range, and the graduation when it is in view. */
-function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartGeometry>>, { compact, quoteUsd, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; graduation: string; migrationAt?: number }>): string {
-  const unit = exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol;
-  const metric = !compact ? `price in ${unit}` : `price in ${unit} and volume in ${source.quoteSymbol}`;
+/** The figure's accessible name: what is plotted (for market cap, its basis), over which range, and the graduation when it is in view. */
+function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartGeometry>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
+  const plotted = marketCap ? "market cap in USD" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
+  const metric = !compact ? plotted : `${plotted} and volume in ${source.quoteSymbol}`;
+  const basis = marketCap ? ` Each price times today's supply in circulation, at today's ${source.quoteSymbol} price in USD.` : "";
   const markerVisible = migrationAt !== undefined && migrationAt >= geometry.start && migrationAt <= geometry.end;
   const event = markerVisible ? ` ${graduation} on ${clock(migrationAt)}.` : "";
-  return `${source.symbol} ${metric}. ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
+  return `${source.symbol} ${metric}.${basis} ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
 }
 
 function walletRipple(trades: readonly WalletChartTrade[], live: ReturnType<typeof useCandleTrade>, interval: ChartControls["interval"]): WalletRipple | null {
@@ -545,31 +572,39 @@ function useTradersShown() {
 }
 
 /**
- * The coin page's chart: one row of controls (intervals, range, Traders) over the plot. A delayed
+ * The coin page's chart: one row of controls, including the unit, range and Traders. A delayed
  * source's notice floats over the plot, so it never moves the page.
  */
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const allVenues = useContext(ChartPeopleTrades) !== null;
-  const { source, quoteUsd, geometry } = view;
+  const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <div className={styles.chart} data-compact-chart="">
     <div className={styles.compactHead}>
-      <h2>Price{unit ? <span> · {unit}</span> : null}</h2>
+      <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <StreamNotice view={view} />
       <div className={styles.compactTools}>
         {view.controls.range !== "live" && <IntervalButtons view={view} />}
         <ChartFilters view={view} />
+        {unitChoice && <Segmented
+          label="Chart unit"
+          className={styles.unitChoice}
+          size="touch"
+          options={[["market-cap", "MCap"], ["price", "Price"]] as const}
+          value={unitChoice.value}
+          onChange={unitChoice.onChange}
+        />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <label className={styles.tradersToggle}>
-          {allVenues ? "Traders (all venues)" : "Traders"}
+          <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
     </div>
     <ChartLastTrade />
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage}>
+      <div className={styles.plotStage} {...view.timing}>
         <CompactChartBody view={view} traders={traders} />
         <CompactStatus view={view} />
       </div>
@@ -606,17 +641,36 @@ function StreamNotice({ view }: Readonly<{ view: ChartViewControls }>) {
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
   const notice = streamNotice(view);
+  const hint = view.geometry && !alert && !notice ? chartHint(view) : null;
   return <div className={styles.alertSlot} role="status">
     {alert ? <p className={`${styles.note} ${styles.alertCard}`}>{alert}</p>
-      : notice ? <p className={`${styles.note} ${styles.alertCard} ${styles.slotNotice}`}>{notice}</p> : null}
+      : notice ? <p className={`${styles.note} ${styles.alertCard} ${styles.slotNotice}`}>{notice}</p>
+      : hint ? <p className={`${styles.note} ${styles.alertCard}`} data-chart-hint="">{hint}</p> : null}
   </div>;
 }
 
+/**
+ * What a sparse plot's held bars mean, said as the next move on the card over its foot. A quiet Live window holds
+ * the last price carried in from before it; a bounded range with one trade and older ones before it opens onto
+ * every trade in one tap. A delayed source cannot say there were no trades: its own alert speaks instead.
+ */
+function chartHint(view: ChartViewControls) {
+  if (view.sources.some(({ section }) => isBehind(section))) return null;
+  const { controls, request, drawn, olderTrades } = view;
+  if (controls.range === "live") return drawn.every(({ page }) => noTrades(page)) ? "Holding the last price. Next trade moves it." : null;
+  const from = request.from;
+  if (controls.range === "all" || from === undefined) return null;
+  const candles = drawn.flatMap(({ page }) => page.candles);
+  const trades = candles.reduce((count, candle) => candle.bucketStart >= from ? count + candle.trades : count, 0);
+  if (trades !== 1 || !olderTrades) return null;
+  return <Button size="sm" variant="ghost" onClick={() => view.onControls(fitControls({ ...controls, range: "all" }))}>Show all trades</Button>;
+}
+
 function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls; traders: boolean }>) {
-  const { source, quoteUsd, controls, migration, venuePoolKey, drawn, geometry, latest, latestAvailable } = view;
+  const { source, quoteUsd, tradeUsd, marketCap, controls, migration, venuePoolKey, drawn, geometry, latest, latestAvailable } = view;
   const candleTrade = useCandleTrade();
   if (!geometry) return <CompactEmptyChart view={view} />;
-  return <ChartFigure compact candleTrade={candleTrade} traders={traders} quoteUsd={quoteUsd} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />;
+  return <ChartFigure compact candleTrade={candleTrade} traders={traders} quoteUsd={quoteUsd} tradeUsd={tradeUsd} marketCap={marketCap} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />;
 }
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
@@ -624,7 +678,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   const opening = compactOpeningPrice(view);
   const visible = view.sources.filter(({ name }) => view.shown(name));
   const state = `${klineStyles.sized} ${styles.chartEmpty}`;
-  if (opening) return <EmptyState className={state} title={`Opening price ${amountsHidden ? HIDDEN_AMOUNT : tokenPrice(opening, view.source, view.quoteUsd)}`}>The chart starts with the first trade.</EmptyState>;
+  if (opening) return <EmptyState className={state} title={openingTitle(view, opening, amountsHidden)}>The chart starts with the first trade.</EmptyState>;
   if (view.missingPriceUnits) return <EmptyState className={state} role="alert" title="Price units couldn’t load.">Reload the page to try again.</EmptyState>;
   if (!visible.length) return <EmptyState className={state} title="No chart series selected.">Open chart filters to show a series.</EmptyState>;
   if (loadingBars(view)) return (
@@ -644,9 +698,17 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (view.controls.range === "live" && view.updates) {
     return <EmptyState className={state} role="status" title={view.updates}>The chart refreshes automatically.</EmptyState>;
   }
+  // Said as the next move: the next trade starts the chart, and a quiet range opens onto every trade in one tap.
   return view.controls.range === "all"
-    ? <EmptyState className={state} title="No price history yet" />
-    : <EmptyState className={state} title="No trades in this range">Choose a wider range to see more trades.</EmptyState>;
+    ? <EmptyState className={state} title="Chart starts with the next trade" />
+    : <EmptyState className={state} title="Quiet in this range" action={
+      <Button className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</Button>
+    } />;
+}
+
+function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
+  const figure = amountsHidden ? HIDDEN_AMOUNT : figureText(opening, view.source, view.quoteUsd, view.marketCap);
+  return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
 
 const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
@@ -678,10 +740,6 @@ function compactSourceAlert(view: ReturnType<typeof useChartViewControls>) {
 const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candle.volumeQuote === 0n);
 
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
-  // A quiet Live window draws the last price carried in from before it: say so, so flat bars never read as trades.
-  // A delayed source cannot say there were no trades, so its own alert speaks instead.
-  const quiet = view.controls.range === "live" && !view.sources.some(({ section }) => isBehind(section)) && view.drawn.every(({ page }) => noTrades(page));
-  if (quiet) return <p className={styles.note}>No trades in the last 5 min. The bars hold the last traded price.</p>;
   return <>{view.sources.map(({ name, section }) => {
     if (!hasData(section)) return null;
     const note = limitedNote(section.data, view.request, view.controls.range);

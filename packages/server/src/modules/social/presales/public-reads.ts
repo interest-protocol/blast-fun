@@ -7,6 +7,7 @@ export function createPublicPresaleReader(now = Date.now, reader?: "feed_new" | 
     key: string,
     load: () => Promise<T>,
     cacheMs: number,
+    valueReadAt?: (value: T) => number,
   ): Promise<T> {
     const hit = reads.get(key);
     // An in-flight read remains reusable even when cacheMs is zero.
@@ -19,10 +20,10 @@ export function createPublicPresaleReader(now = Date.now, reader?: "feed_new" | 
     const discard = () => {
       if (reads.get(key)?.read === read) reads.delete(key);
     };
-    void read.then(() => {
+    void read.then((value) => {
       if (cacheMs === 0) discard();
       else if (reads.get(key)?.read === read)
-        reads.set(key, { at: now(), read });
+        reads.set(key, { at: Math.min(now(), valueReadAt?.(value) ?? Infinity), read });
     }, discard);
     if (reads.size > 500) reads.delete(reads.keys().next().value!);
     if (reader) observeMetric("social.public_read.share", { reader, outcome: "fill" }, { sampleRate: 0.02 });

@@ -101,6 +101,7 @@ export const queryKeys = {
   home: {
     all: [ROOT, "public", "home"] as const,
     discoveries: [ROOT, "public", "home", "discover"] as const,
+    listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,
     discover: (query: string) => [ROOT, "public", "home", "discover", query] as const,
     coins: (window: string, ids: readonly string[], holderLimit?: number) => [ROOT, "public", "home", "coins", window, sortedIds(ids), ...(holderLimit === undefined ? [] : [holderLimit])] as const,

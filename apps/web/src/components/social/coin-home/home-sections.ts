@@ -1,5 +1,5 @@
 /**
- * Home's sections (coins, bonding curves, posts and traders, the Main board's
+ * Home's sections (coins, posts and traders, the Main board's
  * order): each movable
  * and hideable from the Sections menu. The order and the hidden sections are **per device**, in
  * one cookie, `blast.home`, so the server lays the page out in the saved
@@ -11,13 +11,12 @@
  * unit-tested without a browser.
  */
 
-export const HOME_SECTIONS = ["coins", "bonding", "posts", "traders"] as const;
+export const HOME_SECTIONS = ["coins", "posts", "traders"] as const;
 
 export type HomeSectionKey = (typeof HOME_SECTIONS)[number];
 
 export const HOME_SECTION_TITLES: Readonly<Record<HomeSectionKey, string>> = {
   coins: "Coins",
-  bonding: "Bonding Curves",
   traders: "PnL leaderboard",
   posts: "Posts",
 };
@@ -39,26 +38,23 @@ const isKey = (value: string): value is HomeSectionKey => (HOME_SECTIONS as read
 
 /**
  * The cookie's value as the preferences: known keys only, de-duplicated,
- * and missing sections filled in. The retired Presales section (`presales`,
- * now part of Trending) is dropped; an older order without Bonding Curves
- * gains it where Presales stood, or at the end.
+ * and missing sections filled in at the end. Retired sections (Presales,
+ * now part of Trending; Bonding Curves, whose stages are Home's coin tabs,
+ * Jose 2026-11-28) are dropped.
  */
 export function parseHomeSections(value: string | null | undefined): HomeSectionPrefs {
   if (!value) return HOME_SECTIONS_DEFAULT;
   const seen = new Set<HomeSectionKey>();
   const order: HomeSectionKey[] = [];
   const hidden: HomeSectionKey[] = [];
-  let presalesAt: number | null = null;
   for (const part of value.split(".")) {
     const key = part.startsWith("-") ? part.slice(1) : part;
-    if (key === "presales") presalesAt ??= order.length;
     if (!isKey(key) || seen.has(key)) continue;
     order.push(key);
     seen.add(key);
     if (part.startsWith("-")) hidden.push(key);
   }
-  if (!seen.has("bonding")) order.splice(presalesAt ?? order.length, 0, "bonding");
-  for (const key of HOME_SECTIONS) if (!seen.has(key) && key !== "bonding") order.push(key);
+  for (const key of HOME_SECTIONS) if (!seen.has(key)) order.push(key);
   return normalize({ order, hidden });
 }
 

@@ -49,7 +49,7 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
         }`);
       }
       if (specifier === "#web/lib/backend-api/presales.ts") {
-        return localModule("export async function readFeaturedPresalesFromBackend() { return []; }");
+        return localModule("export async function readFeaturedPresalesFromBackend() { return { presales: [] }; }");
       }
       return next(specifier, context);
     },
@@ -78,7 +78,8 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
       ]);
       assert.ok(shell, "Home can return its shell before the market resolves");
       assert.deepEqual(requests.map((path) => path.split("?")[0]), ["/api/social/home"], "the default Trending view reads only the market");
-      assert.equal(new URL(requests[0], "http://home").searchParams.get("presales"), "1", "Trending asks for presales in the same read");
+      const read = new URL(requests[0], "http://home").searchParams;
+      assert.deepEqual([read.get("stage"), read.get("sort"), read.get("presales")], [null, null, "1"], "Home opens on Trending, with its presales");
       assert.ok(shell.props.initial instanceof Promise, "the shell streams before the market is ready");
       market.resolve();
       const seed = await shell.props.initial;

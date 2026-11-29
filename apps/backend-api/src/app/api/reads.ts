@@ -37,7 +37,7 @@ export function createReadHandlers(createHandlers: (limiter: RateLimitPort) => P
         "partner_api_unavailable",
         "Partner API is temporarily unavailable.",
         503,
-        { cause },
+        { cause, route: "partner.read_handler" },
       );
       if (request.method === "HEAD") {
         await response.body?.cancel();

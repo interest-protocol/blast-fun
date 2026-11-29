@@ -10,7 +10,7 @@ const id = (letter: string) => `0x${letter.repeat(64)}`;
 const base: SummaryRow = {
   presale_id: id("a"), name: "Editorial project", symbol: "EDIT", icon_url: "", lifecycle: "open", start_ms: "100", end_ms: "200",
   venue: "cetus", participants: "3", sale_token: `${id("a")}::edit::EDIT`, sale_decimals: 9, quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", raise_target: "10000000000", total_commitments: "2500000000",
-  quote_decimals: 9, stable: false, target_usd: "10.00", raised_usd: "2.50", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
+  quote_decimals: 9, stable: false, quote_usd: null, target_usd: "10.00", raised_usd: "2.50", allowlisted: false, min_commitment_usd: null, wallet_cap_usd: null,
   min_commitment_atoms: null, wallet_cap_atoms: null, opened_ms: null, funded_ms: null, migrated_ms: null, cancelled_ms: null, interested: 0,
   claimed_price_usd: null, claimed_price_quote: null, price_usd: null, verified_team: false, audited: false, sort_key: null,
   tagline: null, site: null, x_handle: null, telegram: null, docs_url: null, audit_url: null, launch_at_ms: null,
@@ -33,7 +33,8 @@ test("admin pins resolve in newest-pin order through canonical summaries, ignori
         ] } as never;
     },
   };
-  const result = await readFeaturedPresales(db, 150);
+  const { presales: result, asOfMs } = await readFeaturedPresales(db, 160);
+  assert.equal(asOfMs, 150, "the timestamp comes from the indexer, even when the request is later");
   assert.deepEqual(result.map((sale) => sale.presale_id), [id("b"), id("a")]);
   assert.equal(calls.length, 4, "watermark, pins, one summary batch and one facepile batch; no per-card reads");
   assert.match(calls[1].sql, /ORDER BY pinned_at DESC, presale_id COLLATE "C" DESC/);
@@ -52,5 +53,5 @@ test("no admin pins returns no featured sales and never invents a selection", as
       ? [{ market_checkpoint: "1", presale_checkpoint: "1", market_timestamp_ms: "150", presale_timestamp_ms: "150", observed_ms: "150" }]
       : [] }) as never,
   };
-  assert.deepEqual(await readFeaturedPresales(db, 150), []);
+  assert.deepEqual(await readFeaturedPresales(db, 160), { presales: [], asOfMs: 150 });
 });

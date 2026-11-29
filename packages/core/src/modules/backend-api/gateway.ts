@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
+import { CLOUDFLARE_KEY_HEADER } from "./frontend-ingress.ts";
 
 const PREFIX = "x-blast-gateway-";
 export const INTERNAL_READ_PREFIX = "/internal/public-read";
@@ -19,7 +20,7 @@ function requestProof(request: Request, ip: string, issued: string, nonce: strin
 export function stripGatewayHeaders(headers: Headers): void {
   for (const name of [...headers.keys()]) {
     if (name.startsWith(PREFIX) || name.startsWith("x-blast-internal-") ||
-        ["forwarded", "x-forwarded-for", "x-real-ip"].includes(name)) headers.delete(name);
+        ["forwarded", "x-forwarded-for", "x-real-ip", "cf-connecting-ip", CLOUDFLARE_KEY_HEADER].includes(name)) headers.delete(name);
   }
 }
 

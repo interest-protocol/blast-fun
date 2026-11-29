@@ -8,7 +8,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import type { HomeCoin, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
-import type { HomeBuyTier, HomePop, HomeTradeSide } from "./home-model";
+import { homeBuyRoute, tradeCoinOf, type HomeBuyTier, type HomePop, type HomeTradeSide } from "./home-model";
 import { CoinList, type ListProps } from "./sources";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
@@ -236,7 +236,7 @@ test("Home volume distinguishes partial USD, unknown USD and confirmed zero in t
   const followed = { ...tracked, scope: "followed" as const };
   for (const [volume, activity, text, label] of [
     [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "$0.0439", "24h volume: $0.0439"],
-    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0439+", "24h volume: $0.0439 (partial)"],
+    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0438+", "24h volume: $0.0438 (partial)"],
     [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
     [{ ...zero, venues: { cetus: zero, bluefin: zero } }, coin.activity, "$0", "24h volume: $0"],
     [undefined, coin.activity, "—", "24h volume unavailable"],
@@ -276,6 +276,46 @@ test("an unknown market cap or holder count reads as a dash, a pending read show
     assert.equal(document.querySelector(".holders")?.textContent, "0");
     assert.equal(document.querySelectorAll('[role="status"]').length, 0, "refreshing must not replace observed zero with a loader");
   } finally { dom.window.close(); }
+});
+
+// This fails if a sale's row shows dashes for a cap and holders it cannot have yet, instead of its raise and backers.
+test("a sale shows its raise and backers in words until it lists, empty cells before it opens or once cancelled, and its venue only once listed", () => {
+  const start = 10_000_000;
+  const end = start + 86_400_000;
+  const sale: HomeCoin = {
+    ...coin, presale_id: "0xsale", lifecycle: "open", tradable: false, venue: "bluefin",
+    quote: { type: "0xdba3::usdc::USDC", symbol: "USDC", decimals: 6 },
+    sale: { start_ms: start, end_ms: end, raise_target: "20000000000", raised: "1241835120", participants: 14 },
+  };
+  const row = (value: HomeCoin, nowMs = start + 1) => {
+    const dom = render(value, false, nowMs);
+    try {
+      const { document } = dom.window;
+      const text = (selector: string) => document.querySelector(selector)?.textContent;
+      return { raised: text(".mcap"), change: text(".change"), backers: text(".holders"), venue: document.querySelector(".coinVenue") !== null };
+    } finally { dom.window.close(); }
+  };
+  const withSale = (fields: Partial<NonNullable<HomeCoin["sale"]>>, rest: Partial<HomeCoin> = {}): HomeCoin => ({ ...sale, ...rest, sale: { ...sale.sale!, ...fields } });
+  const open = { raised: "1.2K raisedRaised 1.2K of 20K USDC", change: "", backers: "14 backers", venue: false };
+  const empty = { raised: "", change: "", backers: "", venue: false };
+
+  assert.deepEqual(row(sale), open);
+  // Time up, and funded but not listed yet: the final raise and backers stay.
+  assert.deepEqual(row(sale, end + 1), open);
+  assert.deepEqual(row(withSale({}, { lifecycle: "funded" })), open);
+  // Nothing raised yet, before it opens, and cancelled: empty cells, never dashes.
+  assert.deepEqual(row(withSale({ raised: "0", participants: 0 })), empty);
+  assert.deepEqual(row(sale, start - 1), empty);
+  assert.deepEqual(row(withSale({}, { lifecycle: "cancelled" })), empty);
+  // Rounded down, a decimal kept on a small raise, one backer, and no "of 0" without a target.
+  assert.equal(row(withSale({ raised: "19999990000" })).raised, "19.9K raisedRaised 19.9K of 20K USDC");
+  const sui = { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 };
+  assert.deepEqual(row(withSale({ raised: "2500000000", raise_target: "0", participants: 1 }, { quote: sui })), { ...open, raised: "2.5 raisedRaised 2.5 SUI", backers: "1 backer" });
+  // A quote without a logo names itself.
+  assert.equal(row(withSale({}, { quote: { type: "0xb::bx::BX", symbol: "BX", decimals: 6 } })).raised, "1.2K BX raisedRaised 1.2K of 20K BX");
+  // Once listed: the coin's own figures and its venue.
+  const listed = row(withSale({}, { lifecycle: "migrated", holders: 30, mobile_market: { market_cap_usd: "50000.00", change_1h_bps: null } }));
+  assert.deepEqual([listed.raised, listed.backers, listed.venue], ["$50K", "30", true]);
 });
 
 test("the age follows the name and the top 10's share sits under the holders, each only when known", () => {
@@ -378,6 +418,17 @@ test("a newer Home price revalues each supply independently and preserves missin
   assert.equal(unknown.mobile_market?.market_cap_usd, null);
 });
 
+// Fails if a stray tick paints a price on a sale that has not settled.
+test("a price tick leaves an opening-round curve and a live presale unpriced; a migrated sale still takes it", async () => {
+  const { coinAtPrice } = await import("./live-market");
+  const tick = { coin_type: coin.coin_type, usd_price: "2", as_of_ms: 600 };
+  const round: HomeCoin = { ...coin, curve: { lifecycle: "opening_round", progress_bps: null, quote_remaining: null } };
+  const presale: HomeCoin = { ...coin, presale_id: "0xsale", lifecycle: "open" };
+  assert.equal(coinAtPrice(round, tick), round);
+  assert.equal(coinAtPrice(presale, tick), presale);
+  assert.equal(coinAtPrice({ ...presale, lifecycle: "migrated" }, tick).price_usd, "2");
+});
+
 // Fails if a pop's figure is missing, a large buy lands as quietly as a small one, a sell reads as a buy,
 // or pops landing together stack on one spot.
 test("a row pops each trade, sized and coloured by the trade, each in its own slot", () => {
@@ -395,4 +446,25 @@ test("a row pops each trade, sized and coloured by the trade, each in its own sl
   assert.deepEqual(shown([pop("1", 0, "+$420", "big"), pop("2", 2, "+$1.2K", "huge"), pop("3", 1, "\u2212$15", "small", "sell")]), [
     ["+$420", "big", "buy", "0"], ["+$1.2K", "huge", "buy", "2"], ["\u2212$15", "small", "sell", "1"],
   ]);
+});
+
+test("Buy picks the coin's own way in: its curve, its open sale, or the swap once it trades on a pool", () => {
+  const launch = "0x" + "a".repeat(64);
+  const curve: HomeCoin = { ...coin, lifecycle: "live", venue: "blast", launch_id: launch, curve: { lifecycle: "live", progress_bps: 4000, quote_remaining: "1" } };
+  const sale: HomeCoin = { ...coin, lifecycle: "open", venue: "blast", presale_id: "0xsale", sale: { start_ms: 100, end_ms: 900, raise_target: "10", raised: "1", participants: 1 } };
+  assert.equal(homeBuyRoute(curve, 500), "curve");
+  assert.equal(homeBuyRoute({ ...curve, curve: { ...curve.curve!, lifecycle: "migration_ready" } }, 500), null);
+  assert.equal(homeBuyRoute(coin, 500), "swap");
+  assert.equal(homeBuyRoute({ ...coin, tradable: false }, 500), null);
+  assert.equal(homeBuyRoute(sale, 500), "join");
+  assert.equal(homeBuyRoute(sale, 50), null, "not open yet");
+  assert.equal(homeBuyRoute(sale, 900), null, "ended");
+
+  // The curve buy names its launch, the join its quote; the swap carries only the coin.
+  assert.equal(tradeCoinOf(curve, "curve").launch_id, launch);
+  assert.deepEqual(
+    [tradeCoinOf(sale, "join").in_presale, tradeCoinOf(sale, "join").quote_symbol, tradeCoinOf(sale, "join").quote_type],
+    [true, "SUI", "0x2::sui::SUI"],
+  );
+  assert.deepEqual(Object.keys(tradeCoinOf(coin, "swap")).sort(), ["coin_type", "decimals", "icon_url", "name", "presale_id", "symbol", "usd_price"]);
 });

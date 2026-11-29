@@ -26,6 +26,13 @@ export type GateConfig = Readonly<{
 }>;
 
 /**
+ * `BLAST_EDGE_SECRET`, shared with the page Worker (`apps/edge`): a page
+ * request carrying it is answered for the Worker to cache and stamp
+ * (`@blast/core/lib/web-security/edge-page.ts`).
+ */
+export type EdgeConfig = Readonly<{ secret: string }>;
+
+/**
  * The web process's server settings, parsed once (`server-config.ts`
  * `webConfig()`). Production requires the relay values, `BLAST_GATE_SECRET`
  * and `NEXT_PUBLIC_SITE_URL`; everything else is optional and turns its
@@ -38,6 +45,8 @@ export type GateConfig = Readonly<{
 export type WebConfig = Readonly<{
   relay: RelayConfig;
   gate: GateConfig;
+  /** Null until `BLAST_EDGE_SECRET` is set: every page then gets its own random nonce at the origin. */
+  edge: EdgeConfig | null;
   coinShareImageConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
@@ -59,6 +68,8 @@ export type WebConfig = Readonly<{
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
   liveSocket: LiveSocketConfig | null;
+  /** Server-only credentials for accepting Vercel timing logs and writing their projection to Loki. */
+  timingDrain: TimingDrainConfig | null;
 }>;
 
 /**
@@ -67,6 +78,7 @@ export type WebConfig = Readonly<{
  * secret, so the socket needs the hints upstream.
  */
 export type LiveSocketConfig = Readonly<{ url: string; origin: string }>;
+type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: string; user: string; token: string }>;
 
 export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(environment);
@@ -77,6 +89,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
   return {
     relay,
     gate: gateConfig(environment, production),
+    edge: edgeConfig(environment),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),
@@ -88,7 +101,20 @@ export function parseWebConfig(environment: Environment): WebConfig {
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
+    timingDrain: timingDrainConfig(environment),
   };
+}
+
+function timingDrainConfig(environment: Environment): TimingDrainConfig | null {
+  const secret = environment.TIMING_DRAIN_SECRET;
+  const project = environment.TIMING_DRAIN_PROJECT_ID;
+  const endpoint = environment.TIMING_LOKI_URL;
+  const user = environment.TIMING_LOKI_USER;
+  const token = environment.TIMING_LOKI_TOKEN;
+  if (endpoint && !/^https:\/\/logs-[a-z0-9-]+\.grafana\.net\/loki\/api\/v1\/push$/.test(endpoint)) {
+    throw new Error("TIMING_LOKI_URL must be a Grafana Cloud Logs HTTPS push endpoint.");
+  }
+  return secret && project && endpoint && user && token ? { secret, project, endpoint, user, token } : null;
 }
 
 function liveSocketConfig(environment: Environment, relay: RelayConfig): LiveSocketConfig | null {
@@ -101,6 +127,11 @@ function liveSocketConfig(environment: Environment, relay: RelayConfig): LiveSoc
   }
   if (relay.hints === null) throw new Error("BLAST_LIVE_SOCKET_URL needs BLAST_BACKEND_HINTS_ORIGIN and its gateway secret.");
   return { url: url.href, origin: url.origin };
+}
+
+function edgeConfig(environment: Environment): EdgeConfig | null {
+  const secret = optionalSecret(environment, "BLAST_EDGE_SECRET");
+  return secret === null ? null : { secret };
 }
 
 function gateConfig(environment: Environment, production: boolean): GateConfig {

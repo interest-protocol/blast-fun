@@ -22,9 +22,6 @@ export type ViewList = DiscoveryPageData;
 /** Launches per page in the rail. */
 export const RAIL_PAGE_SIZE = 10;
 
-/** The least progress a curve needs to be listed as almost graduated: 60%. */
-export { ALMOST_GRADUATED_BPS } from "@blast/core/modules/launchpad-discovery/rows.ts";
-
 /**
  * The discovery resource's URL for a page of `view` after `cursor` (null: the first page).
  * Almost graduated reads the bonding catalog by progress, highest first: the
@@ -145,13 +142,14 @@ export function formatQuoteAmount(atomic: string, decimals: number | null, quote
 
 /**
  * A quote amount short enough for a narrow row ("5,000", "25.11", "0.000000007"): whole amounts round to the
- * quantity scale, small ones keep their first digits, and the exact figure stays with the caller (audit, Bonding).
+ * quantity scale, small ones keep their first three significant digits, and the exact figure stays with the caller
+ * (audit, Bonding). `floor` rounds down at every size, for a raise that must never read as a figure it has not reached.
  */
-export function compactQuoteAmount(atomic: string, decimals: number | null, quoteType?: string): string {
+export function compactQuoteAmount(atomic: string, decimals: number | null, quoteType?: string, mode: "half-up" | "floor" = "half-up"): string {
   const scale = decimals ?? (quoteType && createQuoteOf(quoteType)?.decimals);
   const amount = typeof scale === "number" ? exactAtoms(atomic, scale) : null;
   if (!amount) return NO_VALUE;
-  return atLeastPow10(amount, 0) ? qtyExact(amount) : amtExact(amount);
+  return atLeastPow10(amount, 0) ? qtyExact(amount, mode) : amtExact(amount, mode);
 }
 
 /** Absolute UTC to the second, so the server and the browser render the same text. */

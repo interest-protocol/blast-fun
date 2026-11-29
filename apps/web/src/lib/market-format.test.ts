@@ -1,18 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numberDecimal, readablePrice, readableUsd, subscriptZeros } from "./market-format";
+import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, subscriptZeros } from "./market-format";
 
-test("financial summaries preserve sub-dollar amounts instead of rounding them to zero or one", () => {
+test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
   assert.equal(readableUsd("0.54"), "$0.54");
   assert.equal(readableUsd("0"), "$0");
-  assert.equal(readableUsd("0.000000000537"), "$0.0₉537");
+  // A day's volume of one dust trade is a total, not a price.
+  assert.equal(readableUsd("0.00000527"), "<$0.01");
+  assert.equal(readableUsd("0.000000000537"), "<$0.01");
+  assert.equal(readableUsd("0.0049"), "<$0.01");
+  // From half a cent, cents round up to one, as Home's volumes read.
+  assert.equal(readableUsd("0.005"), "$0.01");
+  assert.equal(readableUsd("0.009"), "$0.01");
+  assert.equal(readableUsd("0.01"), "$0.01");
+  // The launchpad coin header's FDV and volumes read as Home's.
+  assert.equal(readableUsd("1070.151"), "$1.1K");
   assert.equal(readableUsd("1234.56"), "$1.2K");
   assert.equal(readableUsd("12.34"), "$12.34");
   // Billions take a B, as the boards write them (Main board: `$1.84B`), never `$1840M`.
   assert.equal(readableUsd("1840000000"), "$1.84B");
   assert.equal(readableUsd("48200000"), "$48.2M");
-  assert.equal(readableUsd("0.0000812"), "$0.0₄812");
+  assert.equal(readableUsd("0.0000812"), "<$0.01");
+});
+
+test("unit prices in dollars keep the subscript form and exact digits", () => {
+  assert.equal(readableUsdPrice("0.0000812"), "$0.0₄812");
+  assert.equal(readableUsdPrice("0.36"), "$0.36");
+  assert.equal(readableUsdPrice("1234.56"), "$1,234.56");
+  assert.equal(readableUsdPrice("unknown"), "—");
 });
 
 test("compact prices retain leading-zero count and significant digits without floating-point conversion", () => {

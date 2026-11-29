@@ -86,6 +86,44 @@ export function denseInterval(tradeTimes: readonly number[], controls: ChartCont
   return candidates.at(-1) ?? controls.interval;
 }
 
+/** A bounded range with fewer trades than this reads as broken on entry, so the chart opens on all history. */
+const QUIET_RANGE_TRADES = 3;
+
+/**
+ * Whether a bounded range the viewer did not link to holds under `QUIET_RANGE_TRADES` trades while the coin
+ * traded before it: a saved 6H on a quiet coin then opens on all history instead of one candle. Only a read trade
+ * before the range counts: a coin created earlier whose first trade is in the range has nothing older to show.
+ * `reads` are every pool's read of the range (their tail can reach before it, `chartTailRequest`). It judges only
+ * when every read answered: a failed or stale read says nothing about how quiet the coin is.
+ */
+export function quietRange(controls: ChartControls, reads: readonly Section<Pick<ChartCandlePage, "candles">>[], now: number): boolean {
+  const from = chartRequest(controls, now).from;
+  if (from === undefined || controls.range === "live" || reads.length === 0) return false;
+  if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
+  const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
+  const trades = candles.reduce((sum, candle) => candle.bucketStart >= from ? sum + candle.trades : sum, 0);
+  const older = candles.some((candle) => candle.bucketStart < from && candle.trades > 0);
+  return trades < QUIET_RANGE_TRADES && older;
+}
+
+/** The one field a link names, or `undefined` when it is absent or doubled. */
+function linkedField(search: string, key: string): string | undefined {
+  const values = new URLSearchParams(search).getAll(key);
+  return values.length === 1 ? values[0] : undefined;
+}
+
+/** Whether a link names one valid range: an invalid or doubled `?range=` names none. */
+export function linkedRange(search: string): boolean {
+  const range = linkedField(search, "range");
+  return range === "live" || CHART_RANGES.some((item) => item === range);
+}
+
+/** The one valid interval a link names, if any. */
+export function linkedInterval(search: string): ChartInterval | undefined {
+  const interval = linkedField(search, "interval");
+  return LIVE_CHART_INTERVALS.find((item) => item === interval);
+}
+
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
 export const CHART_CONTROLS_COOKIE = "blast-chart-controls";
@@ -237,7 +275,7 @@ export function initialChart(key: string, venue = false, migration: MigrationMar
 }
 
 /** The last answer kept through an outage: Stale with its own provenance and the current failure. */
-function settle(previous: SourceState | null, next: Section<ChartCandlePage>): Section<ChartCandlePage> {
+export function retainChartHistory(previous: SourceState | null | undefined, next: Section<ChartCandlePage>): Section<ChartCandlePage> {
   if (next.state !== "unavailable" || !previous || (previous.state !== "available" && previous.state !== "stale")) return next;
   return { state: "stale", data: previous.data, provenance: previous.provenance, reason: next.reason };
 }
@@ -267,8 +305,8 @@ export function afterChartRead(
   const migration = committed ?? chart.migration ?? state.migration;
   return {
     key,
-    curve: settle(state.curve, onRoute(chart.curve, migration)),
-    venue: chart.venue === null ? null : settle(state.venue, onRoute(chart.venue, migration)),
+    curve: retainChartHistory(state.curve, onRoute(chart.curve, migration)),
+    venue: chart.venue === null ? null : retainChartHistory(state.venue, onRoute(chart.venue, migration)),
     migration,
   };
 }
@@ -277,5 +315,5 @@ export function afterChartRead(
 export function afterChartSourceRead(state: ChartState, key: string, name: "curve" | "venue", next: Section<ChartCandlePage>, committed: MigrationMarker | null): ChartState {
   if (state.key !== key) return state;
   const migration = committed ?? ((next.state === "available" || next.state === "stale") ? next.data.migration : null) ?? state.migration;
-  return { ...state, migration, [name]: settle(state[name], onRoute(next, migration)) };
+  return { ...state, migration, [name]: retainChartHistory(state[name], onRoute(next, migration)) };
 }

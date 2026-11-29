@@ -3,7 +3,7 @@ import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinPriority, coreCoin, curatedIdentity, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
-import { atomsValue, multiple, px, qty, signPct, usd, usd0 } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
@@ -151,6 +151,12 @@ export function withPreferredCoins(coins: readonly WalletCoinView[]): WalletCoin
   return [...new Map([...PUBLIC_PREFERRED_COINS.map(coin => ({ ...coin, value: 0 })), ...coins].map(coin => [coin.coinType, coin])).values()];
 }
 
+/** A holding's dollars. Under half a cent it is served as `0.00`; with a price behind it, it is still worth something. */
+function holdingValue(coin: SocialWalletCoin): number | null {
+  if (coin.value_usd === null) return null;
+  return Number(coin.usd_price) > 0 ? servedUsd(coin.value_usd, coin.atoms) : Number(coin.value_usd);
+}
+
 export function coinView(coin: SocialWalletCoin): WalletCoinView {
   const core = coreCoin(coin.coin_type);
   const fallback = coin.presale === null ? core : undefined;
@@ -169,7 +175,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     atoms,
     amount: atomsValue(atoms, decimals ?? 0) ?? 0,
     price: coin.usd_price === null ? null : Number(coin.usd_price),
-    value: coin.value_usd === null ? null : Number(coin.value_usd),
+    value: holdingValue(coin),
     iconUrl: coin.icon_url,
     round: key === "usdc" || key === "sui",
     presale: coin.presale
@@ -214,14 +220,23 @@ export function coinsValue(coins: readonly Pick<WalletCoinView, "value">[]): num
   return coins.every((coin) => coin.value !== null) ? coins.reduce((total, coin) => total + (coin.value ?? 0), 0) : null;
 }
 
+/**
+ * The whole wallet's dollars: the read's own total, else the sum of the shown coins. A served `0.00` over a coin that
+ * is worth something reads as under a cent.
+ */
+export function walletTotal(served: string | null | undefined, coins: readonly Pick<WalletCoinView, "value">[]): number | null {
+  if (served === undefined) return coinsValue(coins);
+  return served === null ? null : servedUsd(served, coins.some((coin) => (coin.value ?? 0) > 0) ? 1n : 0n);
+}
+
 /** "12 coins", "1 coin". */
 export function coinCount(count: number): string {
   return `${count} ${count === 1 ? "coin" : "coins"}`;
 }
 
-/** A row's or a hero's dollar value: `$1,410`, or "—" without a price. */
+/** A row's or a hero's dollar value: `$1,410`, cents under a dollar, or "—" without a price. */
 export function coinValue(coin: WalletCoinView): string {
-  return coin.value === null ? "—" : usd0(coin.value);
+  return coin.value === null ? "—" : dollarsText(coin.value);
 }
 
 /** A coin's price line under its hero (the design's `price`); `today` is SUI's 24 h change when known (R3-20's price read). */

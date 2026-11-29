@@ -3,12 +3,10 @@ import { headers } from "next/headers";
 import { connection } from "next/server";
 import { LANDING_BRAND, SITE_NAME, SITE_ORIGIN, SITE_X_URL } from "#web/lib/site.ts";
 import { siteMetadata, siteViewport } from "#web/lib/site-metadata.ts";
+import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { SiteAnalytics } from "#web/components/analytics/SiteAnalytics.tsx";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
-import "@fontsource/reenie-beanie/400.css";
-import "@fontsource/inter/800.css";
-import "@fontsource/patrick-hand/400.css";
 import "@fontsource/vt323/400.css";
 import "./globals.css";
 import "#web/components/blast-ui/blast-ui.css";
@@ -55,8 +53,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // layouts), under which this resolves without making them dynamic, so the
   // CDN serves them; the proxy gives them the nonce-free CSP.
   await connection();
+  const { social } = await requestLaunchFlags();
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
         <GateAwareFetch />
         <DisclosureMotion />

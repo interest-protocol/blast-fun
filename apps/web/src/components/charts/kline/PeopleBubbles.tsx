@@ -18,9 +18,8 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
 import type { Bar } from "./kline-model.ts";
-import { barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import styles from "./PeopleBubbles.module.css";
 
 /** Bubble size in px: a face you can tell apart, still narrow enough for neighbouring bars; a little smaller on phones. */
@@ -57,13 +56,14 @@ export function BubbleStage({ children }: Readonly<{ children: ReactNode }>) {
  * own account. It makes no requests of its own, so the viewer's own trades show
  * when the account is loaded and the trade is among the activity rows.
  */
-export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   bars: readonly Bar[];
   interval: CandleInterval;
   coinTrades: readonly PersonTrade[] | null;
   quoteDecimals: number | null;
   quoteUsd: string | null;
+  subscribePriceRange: (listener: () => void) => () => void;
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
 }>) {
@@ -78,7 +78,7 @@ export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals
   const people = useMemo(() => barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, coinTrades ? interval : undefined), [coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
-  const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset);
+  const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange);
 
   const profile = useCallback((person: Person) => {
     if (person.address === null) return person.profile;
@@ -116,7 +116,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  * resizes, gets new bars, or has its price axis dragged (KLineCharts reports no
  * action for that, so a drag over the plot counts).
  */
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number): Readonly<{ bubbles: readonly Bubble[]; size: number }> {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void): Readonly<{ bubbles: readonly Bubble[]; size: number }> {
   const [layout, setLayout] = useState<Readonly<{ bubbles: readonly Bubble[]; size: number }>>({ bubbles: [], size: 20 });
   const latest = useRef({ people, topInset });
   const schedule = useRef<() => void>(() => {});
@@ -150,6 +150,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       document.addEventListener("pointercancel", release);
     };
     schedule.current = request;
+    const unsubscribePriceRange = subscribePriceRange(request);
     const actions = ["onVisibleRangeChange", "onZoom", "onScroll", "onPaneDrag"] as const;
     const resize = new ResizeObserver(request);
     const stage = layer.current?.parentElement;
@@ -172,13 +173,14 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       cancelAnimationFrame(attach);
       cancelAnimationFrame(frame);
       resize.disconnect();
+      unsubscribePriceRange();
       stage?.removeEventListener("pointerdown", press);
       stage?.removeEventListener("dblclick", request);
       release();
       for (const action of actions) current?.unsubscribeAction(action, request);
       schedule.current = () => {};
     };
-  }, [chart, layer]);
+  }, [chart, layer, subscribePriceRange]);
   useEffect(() => {
     latest.current = { people, topInset };
     // Wait a frame so the chart has drawn the new bars and axis first.
@@ -247,8 +249,8 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
     </Popover.Title>
     {person.address !== null && <TraderWallet address={person.address} />}
     <dl className={styles.cardFigures}>
-      {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{usd(person.bought)}</dd></div>}
-      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{usd(person.sold)}</dd></div>}
+      {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{tradeUsd(person.bought)}</dd></div>}
+      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}</dd></div>}
     </dl>
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     {person.labels.length > 0 && <p className={styles.cardLabels}>
@@ -285,7 +287,7 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
     {trades.map((trade) => <li key={trade.id}>
       <span data-side={trade.side}>{trade.side === "buy" ? "Buy" : "Sell"}</span>
       <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>
-      <span>{usd(trade.usd)}</span>
+      <span>{tradeUsd(trade.usd)}</span>
     </li>)}
   </ol>;
 }
@@ -312,7 +314,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile, allVenues }: Read
           return <li key={`${person.bar}:${traderKey(person)}`}>
             <span>{personIdentity(person.address, profile(person)).name}</span>
             <span data-side={person.side}>{person.side === "buy" ? "Bought" : "Sold"}{count > 1 ? ` · ${tradeCount(count)}` : ""}</span>
-            <span>{usd(spent)}</span>
+            <span>{tradeUsd(spent)}</span>
           </li>;
         })}
       </ul>
@@ -332,4 +334,3 @@ const TRADE_TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute:
 const TRADE_DAY_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** A trade's time in the viewer's zone, as the chart's axis reads; the day too when it isn't today. */
 const tradeTime = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? TRADE_TIME : TRADE_DAY_TIME).format(ms);
-const usd = (value: number | null) => value === null ? "—" : readableUsd(value.toFixed(6));

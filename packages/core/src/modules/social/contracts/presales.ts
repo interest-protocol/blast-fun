@@ -163,6 +163,19 @@ export type SocialPresaleSummary = PresaleReadonly<
   z.infer<typeof socialPresaleSummarySchema>
 >;
 
+/** Observation time travels in a header so the existing strict response body is unchanged. */
+export const FEATURED_PRESALES_AS_OF_HEADER = "x-blast-presales-as-of-ms";
+
+export type FeaturedPresalesRead = Readonly<{
+  presales: readonly SocialPresaleSummary[];
+  asOfMs?: number;
+}>;
+
+export function featuredPresalesAsOf(headers: Headers): number | undefined {
+  const asOfMs = Number(headers.get(FEATURED_PRESALES_AS_OF_HEADER));
+  return Number.isSafeInteger(asOfMs) && asOfMs > 0 ? asOfMs : undefined;
+}
+
 /** How many presales each status tab holds now (the "Live 6 · Upcoming 4" tab counts). */
 export type PresaleStatusCounts = PresaleReadonly<
   z.infer<typeof presaleStatusCountsSchema>

@@ -22,7 +22,7 @@ import { SaleView } from "./SaleView";
  * "You've committed" — read in SUI from the atoms (its `qm`, `qs`,
  * `qsRaised`, `qp`, `committedTxt`); people's money — backers, theses,
  * friends, momentum, activity, chart markers, positions, refunds — reads in
- * dollars (its `usd`, `short`), `–` when there is no dollar figure. Meridian,
+ * dollars (its `usd`, `short`), `—` when there is no dollar figure. Meridian,
  * a USDC sale, reads exactly as before (AC-2's other half is every existing
  * presale-page test, unchanged).
  */
@@ -106,7 +106,7 @@ test("V-05: a tiny SUI raise fills the chart — the mainnet test sale's 0.02 of
   assert.equal(raiseGeometry({ ...detail, presale: { ...detail.presale, target_atoms: "0" }, raise: { points: [], markers: [] } }, 1791509700000).maxV, 1);
 });
 
-test("R3-40-AC-5: with no SUI price a SUI sale's dollar figures are omitted (`–`), never guessed; its SUI figures need no price", () => {
+test("R3-40-AC-5: with no SUI price a SUI sale's dollar figures are omitted (`—`), never guessed; its SUI figures need no price", () => {
   const detail = fixtureDetail("drft");
   const entry = fixtureViewerEntry("drft");
   assert.ok(FIXTURE_SUI_PRICE.as_of_ms === Date.UTC(2026, 9, 3, 17, 59));

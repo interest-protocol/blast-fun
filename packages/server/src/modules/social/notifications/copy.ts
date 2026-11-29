@@ -1,4 +1,4 @@
-import { bxUsd, fillPercent, px, qm, readsInCoin, timeLeft, usd0, utc, venueName } from "@blast/core/lib/format.ts";
+import { bxUsd, dollarsText, fillPercent, px, qm, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { saleLifecycleAt } from "@blast/core/modules/social/contracts/presales.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
@@ -65,7 +65,7 @@ function quoteOfRow(row: NotificationRow) {
 
 /**
  * R3-40: the viewer's own quote atoms (`c`) — whole dollars for a USDC sale
- * (`$100`, as before), the coin for a SUI sale (`125 SUI`, the gate's `qm`,
+ * (`$100`; cents under a dollar), the coin for a SUI sale (`125 SUI`, the gate's `qm`,
  * exact: the row holds no dollar figure for it, and its SUI units are not
  * dollars) — or null when missing or zero.
  */
@@ -76,7 +76,7 @@ function saleAmount(row: NotificationRow, atoms: unknown): string | null {
     return qm(quote, { usd: null, atoms });
   }
   const dollars = quoteUsd(atoms, row.quote_decimals);
-  return dollars !== null && dollars > 0 ? usd0(dollars) : null;
+  return dollars !== null && dollars > 0 ? dollarsText(dollars) : null;
 }
 
 /** Time left in words, rounded down: `6 hours`, `2 days`, `14 minutes`. */

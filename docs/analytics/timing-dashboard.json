@@ -1,0 +1,246 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_TIMING",
+      "label": "Grafana Cloud Logs",
+      "type": "datasource",
+      "pluginId": "loki",
+      "pluginName": "Loki"
+    }
+  ],
+  "uid": "blast-page-timing",
+  "title": "Blast web timing",
+  "schemaVersion": 39,
+  "tags": [
+    "blast",
+    "performance"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "environment",
+        "label": "Environment",
+        "type": "custom",
+        "query": "production,preview",
+        "current": {
+          "text": "production",
+          "value": "production"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "First viewport ready",
+      "description": "Time from navigation until every visible measured number has a fresh value or a confirmed empty result. Visits left before ready are in a separate panel.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "quantile_over_time(0.5, {job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, ready_ms | __error__=\"\" | metric=\"page.timing\" | ready_ms >= 0 | unwrap ready_ms | __error__=\"\" [15m]) by (page)",
+          "legendFormat": "{{page}} p50",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "quantile_over_time(0.95, {job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, ready_ms | __error__=\"\" | metric=\"page.timing\" | ready_ms >= 0 | unwrap ready_ms | __error__=\"\" [15m]) by (page)",
+          "legendFormat": "{{page}} p95",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Oldest visible market number, p95",
+      "description": "Worst observed age during each sampled visit. Only figures with source timestamps contribute. Browser clock error can affect the age estimate.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "quantile_over_time(0.95, {job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, worst_age_ms | __error__=\"\" | metric=\"page.timing\" | worst_age_ms >= 0 | unwrap worst_age_ms | __error__=\"\" [15m]) by (page)",
+          "legendFormat": "{{page}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Slowest observed interaction, p75",
+      "description": "Slowest measured click, tap or keyboard interaction in each visit, from event to the next paint. Browsers without Event Timing and visits without an observed interaction contribute no value.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "quantile_over_time(0.75, {job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, interaction_ms | __error__=\"\" | metric=\"page.timing\" | interaction_ms >= 0 | unwrap interaction_ms | __error__=\"\" [15m]) by (page)",
+          "legendFormat": "{{page}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Visits left before ready",
+      "description": "Share of sampled views that ended before readiness, alongside the ready-time percentiles.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "((sum by (page) (count_over_time({job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, left_before_ready | __error__=\"\" | metric=\"page.timing\" | left_before_ready=\"true\" | keep page [15m]))) or (0 * sum by (page) (count_over_time({job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, left_before_ready | __error__=\"\" | metric=\"page.timing\" | keep page [15m])))) / sum by (page) (count_over_time({job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, left_before_ready | __error__=\"\" | metric=\"page.timing\" | keep page [15m]))",
+          "legendFormat": "{{page}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Page reports",
+      "description": "Number of sampled reports in the last 15 minutes. Compare p95 values alongside the sample count.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "sum by (page) (count_over_time({job=\"blast-web-timing\",environment=\"$environment\"} | json metric, page, left_before_ready | __error__=\"\" | metric=\"page.timing\" | keep page [15m]))",
+          "legendFormat": "{{page}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Chain to screen, median minute p95",
+      "description": "Median of the browser reports\u2019 one-minute p95 values, by continent. This is a diagnostic summary of the existing reports. Each report can contain a different number of frames.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_TIMING}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_TIMING}"
+          },
+          "expr": "quantile_over_time(0.5, {job=\"blast-web-timing\",environment=\"$environment\"} | json metric, continent, chain_p95 | __error__=\"\" | metric=\"live.timing\" | chain_p95 >= 0 | unwrap chain_p95 | __error__=\"\" [15m]) by (continent)",
+          "legendFormat": "{{continent}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

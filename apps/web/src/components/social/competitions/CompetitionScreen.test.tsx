@@ -95,7 +95,8 @@ test("Competitions board: the Traders tile counts the board's members beside the
 test("Competitions board: volumes read in whole dollars and a nonzero volume never reads $0", () => {
   assert.equal(wholeUsd("1284120.55"), "$1,284,120");
   assert.equal(wholeUsd("48210"), "$48,210");
-  assert.equal(wholeUsd("0.40"), "<$1");
+  assert.equal(wholeUsd("0.40"), "$0.40");
+  assert.equal(wholeUsd("0.000001"), "<$0.01");
   assert.equal(wholeUsd("0.00"), "$0");
 });
 

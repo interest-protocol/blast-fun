@@ -5,7 +5,7 @@ import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { CORE_COINS, blastV1Coin, coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { amtExact, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -364,10 +364,15 @@ export function tradeAction(inCoin: Pick<WalletCoinView, "key">, outCoin: Pick<W
   return "trade";
 }
 
-/** The trade screen's title (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
-export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+/** The trade's words on its button before a quote (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
+export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null, mark = ""): string {
   const action = tradeAction(inCoin, outCoin, focus);
-  return action === "buy" ? `Buy ${outCoin.symbol}` : action === "sell" ? `Sell ${inCoin.symbol}` : "Swap";
+  return action === "buy" ? `Buy ${mark}${outCoin.symbol}` : action === "sell" ? `Sell ${mark}${inCoin.symbol}` : "Swap";
+}
+
+/** The trade sheet's heading: `Buy $KSTL`, `Sell $KSTL` or `Swap`, the `$` ticker of the curve sheet's `Trade $KSTL`. */
+export function tradeHeading(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+  return tradeTitle(inCoin, outCoin, focus, "$");
 }
 
 /**
@@ -512,7 +517,7 @@ export function noMatchText(text: string): string {
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
 export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : `$${groupDigits(String(Math.round(coin.value)))}`, amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
   }
   return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? "—" : priceText(coin.price), amount: null };
 }
@@ -539,8 +544,20 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
   const ok =
     typeof coin.coin_type === "string" && typeof coin.symbol === "string" && typeof coin.name === "string" &&
     Number.isSafeInteger(coin.decimals) && (coin.icon_url === null || typeof coin.icon_url === "string") &&
-    (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string");
+    (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
+    optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
+    optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
   return ok ? { side: value.side, coin: coin as unknown as SocialTradeCoin } : null;
+}
+
+function optional(value: unknown, type: "string" | "boolean"): boolean {
+  return value === undefined || typeof value === type;
+}
+
+/** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin }> | null {
+  const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
+  return action && launchId ? { launchId, coin: action.coin } : null;
 }
 
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */

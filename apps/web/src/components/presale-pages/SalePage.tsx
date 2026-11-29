@@ -6,7 +6,7 @@ import { useSaleCommit } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
 import { CspStyles } from "./csp-style";
-import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
+import { useSaleDetailRead, useViewerPresalesRead } from "./presales-client";
 import { SaleView, type SaleCommit, type SaleWatch } from "./SaleView";
 import { ViewerPositionFeedback } from "./ViewerPositionFeedback";
 import { SaleAside } from "./SaleAside";
@@ -16,7 +16,7 @@ import { SaleTransition } from "./SaleTransition";
  * The sale page's main column with the signed-in viewer's own view of it
  * (followed backers, own commits) read in the browser; the server-rendered
  * HTML is the same for every reader. The sale itself is read again in the
- * browser after a commit and as its stage turns (`useSaleDetail`).
+ * browser after a commit and as its stage turns (`useSaleDetailRead`).
  */
 export function SalePage({
   detail: served,
@@ -29,7 +29,7 @@ export function SalePage({
   watch?: SaleWatch;
   commit?: SaleCommit;
 }>) {
-  const detail = useSaleDetail(served, nowMs);
+  const { detail, timingPending } = useSaleDetailRead(served, nowMs);
   const viewer = useViewerPresalesRead([detail.presale.presale_id]);
   const entry = viewer.data?.[detail.presale.presale_id] ?? null;
   const { account } = useSocialAccount();
@@ -42,6 +42,7 @@ export function SalePage({
         <SaleView
           commit={commit ?? hostCommit}
           detail={detail}
+          timingPending={timingPending}
           me={account ? { avatar_url: account.avatar_url } : null}
           nowMs={nowMs}
           position={<ViewerPositionFeedback read={viewer} />}

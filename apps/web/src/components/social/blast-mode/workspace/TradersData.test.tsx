@@ -367,6 +367,22 @@ test("Data Traders searches and pages global PnL without changing Home or creati
   }
 });
 
+test("a trader's dust holding and total read <$0.01, in the row and its inspector", async () => {
+  const holding = { presale_id: "dust-sale", symbol: "DUST", icon_url: null, decimals: 9, balance: "1", value_usd: "0.00", share_bps: null, pnl_usd: null };
+  const page = await mounted(async (url) =>
+    Response.json({ ...answer(url), traders: [{ ...traders[0], holdings: [holding] }] }),
+  );
+  try {
+    await page.click("Trader 0 holdings");
+    for (const label of ["holdings value in USD", "DUST value in USD"]) {
+      const total = document.querySelector(`[aria-label="Inspect full ${label}: <$0.01"]`);
+      assert.equal(total?.textContent, "<$0.01", label);
+    }
+  } finally {
+    await page.dispose();
+  }
+});
+
 test("private holdings stay private, unresolved assets cannot Add, and missing performance is excluded", async () => {
   const privateHolding = {
     presale_id: "private-sale",

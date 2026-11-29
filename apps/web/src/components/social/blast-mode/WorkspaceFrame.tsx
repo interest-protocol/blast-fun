@@ -1,4 +1,5 @@
 "use client";
+import { personName } from "@blast/core/web/format.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
@@ -163,7 +164,7 @@ export function WorkspaceFrame({
 function WorkspaceViewer({ onExit }: Readonly<{ onExit: () => void }>) {
   const account = useCurrentBlastAccount().accountState?.account;
   if (!account) return null;
-  const name = (account.display_name ?? "").trim() || account.callsign;
+  const name = personName(account);
   return (
     <IntentLink aria-label={`Signed in as ${name}`} href={`/@${account.callsign}`} onNavigate={onExit} className={styles.viewer} title={`Signed in as @${account.callsign}`}>
       <span className={styles.viewerAvatar}><AccountAvatar accountId={account.callsign} avatarUrl={account.avatar_url} size={24} /></span>

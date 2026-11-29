@@ -1,10 +1,9 @@
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
-import { requestGateIssuedAt, issueGateCookie } from "@blast/core/lib/web-security/gate-cookie.ts";
+import { pageGateSetCookie, requestGateIssuedAt } from "@blast/core/lib/web-security/gate-cookie.ts";
 import { CRON_ROUTES } from "@blast/core/modules/backend-api/cron-routes.ts";
 import { routePattern } from "@blast/core/modules/backend-api/route-path.ts";
 
 import {
-  GATE_REFRESH_AFTER_SECONDS,
   GATE_REFRESH_PATH,
   GATE_REFUSAL_HEADER,
   GATE_REFUSAL_VALUE,
@@ -120,6 +119,13 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     why: "Social card image fetched by unfurlers.",
   },
   {
+    name: "vercel-timing-drain",
+    methods: ["POST"],
+    path: /^\/api\/launchpad\/observability\/timing-drain$/,
+    when: (request) => /^[a-f\d]{40}$/i.test(request.headers.get("x-vercel-signature") ?? ""),
+    why: "Vercel sends no page cookie. The receiver verifies the exact body against its signature.",
+  },
+  {
     name: "gate-refresh",
     methods: ["GET"],
     path: new RegExp(`^${GATE_REFRESH_PATH.replaceAll("/", "\\/")}$`),
@@ -176,11 +182,7 @@ export function pageGateCookie(
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (isApiPath(new URL(request.url).pathname)) return null;
   const { keys } = options.gate;
-  if (!keys) return null;
-  const now = options.now ?? Date.now();
-  const issuedAt = requestGateIssuedAt(request, keys, now);
-  if (issuedAt !== null && Math.floor(now / 1_000) - issuedAt < GATE_REFRESH_AFTER_SECONDS) return null;
-  return issueGateCookie(request, keys, now);
+  return keys ? pageGateSetCookie(request, keys, options.now) : null;
 }
 
 const GATE_HEADERS = { "Cache-Control": "no-store" } as const;

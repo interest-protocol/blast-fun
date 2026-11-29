@@ -7,13 +7,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
-import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
+import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot, useWatchlistRetry, useWatchStar } from "../watchlist/Watchlist";
@@ -31,9 +32,23 @@ import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
 import { homeTrade, newerHomePrice, useHomePrices } from "./use-home-prices";
 import { useLiveCoins, type RankedCoin } from "./use-live-coins";
+import { useListedRefresh, useLiveSaleRows } from "./use-live-sale-rows";
 import { useRankMotion } from "./use-rank-motion";
 import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
+import { NewLaunchEmpty } from "./HomeControls";
+
+function listTiming({ data, isError, isPlaceholderData }: Readonly<{
+  data?: Readonly<{ as_of?: AsOf }>;
+  isError: boolean;
+  isPlaceholderData: boolean;
+}>) {
+  const stamp = data?.as_of;
+  return {
+    timingAsOf: stamp?.timestamp_ms,
+    timingPending: !data || isError || isPlaceholderData || (stamp?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS,
+  };
+}
 
 /** What every source list shares: the view and the clock. */
 export type ListProps = Readonly<{
@@ -43,7 +58,13 @@ export type ListProps = Readonly<{
   trading: boolean;
   onReset?: () => void;
   onWindow?: (window: HomeWindow) => void;
+  /** New's launch age, which its empty state widens to 7 days. */
+  onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
+  /** Sales whose market cap is loading on this list: listed since its last read, until its one re-read settles (`useListedRefresh`). */
+  loadingMarkets?: ReadonlySet<string>;
+  timingAsOf?: number;
+  timingPending?: boolean;
   /** Discover's tab (its stage and order) and how a header changes the order; the other sources keep their own order. */
   stage?: HomeStage;
   sort?: HomeSort;
@@ -139,13 +160,13 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   if (result) return <>
     {controls}
     {empty ? null : <ListHead {...head} table={false} />}
-    <div aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
+    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
   </>;
   return (
     <>
       {controls}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Rows are grid list items that restack on a phone and slide when ranks move; a native table cannot take that layout, so ARIA table roles give the sorted headers their columns. */}
-      <div aria-label="Coins" data-source={props.source} role="table">
+      <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} data-source={props.source} role="table">
         <ListHead {...head} />
         <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
@@ -166,6 +187,7 @@ function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swap
       livePrice={props.streamPrices ? newerHomePrice(latest, coin, coin.readCheckpoint ?? checkpoint) : undefined}
       nowMs={props.nowMs}
       trade={props.streamPrices ? homeTrade(latest, coin) : null}
+      marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
       window={props.window}
@@ -304,6 +326,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const rankings = useRankings(settled?.coins, JSON.stringify(query), {
     holdIncoming: holdNewCoins(query),
     checkpoint: settled?.as_of?.checkpoint,
+    asOf: settled?.as_of?.timestamp_ms,
   });
   const coins = previous?.coins ?? rankings.coins;
   const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);
@@ -313,7 +336,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const error = listReadError(read, data !== undefined, refresh);
   const result = data === undefined
     ? error ?? <PendingPanel label="Loading coins" />
-    : coins.length === 0 ? <DiscoverEmpty query={query} onReset={props.onReset} /> : null;
+    : coins.length === 0 ? <DiscoverEmpty query={query} onAge={props.onAge} onReset={props.onReset} /> : null;
 
   return (
     <>
@@ -328,7 +351,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: data !== undefined && read.isFetching }}
+        props={{ ...props, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
         result={result}
         empty={data === undefined ? error !== null : coins.length === 0}
         swapping={previous !== undefined}
@@ -338,30 +361,33 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   );
 }
 
-type DiscoverEmptyProps = Readonly<{ query: HomeQuery; onReset?: () => void; compact?: boolean }>;
+type DiscoverEmptyProps = Readonly<{ query: HomeQuery; onReset?: () => void; onAge?: (age: HomeNewAge) => void; compact?: boolean }>;
 
-export function DiscoverEmpty({ query, onReset, compact }: DiscoverEmptyProps) {
-  const filtered = query.minParticipants > 0 || query.age !== "all" || query.tradable || query.knownDeployer;
-  if (!filtered) return <DiscoverCatalogEmpty compact={compact} stage={query.stage} />;
-  return <FilteredDiscoverEmpty compact={compact} onReset={onReset} query={query} />;
+export function DiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyProps) {
+  // New's age is its own control, not a filter: its empty state offers the week instead.
+  const filtered = query.minParticipants > 0 || (query.stage !== "new" && query.age !== "all") || query.tradable || query.knownDeployer;
+  if (!filtered) return <DiscoverCatalogEmpty compact={compact} onAge={onAge} query={query} />;
+  return <FilteredDiscoverEmpty compact={compact} onAge={onAge} onReset={onReset} query={query} />;
 }
 
-/** An empty tab says what it is waiting for, in the Bonding Curves card's words. */
-const STAGE_EMPTY: Readonly<Record<HomeStage, string>> = {
+/** An empty tab says what it is waiting for; Graduating, with no live curve at all, offers the launch instead. */
+const STAGE_EMPTY: Readonly<Record<Exclude<HomeStage, "new">, string>> = {
   all: "No coins to discover.",
-  almost: "No curve is at 60% yet.",
+  almost: "Launch the next curve",
   graduated: "No coin has graduated yet.",
 };
 
-function DiscoverCatalogEmpty({ compact, stage }: Readonly<{ compact?: boolean; stage: HomeStage }>) {
-  return <EmptyState compact={compact} listEmpty role="status" title={STAGE_EMPTY[stage]} />;
+function DiscoverCatalogEmpty({ compact, query, onAge }: Readonly<{ compact?: boolean; query: HomeQuery; onAge?: (age: HomeNewAge) => void }>) {
+  if (query.stage === "new") return <NewLaunchEmpty age={query.age} compact={compact} onAge={onAge} />;
+  const action = query.stage === "almost" ? <ButtonLink href={LAUNCH_PATH} size="sm">Launch</ButtonLink> : undefined;
+  return <EmptyState action={action} compact={compact} listEmpty role="status" title={STAGE_EMPTY[query.stage]} />;
 }
 
-function FilteredDiscoverEmpty({ query, onReset, compact }: DiscoverEmptyProps) {
+function FilteredDiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyProps) {
   const client = useAppQueryClient();
-  const unfiltered = useQuery(discoverQuery({ ...query, minParticipants: 0, age: "all", tradable: false, knownDeployer: false, page: 1, cursor: null }), client);
+  const unfiltered = useQuery(discoverQuery({ ...query, minParticipants: 0, age: query.stage === "new" ? query.age : "all", tradable: false, knownDeployer: false, page: 1, cursor: null }), client);
   const total = settledHomePage(unfiltered)?.total;
-  if (total === 0) return <DiscoverCatalogEmpty compact={compact} stage={query.stage} />;
+  if (total === 0) return <DiscoverCatalogEmpty compact={compact} onAge={onAge} query={query} />;
   return <EmptyState
     action={onReset && total !== undefined && total > 0 ? <Button onClick={onReset} size="sm">Reset filters</Button> : undefined}
     compact={compact}
@@ -376,7 +402,7 @@ function SignInState({ what }: Readonly<{ what: string }>) {
   return <EmptyState action={<ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm">Sign in</ButtonLink>} title={`Sign in to see ${what}`} />;
 }
 
-/** Personal lists refresh their market figures while visible. */
+/** Personal lists refresh their market figures every 60 s while visible; a sale's raise and backers are live (`useLiveSaleRows`). */
 const PERSONAL_MARKET_POLL_MS = 60_000;
 
 function useFollowingRead(props: ListProps) {
@@ -411,14 +437,16 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
   const rankings = useRankings(settled?.coins, JSON.stringify(["following", props.window, viewer.callsign, props.page, props.rows]), { checkpoint: settled?.as_of?.checkpoint });
   const liveCoins = rankings.coins;
   const data = settled ?? read.data;
-  const coins = read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins;
+  const listCoins = read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins;
+  const coins = useLiveSaleRows(listCoins);
+  const loadingMarkets = useListedRefresh(listCoins, coins, read);
   useLastPage(props.page, settled?.pages, props.onPage);
   const accountState = followingAccountState(viewer);
-  if (accountState) return accountState;
+  if (accountState) return <div data-timing-state={!viewer.sessionPending && !viewer.signedIn ? "settled" : "pending"}>{accountState}</div>;
   const refresh = () => void read.refetch({ cancelRefetch: false });
   const error = listReadError(read, data !== undefined, refresh);
   if (data === undefined || (read.isPlaceholderData && coins.length === 0)) {
-    return error ?? <PendingPanel label="Loading coins" />;
+    return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   }
   return (
     <>
@@ -431,7 +459,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         swapping={read.isPlaceholderData}
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: read.isFetching }}
+        props={{ ...props, marketLoading: read.isFetching, loadingMarkets, ...listTiming(read) }}
         result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
         empty
       />
@@ -475,26 +503,28 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   // The saved sales are one read; the pages are cut here, at the device's rows per page.
   const pages = Math.max(1, Math.ceil(liveCoins.length / props.rows));
   const page = Math.min(props.page, pages);
-  const shown = useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]);
+  const pageCoins = useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]);
+  const shown = useLiveSaleRows(pageCoins);
+  const loadingMarkets = useListedRefresh(pageCoins, shown, query);
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
-  if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
-  if (!viewer.signedIn) return <SignInState what="your watchlist" />;
-  if (snapshot.status === "loading" || snapshot.status === "idle") return <PendingPanel label="Loading your watchlist" />;
+  if (viewer.sessionPending) return <div data-timing-state="pending"><PendingPanel label="Restoring your session" /></div>;
+  if (!viewer.signedIn) return <div data-timing-state="settled"><SignInState what="your watchlist" /></div>;
+  if (snapshot.status === "loading" || snapshot.status === "idle") return <div data-timing-state="pending"><PendingPanel label="Loading your watchlist" /></div>;
   if (snapshot.status === "error") {
-    return <EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" />;
+    return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);
-  if (query.data === undefined) return error ?? <PendingPanel label="Loading coins" />;
+  if (query.data === undefined) return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   const missing = query.data.missing;
   return (
     <>
       <ResultsAnnouncement props={props} count={liveCoins.length} pages={pages} />
       <FreshnessNote asOf={query.data.as_of} />
-      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
+      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, loadingMarkets, ...listTiming(query) }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
       {error}
       {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved sales are on the presales page’s Watchlist.</p> : null}
     </>

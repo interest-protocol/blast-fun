@@ -16,7 +16,7 @@ import {
   ZERO_EXACT,
   type Exact,
 } from "@blast/core/web/exact-amount.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { NO_VALUE, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
 import { tradeBalanceLabel } from "#web/components/social/trade/trade-balance.ts";
@@ -247,8 +247,6 @@ function maskAmounts(text: string, symbols: readonly string[]): string {
   return text.replace(amounts, HIDDEN_AMOUNT);
 }
 
-const UNKNOWN = "–";
-
 /**
  * The quote line (`[data-bxq]`, `aria-live="polite"`), the gate's five forms:
  *
@@ -261,7 +259,7 @@ const UNKNOWN = "–";
  * | sell, with an amount | `≈ 47,619 KSTL → $99.85 · impact 0.11%` |
  *
  * plus the product's own: before the answer lands the line keeps its shape
- * with `–` where the route's figure goes; a route-less answer says why
+ * with `—` where the route's figure goes; a route-less answer says why
  * (`unavailableText`); a quote with no impact (signed out, too small, OA-29)
  * has no `· impact`; Blast not paying this fee says what it is.
  */
@@ -283,11 +281,11 @@ export function tradeQuoteLine(
   const mask = (text: string) => (input.hidden === true ? maskAmounts(text, [symbol, facts.counter?.symbol ?? "USDC"]) : text);
   const plain = (lead: string, notice = false): TradeQuoteLine => ({ lead: mask(lead), impact: null, notice });
   function emptyQuoteLine(): TradeQuoteLine {
-    if (!facts.signedIn) return plain(`${symbol} is ${facts.price === null ? UNKNOWN : bxPxExact(facts.price)}`);
+    if (!facts.signedIn) return plain(`${symbol} is ${facts.price === null ? NO_VALUE : bxPxExact(facts.price)}`);
     const have = haveUsd(side, facts);
-    if (side === "buy") return plain(`You have ${have === null ? UNKNOWN : bxUsdExact(have)}`);
-    const held = facts.held === null || facts.decimals === null ? UNKNOWN : `${qtyExact(coinAmount(facts.held, facts.decimals))} ${symbol}`;
-    return plain(`You have ${held}, ${have === null ? UNKNOWN : bxUsdExact(have)}`);
+    if (side === "buy") return plain(`You have ${have === null ? NO_VALUE : bxUsdExact(have)}`);
+    const held = facts.held === null || facts.decimals === null ? NO_VALUE : `${qtyExact(coinAmount(facts.held, facts.decimals))} ${symbol}`;
+    return plain(`You have ${held}, ${have === null ? NO_VALUE : bxUsdExact(have)}`);
   }
   if (isEmptyDraft(draft)) {
     return emptyQuoteLine();
@@ -307,15 +305,15 @@ export function tradeQuoteLine(
     const decimals = facts.decimals;
     if (side === "buy") {
       const got = quote === null ? null : exactAtoms(quote.amount_out, decimals);
-      const out = got === null ? UNKNOWN : qtyExact(got);
+      const out = got === null ? NO_VALUE : qtyExact(got);
       return { lead: mask(`≈ ${out} ${symbol}`), impact, notice: false };
     }
     // A sell names the tokens it sends (the request's, which the quote echoes) and the dollars back.
     const quoted = quote === null ? null : exactAtoms(quote.amount_in, 0);
     const sending = quoted === null ? amountInAtoms(draft, facts) : quoted.n;
-    const tokens = sending === null || decimals === null ? UNKNOWN : qtyExact(coinAmount(sending, decimals));
+    const tokens = sending === null || decimals === null ? NO_VALUE : qtyExact(coinAmount(sending, decimals));
     const back = quote === null ? null : exactAtoms(quote.amount_out, facts.counter?.decimals ?? facts.usdcDecimals);
-    const backText = back === null ? UNKNOWN : facts.counter ? `${qtyExact(back)} ${facts.counter.symbol}` : bxUsdExact(back);
+    const backText = back === null ? NO_VALUE : facts.counter ? `${qtyExact(back)} ${facts.counter.symbol}` : bxUsdExact(back);
     return { lead: mask(`≈ ${tokens} ${symbol} → ${backText}`), impact, notice: false };
   }
 }

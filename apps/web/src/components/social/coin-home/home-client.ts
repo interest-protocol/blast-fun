@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -28,7 +28,7 @@ import {
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { marketReadPolicy, retainMarketValues } from "./market-refresh";
+import { keepSaleProgress, marketReadPolicy, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -124,6 +124,24 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeWindo
     ...marketReadPolicy,
     structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
     enabled: presaleIds.length > 0,
+  });
+}
+
+/**
+ * One sale's row as Home reads it, for its live raise, backers and status on a personal list (Following, Watchlist).
+ * Public and keyed by the sale alone (the raise has no window), so every viewer shares the edge's answer. It sits
+ * under the sale's detail key, so the hint bridge (`hintInvalidation`) reads it again on each activity hint, at its
+ * 5 s floor, and on the sale's own commit and lifecycle changes.
+ */
+export function homeSaleRowQuery(presaleId: string) {
+  return queryOptions({
+    queryKey: [...queryKeys.presales.detail(presaleId), "home-row"],
+    queryFn: ({ signal }) => fetchHomeCoins([presaleId], "24h", signal),
+    // Each refresh keeps the furthest the sale has been seen, so an older edge answer never steps the row back.
+    // No `select`: TanStack runs a function `structuralSharing` on selected data too, and this one reads the page.
+    // Keep the cached answer when its values are unchanged.
+    structuralSharing: (old, next) => replaceEqualDeep(old, keepSaleProgress(old, next as HomeCoinsByIds)),
+    staleTime: PUBLIC_STALE_MS,
   });
 }
 

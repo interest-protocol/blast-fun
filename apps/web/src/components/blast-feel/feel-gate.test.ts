@@ -159,8 +159,9 @@ test("R3-12-AC-11: twenty presses in 200 ms schedule at most four taps", () => {
 });
 
 test("Curve trades sound in opposite directions and share a single burst limit", () => {
-  const { clock, record, gate, play } = rig();
+  const { clock, record, synth, gate, play } = rig();
   gate.gesture();
+  synth.wake();
   play({ kind: "curve-buy" });
   clock.now += 1_199;
   assert.equal(gate.refusal({ kind: "curve-sell" }), "trade-rate");

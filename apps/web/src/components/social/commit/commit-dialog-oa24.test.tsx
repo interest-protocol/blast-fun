@@ -88,6 +88,14 @@ test("OA-24: the commit sheet docks its one primary button to the bottom edge; t
   assert.doesNotMatch(funded, /hasDock|class="dock"/);
 });
 
+// Fails if either side of the sale sheet rounds a tiny target and raise to the same figure.
+test("a tiny target and the amount raised stay distinct on the sale sheet", () => {
+  const detail = read({ raised_usd: "0.00", raised_atoms: "1000", target_usd: "0.00", target_atoms: "4000" });
+  const html = renderToStaticMarkup(<SaleDialog detail={detail} nowMs={START} onRequestClose={() => undefined} open />);
+  const document = new JSDOM(html).window.document;
+  assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
+});
+
 test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 13px fade, 28px under (21 + the safe area on phones)", () => {
   const css = readFileSync(new URL("../../blast-ui/Sheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const phone = css.slice(css.indexOf("@media (max-width: 760px)"));

@@ -169,6 +169,7 @@
 
 .note {
   margin: 0;
+  padding-inline: var(--coin-chart-heading-inset, 0);
   overflow-wrap: anywhere;
   color: var(--lp-muted);
   font-size: 13px;
@@ -265,6 +266,15 @@
   scrollbar-width: none;
 }
 .compactTools > * { flex: none; scroll-snap-align: start; }
+.compactTools .unitChoice { padding-block: 0; }
+/* On the smallest phones, the range picker still shows the interval when opened. */
+@container (width < 23rem) {
+  .compactTools:has(.unitChoice) .filterInterval { display: none; }
+  .compactHead .compactTools:has(.unitChoice) .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] {
+    --control-pad-end: 0;
+    min-inline-size: 44px;
+  }
+}
 .tradersToggle {
   display: inline-flex;
   align-items: center;
@@ -276,6 +286,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* "All venues" sits under "Traders", so the row stays short enough for a 320 px phone. */
+.tradersLabel { display: grid; justify-items: end; line-height: 1.2; }
+.tradersLabel small { font-size: .8125rem; font-weight: 500; }
 /* Takes only the room left beside the title and tools (a zero basis, so its text never wraps the row), on one line. */
 .headNotice { flex: 1 1 0; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
@@ -298,6 +311,9 @@
   /* The row fills the head: the range at the start, Traders at the end. */
   .compactTools { flex-grow: 1; margin-inline-start: 0; }
   .compactTools > .tradersToggle { margin-inline-start: auto; }
+  .compactTools .unitChoice[data-size="touch"] > button { padding-inline: .25rem; }
+  /* The range's text starts on the plot's left edge, in line with the move and byline under it. */
+  .compactHead .compactTools .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] { --control-pad-start: 0; }
 }
 .filters .filterClose,
 .chart .chartRetry { --control-height: max(44px, 2.75rem); }
@@ -315,14 +331,24 @@
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
 }
 /*
- * A phone gives the price pane up on a short screen, so the time axis still ends above the Trade dock:
- * 772 px is the shell header, the back link, the coin's row, the price and timeframe rows, a 290 px plot
- * and the taller of the two docks (a sale's Sell and Buy) with the tab bar. `svh` is the screen with the
- * browser's bars shown, and it holds still while they slide, so scrolling never resizes the chart.
- * At most 112 px goes: the price pane keeps about 100 px of candles over the volume and the time axis.
+ * A phone's chart is the screen less the rows around it and the safe areas, from 360 px to 520 px; the
+ * price pane takes the change from its 428 px plot (kline-model `plotHeightFor`). `--coin-chart-chrome`
+ * is those rows at a 390 px phone (368 px at its 16 px root): 234 px above the plot on a bonding coin (the
+ * shell header, the back row with the balance, the coin's row, the price row), the 52 px controls row under
+ * it, and the Trade dock (81 px; a coin page has no tab bar, AppShell). It is in rem, as those rows grow with
+ * the root text on a wider phone.
+ * Below that plus 360 px the floor wins and the plot's foot reaches under the dock until the page scrolls;
+ * a phone on its side lowers the floor, so the whole plot still fits its screen under the header.
+ * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
+ * never resizes the chart. The controls row sits under the plot, so the candles come straight after the price.
+ * The query is the chart's phone layout (`useMobileChartLayout`), so a touch screen wider than 760 px sizes the same way.
  */
-@media (max-width: 760px) {
-  .chart[data-compact-chart] { --kline-grow: clamp(-112px, 100svh - 772px, 0px); }
+@media (max-width: 760px), (pointer: coarse) {
+  .chart[data-compact-chart] {
+    --coin-chart-chrome: 23rem;
+    --kline-grow: calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px);
+  }
+  .chart[data-compact-chart] > .compactHead { order: 1; }
 }
 
 .chart .chartEmpty { justify-content: center; background: transparent; }

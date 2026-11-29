@@ -16,7 +16,7 @@ import styles from "./CoinHome.module.css";
 function Holding({ coin }: Readonly<{ coin: PortfolioCoin }>) {
   return <div className={styles.holdingRow}>
     <div><span className="coinNamed">{coin.presale_id ? <Link className={styles.name} href={presaleHref(coin.presale_id)}>{coin.symbol}</Link> : <b className="nm">{coin.symbol}</b>}{coin.verified_team ? <CoinVerifiedMark /> : null}</span><span className={styles.holdingAmount}>{coin.decimals == null ? `${coin.balance} base units` : coinFigure(coin.balance, coin.symbol, coin.decimals, 4)}</span></div>
-    <span>{portfolioText(coin.value_usd)}</span>
+    <span>{portfolioText(coin.value_usd, coin.value_usd_exact ?? coin.balance)}</span>
     <span />
     <span>{pnlText(coin.pnl_usd)?.text}</span>
   </div>;

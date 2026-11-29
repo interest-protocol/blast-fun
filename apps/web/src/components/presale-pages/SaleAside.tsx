@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 
-import { opensAt, qty, quoteOf, readsInCoin, usd0 } from "@blast/core/web/format.ts";
+import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { exactAtoms, groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
@@ -310,7 +310,7 @@ function TradingValue({ sale, tokens, amount, mult }: Readonly<{
   const hasMarketValue = sale.price_usd !== null && tokens !== null;
   return <>
     <div className={cx("side-h")}><b>Your {sale.symbol}</b></div>
-    <div className={cx("cd-big num")}>{hasMarketValue ? usd0(tokens * n(sale.price_usd)) : tokenAmount ? <AmountFit value={`${amount} ${sale.symbol}`}>{tokenAmount}</AmountFit> : "Unavailable"}</div>
+    <div className={cx("cd-big num")}>{hasMarketValue ? dollarsText(tokens * n(sale.price_usd)) : tokenAmount ? <AmountFit value={`${amount} ${sale.symbol}`}>{tokenAmount}</AmountFit> : "Unavailable"}</div>
     {hasMarketValue || mult ? <p className={cx("plain side-note")}>{hasMarketValue ? tokenAmount : null}{mult ? <>{hasMarketValue ? " · " : null}{mult} since the presale</> : null}</p> : null}
   </>;
 }

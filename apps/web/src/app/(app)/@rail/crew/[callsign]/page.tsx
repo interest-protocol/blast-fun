@@ -1,3 +1,4 @@
+import { personName } from "@blast/core/web/format.ts";
 import { connection } from "next/server";
 
 import { ProfileAside } from "#web/components/social/profile/ProfileAside.tsx";
@@ -20,7 +21,7 @@ export default async function ProfileRail({ params }: Readonly<{ params: Params 
   const nowMs = requestNow();
   const [profile, calls] = await Promise.allSettled([profileOf(callsign), profileCallsOf(callsign)]);
   if (profile.status !== "fulfilled" || !profile.value) return null;
-  const firstName = (profile.value.display_name ?? callsign).split(" ")[0] ?? callsign;
+  const firstName = personName({ display_name: profile.value.display_name, callsign }).split(" ")[0] ?? callsign;
   return (
     <ProfileAside
       callsign={callsign}

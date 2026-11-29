@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, topGap, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -42,6 +42,31 @@ test("precision keeps four significant digits of the smallest price, from dollar
   assert.equal(pricePrecision([bar(0, 1, 1, 0.001234, 1)]), 6);
   assert.equal(pricePrecision([bar(0, 1, 1, 1.5e-12, 1)]), 15);
   assert.equal(pricePrecision([bar(0, 1, 1, 1e-20, 1)]), 16);
+});
+
+test("a market-cap axis reads whole dollars, short", () => {
+  assert.equal(pricePrecision([bar(0, 84_200, 90_000, 80_000, 85_000)], 0), 0);
+  assert.equal(capText(84_213), "84.2K");
+  assert.equal(capText(1_250_000, 2), "1.25M");
+  assert.equal(capText(512.7), "513");
+  // A narrow range: two places would read 1.25M twice.
+  assert.deepEqual(capTickLabels([1_250_000, 1_251_000, 1_252_000]), ["1.25M", "1.251M", "1.252M"]);
+  assert.deepEqual(capTickLabels([80_000, 85_000, 90_000]), ["80K", "85K", "90K"]);
+  // Under $1,000 the places still grow, so neighbouring ticks never read the same.
+  assert.deepEqual(capTickLabels([512, 512.1, 512.2]), ["512", "512.1", "512.2"]);
+  // A flat coin's ticks $0.20 apart near $1.25M: six short places cannot part them, so they read in full.
+  assert.deepEqual(capTickLabels([1_250_000, 1_250_000.2, 1_250_000.4]), ["1,250,000", "1,250,000.2", "1,250,000.4"]);
+  // A candle's readout: $1.25M to $1.251M is not $1.3M twice; an equal open and low read the same.
+  assert.deepEqual(capLabels([1_250_000, 1_251_000, 1_250_000, 1_251_000], 1), ["1.25M", "1.251M", "1.25M", "1.251M"]);
+  assert.deepEqual(capLabels([84_213, 90_000, 80_000, 85_000], 1), ["84.2K", "90K", "80K", "85K"]);
+  // A candle that only fell opens at its high: the equal pair adds no places.
+  assert.deepEqual(capLabels([84_213, 84_213, 80_000, 81_000], 1), ["84.2K", "84.2K", "80K", "81K"]);
+  // A dust trade too small to read apart even at six places keeps the short form.
+  assert.deepEqual(capLabels([84_213.4567, 84_213.4568, 84_000, 84_100], 1), ["84.2K", "84.2K", "84K", "84.1K"]);
+  // A dust gap beside a real one: the real $1,000 gap still reads apart.
+  assert.deepEqual(capLabels([1_250_000, 1_251_000, 1_250_000, 1_250_000.0001], 1), ["1.25M", "1.251M", "1.25M", "1.25M"]);
+  // A $1 gap near $1.25M takes all six places.
+  assert.deepEqual(capLabels([1_250_000, 1_250_001], 1), ["1.25M", "1.250001M"]);
 });
 
 test("a newer tail updates in place; changed history resets", () => {
@@ -115,18 +140,74 @@ test("axis dates read as short local dates, and a label that would run off the p
   assert.deepEqual(ticksInside(ticks, 200).map((tick) => tick.text), ["05:00"]);
 });
 
-test("the top gap leaves the asked px free over the highest value, as KLineCharts widens the range", () => {
+test("the gaps leave the asked px free over the highest and under the lowest value, as KLineCharts widens the range", () => {
   // KLineCharts (YAxisImp.calcRange): the gaps are shares of the value range, added to both ends.
-  const freePx = (top: number, bottom: number, height: number) => height * top / (1 + top + bottom);
-  for (const [px, height, bottom] of [[76, 290, .06], [72, 200, .06], [22, 101, .05]] as const)
-    assert.ok(Math.abs(freePx(topGap(px, height, bottom), bottom, height) - px) < 1e-9, `${px}px of ${height}`);
-  assert.ok(freePx(76 / 290, .06, 290) < 60, "the plain px share leaves far less room");
-  // KLineCharts reads 1 or more as pixels, so the share stays under 1 however much is asked.
-  for (const px of [112, 200, 300]) assert.ok(topGap(px, 200, .06) < 1, `${px}px of 200`);
+  // A share of the range: the px it frees is height × share / (1 + top + bottom).
+  const freePx = (share: number, gaps: { top: number; bottom: number }, height: number) => height * share / (1 + gaps.top + gaps.bottom);
+  for (const [top, bottom, height] of [[76, 16, 290], [72, 76, 403], [22, 0, 101]] as const) {
+    const gaps = paneGaps(top, bottom, height);
+    assert.ok(Math.abs(freePx(gaps.top, gaps, height) - top) < 1e-9, `${top}px above in ${height}`);
+    assert.ok(Math.abs(freePx(gaps.bottom, gaps, height) - bottom) < 1e-9, `${bottom}px below in ${height}`);
+  }
+  // KLineCharts reads 1 or more as pixels, so each share stays under 1 however much is asked.
+  for (const px of [112, 200, 300]) assert.ok(paneGaps(px, 30, 200).top < 1, `${px}px of 200`);
 });
 
 test("the plot's height matches the loading block that holds its place", () => {
-  // The CSS fallback (--kline-plot-height: 26rem = 416px desktop at the default text size, 290px phone).
+  // The CSS fallback (--kline-plot-height: 26rem = 416px desktop at the default text size, 428px phone).
   assert.equal(plotHeightFor(false), 416);
-  assert.equal(plotHeightFor(true), 290);
+  assert.equal(plotHeightFor(true), 428);
+});
+
+test("a floor volume bar is its share of the tallest bar in view, at least a pixel when it traded", () => {
+  assert.equal(floorBarHeight(50, 100, 60), 30);
+  assert.equal(floorBarHeight(100, 100, 60), 60);
+  assert.equal(floorBarHeight(0.001, 100, 60), 1, "a traded bar stays visible");
+  assert.equal(floorBarHeight(0, 100, 60), 0);
+  assert.equal(floorBarHeight(undefined, 100, 60), 0);
+  assert.equal(floorBarHeight(5, 0, 60), 0, "a quiet view draws nothing");
+});
+
+test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on a 10K market cap", () => {
+  const tight = { from: 10_970, to: 10_979, range: 9, realFrom: 10_970, realTo: 10_979, realRange: 9, displayFrom: 10_970, displayTo: 10_979, displayRange: 9 };
+  const steady = steadyAxisRange(tight);
+  assert.ok(Math.abs(steady.range - 10_974.5 * .02) < 1e-9 && Math.abs((steady.from + steady.to) / 2 - 10_974.5) < 1e-9);
+  assert.equal(steady.displayRange, steady.range);
+  const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
+  assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
+});
+
+test("the current-price tag covers no axis label and no high or low mark", () => {
+  const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
+  const covered = ticksUnderTag(ticks, 25_210, 320);
+  assert.deepEqual(covered, [1], "$25.21K covers the 25.2K beside it");
+  assert.deepEqual(blankTicks(ticks, covered).map((tick) => tick.text), ["25100", "", "25300", "25400"], "its grid line stays");
+  assert.deepEqual(ticksUnderTag(ticks, null, 320), [], "no tag, every label");
+  // A close far above the bars in view: the tag is drawn at 5% of a 320 px axis (16 px), over a label at 30 px.
+  const edge = [{ coord: 300, value: 25_100, text: "25100" }, { coord: 30, value: 25_400, text: "25400" }];
+  assert.deepEqual(ticksUnderTag(edge, 26_000, 320), [1], "the tag held at the axis edge covers the label there");
+  // 100 px tall over 95..110: y grows down.
+  const y = (value: number) => (110 - value) / 15 * 100;
+  assert.deepEqual(priceMarks([bar(T0, 100, 100.5, 99.8, 100.2)], 100.2, y, 100), { high: false, low: false }, "one flat price");
+  const bars = [bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 104, 95.5, 95.5)];
+  assert.deepEqual(priceMarks(bars, 95.5, y, 100), { high: true, low: false }, "the close sits on the low");
+  assert.deepEqual(priceMarks(bars, null, y, 100), { high: true, low: true }, "no tag drawn");
+  assert.deepEqual(priceMarks(bars, 95.5, (value) => (110 - value) / 15 * 1_000, 1_000), { high: true, low: true }, "a taller plot parts them");
+  assert.deepEqual(priceMarks([], 95.5, y, 100), { high: false, low: false });
+  assert.deepEqual(priceMarks(bars, 200, y, 100), { high: false, low: true }, "a close far above is drawn at the top edge, over the high mark");
+});
+
+test("a held bar is faint only when nothing traded in it", () => {
+  assert.equal(barTone({ open: 1, close: 1, volume: 0 }), "held", "a carried bucket");
+  assert.equal(barTone({ open: 1, close: 1, volume: 5 }), "flat", "a trade at the last price is still a trade");
+  assert.equal(barTone({ open: 1, close: 2, volume: 5 }), "up");
+  assert.equal(barTone({ open: 2, close: 1, volume: 5 }), "down");
+  assert.equal(barTone(null), "held");
+});
+
+test("a few bars widen and sit mid-plot; many fill it from the right", () => {
+  assert.deepEqual(barFit(612, 2), { space: 24, offset: 282 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
+  assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
+  assert.deepEqual(barFit(612, 1_000), { space: 2, offset: 12 }, "a long run scrolls");
 });

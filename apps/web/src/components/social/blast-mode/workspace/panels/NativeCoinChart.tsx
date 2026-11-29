@@ -44,7 +44,7 @@ const inspectionTimeFormatter = new Intl.DateTimeFormat("en-GB", {
 });
 
 const NATIVE_EMPTY_NOTE = {
-  empty: "No trades in this range.",
+  empty: "Quiet in this range.",
   unavailable: "Price history unavailable.",
 } as const;
 

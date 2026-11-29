@@ -7,13 +7,14 @@ import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { CoinTabs } from "../../../src/components/social/coin-home/HomeControls.tsx";
 import { DiscoverList, type ListProps } from "../../../src/components/social/coin-home/sources.tsx";
 import { TableCard } from "../../../src/components/social/coin-home/TableFooter.tsx";
-import { HOME_DEFAULT_FEED, discoverQueryOf, stageDefaultSort, tabOf, type HomeViewState } from "../../../src/components/social/coin-home/home-state.ts";
+import { HOME_DEFAULT_FEED, HOME_TABS, discoverQueryOf, stageDefaultSort, tabOf, type HomeTab, type HomeViewState } from "../../../src/components/social/coin-home/home-state.ts";
 import homeStyles from "../../../src/components/social/coin-home/CoinHome.module.css";
 import { NOW, POPULATED, WORST, page } from "./home-tabs-fixtures.ts";
 
 /**
  * The Coins table in each state, for captures: `?state=` populated | worst |
- * empty | loading | error, `?theme=` light | dark. The Home read is stubbed in
+ * empty | loading | error, `?tab=` the opening tab (trending by default),
+ * `?theme=` light | dark. The Home read is stubbed in
  * the browser, so tabs and header sorts run the real list code.
  */
 export type HomeTabsState = "populated" | "worst" | "empty" | "loading" | "error";
@@ -33,9 +34,9 @@ function stubHomeReads(state: HomeTabsState): void {
 
 const noop = () => undefined;
 
-export function HomeTabsFixture({ state, theme }: Readonly<{ state: HomeTabsState; theme: string }>) {
+export function HomeTabsFixture({ state, tab: opening, theme }: Readonly<{ state: HomeTabsState; tab: HomeTab; theme: string }>) {
   useState(() => { if (typeof window !== "undefined") stubHomeReads(state); });
-  const [view, setView] = useState<HomeViewState>({ ...HOME_DEFAULT_FEED, window: "24h" });
+  const [view, setView] = useState<HomeViewState>({ ...HOME_DEFAULT_FEED, window: "24h", stage: HOME_TABS[opening].stage, sort: HOME_TABS[opening].sort });
   const list: ListProps = useMemo(() => ({
     source: "discover", window: view.window, nowMs: NOW, trading: true, stage: view.stage, sort: view.sort,
     defaultSort: stageDefaultSort(view.stage), onSort: (sort) => setView({ ...view, sort }), page: 1, rows: 10, onPage: noop, onRows: noop,

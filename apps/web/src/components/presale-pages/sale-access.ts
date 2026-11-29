@@ -1,4 +1,4 @@
-import { qp, qty, quoteOf, readsInCoin, shortAddress } from "@blast/core/web/format.ts";
+import { NO_VALUE, qp, qty, quoteOf, readsInCoin, shortAddress } from "@blast/core/web/format.ts";
 import { n, perWalletText, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
@@ -63,7 +63,7 @@ function openTokens(sale: Sale): string | null {
 
 function openAccess(sale: Sale): SaleAccess {
   const range = perWalletText(sale);
-  return range === "–" ? { kind: "open", range: null, tokens: null } : { kind: "open", range: unbroken(range), tokens: openTokens(sale) };
+  return range === NO_VALUE ? { kind: "open", range: null, tokens: null } : { kind: "open", range: unbroken(range), tokens: openTokens(sale) };
 }
 
 /** A read leaf: listed up to its cap, refused as not listed, or anything else (an error, an unreadable leaf) as not checkable, with its code. */

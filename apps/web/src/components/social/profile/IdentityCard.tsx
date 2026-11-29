@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import clsx from "clsx";
 import Link from "next/link";
@@ -230,7 +231,7 @@ function ProfileActions({ callsign, own, loading, onEdit }: Readonly<{
 }
 
 function ProfileName({ loading, profile, unverified }: Readonly<{ loading: boolean; profile: IdentityProfile; unverified: boolean }>) {
-  const name = profile.display_name ?? profile.callsign;
+  const name = personName(profile);
   return (
     <h2 id="profile-name">
       <span>{loading ? <SkeletonText>{name || "Display name"}</SkeletonText> : name}</span>

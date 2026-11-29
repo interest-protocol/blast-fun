@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { MarketTrade } from "../market-stream-hub.ts";
 
@@ -99,7 +99,7 @@ test("a trade holds once, a burst stays quiet and remounting historical data can
   assert.equal(host.querySelector("[data-chart-last-trade]"), null, "a chart without a live market has no empty strip");
 });
 
-test("a stream trade under a dollar never becomes the Last-trade pill; the latest real trade stays", async t => {
+test("the pill names the trade the chart drew: a tiny trade never, a trade under a dollar quietly", async t => {
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const host = dom.document.createElement("div");
   const root = createRoot(host);
@@ -114,8 +114,10 @@ test("a stream trade under a dollar never becomes the Last-trade pill; the lates
     </WalletTradesProvider>);
   });
   await render(1, 100n);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 250 USDC", "$0.0001 of USDC is dust");
-  await render(2, 1_000_000n);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 250 USDC", "$0.0001 of USDC is a tiny trade");
+  await render(2, 500_000n);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 0.5 USDC", "the chart draws a 50 cent buy, so the pill names it");
+  await render(3, 1_000_000n);
   assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 1 USDC", "a dollar is a trade");
 });
 
@@ -142,7 +144,7 @@ test("the pill speaks the page's unit: dollars while the page shows USD, the quo
 });
 
 test("lastTradeUsd: recorded dollars first, then the page's rate for the page's own quote only", async () => {
-  const { lastTradeUsd } = await import("./last-trade-usd.ts");
+  const { lastTradeUsd, recordedTradeUsd } = await import("./last-trade-usd.ts");
   const SUI = "0x2::sui::SUI";
   const usd = { currency: "usd", quoteType: SUI, quoteUsd: "2.5" } as const;
   const sui = { quoteType: SUI, decimals: 9 };
@@ -153,4 +155,65 @@ test("lastTradeUsd: recorded dollars first, then the page's rate for the page's 
   assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, { ...usd, currency: "quote" }), null, "a page in the quote shows the quote");
   assert.equal(lastTradeUsd(4_000_000_000n, null, sui, null), null);
   assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: null, decimals: 9 }, usd), null, "a trade of unknown quote is never priced at this rate");
+  const other = { quoteType: "0xabc::other::OTHER", decimals: 9 };
+  assert.equal(lastTradeUsd(4_000_000_000n, null, other, usd, "3"), "$12", "a trade in another quote takes that quote's own rate");
+  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, usd, "3"), "$10", "the page's own quote keeps the page's rate");
+  assert.equal(lastTradeUsd(4_000_000_000n, "0", sui, usd), "$10", "a recorded zero is not a value");
+  assert.equal(recordedTradeUsd("0"), null, "a recorded zero still asks for the trade's own quote rate");
+  assert.equal(recordedTradeUsd("0.00"), null);
+  assert.equal(recordedTradeUsd("12.5"), "12.5");
+});
+
+// This fails if the pill shows the quote amount while the page's dollar rate is still being read, then flips to dollars.
+test("the pill holds a dash while the page's dollar rate is read, and shows the quote coin once a read fails", async t => {
+  const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
+  const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+  const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+  let fail: (error: Error) => void = () => {};
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); });
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 12_400_000_000n } as MarketTrade["trade"];
+  await act(async () => root.render(<QueryProvider client={createTestQueryClient()}>
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI">
+      <ChartTradeContext value={{ trade, poolKey: "venue", receivedAt: null, decimals: 9, symbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE }}>
+        <ChartLastTrade />
+      </ChartTradeContext>
+    </CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —");
+  // The price client batches its reads a tick before it fetches: fail the read only once it is out.
+  await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —", "still pending once the read is out");
+  await act(async () => fail(new Error("offline")));
+  await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
+});
+
+test("picking the quote coin while the dollar rate is read keeps USD pickable until the read ends with no rate", async t => {
+  const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
+  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+  const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+  let fail: (error: Error) => void = () => {};
+  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); });
+  await act(async () => root.render(<QueryProvider client={createTestQueryClient()}>
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI">
+      <MarketPriceRow price="—" />
+    </CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  const option = (unit: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === unit)!;
+  await act(async () => option("SUI").click());
+  // This fails if the USD option is guarded by `pending`, which is false once SUI is chosen.
+  assert.equal(option("SUI").getAttribute("aria-pressed"), "true", "the page shows SUI");
+  assert.equal(option("USD").disabled, false, "the read is still out: USD stays a choice");
+  await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
+  assert.equal(option("USD").disabled, false, "USD stays a choice once the read is out");
+  await act(async () => fail(new Error("offline")));
+  await waitFor(() => option("USD").disabled, "no rate: USD is off", 5_000);
 });

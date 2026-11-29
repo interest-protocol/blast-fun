@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CoinTradeListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
+import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { curvePoolSummary, CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -12,7 +12,9 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { coinKey, MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
@@ -22,6 +24,8 @@ const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLa
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
+const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
+const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
 test("a new trade flashes a price change below display precision", async (t) => {
   const container = document.createElement("div");
@@ -75,7 +79,16 @@ test("both coin price consumers show the best known close at once, and after the
   // The waiting row keeps the last price's space, unseen, so the page below it does not move.
   const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
+  const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
   await render(checkpoint);
+  assert.deepEqual(values(), ["—", "—"]);
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(timing()?.getAttribute("data-timing-as-of"), String(curve.provenance.timestampMs));
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance, coveredByLive: true }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(timing()?.hasAttribute("data-timing-as-of"), false, "a live dash has no aging number");
   // A quiet pool's close can predate the page's read: it is still the price.
   await publish(checkpoint - 5, "1.25");
   const shown = header();
@@ -90,6 +103,9 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => noteOwnTrade(page.launchId, checkpoint + 2));
   assert.deepEqual(values(), ["—", "—"]);
   assert.equal(held(), shown);
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
   assert.ok(header() && header() !== "—");
   assert.equal(values()[1], "1.5");
@@ -173,8 +189,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
   const firstCue = tradeCue();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
-  // One copy in the price head and one in the chart foot; CSS shows the head's on a wide screen and the foot's on a phone.
-  assert.equal(container.querySelectorAll("[data-trade-cue]").length, 2);
+  // One copy, in the price head: a phone reads the last trade on the plot and in the trades list instead.
+  assert.equal(container.querySelectorAll("[data-trade-cue]").length, 1);
   assert.equal(firstCue?.textContent, "Buy · 1\u00a0SUI");
   assert.equal(status(), "New buy");
   await send(9, summary);
@@ -277,4 +293,265 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(findCurrency("SUI").getAttribute("aria-pressed"), "true");
   assert.equal(chartCurrency(), "SUI");
   assert.equal(price(), "—");
+});
+
+// This fails if Holders keeps the page read's count while the stream moves it, shows an unknown count as 0, or the
+// dollar rate waits on its 60 s read after the stream sends the quote coin's price.
+test("a bonding coin's holders and dollar rate follow the stream, and an unknown holder count shows no figure", async (t) => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available" && page.coin.state === "available");
+  const read = page.curve;
+  const quote = quotePriceType(read.data.launch.quoteType);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    client.clear();
+  });
+  const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
+  const slots = { activity: null, chart: <ChartCurrencyProbe />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}>
+        <LiveScreen enabled>
+          <BondingCoinScreen page={unknown} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+        </LiveScreen>
+      </QueryProvider>
+    </AppRouterContext>,
+  ));
+  const progress = () => container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "";
+  const rate = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
+  assert.ok(progress(), "the progress card is drawn");
+  assert.doesNotMatch(progress(), /Holders/, "an unknown count is no figure, never 0");
+  assert.equal(rate(), "USD 2", "the 60 s read stands in before the stream's first price");
+  // A quiet coin's replayed frame sits at or before the page's read: its 24h move still shows, since the read has none.
+  const quiet = read.provenance.checkpoint!;
+  const row = () => container.querySelector('[class*="marketPrice"]')?.textContent ?? "";
+  await act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint: quiet, timestamp_ms: Date.now(), cursor: `${quiet}:0:0:0`, provenance: {}, market: { change_24h_bps: "1250" } });
+    }
+  });
+  await waitFor(() => /\+12\.50%/.test(row()), "the replayed frame's 24h move", 5_000);
+  const checkpoint = read.provenance.checkpoint! + 5;
+  const quoteKey = coinKey(quote);
+  assert.ok(quoteKey);
+  await act(async () => {
+    for (const listener of listeners) {
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204 });
+      listener.state("live");
+      listener.prices?.({ checkpoint, prices: [{ coin_type: quoteKey, usd_price: "3.42", as_of_ms: Date.now() }] });
+    }
+  });
+  await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
+  await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
+});
+
+// This fails if a quiet curve coin's page shows no 24h move while Home has one, if that move ignores the live price,
+// or if Home's move outlasts a newer streamed one.
+test("a quiet bonding coin shows Home's 24h move at the live price until the stream sends a newer one", async (t) => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available");
+  const read = page.curve;
+  const quote = quotePriceType(read.data.launch.quoteType);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const coinType = read.data.launch.coinType;
+  const homePriceAt = Date.now();
+  const homeAt = read.provenance.checkpoint! + 1;
+  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
+    coins: [{
+      ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800,
+      // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI); the open holds for five minutes.
+      live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", baselines_until_ms: Date.now() + 300_000 },
+    }], missing: [], clock_ms: Date.now(), window: "24h",
+    as_of: { checkpoint: homeAt, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    publishChartPrice(CURVE_POOL_KEY, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}>
+        <LiveScreen enabled>
+          <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+        </LiveScreen>
+      </QueryProvider>
+    </AppRouterContext>,
+  ));
+  const row = () => container.querySelector('[class*="marketPrice"]')?.textContent ?? "";
+  const frame = (checkpoint: number, market: Record<string, unknown>) => act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market });
+    }
+  });
+  await waitFor(() => /\+8\.00%/.test(row()), "Home's 24h move", 5_000);
+  // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
+  const publish = (timestampMs: number, checkpoint: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.1",
+  }));
+  await publish(homePriceAt - 1, homeAt);
+  assert.match(row(), /\+8\.00%/);
+  await publish(homePriceAt + 1, homeAt + 1);
+  await waitFor(() => /\+10\.00%/.test(row()), "Home's move at the live price", 5_000);
+  // The stream has no trade a day back for a quiet coin: its frame carries no move, and Home's stands.
+  await frame(homeAt + 1, { change_24h_bps: null });
+  assert.match(row(), /\+10\.00%/);
+  await frame(homeAt + 2, { change_24h_bps: "1250" });
+  await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
+});
+
+test("the market cap leads in USD whichever currency the price line shows", async (t) => {
+  const page = { ...coinScreenFixture("live"), launchId: "market-cap-launch" };
+  assert.ok(page.curve.state === "available");
+  const curve = page.curve;
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const ask = { kind: "coin", id: quotePriceType(curve.data.launch.quoteType), window: "1h" } as const;
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    publishChartPrice(CURVE_POOL_KEY, null);
+    container.remove();
+    client.clear();
+  });
+  client.setQueryData<SocialPriceHistory | null>(priceQuery(ask).queryKey, () => ({
+    presale_id: null, coin_type: ask.id, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
+  // 1 quote atom per meme atom is 0.001 SUI a coin (6 and 9 decimals).
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1" }));
+  const row = () => container.querySelector('[class*="marketPrice"]')!;
+  const label = () => row().querySelector("span")?.textContent;
+  const lead = () => row().querySelector("strong")?.textContent;
+  const small = () => row().querySelector("[data-cap-price]")?.textContent;
+  // $0.002 a coin times 999,998,000 coins live (the supply less the pending burn).
+  assert.equal(label(), "Market cap");
+  assert.equal(lead(), "$2M");
+  assert.equal(small(), "Price $0.002");
+  const sui = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === "SUI")!;
+  await act(async () => sui.click());
+  assert.equal(lead(), "$2M");
+  assert.match(small()!, /^Price 0\.001\s*SUI$/);
+});
+
+test("a bonding page's phone move line keeps its space only while its move is on its way", async (t) => {
+  const page = { ...coinScreenFixture("live"), launchId: "move-slot-launch" };
+  assert.ok(page.curve.state === "available");
+  const read = page.curve;
+  const coinType = read.data.launch.coinType;
+  const quote = quotePriceType(read.data.launch.quoteType);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  // The rate read never answers unless the test sets it.
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const homeRead = (coins: readonly ReturnType<typeof fixtureMarket>[]) => client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
+    coins, missing: [], clock_ms: Date.now(), window: "24h",
+    as_of: { checkpoint: read.provenance.checkpoint! + 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
+  // Home has read this coin's day move.
+  homeRead([{ ...fixtureMarket(), presale_id: null, coin_type: coinType, change_24h_bps: 800, live_inputs: undefined }]);
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    publishChartPrice(CURVE_POOL_KEY, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}>
+        <LiveScreen enabled>
+          <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+        </LiveScreen>
+      </QueryProvider>
+    </AppRouterContext>,
+  ));
+  const footMove = () => container.querySelector("[data-chart-foot] [class*='priceChange']");
+  const lead = () => container.querySelector('[class*="marketPrice"] strong')?.textContent;
+  const frame = (checkpoint: number, market: Record<string, unknown>) => act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market });
+    }
+  });
+  // The rate is still read: the cap is a dash, and Home's known move shows beside it, on the phone's line too.
+  assert.equal(lead(), "—");
+  await waitFor(() => /^\+8\.00% 24h$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
+  assert.equal(footMove()?.getAttribute("data-held"), null);
+  // The rate lands; a coin Home does not list has no move until the stream's first frame: its slot waits unseen.
+  await act(async () => {
+    client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+      presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+      price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+      change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+    }));
+    homeRead([]);
+  });
+  await waitFor(() => footMove()?.getAttribute("data-held") === "true", "the held slot before the first frame", 5_000);
+  // A frame that knows there is no day's move: the slot goes, nothing holds space for it.
+  const at = read.provenance.checkpoint! + 2;
+  await frame(at, { change_24h_bps: null });
+  await waitFor(() => footMove() === null, "no slot for a known-absent move", 5_000);
+  await frame(at + 1, { change_24h_bps: "500" });
+  await waitFor(() => /^\+5\.00% 24h$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
 });

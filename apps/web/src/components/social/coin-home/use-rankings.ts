@@ -22,14 +22,14 @@ type ListInteraction = Readonly<{ pointer: boolean; focus: "keyboard" | "pointer
 const noInteraction: ListInteraction = { pointer: false, focus: null };
 
 /** Rankings stay live. Hold positions temporarily while a user is interacting with a row. */
-export function useRankings(latest: readonly HomeCoin[] | undefined, key: string, { holdIncoming = false, checkpoint }: Readonly<{ holdIncoming?: boolean; checkpoint?: number }> = {}) {
+export function useRankings(latest: readonly HomeCoin[] | undefined, key: string, { holdIncoming = false, checkpoint, asOf }: Readonly<{ holdIncoming?: boolean; checkpoint?: number; asOf?: number }> = {}) {
   const phone = useSyncExternalStore(subscribeToPhone, onPhone, desktopOnServer);
   const [revision, setRevision] = useState(0);
   const [motionVersion, setMotionVersion] = useState(0);
   const [interaction, setInteraction] = useState({ key, ...noInteraction });
   const focused = interaction.focus === "keyboard" || (!phone && interaction.focus === "pointer");
   const interacting = interaction.key === key && (interaction.pointer || focused);
-  const coins = useLiveCoins(latest, key, { paused: interacting, revision, holdIncoming, checkpoint });
+  const coins = useLiveCoins(latest, key, { paused: interacting, revision, holdIncoming, checkpoint, asOf });
   const incoming = holdIncoming && latest ? incomingCoinCount(coins, latest) : 0;
   const pending = latest !== undefined && (coins.length !== latest.length || coins.some((coin, index) => homeCoinKey(coin) !== homeCoinKey(latest[index]!)));
   const hold = (change: Partial<ListInteraction>) => setInteraction(previous => ({

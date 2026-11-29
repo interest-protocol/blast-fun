@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch, preferredChartControls, rangeInterval, type ChartControls } from "./chart-model";
+import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
+import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch, fitControls, linkedInterval, linkedRange, preferredChartControls, quietRange, rangeInterval, type ChartCandlePage, type ChartControls } from "./chart-model";
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
-type Preference = "controls" | "wallet-tags";
+type Preference = "controls" | "unit" | "wallet-tags";
 
 function snapshot(name: Preference): string {
   try {
@@ -72,7 +73,9 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     if (compact && saved) saveChartControlsCookie(saved);
   }, [compact, saved]);
   const ready = seeded || !compact || saved !== null;
-  const { interval: initialInterval, range: initialRange } = initialControls;
+  // A seeded chart keeps the controls it opened on: a later server render (a refresh reads no chart) cannot move it.
+  const [entry] = useState(initialControls);
+  const { interval: initialInterval, range: initialRange } = seeded ? entry : initialControls;
   const preferred = useMemo(
     () => {
       const initial = { interval: initialInterval, range: initialRange };
@@ -87,16 +90,22 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
   const overrides = useRef(new Map<ChartControls["range"], ChartControls["interval"]>());
-  function commit(choice: ChartControls, remember = true): ChartControls {
+  function resolve(choice: ChartControls, remember: boolean): ChartControls {
     let next = choice;
     if (live && choice.range !== controls.range) {
       const fields = new URLSearchParams(snapshot("controls"));
       const savedInterval = fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);
       const fallback = choice.range === "all" ? autoAll?.() ?? rangeInterval(choice.range) : rangeInterval(choice.range);
       const interval = LIVE_CHART_INTERVALS.find(item => item === savedInterval);
-      next = { ...choice, interval: overrides.current.get(choice.range) ?? interval ?? fallback };
+      // An automatic step keeps the interval a link names.
+      const linked = remember ? undefined : linkedInterval(window.location.search);
+      next = fitControls({ ...choice, interval: linked ?? overrides.current.get(choice.range) ?? interval ?? fallback });
     }
-    if (remember && live && choice.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
+    return next;
+  }
+  function commit(choice: ChartControls, remember = true): ChartControls {
+    const next = resolve(choice, remember);
+    if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
     if (remember && compact && next.range !== "live") saveChartControls(controls, next, live);
     setControls(next);
     // An automatic step is not the viewer's choice: it stays out of the URL, so a reload or a shared link decides again.
@@ -109,5 +118,26 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   }
   // The viewer picked an interval: by link, or saved from an earlier visit.
   const chosen = saved?.includes("interval") || (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("interval"));
-  return { controls, ready, commit, chosen };
+  return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
+}
+
+type EntryRead = Section<Pick<ChartCandlePage, "candles">>;
+
+/**
+ * A visit's one automatic step onto all history: a saved range this coin barely traded in (`quietRange`), as the
+ * server decides on a first load. `step` waits while any pool read failed or is stale, then decides once; `picked`
+ * spends it, so the viewer's own pick is never stepped away from. A linked range always stays.
+ */
+export function useEntryRange() {
+  const checked = useRef(false);
+  return {
+    picked: () => { checked.current = true; },
+    step: (controls: ChartControls, reads: readonly EntryRead[]): ChartControls | null => {
+      if (checked.current || reads.some(read => read.state === "unavailable" || read.state === "stale")) return null;
+      checked.current = true;
+      const search = window.location.search;
+      if (linkedRange(search) || !quietRange(controls, reads, Date.now())) return null;
+      return fitControls({ range: "all", interval: linkedInterval(search) ?? rangeInterval("all") });
+    },
+  };
 }

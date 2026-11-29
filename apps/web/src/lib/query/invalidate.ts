@@ -1,4 +1,4 @@
-import { partialMatchKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
 
@@ -119,9 +119,13 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
  * became someone else, so nothing one viewer read may show for another. Reads
  * in flight are cancelled and their answers discarded.
  */
-export function clearViewerQueries(client: QueryClient): void {
-  void client.cancelQueries({ queryKey: queryKeys.me.all });
-  client.removeQueries({ queryKey: queryKeys.me.all });
+export function clearViewerQueries(client: QueryClient, keepAccount?: QueryKey): void {
+  const filters: QueryFilters = {
+    queryKey: queryKeys.me.all,
+    predicate: keepAccount ? (query) => !matchQuery({ queryKey: keepAccount, exact: true }, query) : undefined,
+  };
+  void client.cancelQueries(filters);
+  client.removeQueries(filters);
 }
 
 /** Discovery reads that a committed activity or lifecycle hint can change. Sale details are narrower: see `saleDetailsHinted`. */

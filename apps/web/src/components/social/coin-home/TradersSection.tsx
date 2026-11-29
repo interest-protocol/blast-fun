@@ -1,6 +1,7 @@
 "use client";
 
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
+import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -47,7 +48,7 @@ function Holdings({ trader }: Readonly<{ trader: HomeTrader }>) {
     <div className={styles.holdingHead}><span>Token / amount</span><span>{trader.holdings.some((holding) => holding.value_usd !== null) ? "Value · USD" : null}</span><span>{trader.holdings.some((holding) => holding.share_bps !== null) ? <MetricHelp why="Share of priced Blast launch tokens held for trading.">Holdings share</MetricHelp> : null}</span><span>{!(trader.performance_public ?? trader.portfolio.public) || trader.holdings.some((holding) => holding.pnl_usd !== null) ? "Unrealized PnL" : null}</span></div>
     {trader.holdings.slice(0, 10).map((holding) => <div className={styles.holdingRow} key={holding.launch_id ?? holding.presale_id}>
       <div><HoldingIdentity holding={holding} /><span className={styles.holdingAmount}>{coinFigure(holding.balance, holding.symbol, holding.decimals, 4)}</span></div>
-      <span className="num">{portfolioText(holding.value_usd)}</span>
+      <span className="num">{portfolioText(holding.value_usd, holding.balance)}</span>
       <span className="num">{shareText(holding.share_bps)}</span>
       <span><Pnl value={holding.pnl_usd} private={!(trader.performance_public ?? trader.portfolio.public)} /></span>
     </div>)}
@@ -159,6 +160,16 @@ function traderTotal(data: HomeTradersPage): string {
   return `${countWords(data.total, "trader", "traders")}${data.search ? " found · Ranks are global" : " ranked"}`;
 }
 
+function traderTiming(query: ReturnType<typeof useTraderRead>, searchFailed: boolean) {
+  const asOf = query.data?.as_of;
+  const pending = [!query.data, query.isError, query.isPlaceholderData, searchFailed, (asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS].some(Boolean);
+  return {
+    timing: pending ? "pending" as const : "settled" as const,
+    asOf: asOf?.timestamp_ms,
+    maxAgeMs: SOCIAL_FEED_DELAYED_LAG_MS,
+  };
+}
+
 export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number }>) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -177,7 +188,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
     <div role="status" className="sr">
       {traderCount(query.data, query.isError)}
     </div>
-    <TableCard>
+    <TableCard {...traderTiming(query, issue !== null)}>
       {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending}>
         <TraderContent data={query.data} error={query.isError} rows={pagination.rows} open={open}
           onToggle={(key) => setOpen((current) => current === key ? null : key)} onRetry={() => void query.refetch()} />
