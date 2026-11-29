@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -27,9 +28,7 @@ export function wantsInitialMarket(headers: Headers, coinPath: string): boolean 
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */
 export function initialMarketDependencies(expected: ExpectedDeployment | null, requestHeaders: Headers) {
-  const ingress = new Headers();
-  const address = requestHeaders.get("x-vercel-forwarded-for");
-  if (address) ingress.set("x-vercel-forwarded-for", address);
+  const ingress = ingressHeaders(requestHeaders);
   const fetcher: typeof fetch = async (input) => {
     const path = String(input);
     const cached = unstable_cache(async () => {

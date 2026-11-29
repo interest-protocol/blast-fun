@@ -28,7 +28,7 @@ grant account access or writes. No forwarded header asserts authorization.
 | Scripts that load a page first, then call the API | Per-family rate limits (per IP, IPv6 per /64; per account where signed in); Firewall rate rules; Bot Protection managed ruleset. |
 | Cache-busting public reads (`?cursor=`, `?limit=`, random query) | The gate runs before Vercel's cache, plus per-IP buckets on the expensive families (search, discovery, quote, portfolio). |
 | Many free Privy accounts multiplying per-account budgets (sponsored gas) | Per-IP layers, a per-account daily share and a platform-wide per-UTC-day cap on every sponsorship (the HTTP routes and the in-process trade and withdrawal paths alike), counted only for requests that passed validation and the dry run (reservations) or the signature check (executions); Firewall challenge on `/api/presale/sponsor*`. |
-| Spoofed client IPs | The app trusts only Vercel's `x-forwarded-for` (see "Client IP"). |
+| Spoofed client IPs | The app trusts only Vercel's `x-vercel-forwarded-for`, or Cloudflare's `CF-Connecting-IP` on a request that carries our Cloudflare key (see "Client IP"). |
 
 The gate is not authentication and not a CAPTCHA: a headless browser passes
 it. It removes the cheapest attacks (blind API calls) and makes every other
@@ -218,6 +218,86 @@ admission. `ClientAddress.address` carries that value. Its `rateKey` counts IPv4
 and IPv4-mapped IPv6 per address, and IPv6 per /64 (`2001:db8:1:2::/64`). Missing
 or malformed client identity is refused at ingress rather than sharing an
 `"unavailable"` rate subject.
+
+The web app signs the visitor's address into every backend relay call
+(`frontendClientAddress`, `packages/core/src/modules/backend-api/frontend-ingress.ts`).
+It picks the address like this:
+
+| How the request arrived | Address signed |
+|---|---|
+| Straight to Vercel (today, grey-clouded; or anyone hitting the Vercel origin directly) | `x-vercel-forwarded-for`, the address Vercel saw connect |
+| Through Cloudflare (orange-clouded), carrying `x-blast-cloudflare-key` equal to `BLAST_CLOUDFLARE_SECRET` | `CF-Connecting-IP`, the visitor Cloudflare saw connect |
+| Through Cloudflare with the key but no single valid `CF-Connecting-IP` | none: the relay refuses rather than share Cloudflare's address |
+
+Why each part:
+
+- **Cloudflare's header.** Cloudflare sends `CF-Connecting-IP` to the origin
+  with the address that connected to it, and recommends it over
+  `X-Forwarded-For`, which keeps whatever the client sent
+  ([Cloudflare HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)).
+  Behind Cloudflare, Vercel's own header holds a Cloudflare address.
+  Vercel turns on "Verified Proxy Lite" for Cloudflare on every plan, keyed
+  on `CF-Connecting-IP`
+  ([Vercel reverse proxy](https://vercel.com/docs/security/reverse-proxy)),
+  but does not say whether it changes the headers the app receives, or how
+  it tells our zone from another Cloudflare account. Its request headers
+  page still says it overwrites `X-Forwarded-For` and does "not forward
+  external IPs". The measurement below settles it.
+- **Ours: the key.** Nothing in `CF-Connecting-IP` proves Cloudflare wrote
+  it. A direct request to Vercel can carry any value, and Cloudflare's
+  address ranges "are shared by all proxied hostnames"
+  ([Cloudflare IP addresses](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/)), so another
+  account's Worker could reach our origin from them with a value of its
+  choosing. Cloudflare's guide to protecting an origin lists
+  "HTTP header validation" (a secret header added by a Transform Rule or a
+  Worker; rated "moderately secure") for every plan
+  ([Protect your origin](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/)).
+  Authenticated Origin Pulls and Tunnel need control of the origin's TLS or
+  a daemon on it, which Vercel does not give us. A request header rule on
+  the zone ("Set static", which overwrites any value a client sent;
+  [request header rules](https://developers.cloudflare.com/rules/transform/request-header-modification/))
+  sets the key on every proxied request. Cloudflare does not say whether a
+  Worker's own `fetch()` to the origin gets the rule again. Before enabling
+  the page Worker, its origin requests must set the key from its own secret
+  binding. The origin compares the key in constant time.
+- **Ours: no fallback once the key matches.** A request that proves it came
+  through Cloudflare but has no usable `CF-Connecting-IP` would otherwise be
+  counted under a Cloudflare address shared with many visitors.
+- Leave Cloudflare's **Pseudo IPv4** setting off (the default) or on "Add
+  header". "Overwrite headers" replaces `CF-Connecting-IP` with a made-up
+  IPv4 address for IPv6 visitors.
+
+The rule must cover every proxied hostname that reaches this Vercel project,
+not only www, or that hostname's visitors share Cloudflare addresses.
+`BLAST_CLOUDFLARE_SECRET` must be 32+ printable characters with no spaces
+(`openssl rand -base64 48`); a short or padded value stops every relay from
+starting, like the other relay secrets.
+
+Before orange-clouding, measure what Vercel does with traffic from
+Cloudflare's ranges (Verified Proxy Lite is undocumented on this):
+
+1. Deploy a throwaway Vercel project on the same team with one route that
+   returns the request's `x-vercel-forwarded-for`, `x-forwarded-for`,
+   `x-real-ip` and `cf-connecting-ip` as JSON. Deploy it to production (preview
+   URLs may sit behind Vercel's login) and use its `<project>.vercel.app`.
+2. From any Worker (a free `workers.dev` one will do: a Worker fetching a
+   host outside Cloudflare sets the client IP headers itself), fetch it once
+   with `CF-Connecting-IP: 203.0.113.99`.
+3. The echoed `cf-connecting-ip` must be `203.0.113.99`, or the spoof never
+   arrived and the test proves nothing. Then read `x-vercel-forwarded-for`:
+   - an address in [Cloudflare's ranges](https://www.cloudflare.com/ips/): good;
+   - `203.0.113.99`: any Cloudflare account can choose Vercel's own header
+     today, whatever this code does. Stop and re-plan;
+   - anything else: the test is broken. Do not read it as good.
+
+   Delete the project either way.
+
+Rotate `BLAST_CLOUDFLARE_SECRET` in a quiet minute. Set the new production
+value on Vercel and redeploy the web app. As that deployment takes traffic,
+set the same value in the Cloudflare request header rule and, if the page
+Worker is in use, in its secret binding. Deploy the Worker version with the
+new binding. Until each sender matches the live web app, requests from that
+sender fall back to Vercel's address and may share a rate limit.
 
 ### Buckets added or changed (WP3)
 
