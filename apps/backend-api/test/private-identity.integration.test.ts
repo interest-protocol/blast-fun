@@ -410,7 +410,10 @@ test(
         did: "did:privy:retained-pilot",
         expiresAtMs: expiresAt * 1_000,
       });
-      const walletPageRead = await relay(request({ cookie: `__Host-blast_wallet=${walletToken}` }), "ssr-read");
+      const walletPageRead = await relay(
+        request({ cookie: `__Host-blast_wallet=${walletToken}` }),
+        "ssr-read",
+      );
       assert.equal(walletPageRead.status, 200);
       assert.deepEqual(Object.keys(await walletPageRead.json()), ["account"]);
 
