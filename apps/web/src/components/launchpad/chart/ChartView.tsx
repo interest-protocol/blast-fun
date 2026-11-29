@@ -572,7 +572,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         <ChartFilters view={view} />
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <label className={styles.tradersToggle}>
-          {allVenues ? "Traders (all venues)" : "Traders"}
+          <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
@@ -654,9 +654,12 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (view.controls.range === "live" && view.updates) {
     return <EmptyState className={state} role="status" title={view.updates}>The chart refreshes automatically.</EmptyState>;
   }
+  // Said as the next move: the next trade starts the chart, and a quiet range opens onto every trade in one tap.
   return view.controls.range === "all"
-    ? <EmptyState className={state} title="No price history yet" />
-    : <EmptyState className={state} title="No trades in this range">Choose a wider range to see more trades.</EmptyState>;
+    ? <EmptyState className={state} title="Chart starts with the next trade" />
+    : <EmptyState className={state} title="Quiet in this range" action={
+      <Button className={styles.chartRetry} onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>Show all</Button>
+    } />;
 }
 
 function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {

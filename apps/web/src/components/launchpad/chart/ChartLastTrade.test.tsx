@@ -142,7 +142,7 @@ test("the pill speaks the page's unit: dollars while the page shows USD, the quo
 });
 
 test("lastTradeUsd: recorded dollars first, then the page's rate for the page's own quote only", async () => {
-  const { lastTradeUsd } = await import("./last-trade-usd.ts");
+  const { lastTradeUsd, recordedTradeUsd } = await import("./last-trade-usd.ts");
   const SUI = "0x2::sui::SUI";
   const usd = { currency: "usd", quoteType: SUI, quoteUsd: "2.5" } as const;
   const sui = { quoteType: SUI, decimals: 9 };
@@ -153,6 +153,13 @@ test("lastTradeUsd: recorded dollars first, then the page's rate for the page's 
   assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, { ...usd, currency: "quote" }), null, "a page in the quote shows the quote");
   assert.equal(lastTradeUsd(4_000_000_000n, null, sui, null), null);
   assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: null, decimals: 9 }, usd), null, "a trade of unknown quote is never priced at this rate");
+  const other = { quoteType: "0xabc::other::OTHER", decimals: 9 };
+  assert.equal(lastTradeUsd(4_000_000_000n, null, other, usd, "3"), "$12", "a trade in another quote takes that quote's own rate");
+  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, usd, "3"), "$10", "the page's own quote keeps the page's rate");
+  assert.equal(lastTradeUsd(4_000_000_000n, "0", sui, usd), "$10", "a recorded zero is not a value");
+  assert.equal(recordedTradeUsd("0"), null, "a recorded zero still asks for the trade's own quote rate");
+  assert.equal(recordedTradeUsd("0.00"), null);
+  assert.equal(recordedTradeUsd("12.5"), "12.5");
 });
 
 // This fails if the pill shows the quote amount while the page's dollar rate is still being read, then flips to dollars.

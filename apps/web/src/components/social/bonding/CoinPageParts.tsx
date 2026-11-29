@@ -106,19 +106,19 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
  */
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
 
-/** The width a 24h move takes, kept unseen until the first one arrives. */
+/** A move's size with no direction: held unseen in a move's slot while its figure waits, so nothing below shifts when it lands. */
 const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
 
 /**
- * The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an older price
- * holds the slot. Without a move yet, the slot keeps a 24h move's width, unseen.
+ * The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an
+ * older price holds the slot. With no `change`, a move-sized slot is held unseen while it waits.
  */
 export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel | null; held?: true }>) {
   const { amountsHidden } = useShellPrefs();
   if (amountsHidden) return null;
+  const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
-  const unseen = held ?? (change ? undefined : true);
-  return <span className={styles.priceChange} data-direction={shown.direction} data-held={unseen} aria-hidden={unseen}>{shown.value}</span>;
+  return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} aria-hidden={hold}>{shown.value}</span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */

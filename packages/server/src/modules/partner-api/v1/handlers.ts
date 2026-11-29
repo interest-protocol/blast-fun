@@ -54,7 +54,7 @@ export function createPartnerV1Handlers(
     presale_proof: (request, client) => (proof ??= presaleAllowlistProofRoute(limiter))(request, client),
     presale_allowlist_csv: (request, client) =>
       withRouteLimits(client, [PRESALE_ALLOWLIST_CSV_READ.bucket], () => presaleAllowlistCsvRoute()(request), {
-        rateLimited: "partner_rate_limited", unavailable: "partner_api_unavailable", limiter,
+        rateLimited: "partner_rate_limited", unavailable: "partner_api_unavailable", unavailableRoute: "partner.handler_quota", limiter,
       }),
     prices: (request, client) => prices.GET(request, client),
     market,
