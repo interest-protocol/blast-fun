@@ -23,7 +23,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { readablePrice } from "#web/lib/market-format.ts";
+import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { chartPrice } from "./chart-price";
 import styles from "./PoolCandleChart.module.css";
@@ -101,6 +101,7 @@ export function PoolCandleChart({
   memeDecimals = null,
   quoteDecimals = null,
   quoteUsd = null,
+  marketCap = false,
   trade,
   walletTrades,
   ripple,
@@ -125,6 +126,8 @@ export function PoolCandleChart({
   memeDecimals?: number | null;
   quoteDecimals?: number | null;
   quoteUsd?: string | null;
+  /** In market-cap mode, quoteUsd includes the circulating supply. */
+  marketCap?: boolean;
   preview?: ReactNode;
 }>) {
   const [showVolume, setShowVolume] = useState(true);
@@ -135,8 +138,8 @@ export function PoolCandleChart({
   const { priceAt, observe } = useChartInspection();
   const labels = usePoolLabels(compact, showVolume, migrationAt);
   const model = useMemo(
-    () => poolChartModel({ sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, mode, showVolume, compact, walletTrades: walletTrades ?? NO_WALLET_TRADES }),
-    [sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, mode, showVolume, compact, walletTrades],
+    () => poolChartModel({ sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, marketCap, mode, showVolume, compact, walletTrades: walletTrades ?? NO_WALLET_TRADES }),
+    [sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, marketCap, mode, showVolume, compact, walletTrades],
   );
   const plottedSeries = useMemo(() => latestAvailable || compact ? model.series : model.series.map((series) => ({
     ...series, options: { ...series.options, lastValueVisible: false },
@@ -326,10 +329,10 @@ function PoolReadoutValues({ latestAvailable, hidden, inspected, model, mode, qu
   </div>;
   if (hidden) return null;
   const unit = model.usd ? "USD" : quoteSymbol;
-  if (!latestAvailable && inspected?.value === undefined && !inspected?.candle) return <PriceReadout value={null} at={null} inspected={false} />;
+  if (!latestAvailable && inspected?.value === undefined && !inspected?.candle) return <PriceReadout value={null} at={null} inspected={false} cap={model.cap} />;
   if (mode === "candles") return <LatestCandleReadout inspected={inspected} model={model} unit={unit} quoteSymbol={quoteSymbol} />;
-  if (inspected?.value !== undefined) return <PriceReadout at={inspected.at} value={inspected.value} inspected unit={unit} />;
-  return !rollingWindow && model.latest && <PriceReadout {...model.latest} inspected={false} unit={unit} />;
+  if (inspected?.value !== undefined) return <PriceReadout at={inspected.at} value={inspected.value} inspected unit={unit} cap={model.cap} />;
+  return !rollingWindow && model.latest && <PriceReadout {...model.latest} inspected={false} unit={unit} cap={model.cap} />;
 }
 
 function LatestCandleReadout({ inspected, model, unit, quoteSymbol }: Pick<PoolReadoutValuesProps, "inspected" | "model" | "quoteSymbol"> & { unit?: string }) {
@@ -337,7 +340,7 @@ function LatestCandleReadout({ inspected, model, unit, quoteSymbol }: Pick<PoolR
   const at = inspected?.at ?? model.latest?.bucket;
   const volume = inspected?.volume ?? candle?.volume;
   if (at === undefined || volume === undefined) return null;
-  return <CandleReadout candle={candle} volume={volume} at={at} inspected={!!inspected} unit={unit} volumeUnit={quoteSymbol} />;
+  return <CandleReadout candle={candle} volume={volume} at={at} inspected={!!inspected} unit={unit} volumeUnit={quoteSymbol} cap={model.cap} />;
 }
 
 function ChartTime({ at, prefix }: Readonly<{ at: number; prefix?: string }>) {
@@ -347,26 +350,27 @@ function ChartTime({ at, prefix }: Readonly<{ at: number; prefix?: string }>) {
   return <time className={styles.inspectionContext} dateTime={iso}>{prefix}{shortUtcDate(date)} · {time} UTC</time>;
 }
 
-function PriceReadout({ value, at, inspected, unit }: Readonly<{ value: string | null; at: number | null; inspected: boolean; unit?: string }>) {
-  const price = value === null ? NO_VALUE : withUnit(inspected ? chartPrice(value, 3) : readablePrice(value), unit);
+function PriceReadout({ value, at, inspected, unit, cap }: Readonly<{ value: string | null; at: number | null; inspected: boolean; unit?: string; cap: boolean }>) {
+  const figure = cap ? "Market cap" : "Price";
+  const price = value === null ? NO_VALUE : readableFigure(value, unit, cap, inspected);
   return <>
     <div className={styles.lineContext}>
       <span className={styles.inspectionAmount}>
-        <span className={styles.inspectionContext}>{inspected ? "Price" : "Last close"}</span>
+        <span className={styles.inspectionContext}>{inspected ? figure : "Last close"}</span>
         <span data-chart-inspected-price={inspected ? "" : undefined} data-chart-latest-price={inspected ? undefined : ""}>{price}</span>
       </span>
       {at !== null && <ChartTime at={at} />}
     </div>
-    {value !== null && <ExactValues label="price" at={at} entries={[["Price", withUnit(value, unit)]]} />}
+    {value !== null && <ExactValues label={figure.toLowerCase()} at={at} entries={[[figure, withUnit(value, unit)]]} />}
   </>;
 }
 
 const candlePrices = [["close", "Close"], ["open", "Open"], ["high", "High"], ["low", "Low"]] as const;
 
-function CandleReadout({ candle, volume, at, inspected, unit, volumeUnit }: Readonly<{
-  candle?: ExactCandle; volume: string; at: number; inspected: boolean; unit?: string; volumeUnit?: string;
+function CandleReadout({ candle, volume, at, inspected, unit, volumeUnit, cap }: Readonly<{
+  candle?: ExactCandle; volume: string; at: number; inspected: boolean; unit?: string; volumeUnit?: string; cap: boolean;
 }>) {
-  const price = inspected ? (value: string) => chartPrice(value, 3) : readablePrice;
+  const description = cap ? "Candle market caps" : "Candle prices";
   return <>
     <div className={styles.candleContext}>
       {inspected && <span className={styles.inspectionContext}><ChartTime at={at} />{unit && ` · ${unit}`}</span>}
@@ -376,14 +380,19 @@ function CandleReadout({ candle, volume, at, inspected, unit, volumeUnit }: Read
       ...(candle ? candlePrices.map(([key, name]) => [name, withUnit(candle[key], unit)] as const) : []),
       ["Volume", withUnit(volume, volumeUnit)],
     ]} />
-    <dl className={styles.candleFields} aria-label={unit ? `Candle prices in ${unit}` : "Candle prices"}>
+    <dl className={styles.candleFields} aria-label={unit ? `${description} in ${unit}` : description}>
       {candlePrices.map(([key, name]) => <div key={key}>
         <dt>{name}</dt>
         <dd data-chart-inspected-price={inspected && key === "close" ? "" : undefined}
-          data-chart-latest-price={!inspected && key === "close" ? "" : undefined}>{candle ? price(candle[key]) : "—"}</dd>
+          data-chart-latest-price={!inspected && key === "close" ? "" : undefined}>{candle ? readableFigure(candle[key], undefined, cap, inspected) : "—"}</dd>
       </div>)}
     </dl>
   </>;
+}
+
+function readableFigure(value: string, unit: string | undefined, cap: boolean, inspected = false): string {
+  if (cap) return readableUsd(value);
+  return withUnit(inspected ? chartPrice(value, 3) : readablePrice(value), unit);
 }
 
 function withUnit(value: string, unit?: string) {
@@ -464,12 +473,12 @@ function scaledWalletMarkers(trades: readonly WalletChartTrade[], history: Sourc
   });
 }
 
-function latestPoolMarker(latest: ReturnType<typeof latestPrice>, points: readonly ExactSeries[], coordinate: (price: string) => number, usd: boolean) {
+function latestPoolMarker(latest: ReturnType<typeof latestPrice>, points: readonly ExactSeries[], coordinate: (price: string) => number, usd: boolean, cap: boolean) {
   const seriesIndex = points.findLastIndex((source) => source.times.length > 0);
   if (!latest || seriesIndex === -1) return {};
   return {
     latestCandle: points[seriesIndex]?.candles?.get(latest.bucket),
-    latestTag: { seriesIndex, price: coordinate(latest.value), label: `${usd ? "$" : ""}${readablePrice(latest.value)}` },
+    latestTag: { seriesIndex, price: coordinate(latest.value), label: readableFigure(latest.value, usd ? "USD" : undefined, cap) },
   };
 }
 
@@ -625,7 +634,7 @@ function priceLines(sources: readonly Source[], options: Readonly<{
 }
 
 function poolChartModel({
-  sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, mode, showVolume, compact, walletTrades,
+  sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, marketCap, mode, showVolume, compact, walletTrades,
 }: Readonly<{
   walletTrades: readonly WalletChartTrade[];
   sources: readonly Source[];
@@ -638,11 +647,13 @@ function poolChartModel({
   memeDecimals: number | null;
   quoteDecimals: number | null;
   quoteUsd: string | null;
+  marketCap: boolean;
   mode: "candles" | "line";
   showVolume: boolean;
   compact: boolean;
 }>) {
   const { usd, price } = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
+  const cap = usd && marketCap;
   const quantity = (value: bigint) =>
     shiftDecimal(value.toString(), -(quoteDecimals ?? 0));
   const lines = priceLines(sources, { mode, rollingWindow, marketChart, migrationAt, to });
@@ -709,9 +720,10 @@ function poolChartModel({
     markers,
     latest,
     pointVolumes: new Map(volumes.map(({ at, volume }) => [Number(chartTimestamp(at)), volume])),
-    ...latestPoolMarker(latest, pointPrices, scale.coordinate, usd),
+    ...latestPoolMarker(latest, pointPrices, scale.coordinate, usd, cap),
     usd,
-    format: (value: number, significant?: number) =>
+    cap,
+    format: (value: number, significant?: number) => cap ? readableUsd(scale.valueAt(value)) :
       `${usd ? "$" : ""}${scale.format(value, significant ?? (compact ? 3 : undefined), compact)}`,
   };
 }
