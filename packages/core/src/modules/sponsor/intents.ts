@@ -36,7 +36,7 @@ type SponsorIntentRule = Readonly<
      * The target policy that checks the kind. `presale` intents name their presale;
      * `trusted` kinds were built by the server itself and skip the net-storage cap.
      */
-    policy: PresaleSponsorPolicy | Readonly<{ kind: "withdraw" | "bridge_withdraw" | "trusted" }>;
+    policy: PresaleSponsorPolicy | Readonly<{ kind: "withdraw" | "bridge_withdraw" | "bridge_out" | "trusted" }>;
     /** Whether the intent uses the daily reservation and execution limits. */
     dailyLimit: boolean;
     /** What execute records once the chain confirms success. */
@@ -125,6 +125,13 @@ export const SPONSOR_INTENTS = {
     blastContracts: false,
     recovery: "keyed",
     replaceable: true,
+  },
+  bridge_out: {
+    builder: "server",
+    policy: { kind: "bridge_out" },
+    dailyLimit: false,
+    blastContracts: false,
+    recovery: "keyed",
   },
   create: {
     builder: "server",
