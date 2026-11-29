@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -105,7 +106,12 @@ function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionI
     const switched = before.signedIn && signedIn && before.ownerId !== null && ownerId !== null && before.ownerId !== ownerId;
     const principalChanged = before.sessionIdentity !== undefined && sessionIdentity !== undefined && before.sessionIdentity !== sessionIdentity;
     if (before.signedIn !== signedIn || switched || principalChanged) generation.current += 1;
-    if (signedOut || switched || principalChanged) clearViewerQueries(client);
+    if (signedOut || switched || principalChanged) {
+      // The first confirmed Privy principal can already have its own account query.
+      const keepAccount = !signedOut && !switched && before.sessionIdentity === "" &&
+        signedIn && sessionIdentity?.startsWith("did:privy:");
+      clearViewerQueries(client, keepAccount ? queryKeys.me.account(sessionIdentity) : undefined);
+    }
   }, [client, signedIn, ownerId, sessionIdentity]);
   return useCallback(() => {
     const owner = generation.current;

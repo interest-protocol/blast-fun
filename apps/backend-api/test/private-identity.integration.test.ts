@@ -335,13 +335,14 @@ test(
     }
 
     const origins = [await start(), await start()];
+    const expiresAt = Math.floor(Date.now() / 1_000) + 300;
     const token = await new SignJWT({ sid: "retained-session" })
       .setProtectedHeader({ alg: "ES256" })
       .setSubject("did:privy:retained-pilot")
       .setIssuer("privy.io")
       .setAudience(environment.PRIVY_APP_ID)
       .setIssuedAt()
-      .setExpirationTime("5m")
+      .setExpirationTime(expiresAt)
       .sign(
         await importPKCS8(
           keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
@@ -382,6 +383,7 @@ test(
       ] as Record<string, string>[]) {
         const response = await relay(request(headers));
         assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "private, no-store");
         const result = (await response.json()) as {
           account: {
             account_id: string;
@@ -389,6 +391,7 @@ test(
             wallets: { address: string }[];
           };
         };
+        assert.deepEqual(Object.keys(result), ["account"]);
         assert.equal(result.account.account_id, accountId);
         assert.equal(result.account.callsign, "retained_pilot");
         assert.deepEqual(
@@ -398,6 +401,19 @@ test(
         assert.deepEqual(response.headers.getSetCookie(), []);
       }
       const privyHeaders = { authorization: `Bearer ${token}` };
+      const pageRead = await relay(request(privyHeaders), "ssr-read");
+      assert.equal(pageRead.status, 200);
+      assert.equal(pageRead.headers.get("cache-control"), "private, no-store");
+      const pageAccount = await pageRead.json();
+      assert.equal(pageAccount.account.account_id, accountId);
+      assert.deepEqual(pageAccount.privy, {
+        did: "did:privy:retained-pilot",
+        expiresAtMs: expiresAt * 1_000,
+      });
+      const walletPageRead = await relay(request({ cookie: `__Host-blast_wallet=${walletToken}` }), "ssr-read");
+      assert.equal(walletPageRead.status, 200);
+      assert.deepEqual(Object.keys(await walletPageRead.json()), ["account"]);
+
       const settings = await relay(request(privyHeaders, "GET", "/api/account/settings"));
       assert.equal(settings.status, 200);
       const expected =

@@ -116,8 +116,10 @@ export type SocialRequestContext = Readonly<{
   request: Request;
   requestId: string;
   client: ClientAddress;
-  /** The verified caller (Privy or wallet session). Its DID or address never leaves the server. */
+  /** The verified caller (Privy or wallet session) for route authorization and scoped response projection. */
   caller: SocialCaller | null;
+  /** Expiry of the verified Privy token, for private server response projection. */
+  privyTokenExpiresAtMs?: number;
   /** The caller's Blast Account when the spec loads it (`resolve` or `required`), else null. */
   account: SocialAccount | null;
   /** Trading surfaces show for this request (`tradingVisible`, resolved once). */
@@ -237,7 +239,11 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
     });
   }
 
-  type Authenticated = Readonly<{ caller: SocialCaller | null; clearWallet: boolean }>;
+  type Authenticated = Readonly<{
+    caller: SocialCaller | null;
+    clearWallet: boolean;
+    privyTokenExpiresAtMs?: number;
+  }>;
 
   async function authenticate(spec: SocialRouteSpec, request: Request, client: ClientAddress): Promise<Authenticated> {
     const origin = request.headers.get("origin");
@@ -248,8 +254,8 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
     if (token) {
       // A Privy session wins over a wallet session the browser also holds.
       try {
-        const did = (await dependencies.verifyAccessToken(token)).userId;
-        return { caller: { kind: "privy", did, subject: did }, clearWallet: false };
+        const { userId: did, expiration } = await dependencies.verifyAccessToken(token);
+        return { caller: { kind: "privy", did, subject: did }, clearWallet: false, privyTokenExpiresAtMs: expiration * 1_000 };
       } catch (error) {
         if (optional) {
           observeMetric("social.auth", { outcome: "anonymous", cause: toSocialRouteError(error).code });
@@ -338,6 +344,7 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
             requestId,
             client,
             caller,
+            privyTokenExpiresAtMs: authenticated.privyTokenExpiresAtMs,
             account,
             ...visibility(dependencies.tradingVisible(request)),
             json: (body: unknown, status = 200) =>

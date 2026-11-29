@@ -29,7 +29,7 @@ export default async function AppLayout({
   const { presale: config, presaleDeployment } = webConfig();
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce");
-  const initialSession = await readHeaderSession(
+  const initialAccount = await readHeaderSession(
     new Request(`${SITE_ORIGIN}/api/social/me`, { headers: requestHeaders }),
     backendPrivateServerRead,
     config.privyAppId.status === "available",
@@ -44,7 +44,7 @@ export default async function AppLayout({
     <SocialShell
       banner={banner}
       curveTrade={curveTrade}
-      initialSession={initialSession}
+      initialSession={initialAccount?.session ?? null}
       presaleDeployed={mainnetIdentity(presaleDeployment) !== null}
       rail={rail}
     >
@@ -56,7 +56,10 @@ export default async function AppLayout({
     <BlastUiRoot nonce={nonce}>
       <FeelProvider>
         <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
-          <SocialSession initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}>
+          <SocialSession
+            initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
+            accountSeed={initialAccount?.accountSeed}
+          >
             {shell}
           </SocialSession>
         </PresaleProviders>
