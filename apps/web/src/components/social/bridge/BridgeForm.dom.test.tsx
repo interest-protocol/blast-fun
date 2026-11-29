@@ -351,7 +351,7 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     await act(async () => half.click());
     assert.equal(form.container.querySelector<HTMLInputElement>("[inputmode=decimal]")?.value, "500");
     await form.type("20");
-    await waitFor(() => /At least 29\.3968\sSUI; if it fails, a refund on Base\./.test(form.text()), "the money sentence");
+    await waitFor(() => /At least 29\.3968\sSUI\. Refund: Base wallet\./.test(form.text()), "the money sentence");
     assert.equal(form.button().textContent, "Bridge");
     assert.equal(calls.quotes.at(-1), SOURCE, "the shown quote is bound to the source wallet");
     await form.press();
@@ -618,7 +618,7 @@ test("after a failed send, the first press only clears it, so the press that sen
     await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the failure is cleared");
     assert.equal(calls.sends, 1, "clearing a failure sends nothing");
-    assert.match(form.button().previousElementSibling!.textContent!, /At least 29\.3968\sSUI; if it fails, a refund on Base\./);
+    assert.match(form.button().previousElementSibling!.textContent!, /At least 29\.3968\sSUI\. Refund: Base wallet\./);
     await form.press();
     assert.equal(calls.sends, 2);
   } finally {
@@ -1260,7 +1260,7 @@ test("a worst case under 3% reads both prices once and sends on one press", asyn
     await form.type("0.01");
     assert.equal(prices.length, 0, "typing reads no price");
     assert.equal(form.text().split("24.4211").length - 1, 1, "the minimum appears once");
-    assert.match(form.text(), /if it fails, USDC to Blast less a fee\./, "an auction order says what comes back");
+    assert.match(form.text(), /Refund: USDC to Blast, minus fee\./, "an auction order says what comes back");
     await form.press();
     assert.equal(calls.sends, 1);
     assert.ok(!sheet(), "no loss sheet");
@@ -1380,7 +1380,7 @@ test("a Blink quote alone sends, with its own refund wording", async () => {
   try {
     await form.pickUsdc();
     await form.type("20");
-    assert.match(form.text(), /if it fails, a refund on Base\./);
+    assert.match(form.text(), /Refund: Base wallet\./);
     await form.press();
     // The fixed test clock is older than the stubbed price, so the price counts as fresh.
     assert.equal(calls.sends, 1);

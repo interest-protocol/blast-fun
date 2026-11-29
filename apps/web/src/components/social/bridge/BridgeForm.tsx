@@ -651,8 +651,8 @@ function moneySentence(reads: ReturnType<typeof useBridgeReads>, { info }: Selec
  * to the Blast wallet. A plain transfer has no order to refund.
  */
 function moneyText(quote: Quote, minimum: string, source: string): string {
-  if (quote.type === "BLINK") return `At least ${minimum}; if it fails, a refund on ${source}.`;
-  if (quote.hasAuction) return `At least ${minimum}; if it fails, USDC to Blast less a fee.`;
+  if (quote.type === "BLINK") return `At least ${minimum}. Refund: ${source} wallet.`;
+  if (quote.hasAuction) return `At least ${minimum}. Refund: USDC to Blast, minus fee.`;
   return `You get at least ${minimum}.`;
 }
 
