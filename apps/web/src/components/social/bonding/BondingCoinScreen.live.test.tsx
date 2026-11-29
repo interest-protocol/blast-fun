@@ -369,10 +369,11 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
     change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
   const coinType = read.data.launch.coinType;
+  const homePriceAt = Date.now();
   const homeAt = read.provenance.checkpoint! + 1;
   client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
     coins: [{
-      ...fixtureMarket(), presale_id: null, coin_type: coinType, change_24h_bps: 800,
+      ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800,
       // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI); the open holds for five minutes.
       live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", baselines_until_ms: Date.now() + 300_000 },
     }], missing: [], clock_ms: Date.now(), window: "24h",
@@ -415,8 +416,13 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
     }
   });
   await waitFor(() => /\+8\.00%/.test(row()), "Home's 24h move", 5_000);
-  // A live price of $0.0022 against the $0.002 open is +10%.
-  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: read.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.1" }));
+  // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
+  const publish = (timestampMs: number, checkpoint: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.1",
+  }));
+  await publish(homePriceAt - 1, homeAt);
+  assert.match(row(), /\+8\.00%/);
+  await publish(homePriceAt + 1, homeAt + 1);
   await waitFor(() => /\+10\.00%/.test(row()), "Home's move at the live price", 5_000);
   // The stream has no trade a day back for a quiet coin: its frame carries no move, and Home's stands.
   await frame(homeAt + 1, { change_24h_bps: null });

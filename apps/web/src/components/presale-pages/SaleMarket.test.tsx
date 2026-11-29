@@ -695,6 +695,8 @@ test("a sale's move keeps its space only while it is on its way, beside the cap 
   // The rate is known (USDC at par), and the day's move waits for the pool's first confirmed price.
   const waiting = render(false);
   assert.match(chartFoot(waiting), held);
+  const uncharted = render(false, { pool: { ...pool, venue: "other" } });
+  assert.doesNotMatch(chartFoot(uncharted), /priceChange/);
   // A zero day's open and no move from the read: nothing is on its way, so neither line holds a slot.
   const day = fixtureCoinMarket().windows["24h"];
   const flat = render(false, { windows: { ...fixtureCoinMarket().windows, "24h": { ...day, open_usd: "0", change_usd: null, change_bps: null } } });

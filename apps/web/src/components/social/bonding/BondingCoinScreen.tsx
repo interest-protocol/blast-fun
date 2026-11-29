@@ -5,7 +5,7 @@ import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-am
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
-import { changeBps as moveBps } from "@blast/core/modules/social/prices/change.ts";
+import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
@@ -45,7 +45,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
-import { ChartPriceLaunch, useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
@@ -477,7 +477,7 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const price = useChartPrice(poolKey, null, page.launchId);
-  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, { units: priceUnits(view), price: price?.price ?? null, receivedAt });
+  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, priceUnits(view), price, liveOn && poolKey !== null);
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
   const recent = context && <ChartLastTrade placement="headline" />;
@@ -531,7 +531,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   }, useAppQueryClient());
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
-  return { coin, clockMs: data?.clock_ms ?? null, stats: coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed, isLoading };
+  return { coin, stats: coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed, isLoading };
 }
 
 /**
@@ -559,18 +559,17 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
  * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current. Undefined while it is
  * still being read (the slot is held); null when there is none.
  */
-function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, live: Readonly<{
-  units: PriceUnits | null; price: string | null; receivedAt: number | null;
-}>): number | null | undefined {
-  const { coin, clockMs, stats, isLoading } = useHomeCoin(coinType, streamed);
-  const rate = useCoinPriceCurrency()?.rate ?? null;
+function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamEnabled: boolean): number | null | undefined {
+  const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
+  const rate = useCoinPriceCurrency()?.rate;
   if (stats?.changeBps != null) return stats.changeBps;
-  if (!coin) return isLoading ? undefined : stats?.changeBps;
-  const inputs = coin.live_inputs;
-  const observedAt = Math.max(live.receivedAt ?? 0, clockMs ?? 0);
-  if (!inputs || !live.units || live.price === null || observedAt >= (inputs.open_24h_until_ms ?? inputs.baselines_until_ms)) return coin.change_24h_bps;
-  const prices = poolPrices(live.units.memeDecimals, live.units.quoteDecimals, rate);
-  return prices.usd ? moveBps(prices.price(live.price), inputs.open_24h_usd) ?? coin.change_24h_bps : coin.change_24h_bps;
+  if (!coin) return isLoading || (streamEnabled && !stats) ? undefined : null;
+  const asOf = price?.provenance.timestampMs;
+  if (!price || !units || !rate || asOf == null) return coin.change_24h_bps;
+  const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
+  if (!prices.usd) return coin.change_24h_bps;
+  const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
+  return repriced.change_24h_bps ?? coin.change_24h_bps;
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{
