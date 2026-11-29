@@ -91,6 +91,8 @@ export type RuntimeConfig = Readonly<{
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `PRESALE_BRIDGE_FORWARDING` and `PRESALE_BRIDGE_RELAYER_ADDRESS`; unset keeps the bridge off. */
   bridge: BridgeConfiguration;
+  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
+  mayanBridgeOutDev: boolean;
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
@@ -159,6 +161,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
     infra: infraSettings(environment),
     bridge: bridgeConfiguration(environment, presaleDeployment),
+    mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
