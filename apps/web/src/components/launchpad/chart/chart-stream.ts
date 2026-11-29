@@ -17,7 +17,7 @@ type Pool = {
   cutoff: number | null;
   priceMissing: boolean;
   cancelPriceExpiry: (() => void) | null;
-  /** The published price outlived its proof while the live screen follows the pool's live stream (see `expirePrice`). */
+  /** The published price or confirmed absence depends on the live stream covering the pool. */
   priceHeld: boolean;
   /** A price is published for the pool now. */
   priced: boolean;
@@ -203,8 +203,9 @@ export class ChartStream {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
     pool.state = state;
-    // A price held only by the live stream ends with it; the reads that now run bring a proven one.
+    // A result held only by the live stream ends with it; the reads that now run bring a proven one.
     if (state !== "live" && pool.priceHeld) this.invalidatePrice(key);
+    if (state === "live") this.holdLiveEmptyPrice(key, pool);
     // `live` brings a fence; `stale` keeps it (frames may pause, polls run meanwhile).
     if (state === "live" || state === "stale" || pool.fence === null) return;
     // The socket went away: the fence ends with it, and what follows it is no longer current.
@@ -426,6 +427,17 @@ export class ChartStream {
     return !pool.priced && !pool.priceMissing && pool.page !== null && latestClose(pool.page) !== undefined;
   }
 
+  /** Complete, empty history followed by a live fence stays empty until a pricing event arrives. */
+  private holdLiveEmptyPrice(key: string, pool: Pool): boolean {
+    if (pool.section?.state !== "empty" || this.options.livePolls !== false || pool.state !== "live" || pool.fence === null ||
+        pool.cutoff === null || pool.priceMissing || (pool.page?.source === "curve" && pool.page.migration)) return false;
+    pool.cancelPriceExpiry?.();
+    pool.cancelPriceExpiry = null;
+    pool.priceHeld = true;
+    publishChartPrice(key, { price: null, provenance: pool.section.provenance, coveredByLive: true });
+    return true;
+  }
+
   /**
    * The price's proof ran out. On the live screen a pool that is live and followed by its history
    * keeps it: the stream brings every trade, and the relay calls the stream `stale` once the
@@ -473,6 +485,7 @@ export class ChartStream {
     pool.cancelPriceExpiry = null;
     pool.priceHeld = false;
     pool.priced = false;
+    if (price?.price === null && this.holdLiveEmptyPrice(key, pool)) return;
     if (!price || pool.priceMissing || remaining <= 0) {
       publishChartPrice(key, null);
       return;
@@ -503,12 +516,15 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
+      const close = latestClose(pool.page);
+      const stillEmpty = pool.section.state === "empty" && close === undefined && !pool.priceMissing;
       pool.section = this.priceRemaining(frame.provenance) <= 0
         ? { state: "stale", data: pool.page, provenance: frame.provenance, reason: "indexer-lag" }
-        : { state: "available", data: pool.page, provenance: frame.provenance };
-      const close = latestClose(pool.page);
+        : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: pool.page, provenance: frame.provenance };
       if (pool.section.state === "stale") this.invalidatePrice(key);
-      this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance } : null);
+      this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined
+        ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance }
+        : pool.section.state === "empty" ? { price: null, provenance: frame.provenance } : null);
       this.pending.add(key);
       if (publish) this.queuePublish();
     } catch {

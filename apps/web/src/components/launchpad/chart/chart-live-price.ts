@@ -7,7 +7,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; provenance: Provenance }>;
 
 export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true }>) |
-  Readonly<{ price: null; provenance: Provenance }>;
+  Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
 export function priceCoversHeader(update: ChartPriceUpdate, checkpoint: number | null): boolean {

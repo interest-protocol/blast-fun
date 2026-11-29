@@ -86,6 +86,33 @@ test("only fresh empty history that reaches the pool fence confirms no headline 
   assert.equal(chartPriceRead(CURVE), null);
 });
 
+test("a live pool keeps confirmed absence without a history poll and drops it when coverage ends", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve({
+    page: { ...page(), candles: [] },
+    section: { state: "empty", provenance: provenance(10) },
+  });
+  await settle();
+  const covered = { price: null, provenance: provenance(10), coveredByLive: true };
+  assert.deepEqual(chartPriceRead(CURVE), covered);
+  s.advance(31_000);
+  s.timers.find(({ ms }) => ms === 15_000)!.run();
+  assert.equal(s.loads.length, 0);
+  assert.deepEqual(chartPriceRead(CURVE), covered);
+
+  s.source().emit("status", { state: "stale" });
+  assert.equal(chartPriceRead(CURVE), null);
+  s.source().emit("status", { state: "fresh" });
+  assert.deepEqual(chartPriceRead(CURVE), covered, "the same fence still covers the empty history");
+  assert.equal(s.loads.length, 0);
+  s.source().emit("market", trade(31_000)); s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+});
+
 test("stream opens before REST, shows behind-fence history, then applies only later checkpoints once", async () => {
   const s = setup();
   const prices: (ChartPriceUpdate | null)[] = [];

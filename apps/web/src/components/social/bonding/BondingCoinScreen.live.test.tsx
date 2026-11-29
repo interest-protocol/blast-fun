@@ -84,6 +84,9 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
   assert.equal(timing()?.getAttribute("data-timing-as-of"), String(curve.provenance.timestampMs));
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance, coveredByLive: true }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(timing()?.hasAttribute("data-timing-as-of"), false, "a live dash has no aging number");
   // A quiet pool's close can predate the page's read: it is still the price.
   await publish(checkpoint - 5, "1.25");
   const shown = header();

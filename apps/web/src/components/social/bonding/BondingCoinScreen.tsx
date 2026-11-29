@@ -5,6 +5,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
@@ -199,9 +200,10 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
+  const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
-    timing={{ pending, asOf: read?.provenance.timestampMs, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
+    timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? capChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
     activity={activity} showCurrency={showCurrency} />;
 }
@@ -562,9 +564,12 @@ function homeCoinMarketFigures(
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
   const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
   const heldFdv = stats?.fdvUsd == null && coin?.fdv_usd != null && "retainedMarketAsOf" in coin;
+  const discoveryFdv = stats?.fdvUsd == null && coin?.fdv_usd == null && discovery?.fdvUsd != null;
+  const fdvTiming = heldFdv ? { pending: true, asOf: typeof coin.retainedMarketAsOf === "number" ? coin.retainedMarketAsOf : undefined }
+    : discoveryFdv ? discovery.fdvTiming : undefined;
   return {
     fdvPending,
-    fdvTiming: heldFdv ? { pending: true, asOf: typeof coin.retainedMarketAsOf === "number" ? coin.retainedMarketAsOf : undefined } : undefined,
+    fdvTiming,
     volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
     holders: shownHolders(stats, coin?.holders),
     fdvUsd,
@@ -653,12 +658,15 @@ function LegacyMarketDetails({ market, decimals, symbol }: Readonly<{ market?: L
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
 function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean) {
-  const { data, isLoading, isRefetchError } = useQuery({
+  const { data, isLoading, isRefetchError, isStale } = useQuery({
     ...legacyCoinMarketQuery(),
     enabled,
     refetchInterval: listening ? false : (query) => pollInterval(60_000, query),
   }, useAppQueryClient());
-  return { isLoading, market: data?.legacyMarket?.[coinType], fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
+  const market = data?.legacyMarket?.[coinType];
+  const asOf = market?.fdvAsOfMs;
+  const fdvTiming = { pending: isStale || asOf === undefined, asOf, maxAgeMs: PORTFOLIO_PRICE_MAX_AGE_MS };
+  return { isLoading, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{

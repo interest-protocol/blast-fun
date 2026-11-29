@@ -178,9 +178,12 @@ async function loadLegacyMarket(): Promise<PoolMarketSnapshot> {
       ? pool.json
       : null;
     const { market, fdv } = legacyCoinMarket(fields, infos[index], zeroBalances[index], suiUsd?.priceUsd ?? null);
-    if (Object.values(market).some((value) => value !== undefined)) legacyMarket[coin.coinType] = market;
-    if (fdv !== null) legacyFdvUsd[coin.coinType] = fdv;
     const snapshot = trackedPoolMarketOf(market, coin.decimals, suiUsd, poolsRead?.asOfMs);
+    const fdvAsOfMs = fdv === null ? undefined : snapshot?.price?.asOfMs;
+    if (Object.values(market).some((value) => value !== undefined)) {
+      legacyMarket[coin.coinType] = { ...market, fdvAsOfMs };
+    }
+    if (fdv !== null) legacyFdvUsd[coin.coinType] = fdv;
     if (snapshot) tracked[coin.coinType] = snapshot;
   }
   return { legacy: { legacyFdvUsd, legacyMarket }, tracked };
