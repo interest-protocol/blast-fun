@@ -6,6 +6,7 @@ import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/co
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
+import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { EASE_OUT, T1, T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
@@ -40,7 +41,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   const { usd, ownRate } = useLastTradeUsd(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
-  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate);
+  const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
 }
@@ -84,17 +85,17 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
 }
 
 /** `ownQuoteUsd`: the trade's own quote rate, for a trade in another quote than the page's. */
-function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: string | null; tradeUsd?: string | null; decimals: number | null }>, currency: ReturnType<typeof useCoinPriceCurrency>, ownQuoteUsd: string | null) {
+function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: string | null; tradeUsd?: string | null; decimals: number | null }>, currency: ReturnType<typeof useCoinPriceCurrency>, ownQuoteUsd: string | null, thresholdPower: number) {
   if (cue?.side !== "buy") return false;
   const quote = source.quoteType ? createQuoteOf(source.quoteType) : null;
   if (quote?.symbol === "TEST_SUI") return false;
   const recordedUsd = exactDecimal(recordedTradeUsd(source.tradeUsd));
-  if (recordedUsd) return atLeastPow10(recordedUsd, 3);
+  if (recordedUsd) return atLeastPow10(recordedUsd, thresholdPower);
   if (!quote || !currency?.quoteType) return false;
   const samePair = quote.quote_type === createQuoteOf(currency.quoteType)?.quote_type;
   const amount = exactAtoms(cue.quoteAmount, source.decimals);
   const rate = exactDecimal(samePair ? currency.rate : ownQuoteUsd);
-  return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), 3);
+  return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
 }
 
 function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound, largeBuy }: Readonly<{
@@ -152,7 +153,10 @@ function useTradeNotice(cue: ChartTradeCue | null, playSound: boolean, largeBuy:
     seenCursor.current = cue.cursor;
     if (document.visibilityState === "hidden") return;
     const buy = cue.side === "buy";
-    if (playSound) play({ kind: buy ? "curve-buy" : "curve-sell" });
+    if (playSound) {
+      const kind = buy && largeBuy && touchAudioDevice() ? "curve-big-buy" : buy ? "curve-buy" : "curve-sell";
+      play({ kind });
+    }
     const now = performance.now();
     if (!status.current || now - lastAnnouncement.current < CUE_DURATION_MS) return;
     lastAnnouncement.current = now;

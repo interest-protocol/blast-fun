@@ -1,9 +1,18 @@
 import { createStore } from "zustand/vanilla";
+import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 const MUSIC_URL = "/audio/cozy-vinyl-groove.mp3";
 const MUSIC_KEY = "blast.backgroundMusic";
 
 type MusicState = "off" | "paused" | "starting" | "playing" | "blocked" | "failed";
+
+export function backgroundMusicStatus(state: MusicState): string | undefined {
+  if (state === "blocked") return "Starts when you interact.";
+  if (state === "failed") {
+    const code = "music_playback_failed";
+    return diagnosticMessage(publicErrorCopy(code), { code });
+  }
+}
 
 export const backgroundMusic = createStore<MusicState>()(() => "off");
 let player: HTMLAudioElement | undefined;

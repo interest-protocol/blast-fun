@@ -10,7 +10,7 @@ import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
  * Kept under the gate's own key, `blast.sound`, as JSON, so a device that used
  * the prototype carries its choice over. Every surface reads this flag.
  *
- *  - with no choice stored, sound is on by default;
+ *  - with no choice stored, phones start muted and desktops start with sound;
  *  - an explicit choice made in the shared header is stored here at once.
  *    The default never replaces a stored `true` or `false`;
  *  - a signed-in account keeps the choice on the server
@@ -41,6 +41,22 @@ export const FEEL_SOUND_KEY = "blast.sound";
 export const FEEL_SOUND_PENDING_KEY = "blast.soundPending";
 
 export const FEEL_SOUND_DEFAULT = true;
+const TOUCH_AUDIO_QUERY = "(pointer: coarse)";
+
+/** Follow the primary input so rotating a phone doesn't change its sound policy. */
+export function touchAudioDevice(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.(TOUCH_AUDIO_QUERY).matches;
+}
+
+export function useTouchAudioDevice(): boolean {
+  return useSyncExternalStore(subscribeTouchAudio, touchAudioDevice, () => false);
+}
+
+function subscribeTouchAudio(listener: () => void): () => void {
+  const query = typeof window !== "undefined" ? window.matchMedia?.(TOUCH_AUDIO_QUERY) : null;
+  query?.addEventListener?.("change", listener);
+  return () => query?.removeEventListener?.("change", listener);
+}
 
 export type FeelPrefStorage = Pick<Storage, "getItem" | "setItem">;
 
@@ -62,7 +78,7 @@ export function readSoundChoice(storage: FeelPrefStorage | null): boolean | null
 
 /** The stored choice, or the default when there is none. */
 export function readSoundEnabled(storage: FeelPrefStorage | null): boolean {
-  return readSoundChoice(storage) ?? FEEL_SOUND_DEFAULT;
+  return readSoundChoice(storage) ?? !touchAudioDevice();
 }
 
 /** Remembers the choice. False when storage refused it; the page keeps it in memory. */
@@ -96,7 +112,7 @@ function choiceNow(): boolean | null {
 }
 
 function snapshot(): boolean {
-  return choiceNow() ?? FEEL_SOUND_DEFAULT;
+  return choiceNow() ?? !touchAudioDevice();
 }
 
 function pendingNow(): boolean {
@@ -122,9 +138,11 @@ export function subscribeSoundEnabled(listener: () => void): () => void {
     choice.set(readSoundChoice(storage()));
   };
   const target = typeof window === "undefined" ? null : window;
+  const stopLayout = subscribeTouchAudio(listener);
   target?.addEventListener("storage", onStorage);
   return () => {
     off();
+    stopLayout();
     target?.removeEventListener("storage", onStorage);
   };
 }
