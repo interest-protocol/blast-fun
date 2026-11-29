@@ -424,7 +424,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
   const data = settled ?? read.data;
   const listCoins = read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins;
   const coins = useLiveSaleRows(listCoins);
-  const loadingMarkets = useListedRefresh(listCoins, coins, () => read.refetch({ cancelRefetch: false }));
+  const loadingMarkets = useListedRefresh(listCoins, coins, read);
   useLastPage(props.page, settled?.pages, props.onPage);
   const accountState = followingAccountState(viewer);
   if (accountState) return accountState;
@@ -490,7 +490,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   const page = Math.min(props.page, pages);
   const pageCoins = useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]);
   const shown = useLiveSaleRows(pageCoins);
-  const loadingMarkets = useListedRefresh(pageCoins, shown, () => query.refetch({ cancelRefetch: false }));
+  const loadingMarkets = useListedRefresh(pageCoins, shown, query);
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
   if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
   if (!viewer.signedIn) return <SignInState what="your watchlist" />;

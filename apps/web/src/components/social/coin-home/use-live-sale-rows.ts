@@ -1,12 +1,13 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { skipToken, useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useMemo } from "react";
 
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
-import { VIEWER_SPREAD_MS } from "../live-queries";
+import { viewerSpreadDelay } from "../live-queries";
 
 import { homeSaleRowQuery } from "./home-client";
 import { stepsBack } from "./market-refresh";
@@ -64,37 +65,37 @@ export function useLiveSaleRows<Coin extends HomeCoin>(coins: readonly Coin[]): 
   }, [coins, rows]);
 }
 
-/**
- * A sale that lists while its list still says open shows "Listed" with no market figures: the public read is a 24 h
- * row, and the list's figures are for the viewer's window. So the list reads once more for it, and until that read
- * settles the row's market cap shows the loading state; then the list's answer stands, a dash if it still has no
- * price. A listing reaches every tab at once and the personal reads are not edge-shared, so each tab waits a random
- * part of `VIEWER_SPREAD_MS`, as the hint bridge does for the viewer's reads. Each sale asks once per mount (`asked`),
- * whatever re-renders, hints or polls follow; the read is the list's own query, with its bounded retries, and nothing
- * here retries. Returns the sales whose market cap is loading.
- */
-export function useListedRefresh(coins: readonly HomeCoin[], live: readonly HomeCoin[], refresh: () => Promise<unknown>): ReadonlySet<string> {
-  const asked = useRef(new Set<string>());
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-  const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
-  const listed = live.flatMap((coin, index) =>
-    coin.presale_id !== null && coin.lifecycle === "migrated" && coins[index]?.lifecycle !== "migrated" ? [coin.presale_id] : []).join(",");
-  const ask = useEffectEvent((ids: readonly string[]) => {
+type ListingRead = Pick<UseQueryResult, "isEnabled" | "isPlaceholderData" | "isPaused"> & {
+  refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
+};
+
+function newlyListedIds(coins: readonly HomeCoin[], live: readonly HomeCoin[], read: ListingRead): string[] {
+  if (!read.isEnabled || read.isPlaceholderData || read.isPaused) return [];
+  return live.flatMap((coin, index) =>
+    coin.presale_id !== null && coin.lifecycle === "migrated" && coins[index]?.lifecycle !== "migrated" ? [coin.presale_id] : []);
+}
+
+/** Read the selected list once per newly listed sale in this tab. Its own answer supplies the market cap. */
+export function useListedRefresh(coins: readonly HomeCoin[], live: readonly HomeCoin[], read: ListingRead): ReadonlySet<string> {
+  const client = useAppQueryClient();
+  const ids = newlyListedIds(coins, live, read);
+  // Local markers share the tab's query client across Following, Watchlist and remounts. They never fetch.
+  const markers = useQueries({
+    queries: ids.map((id) => ({ queryKey: queryKeys.home.listedRefresh(id), queryFn: skipToken, gcTime: Infinity })),
+  }, client);
+  const unclaimed = ids.filter((_, index) => markers[index]?.data === undefined).sort().join(",");
+  const readList = useEffectEvent(() => read.refetch({ cancelRefetch: false }));
+  useEffect(() => {
+    if (!unclaimed) return;
     const timer = setTimeout(() => {
-      timers.current.delete(timer);
-      void refresh().catch(() => undefined).finally(() => setSettled((done) => new Set([...done, ...ids])));
-    }, Math.floor(Math.random() * VIEWER_SPREAD_MS));
-    timers.current.add(timer);
-  });
-  useEffect(() => {
-    const fresh = listed.split(",").filter((id) => id !== "" && !asked.current.has(id));
-    if (fresh.length === 0) return;
-    for (const id of fresh) asked.current.add(id);
-    ask(fresh);
-  }, [listed]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => { for (const timer of pending) clearTimeout(timer); };
-  }, []);
-  return useMemo(() => new Set(listed.split(",").filter((id) => id !== "" && !settled.has(id))), [listed, settled]);
+      const keys = unclaimed.split(",").map(queryKeys.home.listedRefresh).filter((key) => client.getQueryData(key) === undefined);
+      if (!keys.length) return;
+      for (const key of keys) client.setQueryData(key, "reading");
+      void readList().catch(() => undefined).finally(() => {
+        for (const key of keys) client.setQueryData(key, "done");
+      });
+    }, viewerSpreadDelay());
+    return () => clearTimeout(timer);
+  }, [client, unclaimed]);
+  return new Set(ids.filter((_, index) => markers[index]?.data !== "done"));
 }
