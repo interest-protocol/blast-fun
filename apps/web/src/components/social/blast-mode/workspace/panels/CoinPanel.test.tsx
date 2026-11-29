@@ -315,7 +315,7 @@ test("chart read errors keep setup, retry, and distinguish a quote-only observat
     );
     assert.equal(document.querySelector('[class*="hero"] [class*="priceUnavailable"]'), null, "the optional headline price is omitted");
     assert.match(document.body.textContent!, /Last price [\d.,₀-₉]+ SUI/, "price label identifies native units");
-    assert.match(document.body.textContent!, /Not enough price history/);
+    assert.match(document.body.textContent!, /More trades fill 24H/);
     assert.ok(
       document.querySelector('[aria-label*="0.00000000000000000012345"]'),
     );

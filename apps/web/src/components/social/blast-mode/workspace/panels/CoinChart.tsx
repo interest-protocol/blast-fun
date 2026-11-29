@@ -541,7 +541,7 @@ function ObservedHistoryPlot({
   points: SocialPriceHistory["points"];
   plotted: SocialPriceHistory["points"];
   units: string;
-  /** The chosen range in words, for "Not enough price history for 24H"; none for All. */
+  /** The chosen range in words, for "More trades fill 24H"; none for All. */
   range?: string;
   retry?: () => void;
   onAll?: () => void;

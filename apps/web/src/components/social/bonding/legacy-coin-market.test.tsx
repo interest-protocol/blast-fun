@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BLAST_V1_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
+import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 
 test("V1 discovery reads refresh FDV and details while the price waits for its stream", async (t) => {
   const { document, window } = installTestDom();
@@ -72,12 +73,12 @@ test("JustOneSui shows its on-chain description and project links with the share
   const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
   const coin = indexedPoolCoin(coinType)!;
   let description = 'Just One Sui, the community coin of Sui||{"telegram":"https://t.me/justonesuicto","twitter":"https://x.com/just1sui","website":"https://justonesui.com"}';
-  t.mock.method(globalThis, "fetch", async () => Response.json({
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith("/api/launchpad/discovery") ? Response.json({
     view: "graduated",
     section: { state: "available", data: { rows: [], nextCursor: null }, provenance: { source: "blast-infra", network: null, deployment: null, checkpoint: null, timestampMs: null, observedAt: Date.now(), lagMs: null } },
     legacyMarket: { [coinType]: { price: "0.162", description } },
     legacyFdvUsd: { [coinType]: "240000.00" },
-  }));
+  }) : Response.json({}, { status: 404 }));
   const client = createTestQueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -244,6 +245,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.match(text, /Swap form/);
   assert.doesNotMatch(text, /Graduated/);
   assert.equal(seen.some((path) => path.includes("/discovery")), false, "SUI reads no V1 discovery market");
+  assert.equal(seen.some((path) => path.startsWith("/api/social/home/coins")), false, "Home lists no SUI row to read");
   assert.ok(seen.some((path) => path.includes("/cetus/")) && seen.some((path) => path.includes("/bluefin/")));
   assert.ok(seen.some((path) => path.includes(sui.poolKeys[0].split(":")[1]!)) && seen.some((path) => path.includes(sui.poolKeys[1]!.split(":")[1]!)), "both allowlisted pools are read");
   const rows = [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
@@ -251,4 +253,45 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   // Newest first across pools: the Bluefin swap (checkpoint 41) above the Cetus swap (40).
   const times = rows.map((row) => row.querySelector("time")?.getAttribute("datetime"));
   assert.deepEqual(times, [new Date(1790338175000 + 41_000).toISOString(), new Date(1790338175000 + 40_000).toISOString()]);
+});
+
+test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  // Any tracked ecosystem coin: the first one that is not a Blast V1 coin.
+  const coin = indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!.coinType)!;
+  const volume = { usd: "316000.00", usd_complete: false };
+  const home = {
+    coins: [{
+      ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
+      dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
+    }],
+    missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
+  };
+  const homeRead = Promise.withResolvers<void>();
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname !== "/api/social/home/coins") return Response.json({}, { status: 404 });
+    asked.push(...url.searchParams.getAll("presale"));
+    assert.equal(url.searchParams.get("dex_volume"), "1");
+    await homeRead.promise;
+    return Response.json(home);
+  });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
+  const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
+  // Pending: the volume keeps its place with a skeleton, never a made-up zero.
+  assert.doesNotMatch(overview(), /\$0/);
+  await act(async () => { homeRead.resolve(); await settleQueries(client); });
+  assert.deepEqual(asked, [coin.coinType]);
+  assert.match(overview(), /FDV\$109\.03M/);
+  // Home sends holders null for tracked coins: no figure, never 0.
+  assert.doesNotMatch(overview(), /Holders/);
+  assert.match(overview(), /Volume 24h\$316K\+/);
 });

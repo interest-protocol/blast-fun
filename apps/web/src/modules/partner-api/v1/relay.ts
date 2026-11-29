@@ -18,18 +18,18 @@ import {
 
 type ReadHandler = (request: Request) => Promise<Response>;
 
-function unavailable(code = "partner_api_unavailable"): Response {
+function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
     code,
     "Public API is temporarily unavailable.",
     503,
-    { headers: { "Retry-After": "5" } },
+    { route },
   );
 }
 
-function partnerUnavailable(request: Request): Response {
+function partnerUnavailable(request: Request, route: string): Response {
   return applyPartnerApiHeaders(
-    unavailable(),
+    unavailable("partner_api_unavailable", route),
     partnerResponseHeaders(request.headers.get("origin")),
   );
 }
@@ -45,6 +45,7 @@ export function createBackendRelay(
   },
 ): ReadHandler {
   return async (request) => {
+    let unavailableRoute = "partner.relay_ingress";
     try {
       if (options.firstParty && request.headers.has("x-blast-partner-key")) {
         return publicErrorResponse(
@@ -55,6 +56,7 @@ export function createBackendRelay(
       }
       const clientAddress = options.clientAddress(request);
       if (!clientAddress) throw new Error("Untrusted frontend ingress");
+      unavailableRoute = "partner.relay_request";
       const source = new URL(request.url);
       const canonicalPath = options.firstParty
         ? firstPartyCanonicalPath(source.pathname)
@@ -77,6 +79,7 @@ export function createBackendRelay(
           source.search,
         origin,
       );
+      unavailableRoute = "partner.relay_upstream";
       const relayed = await callBackend({
         url: target,
         method: request.method,
@@ -89,10 +92,11 @@ export function createBackendRelay(
       });
       // Partners get the published v1 shape whatever the backend's version; first-party reads
       // keep every field (blast-v2#566).
+      unavailableRoute = "partner.relay_projection";
       const projection = options.firstParty || request.method !== "GET" ? null : v1Projection(partnerV1Route(canonicalPath)!.name, canonicalPath);
       return projection ? await projectedResponse(relayed, projection) : relayed;
     } catch {
-      if (!options.firstParty) return partnerUnavailable(request);
+      if (!options.firstParty) return partnerUnavailable(request, unavailableRoute);
       const path = firstPartyCanonicalPath(new URL(request.url).pathname);
       return unavailable(firstPartyReadCodes(path ?? "").unavailable);
     }
@@ -110,7 +114,9 @@ function relayRequestHeaders(
       "x-blast-partner-key",
       request.headers.get("x-blast-partner-key")!,
     );
-  headers.set("accept-encoding", "identity");
+  // Gzip on the Vercel-to-Render hop; the relay client decodes it and drops the
+  // upstream encoding and length before the answer leaves.
+  headers.set("accept-encoding", "gzip");
   return headers;
 }
 
@@ -126,10 +132,12 @@ function configuredRelay(config: RelayConfig, firstParty: boolean): ReadHandler 
 
 /** The partner relay over `config`, else the process's; a missing or unparsable config answers 503. */
 export function backendPartnerRelay(config?: RelayConfig): ReadHandler {
+  const unconfigured: ReadHandler = async (request) =>
+    partnerUnavailable(request, "partner.relay_configuration");
   try {
-    return configuredRelay(config ?? relayConfig(), false) ?? (async (request) => partnerUnavailable(request));
+    return configuredRelay(config ?? relayConfig(), false) ?? unconfigured;
   } catch {
-    return async (request) => partnerUnavailable(request);
+    return unconfigured;
   }
 }
 
