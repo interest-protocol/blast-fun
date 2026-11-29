@@ -77,6 +77,7 @@ export type LegacyCoinMarket = Readonly<{
   totalSupplyAtoms?: string;
   circulatingSupplyAtoms?: string;
   marketCapUsd?: string;
+  fdvAsOfMs?: number;
   feeRate?: number;
   description?: string;
 }>;
@@ -254,6 +255,7 @@ const legacyCoinMarketSchema = z.object({
   totalSupplyAtoms: z.string().regex(ATOMIC).optional().catch(undefined),
   circulatingSupplyAtoms: z.string().regex(ATOMIC).optional().catch(undefined),
   marketCapUsd: z.string().regex(/^(0|[1-9][0-9]{0,39})(\.[0-9]{1,192})?$/).optional().catch(undefined),
+  fdvAsOfMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional().catch(undefined),
   feeRate: z.number().int().nonnegative().lt(1_000_000).optional().catch(undefined),
   description: z.string().trim().min(1).max(1024).optional().catch(undefined),
 });
