@@ -88,7 +88,7 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
   });
   const settled = row.state === "pending" ? status.data : row;
   const state = settled?.state ?? row.state;
-  const toAmount = settled?.toAmount ?? row.toAmount;
+  const toAmount = state === "pending" ? settled?.toAmount ?? row.toAmount : settled?.toAmount ?? null;
   const previousState = useRef(state);
   useEffect(() => {
     const previous = previousState.current;

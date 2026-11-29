@@ -11,7 +11,7 @@ import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } f
 import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
-import { rememberSolanaSubmission, settleSolanaSubmission } from "./solana-submission.ts";
+import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
 
 const dom = installTestDom();
 // jsdom has no Web Locks, and every send takes one. This browser has no other tab holding it.
@@ -229,7 +229,7 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
       onSigned("sol-hash");
       throw new Error("RPC disconnected after broadcasting");
     },
-    checkSolanaSubmission: (source) => settleSolanaSubmission({
+    checkSolanaSubmission: (source) => withSolanaSubmissionLock(source, () => settleSolanaSubmission({
       async getSignatureStatuses() {
         if (rpcFails) throw new Error("RPC unavailable");
         return { context: { slot: 360 }, value: [null] };
@@ -238,7 +238,7 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
       assert.deepEqual(expiry, { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
       assert.equal(signature, "sol-hash");
       return expiryProven ? "failed" : "pending";
-    }),
+    })),
     status: async () => ({ state: "pending", toAmount: null }),
   });
   const form = await mount(sdk, calls, { kind: "solana", address, signTransaction: async (bytes) => bytes });
@@ -264,6 +264,13 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
     assert.doesNotMatch(form.text(), /Didn’t start/);
     await form.remount();
     await pickSolana();
+    const locks = Object.getOwnPropertyDescriptor(navigator, "locks")!;
+    Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+    try {
+      await check(/Check pending sends, then use another browser/);
+    } finally {
+      Object.defineProperty(navigator, "locks", locks);
+    }
     await check(/Couldn’t check Solana/);
     rpcFails = false;
     await check(/hasn’t confirmed/);
@@ -353,6 +360,20 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     await waitFor(() => /Arrived · 29\.81\u00a0SUI/.test(form.text()), "the arrived row");
     await form.rerender(evm());
     assert.equal(calls.arrived, 1, "an arrival is told once, even when the rows render again");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a finished transfer with no received amount drops the pending estimate", async () => {
+  const calls = newCalls();
+  const form = await mount(fakeSdk(calls, [QUOTE], { status: async () => ({ state: "done", toAmount: null }) }), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await form.press();
+    const row = await waitFor(() => form.container.querySelector("[data-state=done] [role=status]"), "the completed transfer");
+    assert.equal(row.textContent, "Arrived · SUI");
   } finally {
     await form.unmount();
   }
@@ -526,9 +547,11 @@ test("closing Bridge while the fresh quote is on its way opens no wallet", async
   const asked = calls.quotes.length;
   await act(async () => form.button().click());
   await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
-  await form.unmount();
+  await form.hide();
   await act(async () => release(QUOTE));
+  await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
   assert.equal(calls.sends, 0);
+  await form.unmount();
 });
 
 test("a press made before the sheet started closing opens no wallet, even after a reopen, and the next press sends", async () => {
@@ -701,7 +724,8 @@ test("nothing is sent when Bridge closes, the wallet changes or the quote runs o
       if (change === "wallet changed") await form.rerender(evm(`0x${"22".repeat(20)}`));
       if (change === "quote ran out") time += 24 * 60 * 60 * 1000;
       await act(async () => allowance.resolve(true));
-      if (change !== "closed") await waitFor(() => !form.button().hasAttribute("aria-busy"), "the press settles");
+      // A closed card has no button to read: the press itself says when it is over.
+      await waitFor(() => form.client.isMutating() === 0, "the press settles");
       assert.equal(calls.sends, 0, change);
       if (change === "quote ran out") assert.match(form.codes(), /Code: bridge_quote_failed/);
     } finally {
@@ -953,6 +977,24 @@ test("a send another tab recorded since the card was drawn stops this press befo
   }
 });
 
+test("acknowledging an older send leaves the newer wallet record held", async () => {
+  const calls = newCalls();
+  window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
+  const form = await mount(fakeSdk(calls, [QUOTE]), calls);
+  try {
+    assert.match(form.text(), /Base/);
+    const newer = `arbitrum:${BEFORE_EXPIRY + 1}`;
+    window.localStorage.setItem(EVM_RECORD, newer);
+    await act(async () => form.button().click());
+    await waitFor(() => form.client.isMutating() === 0, "the acknowledgement settles");
+    assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
+    assert.equal(form.button().textContent, "I checked, start over");
+    assert.match(form.text(), /Arbitrum/);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test("while another tab holds this wallet, a press sends nothing", async (t) => {
   t.mock.method(navigator.locks, "request", async (_name: string, _options: LockOptions, work: (lock: null) => unknown) => work(null));
   const calls = newCalls();
@@ -965,6 +1007,37 @@ test("while another tab holds this wallet, a press sends nothing", async (t) => 
     assert.match(form.text(), /Close any other Bridge tabs, then reload\./);
     assert.equal(calls.sends, 0);
   } finally {
+    await form.unmount();
+  }
+});
+
+test("the wallet stays locked until the send has its answer", async (t) => {
+  let locked = false;
+  t.mock.method(navigator.locks, "request", async (_name: string, _options: LockOptions, work: (lock: object) => unknown) => {
+    locked = true;
+    try {
+      return await work({});
+    } finally {
+      locked = false;
+    }
+  });
+  const calls = newCalls();
+  const answer = Promise.withResolvers<string>();
+  const form = await mount(fakeSdk(calls, [QUOTE], { send: () => {
+    calls.sends += 1;
+    return answer.promise;
+  } }), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await act(async () => form.button().click());
+    await waitFor(() => calls.sends === 1, "the wallet is asked");
+    assert.equal(locked, true);
+    await act(async () => answer.resolve("0xhash"));
+    await waitFor(() => form.client.isMutating() === 0, "the send settles");
+    assert.equal(locked, false);
+  } finally {
+    answer.resolve("0xhash");
     await form.unmount();
   }
 });

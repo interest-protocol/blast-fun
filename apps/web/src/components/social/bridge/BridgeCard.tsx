@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
@@ -38,21 +38,29 @@ function walletOption(source: ConnectedSource<unknown>): WalletOption {
 /** The wallet of one kind that pays, the others that could, and how the person changes it. */
 function useSourceChoice<W extends Readonly<{ disconnect(): void | Promise<void> }>>(kind: SourceKind, connected: readonly ConnectedSource<W>[]) {
   const [choice, setChoice] = useState(() => readWalletChoice(kind));
-  useEffect(() => saveWalletChoice(kind, choice), [choice, kind]);
+  const latest = useRef(choice);
+  const applyChoice = useCallback((next: typeof choice) => {
+    latest.current = next;
+    setChoice(next);
+  }, []);
+  const saveChoice = (next: typeof choice) => {
+    saveWalletChoice(kind, next);
+    applyChoice(next);
+  };
   // A wallet picked or disconnected in another tab holds here too.
-  useEffect(() => subscribeWalletChoice(kind, setChoice), [kind]);
+  useEffect(() => subscribeWalletChoice(kind, applyChoice), [kind, applyChoice]);
   const { options, current } = chooseSource(connected, choice);
   return {
     wallet: current?.wallet ?? null,
     shown: { current: current && walletOption(current), options: options.map(walletOption) },
-    pick: (account: SourceAccount) => setChoice((saved) => pickWallet(saved, account)),
+    pick: (account: SourceAccount) => saveChoice(pickWallet(latest.current, account)),
     choose: (id: string) => {
       const next = options.find((source) => accountKey(source) === id);
-      if (next) setChoice((saved) => pickWallet(saved, next));
+      if (next) saveChoice(pickWallet(latest.current, next));
     },
     disconnect: () => {
       if (!current) return;
-      setChoice((saved) => removeWallet(saved, current.app));
+      saveChoice(removeWallet(latest.current, current.app));
       // Privy ends the session where the wallet allows it. Bridge has already stopped using it.
       Promise.resolve()
         .then(() => current.wallet.disconnect())

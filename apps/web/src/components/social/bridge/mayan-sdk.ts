@@ -129,9 +129,25 @@ export function mayanSdk(): BridgeSdk {
       const { signature } = await swapFromSolana(quote, wallet.address, request.blastAddress, null, sign, connection, []);
       return signature;
     },
-    checkSolanaSubmission: (address, signal) => withSolanaSubmissionLock(address, () => settleSolanaSubmission(
-      solanaConnection(), address, (expiry, signature) => verifySolanaExpiry(expiry, signature, signal),
-    )),
+    checkSolanaSubmission: (address, signal) => withSolanaSubmissionLock(address, async () => {
+      signal.throwIfAborted();
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener("abort", abort, { once: true });
+      // Our limit for a read-only check. A stalled RPC leaves the send recorded for the next check.
+      const timer = setTimeout(abort, 60_000);
+      try {
+        const connection = new Connection(mayanRpc("solana"), {
+          commitment: "confirmed",
+          disableRetryOnRateLimit: true,
+          fetch: (input, init) => fetch(input, { ...init, signal: controller.signal }),
+        });
+        return await settleSolanaSubmission(connection, address, (expiry, signature) => verifySolanaExpiry(expiry, signature, controller.signal));
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+      }
+    }),
     async history(blastAddress) {
       const response = await fetch(`${MAYAN_EXPLORER}/v3/swaps?trader=${encodeURIComponent(blastAddress)}&limit=20`);
       if (!response.ok) throw new Error(`Mayan explorer ${response.status}`);

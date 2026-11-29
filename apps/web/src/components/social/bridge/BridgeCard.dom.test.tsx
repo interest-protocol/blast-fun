@@ -182,14 +182,23 @@ test("the person picks which wallet pays, and a disconnected one stays out until
 
     await act(async () => card.primary()!.click());
     assert.deepEqual(connects, [{ walletChainType: "ethereum-only" }]);
+    // A different wallet was disconnected while the picker was open.
+    await act(async () => {
+      dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: ["MetaMask", "Rabby", "Coinbase"] }));
+      dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "blast:bridge-wallet:evm" }));
+    });
     await act(async () => connected({ meta: { name: "Rabby" }, address: SECOND } as Parameters<typeof connected>[0]));
     assert.equal(pays(card), "Rabby", "connecting it again brings it back");
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("blast:bridge-wallet:evm")!).removed, ["MetaMask", "Coinbase"]);
 
     // Another tab disconnects Rabby: this card stops paying from it without being reopened.
     await act(async () => {
       dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: ["MetaMask", "Rabby"] }));
       dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "blast:bridge-wallet:evm" }));
+      // The remote tab made another choice before React committed our first notification.
+      dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: [] }));
     });
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("blast:bridge-wallet:evm")!).removed, []);
     assert.equal(pays(card), null);
     assert.equal(card.primary()?.textContent, "Connect wallet");
   } finally {

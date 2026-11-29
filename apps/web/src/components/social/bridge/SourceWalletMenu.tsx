@@ -70,7 +70,7 @@ export function SourceWalletMenu({ current, options, disabled, onChoose, onConne
         className={styles.chainOption}
         closeOnClick
         onClick={() => {
-          leaving.current = options.length === 1;
+          leaving.current = options.every((option) => option.name === current.name);
           onDisconnect();
         }}
       >

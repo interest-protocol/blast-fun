@@ -42,7 +42,8 @@
 .messageSlot { display: flex; align-items: center; justify-content: center; min-block-size: 2.5rem; margin-block-end: -0.5rem; }
 .message { margin: 0; padding: 0 0.125rem; font-size: 0.875rem; line-height: 1.25rem; text-align: center; text-wrap: balance; color: var(--muted); }
 .message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
-.message[data-tone="money"] { color: var(--ink); transition: color var(--t2) var(--ease-std); }
+/* The sentence read before pressing: body size, where the short messages are smaller. */
+.message[data-tone="money"] { font-size: 1rem; color: var(--ink); transition: color var(--t2) var(--ease-std); }
 /*
  * A new quote replaces the numbers in place: they stay, turn muted while the
  * next one loads, and come back to ink. Nothing blanks, nothing moves. These

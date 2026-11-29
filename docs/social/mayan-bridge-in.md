@@ -242,13 +242,18 @@ an error, or never answer. A second press could then bridge twice. So:
 - a transaction hash, or the person's "no" in the wallet (EIP-1193 code 4001, or
   "user rejected" and the like), clears the record;
 - anything else keeps it, across reopens and tabs, until the person presses "I
-  checked, start over". That clears the record and the amount, so the next send
-  starts from a new amount. The warning says to cancel what is pending, because
-  no read can show that a wallet will never send a request it already has;
+  checked, start over". That clears the displayed record and the amount. If a newer
+  record has appeared in another tab, it stays held. The warning asks the person
+  to cancel any pending request in the wallet before starting over;
 - one browser lock per wallet (Web Locks) stops two tabs asking at once. If the
-  browser cannot lock or store, the card says "Close any other Bridge tabs, then
-  reload." and does not ask the wallet;
+  lock is busy, the card asks the person to close other Bridge tabs and reload.
+  If Web Locks are unavailable, the card asks them to check pending sends before
+  trying another browser;
 - approvals are not held: a second approval moves no coins and costs only gas.
+
+Checking a pending Solana send has a 60-second deadline (our limit). Closing
+the sheet or reaching the deadline stops the read. The saved signature remains
+available for the next check.
 
 Solana has its own guard, because a signed transaction can be checked on chain
 until its blockhash expires.

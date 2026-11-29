@@ -158,6 +158,7 @@ function useBridgeQuote({ sdk, selection, wallet, blastAddress, atoms, paused, o
   const typed = atoms?.toString() ?? null;
   const settled = useDebouncedValue(typed, QUOTE_DEBOUNCE_MS);
   const typing = settled !== typed;
+  const canQuote = !paused && unconfirmedAt === null && typed !== null;
   // A bound quote names the source wallet and the Blast address.
   const swapper = wallet && blastAddress ? wallet.address : undefined;
   const destination = swapper ? blastAddress! : undefined;
@@ -173,7 +174,7 @@ function useBridgeQuote({ sdk, selection, wallet, blastAddress, atoms, paused, o
       }
     },
     // While a send may be on its way, the numbers stay and nothing is asked again: each bound quote opens an order.
-    enabled: settled !== null && !typing && !paused && unconfirmedAt === null,
+    enabled: canQuote && !typing,
     // No interval: each bound quote opens an order at Mayan. A stale one is re-asked when the tab returns.
     staleTime: QUOTE_FRESH_MS,
     refetchOnWindowFocus: true,
@@ -186,7 +187,8 @@ function useBridgeQuote({ sdk, selection, wallet, blastAddress, atoms, paused, o
   });
   const shown: Quote | undefined = atoms === null ? undefined : quote.data;
   const current = shown !== undefined && !quote.isPlaceholderData && !typing;
-  return { typing, quote, quoteKey, shown, current, settled, bound: swapper !== undefined };
+  const waiting = canQuote && (typing || quote.isFetching);
+  return { typing, waiting, quote, quoteKey, shown, current, settled, bound: swapper !== undefined };
 }
 
 /** The source wallet's balance and, for an ERC-20 on the right chain, whether the router may spend the amount. */
@@ -262,6 +264,10 @@ function useBridgeHistory(sdk: BridgeSdk, blastAddress: string | null, unconfirm
 
 type SendKeys = Readonly<{ quoteKey: readonly unknown[]; allowanceKey: readonly unknown[] }>;
 
+function sendLockMessage(): string {
+  return navigator.locks ? SEND_UNSECURED_TEXT : "Check pending sends, then use another browser. Code: bridge_send_unsecured.";
+}
+
 /** The record of a send from this wallet whose outcome is not known yet. */
 function openSend({ kind, address }: SourceWallet) {
   return kind === "solana" ? readSolanaSubmission(address) : readEvmSubmission(address);
@@ -335,6 +341,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     try {
       fresh = await sdk.quote({ chain, token, to, amountIn64: ask.amountIn64, swapper: ask.sourceAddress, destination: ask.blastAddress });
     } catch (error) {
+      if (press.aborted) return null;
       if (isPausedError(error)) onPaused(error);
       console.error("Bridge quote failed before signing", error);
       setFailed(quoteErrorText(error, info, token));
@@ -355,14 +362,15 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       console.error("Bridge failed", error);
       // The close stopped this press: nothing to explain.
       if (press.aborted) return;
+      const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
       if (checkingAddress) {
         if (connected.current.solana === checkingAddress) {
-          setSolanaNotice({ address: checkingAddress, text: "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true });
+          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true });
         }
         return;
       }
-      if (isSendRecordUnavailable(error)) {
-        setFailed(SEND_UNSECURED_TEXT);
+      if (lockError) {
+        setFailed(lockError);
         return;
       }
       if (isPausedError(error)) onPaused(error);
@@ -503,7 +511,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
 
   // Only the person can say what their wallet did. The lock refuses while a card still waits on that wallet.
   // The amount clears, so another send is typed again and a double press cannot make one.
-  const checkedWallet = (address: string) => run(() => withEvmSubmissionLock(address, async () => {
+  const checkedWallet = (address: string, saved: string) => run(() => withEvmSubmissionLock(address, async () => {
+    if (readEvmSubmission(address) !== saved) return;
     clearEvmSubmission(address);
     onSent();
   }));
@@ -683,7 +692,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
     },
     approve: () => { if (reads.evmWallet) send.approve(request(), reads.evmWallet); },
     checkSolana: () => send.checkSolana(solanaAddress!, blastAddress!),
-    checkedWallet: () => { if (reads.evmWallet) send.checkedWallet(reads.evmWallet.address); },
+    checkedWallet: () => { if (reads.evmWallet && unconfirmed) send.checkedWallet(reads.evmWallet.address, unconfirmed.saved); },
     bridge: () => { if (wallet) send.bridge(request(), wallet, amount.replace(/,/g, "")); },
   });
 
@@ -735,7 +744,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
           onTo={changed(setToIndex)}
           refreshing={reads.refreshing}
           toIndex={toIndex}
-          waiting={atoms !== null && !error}
+          waiting={reads.waiting && !error}
         />
       </div>
       {/* The button's "Bridge at new rate" says it on screen. */}
@@ -943,7 +952,7 @@ function SendPanel({ id, amount, onAmount, balance, balanceFailed, balanceLoadin
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (
-          <Button className={styles.retryBalance} disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="sm" variant="ghost">Try again</Button>
+          <Button disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="sm" variant="ghost">Try again</Button>
         ) : (
           <AmountPresets
             disabled={busy || balance === undefined || presetField(balance, token, "max") === "0"}

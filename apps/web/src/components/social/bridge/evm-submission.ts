@@ -19,10 +19,10 @@ export function readEvmSubmission(address: string): string | null {
 }
 
 /** The record is `<source chain>:<time the wallet was asked, ms>`. */
-export function evmSubmission(saved: string | null): Readonly<{ chain: BridgeChain | null; at: number }> | null {
+export function evmSubmission(saved: string | null): Readonly<{ chain: BridgeChain | null; at: number; saved: string }> | null {
   if (!saved) return null;
   const [chain, at] = saved.split(":");
-  return { chain: BRIDGE_CHAINS.find((known) => known === chain) ?? null, at: Number(at) };
+  return { chain: BRIDGE_CHAINS.find((known) => known === chain) ?? null, at: Number(at), saved };
 }
 
 export function clearEvmSubmission(address: string) {

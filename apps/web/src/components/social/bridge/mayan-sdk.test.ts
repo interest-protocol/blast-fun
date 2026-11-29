@@ -13,6 +13,7 @@ import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
 import { evmSubmission, readEvmSubmission, recordingProvider, withEvmSubmissionLock } from "./evm-submission.ts";
 import { mayanSdk } from "./mayan-sdk.ts";
 import { isSendRecordUnavailable } from "./send-record.ts";
+import { readSolanaSubmission, rememberSolanaSubmission } from "./solana-submission.ts";
 
 // The real Mayan SDK against a price API and a chain RPC faked on this machine: no network, nothing signed.
 
@@ -174,6 +175,7 @@ test("an answer that is not a transaction hash holds the wallet, however its add
   const signature = recordingProvider({ request: async () => `0x${"a".repeat(130)}` }, mixedCase, "arbitrum");
   await assert.rejects(signature.request({ method: "eth_sendTransaction", params: [] }), { message: "The wallet returned no transaction hash" });
   assert.equal(evmSubmission(readEvmSubmission(mixedCase.toLowerCase()))?.chain, "arbitrum");
+  records.clear();
   // Words that only end in a hash are no hash either.
   const words = recordingProvider({ request: async () => `failed ${HASH}` }, mixedCase, "arbitrum");
   await assert.rejects(words.request({ method: "eth_sendTransaction", params: [] }), { message: "The wallet returned no transaction hash" });
@@ -209,6 +211,30 @@ test("a browser without Web Locks starts no send", async (t) => {
   let ran = false;
   await assert.rejects(async () => withEvmSubmissionLock(SOURCE, async () => { ran = true; }), isSendRecordUnavailable);
   assert.equal(ran, false);
+});
+
+test("closing a stalled Solana status check keeps the signature and frees the wallet for another check", async (t) => {
+  const address = "11111111111111111111111111111111";
+  rememberSolanaSubmission(address, "signature", { slot: 1, blockhash: "hash", lastValidBlockHeight: 10 });
+  const saved = readSolanaSubmission(address);
+  const started = Promise.withResolvers<void>();
+  const check = new AbortController();
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    started.resolve();
+    await new Promise<void>((_done, reject) => init.signal!.addEventListener("abort", () => reject(new Error("status read cancelled")), { once: true }));
+  });
+  const sdk = mayanSdk();
+  const first = assert.rejects(sdk.checkSolanaSubmission(address, check.signal), /status read cancelled/);
+  await started.promise;
+  check.abort();
+  await first;
+  assert.equal(readSolanaSubmission(address), saved);
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    const { id } = JSON.parse(String(init.body));
+    return Response.json({ id, jsonrpc: "2.0", result: { context: { slot: 2 }, value: [{ slot: 2, confirmations: null, confirmationStatus: "finalized", err: null }] } });
+  });
+  assert.deepEqual(await sdk.checkSolanaSubmission(address, new AbortController().signal), { signature: "signature", state: "confirmed" });
+  assert.equal(readSolanaSubmission(address), null);
 });
 
 test("an old Ethereum USDT allowance is set to zero before the new one", async () => {

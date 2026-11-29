@@ -5,5 +5,5 @@ export function BridgeLogo({ src, size }: Readonly<{ src: string | null; size: 1
   if (src === null) return <span aria-hidden="true" className={styles.logo} data-size={size} />;
   // Local brand marks, as DexIdentity draws them, and the icon a wallet reports.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img alt="" aria-hidden="true" className={styles.logo} data-size={size} draggable={false} height={size} onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} src={src} width={size} />;
+  return <img key={src} alt="" aria-hidden="true" className={styles.logo} data-size={size} draggable={false} height={size} onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} src={src} width={size} />;
 }
