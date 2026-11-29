@@ -6,10 +6,10 @@ import {
 } from "@mayanfinance/swap-sdk";
 import { z } from "zod";
 
+import { mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   checkMayanBridgeOutQuote,
   MAYAN_BRIDGE_OUT_INPUTS,
-  MAYAN_BRIDGE_OUT_OUTPUTS,
   staysWithinBridgeOutApproval,
   type MayanBridgeOutApproval,
   type MayanBridgeOutQuote,
@@ -36,6 +36,7 @@ const envelope = z.object({
 export type MayanBridgeOutQuoteResult =
   | Readonly<{ kind: "quoted"; quote: Quote; facts: MayanBridgeOutQuote }>
   | Readonly<{ kind: "rate_changed"; facts: MayanBridgeOutQuote }>
+  | Readonly<{ kind: "no_route" }>
   | Readonly<{ kind: "unavailable" }>;
 
 /** Reprice once for an approved send. Both addresses come from the verified request. */
@@ -46,9 +47,9 @@ export async function quoteMayanBridgeOut(
 ): Promise<MayanBridgeOutQuoteResult> {
   const { url, body } = generateFetchQuoteUrlAndBody({
     fromChain: "sui",
-    toChain: "ethereum",
+    toChain: ask.chain,
     fromToken: MAYAN_BRIDGE_OUT_INPUTS[ask.from].contract,
-    toToken: MAYAN_BRIDGE_OUT_OUTPUTS[ask.to].contract,
+    toToken: mayanBridgeOutput(ask.chain, ask.to).contract,
     amountIn64: ask.amountIn64,
     slippageBps: "auto",
     gasDrop: 0,
@@ -68,6 +69,7 @@ export async function quoteMayanBridgeOut(
     if (!response.ok) return { kind: "unavailable" };
     const parsed = envelope.safeParse(await response.json());
     if (!parsed.success || !checkSdkVersionSupport(parsed.data.minimumSdkVersion)) return { kind: "unavailable" };
+    if (parsed.data.quotes.length === 0) return { kind: "no_route" };
     const now = (options.now ?? Date.now)();
     for (const quote of parsed.data.quotes) {
       const facts = checkMayanBridgeOutQuote(quote, ask, now);

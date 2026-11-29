@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
 import { Env, type AggregatorClientParams } from "@cetusprotocol/aggregator-sdk";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase58, normalizeSuiAddress } from "@mysten/sui/utils";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { verifyMessage } from "ethers";
 import { z } from "zod";
 
@@ -9,6 +10,7 @@ import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import {
   bridgeOutApprovalForQuote,
   bridgeOutApprovalFromWire,
@@ -44,7 +46,12 @@ import { prepareMayanBridgeOutKind } from "./transaction.ts";
 export function hasBridgeOutRecipientProof(terms: MayanBridgeOutTerms, proof: string, now: number): boolean {
   if (terms.expiresAtMs <= now || terms.expiresAtMs > now + MAYAN_BRIDGE_OUT_APPROVAL_MS) return false;
   try {
-    return verifyMessage(mayanBridgeOutMessage(terms), proof).toLowerCase() === terms.recipient;
+    const message = mayanBridgeOutMessage(terms);
+    if (terms.ask.chain === "solana") {
+      if (!/^0x[0-9a-f]{128}$/i.test(proof)) return false;
+      return ed25519.verify(Buffer.from(proof.slice(2), "hex"), new TextEncoder().encode(message), fromBase58(terms.recipient), { zip215: false });
+    }
+    return verifyMessage(message, proof).toLowerCase() === terms.recipient;
   } catch {
     return false;
   }
@@ -93,7 +100,8 @@ async function prepare(context: SocialRequestContext): Promise<Response> {
     if (!source) return context.json({ status: "no_route" });
     const approval = bridgeOutApprovalFromWire(terms.approval);
     const quoted = await quoteMayanBridgeOut(source.bridgeAsk, { sender, recipient, approval }, { signal });
-    if (quoted.kind === "unavailable") return context.json({ status: "no_route" });
+    if (quoted.kind === "unavailable") throw new SocialRouteError("bridge_unavailable");
+    if (quoted.kind === "no_route") return context.json({ status: "no_route" });
     if (quoted.kind === "rate_changed") {
       return context.json({ status: "rate_changed", approval: bridgeOutApprovalForQuote(quoted.facts) });
     }
@@ -107,18 +115,28 @@ async function prepare(context: SocialRequestContext): Promise<Response> {
       validBeforeMs: Math.min(terms.expiresAtMs, Number(quoted.quote.deadline64) * 1_000 - 15_000),
     }));
   } catch (error) {
-    if (!(error instanceof KeyedSponsorRefusal)) throw error;
-    if (error.reason === "open_reservations" || error.reason === "claim_busy") {
-      throw new SocialRouteError("bridge_withdraw_conflict");
-    }
-    const now = new Date();
-    const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    throw new SocialRouteError("rate_limited", {
-      retryAfterSeconds: error.reason === "presale_sponsor_ip" ? 60 : Math.ceil((reset - now.getTime()) / 1_000),
-    });
+    return refuseBridgePreparation(error);
   } finally {
     await releaseWithdrawal(context, claim, Date.now());
   }
+}
+
+function refuseBridgePreparation(error: unknown): never {
+  if (error instanceof PresaleRouteError) {
+    if (error.code === "budget_exceeded" || error.code === "rate_limited") {
+      throw new SocialRouteError("rate_limited", { retryAfterSeconds: error.retryAfterSeconds ?? undefined });
+    }
+    throw new SocialRouteError("bridge_unavailable");
+  }
+  if (!(error instanceof KeyedSponsorRefusal)) throw error;
+  if (error.reason === "open_reservations" || error.reason === "claim_busy") {
+    throw new SocialRouteError("bridge_withdraw_conflict");
+  }
+  const now = new Date();
+  const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  throw new SocialRouteError("rate_limited", {
+    retryAfterSeconds: error.reason === "presale_sponsor_ip" ? 60 : Math.ceil((reset - now.getTime()) / 1_000),
+  });
 }
 
 async function recent(context: SocialRequestContext): Promise<Response> {
