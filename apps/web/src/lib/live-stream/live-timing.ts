@@ -54,13 +54,34 @@ const FRAME_THROTTLE_MS = 250;
  */
 const RESUME_GRACE_MS = 3_000;
 /**
- * A wall clock that moves this far from the monotonic clock between two looks
- * has stepped rather than run: NTP, a resume from sleep, or a user changing
- * the clock. The threshold is well above the few milliseconds of drift and
- * timer slack between two looks, and well below the smallest step worth
- * noticing.
+ * A wall clock this far from where it was when the current clock offset was
+ * taken has stepped or been slewed, rather than run: NTP, a resume from sleep,
+ * or a user changing the clock.
+ *
+ * The two thresholds are not symmetric, because the two directions are not the
+ * same evidence. The monotonic clock never goes backwards, so the wall clock
+ * falling behind it can only be the wall clock moving back, and a few
+ * milliseconds of clock coarsening is the whole error budget — be strict.
+ * Running ahead of it has an innocent cause: on some platforms
+ * `performance.now()` pauses while the machine sleeps, so a resume reads as the
+ * wall clock jumping forward when it was right all along. Dropping the offset
+ * there costs nothing but a few seconds of samples, so there is no reason to
+ * be twitchy about it either; a quarter of a second is well under the hop this
+ * measurement reports and well over any coarsening.
+ *
+ * Both are measured against the offset's own epoch rather than the last look,
+ * so a correction applied as a slow slew — which is what a time daemon does
+ * instead of stepping — adds up until it is noticed, instead of hiding in
+ * instalments no single look can see.
  */
-const CLOCK_STEP_MS = 1_000;
+export const CLOCK_STEP_FORWARD_MS = 250;
+const CLOCK_STEP_BACK_MS = 50;
+/**
+ * A ping answered this late tells us nothing useful: the offset it yields is
+ * uncertain by half the round trip, which is already most of the hop being
+ * measured. A ping tied to a previous clock is discarded separately.
+ */
+const MAX_PING_RTT_MS = 1_000;
 const MAX_SAMPLES = 1_000;
 
 export const TIMING_SEGMENTS = ["intake", "market", "reader", "hints", "wire", "paint", "chain"] as const;
@@ -81,11 +102,12 @@ export function percentile(sorted: readonly number[], q: number): number {
 export class ClockOffset {
   #best: { rtt: number; offset: number } | null = null;
 
-  sample(sentMs: number, serverMs: number, receivedMs: number): void {
+  sample(sentMs: number, serverMs: number, receivedMs: number): boolean {
     const rtt = receivedMs - sentMs;
-    if (!(rtt >= 0) || !Number.isFinite(serverMs)) return;
-    if (this.#best && this.#best.rtt <= rtt) return;
+    if (!(rtt >= 0) || rtt > MAX_PING_RTT_MS || !Number.isFinite(serverMs)) return false;
+    if (this.#best && this.#best.rtt <= rtt) return false;
     this.#best = { rtt, offset: serverMs - (sentMs + rtt / 2) };
+    return true;
   }
 
   /** Server time minus browser time, or null before the first pong. */
@@ -148,9 +170,12 @@ export type TimingSocket = Readonly<{ send(text: string): boolean }>;
 export type LiveTimingDependencies = Readonly<{
   now: () => number;
   /**
-   * A clock that only moves forward, at the rate of real time
+   * A clock that only moves forward and that a clock change does not touch
    * (`performance.now`). It is not compared with server time; it is the only
-   * way to tell a wall-clock step from time passing.
+   * way to tell a wall-clock step from time passing. It does not always run at
+   * the rate of real time: on some platforms it pauses while the machine
+   * sleeps, which is why a forward jump is treated as the cheap case rather
+   * than as proof the wall clock is wrong.
    */
   monotonic: () => number;
   schedule: (run: () => void, ms: number) => void;
@@ -165,19 +190,23 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let clock = new ClockOffset();
   const samples = new Map<TimingSegment, number[]>();
   let socket: TimingSocket | null = null;
+  let pendingPingMs: number | null = null;
   let lastFrameMs = Number.NEGATIVE_INFINITY;
   let timeFromMs = Number.POSITIVE_INFINITY;
-  /** Wall clock minus monotonic clock at the last look; `null` before the first. */
-  let lastSkewMs: number | null = null;
+  /** Wall clock minus monotonic clock when the current offset's epoch began. */
+  let epochSkewMs: number | null = null;
   /** The widest round trip behind any sample in the current window. */
   let windowRttMs: number | null = null;
 
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
-    if (!current.send(JSON.stringify({ op: "ping", t: deps.now() }))) {
+    const sent = deps.now();
+    look(sent);
+    if (!current.send(JSON.stringify({ op: "ping", t: sent }))) {
       if (retries < PING_RETRIES) deps.schedule(() => ping(current, step, retries + 1), PING_RETRY_MS);
       return;
     }
+    pendingPingMs = sent;
     deps.schedule(() => ping(current, step + 1), PING_DELAYS_MS[step + 1] ?? PING_EVERY_MS);
   };
   const report = () => {
@@ -207,6 +236,8 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
    * either way. A step is not time passing, and nothing the recorder holds
    * survives one:
    *
+   * - A sample already in flight spans both clocks, so the paint callback
+   *   looks again and abandons the sample if the clock was replaced under it.
    * - Both deadlines are wall-clock stamps. A backward step strands them in
    *   the future, and gating on a stranded one would silence the tab for the
    *   size of the step, however large.
@@ -216,25 +247,28 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
    *   `chain`, which is the number this lane exists to publish. One tab can
    *   then own the board's p95.
    *
-   * So measure the wall clock against the monotonic clock, which a step does
-   * not touch, and treat a jump in the distance between them as a step. That
-   * catches a forward step, which no comparison of wall-clock readings can,
-   * and a backward step smaller than the gap since the last look, which the
-   * earlier check also missed. Drop the offset rather than keep it:
+   * So measure the wall clock against the monotonic clock, which a clock
+   * change does not touch, and treat a jump in the distance between them as a
+   * step. That catches a forward step, which no comparison of wall-clock
+   * readings can, and a backward step smaller than the gap since the last
+   * look, which the earlier check also missed. Drop the offset rather than
+   * keep it:
    * `frameSegments` then omits the cross-clock segments until this socket's
    * next ping answers, which is better than a wrong `chain`.
    *
-   * Every look goes through here — a frame, a connect, a fence — because a
-   * connect or a fence between the step and the next frame would otherwise
-   * take the new reading and hide it.
+   * A clock change invalidates an outstanding ping as well as a pending paint.
    */
   const look = (at: number) => {
-    if (lastSkewMs !== null && Math.abs(at - deps.monotonic() - lastSkewMs) > CLOCK_STEP_MS) {
+    const skew = at - deps.monotonic();
+    const moved = epochSkewMs === null ? 0 : skew - epochSkewMs;
+    if (moved > CLOCK_STEP_FORWARD_MS || moved < -CLOCK_STEP_BACK_MS) {
       lastFrameMs = Number.NEGATIVE_INFINITY;
       clock = new ClockOffset();
+      pendingPingMs = null;
       timeFromMs = at + RESUME_GRACE_MS;
-    }
-    lastSkewMs = at - deps.monotonic();
+      epochSkewMs = skew;
+    } else if (epochSkewMs === null) epochSkewMs = skew;
+    return skew;
   };
 
   /** Skip the replay that follows a connect or a fence. */
@@ -247,8 +281,10 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
     /** A new socket carries this tab's stream; it gets the clock pings. */
     socket(next: TimingSocket): void {
       socket = next;
-      // Another instance, a sleep or a clock step: the old offset may no longer hold.
+      // Another instance, a sleep or a clock step: the old offset may no longer
+      // hold. Let grace notice a step before the next ping recalibrates.
       clock = new ClockOffset();
+      pendingPingMs = null;
       grace();
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
     },
@@ -276,7 +312,12 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
     pong(data: string | undefined): void {
       try {
         const { t, server_ms: serverMs } = JSON.parse(data ?? "") as { t?: unknown; server_ms?: unknown };
-        if (typeof t === "number" && typeof serverMs === "number") clock.sample(t, serverMs, deps.now());
+        if (typeof t !== "number" || typeof serverMs !== "number") return;
+        const received = deps.now();
+        const skew = look(received);
+        if (t !== pendingPingMs) return;
+        pendingPingMs = null;
+        if (clock.sample(t, serverMs, received)) epochSkewMs = skew;
       } catch { /* a malformed pong is just not a sample */ }
     },
     /**
@@ -300,11 +341,17 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       } catch {
         return;
       }
+      const receiptClock = clock;
       deps.afterPaint(() => {
         if (!deps.visible()) return;
+        // The step may have landed between the receipt and this callback, in
+        // which case the two ends of every segment sit on different clocks.
+        const paintMs = deps.now();
+        look(paintMs);
+        if (clock !== receiptClock) return;
         const rtt = clock.rtt;
         if (rtt !== null && (windowRttMs === null || rtt > windowRttMs)) windowRttMs = rtt;
-        for (const [segment, value] of Object.entries(frameSegments(stamps, receipt, deps.now(), clock.offset)) as [TimingSegment, number][]) {
+        for (const [segment, value] of Object.entries(frameSegments(stamps, receipt, paintMs, clock.offset)) as [TimingSegment, number][]) {
           let list = samples.get(segment);
           if (!list) samples.set(segment, (list = []));
           if (list.length < MAX_SAMPLES) list.push(value);
