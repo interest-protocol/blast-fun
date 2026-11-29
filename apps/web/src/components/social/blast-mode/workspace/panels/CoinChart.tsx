@@ -25,7 +25,7 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { ChartState } from "./ChartState";
 import type { PanelSetup } from "@blast/core/modules/social/blast-workspace/setup.ts";
 import { CoinDetails } from "./CoinDetails";
-import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
+import { readablePrice, readableUsdPrice } from "#web/lib/market-format.ts";
 import { ChartTrades } from "./ChartTrades";
 import type { ChartActivityRead } from "./chart-trades-context";
 import type { HomeDiscussionPage } from "@blast/core/web/contracts/home.ts";
@@ -519,7 +519,7 @@ function ObservedPrice({
               value={`${price} ${quote?.symbol ?? "USD"}`}
               label="observed price"
             >
-              {quote ? `${readablePrice(price)} ${quote.symbol}` : readableUsd(price)}
+              {quote ? `${readablePrice(price)} ${quote.symbol}` : readableUsdPrice(price)}
             </InspectValue>
           )}
         </strong>
