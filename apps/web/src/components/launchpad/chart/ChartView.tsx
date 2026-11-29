@@ -23,7 +23,7 @@ import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
-import { readableUsdPrice } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { formatPricePerToken, formatTime, shiftDecimal } from "../coin/coin-format";
 import { sectionState } from "../coin/coin-view";
 import { DataState } from "../primitives/DataState";
@@ -71,13 +71,17 @@ const hasData = (section: SourceState | null): section is Extract<Section<ChartC
 
 const clock = (ms: number) => formatTime(ms);
 
-/** A price in quote per whole token, cut to seven significant digits; in USD when the quote's rate is known. */
-function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: string | null): string {
+/**
+ * A price in quote per whole token, cut to seven significant digits; in USD when the quote's rate is known. With
+ * `marketCap` the rate already holds the supply, so the figure is a dollar total, not a unit price.
+ */
+function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: string | null, marketCap = false): string {
   if (price === null || source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const rate = exactDecimal(quoteUsd);
   const whole = rate && exactDecimal(shiftDecimal(price, source.memeDecimals - source.quoteDecimals));
-  if (rate && whole) return readableUsdPrice(exactText(multiplyExact(whole, rate)));
-  return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  if (!rate || !whole) return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  const usd = exactText(multiplyExact(whole, rate));
+  return marketCap ? readableUsd(usd) : readableUsdPrice(usd);
 }
 
 /** How one source is named: the bonding curve, or its venue's pool. */
@@ -468,7 +472,7 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   return (
     <figure className={styles.figure}>
       {compact ? null : <p className={styles.axis} aria-hidden="true">
-        <>Last {tokenPrice(latestAvailable ? latest : null, source, quoteUsd)} · </>High {tokenPrice(geometry.highest, source, quoteUsd)} · Low {tokenPrice(geometry.lowest, source, quoteUsd)}
+        <>Last {tokenPrice(latestAvailable ? latest : null, source, quoteUsd, marketCap)} · </>High {tokenPrice(geometry.highest, source, quoteUsd, marketCap)} · Low {tokenPrice(geometry.lowest, source, quoteUsd, marketCap)}
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
@@ -662,7 +666,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
 }
 
 function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
-  const figure = amountsHidden ? HIDDEN_AMOUNT : tokenPrice(opening, view.source, view.quoteUsd);
+  const figure = amountsHidden ? HIDDEN_AMOUNT : tokenPrice(opening, view.source, view.quoteUsd, view.marketCap);
   return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
 
