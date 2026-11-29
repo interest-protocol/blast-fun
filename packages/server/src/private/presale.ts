@@ -12,12 +12,13 @@ import {
 } from "../modules/presale/allowlists/runtime.ts";
 import { presaleBridgeRoutes } from "../modules/presale/bridge/runtime.ts";
 import { presaleRewardManifestRoutes } from "../modules/presale/rewards/runtime.ts";
+import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
 /** Signed relay proof is transport only; each existing presale kit owns business authority. */
 export const PRESALE_HANDLERS = {
   "presale.sponsor.create": (request, { client }) => presaleSponsorRoute()(request, client),
-  "presale.sponsor.execute": (request, { client }) => presaleSponsorExecuteRoute()(request, client),
+  "presale.sponsor.execute": (request, { client, proof }) => presaleSponsorExecuteRoute(mayanBridgeOutAllowed(proof))(request, client),
   "presale.outcomes.commitments": (request, { client }) =>
     presaleOutcomeRouteHandlers().commitments(request, client),
   "presale.outcomes.record": (request, { client }) =>

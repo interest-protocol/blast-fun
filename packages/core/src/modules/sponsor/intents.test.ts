@@ -25,6 +25,7 @@ const EXPECTED: Record<SponsorIntent, readonly unknown[]> = {
   withdraw: [true, "withdraw", false, true, false, { identity: false }, false, false],
   trade: [false, "trusted", false, false, false, { identity: true, pauseBit: null }, false, false],
   bridge_withdraw: [false, "bridge_withdraw", false, true, false, { identity: false }, true, false],
+  bridge_out: [false, "bridge_out", false, true, false, { identity: false }, true, false],
   create: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   vesting: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   creator_caps: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
