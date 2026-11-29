@@ -263,15 +263,19 @@ not only www, or that hostname's visitors share Cloudflare addresses.
 (`openssl rand -base64 48`); a short or padded value stops every relay from
 starting, like the other relay secrets.
 
-Before orange-clouding, measure what Vercel does with Cloudflare traffic
-(Verified Proxy Lite is undocumented on this). From a Worker on a
-**different** Cloudflare account, send 70 requests within a minute to
-`GET /api/launchpad/search?q=a` (the `launchpad_search` bucket, 60 per minute per
-IP) on the production `*.vercel.app` URL, each with a different made-up
-`CF-Connecting-IP` and no key. A 429 by the 61st request means they all
-counted under the Worker's Cloudflare address: good. No 429 means Vercel
-passed the made-up values on, so any Cloudflare account can choose Vercel's
-own header today, whatever this code does: stop and re-plan.
+Before orange-clouding, measure what Vercel does with traffic from
+Cloudflare's ranges (Verified Proxy Lite is undocumented on this):
+
+1. Deploy a throwaway Vercel project on the same team with one route that
+   returns the request's `x-vercel-forwarded-for`, `x-forwarded-for`,
+   `x-real-ip` and `cf-connecting-ip` as JSON.
+2. From any Worker (a free `workers.dev` one will do: a Worker fetching a
+   host outside Cloudflare sets the client IP headers itself), fetch it once
+   with `CF-Connecting-IP: 203.0.113.99`.
+3. `x-vercel-forwarded-for` must be a Cloudflare address. If it is
+   `203.0.113.99`, any Cloudflare account can choose Vercel's own header
+   today, whatever this code does: stop and re-plan. Delete the project
+   either way.
 
 Rotate `BLAST_CLOUDFLARE_SECRET` by changing the Cloudflare rule and Vercel
 together. While they disagree, proxied requests fall back to the Cloudflare
