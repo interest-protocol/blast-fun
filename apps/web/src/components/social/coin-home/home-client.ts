@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -139,7 +139,9 @@ export function homeSaleRowQuery(presaleId: string) {
     queryFn: ({ signal }) => fetchHomeCoins([presaleId], "24h", signal),
     // Each refresh keeps the furthest the sale has been seen, so an older edge answer never steps the row back.
     // No `select`: TanStack runs a function `structuralSharing` on selected data too, and this one reads the page.
-    structuralSharing: (old, next) => keepSaleProgress(old, next as HomeCoinsByIds),
+    // `replaceEqualDeep` (TanStack's default sharing) hands back the old object when nothing changed, so the rows keep
+    // their identity and the lists do not re-render.
+    structuralSharing: (old, next) => replaceEqualDeep(old, keepSaleProgress(old, next as HomeCoinsByIds)),
     staleTime: PUBLIC_STALE_MS,
   });
 }

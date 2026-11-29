@@ -27,13 +27,15 @@ test("a personal list's open sale takes its raise, backers and status from its s
     if (url.pathname !== "/api/social/home/coins") return Response.json({}, { status: 404 });
     reads.push(url.searchParams.getAll("presale").join(","));
     return Response.json({
-      coins: [{ ...open, lifecycle, sale: sale(String(raised), backers) }], missing: [], clock_ms: 1, window: "24h",
+      coins: [{ ...open, lifecycle, sale: sale(String(raised), backers), price_usd: "999", holders: 4242 }], missing: [], clock_ms: 1, window: "24h",
       as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, pool_volumes: {},
     });
   });
   const shown: string[] = [];
+  const market: (HomeCoin | undefined)[] = [];
   function Rows({ coins }: Readonly<{ coins: readonly HomeCoin[] }>) {
     const live = useLiveSaleRows(coins);
+    market.push(live[0]);
     shown.push(live.map((coin) => `${coin.lifecycle}:${coin.sale?.raised ?? "-"}:${coin.sale?.participants ?? "-"}`).join(" "));
     return null;
   }
@@ -70,6 +72,8 @@ test("a personal list's open sale takes its raise, backers and status from its s
   await hint();
   assert.equal(reads.length, 4, "no extra request for the status");
   assert.equal(shown.at(-1), at(20n, 6, "funded"));
+  assert.deepEqual([market.at(-1)?.price_usd, market.at(-1)?.holders], [open.price_usd, open.holders],
+    "the public 24 h row brings only the sale's lifecycle and sale; market figures stay the list's");
 
   // An older answer from while it was open never takes the status back.
   lifecycle = "open"; raised = 3n * B;
