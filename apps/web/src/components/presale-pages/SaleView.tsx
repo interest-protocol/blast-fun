@@ -50,6 +50,7 @@ import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGat
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
+import { HOME_DEFAULT_FEED, HOME_TABS, viewSearchOf, withTab } from "#web/components/social/coin-home/home-state.ts";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
@@ -83,7 +84,7 @@ export type SaleWatch = Readonly<{ on: boolean; toggle: () => void }>;
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
 
-/** The back link names the page the reader came from (same site), else Presales. */
+/** The back link names the page the reader came from (same site), else the list that holds this sale. */
 function referrerLabel(path: string, current: string): string | null {
   if (path.startsWith("/@")) {
     try {
@@ -109,8 +110,11 @@ function subscribeNavigationUrl(onChange: () => void) {
   };
 }
 
-function contextualBack(url: string, origin: string | null) {
-  const fallback = { label: "Presales", href: PRESALES_PATH, history: false };
+const PRESALES_BACK: Readonly<{ label: string; href: string; history: boolean }> = { label: "Presales", href: PRESALES_PATH, history: false };
+/** A listed (migrated) sale's coin sits in Home's Graduated tab. */
+const GRADUATED_BACK = { label: HOME_TABS.graduated.label, href: `/${viewSearchOf(withTab(HOME_DEFAULT_FEED, "graduated"))}`, history: false };
+
+function contextualBack(url: string, origin: string | null, fallback: typeof PRESALES_BACK) {
   if (!url) return fallback;
   try {
     const previous = "navigation" in window
@@ -126,13 +130,13 @@ function contextualBack(url: string, origin: string | null) {
   }
 }
 
-function BackBar() {
+function BackBar({ listed }: Readonly<{ listed: boolean }>) {
   // Next can render the detail before history commits; read again when it does.
   const route = usePathname();
   const search = useSearchParams();
   const origin = useListOrigin(`${route}?${search?.toString() ?? ""}`);
   const url = useSyncExternalStore(subscribeNavigationUrl, navigationUrl, serverNavigationUrl);
-  const back = contextualBack(url, origin);
+  const back = contextualBack(url, origin, listed ? GRADUATED_BACK : PRESALES_BACK);
   return (
     <div className={cx("backbar")} data-page-head="">
       <Link
@@ -1489,7 +1493,7 @@ export function SaleView({
       if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
     }}>
       <div className={cx("sale-head")}>
-        <BackBar />
+        <BackBar listed={trading} />
         {trading ? <CoinHead detail={detail} watch={watch} /> : <SaleHead detail={detail} now={now} watch={watch} />}
       </div>
       <div className={cx("sale-body")} data-sale-content="">

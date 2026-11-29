@@ -354,9 +354,10 @@ test("an amount served as 0.00 with raw units is under a cent, and a partial one
 test("a partial total rounds down under its plus", () => {
   const partial = (usd: string) => usdVolumeText({ usd, usd_complete: false });
   assert.deepEqual(
-    ["0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
-    [null, "$0.0199+", "$1+", "$1.1K+", "$999K+", "$1B+"],
+    ["0.00", "0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
+    [null, null, "$0.0199+", "$1+", "$1.1K+", "$999K+", "$1B+"],
   );
+  assert.equal(usdText(amount({ usd: "0.00", atoms: "0", usd_complete: false })), null);
   assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100+");
   assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02+");
   const total = (...bought: string[]) => volumeText(activity({ bought: bought.map((usd) => amount({ usd })), sold: [sui("1000000000")], committed: [] }));

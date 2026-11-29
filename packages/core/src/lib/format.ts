@@ -4,6 +4,7 @@
  */
 
 import {
+  atLeastPow10,
   bxPxExact,
   bxUsdExact,
   compareExact,
@@ -545,9 +546,15 @@ export function usdc(value: number, digits = 0): string {
   return inUsdc(digits === 2 ? cents(value) : usd(value, digits));
 }
 
-/** A compact coin figure; a real amount that would print as `0` reads `<1`. */
+/** A coin amount to two places; a real amount under them reads `<0.01`. */
+function twoPlaces(value: Exact, mode: "half-up" | "floor" = "half-up"): string {
+  const text = groupedExact(value, 2, mode);
+  return text === "0" && value.n > 0n ? "<0.01" : text;
+}
+
+/** A compact coin figure. Under one it keeps two places (`0.45`, `<0.01`), as the raise beside such a target does. */
 function compactCoin(text: string, value: Exact, symbol: string): string {
-  return `${text === "0" && value.n > 0n ? "<1" : text} ${symbol}`;
+  return `${atLeastPow10(value, 0) ? text : twoPlaces(value)} ${symbol}`;
 }
 
 /** The gate's `qs`: compact — `short()` for a USDC sale, else `numShort` with the symbol: `400K SUI`, `1.25M SUI`. */
@@ -561,20 +568,18 @@ export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): str
 
 /**
  * A coin raise's compact figure while it is under its target: rounded down, and one step under the target's figure
- * where it would read the same. Nothing whole is under a `<1` target, so a raise beside one shows its two places.
+ * where it would read the same. A target under one reads in two places, and so does the raise beside it.
  */
 function fillingCoin(value: Exact, goal: Exact): string {
-  const cut = (amount: Exact) => {
-    const text = groupedExact(amount, 2, "floor");
-    return text === "0" && amount.n > 0n ? "<0.01" : text;
-  };
-  const text = shortFloorExact(value);
-  const shownGoal = numShortExact(goal);
-  if (shownGoal === "0") return cut(value);
-  const reads = readsAs(shownGoal);
-  if (readsAs(text) < reads) return text === "0" && value.n > 0n ? "<1" : text;
-  const under = exactNumber((Math.round(reads * 100) - 1) / 100)!;
-  return reads > 1 ? shortFloorExact(under) : cut(under);
+  const small = !atLeastPow10(goal, 0);
+  const text = small ? twoPlaces(value, "floor") : shortFloorExact(value);
+  const reads = readsAs(small ? twoPlaces(goal) : numShortExact(goal));
+  // A `<0.01` target has nothing to step under.
+  if (reads === 0 || readsAs(text) < reads) return text === "0" && value.n > 0n ? "<1" : text;
+  const step = Math.round(reads * 100) - 1;
+  if (step === 0) return "<0.01";
+  const under = exactNumber(step / 100)!;
+  return reads > 1 ? shortFloorExact(under) : twoPlaces(under, "floor");
 }
 
 /**

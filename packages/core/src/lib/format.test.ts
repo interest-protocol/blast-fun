@@ -305,7 +305,7 @@ test("a real amount too small to print reads as under the smallest figure, and a
   assert.equal(f.qs(usdc, { usd: "0.00", atoms: "4000" }), "<0.01 USDC");
   assert.equal(f.qsRaised(usdc, { usd: "0.00", atoms: "4000" }, { usd: "10.00", atoms: "10000000" }), "<0.01 USDC");
   assert.equal(f.qm(sui, { usd: null, atoms: "1" }), "<0.01 SUI");
-  assert.equal(f.qs(sui, { usd: null, atoms: "1" }), "<1 SUI");
+  assert.equal(f.qs(sui, { usd: null, atoms: "1" }), "<0.01 SUI");
   assert.deepEqual(
     [f.qm(usdc, { usd: "0.00", atoms: "0" }), f.qs(usdc, { usd: "0.00", atoms: "0" }), f.qm(sui, { usd: null, atoms: "0" }), f.qs(sui, { usd: null, atoms: "0" })],
     ["0 USDC", "0 USDC", "0 SUI", "0 SUI"],
@@ -350,9 +350,12 @@ test("a raise whose rounded-down figure still reads as its target prints one ste
     [usdc, 1.1, 1.2, "0.99 USDC of 1 USDC", "0.99 USDC of 1 USDC"],
     // 1,000 atoms toward 4,000: both under a cent, which is all either can say.
     [usdc, 0.001, 0.004, "<0.01 USDC of <0.01 USDC", "<0.01 USDC of <0.01 USDC"],
-    [sui, 0.063, 0.064, "0.05 SUI of 0.06 SUI", "0.06 SUI of <1 SUI"],
-    [sui, 0.4, 0.45, "0.4 SUI of 0.45 SUI", "0.4 SUI of <1 SUI"],
-    [sui, 0.004, 0.45, "<0.01 SUI of 0.45 SUI", "<0.01 SUI of <1 SUI"],
+    [sui, 0.063, 0.064, "0.05 SUI of 0.06 SUI", "0.05 SUI of 0.06 SUI"],
+    [sui, 0.4, 0.45, "0.4 SUI of 0.45 SUI", "0.4 SUI of 0.45 SUI"],
+    [sui, 0.004, 0.45, "<0.01 SUI of 0.45 SUI", "<0.01 SUI of 0.45 SUI"],
+    [sui, 0.012, 0.014, "<0.01 SUI of 0.01 SUI", "<0.01 SUI of 0.01 SUI"],
+    [sui, 0.001, 0.004, "<0.01 SUI of <0.01 SUI", "<0.01 SUI of <0.01 SUI"],
+    [sui, 0.69, 0.7, "0.69 SUI of 0.7 SUI", "0.69 SUI of 0.7 SUI"],
     [sui, 1.1, 1.2, "1.1 SUI of 1.2 SUI", "0.99 SUI of 1 SUI"],
     [sui, 1.5, 1.504, "1.49 SUI of 1.5 SUI", "1 SUI of 2 SUI"],
     [sui, 100.1, 100.4, "100.1 SUI of 100.4 SUI", "99 SUI of 100 SUI"],

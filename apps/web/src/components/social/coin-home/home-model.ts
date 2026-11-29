@@ -194,10 +194,10 @@ export function usdText(amount: HomeAmount): string | null {
 
 /**
  * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
- * `+`; null under a cent, which says nothing.
+ * `+`; null under a cent, zero included, which says nothing.
  */
 function atLeast(value: number, floored: string): string | null {
-  return value > 0 && value < 0.01 ? null : `${floored}+`;
+  return value < 0.01 ? null : `${floored}+`;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
