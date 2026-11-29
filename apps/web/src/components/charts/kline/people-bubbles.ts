@@ -1,9 +1,10 @@
-import { shortAddress } from "@blast/core/lib/format.ts";
+import { dollarsText, servedUsd, shortAddress } from "@blast/core/lib/format.ts";
 import { isActivityTrade, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { traderProfilesSchema, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import type { Bar } from "./kline-model.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
@@ -36,11 +37,17 @@ export function personTrades(rows: readonly ActivityRow[], deployer: string | nu
     if (!row.actor || !isActivityTrade(row)) return [];
     const quote = row.amounts.quote;
     let usd: number | null = null;
-    if (row.volumeUsd !== undefined) usd = Number(row.volumeUsd);
+    if (row.volumeUsd !== undefined) usd = servedUsd(row.volumeUsd, quote);
     else if (quote !== undefined && quoteDecimals !== null && quoteUsd !== null) usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
     const side = row.kind === "curve_buy" || row.kind === "venue_buy" ? "buy" : "sell";
     return [{ id: row.position, address: row.actor, timestampMs: row.timestampMs, side, usd: usd !== null && Number.isFinite(usd) ? usd : null, labels: tradeWalletLabels(row, deployer) }];
   });
+}
+
+/** A trader's dollars as the bubbles print them; under a cent by `dollarsText`, so a real trade never reads `$0`. */
+export function tradeUsd(value: number | null): string {
+  if (value === null) return "—";
+  return value > 0 && value < 0.01 ? dollarsText(value) : readableUsd(value.toFixed(6));
 }
 
 const LABEL_ORDER = Object.keys(WALLET_LABELS) as WalletLabel[];

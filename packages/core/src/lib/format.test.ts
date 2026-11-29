@@ -276,3 +276,99 @@ test("qty, bxUsd and bxPx round the printed number half up and keep its minus un
   assert.deepEqual([qty(1_005_000), bxUsd(1.005), bxPx(1.115)], ["1.01M", "$1.01", "$1.12"]);
   assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["-2.5M", "-$5.50", "$0", "$1,410.35"]);
 });
+
+// Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.
+test("a USDC sale's amount under a dollar reads in cents, never as nothing", async () => {
+  const f = await import("./format.ts");
+  const quote = { symbol: "USDC", decimals: 6 };
+  assert.equal(f.qm(quote, { usd: "0.06", atoms: "60000" }), "0.06 USDC");
+  assert.equal(f.qs(quote, { usd: "0.60", atoms: "600000" }), "0.60 USDC");
+  assert.equal(f.usdc(0.003), "<0.01 USDC");
+  assert.equal(f.raisedShort(0.06, 400_000), "$0.06");
+  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1)], ["$0", "$1", "$1"]);
+  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "-5 USDC", "$1.25M"]);
+});
+
+// Fails if cents rounding writes "$1.00" for an amount that is next to one dollar, which itself reads "$1".
+test("from 99.5 cents an amount reads $1, as exactly one dollar does", async () => {
+  const { dollarsText } = await import("./format.ts");
+  assert.deepEqual([0.9949, 0.995, 0.9999, 1].map((value) => dollarsText(value)), ["$0.99", "$1", "$1", "$1"]);
+});
+
+// Fails if a served `0.00` with raw units behind it, or a coin amount under the printed places, reads as zero.
+test("a real amount too small to print reads as under the smallest figure, and a true zero reads zero", async () => {
+  const f = await import("./format.ts");
+  const usdc = { symbol: "USDC", decimals: 6 };
+  const sui = { symbol: "SUI", decimals: 9 };
+  assert.equal(f.qm(usdc, { usd: "0.00", atoms: "4000" }), "<0.01 USDC");
+  assert.equal(f.qm(usdc, { usd: "0.00", atoms: "4000" }, 2), "<0.01 USDC");
+  assert.equal(f.qs(usdc, { usd: "0.00", atoms: "4000" }), "<0.01 USDC");
+  assert.equal(f.qsRaised(usdc, { usd: "0.00", atoms: "4000" }, { usd: "10.00", atoms: "10000000" }), "<0.01 USDC");
+  assert.equal(f.qm(sui, { usd: null, atoms: "1" }), "<0.01 SUI");
+  assert.equal(f.qs(sui, { usd: null, atoms: "1" }), "<0.01 SUI");
+  assert.deepEqual(
+    [f.qm(usdc, { usd: "0.00", atoms: "0" }), f.qs(usdc, { usd: "0.00", atoms: "0" }), f.qm(sui, { usd: null, atoms: "0" }), f.qs(sui, { usd: null, atoms: "0" })],
+    ["0 USDC", "0 USDC", "0 SUI", "0 SUI"],
+  );
+});
+
+// Fails if a raise under its target rounds up onto it (0.059 of 0.06 reading "$0.06"), or a reached target is floored.
+test("a raise below its target never reads as the target, and reads normally once it is reached", async () => {
+  const f = await import("./format.ts");
+  assert.deepEqual(
+    [f.raisedShort(0.059, 0.06), f.raisedShort(0.06, 0.06), f.raisedShort(0.9999, 1), f.raisedShort(0.997, 5_000), f.raisedShort(0.003, 1), f.raisedShort(1.4, 1)],
+    ["$0.05", "$0.06", "$0.99", "$0.99", "<$0.01", "$1"],
+  );
+  const quote = { symbol: "USDC", decimals: 6 };
+  const target = { usd: "0.06", atoms: "60000" };
+  // The server rounds 0.059 to "0.06": the atoms say the raise is still short.
+  assert.equal(f.qsRaised(quote, { usd: "0.06", atoms: "59000" }, target), "0.05 USDC");
+  assert.equal(f.qm(quote, f.raisedAmount(quote, { usd: "0.06", atoms: "59000" }, target)), "0.05 USDC");
+  assert.equal(f.qsRaised(quote, { usd: "0.06", atoms: "60000" }, target), "0.06 USDC");
+  assert.equal(f.qm(quote, f.raisedAmount(quote, { usd: "1.00", atoms: "999999" }, { usd: "1.00", atoms: "1000000" })), "0.99 USDC");
+  assert.equal(f.qm(quote, f.raisedAmount(quote, { usd: "250.00", atoms: "250000000" }, { usd: "400.00", atoms: "400000000" })), "250 USDC");
+  // Whole dollars would round 999.60 up to the target's 1,000.
+  assert.equal(f.qm(quote, f.raisedAmount(quote, { usd: "999.60", atoms: "999600000" }, { usd: "1000.00", atoms: "1000000000" })), "999 USDC");
+  const sui = { symbol: "SUI", decimals: 9 };
+  assert.equal(f.qm(sui, f.raisedAmount(sui, { usd: null, atoms: "59999999" }, { usd: null, atoms: "60000000" })), "0.05 SUI");
+  assert.equal(f.qm(sui, f.raisedAmount(sui, { usd: null, atoms: "60000000" }, { usd: null, atoms: "60000000" })), "0.06 SUI");
+});
+
+// Fails if a raise still filling prints the same as its target, in full or short, or steps to a figure above itself.
+test("a raise whose rounded-down figure still reads as its target prints one step under it", async () => {
+  const f = await import("./format.ts");
+  const usdc = { symbol: "USDC", decimals: 6 };
+  const sui = { symbol: "SUI", decimals: 9 };
+  const amount = (quote: typeof sui, coins: number) => ({
+    usd: quote.symbol === "USDC" ? coins.toFixed(2) : null,
+    atoms: String(Math.round(coins * 10 ** quote.decimals)),
+  });
+  const rows: readonly [typeof sui, number, number, string, string][] = [
+    [usdc, 100.1, 100.4, "99 USDC of 100 USDC", "99 USDC of 100 USDC"],
+    [usdc, 1234.2, 1234.49, "1,233 USDC of 1,234 USDC", "1.1K USDC of 1.2K USDC"],
+    [usdc, 1000.2, 1000.4, "999 USDC of 1,000 USDC", "999 USDC of 1K USDC"],
+    [usdc, 1.1, 1.2, "0.99 USDC of 1 USDC", "0.99 USDC of 1 USDC"],
+    // 1,000 atoms toward 4,000: both under a cent, which is all either can say.
+    [usdc, 0.001, 0.004, "<0.01 USDC of <0.01 USDC", "<0.01 USDC of <0.01 USDC"],
+    [sui, 0.063, 0.064, "0.05 SUI of 0.06 SUI", "0.05 SUI of 0.06 SUI"],
+    [sui, 0.4, 0.45, "0.4 SUI of 0.45 SUI", "0.4 SUI of 0.45 SUI"],
+    [sui, 0.004, 0.45, "<0.01 SUI of 0.45 SUI", "<0.01 SUI of 0.45 SUI"],
+    [sui, 0.012, 0.014, "<0.01 SUI of 0.01 SUI", "<0.01 SUI of 0.01 SUI"],
+    [sui, 0.001, 0.004, "<0.01 SUI of <0.01 SUI", "<0.01 SUI of <0.01 SUI"],
+    [sui, 0.69, 0.7, "0.69 SUI of 0.7 SUI", "0.69 SUI of 0.7 SUI"],
+    [sui, 1.1, 1.2, "1.1 SUI of 1.2 SUI", "0.99 SUI of 1 SUI"],
+    [sui, 1.5, 1.504, "1.49 SUI of 1.5 SUI", "1 SUI of 2 SUI"],
+    [sui, 100.1, 100.4, "100.1 SUI of 100.4 SUI", "99 SUI of 100 SUI"],
+    [sui, 100_010, 100_040, "100,010 SUI of 100,040 SUI", "99.9K SUI of 100K SUI"],
+  ];
+  for (const [quote, raised, target, full, compact] of rows) {
+    const [have, goal] = [amount(quote, raised), amount(quote, target)];
+    assert.equal(`${f.qm(quote, f.raisedAmount(quote, have, goal))} of ${f.qm(quote, goal)}`, full);
+    assert.equal(`${f.qsRaised(quote, have, goal)} of ${f.qs(quote, goal)}`, compact);
+  }
+  // Home's card passes exact dollars.
+  assert.deepEqual(
+    [f.raisedShort(100.1, 100.4), f.raisedShort(1234.2, 1234.49), f.raisedShort(1.1, 1.2), f.raisedShort(0.063, 0.064), f.raisedShort(1_000_100, 1_000_400)],
+    ["$99", "$1.1K", "$0.99", "$0.05", "$999K"],
+  );
+});

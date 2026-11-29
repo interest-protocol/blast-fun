@@ -35,6 +35,8 @@ test("header and expanded holdings share one read and clear private values when 
     result = "error"; await render({ actor: "C" }); assert.match(document.body.textContent!, /Unavailable/); assert.doesNotMatch(document.body.textContent!, /600,000/); assert.equal(document.querySelector('[data-header]')!.getAttribute('data-holding'), 'unknown');
     result = "zero"; await render({ actor: "D" }); assert.match(document.querySelector('[data-header]')!.textContent!, /0 KSTL/); assert.equal(document.querySelector('[data-header]')!.getAttribute('data-holding'), 'false');
     result = "tiny"; await render({ actor: "E" }); assert.ok(document.querySelector('[aria-label="Inspect full exact asset balance: 0.000000001"]')); assert.equal(document.querySelector('[data-header]')!.getAttribute('data-holding'), 'true');
+    // One atom is served as `0.00`: the position reads under a cent, never $0.
+    assert.match(document.querySelector('[data-expanded]')!.textContent!, /Value · USD<\$0\.01/);
     const before = calls; await render({ actor: "F", visible: false }); assert.equal(calls, before); assert.doesNotMatch(document.body.textContent!, /0\.000000001/);
     await render({ actor: "guest", authenticated: false }); assert.equal(calls, before); assert.match(document.body.textContent!, /Sign in/);
   } finally { await act(async () => root.unmount()); dom.window.close(); }

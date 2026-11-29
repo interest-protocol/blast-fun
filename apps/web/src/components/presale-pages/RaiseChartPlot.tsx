@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usd } from "@blast/core/web/format.ts";
 import {
   TradingViewChart,
   type ChartSeries,
@@ -17,6 +16,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import {
+  markText,
   raisedAt,
   unpiledMarks,
   type ChartMark,
@@ -32,7 +32,7 @@ type Positioned = Readonly<{
   y: number;
   r: number;
   rank: number;
-  usd: number;
+  usd: number | null;
 }>;
 export default function RaiseChartPlot({
   geometry,
@@ -139,7 +139,7 @@ export default function RaiseChartPlot({
             >
               <InspectValue
                 label="funding commitment"
-                value={`${mark.who} · ${hidden ? "Amount hidden" : usd(mark.usd)}${mark.why ? ` · ${mark.why}` : ""}`}
+                value={markText(mark, hidden)}
               >
                 {mark.person ? (
                   <Avatar

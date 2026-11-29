@@ -48,7 +48,7 @@ const NUMBER_SPOTS: readonly Spot[] = [
     kind: "count",
     seconds: "default",
     // R3-40: a coin-quoted sale's raise counts in its coin (`qm`); a USDC raise reads `184,221 USDC` (owner, 2026-10-27).
-    marks: [/<TweenNum format=\{usdc\} value=\{n\(sale\.raised_usd\)\} \/>/, /<CoinTweenNum count=\{count\} \/>/],
+    marks: [/<TweenNum format=\{usdc\} value=\{servedUsd\(raised\.usd, raised\.atoms\)\} \/>/, /<CoinTweenNum count=\{count\} \/>/],
   },
   {
     gate: "`.sstrip [data-ppl]`, sale page Backers: `paintRaise` → `tweenNum(…, Math.round(v).toLocaleString)`, .7 s",

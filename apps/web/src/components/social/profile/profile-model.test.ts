@@ -269,3 +269,23 @@ test("vesting remaining balances preserve precision, include unlocked funds, and
   assert.equal(vestingView({ ...schedule, total: "1", claimed: "2" }, false, NOW).balances.remaining, "—");
   assert.deepEqual(vestingView(schedule, true, NOW).balances, { claimed: "••••", remaining: "••••", available: "••••" });
 });
+
+// Fails if a presale row rounds a real amount under a dollar to whole dollars, so a $0.06 refund reads "$0".
+test("a presale row's refund or value under a dollar reads in cents, never $0", () => {
+  const sold = presale("hlcn", "cancelled");
+  const refunded: MePresalePosition = {
+    presale: sold, status: "delivered", committed_usd: "0.06", committed_atoms: "60000", claimed_tokens: null,
+    refunded_usd: "0.06", refunded_atoms: "60000", value_usd: null, multiple: null, ...NO_COST_BASIS,
+  };
+  assert.equal(positionView(refunded, false, NOW).sub, "$0.06 refunded to USDC");
+  // The route's two places send 0.4 of a cent as "0.00"; the atoms say it is real.
+  assert.equal(positionView({ ...refunded, refunded_usd: "0.00", refunded_atoms: "4000" }, false, NOW).sub, "<$0.01 refunded to USDC");
+  const held = positionView({ ...refunded, presale: presale("kstl", "trading"), claimed_tokens: "600", refunded_usd: null, refunded_atoms: null, value_usd: "0.40" }, false, NOW);
+  assert.equal(held.right.kind === "figures" ? held.right.top : null, "$0.40");
+  const top = (claimed_tokens: string | null) => {
+    const { right } = positionView({ ...refunded, presale: presale("kstl", "trading"), claimed_tokens, value_usd: "0.00" }, false, NOW);
+    return right.kind === "figures" ? right.top : null;
+  };
+  // A "0.00" value is real only with tokens in hand.
+  assert.deepEqual([top("600"), top("0"), top(null)], ["<$0.01", "$0", "$0"]);
+});

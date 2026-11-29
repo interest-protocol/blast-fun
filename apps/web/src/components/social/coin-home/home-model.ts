@@ -1,6 +1,6 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, fillPercent, qs, qsRaised, qm, raisedShort, short, shortAddress, signPct, timeUntil, usd0 } from "@blast/core/web/format.ts";
-import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
@@ -46,7 +46,9 @@ export function coinFigure(atoms: string, symbol: string | null, decimals: numbe
 export function amountText(amount: HomeAmount): string {
   if (amount.quote_symbol?.toUpperCase() === "USDC" && amount.quote_decimals !== null) {
     const value = exactAtoms(amount.atoms, amount.quote_decimals);
-    return value === null ? "an unlisted coin" : `$${groupedExact(value, 0)}`;
+    if (value === null) return "an unlisted coin";
+    const dollars = Number(exactText(value));
+    return dollars < 1 ? dollarsText(dollars) : `$${groupedExact(value, 0)}`;
   }
   return coinFigure(amount.atoms, amount.quote_symbol, amount.quote_decimals) ?? "an unlisted coin";
 }
@@ -186,8 +188,16 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
-  const value = usd0(Number(amount.usd));
-  return amount.usd_complete ? value : `${value}+`;
+  const value = servedUsd(amount.usd, amount.atoms);
+  return amount.usd_complete ? dollarsText(value) : atLeast(value, dollarsText(flooredDollars(value)));
+}
+
+/**
+ * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
+ * `+`; null under a cent, zero included, which says nothing.
+ */
+function atLeast(value: number, floored: string): string | null {
+  return value < 0.01 ? null : `${floored}+`;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
@@ -278,9 +288,17 @@ export function tapeParts(event: Pick<HomeTapeEvent, "kind" | "quote">): Readonl
   }
 }
 
-/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`, `$0.0₆1`. */
+/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`; under a cent by `dollarsText`. */
 function dollars(value: number): string {
-  return value > 0 && value < 1 ? readableUsd(numberDecimal(value)) : short(value);
+  if (value <= 0 || value >= 1) return short(value);
+  return value < 0.01 ? dollarsText(value) : readableUsd(numberDecimal(value));
+}
+
+/** `dollars` rounded down to the step it prints: `$1.1K` for 1,199.99; to four places under a dollar. */
+function flooredCompact(value: number): string {
+  const exact = exactNumber(value);
+  if (exact === null) return dollars(value);
+  return value < 1 ? dollars(Number(unitsAt(exact, 4, "floor")) / 1e4) : `$${shortFloorExact(exact)}`;
 }
 
 /**
@@ -293,9 +311,11 @@ export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "com
   if (amounts.length === 0) return "$0";
   const priced = amounts.filter((amount) => amount.usd !== null);
   if (priced.length === 0) return null;
-  const total = priced.reduce((sum, amount) => sum + Number(amount.usd), 0);
+  const sum = priced.reduce((added, amount) => added + servedUsd(amount.usd!, amount.atoms), 0);
+  // The served amounts are cents: drop the float sum's noise, so rounding down never loses a step.
+  const total = Number(sum.toFixed(8)) || sum;
   const complete = amounts.every((amount) => amount.usd !== null && amount.usd_complete);
-  return `${dollars(total)}${complete ? "" : "+"}`;
+  return complete ? dollars(total) : atLeast(total, flooredCompact(total));
 }
 
 /** A USD amount for a tight figure, as volumes read: `$1.2K`, `$821`, `$0.42`. */
@@ -312,8 +332,10 @@ export function volumeLabel(window: HomeWindow, text: string | null, scope?: Hom
 }
 
 /** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
-export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string {
-  return `${compactUsdText(volume.usd)}${volume.usd_complete ? "" : "+"}`;
+export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
+  if (volume.usd_complete) return compactUsdText(volume.usd);
+  const value = Number(volume.usd);
+  return atLeast(value, flooredCompact(value));
 }
 
 /**
@@ -343,9 +365,14 @@ export function dayVolumeText(
   return coin ? marketVolume(coin).text : null;
 }
 
-/** A portfolio's value for a tight row: `$1.2K`; null when it is not shown. */
-export function portfolioText(value: string | null): string | null {
-  return value === null ? null : dollars(Number(value));
+/** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
+export function portfolioText(value: string | null, atoms: string | null | undefined): string | null {
+  return value === null ? null : dollars(servedUsd(value, atoms));
+}
+
+/** A trader's total has no units of its own: a priced holding behind it makes a `0.00` total a real amount. */
+export function heldBehind(holdings: readonly Readonly<{ balance: string; value_usd: string | null }>[] | undefined): "1" | "0" {
+  return holdings?.some((holding) => holding.value_usd !== null && holding.balance !== "0") ? "1" : "0";
 }
 
 /**
@@ -435,12 +462,13 @@ export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{
   if (quote.symbol.toUpperCase() === "USDC") {
     const raised = exactAtoms(coin.sale.raised, quote.decimals);
     const target = exactAtoms(coin.sale.raise_target, quote.decimals);
-    const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(groupedExact(value, 2).replaceAll(",", "")));
+    // Exact: rounding the atoms to cents first would lose an amount under half a cent, or round a raise onto its target.
+    const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(exactText(value)));
     const raisedUsd = dollars(raised);
     const targetUsd = dollars(target);
     return {
       raised: raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd),
-      target: targetUsd === null ? null : short(targetUsd),
+      target: targetUsd === null ? null : shortDollars(targetUsd),
     };
   }
   return {

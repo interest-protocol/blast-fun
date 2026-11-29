@@ -379,6 +379,7 @@ test("R3-33-AC-3: the picker — your coins by USD value, then the rest; name an
   assert.equal(fullName(KSTL), "Kestrel");
   assert.deepEqual(pickerFigures(SUI, false), { value: "$1,410", amount: "412.38" });
   assert.deepEqual(pickerFigures(SUI, true), { value: "••••", amount: "••••" });
+  assert.equal(pickerFigures({ ...SUI, value: 0.4 }, false).value, "$0.40");
   assert.deepEqual(pickerFigures(HLCN, false), { value: "$0.0042", amount: null });
   assert.deepEqual(pickerFigures({ ...USDC, atoms: 0n }, false), { value: "$1.00", amount: null });
 });
