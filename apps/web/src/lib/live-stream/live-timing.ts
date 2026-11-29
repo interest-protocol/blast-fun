@@ -198,6 +198,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let pendingPing: { sent: number; skew: number } | null = null;
   let lastFrameMs = Number.NEGATIVE_INFINITY;
   let timeFromMs = Number.POSITIVE_INFINITY;
+  let graceEpoch = 0;
   /** Wall clock minus monotonic clock when the current offset's epoch began. */
   let epochSkewMs: number | null = null;
   /** The widest round trip behind any sample in the current window. */
@@ -277,6 +278,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
 
   /** Skip the replay that follows a connect or a fence. */
   const grace = (at = deps.now()) => {
+    graceEpoch += 1;
     look(at);
     timeFromMs = at + RESUME_GRACE_MS;
   };
@@ -348,8 +350,9 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
         return;
       }
       const receiptClock = clock;
+      const receiptGrace = graceEpoch;
       deps.afterPaint(() => {
-        if (!deps.visible()) return;
+        if (!deps.visible() || receiptGrace !== graceEpoch) return;
         // The step may have landed between the receipt and this callback, in
         // which case the two ends of every segment sit on different clocks.
         const paintMs = deps.now();

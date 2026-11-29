@@ -209,6 +209,8 @@ test("a fence on a live socket skips the frames it replays", () => {
   let firstPing = () => {};
   let now = 500_000;
   const beacons: string[] = [];
+  const paints: (() => void)[] = [];
+  const paint = () => { for (const run of paints.splice(0)) run(); };
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
@@ -217,7 +219,7 @@ test("a fence on a live socket skips the frames it replays", () => {
       if (ms === TIMING_REPORT_MS) report = run;
       if (ms === 1_000) firstPing = run;
     },
-    afterPaint: (run) => run(),
+    afterPaint: (run) => { paints.push(run); },
     visible: () => true,
     send: (_path, body) => { beacons.push(body); },
   });
@@ -228,13 +230,20 @@ test("a fence on a live socket skips the frames it replays", () => {
   timing.pong(JSON.stringify({ t: now, server_ms: now })); // offset 0, so `chain` is recorded
   now += 60_000; // the socket has been open for a minute: no new socket is coming
   live();
+  assert.equal(paints.length, 1, "the old frame is waiting to paint");
   timing.fence('{"state":"live","pool_key":"p"}'); // a pool added, so the relay replays
+  paint();
   cached();
   now += 2_999;
   cached(); // still inside the fence's grace
   report();
+  assert.equal(beacons.length, 0, "the fence discards the pending paint and skips replay");
+  now += 1;
+  live();
+  paint();
+  report();
   const after = parseTimingReport(JSON.parse(beacons[0]!))?.hops.chain;
-  assert.equal(after?.n, 1, "only the live frame was timed");
+  assert.equal(after?.n, 1, "the first live frame after grace uses the existing calibration");
   assert.ok(after!.p95 < 2_000, `the 45 s cached frame did not reach the p95 (got ${after!.p95})`);
 });
 
