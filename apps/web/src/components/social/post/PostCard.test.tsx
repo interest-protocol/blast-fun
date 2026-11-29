@@ -127,6 +127,22 @@ test("§3.8 presale posts: the presale's mark with the Blast badge, Presale · 1
   assert.match(html, ctaLink("Blast", "\\/presale\\/0x(ab)+"));
 });
 
+// Fails if a backer's cents round to `$0`, or a `0.00` (nothing, or under half a cent) is shown as a figure.
+test("a facepile backer under a dollar reads in cents, and one served as 0.00 shows no figure", () => {
+  const html = card(feedItem({
+    kind: "milestone_participants", actor: null, amounts: null, why: null, milestone_value: "1000",
+    backers: [
+      { callsign: "luca", display_name: "Luca Romano", avatar_url: null, verified: true, path: "/@luca", usd: "0.06" },
+      { callsign: "ana", display_name: "Ana Souza", avatar_url: null, verified: true, path: "/@ana", usd: "0.00" },
+    ],
+  }));
+  assert.match(html, /<a aria-label="Luca, \$0\.06 in"/);
+  assert.match(html, /<a aria-label="Ana, in"/);
+  // A through total the read rounded to nothing draws no figure, not `$0`.
+  assert.match(card(feedItem({ through: { people: 2, volume_usd: "0.40" } })), /class="thruAmt[^"]*"[^>]*>.*\$0\.40/s);
+  assert.doesNotMatch(card(feedItem({ through: { people: 2, volume_usd: "0.00" } })), /thruAmt/);
+});
+
 test("§3.2 rocket: a visitor's links to sign-in; a signed-in viewer's is a toggle labelled with its count", () => {
   const visitor = card(feedItem());
   assert.match(visitor, /<a class="rocket" data-gated="sign-in" aria-label="Rocket, 41\. Sign in to react" href="\/sign-in\?next=%2F">|<a[^>]*aria-label="Rocket, 41\. Sign in to react"[^>]*href="\/sign-in\?next=%2F"/);

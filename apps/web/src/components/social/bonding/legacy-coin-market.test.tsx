@@ -295,3 +295,39 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.doesNotMatch(overview(), /Holders/);
   assert.match(overview(), /Volume 24h\$316K\+/);
 });
+
+test("a V1 coin page reads Graduated and goes back to Home's Graduated tab; an ecosystem coin page has no Graduated status and goes back Home", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
+  const ecosystem = INDEXED_POOL_COINS.find((coin) => coin.category !== "Legacy")!;
+  const screens = [
+    ["V1", <LegacyCoinScreen key="v1" {...BLAST_V1_COINS[2]} chart={null} trade={null} />],
+    ["ecosystem", <LegacyCoinScreen key="eco" {...indexedPoolCoin(ecosystem.coinType)!} chart={null} trade={null} legacy={false} />],
+  ] as const;
+  const seen = [];
+  for (const [kind, screen] of screens) {
+    const client = createTestQueryClient();
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => root.render(withQueryClient(client, screen)));
+    const back = container.querySelector("a")!;
+    back.remove();
+    seen.push([kind, /Graduated/.test(container.textContent ?? ""), back.textContent, back.getAttribute("href")]);
+    await act(async () => root.unmount());
+    client.clear();
+  }
+  assert.deepEqual(seen, [
+    ["V1", true, "Graduated", "/?stage=graduated"],
+    ["ecosystem", false, "Home", "/"],
+  ]);
+});
+
+test("only a V1 coin goes back to Home's Graduated tab; an ecosystem coin and SUI or USDC go back Home", async () => {
+  const { poolCoinBackPlace } = await import("./coin-back-place.ts");
+  assert.equal(poolCoinBackPlace(true, false), "graduated");
+  assert.equal(poolCoinBackPlace(false, false), "home");
+  assert.equal(poolCoinBackPlace(false, true), "home");
+});

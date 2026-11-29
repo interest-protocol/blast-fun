@@ -21,10 +21,12 @@ import {
 import {
   actorName,
   coinFigure,
+  heldBehind,
   pnlText,
   portfolioText,
   shareText,
 } from "../../coin-home/home-model";
+import { servedText } from "@blast/core/web/format.ts";
 import { fetchHomeCoins } from "../../coin-home/home-client";
 import { ActorCell } from "./ActorCell";
 import { actorIdentity } from "./actor-identity";
@@ -118,6 +120,7 @@ function TraderRow({ trader }: Readonly<{ trader: HomeTrader }>) {
   const identity = actorIdentity(trader.actor);
   const held = holdingsPublic ? (trader.holdings ?? []) : [];
   const rank = performancePublic && trader.rank != null ? trader.rank : null;
+  const behind = heldBehind(trader.holdings);
   return (
     <li className={rowStyles.row} data-expanded={open} data-workspace-trader={trader.key}>
       <div className={rowStyles.head} data-cols="person" data-disclosure="">
@@ -166,9 +169,9 @@ function TraderRow({ trader }: Readonly<{ trader: HomeTrader }>) {
                 ) : (
                   <InspectValue
                     label="holdings value in USD"
-                    value={trader.portfolio.value_usd!}
+                    value={servedText(trader.portfolio.value_usd!, behind, trader.portfolio.value_usd!)}
                   >
-                    {portfolioText(trader.portfolio.value_usd!)}
+                    {portfolioText(trader.portfolio.value_usd!, behind)}
                   </InspectValue>
                 )}
               </dd>
@@ -344,9 +347,9 @@ function HoldingRow({
           <dd>
             <InspectValue
                 label={`${holding.symbol} value in USD`}
-                value={holding.value_usd}
+                value={servedText(holding.value_usd, holding.balance, holding.value_usd)}
               >
-                {portfolioText(holding.value_usd)}
+                {portfolioText(holding.value_usd, holding.balance)}
               </InspectValue>
           </dd>
         </div>}

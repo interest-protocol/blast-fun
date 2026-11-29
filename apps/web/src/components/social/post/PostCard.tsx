@@ -402,10 +402,12 @@ function PostFooter({ item, post, nowMs }: Readonly<{ item: FeedItem; post: Post
             <span className={styles.thru} title="Through this post">
               <PeopleIcon />
               <b className={styles.num}>{post.through.people.toLocaleString("en-US")}</b> {post.throughWord}
-              <span className={styles.thruAmt}>
-                {" · "}
-                <span className={styles.num}>{post.through.volume}</span>
-              </span>
+              {post.through.volume === null ? null : (
+                <span className={styles.thruAmt}>
+                  {" · "}
+                  <span className={styles.num}>{post.through.volume}</span>
+                </span>
+              )}
             </span>
           ) : null}
         </div>
