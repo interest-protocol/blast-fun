@@ -282,9 +282,13 @@ function withRow(rows: readonly BridgeRow[], row: BridgeRow): readonly BridgeRow
   return rows.some((known) => known.hash === row.hash) ? rows : [row, ...rows];
 }
 
-/** A new route or a lower minimum than the one on screen: show it and ask again. */
+/** Show a new route, a change in receipt terms or a lower amount and ask again. */
 function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
-  return agreed !== undefined && (fresh.type !== agreed.type || bridgeInReceipt(fresh) < bridgeInReceipt(agreed));
+  return agreed !== undefined && (
+    fresh.type !== agreed.type ||
+    estimatesBridgeInReceipt(fresh) !== estimatesBridgeInReceipt(agreed) ||
+    bridgeInReceipt(fresh) < bridgeInReceipt(agreed)
+  );
 }
 
 /** A send waiting on the second press: what was agreed to, and what the worst case loses. */
@@ -653,7 +657,7 @@ function moneySentence(reads: ReturnType<typeof useBridgeReads>, { info }: Selec
 function moneyText(quote: Quote, minimum: string, source: string): string {
   if (quote.type === "BLINK") return `At least ${minimum}. Refund: ${source} wallet.`;
   const amount = estimatesBridgeInReceipt(quote) ? `About ${minimum}.` : `At least ${minimum}.`;
-  if (quote.hasAuction || Number(quote.refundRelayerFee64) > 0 || (quote.refundRelayerFee ?? 0) > 0) {
+  if (quote.hasAuction) {
     return `${amount} Refund: USDC to Blast, minus fee.`;
   }
   return amount;

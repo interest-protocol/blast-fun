@@ -498,9 +498,9 @@ wherever Bridge is on.
     list. The card checks none of these itself.
   - Solana, every route: the card reads only the blockhash and the signature, to
     track a pending send.
-- **Refunds.** Blink refunds the source wallet. The card shows a USDC refund
-  to the Blast wallet on Sui for auction orders and direct routes with a quoted
-  refund fee. Recent bridges names the wallet for each refund.
+- **Refunds.** Blink refunds the source wallet. Auction orders refund USDC
+  to the Blast wallet on Sui after fees. Direct transfers have no refund order.
+  Recent bridges names the wallet for each refund.
 - **The card.** The line above the button shows "At least {min}." for a minimum
   or "About {amount}." for a direct USDC estimate. Eligible routes add
   "Refund: USDC to Blast, minus fee." or for Blink, "Refund: {chain} wallet."
@@ -559,9 +559,9 @@ item here is our choice, not Mayan's rule.
 - **Gas for Max.** Max keeps a fixed amount of the native coin per chain,
   because it runs before there is a transaction to estimate. Their docs offer
   `estimateQuoteRequiredGasAprox2`, which needs the quote and the built payload.
-- **Chains.** The six chains are a fixed list. Their docs say to skip a chain
-  that `/v3/chains` marks inactive; we do not read it, so such a chain would
-  fail at the quote. All six and Sui were active on 2026-11-28.
+- **Chains.** The picker uses eleven peers with live quotes in both directions
+  against Sui on 2026-11-29. Mayan says to skip chains that `/v3/chains` marks
+  inactive. The card uses its verified list and reports missing routes at the quote.
 - **Explorer link.** "View on Mayan" opens Mayan's page for the swap, built from
   the source hash. Their docs say to use `txs[].scannerUrl`, which links each
   transaction on its chain's explorer.

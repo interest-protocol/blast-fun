@@ -592,13 +592,13 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
 }
 
 function bridgeOutReadyLine({ amount, balance, from, sender, wallet }: BridgeOutView): string | null {
+  if (wallet?.kind === "solana" && !wallet.signMessage) return "Use a Solana wallet that can sign messages.";
   if (!sender || balance.status !== "ready") {
     return balance.status === "unavailable"
       ? diagnosticMessage("Couldn’t load your balance.", { code: "bridge_balance_failed" })
       : "Getting your Blast wallet ready…";
   }
   if (!amount || !parseAtoms(amount, MAYAN_BRIDGE_OUT_INPUTS[from].decimals)) return "Enter an amount.";
-  if (wallet?.kind === "solana" && !wallet.signMessage) return "Use a Solana wallet that can sign messages.";
   return null;
 }
 
@@ -608,11 +608,12 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
   if (notice && splitDiagnostic(notice).detail) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
+  if (notice) return minimum ? <BridgeOutMoney form={form} minimum={minimum} /> : <p className={styles.message} role="status">{notice}</p>;
   if (short) return <p className={styles.message} data-tone="short" role="status">Not enough {from}.</p>;
   const readyLine = signedIn && wallet ? bridgeOutReadyLine(form) : null;
   if (readyLine) return <p className={styles.message} role="status"><DiagnosticText message={readyLine} /></p>;
   if (minimum) return <BridgeOutMoney form={form} minimum={minimum} />;
-  if (!ask || !wallet || notice) return <p className={styles.message} role="status">{notice}</p>;
+  if (!ask || !wallet) return <p className={styles.message} role="status" />;
   if (quote.isError) return (
     <div className={styles.message} role="status">
       <DiagnosticText message={publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed")} /> <Button onClick={() => { void quote.refetch(); }} size="xs" variant="ghost">Try again</Button>

@@ -120,7 +120,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   await render(wallet);
   const button = () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]")!;
   const text = () => container.textContent ?? "";
-  /** The error codes on the card: each stays on its element, off the visible line. */
+  /** Muted diagnostics rendered beside the public error messages. */
   const codes = () => [...container.querySelectorAll(".err-code")].map((line) => line.textContent?.trim()).join(" ");
   return {
     container,
@@ -1259,7 +1259,7 @@ function sheetMotion() {
   return () => waitFor(() => { motion.finishAll(); return sheet() === null; }, "the loss sheet closes");
 }
 
-test("direct Fast MCTP explains the estimate, refund and fee change before sending", async (t) => {
+test("direct Fast MCTP explains the estimate and fee change before sending", async (t) => {
   const prices = stubPrices(t, {});
   const calls = newCalls();
   const form = await liveCard(fakeSdk(calls, [USDC_TO_USDC]), calls);
@@ -1268,7 +1268,7 @@ test("direct Fast MCTP explains the estimate, refund and fee change before sendi
     await form.pickUsdc("USDC");
     await form.type("20");
     const sentence = form.button().previousElementSibling!.textContent!;
-    assert.equal(sentence.replaceAll("\u00a0", " "), "About 19.9803 USDC. Refund: USDC to Blast, minus fee.");
+    assert.equal(sentence.replaceAll("\u00a0", " "), "About 19.9803 USDC.");
     assert.ok(sentence.split(/\s+/).length <= 25);
     assert.match(form.text(), /Fee\$0\.02/);
     assert.doesNotMatch(form.text(), /Route|Mayan Blink|Fast MCTP/);
@@ -1279,6 +1279,28 @@ test("direct Fast MCTP explains the estimate, refund and fee change before sendi
     await closeSheet();
     await waitFor(() => calls.sends === 1, "the confirmed send");
     assert.equal(prices.length, 0, "USDC on both sides is dollars already");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a second press cannot replace an auction minimum with a direct estimate", async (t) => {
+  stubPrices(t, {});
+  const calls = newCalls();
+  const auction = { ...USDC_TO_USDC, hasAuction: true, minReceived: 19, minAmountOut: 19 };
+  const form = await liveCard(fakeSdk(calls, [auction, auction, USDC_TO_USDC]), calls);
+  const closeSheet = sheetMotion();
+  try {
+    await form.pickUsdc("USDC");
+    await form.type("20");
+    assert.match(form.text(), /At least 19\sUSDC\. Refund:/);
+    await form.press();
+    await waitFor(() => Boolean(sheet()), "loss confirmation for the auction quote");
+    await act(async () => sheetButton("Send").click());
+    await closeSheet();
+    await waitFor(() => /About 19\.9803\sUSDC/.test(form.text()), "replacement estimate");
+    assert.equal(calls.sends, 0);
+    assert.doesNotMatch(form.text(), /Refund:/);
   } finally {
     await form.unmount();
   }

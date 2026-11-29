@@ -70,8 +70,8 @@ registerHooks({
 const { default: PrivySessionRuntime } = await import("./PrivySessionRuntime.tsx");
 
 const noop = () => undefined;
-function Runtime({ appId }: Readonly<{ appId: string }>) {
-  return <PrivySessionRuntime appId={appId} emit={noop} nonce={null} start={start} wallets={sourceWallets} />;
+function Runtime({ appId, bridgeEnabled }: Readonly<{ appId: string; bridgeEnabled?: boolean }>) {
+  return <PrivySessionRuntime appId={appId} bridgeEnabled={bridgeEnabled} emit={noop} nonce={null} start={start} wallets={sourceWallets} />;
 }
 
 test("Bridge can render while Privy's wallet discovery is still pending", async () => {
@@ -97,18 +97,10 @@ test("Bridge can render while Privy's wallet discovery is still pending", async 
 });
 
 test("an enabled Bridge uses the right mainnet for wallet switch and add", () => {
-  const previous = process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED;
-  try {
-    process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = "0";
-    assert.doesNotMatch(renderToStaticMarkup(<Runtime appId="bridge-app" />), /data-chains/);
-    process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = "1";
-    const markup = renderToStaticMarkup(<Runtime appId="bridge-app" />);
-    assert.match(markup, /Ethereum.*999.*HyperEVM.*front-rpc\.mayan\.finance\/hyperevm.*143.*Monad.*front-rpc\.mayan\.finance\/monad/);
-    assert.doesNotMatch(markup, /Zora Goerli/);
-  } finally {
-    if (previous === undefined) delete process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED;
-    else process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = previous;
-  }
+  assert.doesNotMatch(renderToStaticMarkup(<Runtime appId="bridge-app" />), /data-chains/);
+  const markup = renderToStaticMarkup(<Runtime appId="bridge-app" bridgeEnabled />);
+  assert.match(markup, /Ethereum.*999.*HyperEVM.*front-rpc\.mayan\.finance\/hyperevm.*143.*Monad.*front-rpc\.mayan\.finance\/monad/);
+  assert.doesNotMatch(markup, /Zora Goerli/);
 });
 
 test("the wallet picker follows Blast's theme while the wallet session stays mounted", async () => {

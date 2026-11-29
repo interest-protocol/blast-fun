@@ -29,6 +29,7 @@ const bridgeChains = [
 
 export type PrivySessionRuntimeProps = Readonly<{
   appId: string;
+  bridgeEnabled?: boolean;
   nonce: string | null;
   /** The page's start: receives the ready SDK, null when it stops, or a failed start. */
   start: PrivyStart;
@@ -42,9 +43,9 @@ export type PrivySessionRuntimeProps = Readonly<{
  * when a session or a sign-in needs it. Presale and social pages share
  * Mission Control's app ID and discover installed Solana wallets.
  */
-export default function PrivySessionRuntime({ appId, nonce, start, wallets, emit }: PrivySessionRuntimeProps) {
+export default function PrivySessionRuntime({ appId, bridgeEnabled = false, nonce, start, wallets, emit }: PrivySessionRuntimeProps) {
   const theme = useIsDark() ? "dark" : "light";
-  const supportedChains = process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED === "1" ? bridgeChains : undefined;
+  const supportedChains = bridgeEnabled ? bridgeChains : undefined;
   return (
     <PrivyAuthProvider key={appId} appId={appId} nonce={nonce} deferWalletPicker externalWallets={sessionWallets(appId)} supportedChains={supportedChains} theme={theme}>
       <PrivySessionBridge emit={emit} start={start} />

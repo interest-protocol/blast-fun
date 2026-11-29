@@ -89,10 +89,11 @@ function browserPrivySession(): boolean {
  */
 export function PrivySessionProvider({
   appId,
+  bridgeEnabled = false,
   nonce,
   sessionCookie = false,
   children,
-}: Readonly<{ appId: string; nonce: string | null; sessionCookie?: boolean; children: ReactNode }>) {
+}: Readonly<{ appId: string; bridgeEnabled?: boolean; nonce: string | null; sessionCookie?: boolean; children: ReactNode }>) {
   // Privy's own storage is read once the page is the browser's; until then a session may exist.
   const hydrated = useHydrated();
   const stored = useMemo(() => hydrated && browserPrivySession(), [hydrated]);
@@ -126,9 +127,9 @@ export function PrivySessionProvider({
   // Each retry mounts a fresh SDK (`attempt`), never the one that failed.
   const sdk = useMemo(
     () => active
-      ? <Runtime.component key={attempt} appId={appId} emit={emit} nonce={nonce} start={start} wallets={wallets} />
+      ? <Runtime.component key={attempt} appId={appId} bridgeEnabled={bridgeEnabled} emit={emit} nonce={nonce} start={start} wallets={wallets} />
       : null,
-    [Runtime, active, appId, attempt, emit, nonce, start, wallets],
+    [Runtime, active, appId, attempt, bridgeEnabled, emit, nonce, start, wallets],
   );
   return (
     <PrivySessionContext value={value}>
