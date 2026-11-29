@@ -572,6 +572,10 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
   const held = !shown && !currency?.pending && last != null;
+  const timing = {
+    pending: !shown && [held, currency?.pending, market.price_usd !== null].some(Boolean),
+    asOf: shown?.provenance.timestampMs,
+  };
   let cap: CapFigure | null | undefined = caps && {
     figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={shown.cursor} /> : NO_VALUE,
     reserve: held ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
@@ -580,7 +584,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   if (!caps && leads) cap = { figure: NO_VALUE, reserve: null };
   return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
-    timing={{ pending: !shown && (held || currency?.pending === true || market.price_usd !== null), asOf: shown?.provenance.timestampMs }}
+    timing={timing}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={shown.cursor} /> : NO_VALUE}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
