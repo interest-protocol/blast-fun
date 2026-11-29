@@ -6,9 +6,10 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 
 import styles from "./AppShell.module.css";
-import { backgroundMusic, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
+import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
 import { BlastMenu, BlastMenuCheckboxItem, BlastMenuCheckboxItemIndicator, BlastMenuTrigger } from "./BlastMenu.tsx";
 import { IconButton } from "./Button.tsx";
+import { DiagnosticText } from "./DiagnosticText.tsx";
 import { CheckIcon } from "./Icons.tsx";
 import { accountMenuPlacement } from "./menu-placement.ts";
 
@@ -41,7 +42,7 @@ export function AudioMenu({ className, onToggle }: Readonly<{
 }>) {
   const { soundEnabled, setSoundEnabled } = useFeelSound();
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  const musicStatus = music === "blocked" ? "Starts when you interact." : music === "failed" ? "Playback failed." : "";
+  const musicStatus = backgroundMusicStatus(music);
   useEffect(restoreBackgroundMusic, []);
 
   return <>
@@ -75,7 +76,7 @@ export function AudioMenu({ className, onToggle }: Readonly<{
         data-feel-sound=""
         onCheckedChange={setBackgroundMusic}
       >
-        <span className={styles.mtext}>Background music{musicStatus && <span aria-hidden="true">{musicStatus}</span>}</span>
+        <span className={styles.mtext}>Background music{musicStatus && <span aria-hidden="true"><DiagnosticText message={musicStatus} /></span>}</span>
         <BlastMenuCheckboxItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuCheckboxItemIndicator>
       </BlastMenuCheckboxItem>
     </BlastMenu>

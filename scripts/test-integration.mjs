@@ -29,6 +29,7 @@ const SETUP = [
   ["packages/core/src/modules/web-security/traffic-rate-limits.", { redis: true }],
   ["packages/core/src/lib/public-read-cache.", { redis: true }],
   // The public read cache requires a real Valkey; no skip.
+  ["packages/server/src/modules/social/home/home.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/public-reads/runtime.", { redis: true }],
   ["packages/server/src/modules/read-routing/replica-streaming.", { ...PLAIN, replica: true }],
   ["packages/server/src/modules/read-routing/", { hooks: false }],

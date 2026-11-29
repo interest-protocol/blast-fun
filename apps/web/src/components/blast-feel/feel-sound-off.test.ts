@@ -125,7 +125,7 @@ function node(selectors: readonly string[], attributes: Readonly<Record<string, 
 }
 
 /** A page on a device: `localStorage` holding `stored`, `prefers-reduced-motion` as given, a storage event to fire. */
-function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = false) {
+function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = false, phone = false) {
   const values = new Map(Object.entries(stored));
   const storageListeners = new Set<(event: { key: string | null }) => void>();
   (globalThis as { window?: unknown }).window = {
@@ -134,7 +134,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
       if (type === "storage") storageListeners.add(listener);
     },
     removeEventListener: (type: string, listener: (event: { key: string | null }) => void) => storageListeners.delete(listener),
-    matchMedia: () => ({ matches: reducedMotion }),
+    matchMedia: (query: string) => ({ matches: query.includes("pointer") ? phone : reducedMotion }),
   };
   resetSoundEnabledCache();
   const { log, factory } = recorder();
@@ -231,7 +231,7 @@ test("OA-33: turned on with a switch, it plays from then on (under reduced motio
   // The switch: its press is the reader's gesture, and turning it on confirms with one tap (the provider's `set`).
   rig.events.emit("pointerdown", { button: 0, target: node(["button", '[role="switch"]'], { "aria-checked": "false" }) });
   setSoundEnabled(true);
-  rig.audio.play({ kind: "tap" });
+  rig.audio.preview();
   assert.deepEqual([rig.log.built, rig.log.notes], [1, 1], "the context is built by the confirming tap, inside the gesture");
   await everyCue(rig);
   assert.ok(rig.log.notes > 1, "every path sounds once it is on, including a held blast under reduced motion");
@@ -246,12 +246,57 @@ test("OA-33: turned on with a switch, it plays from then on (under reduced motio
 
   // On again from the account's explicit choice (another device) — and off from another tab.
   adoptAccountSound(true, soundChangeMark());
+  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
   rig.audio.play({ kind: "land" });
-  assert.equal(rig.log.resumed, 1, "a cue that may sound resumes it");
+  assert.equal(rig.log.resumed, 1, "a touch release resumes it");
   assert.equal(rig.log.notes, notes + 2);
   rig.otherTab(false);
   rig.log.state = "suspended";
   await everyCue(rig);
   assert.deepEqual([rig.log.notes, rig.log.resumed], [notes + 2, 1], "off in another tab is off here at once");
   rig.close();
+});
+
+test("phone opt-in previews once, market notes are capped, own confirmations are independent", () => {
+  const rig = page({}, false, true);
+  const release = { pointerType: "touch", button: 0, target: null };
+  rig.events.emit("pointerup", release);
+  rig.audio.play({ kind: "curve-buy" });
+  assert.equal(rig.log.built, 0);
+  setSoundEnabled(true);
+  rig.audio.preview();
+  assert.equal(rig.log.notes, 1);
+  rig.audio.play({ kind: "curve-big-buy" });
+  rig.audio.play({ kind: "curve-sell" });
+  assert.equal(rig.log.notes, 2);
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.notes, 5);
+  rig.clock.now += 1200;
+  rig.audio.play({ kind: "curve-sell" });
+  assert.equal(rig.log.notes, 6);
+  rig.events.emit("pointerup", { ...release, target: node(["button"]) });
+  rig.events.emit("click", { target: node(["button", '[role="switch"]']) });
+  rig.audio.play({ kind: "navigate" });
+  assert.equal(rig.log.notes, 6, "ordinary phone controls are quiet");
+  rig.log.state = "interrupted";
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "curve-buy" });
+  assert.equal(rig.log.notes, 6, "a wallet return cannot queue stale notes");
+  setSoundEnabled(false);
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 6);
+  rig.close();
+
+  const reload = page({ [FEEL_SOUND_KEY]: "true" }, false, true);
+  reload.events.emit("pointerdown", release);
+  reload.audio.play({ kind: "curve-buy" });
+  assert.equal(reload.log.built, 0);
+  reload.log.state = "suspended";
+  reload.events.emit("pointerup", release);
+  assert.deepEqual([reload.log.built, reload.log.resumed, reload.log.notes], [1, 1, 0]);
+  reload.audio.play({ kind: "curve-buy" });
+  assert.equal(reload.log.notes, 1);
+  reload.close();
 });

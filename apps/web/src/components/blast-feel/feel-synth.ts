@@ -54,6 +54,12 @@ export const browserAudioContext: FeelAudioContextFactory = () => {
   if (typeof window === "undefined") return null;
   const Ctor = window.AudioContext;
   if (typeof Ctor !== "function") return null;
+  const session = (window.navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  try {
+    if (session) session.type = "ambient";
+  } catch {
+    // A browser may expose the API but decline to change its session.
+  }
   try {
     return new Ctor();
   } catch {
@@ -91,6 +97,23 @@ export class FeelSynth {
     if (this.#master) this.#master.gain.value = enabled ? FEEL_MASTER_GAIN : 0;
   }
 
+  /** Reuse the same context on each gesture, including after an iOS interruption. */
+  wake(): void {
+    if (!this.#enabled || this.#disposed) return;
+    const context = this.#open();
+    if (context && context.state !== "running") {
+      try {
+        void Promise.resolve(context.resume()).catch(() => undefined);
+      } catch {
+        // A later gesture can retry.
+      }
+    }
+  }
+
+  get running(): boolean {
+    return this.#context?.state === "running";
+  }
+
   /** Plays one signal. A no-op while sound is off, after `dispose`, or with no audio available. */
   play(signal: FeelSignal): void {
     if (!this.#enabled || this.#disposed) return;
@@ -121,17 +144,7 @@ export class FeelSynth {
   }
 
   #open(): FeelAudioContext | null {
-    if (this.#context) {
-      // Chrome suspends an untouched context; the first cue follows a real gesture.
-      if (this.#context.state === "suspended") {
-        try {
-          this.#context.resume();
-        } catch {
-          // A context that refuses to resume simply stays quiet.
-        }
-      }
-      return this.#context;
-    }
+    if (this.#context) return this.#context;
     let context: FeelAudioContext | null = null;
     try {
       context = this.#factory();
