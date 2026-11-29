@@ -86,6 +86,18 @@ export function asksFirst(loss: Loss): boolean {
   return loss.kind === "unknown" || loss.bps > LOSS_ASK_BPS;
 }
 
+/** Round up to the same tenth of a percent the person is asked to accept. */
+export function displayedLossPercent(bps: number): number {
+  return Math.ceil(bps / 10) / 10;
+}
+
+export function lossNeedsReview(loss: Loss, accepted?: Loss): boolean {
+  if (!asksFirst(loss)) return false;
+  if (!accepted) return true;
+  if (loss.kind === "unknown") return accepted.kind !== "unknown" || loss.reason !== accepted.reason;
+  return accepted.kind !== "loss" || displayedLossPercent(loss.bps) > displayedLossPercent(accepted.bps);
+}
+
 /** Compare the reverse bridge's minimum with the value sent. */
 export async function bridgeOutLoss({ sent, minimum, from, chain, to, read }: Readonly<{
   sent: number;

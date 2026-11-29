@@ -73,7 +73,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     rules: context.rules,
     draftId: null,
     version: 0,
-    draft: { ...draft, ...pool },
+    draft: { ...draft, ...pool, creator_fee_recipient: "" },
     raiseMinimum: null,
     dirty: false,
     logoUrl: null,

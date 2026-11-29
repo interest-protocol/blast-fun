@@ -601,9 +601,11 @@ Node test runner (`npm test -w apps/web`), as the coin sheet tests do:
 - Browser (local, `next dev -H 127.0.0.1`): screenshots of every state, light
   and dark, phone and desktop, via the Blast UI skill and the trader-arcade
   check.
-- Live (after deploy, flag on for the team): $2 Base ETH → SUI and $2 Solana
-  SOL → SUI into a team Blast wallet, then $2 Base USDC → SUI for the approval
-  path. A team wallet funds these.
+- Live (team access): use a team-funded wallet to verify Base ETH, USDC and
+  USDT, and Solana SOL and USDC, each into both SUI and USDC. Record the signed
+  source transaction and the destination receipt for all ten routes. Keep the
+  public Bridge off and the release out of the merge queue until all ten pass.
+  Backup-route activation is a separate decision.
 
 ## Out of scope for v1
 

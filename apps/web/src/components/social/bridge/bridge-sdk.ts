@@ -22,6 +22,9 @@ export function abortableProvider(provider: Eip1193, signal: AbortSignal): Eip11
   };
 }
 
+/** Wrap only a provider request that can open a wallet prompt. */
+export type WalletStep = <Result>(work: () => Promise<Result>) => Promise<Result>;
+
 export type EvmWallet = Readonly<{
   kind: "evm";
   address: string;
@@ -78,13 +81,13 @@ export type BridgeSdk = Readonly<{
   /** EVM tokens only: whether the router may spend the quote's amount already. */
   allowanceEnough(quote: Quote, wallet: EvmWallet, chain: BridgeChain): Promise<boolean>;
   /** `signal` aborts before any wallet request that has not started yet. */
-  approve(quote: Quote, request: BridgeRequest, wallet: EvmWallet, signal: AbortSignal): Promise<void>;
+  approve(quote: Quote, request: BridgeRequest, wallet: EvmWallet, signal: AbortSignal, walletStep?: WalletStep): Promise<void>;
   /**
    * Signs and sends the guarded quote; resolves with the source transaction hash.
    * `onSigned` gets the hash as soon as it exists (Solana: once signed, before sending).
    * `signal` aborts before the wallet is asked, if it has not been asked yet.
    */
-  send(quote: Quote, request: BridgeRequest, wallet: SourceWallet, onSigned: (hash: string) => void, signal: AbortSignal): Promise<string>;
+  send(quote: Quote, request: BridgeRequest, wallet: SourceWallet, onSigned: (hash: string) => void, signal: AbortSignal, walletStep?: WalletStep): Promise<string>;
   checkSolanaSubmission(address: string, signal: AbortSignal): Promise<Readonly<{ signature: string; state: SolanaSubmissionState }> | null>;
   history(blastAddress: string): Promise<BridgeRow[]>;
   /** Mayan's state for a source transaction, and what arrived once it has. */

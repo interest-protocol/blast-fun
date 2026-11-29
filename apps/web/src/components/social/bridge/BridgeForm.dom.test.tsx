@@ -46,7 +46,7 @@ type Calls = { quotes: Array<string | undefined>; sends: number; approves: numbe
 
 /** The fake Mayan: each quote call takes the next answer (the last one repeats). */
 function fakeSdk(calls: Calls, answers: ReadonlyArray<Quote | Error>, overrides: Partial<BridgeSdk> = {}): BridgeSdk {
-  return {
+  const fake: BridgeSdk = {
     tokens: async (chain) => [...CHAINS[chain].tokens],
     async quote(input) {
       calls.quotes.push(input.swapper);
@@ -66,6 +66,11 @@ function fakeSdk(calls: Calls, answers: ReadonlyArray<Quote | Error>, overrides:
     history: async () => [],
     status: async () => ({ state: "done", toAmount: "29.81" }),
     ...overrides,
+  };
+  return {
+    ...fake,
+    approve: (quote, request, wallet, signal, step) => step!(() => fake.approve(quote, request, wallet, signal)),
+    send: (quote, request, wallet, onSigned, signal, step) => step!(() => fake.send(quote, request, wallet, onSigned, signal)),
   };
 }
 
@@ -960,11 +965,22 @@ test("an accepted new rate drops its note even when the wallet then says no", as
 
 test("a busy Bridge button stays focusable, so focus has somewhere to come back to", async () => {
   const calls = newCalls();
-  const form = await mount(fakeSdk(calls, [QUOTE], { send: () => { calls.sends += 1; return new Promise<string>(() => undefined); } }), calls);
+  const freshQuote = Promise.withResolvers<Quote>();
+  const sdk = fakeSdk(calls, [QUOTE], { send: () => { calls.sends += 1; return new Promise<string>(() => undefined); } });
+  let holdQuote = false;
+  const form = await mount({
+    ...sdk,
+    quote: (input) => holdQuote ? freshQuote.promise : sdk.quote(input),
+  }, calls);
   try {
     await form.pickUsdc();
     await form.type("20");
+    holdQuote = true;
     await act(async () => form.button().click());
+    await waitFor(() => form.button().hasAttribute("aria-busy"), "the fresh quote is pending");
+    assert.equal(form.container.querySelector("p[aria-hidden=true]")?.textContent, "Preparing bridge.");
+    assert.equal(calls.sends, 0);
+    freshQuote.resolve(QUOTE);
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(form.button().getAttribute("aria-busy"), "true");
     // The line above the button says what the wait is for; the spinner already names it to a screen reader.
@@ -1479,6 +1495,29 @@ test("a lower fresh minimum asks again, also after the loss was accepted", async
     assert.equal(calls.sends, 0, "the lower minimum loses more, so it asks too");
     await act(async () => sheetButton("Send").click());
     await waitFor(() => calls.sends === 1, "the accepted send");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a worse price with the same minimum asks for another loss confirmation", async (t) => {
+  const prices = { ETH: { usd: "2600" }, SUI: { usd: "1" } };
+  stubPrices(t, prices);
+  const closeSheet = sheetMotion();
+  const calls = newCalls();
+  const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
+  try {
+    await form.type("0.01");
+    await form.press();
+    assert.match(sheet()!.textContent!, /You might lose 6\.1%/);
+    prices.SUI.usd = "0.9";
+    await form.client.invalidateQueries({ refetchType: "none" });
+    await act(async () => sheetButton("Send").click());
+    await waitFor(() => sheet()?.textContent?.includes("You might lose 15.5%"), "the worse loss is shown");
+    assert.equal(calls.sends, 0);
+    await act(async () => sheetButton("Send").click());
+    await waitFor(() => calls.sends === 1, "the accepted send");
+    await closeSheet();
   } finally {
     await form.unmount();
   }

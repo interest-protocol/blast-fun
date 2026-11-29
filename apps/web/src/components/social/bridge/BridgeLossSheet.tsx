@@ -7,13 +7,8 @@ import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.ts
 
 import { impactTone } from "../trades/trade-quote-view.ts";
 
-import type { Loss } from "./bridge-safety.ts";
+import { displayedLossPercent, type Loss } from "./bridge-safety.ts";
 import styles from "./bridge.module.css";
-
-/** Rounded up to one decimal: the loss never reads smaller than it is. */
-function percent(bps: number): string {
-  return `${Math.ceil(bps / 10) / 10}%`;
-}
 
 function lossCopy(loss: Loss): Readonly<{ title: string; lead: string; className?: string }> {
   if (loss.kind === "unknown") {
@@ -23,7 +18,7 @@ function lossCopy(loss: Loss): Readonly<{ title: string; lead: string; className
     };
   }
   return {
-    title: `You might lose ${percent(loss.bps)}`,
+    title: `You might lose ${displayedLossPercent(loss.bps)}%`,
     lead: loss.sendMore ? "Send more to lose less. Sure you want to go for it?" : "Sure you want to go for it?",
     className: impactTone(loss.bps) === "down" ? styles.lossDown : styles.lossWarn,
   };

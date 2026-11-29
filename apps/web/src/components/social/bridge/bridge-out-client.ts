@@ -1,4 +1,4 @@
-import { fetchQuote } from "@mayanfinance/swap-sdk";
+import { checkSdkVersionSupport, generateFetchQuoteUrlAndBody, type Quote } from "@mayanfinance/swap-sdk";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
@@ -25,6 +25,12 @@ import { DEFAULT_TRADE_PROVIDERS, findCetusRoute } from "@blast/core/modules/soc
 
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
 
+const quoteEnvelope = z.object({
+  minimumSdkVersion: z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().nonnegative()]),
+  quotes: z.array(z.custom<Quote>((value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value))),
+});
+const MAYAN_QUOTE_TIMEOUT_MS = 8_000;
+
 const result = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), sponsorship: sponsoredTransactionSchema }),
   z.object({ status: z.literal("rate_changed"), approval: mayanBridgeOutApprovalWire }),
@@ -46,7 +52,7 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
   if (amount < MAYAN_BRIDGE_OUT_MINIMUM_USDC) return null;
   signal.throwIfAborted();
   const bridge = { from: "USDC" as const, chain: ask.chain, to: ask.to, amountIn64: amount.toString() };
-  const quotes = await fetchQuote({
+  const { url, body } = generateFetchQuoteUrlAndBody({
     fromChain: "sui",
     fromToken: MAYAN_BRIDGE_OUT_INPUTS.USDC.contract,
     toChain: ask.chain,
@@ -57,8 +63,18 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
     swapperAddress: sender ?? undefined,
     destinationAddress: recipient ?? undefined,
   }, { fastMctp: true, mctp: false, swift: false, wormhole: false, shuttle: false, monoChain: false, blink: false, gasless: false });
-  signal.throwIfAborted();
-  for (const quote of quotes) {
+  const timeout = AbortSignal.timeout(MAYAN_QUOTE_TIMEOUT_MS);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    redirect: "error",
+    signal: AbortSignal.any([signal, timeout]),
+  });
+  if (!response.ok) throw new Error("Mayan quote request failed");
+  const envelope = quoteEnvelope.parse(await response.json());
+  if (!checkSdkVersionSupport(envelope.minimumSdkVersion)) throw new Error("Mayan quote SDK version is unsupported");
+  for (const quote of envelope.quotes) {
     const facts = checkMayanBridgeOutQuote(quote, bridge, Date.now());
     if (facts) return bridgeOutApprovalForQuote(facts);
   }
@@ -86,8 +102,7 @@ export function sponsoredBridgeOutBytes(sponsorship: SponsoredTransaction, sende
     const { V1: data } = bcs.TransactionData.parse(bytes);
     if (!data || data.sender !== sender || !data.kind.ProgrammableTransaction ||
         data.gasData.owner === sender || data.gasData.payment.length !== 0 ||
-        BigInt(data.gasData.budget) > MAYAN_BRIDGE_OUT_GAS_CAP || !data.expiration.ValidDuring ||
-        sponsorship.expires_at_ms <= Date.now()) return null;
+        BigInt(data.gasData.budget) > MAYAN_BRIDGE_OUT_GAS_CAP || !data.expiration.ValidDuring) return null;
     return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
   } catch {
     return null;

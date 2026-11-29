@@ -175,10 +175,6 @@ async function runLaunch(
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
-  const beforeSave = launchStore.get();
-  if (!beforeSave.publishing && beforeSave.draft.creator_fee_recipient === undefined && beforeSave.draft.creator_x_handle === undefined) {
-    launchStore.edit((draft) => ({ ...draft, creator_fee_recipient: "" }));
-  }
   const intended = launchStore.get();
   await save();
   const current = launchStore.get();

@@ -53,7 +53,7 @@ import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
-import { asksFirst, bridgeOutLoss, type Loss } from "./bridge-safety.ts";
+import { bridgeOutLoss, lossNeedsReview, type Loss } from "./bridge-safety.ts";
 import { explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
@@ -135,13 +135,16 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
   if (prepared.body.status === "rate_changed") return prepared.body;
 
   const sponsorship = prepared.body.sponsorship;
+  const expiredQuote = { status: "notice", text: diagnosticMessage("That quote expired. Try again.", { code: "bridge_quote_expired" }) } as const;
+  if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   const transaction = sponsoredBridgeOutBytes(sponsorship, terms.sender);
   if (!transaction) throw new Error("Bridge signing data changed");
+  if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   onStep("Sign in Sui wallet");
   const signed = await signExactly(signer, transaction.bytes, signal);
   if (!current()) return null;
+  if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   if (signed.status !== "signed") return { status: "notice", text: "Sui signature cancelled. Try again." } as const;
-  if (sponsorship.expires_at_ms <= Date.now()) return { status: "notice", text: "That quote expired. Try again." } as const;
 
   // Keep the digest and reservation before asking the server to submit.
   const receipt = JSON.stringify({
@@ -174,19 +177,18 @@ type BridgeOutFlow = Omit<BridgeOutSession, "signer" | "terms"> & Readonly<{
   terms: Omit<MayanBridgeOutTerms, "idempotencyKey" | "expiresAtMs">;
   accountKey: string;
   getSigner: () => ReturnType<typeof blastWalletSigner>;
-  checkLoss: (() => Promise<Loss>) | null;
+  checkLoss: () => Promise<Loss>;
+  acceptedLoss?: Loss;
   onLoss: (loss: Loss) => void;
 }>;
 
-async function runBridgeOut({ checkLoss, onLoss, accountKey, getSigner, terms, ...session }: BridgeOutFlow) {
-  if (checkLoss) {
-    session.onStep("Checking rate");
-    const loss = await checkLoss();
-    if (!session.current()) return null;
-    if (asksFirst(loss)) {
-      onLoss(loss);
-      return null;
-    }
+async function runBridgeOut({ checkLoss, acceptedLoss, onLoss, accountKey, getSigner, terms, ...session }: BridgeOutFlow) {
+  session.onStep("Checking rate");
+  const loss = await checkLoss();
+  if (!session.current()) return null;
+  if (lossNeedsReview(loss, acceptedLoss)) {
+    onLoss(loss);
+    return null;
   }
 
   return withSendLock(accountKey, async () => {
@@ -220,7 +222,7 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   const { sessionIdentity } = viewer;
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const queryClient = useAppQueryClient();
-  const balances = useBalancesContext();
+  const { changed: balancesChanged } = useBalancesContext();
   const accountKey = sender ? `blast:mayan-send:${sender}` : null;
   const recorded = useSyncExternalStore(subscribeSendRecords, () => accountKey ? readBrowserStorage("local", accountKey) : null, () => null);
   const pending = parseReceipt(recorded);
@@ -246,12 +248,18 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   const resolution = settlement.data;
   useLayoutEffect(() => {
     if (!accountKey || !recorded || !resolution || resolution.digest !== parseReceipt(recorded)?.digest ||
-        readBrowserStorage("local", accountKey) !== recorded) return;
-    if (!terminalSettlement(resolution.state)) return;
-    dropSendRecord(accountKey);
-    if (resolution.state === "executed") balances.changed();
-    void queryClient.invalidateQueries({ queryKey: ["bridge", "out", "recent", sessionIdentity, sender] });
-  }, [accountKey, balances, queryClient, recorded, resolution, sender, sessionIdentity]);
+        !terminalSettlement(resolution.state)) return;
+    const controller = new AbortController();
+    void withSendLock(accountKey, async () => {
+      if (controller.signal.aborted || readBrowserStorage("local", accountKey) !== recorded) return;
+      dropSendRecord(accountKey);
+      if (resolution.state === "executed") balancesChanged();
+      void queryClient.invalidateQueries({ queryKey: ["bridge", "out", "recent", sessionIdentity, sender] });
+    }, controller.signal).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.error("Couldn’t clear the settled bridge record", error);
+    });
+    return () => controller.abort();
+  }, [accountKey, balancesChanged, queryClient, recorded, resolution, sender, sessionIdentity]);
 
   function acknowledge() {
     if (!accountKey || !recorded || !resolution?.canAcknowledge || resolution.digest !== pending?.digest) return;
@@ -378,8 +386,9 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
     return () => controller.abort();
   }, [sheetOpen]);
 
+  const refreshingRate = quote.isFetching && !repriced;
   const sendInput = bridgeOutSendInput({
-    wallet, sender, recipient, ask, approval, amount: atoms?.toString(), blocked: balance.status !== "ready" || short || pending !== null || (quote.isFetching && !repriced),
+    wallet, sender, recipient, ask, approval, amount: atoms?.toString(), blocked: balance.status !== "ready" || short || pending !== null || refreshingRate,
   });
   const busy = step !== null;
   const source = wallets.sources[info.kind];
@@ -407,7 +416,8 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
         { address: sender, signer: walletSession.selection === "wallet" || viewer.sessionIdentity === "wallet" ? "wallet" : "privy" },
         () => privy.current?.signer() ?? null,
       ),
-      checkLoss: confirmed ? null : () => bridgeOutLoss({
+      acceptedLoss: confirmed?.loss,
+      checkLoss: () => bridgeOutLoss({
         sent: Number(ask.amountIn64) / 10 ** input.decimals,
         minimum: Number(agreed.minimumOut) / 10 ** output.decimals,
         from, chain, to,
@@ -457,7 +467,7 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
   return {
     acknowledge, actionLabel, amount, amountError, ask, balance, balanceLabel, busy, chain, check, disableSend, edit,
     from, history, info, input, key, locked, lossOpen, minimum, notice, onPrivy, output, pending, quote,
-    recipient, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
+    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
     setCheck, setFrom, setLossOpen, setTo, settlement, sheetOpen, short, source, step, to, waitingForAmount, wallet,
   };
 }
@@ -613,12 +623,14 @@ function bridgeOutReadyLine({ ask, balance, sender, wallet }: BridgeOutView): st
 }
 
 function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: boolean }) {
-  const { ask, minimum, notice, pending, wallet } = form;
+  const { ask, minimum, notice, pending, refreshingRate, wallet } = form;
   if (pending) return <PendingBridgeOut form={form} pending={pending} />;
   if (notice && splitDiagnostic(notice).detail) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
-  const sendNote = signedIn && wallet && (minimum || !ask) ? bridgeOutReadyLine(form) : null;
+  const sendNote = signedIn && wallet && (minimum || !ask)
+    ? bridgeOutReadyLine(form) ?? (minimum && refreshingRate ? "Refreshing rate…" : null)
+    : null;
   return (
     <div className={styles.quoteMessage}>
       <BridgeOutRate form={form} />

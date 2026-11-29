@@ -163,9 +163,9 @@ function creatorFeeCopy(draft: LaunchState["draft"]) {
 
 function creatorWalletRow(state: LaunchState): readonly (readonly [string, ReviewValue])[] {
   const recipient = launchCreatorFeeRecipient(state.draft);
+  if (recipient.kind === "account") return [["Recipient", "Your Blast account"]];
   const wallet = recipient.kind === "address" ? recipient.address
-    : recipient.kind === "publishing_wallet" || (recipient.kind === "account" && !state.publishing)
-      ? state.selfAddress : null;
+    : recipient.kind === "publishing_wallet" ? state.selfAddress : null;
   return wallet ? [["Recipient", <CopyAddress key={wallet} copyLabel="Copy recipient address" label="Wallet" value={wallet} />]] : [];
 }
 

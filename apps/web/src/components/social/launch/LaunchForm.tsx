@@ -360,7 +360,7 @@ function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: Form; xAva
     <CrField error={<CrErr message={error} path={path} />} help={<span id={`${id}-help`}>{help}</span>} htmlFor={id} label={label}>
       <CrIn bad={Boolean(error)} describedBy={`${id}-help`} id={id} label={label}
         onLeave={launchStore.touch} onValue={edit}
-        path={path} placeholder="Your wallet" size="lg" type="text" value={value} />
+        path={path} placeholder={recipient.kind === "account" ? "Your Blast account" : "Your wallet"} size="lg" type="text" value={value} />
     </CrField>
   );
 }

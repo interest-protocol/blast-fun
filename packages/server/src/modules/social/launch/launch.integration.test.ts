@@ -291,6 +291,7 @@ test("wallet fee recipients are pinned in the coin package without changing the 
         method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet },
       }), testClient());
       const plan = await ok<LaunchPublishPlan>(await publish());
+      assert.ok(plan.core_original_package_id);
       const transaction = commands(plan);
       assert.equal(transaction.sender, KAI.wallet);
       const expected = await TEMPLATE.bytecode({

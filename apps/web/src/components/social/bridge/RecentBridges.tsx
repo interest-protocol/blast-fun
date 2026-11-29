@@ -7,6 +7,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
 import { explorerLink, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
@@ -112,7 +113,11 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
       <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
       <div className={styles.rowText}>
         <b><TickerText text={sentText} symbols={[row.fromSymbol]} /> {row.outbound ? "to" : "from"} {chain}</b>
-        <span role={state === "pending" ? undefined : "status"}><TickerText text={line} symbols={[row.toSymbol, "USDC"]} /></span>
+        <span role={state === "pending" ? undefined : "status"}>
+          {state === "failed"
+            ? <DiagnosticText message={diagnosticMessage("Bridge send failed.", { code: "bridge_send_failed" })} />
+            : <TickerText text={line} symbols={[row.toSymbol, "USDC"]} />}
+        </span>
       </div>
       <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
     </li>
@@ -122,7 +127,6 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
 function statusLine(state: TransferState, refundedTo: string, toAmount: string | null | undefined, symbol: string, gaveUp: boolean): string {
   const received = toAmount ? displayAmount(toAmount, symbol) : null;
   if (state === "done") return `Arrived · ${received ?? symbol}`;
-  if (state === "failed") return "Sui send failed";
   if (state === "refunded") return `Refunded ${refundedTo}`;
   if (gaveUp) return "Still going. Check Mayan.";
   return received ? `On the way · ≈ ${received}` : "On the way";

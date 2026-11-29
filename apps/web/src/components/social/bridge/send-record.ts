@@ -28,10 +28,11 @@ export function subscribeSendRecords(onChange: () => void) {
   };
 }
 
-export async function withSendLock<T>(key: string, work: () => Promise<T>): Promise<T> {
+export async function withSendLock<T>(key: string, work: () => Promise<T>, waitSignal?: AbortSignal): Promise<T> {
   // Closing the bridge or opening another tab must not start a second wallet prompt.
   if (!navigator.locks || !browserStorage("local")) throw sendRecordUnavailable();
-  return navigator.locks.request(key, { ifAvailable: true }, (lock) => {
+  // Only terminal cleanup waits for a lock. User actions fail fast if another tab owns it.
+  return navigator.locks.request(key, waitSignal ? { signal: waitSignal } : { ifAvailable: true }, (lock) => {
     if (!lock) throw sendRecordUnavailable();
     return work();
   });

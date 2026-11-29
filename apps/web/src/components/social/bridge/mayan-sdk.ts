@@ -16,7 +16,7 @@ import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
 import { assertSendTarget, guardQuote, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
-import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
+import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
 import { verifySolanaExpiry, type SolanaExpiry } from "./solana-expiry.ts";
 import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -27,6 +27,7 @@ import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission,
  */
 const ROUTES: QuoteOptions = { fastMctp: true, mctp: true, blink: true, swift: false, wormhole: false, shuttle: false, monoChain: false, gasless: false, fullList: true };
 const ERC20 = ["function balanceOf(address) view returns (uint256)"];
+const performWalletStep: WalletStep = (work) => work();
 const TOKEN_2022_PROGRAM = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
 /** The Mayan SDK, ethers and web3.js behind the card's `BridgeSdk`, on Mayan's RPCs. */
@@ -48,14 +49,19 @@ export function mayanSdk(): BridgeSdk {
 
   // Returns the hash once the wallet sends. `sendTransaction` would then poll the
   // wallet's own RPC with no time limit, which never ends for some smart-contract wallets.
-  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal, record = (provider: Eip1193) => provider): Promise<string> => {
+  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal, walletStep: WalletStep, record = (provider: Eip1193) => provider): Promise<string> => {
     signal.throwIfAborted();
     const chainId = CHAINS[chain].chainId!;
     const provider = await wallet.provider();
+    const withPrompt: Eip1193 = {
+      request: (args) => args.method === "eth_requestAccounts" || args.method === "eth_sendTransaction"
+        ? walletStep(() => provider.request(args))
+        : provider.request(args),
+    };
     // After a close, no request reaches the wallet, so no prompt opens. The network is
     // given, not detected: ethers retries a failed detection every second, forever.
     signal.throwIfAborted();
-    const signer = await new BrowserProvider(abortableProvider(record(provider), signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
+    const signer = await new BrowserProvider(abortableProvider(record(withPrompt), signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
     const walletChainId = Number(await signer.provider.send("eth_chainId", []));
     if (walletChainId !== chainId) throw new Error(`Wallet is on chain ${walletChainId}, not ${chain}`);
     return signer.sendUncheckedTransaction({ ...transaction, chainId });
@@ -91,20 +97,20 @@ export function mayanSdk(): BridgeSdk {
       return BigInt(await new Contract(token.mayan, ERC20, provider).getFunction("balanceOf")(owner));
     },
     allowanceEnough: (quote, wallet, chain) => isEvmSwapAllowanceEnough(quote, wallet.address, evm(chain)),
-    async approve(quote, request, wallet, signal) {
+    async approve(quote, request, wallet, signal, walletStep = performWalletStep) {
       const { chain } = request;
       signal.throwIfAborted();
       const provider = evm(chain);
       const transactions = await getEvmSwapApproveTxs(quote, wallet.address, provider);
       for (const transaction of transactions) {
         // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Approvals are ordered (a reset to zero comes before the new allowance); each must be mined before the next is signed.
-        const hash = await sendEvm(wallet, chain, transaction, signal);
+        const hash = await sendEvm(wallet, chain, transaction, signal, walletStep);
         // react-doctor-disable-next-line react-doctor/async-await-in-loop -- The next approval depends on this receipt.
         const receipt = await provider.waitForTransaction(hash, 1, 120_000);
         if (receipt?.status !== 1) throw new Error("The token approval did not confirm.");
       }
     },
-    async send(quote, request, wallet, onSigned, signal) {
+    async send(quote, request, wallet, onSigned, signal, walletStep = performWalletStep) {
       signal.throwIfAborted();
       const checkQuote = () => {
         const result = guardQuote(quote, request, Date.now());
@@ -114,7 +120,7 @@ export function mayanSdk(): BridgeSdk {
         if (readEvmSubmission(wallet.address)) throw new Error("An earlier transfer from this wallet has no clear answer");
         const payload = await evmPayload(quote, request, wallet);
         assertSendTarget(quote, payload.to);
-        const hash = await sendEvm(wallet, request.chain, { to: payload.to, data: payload.data, value: payload.value }, signal,
+        const hash = await sendEvm(wallet, request.chain, { to: payload.to, data: payload.data, value: payload.value }, signal, walletStep,
           (provider) => recordingProvider(provider, wallet.address, request.chain, checkQuote));
         onSigned(hash);
         return hash;
@@ -129,7 +135,7 @@ export function mayanSdk(): BridgeSdk {
         // Mayan can broadcast as soon as its signer resolves. Record the exact signed transaction first.
         rememberSolanaSubmission(wallet.address, signature, expiry);
         onSigned(signature);
-      }, checkQuote);
+      }, checkQuote, walletStep);
       const { signature } = await swapFromSolana(quote, wallet.address, request.blastAddress, null, sign, connection, []);
       return signature;
     },
@@ -180,15 +186,16 @@ class BridgeSolanaConnection extends Connection {
 }
 
 /** Privy signs bytes; the SDK hands over web3.js transactions. */
-function solanaSigner(wallet: SolanaWallet, signal: AbortSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void) {
+function solanaSigner(wallet: SolanaWallet, signal: AbortSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void, walletStep: WalletStep) {
   async function sign(transaction: Transaction): Promise<Transaction>;
   async function sign(transaction: VersionedTransaction): Promise<VersionedTransaction>;
   async function sign(transaction: Transaction | VersionedTransaction): Promise<Transaction | VersionedTransaction> {
     signal.throwIfAborted();
     checkQuote();
-    const signed = transaction instanceof VersionedTransaction
-      ? VersionedTransaction.deserialize(await wallet.signTransaction(transaction.serialize()))
-      : Transaction.from(await wallet.signTransaction(transaction.serialize({ requireAllSignatures: false, verifySignatures: false })));
+    const versioned = transaction instanceof VersionedTransaction;
+    const bytes = versioned ? transaction.serialize() : transaction.serialize({ requireAllSignatures: false, verifySignatures: false });
+    const reply = await walletStep(() => wallet.signTransaction(bytes));
+    const signed = versioned ? VersionedTransaction.deserialize(reply) : Transaction.from(reply);
     onSigned(signed);
     return signed;
   }

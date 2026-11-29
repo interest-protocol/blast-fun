@@ -366,7 +366,7 @@ test("funds drawn from anyone but the sender are refused", async () => {
 const wallet = Ed25519Keypair.generate();
 const EMBEDDED = wallet.toSuiAddress();
 
-function service(env: Record<string, string>) {
+function service(env: Record<string, string>, clock = () => new Date(CLOCK)) {
   const limits = new MemoryLimiter();
   const chain = fixtureChain();
   const reservations = memoryReservations();
@@ -396,7 +396,7 @@ function service(env: Record<string, string>) {
       swapTargets: [],
       tradeFee: () => null,
     }),
-    clock: () => new Date(CLOCK),
+    clock,
     limits,
   });
   return { sponsor, reservations, todayCalls, limits };
@@ -580,6 +580,27 @@ test("definite keyed budget and slot refusals replay before rebuilding and never
     assert.deepEqual(s.limits.calls, counts);
     assert.equal(s.reservations.rows.length, 0);
   }
+});
+
+test("a bridge-out deadline reached during budget work refuses the attempt without reserving gas", async (t) => {
+  let now = CLOCK.getTime();
+  const s = service(identity({ cctp: SUI_CCTP_V2_IDENTITY }), () => new Date(now));
+  const request = {
+    caller: { kind: "privy" as const, did: DID }, presaleId: null, sender: EMBEDDED, kindBytes: await embeddedBurn(),
+    intent: "bridge_out" as const, ip: "198.51.100.4", reservationId: "66666666-6666-4666-8666-666666666666", validBeforeMs: now + 12_000,
+  };
+  const consume = s.limits.consume.bind(s.limits);
+  t.mock.method(s.limits, "consume", async (...args: Parameters<typeof consume>) => {
+    const result = await consume(...args);
+    if (args[0] === "mayan_bridge_out_global_daily") now = request.validBeforeMs;
+    return result;
+  });
+  const refused = (error: unknown) => error instanceof KeyedSponsorRefusal && error.reason === "claim_busy";
+  await assert.rejects(s.sponsor.sponsorBridgeOut(request), refused);
+  assert.deepEqual(await s.reservations.store.budgetAttempt!(request.reservationId), { state: "refused", refusalReason: "claim_busy" });
+  await assert.rejects(s.sponsor.sponsorBridgeOut(request), refused);
+  assert.equal(s.reservations.rows.length, 0);
+  assert.deepEqual(s.limits.calls, ["mayan_bridge_out_account_daily", "mayan_bridge_out_global_daily"]);
 });
 
 test("a thrown shared limiter error remains ambiguous and is never counted again", async (t) => {

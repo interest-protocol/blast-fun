@@ -698,24 +698,21 @@ async function countBudgets(
     await countSponsorBudgets(dependencies.limits, request, ipCounted);
   } catch (error) {
     if (request.reservationId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
-      await dependencies.reservations.refuseBudgetAttempt!(request.reservationId, error.bucket as SponsorBudgetRefusal, clock());
-      throw new KeyedSponsorRefusal(error.bucket as SponsorBudgetRefusal);
+      await refuseKeyedAttempt(dependencies, request.reservationId, error.bucket as SponsorBudgetRefusal, clock());
     }
     // A thrown limiter error leaves consumption ambiguous; never reset or recount it.
     throw error;
   }
 }
 
-/** A keyed withdrawal whose slot claim failed records the refusal, so its identity never retries the budgets. */
-async function requireKeyedClaim(
+/** A definite refusal finalizes the keyed attempt without counting its budgets again. */
+async function refuseKeyedAttempt(
   dependencies: PresaleSponsorServiceDependencies,
   reservationId: string,
-  status: Awaited<ReturnType<SponsorReservationStore["claim"]>>["status"],
-  clock: () => Date,
-): Promise<void> {
-  if (status === "claimed") return;
-  const reason = status === "full" ? "open_reservations" : "claim_busy";
-  await dependencies.reservations.refuseBudgetAttempt!(reservationId, reason, clock());
+  reason: SponsorBudgetRefusal,
+  now: Date,
+): Promise<never> {
+  await dependencies.reservations.refuseBudgetAttempt!(reservationId, reason, now);
   throw new KeyedSponsorRefusal(reason);
 }
 
@@ -761,7 +758,9 @@ async function requireClaimed(
   claimedAt: Date,
   clock: () => Date,
 ): Promise<Extract<SponsorClaimResult, { status: "claimed" }>> {
-  if (reservationId !== undefined) await requireKeyedClaim(dependencies, reservationId, claim.status, clock);
+  if (reservationId !== undefined && claim.status !== "claimed") {
+    await refuseKeyedAttempt(dependencies, reservationId, claim.status === "full" ? "open_reservations" : "claim_busy", clock());
+  }
   if (claim.status === "full")
     throw openCapExceeded(claim.nextExpiry, claimedAt);
   // Another request of this account held the claim lock past the lock timeout (B-005).
@@ -838,7 +837,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     ]);
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
-    checkBridgeOutSigningTime(body.validBeforeMs, clock);
+    if (!hasBridgeOutSigningTime(body.validBeforeMs, clock())) throw new PresaleRouteError("service_unavailable");
     if (request.reservationId !== undefined) {
       const completed = await firstKeyedBudgetAttempt(dependencies, request, request.reservationId, clock());
       if (completed) return completed;
@@ -849,8 +848,13 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     // Legacy flows claim and complete in separate short writes. A keyed
     // withdrawal stores its reservation, bytes and budget completion atomically.
     // Nothing is reserved elsewhere: the sponsor address balance pays at execute.
-    const claimedAt = clock();
     const transactionBytes = build(budget);
+    const claimedAt = clock();
+    if (!hasBridgeOutSigningTime(body.validBeforeMs, claimedAt)) {
+      // The budgets were counted, but the wallet no longer has time to sign.
+      if (request.reservationId !== undefined) await refuseKeyedAttempt(dependencies, request.reservationId, "claim_busy", claimedAt);
+      throw new PresaleRouteError("service_unavailable");
+    }
     const normalExpiry = claimedAt.getTime() + SPONSOR_RESERVATION_SECONDS * 1_000 - SPONSOR_EXPIRY_MARGIN_MS;
     const expiresAt = new Date(Math.min(normalExpiry, body.validBeforeMs ?? normalExpiry));
     const completion = { txBytes: transactionBytes, digest: TransactionDataBuilder.getDigestFromBytes(transactionBytes), expiresAt };
@@ -889,10 +893,8 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
   };
 }
 
-function checkBridgeOutSigningTime(validBeforeMs: number | undefined, clock: () => Date) {
-  if (validBeforeMs !== undefined && validBeforeMs <= clock().getTime() + 10_000) {
-    throw new PresaleRouteError("service_unavailable");
-  }
+function hasBridgeOutSigningTime(validBeforeMs: number | undefined, now: Date) {
+  return validBeforeMs === undefined || validBeforeMs > now.getTime() + 10_000;
 }
 
 /**
