@@ -268,14 +268,19 @@ Cloudflare's ranges (Verified Proxy Lite is undocumented on this):
 
 1. Deploy a throwaway Vercel project on the same team with one route that
    returns the request's `x-vercel-forwarded-for`, `x-forwarded-for`,
-   `x-real-ip` and `cf-connecting-ip` as JSON.
+   `x-real-ip` and `cf-connecting-ip` as JSON. Deploy it to production (preview
+   URLs may sit behind Vercel's login) and use its `<project>.vercel.app`.
 2. From any Worker (a free `workers.dev` one will do: a Worker fetching a
    host outside Cloudflare sets the client IP headers itself), fetch it once
    with `CF-Connecting-IP: 203.0.113.99`.
-3. `x-vercel-forwarded-for` must be a Cloudflare address. If it is
-   `203.0.113.99`, any Cloudflare account can choose Vercel's own header
-   today, whatever this code does: stop and re-plan. Delete the project
-   either way.
+3. The echoed `cf-connecting-ip` must be `203.0.113.99`, or the spoof never
+   arrived and the test proves nothing. Then read `x-vercel-forwarded-for`:
+   - an address in [Cloudflare's ranges](https://www.cloudflare.com/ips/): good;
+   - `203.0.113.99`: any Cloudflare account can choose Vercel's own header
+     today, whatever this code does. Stop and re-plan;
+   - anything else: the test is broken. Do not read it as good.
+
+   Delete the project either way.
 
 Rotate `BLAST_CLOUDFLARE_SECRET` by changing the Cloudflare rule and Vercel
 together. While they disagree, proxied requests fall back to the Cloudflare
