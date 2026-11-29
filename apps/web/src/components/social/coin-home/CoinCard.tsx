@@ -42,6 +42,15 @@ export type CoinCardProps = Readonly<{
   watchlist?: boolean;
 }>;
 
+function marketTiming(coin: HomeCoin, marketCap: string | null | undefined, loading: boolean) {
+  const held = "retainedMarketAsOf" in coin;
+  const stamp = held ? coin.retainedMarketAsOf : undefined;
+  return {
+    "data-timing-state": held || (marketCap == null && loading) ? "pending" : undefined,
+    "data-timing-as-of": typeof stamp === "number" ? stamp : undefined,
+  };
+}
+
 /**
  * One row of the Coins table (plan decision 7): Coin · MCap · price change ·
  * Volume · Holders · Status, then the row's actions. Every row draws every
@@ -58,7 +67,7 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
   const filling = coin.curve != null && coin.curve.lifecycle !== "migrated";
   const { text: volume, label: volumeLabel } = marketVolume(coin);
   return (
-    <li className={styles.item} data-lifecycle={coin.lifecycle} data-list-row={homeCoinKey(coin)} role="none">
+    <li className={styles.item} {...marketTiming(coin, marketCoin.mobile_market?.market_cap_usd, marketLoading)} data-lifecycle={coin.lifecycle} data-list-row={homeCoinKey(coin)} role="none">
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
         <CoinIdentity coin={coin} pops={pops} id={id} nowMs={nowMs} venue={status.venue || filling ? null : coin.venue} />
         <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />

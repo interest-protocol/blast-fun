@@ -23,6 +23,10 @@ import { featuredPresalesQuery } from "../queries.ts";
 /** Pins are editorial and change rarely, so Home asks once a minute (the Bonding board asks every 15 s). */
 const PIN_POLL_MS = 60_000;
 
+function discoveryPending(answer: DiscoveryResponse | undefined) {
+  return answer?.section.state !== "available" && answer?.section.state !== "empty";
+}
+
 function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: QueryClient) {
   // With no pins, reuse the Bonding hero's already ranked live curve and its refresh.
   const heroCurve = featured?.featured === false ? closestLiveCurve(featured) : undefined;
@@ -37,9 +41,13 @@ function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: Qu
     ...closestLiveCurveQuery(cursor),
     refetchInterval: (query) => pollInterval(PIN_POLL_MS, query),
   }, client);
-  if (heroCurve) return { row: heroCurve, metrics: featured?.metrics };
-  if (rankedCurve) return { row: rankedCurve, metrics: ranking.data?.metrics };
-  return { row: closestLiveCurve(laterPages.data), metrics: laterPages.data?.metrics };
+  if (heroCurve) return { row: heroCurve, answer: featured, pending: false };
+  if (rankedCurve) return { row: rankedCurve, answer: ranking.data, pending: ranking.isError || discoveryPending(ranking.data) };
+  return {
+    row: closestLiveCurve(laterPages.data),
+    answer: laterPages.data,
+    pending: ranking.isError || discoveryPending(ranking.data) || (cursor !== null && (laterPages.isError || discoveryPending(laterPages.data))),
+  };
 }
 
 export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPresales = null, curves: seededCurves = null }: Readonly<{
@@ -57,16 +65,17 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
   const [seed] = useState(() => initialPinSeed);
   const sales = eligibleFeatured(presales.data ?? [], now);
   const pinnedCurves = curves.data?.featured === true ? (pageOf(curves.data)?.rows ?? []) : [];
-  const { row: nearest, metrics } = useClosestLiveCurve(curves.data, client);
+  const { row: nearest, answer: closestRead, pending: closestPending } = useClosestLiveCurve(curves.data, client);
   const closestCurve = nearest && !pinnedCurves.some((row) => row.coinType === nearest.coinType) ? nearest : undefined;
   const curveRows = closestCurve ? [...pinnedCurves, closestCurve] : pinnedCurves;
   const slides = shuffleFeaturedBy([
     ...sales.map((sale) => ({ id: `presale:${sale.presale_id}`, sale })),
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
-  if (slides.length === 0) return null;
+  const waiting = closestPending || !presales.data || presales.isError || curves.isError || discoveryPending(curves.data);
+  if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
-    <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
+    <section aria-label="Launch highlights" data-timing-state={waiting ? "pending" : "settled"} className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
@@ -74,12 +83,14 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
           }
           const { row } = slide;
           const featured = row !== closestCurve;
+          const answer = featured ? curves.data : closestRead;
           return (
             <FeaturedCurve
               className={`card ${styles.curve}`}
               featured={featured}
               key={slide.id}
-              metrics={(featured ? curves.data?.metrics : metrics)?.[row.launchId]}
+              metrics={answer?.metrics?.[row.launchId]}
+              timingAsOf={answer?.section.provenance?.timestampMs ?? undefined}
               nowMs={now}
               // Only a pin can be in its opening round; the closest curve is live.
               openingRound={curves.data?.openingRounds?.[row.launchId]}

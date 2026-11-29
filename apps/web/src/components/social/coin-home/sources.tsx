@@ -37,6 +37,18 @@ import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
 
+function listTiming({ data, isError, isPlaceholderData }: Readonly<{
+  data?: Readonly<{ as_of?: AsOf }>;
+  isError: boolean;
+  isPlaceholderData: boolean;
+}>) {
+  const stamp = data?.as_of;
+  return {
+    timingAsOf: stamp?.timestamp_ms,
+    timingPending: !data || isError || isPlaceholderData || (stamp?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS,
+  };
+}
+
 /** What every source list shares: the view and the clock. */
 export type ListProps = Readonly<{
   source: HomeSource;
@@ -48,6 +60,8 @@ export type ListProps = Readonly<{
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
+  timingAsOf?: number;
+  timingPending?: boolean;
   /** Discover's tab (its stage and order) and how a header changes the order; the other sources keep their own order. */
   stage?: HomeStage;
   sort?: HomeSort;
@@ -143,13 +157,13 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   if (result) return <>
     {controls}
     {empty ? null : <ListHead {...head} table={false} />}
-    <div aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
+    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
   </>;
   return (
     <>
       {controls}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Rows are grid list items that restack on a phone and slide when ranks move; a native table cannot take that layout, so ARIA table roles give the sorted headers their columns. */}
-      <div aria-label="Coins" data-source={props.source} role="table">
+      <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-source={props.source} role="table">
         <ListHead {...head} />
         <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
@@ -332,7 +346,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: data !== undefined && read.isFetching }}
+        props={{ ...props, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
         result={result}
         empty={data === undefined ? error !== null : coins.length === 0}
         swapping={previous !== undefined}
@@ -421,11 +435,11 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
   const coins = read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins;
   useLastPage(props.page, settled?.pages, props.onPage);
   const accountState = followingAccountState(viewer);
-  if (accountState) return accountState;
+  if (accountState) return <div data-timing-state={!viewer.sessionPending && !viewer.signedIn ? "settled" : "pending"}>{accountState}</div>;
   const refresh = () => void read.refetch({ cancelRefetch: false });
   const error = listReadError(read, data !== undefined, refresh);
   if (data === undefined || (read.isPlaceholderData && coins.length === 0)) {
-    return error ?? <PendingPanel label="Loading coins" />;
+    return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   }
   return (
     <>
@@ -438,7 +452,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         swapping={read.isPlaceholderData}
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: read.isFetching }}
+        props={{ ...props, marketLoading: read.isFetching, ...listTiming(read) }}
         result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
         empty
       />
@@ -484,24 +498,24 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   const page = Math.min(props.page, pages);
   const shown = useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]);
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
-  if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
-  if (!viewer.signedIn) return <SignInState what="your watchlist" />;
-  if (snapshot.status === "loading" || snapshot.status === "idle") return <PendingPanel label="Loading your watchlist" />;
+  if (viewer.sessionPending) return <div data-timing-state="pending"><PendingPanel label="Restoring your session" /></div>;
+  if (!viewer.signedIn) return <div data-timing-state="settled"><SignInState what="your watchlist" /></div>;
+  if (snapshot.status === "loading" || snapshot.status === "idle") return <div data-timing-state="pending"><PendingPanel label="Loading your watchlist" /></div>;
   if (snapshot.status === "error") {
-    return <EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" />;
+    return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);
-  if (query.data === undefined) return error ?? <PendingPanel label="Loading coins" />;
+  if (query.data === undefined) return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   const missing = query.data.missing;
   return (
     <>
       <ResultsAnnouncement props={props} count={liveCoins.length} pages={pages} />
       <FreshnessNote asOf={query.data.as_of} />
-      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
+      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, ...listTiming(query) }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
       {error}
       {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved sales are on the presales page’s Watchlist.</p> : null}
     </>

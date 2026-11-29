@@ -119,6 +119,13 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     why: "Social card image fetched by unfurlers.",
   },
   {
+    name: "vercel-timing-drain",
+    methods: ["POST"],
+    path: /^\/api\/launchpad\/observability\/timing-drain$/,
+    when: (request) => /^[a-f\d]{40}$/i.test(request.headers.get("x-vercel-signature") ?? ""),
+    why: "Vercel sends no page cookie. The receiver verifies the exact body against its signature.",
+  },
+  {
     name: "gate-refresh",
     methods: ["GET"],
     path: new RegExp(`^${GATE_REFRESH_PATH.replaceAll("/", "\\/")}$`),

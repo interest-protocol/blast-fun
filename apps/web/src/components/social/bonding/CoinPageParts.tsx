@@ -61,6 +61,15 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   );
 }
 
+type NumberTiming = Readonly<{ pending: boolean; asOf?: number | null }>;
+
+function numberTiming(timing: NumberTiming | undefined) {
+  return {
+    "data-timing-state": timing && (timing.pending ? "pending" : "settled"),
+    "data-timing-as-of": timing?.asOf ?? undefined,
+  };
+}
+
 export function CoinPriceFigure({ price, tradeId, quoteSymbol, quoteMark }: Readonly<{
   price: string; tradeId: string | null; quoteSymbol?: string; quoteMark?: ReactNode;
 }>) {
@@ -130,9 +139,9 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * a page with no supply: the price alone.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, timing }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
-  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode;
+  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; timing?: NumberTiming;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -140,7 +149,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const hasPrice = price != null;
   if (!hasPrice && !currency && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
-    {hasPrice || activity ? <div className={styles.marketPrice}>
+    {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
       {hasPrice && <MarketFigures price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
@@ -171,24 +180,25 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
   </>;
 }
 
-export function Fact({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
+  return <div {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
 export function MarketOverview({
-  fdv, fdvFigure, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null,
+  fdv, fdvFigure, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode;
   holders?: number | null; holdersFigure?: ReactNode;
   volume?: string | null; volumeFigure?: ReactNode;
   venue?: string | null; tradeId?: string | null;
+  timing?: NumberTiming;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
   if (fdvValue == null && holdersValue == null && volumeValue == null && !venue) return null;
-  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview">
+  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
       {fdvValue == null ? null : <Fact label="FDV">{fdvValue}</Fact>}
       {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}

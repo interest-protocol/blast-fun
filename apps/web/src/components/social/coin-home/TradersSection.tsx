@@ -159,6 +159,13 @@ function traderTotal(data: HomeTradersPage): string {
   return `${countWords(data.total, "trader", "traders")}${data.search ? " found · Ranks are global" : " ranked"}`;
 }
 
+function traderTiming(query: ReturnType<typeof useTraderRead>, searchFailed: boolean) {
+  return {
+    timing: query.data && !query.isError && !query.isPlaceholderData && !searchFailed ? "settled" as const : "pending" as const,
+    asOf: query.data?.as_of?.timestamp_ms,
+  };
+}
+
 export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number }>) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -177,7 +184,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
     <div role="status" className="sr">
       {traderCount(query.data, query.isError)}
     </div>
-    <TableCard>
+    <TableCard {...traderTiming(query, issue !== null)}>
       {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending}>
         <TraderContent data={query.data} error={query.isError} rows={pagination.rows} open={open}
           onToggle={(key) => setOpen((current) => current === key ? null : key)} onRetry={() => void query.refetch()} />

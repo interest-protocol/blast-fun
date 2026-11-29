@@ -230,7 +230,14 @@ function useChartViewControls({
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
-  return { source, quoteUsd, tradeUsd, marketCap, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, ...drawing };
+  const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
+  const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
+  const timing = {
+    "data-timing-state": visible.length > 0 && visible.every(({ section }) => section?.state === "available" || section?.state === "empty") && !drawing.missingPriceUnits
+      ? "settled" : "pending",
+    "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
+  };
+  return { source, quoteUsd, tradeUsd, marketCap, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -319,7 +326,7 @@ export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Re
   const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, updates, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
   if (props.compact) return <CompactChart view={view} />;
   return (
-    <div className={styles.chart}>
+    <div className={styles.chart} {...view.timing}>
       <ChartControlsPanel view={view} />
 
       <ChartLegend view={view} />
@@ -585,7 +592,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     </div>
     <ChartLastTrade />
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage}>
+      <div className={styles.plotStage} {...view.timing}>
         <CompactChartBody view={view} traders={traders} />
         <CompactStatus view={view} />
       </div>

@@ -256,7 +256,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   return (
 
     // While lists are late, one line stands in for every section whose list came back empty (CoinHome.module.css).
-    <div ref={listRoot} className={styles.home} data-late={late || undefined}>
+    <div ref={listRoot} className={styles.home} data-timed-page="home" data-timing-state={late ? "pending" : undefined} data-late={late || undefined}>
       <PageHeader actions={phone ? undefined : customize} title="Home" />
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
@@ -286,14 +286,14 @@ function DiscoverTabs({ state, query, onChange, panelId, children }: Readonly<{ 
 
 function DiscoverSource({ read, props, query }: DiscoverProps) {
   return (
-    <Suspense fallback={<div className={styles.pending}><DiscoverPending props={props} /></div>}>
+    <Suspense fallback={<div className={styles.pending} data-timing-state="pending"><DiscoverPending props={props} /></div>}>
       <HomeRead read={read}>{(data) => <DiscoverList initial={data} props={props} query={query} />}</HomeRead>
     </Suspense>
   );
 }
 
 function HomePending({ rows }: Readonly<{ rows: number }>) {
-  return <div className={styles.pending}><TableCard><ListSkeleton rows={rows} /></TableCard></div>;
+  return <div className={styles.pending} data-timing-state="pending"><TableCard><ListSkeleton rows={rows} /></TableCard></div>;
 }
 
 function HomeRead<Data>({ read, children }: Readonly<{ read: SectionSeed<Data>; children: (data: Data | null) => ReactNode }>) {

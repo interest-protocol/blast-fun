@@ -270,10 +270,20 @@ function delayNote(coin: HomeCoin | null, failed: boolean, asOf: AsOf | null, no
   );
 }
 
+function overviewTiming(coinAsOf: AsOf | null, marketAsOf: AsOf | undefined, now: number, listening: boolean, pending: boolean) {
+  const stamps = [coinAsOf, marketAsOf].filter((stamp) => stamp != null);
+  const delayed = !listening && stamps.some((stamp) => stamp.lag_ms > 60_000 || now - stamp.timestamp_ms > 60_000);
+  return {
+    pending: pending || delayed,
+    asOf: stamps.length ? Math.min(...stamps.map((stamp) => stamp.timestamp_ms)) : undefined,
+  };
+}
+
 export function SaleMarketView({
   coin,
   market = null,
   marketLoading = false,
+  marketFailed = false,
   venue,
   liquidity,
   loading,
@@ -294,6 +304,7 @@ export function SaleMarketView({
   /** The coin market read (`GET /api/social/home/market`): the FDV and liquidity tiles and the price's dollar move. */
   market?: HomeCoinMarket | null;
   marketLoading?: boolean;
+  marketFailed?: boolean;
   venue?: string | null;
   liquidity: (SocialPresaleShare & Pick<HomeCoin, "symbol" | "decimals"> & Partial<Pick<HomeCoin, "coin_type">>) | null;
   loading: boolean;
@@ -311,8 +322,10 @@ export function SaleMarketView({
 }>) {
   const fdv = live?.fdvUsd ?? market?.fdv_usd;
   const tradeId = market?.price_as_of_ms == null ? null : String(market.price_as_of_ms);
+  const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
   const overview = <MarketOverview
     fdv={fdv}
+    timing={timing}
     fdvFigure={fdv != null
       ? <InspectValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</InspectValue>
       : marketLoading ? <SkeletonText>0000</SkeletonText> : null}
@@ -449,6 +462,7 @@ export function SaleMarket({
       coin={coin}
       market={market}
       marketLoading={marketQuery.isPending}
+      marketFailed={marketQuery.isError}
       venue={sale.venue}
       liquidity={
         terms
@@ -566,6 +580,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   if (!caps && leads) cap = { figure: NO_VALUE, reserve: null };
   return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
+    timing={{ pending: !shown && (held || currency?.pending === true || market.price_usd !== null), asOf: shown?.provenance.timestampMs }}
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={shown.cursor} /> : NO_VALUE}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}

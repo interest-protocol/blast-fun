@@ -93,7 +93,7 @@ function spreadFallback(everyMs: number | false, read: Parameters<typeof pollInt
 }
 
 /** The server seeds one shared query; mutations, infra hints and deadlines refresh it. */
-export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): SocialPresaleDetail {
+export function useSaleDetailRead(detail: SocialPresaleDetail, nowMs: number) {
   const client = useAppQueryClient();
   const hints = tabActivityHints();
   const connected = useSyncExternalStore(hints?.subscribeConnection ?? noSubscription, hints?.connected ?? disconnected, disconnected);
@@ -108,7 +108,11 @@ export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): Socia
     nowMs,
     client,
   );
-  return isSaleDetail(query.data, id) ? query.data : detail;
+  return { detail: isSaleDetail(query.data, id) ? query.data : detail, readFailed: query.isError };
+}
+
+export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): SocialPresaleDetail {
+  return useSaleDetailRead(detail, nowMs).detail;
 }
 
 /** Whether the public read's body is this sale's detail (the query is shared with readers that take only a part of it). */

@@ -14,8 +14,8 @@ import { TABLE_PAGE_MOTION_EVENT, TABLE_PAGE_SETTLED_EVENT } from "./use-table-p
  * a layer of its own, so a page turn can resize the card with a transform
  * (`use-table-page-motion.ts`) while the rows inside never scale.
  */
-export function TableCard({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
-  return <div className={clsx(styles.tableCard, className)}>
+export function TableCard({ children, className, timing, asOf }: Readonly<{ children: ReactNode; className?: string; timing?: "pending" | "settled"; asOf?: number }>) {
+  return <div className={clsx(styles.tableCard, className)} data-timing-state={timing} data-timing-as-of={asOf}>
     <span aria-hidden="true" className={styles.sectionSurface} data-table-surface="" />
     {children}
   </div>;
