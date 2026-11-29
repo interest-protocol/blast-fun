@@ -140,7 +140,11 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
   const solana = useMemo<SolanaWallet | null>(() => solanaSource && {
     kind: "solana",
     address: solanaSource.address,
-    signMessage: async (message) => (await signMessage({ message, wallet: solanaSource })).signature,
+    signMessage: "solana:signMessage" in solanaSource.standardWallet.features &&
+      solanaSource.standardWallet.accounts.some((account) =>
+        account.address === solanaSource.address && account.features.includes("solana:signMessage"))
+      ? async (message) => (await signMessage({ message, wallet: solanaSource })).signature
+      : undefined,
     signTransaction: async (transaction) => (await signTransaction({ transaction, wallet: solanaSource, chain: "solana:mainnet" })).signedTransaction,
   }, [signMessage, signTransaction, solanaSource]);
 

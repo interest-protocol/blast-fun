@@ -55,7 +55,7 @@ function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
  * Privy provider anywhere above the card, which is the real `BridgeCard`
  * behind `BridgeScreen`'s lazy import.
  */
-async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false) {
+async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, signedIn = !reverseEnabled) {
   const container = dom.document.createElement("div");
   // Menus draw into the Blast UI root.
   container.setAttribute("data-blast-ui", "");
@@ -67,7 +67,7 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false) 
   await act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={!reverseEnabled} />
+        <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={signedIn} />
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
@@ -140,6 +140,33 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
     await act(async () => card.button("Switch to Solana to Sui")!.click());
     assert.ok(card.button("From Solana. Change chain"));
     assert.equal(card.wallet(), null);
+  } finally {
+    await card.unmount();
+  }
+});
+
+test("a transaction-only Solana account gets an explanation before the Bridge button", async () => {
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  const address = "11111111111111111111111111111111";
+  const wallet = {
+    address,
+    standardWallet: {
+      name: "Solana test wallet",
+      features: { "solana:signMessage": {} },
+      accounts: [{ address, features: ["solana:signTransaction"] }],
+    },
+    disconnect: async () => undefined,
+  } as unknown as PrivySourceWallets["solana"][number];
+  try {
+    const sources = sourceWallets([], false);
+    await act(async () => card.store.publish({ ...sources, solana: [wallet] }));
+    const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
+    await act(async () => flip.click());
+    await act(async () => card.button("To Base. Change chain")!.click());
+    const solana = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((option) => option.textContent === "Solana"), "the Solana chain");
+    await act(async () => solana.click());
+    assert.match(card.text(), /Use a Solana wallet that can sign messages\./);
+    assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
   } finally {
     await card.unmount();
   }
