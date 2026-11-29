@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { bondingAuditHeaders } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { bondingCatalogPath } from "#web/lib/bonding-catalog.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -95,7 +96,7 @@ export function bondingHeroRead(dependencies: Dependencies) {
  * Request's signal stops reaching its fetch once the Request is collected, and nothing bounds a
  * stalled body, so the deadline is kept here. An abandoned read ends at its relay's own timeout.
  */
-function beforeDeadline<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+export function beforeDeadline<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
   read.catch(() => {});
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -105,15 +106,8 @@ function beforeDeadline<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Seed returning document visits that already pass the catalog's first-party gate. */
-export async function readBondingCatalogSeed(
-  requestHeaders: Headers,
-  {
-    relay = backendFirstPartyRead,
-    deadlineMs = 1_200,
-    gate = webConfig().gate,
-  }: Readonly<{ relay?: Relay; deadlineMs?: number; gate?: GateConfig }> = {},
-): Promise<BondingCatalogSeed | null> {
+/** The first catalog page can be seeded only after the same gate as the browser read. */
+export function admittedBondingCatalogUrl(requestHeaders: Headers, gate: GateConfig): URL | null {
   if (requestHeaders.get("sec-fetch-dest") !== "document" ||
     requestHeaders.has("rsc") ||
     requestHeaders.has("next-router-prefetch") ||
@@ -122,7 +116,19 @@ export async function readBondingCatalogSeed(
 
   const url = new URL(bondingCatalogPath("bonding", "progress", "", null), SITE_ORIGIN);
   const cookie = requestHeaders.get("cookie");
-  if (cookie === null || apiGateVerdict(new Request(url, { headers: { cookie } }), { gate }).kind !== "pass") return null;
+  return cookie !== null && apiGateVerdict(new Request(url, { headers: { cookie } }), { gate }).kind === "pass" ? url : null;
+}
+
+export async function readBondingCatalogSeed(
+  requestHeaders: Headers,
+  {
+    relay = backendFirstPartyRead,
+    deadlineMs = 1_200,
+    gate = webConfig().gate,
+  }: Readonly<{ relay?: Relay; deadlineMs?: number; gate?: GateConfig }> = {},
+): Promise<BondingCatalogSeed | null> {
+  const url = admittedBondingCatalogUrl(requestHeaders, gate);
+  if (!url) return null;
 
   const nowMs = Date.now();
   const signal = AbortSignal.timeout(deadlineMs);
@@ -146,3 +152,14 @@ export const readBondingHeroFromBackend = bondingHeroRead({
   privateRelay: backendPrivateServerRead,
   deadlineMs: 2_000,
 });
+
+/** The unchanged route with a dev-only origin label for the comparison. */
+export function readBondingControlHero(requestHeaders: Headers, run: string) {
+  return bondingHeroRead({
+    origin: SITE_ORIGIN,
+    headers: async () => bondingAuditHeaders(requestHeaders, run),
+    publicRelay: backendFirstPartyRead,
+    privateRelay: backendPrivateServerRead,
+    deadlineMs: 2_000,
+  })();
+}

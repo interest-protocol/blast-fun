@@ -1,3 +1,4 @@
+import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
 import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import {
@@ -76,7 +77,7 @@ export function privateBackendRelay(
         // Owners retain redirect policy; transport never follows with signed credentials.
         redirect: "manual",
         cache: "no-store",
-        fetch: dependencies.fetch,
+        fetch: bondingOriginAudit(request, dependencies.fetch, config.bondingAuditScope !== undefined),
       });
     } catch (error) {
       return error instanceof Response ? error : unavailable();
