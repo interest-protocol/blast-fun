@@ -1,3 +1,4 @@
+import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
 import type {
   HomeCoin,
   HomeHolder,
@@ -72,5 +73,22 @@ export function fixtureMarket(holders = 100): HomeCoin {
     discussion: { posts: 0 },
     top_holders: { holders: rows, share_bps: null },
     rank: { score: 0, why: "No recent activity" },
+  };
+}
+
+/** The coin market read (`GET /api/social/home/market`, #534) with a FDV and a day's move. */
+export function fixtureCoinMarket(overrides: Partial<HomeCoinMarket> = {}): HomeCoinMarket {
+  const coin = fixtureMarket();
+  const window = (change_usd: string | null, change_bps: number | null) => ({
+    from_ms: FIXTURE_NOW - 86_400_000, to_ms: FIXTURE_NOW, open_usd: "0.399", open_as_of_ms: FIXTURE_NOW - 86_400_000, change_bps, change_usd,
+    buys: 0, sells: 0, bought_atoms: "0", sold_atoms: "0", bought_usd: null, sold_usd: null, unpriced_buys: 0, unpriced_sells: 0, buyers: 0, sellers: 0,
+  });
+  return {
+    coin_type: coin.coin_type, presale_id: coin.presale_id, decimals: 9, quote: coin.quote, clock_ms: FIXTURE_NOW, price_usd: "0.4127", price_as_of_ms: FIXTURE_NOW,
+    windows: { "5m": window(null, null), "1h": window(null, null), "4h": window(null, null), "24h": window("0.0137", 342) },
+    supply: { total: "1000000000000000000", escrowed: "0", circulating: "1000000000000000000" }, fdv_usd: "412700000.00", market_cap_usd: "4180000.00",
+    pool: null, liquidity_usd: null,
+    as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
+    ...overrides,
   };
 }
