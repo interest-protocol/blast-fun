@@ -22,6 +22,7 @@ registerHooks({
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
           export const useWallets = () => ({ ready: false, wallets: [] });
+          export const useSignMessage = () => ({ signMessage: async () => ({}) });
           export const useSignTransaction = () => ({ signTransaction: async () => ({}) });
           export function toSolanaWalletConnectors() {
             const resources = globalThis.privyLifetimeResources;
@@ -45,13 +46,15 @@ registerHooks({
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
           import { createElement, useEffect } from ${JSON.stringify(reactUrl)};
+          export const SUPPORTED_CHAINS = [{ id: 1, name: "Ethereum" }, { id: 999, name: "Zora Goerli Testnet" }];
           export function PrivyProvider({ appId, config, children }) {
             const connectors = config?.externalWallets?.solana?.connectors;
             useEffect(() => {
               connectors?.onMount();
               return () => connectors?.onUnmount();
             }, [connectors]);
-            return createElement("section", { "data-app": appId, "data-wallets": connectors?.get().map(c => c.wallet.name).join(","), "data-theme": config.appearance?.theme }, children);
+            const chains = config.supportedChains?.map(c => [c.id, c.name, c.rpcUrls?.default.http[0]]);
+            return createElement("section", { "data-app": appId, "data-wallets": connectors?.get().map(c => c.wallet.name).join(","), "data-theme": config.appearance?.theme, "data-chains": chains && JSON.stringify(chains) }, children);
           }
           export const usePrivy = () => ({ ready: globalThis.privyLifetimeResources.ready, authenticated: false, user: null, getAccessToken: async () => null, logout: async () => {} });
           export const useLogin = () => ({ login() {} });
@@ -82,6 +85,7 @@ test("Bridge can render while Privy's wallet discovery is still pending", async 
     assert.deepEqual(sourceWallets.get()?.evm, []);
     assert.deepEqual(sourceWallets.get()?.solana, []);
     assert.equal(typeof sourceWallets.get()?.connectWallet, "function");
+    assert.equal(typeof sourceWallets.get()?.signSolanaMessage, "function");
   } finally {
     await act(async () => root.unmount());
     unsubscribe();
@@ -89,6 +93,21 @@ test("Bridge can render while Privy's wallet discovery is still pending", async 
     dom.window.close();
     Reflect.deleteProperty(globalThis, "window");
     Reflect.deleteProperty(globalThis, "document");
+  }
+});
+
+test("an enabled Bridge uses the right mainnet for wallet switch and add", () => {
+  const previous = process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED;
+  try {
+    process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = "0";
+    assert.doesNotMatch(renderToStaticMarkup(<Runtime appId="bridge-app" />), /data-chains/);
+    process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = "1";
+    const markup = renderToStaticMarkup(<Runtime appId="bridge-app" />);
+    assert.match(markup, /Ethereum.*999.*HyperEVM.*front-rpc\.mayan\.finance\/hyperevm.*143.*Monad.*front-rpc\.mayan\.finance\/monad/);
+    assert.doesNotMatch(markup, /Zora Goerli/);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED;
+    else process.env.NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED = previous;
   }
 });
 

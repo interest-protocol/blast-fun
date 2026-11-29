@@ -1,8 +1,11 @@
+import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+import type { MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import type { Quote } from "@mayanfinance/swap-sdk";
 
+import { estimatesBridgeInReceipt } from "./bridge-guard.ts";
 import type { BridgeChain } from "./bridge-config.ts";
 import { CHAINS, sourceAddressKey, type DestinationToken, type SourceToken } from "./bridge-model.ts";
 
@@ -14,7 +17,7 @@ export const PRICE_WAIT_MS = 5_000;
 
 /** What the worst case loses, in Blast's own dollar prices. */
 export type Loss =
-  | Readonly<{ kind: "unknown" }>
+  | Readonly<{ kind: "unknown"; reason?: "fee" }>
   | Readonly<{ kind: "loss"; bps: number; /** Only the fixed fee puts it above the line, so more money would lose less. */ sendMore: boolean }>;
 
 export type ReadPrice = (coinType: string) => Promise<SocialPriceHistory | null>;
@@ -28,9 +31,9 @@ type PriceSource = 1 | string | null;
 
 function sourcePrice(chain: BridgeChain, token: SourceToken): PriceSource {
   if (sourceAddressKey(chain, token.mayan) === sourceAddressKey(chain, CHAINS[chain].tokens[1].mayan)) return 1;
-  // Polygon's own coin is POL, and Blast prices none.
-  if (!token.native || chain === "polygon") return null;
-  return chain === "solana" ? WRAPPED_SOL : SUI_ETH;
+  if (!token.native) return null;
+  if (token.symbol === "ETH") return SUI_ETH;
+  return token.symbol === "SOL" ? WRAPPED_SOL : null;
 }
 
 function destinationPrice(to: DestinationToken): PriceSource {
@@ -63,6 +66,7 @@ export async function worstLoss({ quote, chain, token, to, read, now }: Readonly
   read: ReadPrice;
   now: () => number;
 }>): Promise<Loss> {
+  if (estimatesBridgeInReceipt(quote)) return { kind: "unknown", reason: "fee" };
   // Both reads start in the same tick, so the price client asks for them in one request.
   const [from, received] = await Promise.all([dollars(sourcePrice(chain, token), read, now), dollars(destinationPrice(to), read, now)]);
   if (from === null || received === null) return { kind: "unknown" };
@@ -83,16 +87,18 @@ export function asksFirst(loss: Loss): boolean {
 }
 
 /** Compare the reverse bridge's minimum with the value sent. */
-export async function bridgeOutLoss({ sent, minimum, from, to, read }: Readonly<{
+export async function bridgeOutLoss({ sent, minimum, from, chain, to, read }: Readonly<{
   sent: number;
   minimum: number;
   from: "SUI" | "USDC";
-  to: "ETH" | "USDC";
+  chain: BridgeChain;
+  to: MayanBridgeOutput;
   read: ReadPrice;
 }>): Promise<Loss> {
+  if (estimatesBridgeOutReceipt({ chain, to })) return { kind: "unknown", reason: "fee" };
   const [input, output] = await Promise.all([
     dollars(from === "USDC" ? 1 : SUI_COIN_TYPE, read, Date.now),
-    dollars(to === "USDC" ? 1 : SUI_ETH, read, Date.now),
+    dollars(sourcePrice(chain, CHAINS[chain].tokens[to === "USDC" ? 1 : 0]), read, Date.now),
   ]);
   if (input === null || output === null) return { kind: "unknown" };
   const value = sent * input;

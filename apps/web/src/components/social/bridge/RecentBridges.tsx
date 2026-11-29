@@ -4,6 +4,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
@@ -34,7 +36,7 @@ export function BridgeFooter({ rows, sdk, onArrived, onRetry, now }: Readonly<{
     return (
       <div className={styles.footer}>
         {onRetry
-          ? <div className={styles.historyFailed} data-code="bridge_history_failed" role="alert"><span>Couldn’t load recent bridges.</span><Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button></div>
+          ? <div className={styles.historyFailed} role="alert"><span><DiagnosticText message="Couldn’t load recent bridges. Code: bridge_history_failed." /></span><Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button></div>
           : <p className={styles.powered}>Powered by Mayan</p>}
       </div>
     );
@@ -103,14 +105,14 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
   const sentText = displayAmount(row.fromAmount, row.fromSymbol);
   // Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the recipient, not the coin sent.
   // Each status is short enough for one line on a phone; the title above already names the chain.
-  const refundedTo = row.outbound ? "as USDC on Ethereum" : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
+  const refundedTo = row.outbound ? `as USDC on ${chain}` : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
   const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
   return (
     <li className={styles.row} data-state={state} hidden={hidden}>
       <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
       <div className={styles.rowText}>
-        <b>{sentText} {row.outbound ? "to" : "from"} {chain}</b>
-        <span role={state === "pending" ? undefined : "status"}>{line}</span>
+        <b><TickerText text={sentText} symbols={[row.fromSymbol]} /> {row.outbound ? "to" : "from"} {chain}</b>
+        <span role={state === "pending" ? undefined : "status"}><TickerText text={line} symbols={[row.toSymbol, "USDC"]} /></span>
       </div>
       <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
     </li>

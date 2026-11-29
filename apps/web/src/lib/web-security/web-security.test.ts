@@ -238,6 +238,9 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       ]),
     ),
     {
+      mayan_bridge_out_account_daily: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 86_400 }] },
+      mayan_bridge_out_global_daily: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
+      social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       admin_login_ip: { scope: "ip", version: 1, windows: [{ limit: 5, windowSeconds: 60 }] },
       admin_login_global: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 60 }] },
       telegram: { scope: "admission_or_session", version: 1, windows: [{ limit: 3, windowSeconds: 60 }, { limit: 10, windowSeconds: 3600 }] },

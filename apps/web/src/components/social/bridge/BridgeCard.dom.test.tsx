@@ -40,6 +40,7 @@ function privyWallets(evm: ReturnType<typeof evmWallet>[], connectWallet: PrivyS
     evm: evm as unknown as PrivySourceWallets["evm"],
     solana: [],
     connectWallet,
+    signSolanaMessage: async () => { throw new Error("not used"); },
     signSolanaTransaction: async () => { throw new Error("not used"); },
   };
 }
@@ -76,7 +77,7 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false) 
     primary: () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]"),
     chain: () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!,
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
-    failureCode: () => container.querySelector("[role=alert] [data-code], [role=alert][data-code]")?.getAttribute("data-code") ?? null,
+    failureCode: () => container.querySelector("[role=alert] .err-code")?.textContent?.trim() ?? null,
     wallet: () => container.querySelector<HTMLButtonElement>("button[aria-label$='Change wallet']"),
     button: (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
     unmount: async () => {
@@ -111,7 +112,7 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
     await act(async () => card.store.publish(sourceWallets(connects, true)));
     await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is the source");
     assert.deepEqual(errors, [], "nothing failed while rendering");
-    assert.equal(card.button("Switch to Sui to Ethereum"), null, "ordinary Bridge has no reverse direction");
+    assert.equal(card.button("Switch to Sui to Base"), null, "ordinary Bridge has no reverse direction");
     await card.unmount();
     assert.ok(!card.store.wanted(), "a closed card stops the runtime's wallet hooks");
   } finally {
@@ -120,20 +121,25 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
   }
 });
 
-test("dev can flip Bridge to Sui → Ethereum and back with the same Ethereum wallet", async () => {
+test("dev Bridge flips its selected chain and keeps the right wallet type", async () => {
   dom.window.localStorage.clear();
   const card = await mount(() => new Promise(() => undefined), true);
   try {
     await act(async () => card.store.publish(sourceWallets([], true)));
-    const flip = await waitFor(() => card.button("Switch to Sui to Ethereum"), "the dev direction switch");
+    const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     assert.match(card.text(), /You send on Sui/);
-    assert.match(card.text(), /You get on Ethereum/);
+    assert.ok(card.button("To Base. Change chain"));
     assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
-    assert.ok(card.button("0x1111…1111. Copy Ethereum wallet address"));
-    await act(async () => card.button("Switch to Ethereum to Sui")!.click());
-    assert.doesNotMatch(card.text(), /You get on Ethereum/);
-    assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
+    assert.ok(card.button("0x1111…1111. Copy Base wallet address"));
+    await act(async () => card.button("To Base. Change chain")!.click());
+    const solana = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((option) => option.textContent === "Solana"), "the Solana chain option");
+    await act(async () => solana.click());
+    assert.ok(card.button("To Solana. Change chain"));
+    assert.equal(card.wallet(), null);
+    await act(async () => card.button("Switch to Solana to Sui")!.click());
+    assert.ok(card.button("From Solana. Change chain"));
+    assert.equal(card.wallet(), null);
   } finally {
     await card.unmount();
   }

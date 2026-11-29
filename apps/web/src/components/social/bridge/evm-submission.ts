@@ -56,7 +56,11 @@ export function recordingProvider(provider: Eip1193, address: string, chain: Bri
         throw error;
       }
       if (typeof answer !== "string" || !/^0x[0-9a-f]{64}$/i.test(answer)) throw new Error("The wallet returned no transaction hash");
-      clearEvmSubmission(address);
+      try {
+        clearEvmSubmission(address);
+      } catch {
+        // The hash is authoritative even if storage disappeared during signing.
+      }
       return answer;
     },
   };

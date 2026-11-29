@@ -2,7 +2,7 @@
 
 import type { User, useConnectWallet, useLogin, useLoginWithOAuth, useWallets } from "@privy-io/react-auth";
 import type { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
-import type { useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
+import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { WalletMode } from "./privy-wallet-picker.ts";
@@ -134,6 +134,7 @@ export type PrivySourceWallets = Readonly<{
     options: Parameters<ReturnType<typeof useConnectWallet>["connectWallet"]>[0],
     onConnected: (wallet: PrivyConnectedAccount) => void,
   ) => void;
+  signSolanaMessage: ReturnType<typeof useSignMessage>["signMessage"];
   signSolanaTransaction: ReturnType<typeof useSignTransaction>["signTransaction"];
 }>;
 

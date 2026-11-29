@@ -1,10 +1,11 @@
+import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { atomsToField, parseAtoms, sellPresetAtoms, type SellPreset } from "../trade/trade-ticket.ts";
 
-import type { BridgeChain } from "./bridge-config.ts";
+import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 
 /** A token people can send from a source chain. `mayan` is the address Mayan quotes it by. */
 export type SourceToken = Readonly<{
@@ -21,8 +22,6 @@ export type SourceToken = Readonly<{
 
 export type ChainInfo = Readonly<{ label: string; logo: string; kind: "evm" | "solana"; chainId: number | null; tokens: readonly [SourceToken, SourceToken] }>;
 
-const NATIVE = "0x0000000000000000000000000000000000000000";
-
 /** Local brand marks (public/blast-ui): Ethereum's mark is also ETH's on every EVM chain, Polygon's is POL's, Solana's is SOL's. */
 const LOGO = {
   base: "/blast-ui/chains/base.svg",
@@ -31,39 +30,47 @@ const LOGO = {
   optimism: "/blast-ui/chains/optimism.svg",
   polygon: "/blast-ui/chains/polygon.svg",
   solana: "/blast-ui/chains/solana.svg",
+  avalanche: "/blast-ui/chains/avalanche.png",
+  linea: "/blast-ui/chains/linea.png",
+  unichain: "/blast-ui/chains/unichain.png",
+  hyperevm: "/blast-ui/chains/hyperevm.png",
+  monad: "/blast-ui/chains/monad.png",
   usdc: "/blast-ui/coins/usdc.svg",
   sui: "/blast-ui/coins/sui.svg",
 } as const;
 
-function usdc(mayan: string, standard?: SourceToken["standard"]): SourceToken {
-  return { symbol: "USDC", name: "USD Coin", decimals: 6, mayan, native: false, reserve: 0n, logo: LOGO.usdc, standard };
-}
-
-function eth(reserve: bigint): SourceToken {
-  return { symbol: "ETH", name: "Ether", decimals: 18, mayan: NATIVE, native: true, reserve, logo: LOGO.ethereum };
-}
-
-/** Native token first, then USDC; the reserve covers a few sends at ordinary fees. */
-export const CHAINS: Readonly<Record<BridgeChain, ChainInfo>> = {
-  base: { label: "Base", logo: LOGO.base, kind: "evm", chainId: 8453, tokens: [eth(20_000_000_000_000n), usdc("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")] },
-  ethereum: { label: "Ethereum", logo: LOGO.ethereum, kind: "evm", chainId: 1, tokens: [eth(2_000_000_000_000_000n), usdc("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48")] },
-  arbitrum: { label: "Arbitrum", logo: LOGO.arbitrum, kind: "evm", chainId: 42161, tokens: [eth(50_000_000_000_000n), usdc("0xaf88d065e77c8cC2239327C5EDb3A432268e5831")] },
-  optimism: { label: "Optimism", logo: LOGO.optimism, kind: "evm", chainId: 10, tokens: [eth(20_000_000_000_000n), usdc("0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85")] },
-  polygon: {
-    label: "Polygon",
-    logo: LOGO.polygon,
-    kind: "evm",
-    chainId: 137,
-    tokens: [{ symbol: "POL", name: "Polygon", decimals: 18, mayan: NATIVE, native: true, reserve: 300_000_000_000_000_000n, logo: LOGO.polygon }, usdc("0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359")],
-  },
-  solana: {
-    label: "Solana",
-    logo: LOGO.solana,
-    kind: "solana",
-    chainId: null,
-    tokens: [{ symbol: "SOL", name: "Solana", decimals: 9, mayan: NATIVE, native: true, reserve: 10_000_000n, logo: LOGO.solana }, usdc("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "spl")],
-  },
+/** Leave enough of the native coin for ordinary network fees when using Max. */
+const NATIVE_RESERVE: Readonly<Record<BridgeChain, bigint>> = {
+  base: 20_000_000_000_000n,
+  ethereum: 2_000_000_000_000_000n,
+  arbitrum: 50_000_000_000_000n,
+  optimism: 20_000_000_000_000n,
+  polygon: 300_000_000_000_000_000n,
+  solana: 10_000_000n,
+  avalanche: 20_000_000_000_000_000n,
+  linea: 100_000_000_000_000n,
+  unichain: 20_000_000_000_000n,
+  hyperevm: 20_000_000_000_000_000n,
+  monad: 20_000_000_000_000_000n,
 };
+
+function chainInfo(chain: BridgeChain): ChainInfo {
+  const { chainId, label } = MAYAN_BRIDGE_NETWORKS[chain];
+  const native = mayanBridgeOutput(chain, "native");
+  const logo = LOGO[chain];
+  return {
+    label,
+    logo,
+    kind: chain === "solana" ? "solana" : "evm",
+    chainId: chainId || null,
+    tokens: [
+      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: native.symbol === "ETH" ? LOGO.ethereum : logo },
+      { symbol: "USDC", name: "USD Coin", decimals: 6, mayan: MAYAN_BRIDGE_NETWORKS[chain].usdc, native: false, reserve: 0n, logo: LOGO.usdc, standard: chain === "solana" ? "spl" : undefined },
+    ],
+  };
+}
+
+export const CHAINS = Object.fromEntries(BRIDGE_CHAINS.map((chain) => [chain, chainInfo(chain)])) as Readonly<Record<BridgeChain, ChainInfo>>;
 
 /** Solana mints use case-sensitive base58; EVM addresses can have mixed-case checksums. */
 export function sourceAddressKey(chain: BridgeChain, address: string): string {

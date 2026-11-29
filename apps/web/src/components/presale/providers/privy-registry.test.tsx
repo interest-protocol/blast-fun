@@ -38,6 +38,7 @@ registerHooks({
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
           import { createElement, useEffect } from ${JSON.stringify(reactUrl)};
+          export const SUPPORTED_CHAINS = [];
           export function PrivyProvider({ config, children }) {
             const connectors = config?.externalWallets?.solana?.connectors;
             useEffect(() => { connectors?.onMount(); return () => connectors?.onUnmount(); }, [connectors]);

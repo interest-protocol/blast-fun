@@ -28,7 +28,7 @@ export function subscribeSendRecords(onChange: () => void) {
   };
 }
 
-export function withSendLock<T>(key: string, work: () => Promise<T>): Promise<T> {
+export async function withSendLock<T>(key: string, work: () => Promise<T>): Promise<T> {
   // Closing the bridge or opening another tab must not start a second wallet prompt.
   if (!navigator.locks || !browserStorage("local")) throw sendRecordUnavailable();
   return navigator.locks.request(key, { ifAvailable: true }, (lock) => {

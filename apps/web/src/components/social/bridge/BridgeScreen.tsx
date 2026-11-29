@@ -3,7 +3,7 @@
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { splitDiagnostic } from "#web/lib/errors.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
 import type { BridgeCardProps } from "./BridgeCard.tsx";
 import { BridgeLoading } from "./BridgeLoading.tsx";
@@ -50,10 +50,9 @@ class ChunkBoundary extends Component<Readonly<{ onRetry: () => void; children: 
 
   render() {
     if (!this.state.failed) return this.props.children;
-    const { text, detail } = splitDiagnostic(LOAD_FAILED_TEXT);
     return (
       <div className={styles.form}>
-        <div className={styles.messageSlot}><p className={styles.message} data-code={detail ?? undefined} data-tone="error" role="alert">{text}</p></div>
+        <div className={styles.messageSlot}><p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={LOAD_FAILED_TEXT} /></p></div>
         <Button onClick={this.retry} size="lg" variant="secondary">Try again</Button>
       </div>
     );

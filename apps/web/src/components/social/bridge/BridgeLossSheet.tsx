@@ -17,7 +17,10 @@ function percent(bps: number): string {
 
 function lossCopy(loss: Loss): Readonly<{ title: string; lead: string; className?: string }> {
   if (loss.kind === "unknown") {
-    return { title: "Loss unknown", lead: "Blast can’t price this coin, so we can’t work out the loss. Go for it?" };
+    return {
+      title: "Loss unknown",
+      lead: loss.reason === "fee" ? "The final bridge fee can change. Send anyway?" : "Blast can’t price this coin, so we can’t work out the loss. Go for it?",
+    };
   }
   return {
     title: `You might lose ${percent(loss.bps)}`,

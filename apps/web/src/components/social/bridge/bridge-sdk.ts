@@ -33,6 +33,8 @@ export type EvmWallet = Readonly<{
 export type SolanaWallet = Readonly<{
   kind: "solana";
   address: string;
+  /** Signs the recipient verification message for an outgoing bridge. */
+  signMessage?(message: Uint8Array): Promise<Uint8Array>;
   /** Signs a serialized transaction and returns it signed; never sends it. */
   signTransaction(transaction: Uint8Array): Promise<Uint8Array>;
 }>;

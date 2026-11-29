@@ -76,8 +76,9 @@
 .row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; }
 .row[hidden] { display: none; }
 .rowText { flex: 1; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-/* Each line stays one line, so a long name never makes the card taller. The amount leads, so only the end of a line is cut. */
-.rowText > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowText > * { overflow-wrap: anywhere; }
+.loadingWait { animation: loadingWait var(--t4) step-end; }
+@keyframes loadingWait { from { opacity: 0; } to { opacity: 1; } }
 .rowText b { font-weight: 600; color: var(--ink); }
 .rowText span { color: var(--muted); transition: color var(--t2) var(--ease-std); }
 .row[data-state="done"] .rowText span { color: var(--ink); }
