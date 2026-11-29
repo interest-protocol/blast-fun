@@ -3,7 +3,8 @@ import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
@@ -217,9 +218,8 @@ test("the shared client reads and acts as the chosen account while both sign-ins
 
   try {
     assert.equal(rememberAccountSession("wallet"), true);
-    await act(async () => {
-      root.render(<QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>);
-    });
+    const tree = <QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>;
+    await act(async () => root.render(tree));
     await waitFor(() => viewer.callsign === "slush_pilot", "the selected Slush account");
     assert.equal(reads[0], null);
     assert.deepEqual((await socialRequestAuth(viewer.getAccessToken))?.headers, {});
@@ -248,6 +248,165 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     Reflect.deleteProperty(globalThis, "t013Privy");
   }
 });
+
+const privySeedDid = "did:privy:seed-a";
+const seededAccount = {
+  account_id: ACCOUNT_A,
+  kind: "new",
+  callsign: "pilot",
+  display_name: "From the page",
+  avatar_url: null,
+  x_handle: null,
+  verified: false,
+  onboarding: { shown: true, completed: true },
+  privacy: "private",
+  sharing_since_ms: null,
+  wallets: [],
+} as const;
+
+for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "invalidated", "wallet"] as const) {
+  test(`the page's verified account and first settled browser session: ${scenario}`, async (t) => {
+    const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+    const firstDid = scenario === "mismatch" ? "did:privy:seed-b" : privySeedDid;
+    const auth = {
+      ...privy,
+      ready: false,
+      authenticated: false,
+      user: null as { id: string; linkedAccounts: [] } | null,
+      getAccessToken: async (): Promise<string | null> => auth.user?.id ?? null,
+    };
+    Object.assign(globalThis, {
+      window: dom.window,
+      document: dom.window.document,
+      IS_REACT_ACT_ENVIRONMENT: true,
+      t013Privy: auth,
+    });
+
+    const seed = {
+      did: privySeedDid,
+      expiresAtMs: Date.now() + (scenario === "expired" ? -1 : 60_000),
+      account: seededAccount,
+    };
+    const mount = document.getElementById("mount")!;
+    let root: Root | undefined;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reads: string[] = [];
+    const networkAccount = {
+      ...seededAccount,
+      account_id: scenario === "mismatch" ? ACCOUNT_B : ACCOUNT_A,
+      display_name: "From the network",
+    };
+    const cachedAccount = { ...networkAccount, display_name: "From an existing query" };
+    const accountKey = queryKeys.me.account(privySeedDid);
+    const inFlight = Promise.withResolvers<{ status: "ready"; account: typeof networkAccount }>();
+    t.mock.method(globalThis, "fetch", async (url: URL | string, init?: RequestInit) => {
+      assert.equal(new URL(String(url), dom.window.location.origin).pathname, "/api/social/me");
+      reads.push(new Headers(init?.headers).get("authorization") ?? "");
+      return Response.json({ account: networkAccount });
+    });
+
+    let account!: ReturnType<typeof useSocialAccount>;
+    function Probe() {
+      account = useSocialAccount();
+      return null;
+    }
+
+    const tree = () => <QueryProvider client={client}>
+      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed}><Probe /></SocialSession>
+    </QueryProvider>;
+    const render = () => act(async () => root!.render(tree()));
+
+    try {
+      if (scenario === "in flight") {
+        void client.fetchQuery({ queryKey: accountKey, queryFn: () => inFlight.promise });
+      }
+      if (scenario === "cached" || scenario === "invalidated") {
+        client.setQueryData(accountKey, { status: "ready", account: cachedAccount });
+      }
+      if (scenario === "invalidated") {
+        await client.invalidateQueries({ queryKey: accountKey, exact: true, refetchType: "none" });
+      }
+      if (scenario === "wallet") {
+        const { rememberAccountSession } = await import("./account-selection");
+        assert.equal(rememberAccountSession("wallet"), true);
+        document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+        auth.ready = true;
+        auth.authenticated = true;
+        auth.user = { id: privySeedDid, linkedAccounts: [] };
+      }
+      mount.innerHTML = renderToString(tree());
+      const hydrationErrors: unknown[] = [];
+      await act(async () => {
+        root = hydrateRoot(mount, tree(), { onRecoverableError: (error) => hydrationErrors.push(error) });
+      });
+      assert.deepEqual(hydrationErrors, []);
+      if (scenario === "wallet") {
+        await waitFor(() => account.status === "ready", "the selected wallet account");
+        assert.deepEqual(account.account, networkAccount);
+        assert.deepEqual(reads, [""]);
+        assert.equal(client.getQueryData(queryKeys.me.account(privySeedDid)), undefined);
+        return;
+      }
+      assert.equal(account.status, "loading");
+      assert.equal(account.account, null);
+      assert.deepEqual(reads, []);
+
+      const previousPrivateKey = ["blast", "me", "private-fixture"];
+      client.setQueryData(previousPrivateKey, "other private data");
+      auth.ready = true;
+      auth.authenticated = true;
+      auth.user = { id: firstDid, linkedAccounts: [] };
+      await render();
+      if (scenario === "in flight") {
+        assert.equal(account.status, "loading");
+        await act(async () => inFlight.resolve({ status: "ready", account: networkAccount }));
+      }
+      const expectedAccount = scenario === "match" ? seededAccount : scenario === "cached" ? cachedAccount : networkAccount;
+      await waitFor(() => account.account?.display_name === expectedAccount.display_name, "the selected account");
+      assert.equal(account.status, "ready");
+      assert.deepEqual(account.account, expectedAccount);
+      assert.equal(client.getQueryData(previousPrivateKey), undefined);
+      const reusesQuery = scenario === "match" || scenario === "cached" || scenario === "in flight";
+      assert.deepEqual(reads, reusesQuery ? [] : [`Bearer ${firstDid}`]);
+
+      if (scenario === "match") {
+        await render();
+        assert.deepEqual(client.getQueryData(queryKeys.me.account(privySeedDid)), { status: "ready", account: seededAccount });
+        assert.deepEqual(reads, []);
+        await act(async () => account.refresh());
+        await waitFor(() => account.account?.display_name === networkAccount.display_name, "refreshed account");
+        assert.deepEqual(reads, [`Bearer ${privySeedDid}`]);
+        auth.authenticated = false;
+        await render();
+        assert.equal(account.status, "signed_out");
+        auth.authenticated = true;
+        await render();
+        await waitFor(() => reads.length === 2 && account.status === "ready", "new account read after signing in again");
+        assert.deepEqual(account.account, networkAccount);
+
+        await act(async () => root!.render(<QueryProvider client={client}>{null}</QueryProvider>));
+        client.removeQueries({ queryKey: queryKeys.me.account(privySeedDid), exact: true });
+        await render();
+        await waitFor(() => reads.length === 3 && account.status === "ready", "a fresh account read on history remount");
+        assert.deepEqual(account.account, networkAccount);
+      }
+
+      if (scenario === "mismatch") {
+        auth.user = { id: privySeedDid, linkedAccounts: [] };
+        await render();
+        await waitFor(() => reads.length === 2 && account.status === "ready", "new account read after switching to the original account");
+        assert.equal(reads[1], `Bearer ${privySeedDid}`);
+        assert.deepEqual(account.account, networkAccount);
+      }
+    } finally {
+      inFlight.resolve({ status: "ready", account: networkAccount });
+      await act(async () => root?.unmount());
+      client.clear();
+      dom.window.close();
+      Reflect.deleteProperty(globalThis, "t013Privy");
+    }
+  });
+}
 
 const linkedXAccount = { type: "twitter_oauth", subject: "x-pilot", username: "Pilot" } as const;
 

@@ -1,4 +1,4 @@
-import { SOCIAL_ME_ROUTE, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
+import { SOCIAL_ME_ROUTE, type PrivyAccountReadProof, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 /** Lists an account's wallets (`social_wallet_owners`), on the primary. */
@@ -21,19 +21,23 @@ export interface SocialMeAccountReader {
  */
 export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit; accounts: SocialMeAccountReader }>) {
   const { kit, accounts } = dependencies;
-  return Object.freeze({
-    GET: kit.route(
-      { name: SOCIAL_ME_ROUTE, auth: "account", bucket: "social_me_read", cache: "private" },
-      async (context) => {
-        const body: SocialMeResponse = {
-          account: context.caller?.kind === "privy"
-            ? await accounts.resolveWithWallets(context.caller.did)
-            : context.caller?.kind === "wallet"
-              ? await accounts.resolveWalletWithWallets(context.caller.address, context.caller.sessionId)
-              : null,
-        };
-        return context.json(body);
-      },
-    ),
-  });
+  const read = (page: boolean) => kit.route(
+    { name: SOCIAL_ME_ROUTE, auth: "account", bucket: "social_me_read", cache: "private" },
+    async (context) => {
+      const { caller, privyTokenExpiresAtMs } = context;
+      const body: SocialMeResponse = {
+        account: caller?.kind === "privy"
+          ? await accounts.resolveWithWallets(caller.did)
+          : caller?.kind === "wallet"
+            ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
+            : null,
+      };
+      if (page && body.account && caller?.kind === "privy" && privyTokenExpiresAtMs !== undefined) {
+        const privy: PrivyAccountReadProof = { did: caller.did, expiresAtMs: privyTokenExpiresAtMs };
+        return context.json({ ...body, privy });
+      }
+      return context.json(body);
+    },
+  );
+  return Object.freeze({ GET: read(false), readForPage: read(true) });
 }

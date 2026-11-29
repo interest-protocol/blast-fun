@@ -19,10 +19,13 @@ import { SocialViewerProvider } from "./SignInGate";
 import {
   SocialAccountContext,
   useSocialAccountRead,
+  type PrivyAccountSeed,
 } from "./use-social-account";
 import { useWalletSession, WalletSessionProvider } from "./WalletSession";
 import type { AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+
+type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
 
 /**
  * The social layer of a launch page, inside the Privy session (the presale
@@ -34,19 +37,19 @@ import { useActivePrivySession } from "./use-active-privy-session";
  * every `useSocialAccount` below it. New accounts get saved random identities
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
-export function SocialSession({ children, initialSelection = null }: Readonly<{ children: ReactNode; initialSelection?: AccountSession | null }>) {
+export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
   return (
     <WalletSessionProvider initialSelection={initialSelection}>
-      <SocialSessionViewer>{children}</SocialSessionViewer>
+      <SocialSessionViewer accountSeed={accountSeed}>{children}</SocialSessionViewer>
     </WalletSessionProvider>
   );
 }
 
-function SocialSessionViewer({ children }: Readonly<{ children: ReactNode }>) {
+function SocialSessionViewer({ children, accountSeed }: SessionContent) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
   const wallet = useWalletSession();
-  const account = useSocialAccountRead();
+  const account = useSocialAccountRead(true, accountSeed);
   const client = useAppQueryClient();
   const privyId = privy.ready && privy.authenticated ? privy.user?.id : null;
   const linkedAccounts = privy.user?.linkedAccounts;
