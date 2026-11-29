@@ -1330,6 +1330,7 @@ export function tabMarketStream(): MarketStreamHub | null {
   const timing = Math.random() < TIMING_SAMPLE_RATE
     ? createLiveTiming({
       now: Date.now,
+      monotonic: () => performance.now(),
       schedule,
       afterPaint: (run) => requestAnimationFrame(() => run()),
       visible: () => document.visibilityState === "visible",
