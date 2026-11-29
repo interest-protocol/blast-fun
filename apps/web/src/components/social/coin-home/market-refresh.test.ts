@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
-import { marketRetryDelay, retainMarketValues, retryMarketRead } from "./market-refresh";
+import { keepSaleProgress, marketRetryDelay, retainMarketValues, retryMarketRead } from "./market-refresh";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
 
@@ -57,4 +57,23 @@ test("simultaneous automatic and manual market reads share one in-flight query",
   resolve(7);
   assert.deepEqual(await Promise.all([auto, manual]), [7, 7]);
   client.clear();
+});
+
+// Fails if an older edge copy steps a sale row back (cancelled to funded at the liquidity deadline, or open figures
+// down), if an unknown lifecycle is ignored instead of read, or if an unchanged answer gets a new identity.
+test("a sale row keeps the furthest it has been seen, and an unchanged answer keeps its identity", () => {
+  const row = (lifecycle: string, raised: string, participants: number) => ({ coins: [{
+    presale_id: "s", lifecycle, sale: { start_ms: 0, end_ms: 1, raise_target: "10", raised, participants },
+  } as HomeCoin] });
+  const seen = (old: unknown, next: ReturnType<typeof row>) => keepSaleProgress(old, next).coins[0];
+  assert.equal(seen(row("cancelled", "8", 3), row("funded", "8", 3))?.lifecycle, "cancelled", "cancelled ranks above funded");
+  assert.equal(seen(row("funded", "8", 3), row("cancelled", "8", 3))?.lifecycle, "cancelled");
+  assert.equal(seen(row("migrated", "8", 3), row("open", "8", 3))?.lifecycle, "migrated");
+  assert.deepEqual(seen(row("open", "5", 4), row("open", "3", 6))?.sale, { start_ms: 0, end_ms: 1, raise_target: "10", raised: "5", participants: 6 });
+  assert.equal(seen(row("open", "5", 4), row("settling", "5", 4))?.lifecycle, "settling", "an unknown lifecycle is read");
+  assert.equal(seen(row("settling", "5", 4), row("open", "6", 4))?.lifecycle, "open", "and does not pin the row");
+  assert.equal(seen(row("funded", "8", 3), row("funded", "6", 2))?.sale?.raised, "6", "after the sale, figures stand as read");
+  const old = row("open", "5", 4);
+  assert.equal(replaceEqualDeep(old, keepSaleProgress(old, row("open", "5", 4))), old, "nothing changed: the old object");
+  assert.notEqual(replaceEqualDeep(old, keepSaleProgress(old, row("open", "6", 4))), old);
 });

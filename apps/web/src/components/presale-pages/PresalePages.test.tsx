@@ -33,7 +33,7 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   assert.match(text(html), /440,000,000 KSTL/);
   assert.match(text(html), /Any refund goes to your wallet with your tokens\. Claim tokens/);
   assert.doesNotMatch(text(html), /Trade KSTL/, "entitlements do not launch a second trade flow");
-  assert.doesNotMatch(text(html), /\$0|Your KSTL –/);
+  assert.doesNotMatch(text(html), /\$0|Your KSTL —/);
   for (const [state, label] of [["claiming", /Claiming tokens/], ["done", /Claim confirmed\. Updating balances\./]] as const) {
     const active = { ...claims, view: () => state === "claiming" ? { state } : { state, digest: "confirmed" } };
     assert.match(renderToStaticMarkup(signedIn(<SideBox claims={active} detail={detail} entry={entry} now={FIXTURE_NOW} />)), label);

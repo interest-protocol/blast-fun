@@ -603,7 +603,7 @@ test("R3-32-AC-1: a claim alone is based on the commitment's USD at event time, 
   });
 });
 
-test("R3-32-AC-2, AC-3: buys average, sells take their share at the average, and a full sell leaves `–` (read after every step)", { skip }, async () => {
+test("R3-32-AC-2, AC-3: buys average, sells take their share at the average, and a full sell leaves `—` (read after every step)", { skip }, async () => {
   await withFixture(async ({ admin, get }) => {
     await seedBasis(admin);
     // [rows added, balance after, coin figures at $0.50] — worked by hand: average cost, sells at the average.

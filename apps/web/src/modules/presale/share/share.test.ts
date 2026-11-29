@@ -110,13 +110,21 @@ test("share cards show raised and target amounts in the sale's currency with exa
     ["0", "1000", "0.00%", "0"],
     ["1001", "1000", "100.10%", "650"],
     ["1000001", "1000000", ">100%", "650"],
-    ["0", "0", "–", "0"],
+    ["0", "0", "—", "0"],
   ] as const) {
     const svg = presaleShareSvg({ ...sui, raised_atoms: raised, target_atoms: target }, artwork);
     assert.ok(svg.includes(`>${percentage.replace(">", "&gt;")}</text>`));
     assert.ok(svg.includes(`width="${width}" height="12"`));
     assert.ok(!svg.includes("NaN"));
   }
+});
+
+// Fails if the share card writes a raise that is still short as its target.
+test("the share card never writes a raise just under its target as the target", () => {
+  const svg = presaleShareSvg({ ...sale, raised_usd: "0.06", raised_atoms: "59000", target_usd: "0.06", target_atoms: "60000" }, { logo: null, cover: null });
+  assert.ok(svg.includes(">0.05 USDC / 0.06 USDC</text>"));
+  const tiny = presaleShareSvg({ ...sale, raised_usd: "0.00", raised_atoms: "1000", target_usd: "0.00", target_atoms: "4000" }, { logo: null, cover: null });
+  assert.ok(tiny.includes(">0.001 USDC / 0.004 USDC</text>"));
 });
 
 test("image route serves only real sales, uses current metadata and coalesces duplicate renders", async () => {

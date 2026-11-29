@@ -23,7 +23,7 @@ import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { formatPricePerToken, formatTime, shiftDecimal } from "../coin/coin-format";
 import { sectionState } from "../coin/coin-view";
 import { DataState } from "../primitives/DataState";
@@ -71,13 +71,18 @@ const hasData = (section: SourceState | null): section is Extract<Section<ChartC
 
 const clock = (ms: number) => formatTime(ms);
 
-/** A price in quote per whole token, cut to seven significant digits; in USD when the quote's rate is known. */
-function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: string | null): string {
+/**
+ * One plotted figure as shown: a price in quote per whole token, cut to seven significant digits, or in USD when the
+ * quote's rate is known. With `marketCap` the rate already holds the supply, so the figure is a market cap, read as a
+ * dollar total (`$1.2K`), not a unit price.
+ */
+function figureText(price: string | null, source: ChartViewSource, quoteUsd?: string | null, marketCap = false): string {
   if (price === null || source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const rate = exactDecimal(quoteUsd);
   const whole = rate && exactDecimal(shiftDecimal(price, source.memeDecimals - source.quoteDecimals));
-  if (rate && whole) return readableUsd(exactText(multiplyExact(whole, rate)));
-  return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  if (!rate || !whole) return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
+  const usd = exactText(multiplyExact(whole, rate));
+  return marketCap ? readableUsd(usd) : readableUsdPrice(usd);
 }
 
 /** How one source is named: the bonding curve, or its venue's pool. */
@@ -470,12 +475,12 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   return (
     <figure className={styles.figure}>
       {compact ? null : <p className={styles.axis} aria-hidden="true">
-        <>Last {tokenPrice(latestAvailable ? latest : null, source, quoteUsd)} · </>High {tokenPrice(geometry.highest, source, quoteUsd)} · Low {tokenPrice(geometry.lowest, source, quoteUsd)}
+        <>Last {figureText(latestAvailable ? latest : null, source, quoteUsd, marketCap)} · </>High {figureText(geometry.highest, source, quoteUsd, marketCap)} · Low {figureText(geometry.lowest, source, quoteUsd, marketCap)}
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
           ? <KLineCoinChart sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
-          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
+          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} marketCap={marketCap} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
       </div>
     </figure>
   );
@@ -502,11 +507,12 @@ function chartWalletTrades(activity: ReturnType<typeof useWalletTrades>, deploye
 
 /** The figure's accessible name: what is plotted (for market cap, its basis), over which range, and the graduation when it is in view. */
 function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartGeometry>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
-  const plotted = marketCap ? "market cap in USD, each price times today's supply in circulation at today's rate" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
+  const plotted = marketCap ? "market cap in USD" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
   const metric = !compact ? plotted : `${plotted} and volume in ${source.quoteSymbol}`;
+  const basis = marketCap ? ` Each price times today's supply in circulation, at today's ${source.quoteSymbol} price in USD.` : "";
   const markerVisible = migrationAt !== undefined && migrationAt >= geometry.start && migrationAt <= geometry.end;
   const event = markerVisible ? ` ${graduation} on ${clock(migrationAt)}.` : "";
-  return `${source.symbol} ${metric}. ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
+  return `${source.symbol} ${metric}.${basis} ${RANGE_WORDS[controls.range]}, ${controls.interval} intervals.${event}`;
 }
 
 function walletRipple(trades: readonly WalletChartTrade[], live: ReturnType<typeof useCandleTrade>, interval: ChartControls["interval"]): WalletRipple | null {
@@ -683,7 +689,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
 }
 
 function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
-  const figure = amountsHidden ? HIDDEN_AMOUNT : tokenPrice(opening, view.source, view.quoteUsd);
+  const figure = amountsHidden ? HIDDEN_AMOUNT : figureText(opening, view.source, view.quoteUsd, view.marketCap);
   return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
 

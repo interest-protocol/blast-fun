@@ -54,10 +54,11 @@ const ready = (data: PoolCandlePage): Section<PoolCandlePage> => ({ state: "avai
 
 const MIGRATED: ChartState = { key: "1m|all", curve: ready(CURVE_PAGE), venue: ready(VENUE_PAGE), migration: MIGRATION };
 
-function render(state: ChartState, hidden: readonly ChartSourceName[] = [], source: ChartSource = SOURCE, controls: ChartControls = CONTROLS, compact = false, quoteUsd?: string) {
+function render(state: ChartState, hidden: readonly ChartSourceName[] = [], source: ChartSource = SOURCE, controls: ChartControls = CONTROLS, compact = false, quoteUsd?: string, marketCap = false) {
   return renderToStaticMarkup(
     <ChartView
       compact={compact}
+      marketCap={marketCap}
       state={state}
       source={source}
       quoteUsd={quoteUsd}
@@ -309,6 +310,9 @@ test("the full chart reads its price line in USD with a rate and in the quote wi
   const quote = text(render(MIGRATED, ["venue"]));
   assert.match(quote, /Last 0\.000005 SUI · High 0\.000005 SUI · Low 0\.0000025 SUI/);
   assert.doesNotMatch(quote, /USD prices/);
+  // A market cap is a dollar total: compact as Home writes it, never a unit price's digits.
+  const cap = text(render(MIGRATED, ["venue"], SOURCE, CONTROLS, false, "240000000", true));
+  assert.match(cap, /Last \$1\.2K · High \$1\.2K · Low \$600/);
 });
 
 test("unknown token decimals suppress price labels and the plot even with a USD rate", () => {

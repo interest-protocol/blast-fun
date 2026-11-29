@@ -256,14 +256,15 @@ export function pxNumExact(value: Exact): string {
 
 /**
  * The gate's `qty`: `2.31M`, `1.2B`, whole and grouped from 10,000
- * (`47,619`), else at most two places (`4,239.83`, `0.5`). Rounds half up.
+ * (`47,619`), else at most two places (`4,239.83`, `0.5`). Rounds half up;
+ * `floor` rounds down, so an amount never reads as a round figure it has not reached.
  */
-export function qtyExact(value: Exact): string {
+export function qtyExact(value: Exact, mode: "half-up" | "floor" = "half-up"): string {
   // 999,999,999 rounds to 1,000.00M; it reads 1B.
-  if (atLeastPow10(value, 9) || carriesUp(value, 6, 2)) return `${groupedExact(shiftExact(value, 9), 2)}B`;
-  if (atLeastPow10(value, 6)) return `${groupedExact(shiftExact(value, 6), 2)}M`;
-  if (atLeastPow10(value, 4)) return groupedExact(value, 0);
-  return groupedExact(value, 2);
+  if (atLeastPow10(value, 9) || (mode === "half-up" && carriesUp(value, 6, 2))) return `${groupedExact(shiftExact(value, 9), 2, mode)}B`;
+  if (atLeastPow10(value, 6)) return `${groupedExact(shiftExact(value, 6), 2, mode)}M`;
+  if (atLeastPow10(value, 4)) return groupedExact(value, 0, mode);
+  return groupedExact(value, 2, mode);
 }
 
 /**
@@ -291,13 +292,16 @@ export function bxPxExact(value: Exact): string {
 /**
  * The gate's `amtFmt` (a traded amount, a fee): whole and grouped from
  * 10,000, rounded down; from 1 at most two places, rounded down; below 1
- * three significant digits; `0` for nothing: `47,619`, `341.99`, `0.292`.
+ * three significant digits, half up unless `floor` asks for down too; `0` for
+ * nothing: `47,619`, `341.99`, `0.292`.
  */
-export function amtExact(value: Exact): string {
+export function amtExact(value: Exact, below1: "half-up" | "floor" = "half-up"): string {
   if (atLeastPow10(value, 4)) return groupedExact(value, 0, "floor");
   if (atLeastPow10(value, 0)) return groupedExact(value, 2, "floor");
   if (value.n === 0n) return "0";
-  return trimZeros(fixedExact(value, significantPlaces(value, 3)));
+  // Rounding down never carries into a new leading digit, so the places are the leading zeros plus three.
+  const places = below1 === "floor" ? leadingZeros(value) + 3 : significantPlaces(value, 3);
+  return trimZeros(fixedExact(value, places, below1));
 }
 
 /**

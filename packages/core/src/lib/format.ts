@@ -4,6 +4,7 @@
  */
 
 import {
+  atLeastPow10,
   bxPxExact,
   bxUsdExact,
   compareExact,
@@ -20,6 +21,7 @@ import {
   qtyExact,
   shortFloorExact,
   shortQtyExact,
+  unitsAt,
   type Exact,
 } from "./exact-amount.ts";
 
@@ -38,6 +40,44 @@ export function usd0(value: number): string {
   return usd(Math.round(value));
 }
 
+/**
+ * Whole dollars (`$850`); under a dollar in cents (`$0.30`, `<$0.01`), so a real amount never reads `$0`. From 99.5
+ * cents, where cents would write `$1.00`, it reads `$1` as exactly one dollar does.
+ */
+export function dollarsText(dollars: number): string {
+  return dollars > 0 && dollars < 0.995 ? cents(dollars) : usd(dollars);
+}
+
+/**
+ * A served two-place dollar figure as a number. An amount under half a cent arrives as `0.00`; with raw units behind it,
+ * it reads as the smallest positive number, so every rule here prints it as `<$0.01`, never as nothing.
+ */
+export function servedUsd(dollars: string, atoms: string | bigint | null | undefined): number {
+  const value = Number(dollars);
+  return value === 0 && /[1-9]/.test(String(atoms ?? "")) ? Number.MIN_VALUE : value;
+}
+
+/** `text`, or `<$0.01` when `servedUsd`'s rule applies: for a writer that reads the decimal itself, as an inspector does. */
+export function servedText(dollars: string, atoms: Parameters<typeof servedUsd>[1], text: string): string {
+  return servedUsd(dollars, atoms) === Number(dollars) ? text : "<$0.01";
+}
+
+/** The amount a rounded figure reads as (`$1.2K` is 1,200); 0 for a `<` figure, which has nothing under it. */
+function readsAs(figure: string): number {
+  if (figure.startsWith("<")) return 0;
+  const unit = { K: 1e3, M: 1e6, B: 1e9 }[figure.slice(-1)] ?? 1;
+  return Math.round(Number(figure.replace(/[$,KMB]/g, "")) * unit * 100) / 100;
+}
+
+/** `dollars` rounded down to what `dollarsText` prints: to the cent under a dollar, else whole; a positive amount stays positive. */
+export function flooredDollars(dollars: number): number {
+  const exact = exactNumber(dollars);
+  if (exact === null) return dollars;
+  const places = dollars < 1 ? 2 : 0;
+  const units = unitsAt(exact, places, "floor");
+  return units === 0n && dollars > 0 ? Number.MIN_VALUE : Number(units) / 10 ** places;
+}
+
 /** Drops trailing fraction zeros: `5.0` → `5`, `1.20` → `1.2`. */
 function trimZeros(text: string): string {
   return text.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
@@ -47,6 +87,11 @@ function trimZeros(text: string): string {
 export function short(value: number): string {
   const exact = value >= 1e3 ? exactNumber(value) : null;
   return exact === null ? usd(value) : `$${numShortExact(exact)}`;
+}
+
+/** `short` for an amount of money: under a dollar as `dollarsText` writes it. */
+export function shortDollars(value: number): string {
+  return value < 1 ? dollarsText(value) : short(value);
 }
 
 /**
@@ -295,11 +340,17 @@ export function shortFloor(value: number): string {
 
 /**
  * A raised figure as every surface shows it (the USDC path of the reference's
- * `qsRaised`): rounded down while the sale is still filling, and `short()`
- * from its target, where rounding down would hide an oversubscription.
+ * `qsRaised`): floors the supplied dollars while the sale is still filling
+ * (on detail reads the server has already rounded them to cents), one step under its target where that would read the same,
+ * and `short()` from its target, where rounding down would hide an
+ * oversubscription.
  */
 export function raisedShort(raised: number, target: number): string {
-  return raised >= target ? short(raised) : `$${shortFloor(raised)}`;
+  if (raised >= target) return shortDollars(raised);
+  const floored = (value: number) => (value < 1 ? dollarsText(flooredDollars(value)) : `$${shortFloor(value)}`);
+  const goal = readsAs(shortDollars(target));
+  const text = floored(raised);
+  return goal > 0 && readsAs(text) >= goal ? floored(goal - 0.005) : text;
 }
 
 /**
@@ -330,14 +381,14 @@ export function times2(value: number): string {
   return `${value.toFixed(2)}×`;
 }
 
-/** What a P&L cell reads without a figure (the gate's Positions table): an en dash. */
-export const NO_PNL = "–";
+/** What a P&L cell reads without a figure (the gate's Positions table). */
+export const NO_PNL = NO_VALUE;
 
 /**
  * R3-32's P&L as the gate writes it (FEATURE-MAP-R3 §15.7.3, §15.9) from a
  * position's or coin's `pnl_usd` and `pnl_multiple`: `+$958 · 4.19×`,
  * `−$12.40 · 0.81×`. Without them — no basis, a zero or incomplete one (a
- * full sell, a transfer in), no fresh price — `–`, never `∞`, `0×` or a
+ * full sell, a transfer in), no fresh price — `—`, never `∞`, `0×` or a
  * bare value. `hidden` (the privacy eye) masks the dollars, as the gate's
  * mask does; the multiple is not an amount.
  */
@@ -474,9 +525,12 @@ function coinOf(quote: SaleQuote, atoms: string | null): Exact | null {
 export function qm(quote: SaleQuote | null | undefined, amount: SaleAmount, digits = 0): string | null {
   if (readsInCoin(quote)) {
     const value = coinOf(quote, amount.atoms);
-    return value === null ? null : `${groupedExact(value, digits || 2)} ${quote.symbol}`;
+    if (value === null) return null;
+    const places = digits || 2;
+    const text = groupedExact(value, places);
+    return `${text === "0" && value.n > 0n ? `<${fixedExact({ n: 1n, scale: places }, places)}` : text} ${quote.symbol}`;
   }
-  return amount.usd === null ? null : inUsdc(usd(Number(amount.usd), digits));
+  return amount.usd === null ? null : usdc(servedUsd(amount.usd, amount.atoms), digits);
 }
 
 /**
@@ -485,36 +539,123 @@ export function qm(quote: SaleQuote | null | undefined, amount: SaleAmount, digi
  * becomes `184,221 USDC`. Prices (`qp`) stay in dollars.
  */
 function inUsdc(dollars: string): string {
-  return dollars.startsWith("-$") ? `-${dollars.slice(2)} USDC` : `${dollars.replace(/^\$/, "")} USDC`;
+  return `${dollars.replace("$", "")} USDC`;
 }
 
-/** A USDC sale's money figure as the tweened counters draw it: `184,221 USDC`. */
+/**
+ * A USDC sale's money figure, as the tweened counters draw it: `184,221 USDC`. Without `digits` by `dollarsText`'s
+ * rule, to two by `cents`'s, so a real amount never reads as nothing.
+ */
 export function usdc(value: number, digits = 0): string {
-  return inUsdc(usd(value, digits));
+  if (digits === 0) return inUsdc(dollarsText(value));
+  return inUsdc(digits === 2 ? cents(value) : usd(value, digits));
+}
+
+/** A coin amount to two places; a real amount under them reads `<0.01`. */
+function twoPlaces(value: Exact, mode: "half-up" | "floor" = "half-up"): string {
+  const text = groupedExact(value, 2, mode);
+  return text === "0" && value.n > 0n ? "<0.01" : text;
+}
+
+/** A compact coin figure. Under one it keeps two places (`0.45`, `<0.01`), as the raise beside such a target does. */
+function compactCoin(text: string, value: Exact, symbol: string): string {
+  return `${atLeastPow10(value, 0) ? text : twoPlaces(value)} ${symbol}`;
+}
+
+/** When a positive target itself rounds to zero, show its exact quote units and those of the raise beside it. */
+export function tinyTargetFigures(quote: SaleQuote, raisedAtoms: string | null, targetAtoms: string | null) {
+  const goal = coinOf(quote, targetAtoms);
+  if (!goal || goal.n === 0n || unitsAt(goal, 2, "half-up") !== 0n) return null;
+  const raised = coinOf(quote, raisedAtoms);
+  return {
+    raised: raised && unitsAt(raised, 2, "half-up") === 0n ? groupedExact(raised, quote.decimals) : null,
+    target: groupedExact(goal, quote.decimals),
+  };
 }
 
 /** The gate's `qs`: compact — `short()` for a USDC sale, else `numShort` with the symbol: `400K SUI`, `1.25M SUI`. */
 export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): string | null {
   if (readsInCoin(quote)) {
     const value = coinOf(quote, amount.atoms);
-    return value === null ? null : `${numShortExact(value)} ${quote.symbol}`;
+    return value === null ? null : compactCoin(numShortExact(value), value, quote.symbol);
   }
-  return amount.usd === null ? null : inUsdc(short(Number(amount.usd)));
+  return amount.usd === null ? null : inUsdc(shortDollars(servedUsd(amount.usd, amount.atoms)));
+}
+
+/**
+ * A coin raise's compact figure while it is under its target: rounded down, and one step under the target's figure
+ * where it would read the same. A raise under one keeps two places even when the target is larger.
+ */
+function fillingCoin(value: Exact, goal: Exact): string {
+  const small = !atLeastPow10(goal, 0);
+  const text = atLeastPow10(value, 0) ? shortFloorExact(value) : twoPlaces(value, "floor");
+  const reads = readsAs(small ? twoPlaces(goal) : numShortExact(goal));
+  // A `<0.01` target has nothing to step under.
+  if (reads === 0 || readsAs(text) < reads) return text;
+  const step = Math.round(reads * 100) - 1;
+  if (step === 0) return "<0.01";
+  const under = exactNumber(step / 100)!;
+  return reads > 1 ? shortFloorExact(under) : twoPlaces(under, "floor");
 }
 
 /**
  * The gate's `qsRaised`: a raised figure that floors while the sale fills, in
  * the sale's own coin, so a SUI raise at 99.97% reads `399K SUI`, never its
- * target; `qs` from the target on. The USDC path is `raisedShort` unchanged.
+ * target; `qs` from the target on. The USDC path is `raisedShort`.
  */
 export function qsRaised(quote: SaleQuote | null | undefined, raised: SaleAmount, target: SaleAmount): string | null {
   if (readsInCoin(quote)) {
     const value = coinOf(quote, raised.atoms);
     const goal = coinOf(quote, target.atoms);
     if (value === null || goal === null) return null;
-    return compareExact(value, goal) >= 0 ? `${numShortExact(value)} ${quote.symbol}` : `${shortFloorExact(value)} ${quote.symbol}`;
+    return compareExact(value, goal) >= 0 ? compactCoin(numShortExact(value), value, quote.symbol) : `${fillingCoin(value, goal)} ${quote.symbol}`;
   }
-  return raised.usd === null || target.usd === null ? null : inUsdc(raisedShort(Number(raised.usd), Number(target.usd)));
+  const shown = raisedUsd(raised, target);
+  if (shown === null || target.usd === null) return null;
+  return inUsdc(raisedShort(servedUsd(shown, raised.atoms), servedUsd(target.usd, target.atoms)));
+}
+
+/** A USDC raise's dollars beside its target (`raisedAmount`). */
+function raisedUsd(raised: SaleAmount, target: SaleAmount): string | null {
+  if (raised.usd === null || target.usd === null) return raised.usd;
+  const goal = Number(target.usd);
+  let value = servedUsd(raised.usd, raised.atoms);
+  if (value >= goal) {
+    const atoms = exactAtoms(raised.atoms, 0);
+    const targetAtoms = exactAtoms(target.atoms, 0);
+    if (atoms === null || targetAtoms === null || compareExact(atoms, targetAtoms) >= 0) return raised.usd;
+    // The served two places rounded it up onto the target: it is just under.
+    value = Math.max(0, goal - 0.005);
+  } else if (value >= 1 && dollarsText(value) !== dollarsText(goal)) return raised.usd;
+  const floored = flooredDollars(value);
+  const shownGoal = readsAs(dollarsText(goal));
+  return String(shownGoal > 0 && floored >= shownGoal ? flooredDollars(shownGoal - 0.005) : floored);
+}
+
+/**
+ * A coin raise's atoms beside its target (`raisedAmount`): where rounding would reach the target's figure, cut to two
+ * places, and one hundredth under that figure if the cut still reads the same.
+ */
+function raisedAtoms(quote: SaleQuote, raised: string | null, target: string | null): string | null {
+  const value = coinOf(quote, raised);
+  const goal = coinOf(quote, target);
+  if (value === null || goal === null || compareExact(value, goal) >= 0 || groupedExact(value, 2) !== groupedExact(goal, 2)) return raised;
+  const step = 10n ** BigInt(Math.max(0, quote.decimals - 2));
+  const shownGoal = unitsAt(goal, 2, "half-up") * step;
+  const cut = (value.n / step) * step;
+  const floored = shownGoal > 0n && cut >= shownGoal ? shownGoal - step : cut;
+  return String(floored === 0n && value.n > 0n ? 1n : floored);
+}
+
+/**
+ * A raise as it prints in full beside its target, in the form its sale reads in. While it is under the target, a figure
+ * that would round up to the target's (and any dollars under one) rounds down instead, so a raise never reads as
+ * complete before it is. A USDC sale's atoms settle whether it got there: the served two places may round it up.
+ */
+export function raisedAmount(quote: SaleQuote | null | undefined, raised: SaleAmount, target: SaleAmount): SaleAmount {
+  return readsInCoin(quote)
+    ? { usd: raised.usd, atoms: raisedAtoms(quote, raised.atoms, target.atoms) }
+    : { usd: raisedUsd(raised, target), atoms: raised.atoms };
 }
 
 /** A price per whole token in both forms: dollars and the quote coin (plain decimal strings). */

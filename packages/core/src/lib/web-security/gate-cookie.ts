@@ -1,7 +1,7 @@
 import { deploymentIdentity } from "../config/deployment-identity.ts";
 import { MINIMUM_SECRET_LENGTH } from "../config/secret.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, GATE_LIFETIME_SECONDS } from "./api-gate-protocol.ts";
+import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, GATE_LIFETIME_SECONDS, GATE_REFRESH_AFTER_SECONDS } from "./api-gate-protocol.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -106,4 +106,16 @@ export function gateSetCookie(token: string, secure: boolean): string {
 /** A fresh gate cookie for `request`'s scheme. */
 export function issueGateCookie(request: Request, keys: GateKeys, now: number = Date.now()): string {
   return gateSetCookie(mintGateToken(keys, now), isSecureRequest(request));
+}
+
+/**
+ * The `Set-Cookie` a page answer carries: a fresh gate cookie when `request`
+ * has none, an invalid one, or one older than `GATE_REFRESH_AFTER_SECONDS`;
+ * null otherwise. The proxy calls it for page requests it answers itself, and
+ * the page Worker (`apps/edge`) for the pages it serves from the edge cache.
+ */
+export function pageGateSetCookie(request: Request, keys: GateKeys, now: number = Date.now()): string | null {
+  const issuedAt = requestGateIssuedAt(request, keys, now);
+  if (issuedAt !== null && Math.floor(now / 1_000) - issuedAt < GATE_REFRESH_AFTER_SECONDS) return null;
+  return issueGateCookie(request, keys, now);
 }

@@ -349,7 +349,9 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   // The circulating supply and the rate make the market cap the headline; the price waits under it.
-  assert.match(html, /<span>Market cap<\/span><strong>—<\/strong><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/);
+  // The 24h move keeps its space, unseen, between the cap and the price.
+  const dashed = /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true" aria-hidden="true">[^<]*<span>24h<\/span><\/span><span class="capPrice" data-cap-price=""><span class="sr-only">Price <\/span><strong>—<\/strong>/;
+  assert.match(html, dashed);
   assert.doesNotMatch(html, /\+\$0\.0137/);
   // The chart's axis reads the same market cap.
   assert.match(html, /<h2>Market cap<\/h2>/);
@@ -361,6 +363,58 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   assert.doesNotMatch(priced, /<h2>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
+  client.clear();
+});
+
+test("while the dollar rate is read, a sale with a supply already leads with a dashed market cap", async () => {
+  const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
+  const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
+  // A SUI-quoted sale: its dollar rate is read, where USDC is at par from the first paint.
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl", { asSui: true });
+  const sale = { ...detail.presale, price_usd: null };
+  const quote = { type: sale.quote_type, symbol: "SUI", decimals: 9 };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const market = fixtureCoinMarket({ quote, pool, price_usd: null, price_as_of_ms: null });
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], market);
+  client.setQueryData(queryKeys.prices.history(`presale:${sale.presale_id}`, "24h"), {
+    coin_type: sale.sale_token,
+    quote: { coin_type: quote.type, symbol: "SUI", price: "0.0123", as_of_ms: FIXTURE_NOW },
+  });
+  const render = () => renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
+  const rateKey = priceQuery({ kind: "coin", id: quotePriceType(quote.type), window: "1h" }).queryKey;
+  const reading = render();
+  // No rate yet: the labels are the ones the rate will fill, so nothing renames when it lands.
+  assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(reading, /<h2>Market cap<\/h2>/);
+  assert.doesNotMatch(reading, /<span>Price<\/span>/);
+  // The rate lands: the same labels (the figure waits on the pool's confirmed close).
+  client.setQueryData(rateKey, { price_usd: "2.5", price_as_of_ms: Date.now() } as never);
+  const rated = render();
+  assert.match(rated, /<span>Market cap<\/span>/);
+  assert.match(rated, /<h2>Market cap<\/h2>/);
+  assert.doesNotMatch(rated, /<span>Price<\/span>/);
+  // The read ends with no rate: the price leads in SUI, and the chart plots it.
+  client.setQueryData(rateKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
+  const unrated = render();
+  assert.match(unrated, /<span>Price<\/span>/);
+  assert.match(unrated, /<h2>Price<\/h2>/);
+  assert.doesNotMatch(unrated, /<span>Market cap<\/span>/);
+  client.clear();
+});
+
+test("a sale with no coins in circulation leads with the price while its rate is read", () => {
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl", { asSui: true });
+  const sale = { ...detail.presale, price_usd: null };
+  const quote = { type: sale.quote_type, symbol: "SUI", decimals: 9 };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const market = fixtureCoinMarket({ quote, pool, price_usd: null, price_as_of_ms: null, supply: { total: "1000000000000000000", escrowed: "1000000000000000000", circulating: "0" } });
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], market);
+  const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
+  // A zero supply has no market cap, so the label it would rename to is never shown.
+  assert.match(html, /<span>Price<\/span>/);
+  assert.doesNotMatch(html, /<span>Market cap<\/span>|<h2>Market cap/);
   client.clear();
 });
 

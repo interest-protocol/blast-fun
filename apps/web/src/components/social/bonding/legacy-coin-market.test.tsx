@@ -4,7 +4,7 @@ import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 
@@ -233,12 +233,16 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
     return Response.json({ provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 41, timestamp_ms: now - 400, observed_ms: now, lag_ms: 400 }, trades: rows });
   });
   const client = createTestQueryClient();
+  // Another page already started the shared discovery read. Its pending FDV has no place on SUI.
+  void client.prefetchQuery({ ...legacyCoinMarketQuery(), queryFn: () => new Promise<never>(() => {}) });
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...sui} legacy={false} chart={<div>Coin chart</div>} trade={<div>Swap form</div>} />,
   )));
+  assert.doesNotMatch(container.textContent ?? "", /FDV/);
+  await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   await act(async () => settleQueries(client));
   const text = container.textContent ?? "";
   assert.match(text, /Coin chart/);
@@ -331,3 +335,43 @@ test("only a V1 coin goes back to Home's Graduated tab; an ecosystem coin and SU
   assert.equal(poolCoinBackPlace(false, false), "home");
   assert.equal(poolCoinBackPlace(false, true), "home");
 });
+
+for (const symbol of ["DEEP", "WAL"]) {
+  test(`${symbol} rejects another coin's streamed figures while its own read is pending`, async (t) => {
+    const { document } = installTestDom();
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+    const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+    const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
+    const live = installLiveSocket();
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+      String(input) === LIVE_TICKET_PATH ? liveTicket() : new Promise<Response>(() => {}),
+    );
+    const client = createTestQueryClient();
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    t.after(async () => { await act(async () => root.unmount()); client.clear(); live.restore(); });
+
+    const coin = indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === symbol)!.coinType)!;
+    await act(async () => root.render(withQueryClient(client,
+      <LiveScreen enabled><LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} /></LiveScreen>,
+    )));
+    const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
+    const socket = await waitFor(() => live.sockets.find((item) => item.query.getAll("pool").includes(coin.poolKey)), "coin socket", 5_000);
+    const provenance = { network: "mainnet", deployment_fingerprint: null, checkpoint: 50, timestamp_ms: 100, observed_ms: 100, lag_ms: 0 };
+    await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 50, cursor: "50:0:0:0", provenance }));
+    const send = (frameCoin: string) => act(async () =>
+      socket.emit("stats", {
+        type: "coin_stats", coin: frameCoin, pool_key: coin.poolKey, checkpoint: 50,
+        timestamp_ms: 100, cursor: "50:0:0:0", provenance,
+        holders: 38, market: { fdv_usd: "11000.00" }, volume_24h: { usd: "22000" },
+      }),
+    );
+    await send(BLAST_V1_COINS[0].coinType);
+    assert.doesNotMatch(overview(), /Holders|\$11K|\$22K/);
+    assert.match(overview(), /FDV0000Volume 24h0000/);
+    await send(coin.coinType);
+    assert.match(overview(), /FDV\$11K.*Holders38.*Volume 24h\$22K/);
+  });
+}

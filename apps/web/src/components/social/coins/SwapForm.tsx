@@ -265,7 +265,7 @@ function shownAtoms(read: ReturnType<typeof useWalletCoinBalance>): bigint | und
 function useSwapSideBalance(trading: CoinSheetTrading, coin: WalletCoinView, active: boolean) {
   const read = useWalletCoinBalance(trading.walletAddress, coin.coinType, active && trading.signedIn && !trading.sessionPending);
   const held = shownAtoms(read);
-  usePublishHeldBalance(trading.walletAddress ? coin.coinType : null, held ?? null);
+  usePublishHeldBalance(coin.coinType, held ?? null, trading.walletAddress);
   let line: ShownBalance = { coin, known: false };
   if (trading.walletAddress === undefined) line = { coin, known: trading.balanceKnown ?? trading.signedIn };
   else if (held !== undefined) line = { coin: { ...coin, atoms: held }, known: true };

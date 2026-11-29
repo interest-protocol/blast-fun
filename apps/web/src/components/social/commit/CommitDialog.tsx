@@ -5,12 +5,12 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { useId, useRef } from "react";
 
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
-import { fillPct, qm, quoteOf, readsInCoin, timeLeft, usdc } from "@blast/core/web/format.ts";
+import { fillPct, qm, quoteOf, raisedAmount, readsInCoin, servedUsd, timeLeft, usdc } from "@blast/core/web/format.ts";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
-import { sheetBarStage } from "@blast/core/modules/presale/presentation.ts";
+import { sheetBarStage, tinySaleFunding } from "@blast/core/modules/presale/presentation.ts";
 import type { CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import type { PresalePhase } from "@blast/core/web/contracts/presales.ts";
 import type { CommitPayCoin, CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
@@ -19,7 +19,7 @@ import type { WalletCoinView } from "../coins/coin-model";
 import { CommitReceipt } from "./CommitReceipt";
 import type { ContributionReceipt } from "./commit-receipt";
 import { CommitPanel, type CommitPanelProps } from "./CommitPanel";
-import { commitDialogLabel, decimal, saleDialogLine, saleFacts, saleFooterLinkStyle, type CommitSaleRead } from "./commit-view";
+import { commitDialogLabel, saleDialogLine, saleFacts, saleFooterLinkStyle, type CommitSaleRead } from "./commit-view";
 import styles from "./commit.module.css";
 
 /**
@@ -81,11 +81,13 @@ function SaleRaise({ detail, followed }: Readonly<{ detail: CommitSaleRead; foll
   if (sale.phase === "pending") return null;
   // R3-40: the raise in the sale's own coin (the gate's `qm`): `$184,221 of $250,000`, `99,970 SUI of 100,000 SUI`.
   const quote = quoteOf(sale);
-  const raised = qm(quote, { usd: sale.raised_usd, atoms: sale.raised_atoms });
-  const target = qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms });
+  const shown = raisedAmount(quote, { usd: sale.raised_usd, atoms: sale.raised_atoms }, { usd: sale.target_usd, atoms: sale.target_atoms });
+  const raised = qm(quote, shown);
+  const tiny = tinySaleFunding(sale);
+  const target = tiny?.target ?? qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms });
   // OA-28 M3: the raise counts to each new figure (the gate's `paintRaise`), in dollars or in the sale's coin.
-  const raisedUsd = decimal(sale.raised_usd);
-  const count = readsInCoin(quote) ? coinCount(quote, sale.raised_atoms) : null;
+  const raisedUsd = shown.usd === null ? null : servedUsd(shown.usd, shown.atoms);
+  const count = readsInCoin(quote) ? coinCount(quote, shown.atoms) : null;
   const raisedNum =
     raised === null ? "—" : count !== null ? <CoinTweenNum count={count} /> : !readsInCoin(quote) && raisedUsd !== null ? <TweenNum format={usdc} value={raisedUsd} /> : raised;
   // The gate's `fillPct`: floored below 100, so 99.7% never reads as full (and 73.7% reads 73%, as the sale page does).
@@ -93,7 +95,7 @@ function SaleRaise({ detail, followed }: Readonly<{ detail: CommitSaleRead; foll
   return (
     <div className={styles.mraise}>
       <div className={styles.raiseRow}>
-        <b>{raisedNum}</b>
+        <b>{tiny?.raised ?? raisedNum}</b>
         <span>of {target ?? "its target"}</span>
       </div>
       <ProgressBar pct={Math.min(100, pct)} stage={sheetBarStage(sale.phase)} />

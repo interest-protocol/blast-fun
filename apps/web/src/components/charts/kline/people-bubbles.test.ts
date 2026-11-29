@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, profileAt, rememberProfiles, RING, STACK_LIMIT, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+
+import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
+import { COIN_FIXTURE } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000;
@@ -27,6 +31,15 @@ test("one person per wallet per bar, with what it bought and sold there", () => 
   // Before the first bar there is nowhere to put a trade; an unknown size is unknown, not zero.
   assert.equal(barPeople([trade(A, -1, "buy")], bars, new Set()).length, 0);
   assert.equal(barPeople([trade(A, 0, "buy", 4), trade(A, 0, "buy", null)], bars, new Set())[0]!.bought, null);
+});
+
+// Fails if a trader's real dollars under a cent print as $0, or an unknown size prints as a figure.
+test("a trader's dollars under a cent are never written as nothing", () => {
+  const rows = parseClassifiedActivityPage(COIN_FIXTURE.launchId, classifiedActivityBody("live", { limit: 100 }, T0)).activity;
+  const row = rows.find((item) => item.actor && isActivityTrade(item))!;
+  const [tiny] = personTrades([{ ...row, volumeUsd: "0.00", amounts: { ...row.amounts, quote: 1n } }], null, 9, null);
+  assert.equal(tradeUsd(tiny!.usd), "<$0.01");
+  assert.deepEqual([tradeUsd(Number.MIN_VALUE), tradeUsd(0.004), tradeUsd(0.5), tradeUsd(0), tradeUsd(null)], ["<$0.01", "<$0.01", "$0.5", "$0", "—"]);
 });
 
 test("the viewer's own wallets are marked whatever the address case", () => {

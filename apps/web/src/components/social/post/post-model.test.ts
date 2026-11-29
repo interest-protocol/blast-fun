@@ -233,6 +233,23 @@ test("OA-24: the phone's social-proof line, \"through this post\" or \"through y
   assert.equal(phoneThroughLine(view({ through: { people: 0, volume_usd: "0.00" } })!), null);
 });
 
+// Fails if the through line prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
+test("a through total under a dollar reads in cents, and one that served as nothing is left out", () => {
+  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.40" } })!), "2 blasted too through this post · $0.40");
+  assert.deepEqual(view({ through: { people: 2, volume_usd: "0.00" } })?.through, { people: 2, volume: null });
+  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.00" } })!), "2 blasted too through this post");
+});
+
+// Fails if a claim worth under a dollar reads "worth $0 now".
+test("a claim worth under a dollar says its cents, never nothing", () => {
+  const tail = (tokens: string) => (view({
+    kind: "presale_claim", presale: { ...KESTREL, decimals: 6 }, do_the_same: VIEW(KESTREL.presale_id), why: null,
+    amounts: { quote: "0", quote_symbol: "USDC", quote_decimals: 6, usd: null, tokens, quote_refund: null },
+  })?.body as { tail: string }).tail;
+  assert.equal(tail("100000000"), "worth $0.21 now");
+  assert.equal(tail("1000000"), "worth <$0.01 now");
+});
+
 /**
  * R3-40 in the feed: a post of a SUI-quoted sale reads in SUI where the gate
  * does — the commit (the gate's `qm(s, p.q)`), the opening line (`Raising
@@ -318,6 +335,17 @@ test("a trade's price comes from its unrounded dollars; amounts under a dollar r
   assert.notEqual(body.tail, "at $0");
   const cents = { ...dust, amounts: { ...dust.amounts, usd: "0.3" } };
   assert.equal((postView(cents, null)?.body as { amount: string }).amount, "$0.30");
+});
+
+test("a post's amount follows its raw units: money that moved never reads $0, a refund included", () => {
+  // Fails if a post card trusts a served 0.00 over the raw units, or prices a refund-only claim (quote 0) on its zero commit.
+  const amount = (kind: string, quote: string, usd: string | null, quoteRefund: string | null) =>
+    (postView(feedItem({ kind, amounts: { quote, quote_symbol: "USDC", quote_decimals: 6, usd, tokens: "0", quote_refund: quoteRefund } }), null)?.body as { amount: string }).amount;
+  assert.equal(amount("presale_commit", "1", "0.00", null), "<$0.01");
+  assert.equal(amount("presale_commit", "0", "0.00", null), "$0");
+  assert.equal(amount("presale_claim", "0", "0.00", "1"), "<$0.01");
+  assert.equal(amount("presale_claim", "0", null, "250000000"), "$250");
+  assert.equal(amount("presale_claim", "0", null, "60000"), "$0.06");
 });
 
 test("R3-83: the move since shows from 0.1 % either way and never without a fresh price", () => {

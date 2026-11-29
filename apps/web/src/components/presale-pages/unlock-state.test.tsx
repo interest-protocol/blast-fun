@@ -36,6 +36,9 @@ test("every lifecycle stage has its own state line, and trading is the coin page
 test("sale loading reserves the board layout and holdings wait for confirmed lifecycle data", () => {
   const sale = new JSDOM(renderToStaticMarkup(<SaleSkeleton />)).window.document;
   assert.ok(sale.querySelector('[aria-busy="true"][data-shell-aside="wide"]'));
+  assert.equal(sale.querySelector(".backbar a"), null, "a cold load has no confirmed destination yet");
+  const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
+  assert.equal(listed.querySelector(".backbar a")?.textContent, "Graduated");
   assert.ok(sale.querySelector(".sale-head .sale-cover"));
   assert.equal(sale.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
   assert.ok(sale.querySelector(".sale-notice"));
@@ -81,7 +84,9 @@ test("unlock loading and failure come from the shared request; neither renders a
 
 test("missing USD data differs from a known zero in the main card", () => {
   for (const raised_usd of [null, "0"]) {
-    const detail = { ...base, presale: { ...base.presale, raised_usd, target_usd: null } };
+    // A known zero has no raw units either: `0` beside raw units is a real amount under half a cent.
+    const raised_atoms = raised_usd === null ? base.presale.raised_atoms : "0";
+    const detail = { ...base, presale: { ...base.presale, raised_usd, raised_atoms, target_usd: null } };
     const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
     const figure = document.querySelector(".sale-raise .sale-raised");
     assert.equal(figure?.querySelector("b")?.textContent, raised_usd === null ? "Unavailable" : "0 USDC");

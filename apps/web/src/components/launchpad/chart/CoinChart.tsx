@@ -35,7 +35,8 @@ export function CoinChart({
   livePreset,
 }: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
-  const { quoteUsd, tradeUsd, marketCap } = useChartUnits(rate);
+  const units = useChartUnits(rate);
+  const { quoteUsd, tradeUsd, marketCap } = units;
   const [entry] = useState(initialSnapshot);
   const { controls, ready, commit, chosen, resolveAuto, applyAuto } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
   const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
@@ -161,7 +162,7 @@ export function CoinChart({
     <ChartCoin.Provider value={coinType}>
     <ChartView
       compact={compact}
-      state={holding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
+      state={holding || units.holding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
       // Until the stream's first price arrives, the last REST close is the price shown (while the chart is not holding for the rate).
       currentPrice={currentPrice}
       source={source}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 
 import type { Pool } from "pg";
@@ -12,6 +12,7 @@ import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres
 import { DEFAULT_RATE_POLICIES, createRatePolicyRegistry, RATE_POLICY_REGISTRY_VERSION, ratePolicyOptionsFromEnvironment, rateLimitSubjectKey, walletChallengeRateLimiter, type RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import { WebSecurityError } from "@blast/core/lib/web-security/errors.ts";
 import { createContentSecurityPolicy, securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import { edgeKeyMatches } from "@blast/core/lib/web-security/edge-page.ts";
 import { SECURITY_FIXTURES } from "../../../test/fixtures/lib/web-security/fixtures.ts";
 
 const ORIGIN = "https://blast.fun";
@@ -144,6 +145,23 @@ test("the CSP is byte-identical to the policy without a market origin, in every 
     else process.env.VERCEL = vercel;
     if (vercelEnvironment === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = vercelEnvironment;
+  }
+});
+
+test("swapping the nonce in a page's policy, as the page Worker does, gives the strict policy built for the new nonce", () => {
+  const origin = randomUUID().replaceAll("-", "");
+  const stamped = randomBytes(32).toString("base64url");
+  const edge = createContentSecurityPolicy({ nonce: origin }).replaceAll(origin, stamped);
+  assert.equal(edge, createContentSecurityPolicy({ nonce: stamped }));
+  assert.match(edge, new RegExp(`script-src 'self' 'nonce-${stamped}' 'strict-dynamic'`));
+  assert.doesNotMatch(edge, /'unsafe-inline'|'unsafe-eval'/);
+});
+
+test("the edge key compares in constant time and refuses anything but the secret", () => {
+  const secret = "s".repeat(32);
+  assert.equal(edgeKeyMatches(secret, secret), true);
+  for (const presented of [null, "", "s".repeat(31), "s".repeat(33), `${"s".repeat(31)}t`]) {
+    assert.equal(edgeKeyMatches(presented, secret), false, String(presented));
   }
 });
 

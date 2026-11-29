@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usd } from "@blast/core/web/format.ts";
 import {
   TradingViewChart,
   type ChartSeries,
@@ -17,6 +16,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import {
+  markText,
   raisedAt,
   unpiledMarks,
   type ChartMark,
@@ -32,7 +32,7 @@ type Positioned = Readonly<{
   y: number;
   r: number;
   rank: number;
-  usd: number;
+  usd: number | null;
 }>;
 export default function RaiseChartPlot({
   geometry,
@@ -137,23 +137,7 @@ export default function RaiseChartPlot({
               key={`${mark.kind}:${mark.t}:${mark.who}`}
               {...dyn({ left: `${x}px`, top: `${y}px` })}
             >
-              <InspectValue
-                label="funding commitment"
-                value={`${mark.who} · ${hidden ? "Amount hidden" : usd(mark.usd)}${mark.why ? ` · ${mark.why}` : ""}`}
-              >
-                {mark.person ? (
-                  <Avatar
-                    callsign={mark.person.callsign ?? mark.who}
-                    src={mark.person.avatar_url}
-                    size={26}
-                  />
-                ) : (
-                  <span className={styles.wallet} />
-                )}
-                {mark.why && overlays.thesis ? (
-                  <span className={styles.thesis} aria-hidden="true" />
-                ) : null}
-              </InspectValue>
+              <FundingMarker mark={mark} hidden={hidden} showThesis={overlays.thesis} />
             </span>
           ))}
           {view.now ? (
@@ -170,5 +154,31 @@ export default function RaiseChartPlot({
         {geometry.open ? <span>Now</span> : <DateStamp at={geometry.t1} plain />}
       </div>
     </div>
+  );
+}
+
+export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
+  mark: ChartMark;
+  hidden: boolean;
+  showThesis: boolean;
+}>) {
+  return (
+    <InspectValue
+      label="funding commitment"
+      value={markText(mark, hidden)}
+    >
+      {mark.person ? (
+        <Avatar
+          callsign={mark.person.callsign ?? mark.who}
+          src={mark.person.avatar_url}
+          size={26}
+        />
+      ) : (
+        <span className={styles.wallet} />
+      )}
+      {mark.why && showThesis ? (
+        <span className={styles.thesis} aria-hidden="true" />
+      ) : null}
+    </InspectValue>
   );
 }

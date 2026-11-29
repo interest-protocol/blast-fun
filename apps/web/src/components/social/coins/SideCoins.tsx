@@ -3,7 +3,7 @@
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
-import { HIDDEN_AMOUNT, usd } from "@blast/core/web/format.ts";
+import { cents, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import rowStyles from "./CoinRow.module.css";
@@ -17,7 +17,7 @@ import { coinAmt, type WalletCoinView } from "./coin-model";
  */
 export function CoinRow({ coin, hidden, onOpen }: Readonly<{ coin: WalletCoinView; hidden: boolean; onOpen: () => void }>) {
   const amount = hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount);
-  const value = hidden ? HIDDEN_AMOUNT : coin.value === null ? null : usd(coin.value, 2);
+  const value = hidden ? HIDDEN_AMOUNT : coin.value === null ? null : cents(coin.value);
   const second = coreCoin(coin.coinType)?.category ?? (coin.name === coin.symbol ? null : coin.symbol);
   return (
     <DisclosureButton
