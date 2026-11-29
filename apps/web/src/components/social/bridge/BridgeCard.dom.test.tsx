@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
+
+import { addresses } from "@mayanfinance/swap-sdk";
+import { normalizeStructTag } from "@mysten/sui/utils";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -11,6 +16,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
+const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { BridgeScreen } = await import("./BridgeScreen.tsx");
 
 const BLAST = `0x${"ab".repeat(32)}`;
@@ -55,7 +61,7 @@ function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
  * Privy provider anywhere above the card, which is the real `BridgeCard`
  * behind `BridgeScreen`'s lazy import.
  */
-async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, signedIn = !reverseEnabled) {
+async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, signedIn = !reverseEnabled, getAccessToken?: () => Promise<string>) {
   const container = dom.document.createElement("div");
   // Menus draw into the Blast UI root.
   container.setAttribute("data-blast-ui", "");
@@ -64,10 +70,11 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
   const store = new PrivySourceWalletsStore();
   const session: PrivySession = privySessionValue(null, false, load, () => () => undefined);
   const client = createTestQueryClient();
+  const screen = <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={signedIn} />;
   await act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={signedIn} />
+        {getAccessToken ? <SocialViewerProvider signedIn={signedIn} getAccessToken={getAccessToken}>{screen}</SocialViewerProvider> : screen}
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
@@ -80,6 +87,11 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
     failureCode: () => container.querySelector("[role=alert] .err-code")?.textContent?.trim() ?? null,
     wallet: () => container.querySelector<HTMLButtonElement>("button[aria-label$='Change wallet']"),
     button: (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
+    enterAmount: async (value: string) => act(async () => {
+      const input = container.querySelector("input")!;
+      setInputValue(input, value);
+      input.dispatchEvent(testEvent("input"));
+    }),
     unmount: async () => {
       await act(async () => root.unmount());
       container.remove();
@@ -127,7 +139,9 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
   try {
     await act(async () => card.store.publish(sourceWallets([], true)));
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
+    flip.focus();
     await act(async () => flip.click());
+    assert.equal(dom.document.activeElement, card.button("Switch to Base to Sui"), "keyboard focus follows the flip control");
     assert.match(card.text(), /You send on Sui/);
     assert.ok(card.button("To Base. Change chain"));
     assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
@@ -140,6 +154,71 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
     await act(async () => card.button("Switch to Solana to Sui")!.click());
     assert.ok(card.button("From Solana. Change chain"));
     assert.equal(card.wallet(), null);
+  } finally {
+    await card.unmount();
+  }
+});
+
+test("Sui to Base shows a quote before connecting and above the Sui balance, while send stays blocked", async (t) => {
+  const sui = normalizeStructTag("0x2::sui::SUI");
+  const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
+  const pool = `0x${"1".repeat(64)}`;
+  const quotes: { amountIn64: string; destinationAddress?: string }[] = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += String(chunk);
+    const quote = JSON.parse(body) as (typeof quotes)[number];
+    quotes.push(quote);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ minimumSdkVersion: [1, 0, 0], quotes: [{
+      type: "FAST_MCTP", fromChain: "sui", toChain: "base",
+      fromToken: { contract: usdc, chainId: 1999, wChainId: 21, decimals: 6 },
+      toToken: { contract: `0x${"0".repeat(40)}`, chainId: 8453, wChainId: 30, decimals: 18 },
+      effectiveAmountIn64: quote.amountIn64, hasAuction: true, deadline64: String(Math.floor(Date.now() / 1000) + 600),
+      gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
+      fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
+      circleMaxFee64: "0", redeemRelayerFee: 1, refundRelayerFee64: "1000000",
+      minAmountOut: 0.048, minReceivedBaseUnits: "48000000000000000",
+    }] }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const priceUrl = addresses.PRICE_URL;
+  addresses.PRICE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  t.after(() => { addresses.PRICE_URL = priceUrl; server.close(); });
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    if (url.hostname === "api-sui.cetus.zone") {
+      const amount = url.searchParams.get("amount");
+      return Response.json({ code: 200, msg: "", data: {
+        request_id: "route", amount_in: amount, amount_out: "100000000", deviation_ratio: "0",
+        paths: [{ id: pool, from: sui, target: usdc, provider: "CETUS", direction: true, fee_rate: "0.0025", amount_in: amount, amount_out: "100000000", published_at: pool }],
+      } });
+    }
+    requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
+    if (url.searchParams.has("balance_coin")) {
+      return Response.json({ address: BLAST, coin_type: sui, atoms: "1000000000", as_of_ms: Date.now() });
+    }
+    return Response.json({}, { status: 401 });
+  });
+
+  const card = await mount(() => new Promise(() => undefined), true, true, async () => "test-token");
+  try {
+    await act(async () => card.store.publish(sourceWallets([], false)));
+    const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
+    await act(async () => flip.click());
+    await card.enterAmount("200");
+    await waitFor(() => card.text().includes("At least 0.048 ETH."), "the Base quote without a wallet");
+    assert.match(card.text(), /Balance 1 SUI/);
+    assert.equal(card.primary()?.textContent, "Connect Base wallet");
+    assert.equal(quotes[0]?.destinationAddress, undefined);
+
+    await act(async () => card.store.publish(sourceWallets([], true)));
+    await waitFor(() => card.text().includes("Not enough SUI to send.") && card.text().includes("At least 0.048 ETH."), "the quote and the send-only balance warning");
+    assert.equal(quotes.at(-1)?.destinationAddress, SOURCE);
+    assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+    await act(async () => card.primary()?.click());
+    assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
   } finally {
     await card.unmount();
   }
