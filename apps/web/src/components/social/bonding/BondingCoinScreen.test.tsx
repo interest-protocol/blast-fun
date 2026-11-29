@@ -295,15 +295,19 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
   const coin: HomeCoin = { ...market, presale_id: null, coin_type: coinType, activity: { ...market.activity, bought: [trade] } };
   const seed = (each: HomeCoin) => client.setQueryData(
     coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
-    { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+    { coins: [each], missing: [], clock_ms: 1000, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1000, lag_ms: 0 }, pool_volumes: {} },
   );
   const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
-    .querySelector('[aria-label="Launch progress"]')!.textContent!;
+    .querySelector('[aria-label="Launch progress"]')!;
+  const volume = () => [...progress().querySelectorAll("dt")].find((label) => label.textContent === "Volume 24h")?.parentElement;
+  assert.equal(volume()?.dataset.timingState, "pending");
   seed(coin);
   assert.equal(marketVolume(coin).text, "$428");
-  assert.ok(progress().includes("Volume 24h$428"), progress());
+  assert.equal(volume()?.textContent, "Volume 24h$428");
+  assert.equal(volume()?.dataset.timingState, "settled");
+  assert.equal(volume()?.dataset.timingAsOf, "1000");
   seed({ ...coin, activity: { ...coin.activity, bought: [{ ...trade, usd: null }] } });
-  assert.doesNotMatch(progress(), /Volume 24h/);
+  assert.equal(volume(), undefined);
 });
 
 

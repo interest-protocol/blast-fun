@@ -445,7 +445,7 @@ function RaiseTiles({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now
  * target and, for a coin-quoted sale, its dollars; the fill; the tiles. An
  * upcoming sale leads with its target instead.
  */
-function RaiseCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
+function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; timingPending: boolean }>) {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
   const quote = quoteOf(sale);
@@ -456,7 +456,7 @@ function RaiseCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
   const pending = sale.phase === "pending";
   const dollars = readsInCoin(quote) && sale.raised_usd !== null && !pending ? ` · ≈ ${dollarsText(servedUsd(sale.raised_usd, sale.raised_atoms))}` : "";
   return (
-    <section aria-label="Raise" className={cx("card sale-raise")} data-phase={funding.phase}>
+    <section aria-label="Raise" className={cx("card sale-raise")} data-phase={funding.phase} data-timing-state={timingPending ? "pending" : "settled"} data-timing-as-of={detail.as_of?.timestamp_ms ?? undefined}>
       <span className={cx("sale-raised")}>
         <CoinMark coin={coin} size={28} />
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
@@ -1406,7 +1406,9 @@ export function SaleView({
   tradingClaims,
   refund,
   position,
+  timingPending = false,
 }: Readonly<{
+  timingPending?: boolean;
   tradingClaims?: ReactNode;
   refund?: ReactNode;
   /** The viewer's position read state; it sits in the body so the page keeps the shell's two rows (head, then body beside the column). */
@@ -1477,7 +1479,7 @@ export function SaleView({
   // The Sale board's column: the raise, the state line, the 2 × 2 terms, Terms and About.
   const board = (<>
       {refund ? <div className={cx("trading-mobile-claims")}>{refund}</div> : null}
-      <RaiseCard detail={detail} now={now} />
+      <RaiseCard detail={detail} now={now} timingPending={timingPending} />
       {trading ? null : <SaleNotice detail={detail} now={now} />}
       <TermsCards detail={detail} />
       <SaleTermsCard detail={detail} />
@@ -1486,7 +1488,7 @@ export function SaleView({
       {record}
   </>);
   return (
-    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" {...coinPage} data-shell-aside="wide" onFocusCapture={(event) => {
+    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" {...coinPage} data-timed-page="coin" data-shell-aside="wide" onFocusCapture={(event) => {
       const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
       if (!bar || bar.contains(event.target)) return;
       const boundary = bar.getBoundingClientRect();

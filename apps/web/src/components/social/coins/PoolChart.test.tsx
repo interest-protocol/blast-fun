@@ -53,6 +53,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     initialControls={CONTROLS}
     live
     uncovered={<p>The earlier sale chart</p>}
+    frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
   />;
   const render = (enabled = false) => act(async () => {
@@ -60,7 +61,11 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   });
   await render();
   if (wait) await act(async () => settleQueries(client));
-  return { asked, container, client, render, text: () => container.textContent ?? "" };
+  const text = () => {
+    const chart = kind === "pool" ? container.querySelector("[data-test-frame]") : container;
+    return chart?.textContent ?? "";
+  };
+  return { asked, container, client, render, text };
 }
 
 const [venue, poolId] = POOL_KEY.split(":");

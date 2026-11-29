@@ -474,14 +474,18 @@ async function mountGraduatedSale(t: test.TestContext, venue: string) {
   });
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
   await waitFor(() => document.body.textContent!.includes(UNCHARTED), "the empty state", 5_000);
-  return { asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles` };
+  return {
+    asked, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles`,
+    priceTiming: container.querySelector("[data-cap-price]")?.closest("[data-timing-state]")?.getAttribute("data-timing-state"),
+  };
 }
 
 test("a graduated sale charts its verified pool on the shared market read, and shows the empty state when that read does not know the pool", async (t) => {
-  const { asked, shared } = await mountGraduatedSale(t, "bluefin");
+  const { asked, shared, priceTiming } = await mountGraduatedSale(t, "bluefin");
   assert.ok(asked.includes(shared), "the verified venue and pool id select the candles");
   assert.equal(asked.filter((path) => path === shared).length, 1);
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
+  assert.equal(priceTiming, "pending", "a pool the chart service does not know cannot confirm an empty price");
 });
 
 test("a graduated sale on a venue the shared market feed does not index shows the empty state", async (t) => {
@@ -520,17 +524,17 @@ test("the live coin's FDV, holders and day's volume replace the last read's", ()
   assert.match(partial, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
 });
 
-test("a graduated pool's price names its move as the last 24 hours", async (t) => {
+test("a graduated pool waits for proof of its price and names its move as the last 24 hours", async (t) => {
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
-  const pool = { id: `0x${"9".repeat(64)}`, venue: "aftermath", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
   const poolKey = `${pool.venue}:${pool.id}`;
-  const market = fixtureCoinMarket({ pool });
+  const market = fixtureCoinMarket({ pool, price_usd: null });
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
-    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -542,18 +546,36 @@ test("a graduated pool's price names its move as the last 24 hours", async (t) =
     container.remove();
   });
   // A pool price in atoms per atom: 0.0004127 is $0.4127 a token (9 and 6 decimals, USDC at par before its first streamed rate).
-  const publish = (price: string, checkpoint: number) => act(async () => publishChartPrice(poolKey, {
-    poolKey, cursor: null, price,
+  const publish = (price: string, checkpoint: number, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price, behindFence,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: FIXTURE_NOW + checkpoint, observedAt: FIXTURE_NOW + checkpoint, lagMs: 0 } as never,
   }));
-  await publish("0.0004127", 5);
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
+  const headline = () => container.querySelector("[data-cap-price]")?.closest("[data-timing-state]");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "no USD price does not confirm that the quote is absent");
+  const publishEmpty = (timestampMs: number | null) => act(async () => publishChartPrice(poolKey, {
+    price: null,
+    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 4, timestampMs, observedAt: FIXTURE_NOW + 1, lagMs: 0 },
+  }));
+  for (const olderOrUnstamped of [null, FIXTURE_NOW - 1, FIXTURE_NOW]) {
+    await publishEmpty(olderOrUnstamped);
+    assert.equal(headline()?.getAttribute("data-timing-state"), "pending");
+  }
+  await publishEmpty(FIXTURE_NOW + 1);
+  assert.equal(headline()?.getAttribute("data-timing-state"), "settled", "an empty read past the latest known pool change counts");
+  await act(async () => publishChartPrice(poolKey, null));
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "expired proof no longer counts");
+  await publish("0.0004127", 5, true);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "the last price stays visible while the feed catches up");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending");
+  await publish("0.0004127", 6);
   // The move is the shown price against the read's price 24 hours back ($0.399), not the read's own move. The market
   // cap leads, so the move is its percentage alone; the price sits small under it.
   await waitFor(() => /\+3\.43% 24h/.test(container.textContent ?? ""), "the day's move", 5_000);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "settled");
   assert.doesNotMatch(container.textContent!, /today/);
-  await publish("0.000798", 6);
+  await publish("0.000798", 7);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const quote = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent !== "USD")!;

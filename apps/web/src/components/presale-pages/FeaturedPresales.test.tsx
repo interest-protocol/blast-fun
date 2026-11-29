@@ -256,14 +256,14 @@ test("zero, one and asynchronously loaded presales keep stable keyed tiles", asy
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const initial = { ...fixtureList("live", "ending"), presales: [live[0]!], next_cursor: null };
   client.setQueryData(presaleListQuery({ status: "live", sort: "ending" }).queryKey, initial);
-  await act(async () => root.render(<QueryProvider client={client}><PresalesList initial={initial} featured={[]} layout="list" nowMs={FIXTURE_NOW} initialPinSeed="page-a" status="live" sort="ending" view="list" /></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><PresalesList initial={initial} featured={{ presales: [] }} layout="list" nowMs={FIXTURE_NOW} initialPinSeed="page-a" status="live" sort="ending" view="list" /></QueryProvider>));
   const hero = () => container.querySelector('[aria-label="Selected presales"]');
   assert.equal(hero(), null);
-  await act(async () => { client.setQueryData(featuredPresalesQuery().queryKey, [live[0]]); await new Promise(resolve => setTimeout(resolve, 0)); });
+  await act(async () => { client.setQueryData(featuredPresalesQuery().queryKey, { presales: [live[0]] }); await new Promise(resolve => setTimeout(resolve, 0)); });
   assert.equal(hero()?.querySelectorAll("a").length, 1);
   assert.equal(hero()?.querySelector('[class*="arrows"]')?.hasAttribute("hidden"), true, "one sale has no navigation");
   const first = hero()?.querySelector("a");
-  await act(async () => { client.setQueryData(featuredPresalesQuery().queryKey, [...live].reverse()); await new Promise(resolve => setTimeout(resolve, 0)); });
+  await act(async () => { client.setQueryData(featuredPresalesQuery().queryKey, { presales: [...live].reverse() }); await new Promise(resolve => setTimeout(resolve, 0)); });
   assert.equal(hero()?.querySelectorAll("a:not([data-visual-copy] *)").length, live.length);
   assert.equal(hero()?.querySelector("a:not([data-visual-copy] *)"), first);
   assert.deepEqual([...container.querySelectorAll("[data-list-row]")].map(row => row.getAttribute("data-list-row")), [live[0]!.presale_id]);
@@ -288,7 +288,7 @@ test("Pinned first gives a later-page pin the same chance to lead the catalog as
   client.setQueryData(queryKeys.me.presaleViewer([first!.presale_id, second!.presale_id, unpinned.presale_id, otherUpcoming.presale_id]), { presales: {} });
   client.setQueryData(queryKeys.me.presaleViewer(pins.map(sale => sale.presale_id)), { presales: { [second!.presale_id]: { ...entry, following: entry.following.slice(0, 2) } } });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider callsign="kaimoreno" signedIn><PresalesList initial={initial} featured={pins} layout="list" nowMs={FIXTURE_NOW} initialPinSeed="page-b" status="live" sort="pinned" view="list" /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider callsign="kaimoreno" signedIn><PresalesList initial={initial} featured={{ presales: pins }} layout="list" nowMs={FIXTURE_NOW} initialPinSeed="page-b" status="live" sort="pinned" view="list" /></SocialViewerProvider></QueryProvider>));
   const selected = container.querySelector('[aria-label="Selected presales"]');
   const catalogIds = () => [...container.querySelectorAll("[data-list-row]")].map(row => row.getAttribute("data-list-row"));
   const pinIds = [second!.presale_id, first!.presale_id];
@@ -310,7 +310,7 @@ test("the Ended tab omits the live promotion", async (t) => {
   const initial = { ...fixtureList("ended", "recent"), next_cursor: null };
   client.setQueryData(presaleListQuery({status:"ended", sort:"recent"}).queryKey, initial);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><PresalesList initial={initial} featured={live} nowMs={FIXTURE_NOW} status="ended" sort="recent" view="list" /></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><PresalesList initial={initial} featured={{ presales: live }} nowMs={FIXTURE_NOW} status="ended" sort="recent" view="list" /></QueryProvider>));
   const selected = container.querySelector('[aria-label="Selected presales"]');
   assert.equal(selected, null);
   assert.ok(container.querySelector("[data-list-row]"));
@@ -327,7 +327,7 @@ test("a signed-in viewer keeps the hero's followed backers when the live list la
   client.setQueryData(queryKeys.me.presaleViewer(initial.presales.map((row) => row.presale_id)), { presales: {} });
   client.setQueryData(queryKeys.me.presaleViewer([sale.presale_id]), { presales: { [sale.presale_id]: { ...entry, following: entry.following.slice(0, 2) } } });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider callsign="kaimoreno" signedIn><PresalesList initial={initial} featured={[sale]} nowMs={FIXTURE_NOW} status="live" sort="ending" view="list" /></SocialViewerProvider></QueryProvider>));
+  await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider callsign="kaimoreno" signedIn><PresalesList initial={initial} featured={{ presales: [sale] }} nowMs={FIXTURE_NOW} status="live" sort="ending" view="list" /></SocialViewerProvider></QueryProvider>));
   assert.ok(!initial.presales.some((row) => row.presale_id === sale.presale_id), "the featured sale is not in the Live list");
   assert.match(container.querySelector('[aria-label="Selected presales"]')?.textContent ?? "", /and 1 person you follow are in/);
 });

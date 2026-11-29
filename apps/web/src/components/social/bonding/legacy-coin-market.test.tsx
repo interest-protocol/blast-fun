@@ -7,6 +7,7 @@ import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 
 test("V1 discovery reads refresh FDV and details while the price waits for its stream", async (t) => {
   const { document, window } = installTestDom();
@@ -17,10 +18,16 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   const market = Promise.withResolvers<void>();
   let price = "0.000012";
   let fdv = "24000.00";
+  const homeAsOf = Date.now();
+  const fdvAsOfMs = homeAsOf - 20_000;
   let unavailable = false;
   let reads = 0;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
+    if (url.pathname === "/api/social/home/coins") return Response.json({
+      coins: [{ ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, fdv_usd: null }],
+      missing: [], clock_ms: homeAsOf, window: "24h", as_of: { checkpoint: 1, timestamp_ms: homeAsOf, lag_ms: 0 },
+    });
     if (url.pathname !== "/api/launchpad/discovery") return Response.json({}, { status: 404 });
     assert.equal(url.searchParams.get("catalog"), "graduated");
     assert.equal(url.searchParams.has("cursor"), false);
@@ -30,7 +37,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
     return Response.json({
       view: "graduated",
       section: { state: "available", data: { rows: [], nextCursor: "fixture-next" }, provenance: { source: "blast-infra", network: null, deployment: null, checkpoint: null, timestampMs: null, observedAt: Date.now(), lagMs: null } },
-      legacyMarket: { [coin.coinType]: { price, description: "The Blast Bots coin.", totalSupplyAtoms: "1000000000000000000", feeRate: 3000 } },
+      legacyMarket: { [coin.coinType]: { price, description: "The Blast Bots coin.", totalSupplyAtoms: "1000000000000000000", feeRate: 3000, fdvAsOfMs: reads > 1 ? fdvAsOfMs : undefined } },
       legacyFdvUsd: { [coin.coinType]: fdv },
     });
   });
@@ -48,6 +55,12 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
 
   await act(async () => { market.resolve(); await settleQueries(client); });
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$24K/);
+  const marketOverview = () => container.querySelector('[aria-label="Market overview"]');
+  const fdvFact = () => [...(marketOverview()?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
+  assert.equal(marketOverview()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(marketOverview()?.getAttribute("data-timing-as-of"), String(homeAsOf));
+  assert.equal(fdvFact()?.getAttribute("data-timing-state"), "pending");
+  assert.equal(fdvFact()?.hasAttribute("data-timing-as-of"), false);
   assert.match(container.textContent ?? "", /The Blast Bots coin\..*Total supply1,000,000,000.*Pool trading fee0\.3%/);
 
   assert.equal(reads, 1);
@@ -63,6 +76,8 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   fdv = "34000.00";
   await refresh();
   assert.match(container.textContent ?? "", /Current pool price—.*FDV\$34K/);
+  assert.equal(fdvFact()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(fdvFact()?.getAttribute("data-timing-as-of"), String(fdvAsOfMs));
 });
 
 test("JustOneSui shows its on-chain description and project links with the shared market header", async (t) => {
@@ -269,10 +284,11 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   const volume = { usd: "316000.00", usd_complete: false };
   const home = {
     coins: [{
-      ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
+      ...fixtureMarket(0), lifecycle: "migrated", price_usd: "1.50", price_as_of_ms: Date.now(),
+      presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
       dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
     }],
-    missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
+    missing: [], clock_ms: Date.now(), window: "24h" as const, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
   };
   const homeRead = Promise.withResolvers<void>();
   const asked: string[] = [];
@@ -298,6 +314,22 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   // Home sends holders null for tracked coins: no figure, never 0.
   assert.doesNotMatch(overview(), /Holders/);
   assert.match(overview(), /Volume 24h\$316K\+/);
+  const key = coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey;
+  await act(async () => {
+    client.setQueryData(key, {
+      ...home,
+      as_of: { ...home.as_of, checkpoint: 2, timestamp_ms: home.as_of.timestamp_ms + 2000 },
+      coins: [{ ...home.coins[0], price_usd: null, fdv_usd: null }],
+    });
+  });
+  const market = container.querySelector('[aria-label="Market overview"]');
+  await waitFor(() => market?.querySelector('[data-timing-state="pending"]'), "retained FDV marked pending");
+  assert.equal(market?.getAttribute("data-timing-state"), "settled");
+  const retained = [...(market?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
+  assert.ok(retained);
+  assert.equal(retained.textContent, "FDV$109.03M");
+  assert.equal(retained.getAttribute("data-timing-state"), "pending");
+  assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
 test("a V1 coin page reads Graduated and goes back to Home's Graduated tab; an ecosystem coin page has no Graduated status and goes back Home", async (t) => {

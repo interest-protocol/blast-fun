@@ -19,7 +19,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   const [nowMs] = useState(() => Date.now());
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
-    return <div aria-busy="true" aria-label="Refreshing presale" inert><SaleView detail={cached} nowMs={nowMs} viewerEntry={null} /></div>;
+    return <div aria-busy="true" aria-label="Refreshing presale" inert><SaleView detail={cached} nowMs={nowMs} timingPending viewerEntry={null} /></div>;
   }
   return <SaleSkeleton />;
 }

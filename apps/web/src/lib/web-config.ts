@@ -60,6 +60,8 @@ export type WebConfig = Readonly<{
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
   liveSocket: LiveSocketConfig | null;
+  /** Server-only credentials for accepting Vercel timing logs and writing their projection to Loki. */
+  timingDrain: TimingDrainConfig | null;
 }>;
 
 /**
@@ -68,6 +70,7 @@ export type WebConfig = Readonly<{
  * secret, so the socket needs the hints upstream.
  */
 export type LiveSocketConfig = Readonly<{ url: string; origin: string }>;
+type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: string; user: string; token: string }>;
 
 export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(environment);
@@ -86,7 +89,20 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presale: readPresaleConfig(environment),
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
+    timingDrain: timingDrainConfig(environment),
   };
+}
+
+function timingDrainConfig(environment: Environment): TimingDrainConfig | null {
+  const secret = environment.TIMING_DRAIN_SECRET;
+  const project = environment.TIMING_DRAIN_PROJECT_ID;
+  const endpoint = environment.TIMING_LOKI_URL;
+  const user = environment.TIMING_LOKI_USER;
+  const token = environment.TIMING_LOKI_TOKEN;
+  if (endpoint && !/^https:\/\/logs-[a-z0-9-]+\.grafana\.net\/loki\/api\/v1\/push$/.test(endpoint)) {
+    throw new Error("TIMING_LOKI_URL must be a Grafana Cloud Logs HTTPS push endpoint.");
+  }
+  return secret && project && endpoint && user && token ? { secret, project, endpoint, user, token } : null;
 }
 
 function liveSocketConfig(environment: Environment, relay: RelayConfig): LiveSocketConfig | null {
