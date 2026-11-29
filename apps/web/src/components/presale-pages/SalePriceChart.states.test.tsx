@@ -55,7 +55,7 @@ test("a failed presale price read retries into a confirmed empty period without 
   await until(() => reads === 2 && !/Loading price history/.test(container.textContent ?? ""));
   assert.equal(reads, 2);
   assert.equal(container.querySelector('[role="alert"]'), null);
-  assert.match(container.textContent!, /No recorded prices in this period/);
+  assert.match(container.textContent!, /Quiet in this period/);
   assert.match(container.textContent!, /Price—/);
   assert.doesNotMatch(container.textContent!, /today/, "an unmeasured change is left out with its label");
   assert.doesNotMatch(container.textContent!, /0\.00%/);

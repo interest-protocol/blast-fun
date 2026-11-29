@@ -12,7 +12,7 @@ export type ChartTradeCue = Pick<ChartTrade, "cursor" | "timestampMs" | "side" |
 
 export type TradePlacement = "chart" | "headline";
 
-type ChartTradeSource = Readonly<{
+export type ChartTradeSource = Readonly<{
   /** Null for trades known through catch-up or a retained market read. */
   receivedAt: number | null;
   decimals: number | null;

@@ -180,7 +180,7 @@ test("chart empty states tell empty data from a failed read and offer one action
   try {
     await act(async () => root.render(<ChartState state="empty" onAll={() => {}} retry={() => {}} />));
     assert.deepEqual(buttons(), ["View all history"], "empty data offers a longer range, not a retry");
-    assert.match(document.body.textContent!, /No recorded prices in this range/);
+    assert.match(document.body.textContent!, /Quiet in this range/);
     await act(async () => root.render(<ChartState state="error" retry={() => {}} />));
     assert.deepEqual(buttons(), ["Retry"]);
     assert.ok(document.querySelector('[data-chart-empty="error"] [role="alert"]'));

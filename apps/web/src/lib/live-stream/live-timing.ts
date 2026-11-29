@@ -1,6 +1,6 @@
 /**
- * Chain-to-screen timing for live market frames (plan PR 1.2). One tab in a
- * hundred measures; each minute it sends p50/p95 per hop in one beacon.
+ * Chain-to-screen timing for live market frames (plan PR 1.2). One tab in ten
+ * measures; each minute it sends p50/p95 per hop in one beacon.
  *
  * - Engine hops come from `provenance.hops` (protocol.md section 4), and the
  *   relay adds `relay_ms`.
@@ -11,7 +11,11 @@
  */
 
 export const LIVE_TIMING_PATH = "/api/launchpad/market/timing";
-export const TIMING_SAMPLE_RATE = 0.01;
+/**
+ * One tab in ten: 1,000 beacons a minute at 10,000 tabs, 16.7 requests a
+ * second. One in a hundred was too few to produce a single report.
+ */
+export const TIMING_SAMPLE_RATE = 0.1;
 export const TIMING_REPORT_MS = 60_000;
 /** Pings at 1, 6 and 11 s after a socket opens, then once a minute: the server closes on two within a second, so a stalled pair must not reach it together. */
 const PING_DELAYS_MS = [1_000, 5_000, 5_000];
@@ -21,6 +25,30 @@ const PING_RETRIES = 15;
 const PING_EVERY_MS = 60_000;
 /** A hop longer than this is a replayed or stale frame, not a live one. */
 const MAX_HOP_MS = 120_000;
+/**
+ * At most one timed frame per quarter second per tab. A pool's `market` and
+ * `stats` frames can both land on one checkpoint, and a burst arrives after a
+ * resume; timing every frame would cost a second `JSON.parse` and a
+ * `requestAnimationFrame` each, on the screen this lane exists to make faster.
+ * Four a second is the ceiling, not the yield: a coin that trades every few
+ * seconds gives ten or twenty samples a minute, where the nearest-rank p95 is
+ * simply the slowest one. A burst counts once, so a catch-up run of late
+ * frames is weighted by the time it spans, not by how many frames it held.
+ */
+const FRAME_THROTTLE_MS = 250;
+/**
+ * Frames are not timed for this long after a socket opens. On connect the
+ * relay replays its resume ring, up to 120 s of trades, with their original
+ * `timestamp_ms`. Those are live frames by every test the recorder can apply
+ * (`MAX_HOP_MS` lets a 120 s age through), so timing them would report a tab's
+ * own reconnect as pipeline latency and wreck the p95.
+ *
+ * It is deliberately a window after connect rather than a ceiling on the
+ * measurement: a stalled pipeline genuinely puts an old number on screen and
+ * must count, and dropping slow frames by age would quietly flatter the p95 in
+ * exactly the case this lane exists to catch.
+ */
+const RESUME_GRACE_MS = 3_000;
 const MAX_SAMPLES = 1_000;
 
 export const TIMING_SEGMENTS = ["intake", "market", "reader", "hints", "wire", "paint", "chain"] as const;
@@ -119,6 +147,10 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let clock = new ClockOffset();
   const samples = new Map<TimingSegment, number[]>();
   let socket: TimingSocket | null = null;
+  let lastFrameMs = Number.NEGATIVE_INFINITY;
+  let timeFromMs = Number.POSITIVE_INFINITY;
+  /** The last reading of the wall clock, kept frame or not: a step is measured against this. */
+  let lastSeenMs = Number.NEGATIVE_INFINITY;
 
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
@@ -143,13 +175,66 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   };
   deps.schedule(report, TIMING_REPORT_MS);
 
+  /**
+   * Skip the replay that follows a connect or a fence, and notice a backward
+   * clock step on the way in.
+   *
+   * `now` is the wall clock, which NTP or a resume can step backwards. That
+   * strands both anchors in the future, and throttling or gating on a stale one
+   * would silence the tab for the size of the step, however large. So clear the
+   * stamp rather than trust the frames either side. The step is measured
+   * against the last time this tab looked at the clock, not the last frame it
+   * kept, because a step inside the grace itself happens before any frame is
+   * kept and would otherwise go unnoticed until the stranded deadline expired.
+   *
+   * A step also moves the clock out from under the offset, and the offset keeps
+   * whichever sample had the shortest round trip, so a stale one can outlive
+   * many pongs. Drop it: `frameSegments` omits the cross-clock segments until
+   * this socket's next ping answers, which is better than reporting a `chain`
+   * that is wrong by the size of the step.
+   *
+   * The check lives here, and not only in `frame`, because a connect or a fence
+   * between the step and the next frame would otherwise move `lastSeenMs`
+   * forward and hide it — leaving the throttle and the offset stranded.
+   */
+  const grace = (at = deps.now()) => {
+    if (at < lastSeenMs) {
+      lastFrameMs = Number.NEGATIVE_INFINITY;
+      clock = new ClockOffset();
+    }
+    timeFromMs = at + RESUME_GRACE_MS;
+    lastSeenMs = at;
+  };
+
   return {
     /** A new socket carries this tab's stream; it gets the clock pings. */
     socket(next: TimingSocket): void {
       socket = next;
       // Another instance, a sleep or a clock step: the old offset may no longer hold.
       clock = new ClockOffset();
+      grace();
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
+    },
+    /**
+     * A `status` frame. Only a fence re-arms the skip: a fence is about to
+     * replay its ring and re-send its cached `stats` in the same turn, and
+     * those carry their original `timestamp_ms`, so the grace has to start
+     * again here and not only when a socket opens. A fence follows a
+     * subscribe, a resume, a pool added to a live socket, or a refence, so
+     * this costs a few seconds of samples a handful of times per tab.
+     *
+     * `status` is not only a fence, which is why the state is read. The relay
+     * also broadcasts `stale` after 30 s without engine progress and `fresh`
+     * when it moves again — and it sends `fresh` *before* delivering the
+     * backlog that recovery produced. Re-arming on that would skip the whole
+     * stall, so the board would show a healthy p95 straight through the one
+     * incident it exists to show. Only a real fence carries `live`.
+     */
+    fence(data: string | undefined): void {
+      try {
+        const { state } = JSON.parse(data ?? "") as { state?: unknown };
+        if (state === "live") grace();
+      } catch { /* a malformed status is not a fence */ }
     },
     pong(data: string | undefined): void {
       try {
@@ -157,9 +242,22 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
         if (typeof t === "number" && typeof serverMs === "number") clock.sample(t, serverMs, deps.now());
       } catch { /* a malformed pong is just not a sample */ }
     },
-    market(data: string | undefined): void {
+    /**
+     * One live frame carrying `timestamp_ms` and `provenance`: the chart's
+     * `market` frame and a coin's `stats` frame both do. `chain` needs only
+     * `timestamp_ms` and the clock offset, so it is recorded whether or not
+     * the reader is sending `provenance.hops`.
+     */
+    frame(data: string | undefined): void {
       if (!deps.visible()) return;
       const receipt = deps.now();
+      // A backward clock step takes the grace again, and clears the anchors it
+      // stranded; see `grace`.
+      if (receipt < lastSeenMs) grace(receipt);
+      lastSeenMs = receipt;
+      if (receipt < timeFromMs) return;
+      if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
+      lastFrameMs = receipt;
       let stamps: Stamps;
       try {
         const frame = JSON.parse(data ?? "") as { timestamp_ms?: unknown; provenance?: { hops?: unknown } };
