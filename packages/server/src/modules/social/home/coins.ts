@@ -43,6 +43,8 @@ import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/s
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { LAUNCH_LIFECYCLES, quoteRemaining, type LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery-views.ts";
@@ -290,9 +292,30 @@ async function trackedLaunchesOf(rows: readonly FactsRow[], read: HomeReadContex
   return optionalSource("tracked_pool_launches", () => read(coinTypes), new Map());
 }
 
+/** Keep the original sources when a process assembles activity from shared facts. */
+function selectedScope(facts: Iterable<FactsRow>, restrictActivity: boolean): SaleScope {
+  return {
+    kind: "selected",
+    restrictActivity,
+    coins: Array.from(facts, (row) => ({
+      source_id: row.presale_id ?? row.coin_type,
+      presale_id: row.presale_id,
+      sale_token: row.coin_type,
+      quote_type: row.quote_type,
+      quote_symbol: row.quote_symbol,
+      quote_decimals: row.quote_decimals,
+      sale_decimals: row.sale_decimals,
+      sale_symbol: row.symbol,
+      sale_name: row.name,
+      sale_icon_url: row.icon_url,
+      lifecycle: row.lifecycle,
+    })),
+  };
+}
+
 /** The window's sums per (sale, identity, kind, quote asset). */
 export async function readSides(db: ReadableDatabase, request: RowsRequest, recentBuyFromMs?: number): Promise<readonly SideRow[]> {
-  if (request.sales.kind === "ids" && request.sales.presaleIds.length === 0) return [];
+  if ((request.sales.kind === "ids" && request.sales.presaleIds.length === 0) || (request.sales.kind === "selected" && request.sales.coins.length === 0)) return [];
   const params = new Params();
   // Tiny trades stay for the volume sums; the counts skip them (`sidesSelect`).
   const rows = rowsWithSql({ ...request, keepTiny: true }, params);
@@ -309,7 +332,7 @@ export async function readSides(db: ReadableDatabase, request: RowsRequest, rece
 
 /** The newest `perSale` participants of each sale in the request's scope. */
 export async function readTopParticipants(db: ReadableDatabase, request: RowsRequest, perSale: number): Promise<readonly GroupedRow[]> {
-  if (request.sales.kind === "ids" && request.sales.presaleIds.length === 0) return [];
+  if ((request.sales.kind === "ids" && request.sales.presaleIds.length === 0) || (request.sales.kind === "selected" && request.sales.coins.length === 0)) return [];
   const params = new Params();
   const limit = params.add(perSale);
   const text = selectHome(`${rowsWithSql(request, params)},
@@ -911,9 +934,10 @@ export async function assembleCoins(
   const trackedMarketRead = input.trackedMarkets ?? (needsTrackedMarket && trackedPoolMarket
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
+  const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
   const [grouped, holders, dexVolumes] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
-    step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales: { kind: "ids", presaleIds: ids, includeStandalone: candidates.some(({ facts }) => facts.presale_id === null) }, actors }, HOME_PREVIEW_ROWS * 2)),
+    step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
@@ -1073,12 +1097,8 @@ async function readBoundsAndAsOf(db: ReadableDatabase, nowMs: number): Promise<r
   return [bounds, asOf];
 }
 
-export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWindow, stage: HomeStage, context: HomeReadContext): Promise<HomeDiscoverBase> {
-  const labels = { window, set: baseSetOf(stage), presales: basePresales(stage, context) };
-  const step = readSteps("home_discover", labels);
-  const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
+function discoverScope(window: HomeWindow, stage: HomeStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
   const span = homeSpan(window, bounds);
-  const kinds = visibleKinds(context.hiddenKinds);
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
     kind: "discover",
@@ -1092,11 +1112,45 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
       ...(tradeKinds.length > 0 ? { curves: { fromMs: span.fromMs, toMs: span.toMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     } : {}),
   };
-  const [facts, sides] = await Promise.all([
-    step("facts", () => readCoinFacts(db, scope, span, context)),
-    // The first scan of the window's activity (`assembleCoins` scans it again for the page's traders).
-    step("sides", () => readSides(db, { span, bounds, kinds, sales: scope, actors: { kind: "everyone" } }, context.includeRecentBuys ? context.nowMs - HOME_RECENT_BUY_MS : undefined)),
-  ]);
+  return { span, scope };
+}
+
+export async function readHomeDiscoverBase(
+  db: ReadableDatabase,
+  window: HomeWindow,
+  stage: HomeStage,
+  context: HomeReadContext,
+  cache?: Readonly<{ shared: SharedPublicRead; now: () => number; readAt: (ms: number) => void }>,
+): Promise<HomeDiscoverBase> {
+  const labels = { window, set: baseSetOf(stage), presales: basePresales(stage, context) };
+  const step = readSteps("home_discover", labels);
+  const kinds = visibleKinds(context.hiddenKinds);
+  // The first scan of the window's activity (assembleCoins scans it again for the page's traders).
+  const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
+    step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
+      context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
+  const load = async () => {
+    const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
+    const snapshot = {
+      window,
+      bounds,
+      asOf,
+      requestMs: context.nowMs,
+    };
+    const { span, scope } = discoverScope(window, stage, context, kinds, bounds);
+    const facts = step("facts", () => readCoinFacts(db, scope, span, context));
+    const sides = sidesOf(snapshot, scope);
+    // Activity can fail before facts publish. The caller still awaits its original promise.
+    void sides.catch(() => {});
+    return { snapshot, facts: await facts, sides };
+  };
+  const { snapshot, facts, sides: pendingSides } = cache
+    ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
+      (snapshot, facts) => sidesOf(snapshot, selectedScope(facts.values(), baseSetOf(stage) !== "all")))
+    : await load();
+  const sides = await pendingSides;
+  const { asOf, bounds } = snapshot;
+  const span = homeSpan(window, bounds);
   const counts = countsOf(sides);
   // A sale not trading yet scores its commits only: a claim is a refund or a payout, never traction.
   const commits = context.includePresales ? countsOf(sides.filter((row) => row.kind === "presale_commit")) : null;
@@ -1108,7 +1162,7 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
     .filter((candidate) => (baseSetOf(stage) === "new" && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
-    withTrackedMarket(live, context, step),
+    withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.

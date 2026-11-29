@@ -100,11 +100,11 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     }
   }
 
-  async function store(key: string, lock: string, token: string, result: unknown, readAt: number, ttlMs: number): Promise<boolean> {
+  async function store<T>(key: string, lock: string, token: string, result: T, readAt: number, ttlMs: number, valueReadAt?: (value: T) => number): Promise<boolean> {
     try {
       const payload = JSON.stringify(result);
       const storedAt = Date.now();
-      const expiresAt = (options.expireFromReadStart ? readAt : storedAt) + ttlMs;
+      const expiresAt = Math.min(options.expireFromReadStart ? readAt : storedAt, valueReadAt?.(result) ?? Infinity) + ttlMs;
       const remainingMs = expiresAt - storedAt;
       if (remainingMs <= 0) {
         recordMetric("public_read.cache", { outcome: "expired_before_store" });
@@ -144,7 +144,7 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     return { hit: null, ownsLock: false };
   }
 
-  async function read<T>(inputKey: string, load: () => Promise<T>, ttlMs: number): Promise<T> {
+  async function read<T>(inputKey: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     if (ttlMs === 0) return load();
     if (!z.number().int().min(1).max(10_000).safeParse(ttlMs).success) {
       throw new TypeError("Public cache TTL must be at most ten seconds.");
@@ -172,11 +172,17 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     }
 
     try {
+      // Another writer can publish after our miss but before we acquire its lease.
+      const published = ownsLock ? await cached<T>(key).catch((error: unknown) => {
+        recordReadFailure(error);
+        return null;
+      }) : null;
+      if (published) return published.data;
       const readAt = Date.now();
       const result = await load();
       // Null commonly means not found. Never retain errors or negative lookups.
       if (ownsLock && result !== null && result !== undefined) {
-        ownsLock = !await store(key, lock, token, result, readAt, ttlMs);
+        ownsLock = !await store(key, lock, token, result, readAt, ttlMs, valueReadAt);
       }
       return result;
     } finally {
@@ -186,10 +192,11 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     }
   }
 
-  return function publicRead<T>(key: string, load: () => Promise<T>, ttlMs: number): Promise<T> {
+  // A composed answer can carry an older source read time, which caps its signed expiry.
+  return function publicRead<T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     const hit = pending.get(key);
     if (hit) return hit as Promise<T>;
-    const promise = read(key, load, ttlMs);
+    const promise = read(key, load, ttlMs, valueReadAt);
     pending.set(key, promise);
     const clear = () => { if (pending.get(key) === promise) pending.delete(key); };
     void promise.then(clear, clear);
