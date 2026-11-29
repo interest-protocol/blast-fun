@@ -15,7 +15,7 @@ import {
   barChanges, barFit, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
+import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
@@ -73,6 +73,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
+  const dollar = Boolean(quoteUsd);
   const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
   const plotHeight = plotHeightFor(mobile);
   const [stepping, setStepping] = useState(false);
@@ -123,7 +124,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const element = host.current;
     if (!element) return;
     registerStudies();
-    registerMarketCapAxis();
+    registerPriceAxes();
     const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)) });
     if (!created) return;
     const container = element.firstElementChild instanceof HTMLElement ? element.firstElementChild : null;
@@ -299,6 +300,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
+  const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
   useEffect(() => {
     const current = chart.current;
@@ -307,7 +309,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
-      name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
+      name: axisName,
       gap: paneGaps(12 + room, floor, priceHeight),
       createRange: ({ defaultRange }) => steadyAxisRange(defaultRange),
       createTicks: ({ defaultTicks, bounding }) => {
@@ -322,7 +324,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, traders, floor, marketCap]);
+  }, [priceHeight, traders, floor, marketCap, axisName]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useEffect(() => {
     const built = axis.current;
@@ -340,7 +342,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   return (
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} unit={quoteUsd ? "USD" : quoteSymbol} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot=""
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
@@ -385,8 +387,8 @@ function barAt(chart: Chart, x: number): number | null {
  * the viewer's zone, open, high, low, close, the change from the bar before, and its volume.
  * It floats, so showing it never moves the page; the region stays so keyboard steps are heard.
  */
-function Readout({ bars, hovered, interval, precision, marketCap, unit, quoteSymbol, spoken }: Readonly<{
-  bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; unit: string; quoteSymbol: string;
+function Readout({ bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+  bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
@@ -404,8 +406,8 @@ function Readout({ bars, hovered, interval, precision, marketCap, unit, quoteSym
         </span>
         <span className={styles.readoutVolume}><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>
       </span>
-      <ReadoutPrices bar={bar} previous={bars[index - 1]?.close ?? bar.open} precision={precision} marketCap={marketCap} />
-      <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {unit}.</span>
+      <ReadoutPrices bar={bar} previous={bars[index - 1]?.close ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
+      <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
     </p>}
   </div>;
 }
@@ -413,7 +415,7 @@ function Readout({ bars, hovered, interval, precision, marketCap, unit, quoteSym
 const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : undefined;
 
 /** Open, high, low and close, coloured by the bar's direction, then the change from the close before. */
-function ReadoutPrices({ bar, previous, precision, marketCap }: Readonly<{ bar: Bar; previous: number; precision: number; marketCap: boolean }>) {
+function ReadoutPrices({ bar, previous, precision, marketCap, dollar }: Readonly<{ bar: Bar; previous: number; precision: number; marketCap: boolean; dollar: boolean }>) {
   const change = previous > 0 ? (bar.close - previous) / previous : 0;
   // A candle's four market caps take the places they need to read apart: $1.25M to $1.251M is not $1.3M twice.
   const caps = capLabels([bar.open, bar.high, bar.low, bar.close], 1);
@@ -422,7 +424,7 @@ function ReadoutPrices({ bar, previous, precision, marketCap }: Readonly<{ bar: 
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
       return <span key={key}>
         <abbr title={{ O: "Open", H: "High", L: "Low", C: "Close" }[key]}>{key}</abbr>{" "}
-        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} />}
+        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} prefix={dollar ? "$" : ""} />}
       </span>;
     })}
     <span data-side={direction(change)}>{change > 0 ? "+" : ""}{(change * 100).toFixed(2)}%</span>
@@ -446,15 +448,17 @@ function readoutDate(interval: CandleInterval) {
 /** The axis fold: 0.0₄812 for 0.0000812. */
 function foldZeros(value: string | number) {
   const text = String(value);
-  if (Number(text) === 0) return "0";
-  return text.startsWith("-") ? `-${subscriptZeros(text.slice(1))}` : subscriptZeros(text);
+  const prefix = text.match(/^-?\$?/)?.[0] ?? "";
+  const amount = text.slice(prefix.length);
+  if (Number(amount) === 0) return prefix.includes("$") ? "$0" : "0";
+  return prefix + subscriptZeros(amount);
 }
 
 /** A price with its leading zeros counted in a subscript: 0.0₄812 reads as 0.0000812. */
-function PriceText({ value, precision }: Readonly<{ value: number; precision: number }>) {
+function PriceText({ value, precision, prefix }: Readonly<{ value: number; precision: number; prefix: string }>) {
   const { text, zeros, rest } = priceParts(value, precision);
-  if (zeros === undefined) return <span className={styles.price}>{text}</span>;
-  return <span className={styles.price} aria-label={text}>0.0<sub>{zeros}</sub>{rest}</span>;
+  if (zeros === undefined) return <span className={styles.price}>{prefix}{text}</span>;
+  return <span className={styles.price} aria-label={`${prefix}${text}`}>{prefix}0.0<sub>{zeros}</sub>{rest}</span>;
 }
 
 /** Floats over the newest corner once the viewer has scrolled back; one press returns to the newest bar. */

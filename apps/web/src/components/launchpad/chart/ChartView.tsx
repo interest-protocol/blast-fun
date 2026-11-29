@@ -17,6 +17,7 @@ import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useMemo, useRef, useState } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
 
 import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -191,6 +192,7 @@ function useChartViewControls({
   quoteUsd,
   tradeUsd = quoteUsd,
   marketCap = false,
+  unitChoice,
   controls,
   request: historyRequest,
   hidden,
@@ -213,6 +215,7 @@ function useChartViewControls({
   tradeUsd?: string | null;
   /** The prices are the coin's market cap in USD (price × today's supply in circulation). */
   marketCap?: boolean;
+  unitChoice?: ChartUnitChoice;
   controls: ChartControls;
   request: ChartRequest;
   hidden: readonly ChartSourceName[];
@@ -230,7 +233,7 @@ function useChartViewControls({
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
-  return { source, quoteUsd, tradeUsd, marketCap, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, ...drawing };
+  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -561,13 +564,13 @@ function useTradersShown() {
 }
 
 /**
- * The coin page's chart: one row of controls (intervals, range, Traders) over the plot. A delayed
+ * The coin page's chart: one row of controls, including the unit, range and Traders. A delayed
  * source's notice floats over the plot, so it never moves the page.
  */
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const allVenues = useContext(ChartPeopleTrades) !== null;
-  const { source, quoteUsd, marketCap, geometry } = view;
+  const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <div className={styles.chart} data-compact-chart="">
     <div className={styles.compactHead}>
@@ -576,6 +579,14 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       <div className={styles.compactTools}>
         {view.controls.range !== "live" && <IntervalButtons view={view} />}
         <ChartFilters view={view} />
+        {unitChoice && <Segmented
+          label="Chart unit"
+          className={styles.unitChoice}
+          size="touch"
+          options={[["market-cap", "MCap"], ["price", "Price"]] as const}
+          value={unitChoice.value}
+          onChange={unitChoice.onChange}
+        />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <label className={styles.tradersToggle}>
           <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
