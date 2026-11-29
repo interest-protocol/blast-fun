@@ -278,28 +278,44 @@ test("an unknown market cap or holder count reads as a dash, a pending read show
   } finally { dom.window.close(); }
 });
 
-// This fails if an open sale's row shows dashes for a cap and holders it cannot have yet, instead of its raise and backers.
-test("an open sale shows its raise in its own coin and its backers; before it opens and once it lists, the coin's figures", () => {
+// This fails if a sale's row shows dashes for a cap and holders it cannot have yet, instead of its raise and backers.
+test("a sale shows its raise and backers in words until it lists, empty cells before it opens or once cancelled, and its venue only once listed", () => {
   const start = 10_000_000;
+  const end = start + 86_400_000;
   const sale: HomeCoin = {
     ...coin, presale_id: "0xsale", lifecycle: "open", tradable: false, venue: "bluefin",
     quote: { type: "0xdba3::usdc::USDC", symbol: "USDC", decimals: 6 },
-    sale: { start_ms: start, end_ms: start + 86_400_000, raise_target: "20000000000", raised: "1241835120", participants: 14 },
+    sale: { start_ms: start, end_ms: end, raise_target: "20000000000", raised: "1241835120", participants: 14 },
   };
-  const cells = (value: HomeCoin, nowMs: number) => {
+  const row = (value: HomeCoin, nowMs = start + 1) => {
     const dom = render(value, false, nowMs);
     try {
       const { document } = dom.window;
-      return [document.querySelector(".mcap")?.textContent, document.querySelector(".holders")?.textContent, document.querySelector(".change")?.textContent];
+      const text = (selector: string) => document.querySelector(selector)?.textContent;
+      return { raised: text(".mcap"), change: text(".change"), backers: text(".holders"), venue: document.querySelector(".coinVenue") !== null };
     } finally { dom.window.close(); }
   };
-  const [raised, backers, change] = cells(sale, start + 1);
-  assert.equal(change, "");
-  assert.equal(raised, "1.2KRaised 1.2K of 20K USDC");
-  assert.equal(backers, "14 backers");
-  assert.deepEqual(cells({ ...sale, sale: { ...sale.sale!, participants: 0, raised: "0" } }, start + 1).at(1), "");
-  assert.deepEqual(cells(sale, start - 1).slice(0, 2), ["—Market cap unknown", "—Holders unknown"]);
-  assert.deepEqual(cells({ ...sale, lifecycle: "migrated", holders: 30, mobile_market: { market_cap_usd: "50000", change_1h_bps: null } }, start + 1).slice(0, 2), ["$50K", "30"]);
+  const withSale = (fields: Partial<NonNullable<HomeCoin["sale"]>>, rest: Partial<HomeCoin> = {}): HomeCoin => ({ ...sale, ...rest, sale: { ...sale.sale!, ...fields } });
+  const open = { raised: "1.2K raisedRaised 1.2K of 20K USDC", change: "", backers: "14 backers", venue: false };
+  const empty = { raised: "", change: "", backers: "", venue: false };
+
+  assert.deepEqual(row(sale), open);
+  // Time up, and funded but not listed yet: the final raise and backers stay.
+  assert.deepEqual(row(sale, end + 1), open);
+  assert.deepEqual(row(withSale({}, { lifecycle: "funded" })), open);
+  // Nothing raised yet, before it opens, and cancelled: empty cells, never dashes.
+  assert.deepEqual(row(withSale({ raised: "0", participants: 0 })), empty);
+  assert.deepEqual(row(sale, start - 1), empty);
+  assert.deepEqual(row(withSale({}, { lifecycle: "cancelled" })), empty);
+  // Rounded down, a decimal kept on a small raise, one backer, and no "of 0" without a target.
+  assert.equal(row(withSale({ raised: "19999990000" })).raised, "19.9K raisedRaised 19.9K of 20K USDC");
+  const sui = { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 };
+  assert.deepEqual(row(withSale({ raised: "2500000000", raise_target: "0", participants: 1 }, { quote: sui })), { ...open, raised: "2.5 raisedRaised 2.5 SUI", backers: "1 backer" });
+  // A quote without a logo names itself.
+  assert.equal(row(withSale({}, { quote: { type: "0xb::bx::BX", symbol: "BX", decimals: 6 } })).raised, "1.2K BX raisedRaised 1.2K of 20K BX");
+  // Once listed: the coin's own figures and its venue.
+  const listed = row(withSale({}, { lifecycle: "migrated", holders: 30, mobile_market: { market_cap_usd: "50000.00", change_1h_bps: null } }));
+  assert.deepEqual([listed.raised, listed.backers, listed.venue], ["$50K", "30", true]);
 });
 
 test("the age follows the name and the top 10's share sits under the holders, each only when known", () => {

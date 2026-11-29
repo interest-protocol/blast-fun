@@ -21,13 +21,11 @@ import { useWatchStar } from "../watchlist/Watchlist";
 import { PresaleMark } from "../post/PostMedia";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
-import { homeBuyRoute, homeCoinHref, homeCoinKey, homeStatus, marketVolume, shareText, tradeCoinOf, type HomeBuyRoute, type HomePop, type HomeStatus } from "./home-model";
+import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomePop, type HomeSaleCells, type HomeStatus } from "./home-model";
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
-import { exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { QuoteMark } from "./glyphs";
 
 export type CoinCardProps = Readonly<{
@@ -60,19 +58,19 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
   // The Status cell already says where the coin trades while it names a venue or a curve still filling.
   const filling = coin.curve != null && coin.curve.lifecycle !== "migrated";
   const { text: volume, label: volumeLabel } = marketVolume(coin);
-  const sale = openSaleOf(coin, nowMs);
+  const sale = homeSaleCells(coin, nowMs);
   return (
     <li className={styles.item} data-lifecycle={coin.lifecycle} data-list-row={homeCoinKey(coin)} role="none">
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
         <CoinIdentity coin={coin} pops={pops} id={id} nowMs={nowMs} venue={status.venue || filling ? null : coin.venue} />
-        {sale ? <SaleRaised coin={coin} sale={sale} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
+        {sale ? <SaleRaised cells={sale} symbol={coin.quote.symbol} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
         {/* A sale has no price to move: its cell stays empty rather than a dash. */}
         {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
         <span className={clsx("num", styles.vol)} role="cell">
           <span aria-hidden="true">{volume ?? NO_VALUE}</span>
           <span className="sr-only">{volumeLabel}</span>
         </span>
-        {sale ? <SaleBackers count={sale.participants} /> : <HoldersCell coin={coin} />}
+        {sale ? <SaleBackers count={sale.kind === "raise" ? sale.backers : 0} /> : <HoldersCell coin={coin} />}
         <StatusCell status={status} />
         <span className={styles.rowActions} role="cell">
           {route ? <RowBuy coin={coin} route={route} /> : null}
@@ -83,42 +81,30 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
   );
 }
 
-type OpenSale = NonNullable<HomeCoin["sale"]>;
-
-/** A sale taking contributions now: it has no price, cap or holders yet (`isUnsettled` on the server), so its row shows the raise and its backers. */
-function openSaleOf(coin: HomeCoin, nowMs: number): OpenSale | null {
-  const { sale } = coin;
-  if (!sale || coin.lifecycle === "migrated" || saleLifecycleAt(coin.lifecycle, sale.start_ms, nowMs) !== "open") return null;
-  return sale;
-}
-
-/** The raise so far in its own coin, in the market cap's place; it rolls as each contribution lands (the row's re-read). */
-function SaleRaised({ coin, sale }: Readonly<{ coin: HomeCoin; sale: OpenSale }>) {
+/**
+ * The raise so far in its own coin, in the market cap's place, named in words at every width (`1.2K raised`).
+ * It pulses when a re-read brings a bigger raise; Following and Watchlist re-read it on each activity hint
+ * (`useLiveSaleRows`), as Discover re-reads its page. Empty before anything is raised, and for a quiet sale.
+ */
+function SaleRaised({ cells, symbol }: Readonly<{ cells: HomeSaleCells; symbol: string }>) {
   const node = useRef<HTMLSpanElement>(null);
-  const { symbol, decimals } = coin.quote;
-  const amount = shortRaise(sale.raised, decimals);
-  const target = shortRaise(sale.raise_target, decimals);
-  usePriceTick(node, sale.raised, amount, 0);
-  const named = symbol.toLowerCase() === "usdc" || symbol.toLowerCase() === "sui";
+  const raise = cells.kind === "raise" ? cells : null;
+  const amount = raise?.raised ?? null;
+  usePriceTick(node, raise?.raisedAtoms ?? null, amount, 0);
+  if (raise === null || amount === null) return <span className={clsx("num", styles.mcap)} role="cell" />;
   return <span className={clsx("num", styles.mcap, styles.saleRaised)} role="cell">
-    <span aria-hidden="true" data-slot="coin-mcap" ref={node}><QuoteMark symbol={symbol} />{amount}{named ? null : ` ${symbol}`}</span>
-    <span className="sr-only">{`Raised ${amount} of ${target} ${symbol}`}</span>
+    <span aria-hidden="true" data-slot="coin-mcap" ref={node}>
+      <QuoteMark symbol={symbol} />{amount}{quoteHasMark(symbol) ? null : <>{" "}<span className={styles.quoteSym}>{symbol}</span></>}<span className={styles.unit}> raised</span>
+    </span>
+    <span className="sr-only">{raise.target ? `Raised ${amount} of ${raise.target} ${symbol}` : `Raised ${amount} ${symbol}`}</span>
   </span>;
 }
 
-/** A raise rounded down (`1.2K`, `399K`), so it never reads as its target early; a sliver reads `<1`, never `0`. */
-function shortRaise(atoms: string, decimals: number): string {
-  const exact = exactAtoms(atoms, decimals);
-  if (exact === null) return NO_VALUE;
-  const text = shortFloorExact(exact);
-  return text === "0" && exact.n > 0n ? "<1" : text;
-}
-
-/** The people in the sale, where a coin shows its holders. */
+/** The people in the sale, where a coin shows its holders, named in words at every width (`14 backers`); empty with none. */
 function SaleBackers({ count }: Readonly<{ count: number }>) {
   if (count === 0) return <span className={clsx("num", styles.holders)} role="cell" />;
   return <span className={clsx("num", styles.holders)} data-backers="" role="cell">
-    {count.toLocaleString("en-US")}<span className="sr-only">{count === 1 ? " backer" : " backers"}</span>
+    {count.toLocaleString("en-US")}<span className={styles.unit}>{count === 1 ? " backer" : " backers"}</span>
   </span>;
 }
 
@@ -174,7 +160,8 @@ function HoldersCell({ coin }: Readonly<{ coin: HomeCoin }>) {
 
 /** The identity: the coin icon, linked symbol, name, age and the venue's logo (its name for assistive technology and on hover) when the Status cell does not name it. */
 function CoinIdentity({ coin, id, nowMs, pops, venue }: Readonly<{ coin: HomeCoin; id: string; nowMs: number; pops?: readonly HomePop[]; venue: string | null }>) {
-  const shownVenue = venue && coin.lifecycle !== "cancelled" ? venue : null;
+  // A sale's venue is where it will list: its logo waits until the coin trades there.
+  const shownVenue = venue && (coin.presale_id === null || coin.lifecycle === "migrated") ? venue : null;
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
   const distinct = coin.name.trim().toLowerCase() !== coin.symbol.trim().toLowerCase();
   const age = coin.launched_ms === null ? null : bxAgo(coin.launched_ms, nowMs);

@@ -42,6 +42,11 @@ test("qty writes what the gate writes: `47,619`, `1.2M`, `2.31M`, `4,239.83`", (
   assert.equal(qtyExact(dec("999999999")), "1B", "a carry past 999.99M moves up a unit; the gate printed 1000M");
 });
 
+// Fails if a floored qty rounds a raise up to a figure it has not reached.
+test("qty with floor rounds down at every scale and never carries up a unit", () => {
+  assert.deepEqual(["999.999", "19999.99", "1999999.99", "999999999"].map((value) => qtyExact(dec(value), "floor")), ["999.99", "19,999", "1.99M", "999.99M"]);
+});
+
 // Fails if bxUsdExact moves the $100 cents threshold or prints `.00`.
 test("bxUsd: whole dollars from $100, cents below, never `.00`", () => {
   for (const value of ["860", "1260", "99.85", "50", "4180", "2520", "99.97", "1278.4", "9", "0.5", "12345.67"]) {

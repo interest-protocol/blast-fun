@@ -143,12 +143,13 @@ export function formatQuoteAmount(atomic: string, decimals: number | null, quote
 /**
  * A quote amount short enough for a narrow row ("5,000", "25.11", "0.000000007"): whole amounts round to the
  * quantity scale, small ones keep their first digits, and the exact figure stays with the caller (audit, Bonding).
+ * `floor` rounds whole amounts down, for a raise that must never read as a figure it has not reached.
  */
-export function compactQuoteAmount(atomic: string, decimals: number | null, quoteType?: string): string {
+export function compactQuoteAmount(atomic: string, decimals: number | null, quoteType?: string, mode: "half-up" | "floor" = "half-up"): string {
   const scale = decimals ?? (quoteType && createQuoteOf(quoteType)?.decimals);
   const amount = typeof scale === "number" ? exactAtoms(atomic, scale) : null;
   if (!amount) return NO_VALUE;
-  return atLeastPow10(amount, 0) ? qtyExact(amount) : amtExact(amount);
+  return atLeastPow10(amount, 0) ? qtyExact(amount, mode) : amtExact(amount);
 }
 
 /** Absolute UTC to the second, so the server and the browser render the same text. */

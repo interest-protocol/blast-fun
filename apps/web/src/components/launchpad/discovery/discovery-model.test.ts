@@ -6,6 +6,7 @@ import type { DiscoveryPageData, DiscoveryResponse, DiscoveryRow } from "@blast/
 import {
   afterFirstPage,
   afterNextPage,
+  compactQuoteAmount,
   discoveryPageUrl,
   railDisplayState,
   formatQuoteAmount,
@@ -140,4 +141,10 @@ test("loaded rows turn Stale once they are more than a minute old, without losin
   assert.equal(aged.reason, "Not refreshed for more than 1 min");
   // Before the browser clock runs (the server render), nothing is aged.
   assert.equal(railDisplayState(shown, 0).status, "ready");
+});
+
+// Fails if a floored quote amount reads a raise as a round figure it has not reached.
+test("a compact quote amount rounds to nearest by default and down on request", () => {
+  assert.deepEqual([compactQuoteAmount("999999000", 6), compactQuoteAmount("999999000", 6, undefined, "floor")], ["1,000", "999.99"]);
+  assert.equal(compactQuoteAmount("19999990000", 6, undefined, "floor"), "19,999");
 });

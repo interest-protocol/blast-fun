@@ -127,6 +127,21 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeWindo
   });
 }
 
+/**
+ * One sale's row as Home reads it, for its live raise and backers on a personal list (Following, Watchlist).
+ * Public and keyed by the sale alone (the raise has no window), so every viewer shares the edge's answer. It sits
+ * under the sale's detail key, so the hint bridge (`hintInvalidation`) reads it again on each activity hint, at its
+ * 5 s floor, and on the sale's own commit and lifecycle changes.
+ */
+export function homeSaleRowQuery(presaleId: string) {
+  return queryOptions({
+    queryKey: [...queryKeys.presales.detail(presaleId), "home-row"],
+    queryFn: ({ signal }) => fetchHomeCoins([presaleId], "24h", signal),
+    select: (page) => page.coins.find((coin) => coin.presale_id === presaleId)?.sale ?? null,
+    staleTime: PUBLIC_STALE_MS,
+  });
+}
+
 /** Global PnL since launch, searched and paginated by the server. */
 export function tradersQuery(window: HomeWindow, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY) {
   return queryOptions({
