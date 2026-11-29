@@ -57,10 +57,12 @@ function configured(env: Env): env is Env & { BLAST_EDGE_SECRET: string; BLAST_G
 
 /** A page load that renders the same for every visitor: anonymous, for HTML, not router data. */
 export function isSharedPageLoad(request: Request): boolean {
+  const url = new URL(request.url);
+  // The shared request carries the edge key, which must never travel in clear text.
+  if (url.protocol !== "https:") return false;
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (!(request.headers.get("accept") ?? "").includes("text/html")) return false;
   if (ROUTER_HEADERS.some((name) => request.headers.has(name))) return false;
-  const url = new URL(request.url);
   if (url.searchParams.has("_rsc") || ASSET_PATH.test(url.pathname)) return false;
   if (request.headers.has("authorization")) return false;
   return cookieNames(request.headers.get("cookie")).every((name) => NEUTRAL_COOKIES.has(name));

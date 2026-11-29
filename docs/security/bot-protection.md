@@ -298,8 +298,10 @@ one counter update per bucket in its selected store, stopping at the first full 
 **Rotating `BLAST_GATE_SECRET`:** set `BLAST_GATE_SECRET_PREVIOUS` to the
 current value and `BLAST_GATE_SECRET` to a new one, redeploy, and remove
 `BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime). Once the
-page Worker is live, set the same two values as its secrets in the same step
-(apps/edge/README.md), or cached pages mint cookies the API refuses. Without
+page Worker is live, update it second: first deploy Vercel with both values,
+then `wrangler secret put` the same two on the Worker (apps/edge/README.md).
+A Worker secret takes effect at once, so a Worker ahead of Vercel would mint
+cookies the API refuses until the redeploy finishes. Without
 the previous value a rotation is still safe: open tabs get one 401, refresh
 through `/api/gate` and retry. To revoke every cookie at once (a leaked
 secret), rotate without `BLAST_GATE_SECRET_PREVIOUS`.

@@ -127,6 +127,7 @@ test("visitors with their own cookies, router requests and API calls go to the o
     visit({ rsc: "1" }),
     visit({}, `${URL_PAGE}?_rsc=1`),
     visit({}, "https://www.blast.fun/p/robots.txt"),
+    visit({}, "http://www.blast.fun/coin/0xabc"),
     visit({ accept: "application/json" }),
     new Request(URL_PAGE, { method: "POST", headers: { accept: "text/html" }, body: "x" }),
   ];

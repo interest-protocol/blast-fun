@@ -53,5 +53,7 @@ says go.
    HIT), a different `'nonce-…'` on every request, and a `__Host-blast_gate`
    cookie; the page loads with no CSP errors; a signed-in visit shows
    `cf-cache-status: DYNAMIC`. Worker logs should show no `edge.page.*`.
-6. To back out: grey-cloud www, or remove the Worker routes, or unset
-   `BLAST_EDGE_SECRET` on Vercel. Each alone restores today's behaviour.
+6. To back out at once: grey-cloud www, or remove the Worker routes. Unsetting
+   `BLAST_EDGE_SECRET` on Vercel also works, but only after a redeploy: the
+   running deployment keeps the value it started with. Each alone restores
+   today's behaviour.
