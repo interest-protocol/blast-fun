@@ -224,3 +224,11 @@
 @media (prefers-reduced-motion: reduce) {
   .loadingWait { animation: loadingWait var(--t4) step-end !important; }
 }
+
+.creatorFeeAmounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-bottom: 1rem;
+  font-variant-numeric: tabular-nums;
+}

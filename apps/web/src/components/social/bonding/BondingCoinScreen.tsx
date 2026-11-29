@@ -47,6 +47,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
+import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -748,6 +749,22 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   </div>;
 }
 
+function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
+  launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
+}>) {
+  const { fresh, identity, memeDecimals, quoteDecimals } = view;
+  if (!fresh || (!fresh.creatorRecipient && !fresh.curveFeeCapId)) return null;
+  return (
+    <CreatorFees
+      launch={{ launchId, name: identity.name ?? identity.symbol }}
+      recipientPending={fresh.creatorRecipient !== null}
+      capId={fresh.curveFeeCapId}
+      expected={expected}
+      units={{ ...identity, iconUrl: identity.iconUrl || details?.iconUrl, memeDecimals, quoteDecimals }}
+    />
+  );
+}
+
 /**
  * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
  * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
@@ -779,6 +796,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             {graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />}
           </details> : null}
           <AboutCard details={details} view={view} />
+          <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
           <Disclosure title="Theses">{slot("theses")}</Disclosure>
         </div>
       </div>

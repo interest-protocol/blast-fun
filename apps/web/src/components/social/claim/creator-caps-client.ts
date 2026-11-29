@@ -1,19 +1,22 @@
 import {
   CREATOR_CAPS_PATH,
   creatorCapsClaimSchema,
+  creatorCapsEligibilitySchema,
   creatorCommitmentSchema,
   CREATOR_COMMITMENT_PATH,
   type CreatorCapsClaim,
+  type CreatorCapsEligibility,
   type CreatorCommitment,
 } from "@blast/core/web/contracts/creator-claims.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 
 /**
- * LP-16's two routes, through the shared session helper (`callSocialApi`):
+ * Creator authority routes, through the shared session helper (`callSocialApi`):
  *
  * - `GET /api/social/me/creator-commitment`: the signed-in account's commitment, the recipient a
  *   launch names to make this account its creator (minted on the first read, never changed);
+ * - `GET /api/social/me/creator-caps?launch_id=…`: whether the current viewer can claim;
  * - `POST /api/social/me/creator-caps {launch_id}`: the claim of a launch's creator caps, built
  *   by the server for the caller's Blast wallet after it checked the recipient on chain, with an
  *   account claim's expiring attestation inside, and sponsored for a Privy embedded wallet.
@@ -31,6 +34,11 @@ export function isCreatorCapsClaim(value: unknown): value is CreatorCapsClaim {
 
 export function fetchCreatorCommitment(options: SocialApiOptions): Promise<ApiResult<CreatorCommitment>> {
   return callSocialApi(options, CREATOR_COMMITMENT_PATH, { method: "GET" }, creatorCommitmentSchema);
+}
+
+export function fetchCreatorCapsEligibility(options: SocialApiOptions, launchId: string): Promise<ApiResult<CreatorCapsEligibility>> {
+  const search = new URLSearchParams({ launch_id: launchId });
+  return callSocialApi(options, `${CREATOR_CAPS_PATH}?${search}`, { method: "GET" }, creatorCapsEligibilitySchema);
 }
 
 export function requestCreatorCaps(options: SocialApiOptions, launchId: string): Promise<ApiResult<CreatorCapsClaim>> {

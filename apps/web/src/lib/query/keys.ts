@@ -180,6 +180,7 @@ export const queryKeys = {
     walletBalances: [ROOT, "me", "wallet", "balance"] as const,
     /** One coin's balance in one wallet on one network; under `wallet()`, so every balance invalidation reaches it. */
     walletBalance: (network: string, address: string, coinType?: string) => [ROOT, "me", "wallet", "balance", network, address, ...(coinType === undefined ? [] : [coinType])] as const,
+    creatorCaps: (viewer: string, launchId: string) => [ROOT, "me", "creator-caps", viewer, launchId] as const,
     walletIdentity: (viewer: string) => [ROOT, "me", "wallet", "identity", viewer] as const,
     /** `GET /api/social/me/portfolio`: the gold card, positions, P&L. */
     portfolio: () => [ROOT, "me", "portfolio"] as const,
