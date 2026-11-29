@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formatAmountShort, formatDuration, formatPricePerToken, formatTime, formatUsd, shiftDecimal } from "./coin-format.ts";
+import { formatAmountShort, formatDuration, formatPricePerToken, formatTime, shiftDecimal } from "./coin-format.ts";
 
 test("prices move between atom and whole-token units exactly", () => {
   assert.equal(shiftDecimal("0.015625", -3), "0.000015625");
@@ -19,8 +19,6 @@ test("amounts truncate toward zero and never round up", () => {
   assert.equal(formatAmountShort(999_998_000_000_000n, 6), "999,998,000");
   assert.equal(formatAmountShort(1_234n, 9), "0.000001234");
   assert.equal(formatAmountShort(0n, 9), "0");
-  assert.equal(formatUsd("1070.151"), "$1,070.15");
-  assert.equal(formatUsd("0.009"), "$0.009");
 });
 
 test("times are absolute UTC and durations plain", () => {

@@ -8,7 +8,8 @@ import { coinDay, newerThanRead, useTradeFigures } from "../trade-figures";
 
 import { Glyph } from "../primitives/Glyph";
 import styles from "./Coin.module.css";
-import { formatQuantity, formatUsd } from "./coin-format";
+import { formatQuantity } from "./coin-format";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { coinIdentity, selectedPrice, sectionData } from "./coin-view";
 
 function Stat({ term, children }: Readonly<{ term: string; children: React.ReactNode }>) {
@@ -60,12 +61,12 @@ export function MarketStats(props: Readonly<{ page: CoinPage; expected?: Expecte
   return (
     <dl className={styles.stats} aria-label="Market">
       <PriceStat page={page} expected={props.expected} />
-      {coin?.market?.fdv_usd != null ? <Stat term="FDV">{formatUsd(coin.market.fdv_usd)}</Stat> : null}
+      {coin?.market?.fdv_usd != null ? <Stat term="FDV">{readableUsd(coin.market.fdv_usd)}</Stat> : null}
       <Stat term="24h volume">
         {coin && day
           ? day.volumeUsd === null
             ? formatQuantity(day.volumeQuote, coin.quoteDecimals, identity.quoteSymbol)
-            : formatUsd(day.volumeUsd)
+            : readableUsd(day.volumeUsd)
           : unavailable}
       </Stat>
       {coin && holders != null ? <Stat term="Indexed holders">{holders.toLocaleString("en-US")}</Stat> : null}

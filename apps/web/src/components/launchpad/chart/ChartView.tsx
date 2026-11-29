@@ -72,10 +72,11 @@ const hasData = (section: SourceState | null): section is Extract<Section<ChartC
 const clock = (ms: number) => formatTime(ms);
 
 /**
- * A price in quote per whole token, cut to seven significant digits; in USD when the quote's rate is known. With
- * `marketCap` the rate already holds the supply, so the figure is a dollar total, not a unit price.
+ * One plotted figure as shown: a price in quote per whole token, cut to seven significant digits, or in USD when the
+ * quote's rate is known. With `marketCap` the rate already holds the supply, so the figure is a market cap, read as a
+ * dollar total (`$1.2K`), not a unit price.
  */
-function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: string | null, marketCap = false): string {
+function figureText(price: string | null, source: ChartViewSource, quoteUsd?: string | null, marketCap = false): string {
   if (price === null || source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const rate = exactDecimal(quoteUsd);
   const whole = rate && exactDecimal(shiftDecimal(price, source.memeDecimals - source.quoteDecimals));
@@ -474,12 +475,12 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   return (
     <figure className={styles.figure}>
       {compact ? null : <p className={styles.axis} aria-hidden="true">
-        <>Last {tokenPrice(latestAvailable ? latest : null, source, quoteUsd, marketCap)} · </>High {tokenPrice(geometry.highest, source, quoteUsd, marketCap)} · Low {tokenPrice(geometry.lowest, source, quoteUsd, marketCap)}
+        <>Last {figureText(latestAvailable ? latest : null, source, quoteUsd, marketCap)} · </>High {figureText(geometry.highest, source, quoteUsd, marketCap)} · Low {figureText(geometry.lowest, source, quoteUsd, marketCap)}
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
           ? <KLineCoinChart sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
-          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
+          : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} marketCap={marketCap} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
       </div>
     </figure>
   );
@@ -688,7 +689,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
 }
 
 function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
-  const figure = amountsHidden ? HIDDEN_AMOUNT : tokenPrice(opening, view.source, view.quoteUsd, view.marketCap);
+  const figure = amountsHidden ? HIDDEN_AMOUNT : figureText(opening, view.source, view.quoteUsd, view.marketCap);
   return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
 

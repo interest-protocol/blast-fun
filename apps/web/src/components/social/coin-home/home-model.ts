@@ -6,7 +6,7 @@ import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
-import { numberDecimal, readablePrice, readableUsd } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import type { FreshnessHint } from "../home/feed-freshness";
@@ -288,7 +288,7 @@ export function tapeParts(event: Pick<HomeTapeEvent, "kind" | "quote">): Readonl
   }
 }
 
-/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`; under a cent by `dollarsText`. */
+/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`; under a cent, `$0.01` or `<$0.01`. */
 function dollars(value: number): string {
   if (value <= 0 || value >= 1) return short(value);
   return value < 0.01 ? dollarsText(value) : readableUsd(numberDecimal(value));
@@ -491,7 +491,7 @@ export type MarketFacts = Readonly<{
 }>;
 
 export function marketFacts(coin: HomeCoin, nowMs: number): MarketFacts {
-  const price = coin.price_usd === null ? null : `$${readablePrice(coin.price_usd)}`;
+  const price = coin.price_usd === null ? null : readableUsdPrice(coin.price_usd);
   const change = coin.change_24h_bps === null ? null : { text: signPct(coin.change_24h_bps / 100), up: coin.change_24h_bps >= 0 };
   return {
     price,

@@ -10,7 +10,8 @@ import { witnessVenue, type CoinPage, type CurveRead } from "@blast/core/modules
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { DataState } from "../primitives/DataState";
 import styles from "./Coin.module.css";
-import { formatDuration, formatQuantity, formatUsd } from "./coin-format";
+import { formatDuration, formatQuantity } from "./coin-format";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { allocationRows, coinIdentity, feeRouteLabel, LIFECYCLE_LABEL, sectionState, selectedPrice } from "./coin-view";
 import { Fact, Facts, Id } from "./Facts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -196,15 +197,15 @@ export function CoinOverview(props: Readonly<{ page: CoinPage; fees?: ReactNode 
             return (
               <Facts>
                 <Fact term="Price">{price ?? (known ? "No price yet" : "Unavailable")}</Fact>
-                {coin.market?.fdv_usd != null ? <Fact term="FDV">{formatUsd(coin.market.fdv_usd)}</Fact> : null}
+                {coin.market?.fdv_usd != null ? <Fact term="FDV">{readableUsd(coin.market.fdv_usd)}</Fact> : null}
                 <Fact term="Supply">{formatQuantity(coin.supply, coin.decimals, meme)}</Fact>
                 <Fact term="24h volume">
                   {formatQuantity(coin.stats.day.volumeQuote, coin.quoteDecimals, quote)}
-                  {coin.stats.day.volumeUsd === null ? "" : ` · ${formatUsd(coin.stats.day.volumeUsd)}`}
+                  {coin.stats.day.volumeUsd === null ? "" : ` · ${readableUsd(coin.stats.day.volumeUsd)}`}
                 </Fact>
                 <Fact term="All-time volume">
                   {formatQuantity(coin.stats.all.volumeQuote, coin.quoteDecimals, quote)}
-                  {coin.stats.all.volumeUsd === null ? "" : ` · ${formatUsd(coin.stats.all.volumeUsd)}`}
+                  {coin.stats.all.volumeUsd === null ? "" : ` · ${readableUsd(coin.stats.all.volumeUsd)}`}
                 </Fact>
                 <Fact term="Trades, 24h">{coin.stats.day.trades.toLocaleString("en-US")}</Fact>
                 {coin.stats.holders === null ? null : <Fact term="Indexed holders">{coin.stats.holders.toLocaleString("en-US")}</Fact>}

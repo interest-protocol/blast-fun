@@ -1,4 +1,4 @@
-import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, subtractExact } from "@blast/core/web/exact-amount.ts";
+import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, subtractExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
@@ -27,13 +27,15 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const loss = gain ? null : subtractExact(basis, value);
   const move = gain ?? loss;
   if (!move) return null;
-  const tone = move.n === 0n ? "flat" : gain ? "up" : "down";
+  // Under half a cent is no move, as Home's P&L reads: `$0`, flat.
+  const flat = unitsAt(move, 2, "half-up") === 0n;
+  const tone = flat ? "flat" : gain ? "up" : "down";
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
   const ratio = divideExact(move, basis, 4);
-  const percent = ratio ? Math.round(Number(exactText(ratio)) * 100) : 0;
+  const percent = ratio && !flat ? Math.round(Number(exactText(ratio)) * 100) : 0;
   return {
     entry: readableUsd(exactText(entry)),
-    pnl: `${sign}${readableUsd(exactText(move))}`,
+    pnl: flat ? "$0" : `${sign}${readableUsd(exactText(move))}`,
     percent: `${sign}${percent.toLocaleString("en-US")}%`,
     tone,
   };
