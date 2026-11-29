@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, subscriptZeros } from "./market-format";
 
-test("dollar totals keep cents under a dollar and read <$0.01 under a cent, never a price's subscript or $0", () => {
+test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
   assert.equal(readableUsd("0.54"), "$0.54");
   assert.equal(readableUsd("0"), "$0");
@@ -10,8 +10,12 @@ test("dollar totals keep cents under a dollar and read <$0.01 under a cent, neve
   assert.equal(readableUsd("0.00000527"), "<$0.01");
   assert.equal(readableUsd("0.000000000537"), "<$0.01");
   assert.equal(readableUsd("0.0049"), "<$0.01");
-  assert.equal(readableUsd("0.005"), "$0.005");
+  // From half a cent, cents round up to one, as Home's volumes read.
+  assert.equal(readableUsd("0.005"), "$0.01");
+  assert.equal(readableUsd("0.009"), "$0.01");
   assert.equal(readableUsd("0.01"), "$0.01");
+  // The launchpad coin header's FDV and volumes read as Home's.
+  assert.equal(readableUsd("1070.151"), "$1.1K");
   assert.equal(readableUsd("1234.56"), "$1.2K");
   assert.equal(readableUsd("12.34"), "$12.34");
   // Billions take a B, as the boards write them (Main board: `$1.84B`), never `$1840M`.

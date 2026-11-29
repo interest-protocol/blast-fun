@@ -24,13 +24,15 @@ test("current PnL preserves signed precision and never treats unknown acquisitio
   for (const value of [null, { ...profit, basis_complete: false }, { ...profit, basis_usd: null }, { ...profit, basis_usd: "0.00" }, { ...profit, pnl_usd: null }, { ...profit, pnl_usd: "NaN" }]) assert.equal(currentPnl(value), null);
 });
 
-test("compact PnL keeps signs, nonzero dust and exact inspection separate from row figures", () => {
+test("compact PnL keeps signs, reads a P&L under half a cent as $0 flat as Home does, and keeps exact inspection separate", () => {
   assert.deepEqual(compactPnl(profit), { amount: "+$260", percent: "+26%", tone: "up" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-125.00", pnl_multiple: "0.8750" }), { amount: "−$125", percent: "−12.5%", tone: "down" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.00", pnl_multiple: "1.0000" }), { amount: "$0", percent: "0%", tone: "flat" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "9007199254740993.01", pnl_multiple: "90071992547410.9301" }), { amount: "+$9007.2T", percent: "+9007.2T%", tone: "up" });
-  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "0.00000001", pnl_multiple: "1.0000000001" }), { amount: "+<$0.01", percent: "+0.0₇1%", tone: "up" });
-  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.00000001", pnl_multiple: "0.9999999999" }), { amount: "−<$0.01", percent: "−0.0₇1%", tone: "down" });
+  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "0.00000001", pnl_multiple: "1.0000000001" }), { amount: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.0049", pnl_multiple: "0.9999999999" }), { amount: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "0.005", pnl_multiple: "1.0000000001" }), { amount: "+$0.01", percent: "+0.0₇1%", tone: "up" });
+  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.0049", pnl_multiple: null }), { amount: "$0", percent: null, tone: "flat" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "+260.00", pnl_multiple: null }), { amount: "+$260", percent: null, tone: "up" });
   for (const [multiple, percent] of [["13.3456", "+1.23K%"], ["12346.6789", "+1.23M%"], ["12345679.9", "+1.23B%"]] as const) {
     assert.equal(compactPnl({ ...profit, pnl_multiple: multiple })?.percent, percent);

@@ -12,6 +12,10 @@ test("a holder reads the market cap they bought in at and the P&L at today's", (
   assert.deepEqual(holderLine(HELD, SUPPLY, "84000"), { entry: "$12K", pnl: "+$720", percent: "+600%", tone: "up" });
   assert.deepEqual(holderLine(HELD, SUPPLY, "6000"), { entry: "$12K", pnl: "−$60", percent: "−50%", tone: "down" });
   assert.equal(holderLine(HELD, SUPPLY, "12000")?.tone, "flat");
+  // A move under half a cent reads as Home's P&L does: $0, flat. From half a cent it counts.
+  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.4"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { entry: "$12K", pnl: "+$0.01", percent: "+0%", tone: "up" });
 });
 
 test("a non-holder, an incomplete cost basis or no market cap shows nothing", () => {

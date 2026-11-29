@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { readablePrice } from "#web/lib/market-format.ts";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
 import type { HappeningCoin } from "@blast/core/web/contracts/happening.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -44,15 +44,10 @@ function StripLoading({ className, itemClass, detailed }: Readonly<{ className: 
   );
 }
 
-/** A price in dollars with subscript zeros (`$0.0₈182`), never in exponent form. */
-function priceText(raw: string): string {
-  return `$${readablePrice(raw)}`;
-}
-
 /** The coin's accessible name: what the card or row shows, then where it goes. */
 function coinLabel(coin: HappeningCoin): string {
   const change = coin.change_24h_bps;
-  return `${coin.symbol}, ${coin.name}, ${priceText(coin.price_usd)}, ${change === null ? "24h change unavailable" : `${signPct(change / 100)} today`}. View coin`;
+  return `${coin.symbol}, ${coin.name}, ${readableUsdPrice(coin.price_usd)}, ${change === null ? "24h change unavailable" : `${signPct(change / 100)} today`}. View coin`;
 }
 
 /** A coin's card or row: one button that opens the coin's sheet (the rail's and Home's rule), named by what it shows. */
@@ -93,7 +88,7 @@ export function TrendingCoinStripView({ coins, onOpen, expanded = false, loading
                 <span className={styles.tickerNamed}><b className={styles.trendingTicker}>{coin.symbol}</b>{coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}</span>
                 <TrendingCoinSparkline coin={coin} refresh={refresh} />
                 <span className={styles.trendingValue}>
-                  <b className="num">{priceText(coin.price_usd)}</b>
+                  <b className="num">{readableUsdPrice(coin.price_usd)}</b>
                   <span className={clsx("num", change === null ? undefined : change >= 0 ? styles.up : styles.down)}>
                     {change === null ? null : signPct(change / 100)}
                   </span>
