@@ -52,7 +52,7 @@ import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
-import { prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
+import { bridgeOutAbort, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { bridgeOutLoss, lossNeedsReview, type Loss } from "./bridge-safety.ts";
 import { explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeFooter } from "./RecentBridges.tsx";
@@ -403,9 +403,9 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
     if (!sendInput || !accountKey || work.current || !life.current) return;
     const { wallet, sender, recipient, ask, approval } = sendInput;
     const scope = captureScope();
-    const signal = AbortSignal.any([life.current.signal, accountSwitchSignal]);
+    const { signal, release } = bridgeOutAbort([life.current.signal, accountSwitchSignal]);
     const current = () => !signal.aborted && scope() && active.current === key;
-    if (!current()) return;
+    if (!current()) return release();
     work.current = true;
     setNotice(null);
     const agreed = confirmed?.approval ?? approval;
@@ -456,6 +456,7 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
     }).catch((error: unknown) => {
       if (current()) setNotice(publicErrorMessage(error, "Couldn’t send. Check your wallets and try again.", "bridge_send_failed"));
     }).finally(() => {
+      release();
       work.current = false;
       setStep(null);
     });

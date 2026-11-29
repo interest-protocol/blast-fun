@@ -37,6 +37,48 @@ const result = z.discriminatedUnion("status", [
   z.object({ status: z.literal("no_route") }),
 ]);
 
+/** The supported browser floor includes versions without AbortSignal.any(). */
+export function bridgeOutAbort(signals: readonly AbortSignal[], timeoutMs?: number) {
+  const controller = new AbortController();
+  const abort = (event: Event) => controller.abort((event.currentTarget as AbortSignal).reason);
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      break;
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  }
+  const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
+    controller.abort(new DOMException("Mayan quote timed out", "TimeoutError"));
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    release() {
+      clearTimeout(timer);
+      for (const signal of signals) signal.removeEventListener("abort", abort);
+    },
+  };
+}
+
+async function readMayanQuotes(url: string, body: string, parent: AbortSignal) {
+  const request = bridgeOutAbort([parent], MAYAN_QUOTE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      redirect: "error",
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error("Mayan quote request failed");
+    const envelope = quoteEnvelope.parse(await response.json());
+    if (!checkSdkVersionSupport(envelope.minimumSdkVersion)) throw new Error("Mayan quote SDK version is unsupported");
+    return envelope.quotes;
+  } finally {
+    request.release();
+  }
+}
+
 export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: string | null, recipient: string | null, signal: AbortSignal) {
   let amount = BigInt(ask.amountIn64);
   if (ask.from === "SUI") {
@@ -63,18 +105,8 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
     swapperAddress: sender ?? undefined,
     destinationAddress: recipient ?? undefined,
   }, { fastMctp: true, mctp: false, swift: false, wormhole: false, shuttle: false, monoChain: false, blink: false, gasless: false });
-  const timeout = AbortSignal.timeout(MAYAN_QUOTE_TIMEOUT_MS);
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-    redirect: "error",
-    signal: AbortSignal.any([signal, timeout]),
-  });
-  if (!response.ok) throw new Error("Mayan quote request failed");
-  const envelope = quoteEnvelope.parse(await response.json());
-  if (!checkSdkVersionSupport(envelope.minimumSdkVersion)) throw new Error("Mayan quote SDK version is unsupported");
-  for (const quote of envelope.quotes) {
+  const quotes = await readMayanQuotes(url, body, signal);
+  for (const quote of quotes) {
     const facts = checkMayanBridgeOutQuote(quote, bridge, Date.now());
     if (facts) return bridgeOutApprovalForQuote(facts);
   }

@@ -8,6 +8,7 @@ import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
 
 import type { BridgeRequest } from "./bridge-guard.ts";
+import { previewBridgeOut } from "./bridge-out-client.ts";
 import { CHAINS, DESTINATIONS, type SourceToken } from "./bridge-model.ts";
 import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
 import { evmSubmission, readEvmSubmission, recordingProvider, withEvmSubmissionLock } from "./evm-submission.ts";
@@ -108,6 +109,26 @@ function recordingWallet(sent: Sent[], answer: () => string = () => HASH): EvmWa
     }),
   };
 }
+
+test("outbound preview cancels both a stale caller and a stalled Mayan response without newer abort APIs", async (t) => {
+  t.mock.method(AbortSignal, "any", () => assert.fail("quotes must work without AbortSignal.any"));
+  t.mock.method(AbortSignal, "timeout", () => assert.fail("quotes must work without AbortSignal.timeout"));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init.signal!;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+  const ask = { from: "USDC", chain: "base", to: "USDC", amountIn64: "20000000" } as const;
+  const changed = new AbortController();
+  const cancelled = previewBridgeOut(ask, BLAST, SOURCE, changed.signal);
+  changed.abort();
+  await assert.rejects(cancelled, { name: "AbortError" });
+
+  const stalled = previewBridgeOut(ask, BLAST, SOURCE, new AbortController().signal);
+  t.mock.timers.tick(8_000);
+  await assert.rejects(stalled, { name: "TimeoutError" });
+});
 
 const flags = (body: Record<string, unknown>) => Object.fromEntries(["blink", "fastMctp", "mctp", "swift", "wormhole", "shuttle", "monoChain", "gasless", "fullList"].map((key) => [key, body[key]]));
 
