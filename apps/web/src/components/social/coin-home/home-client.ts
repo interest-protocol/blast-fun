@@ -139,8 +139,7 @@ export function homeSaleRowQuery(presaleId: string) {
     queryFn: ({ signal }) => fetchHomeCoins([presaleId], "24h", signal),
     // Each refresh keeps the furthest the sale has been seen, so an older edge answer never steps the row back.
     // No `select`: TanStack runs a function `structuralSharing` on selected data too, and this one reads the page.
-    // `replaceEqualDeep` (TanStack's default sharing) hands back the old object when nothing changed, so the rows keep
-    // their identity and the lists do not re-render.
+    // Keep the cached answer when its values are unchanged.
     structuralSharing: (old, next) => replaceEqualDeep(old, keepSaleProgress(old, next as HomeCoinsByIds)),
     staleTime: PUBLIC_STALE_MS,
   });

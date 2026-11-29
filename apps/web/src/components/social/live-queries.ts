@@ -15,6 +15,7 @@ const VIEWER_KEYS = [queryKeys.me.wallet(), queryKeys.me.portfolio(), queryKeys.
 const notPaymentBalance = (query: { queryKey: readonly unknown[] }) => query.queryKey[3] !== "balance";
 /** Each tab reads its viewer state within this long of a phase change, and of its 30 s follow-up. */
 export const VIEWER_SPREAD_MS = 10_000;
+export const viewerSpreadDelay = (random = Math.random): number => Math.floor(random() * VIEWER_SPREAD_MS);
 
 /**
  * blast-infra's activity hints (`/v1/ws`, T-035, R3-26) as cache
@@ -70,7 +71,7 @@ export function hintInvalidation(client: QueryClient, source: FeedFreshnessSourc
       return run();
     }
     if (viewer !== null) return;
-    const delay = Math.floor(random() * VIEWER_SPREAD_MS);
+    const delay = viewerSpreadDelay(random);
     if (delay === 0) run();
     else viewer = timers.setTimeout(run, delay);
   };
