@@ -71,7 +71,7 @@ test("posts retain a valid page when a polled page shrinks, expose meaningful la
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
-test("compact terminal dollars retain sign and meaningful tiny values, and keep huge values readable", () => {
+test("compact terminal dollars retain sign, read a total under half a cent as <$0.01, and keep huge values readable", () => {
   assert.equal(terminalUsd("123456789012345.678901"), "$123.46T");
   assert.equal(terminalUsd("-9007199254.74099301"), "−$9.01B");
   assert.equal(terminalUsd("+0"), "$0");

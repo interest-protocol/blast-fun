@@ -1,5 +1,5 @@
 import { chartPrice } from "./chart-price";
-import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, exactText } from "@blast/core/lib/exact-amount.ts";
 
 /** Only integer ratios become canvas coordinates; original values remain exact in feature readouts. */
 export function exactChartScale(values: readonly string[]) {
@@ -25,19 +25,18 @@ export function exactChartScale(values: readonly string[]) {
     const integer = exact.n * 10n ** BigInt(scale - exact.scale);
     return Number(((integer - low) * 100_000_000n) / span) / 1_000_000;
   };
+  const integerAt = (value: number) => {
+    const integer = low + (span * BigInt(Math.round(value * 1_000_000))) / 100_000_000n;
+    return integer < 0n ? 0n : integer;
+  };
+  const valueAt = (value: number) => exactText({ n: integerAt(value), scale });
   /** A coordinate's price label; `significant` caps its digits (a volume axis), else enough to tell ticks apart. */
   const format = (value: number, significant?: number, round = false) => {
-    const integer =
-      low + (span * BigInt(Math.round(value * 1_000_000))) / 100_000_000n;
     const precision = significant ?? Math.max(6, high.toString().length - span.toString().length + 3);
-    const positive = integer < 0n ? 0n : integer;
+    const positive = integerAt(value);
     const unit = round ? 10n ** BigInt(Math.max(0, positive.toString().length - precision)) : 1n;
     const rounded = ((positive + unit / 2n) / unit) * unit;
-    const digits = rounded.toString().padStart(scale + 1, "0");
-    const exact = `${digits.slice(0, -scale)}.${digits.slice(-scale)}`
-      .replace(/0+$/, "")
-      .replace(/\.$/, "");
-    return chartPrice(exact, precision);
+    return chartPrice(exactText({ n: rounded, scale }), precision);
   };
-  return { coordinate, format, flat };
+  return { coordinate, format, valueAt, flat };
 }
