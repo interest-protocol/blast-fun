@@ -29,7 +29,7 @@ export function SalePage({
   watch?: SaleWatch;
   commit?: SaleCommit;
 }>) {
-  const { detail, readFailed } = useSaleDetailRead(served, nowMs);
+  const { detail, timingPending } = useSaleDetailRead(served, nowMs);
   const viewer = useViewerPresalesRead([detail.presale.presale_id]);
   const entry = viewer.data?.[detail.presale.presale_id] ?? null;
   const { account } = useSocialAccount();
@@ -42,7 +42,7 @@ export function SalePage({
         <SaleView
           commit={commit ?? hostCommit}
           detail={detail}
-          timingPending={readFailed}
+          timingPending={timingPending}
           me={account ? { avatar_url: account.avatar_url } : null}
           nowMs={nowMs}
           position={<ViewerPositionFeedback read={viewer} />}

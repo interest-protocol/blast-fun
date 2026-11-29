@@ -1,6 +1,7 @@
 "use client";
 
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
+import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -160,9 +161,12 @@ function traderTotal(data: HomeTradersPage): string {
 }
 
 function traderTiming(query: ReturnType<typeof useTraderRead>, searchFailed: boolean) {
+  const asOf = query.data?.as_of;
+  const pending = [!query.data, query.isError, query.isPlaceholderData, searchFailed, (asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS].some(Boolean);
   return {
-    timing: query.data && !query.isError && !query.isPlaceholderData && !searchFailed ? "settled" as const : "pending" as const,
-    asOf: query.data?.as_of?.timestamp_ms,
+    timing: pending ? "pending" as const : "settled" as const,
+    asOf: asOf?.timestamp_ms,
+    maxAgeMs: SOCIAL_FEED_DELAYED_LAG_MS,
   };
 }
 

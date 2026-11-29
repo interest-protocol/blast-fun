@@ -41,7 +41,7 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
 }
 
 /** The link names the sale and describes its raise, deadline and backers. */
-export function FeaturedSale({ sale, now, viewer, className }: Readonly<{ sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string }>) {
+export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<{ sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string; timing?: "pending" | "settled" }>) {
   const funding = catalogFunding(sale);
   const countdown = catalogCountdown(sale, now);
   const currency = coreCoin(sale.quote_type);
@@ -49,7 +49,7 @@ export function FeaturedSale({ sale, now, viewer, className }: Readonly<{ sale: 
   const id = useId();
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
-  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
+  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} data-timing-state={timing} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>

@@ -72,14 +72,15 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
     ...sales.map((sale) => ({ id: `presale:${sale.presale_id}`, sale })),
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
-  const waiting = closestPending || !presales.data || presales.isError || curves.isError || discoveryPending(curves.data);
+  const curvesPending = curves.isError || discoveryPending(curves.data);
+  const waiting = closestPending || !presales.data || presales.isError || curvesPending;
   if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
-    <section aria-label="Launch highlights" data-timing-state={waiting ? "pending" : "settled"} className={`${carousel.catalogFeatured} ${styles.bar}`}>
+    <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} timing={presales.isError || presales.isStale ? "pending" : "settled"} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;
@@ -90,6 +91,7 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
               featured={featured}
               key={slide.id}
               metrics={answer?.metrics?.[row.launchId]}
+              timingPending={featured ? curvesPending : closestPending}
               timingAsOf={answer?.section.provenance?.timestampMs ?? undefined}
               nowMs={now}
               // Only a pin can be in its opening round; the closest curve is live.

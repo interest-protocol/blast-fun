@@ -158,13 +158,13 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   if (result) return <>
     {controls}
     {empty ? null : <ListHead {...head} table={false} />}
-    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
+    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
   </>;
   return (
     <>
       {controls}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Rows are grid list items that restack on a phone and slide when ranks move; a native table cannot take that layout, so ARIA table roles give the sorted headers their columns. */}
-      <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-source={props.source} role="table">
+      <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} data-source={props.source} role="table">
         <ListHead {...head} />
         <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
@@ -323,6 +323,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const rankings = useRankings(settled?.coins, JSON.stringify(query), {
     holdIncoming: holdNewCoins(query),
     checkpoint: settled?.as_of?.checkpoint,
+    asOf: settled?.as_of?.timestamp_ms,
   });
   const coins = previous?.coins ?? rankings.coins;
   const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);

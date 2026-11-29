@@ -1488,7 +1488,7 @@ export function SaleView({
       {record}
   </>);
   return (
-    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" data-timed-page="coin" {...coinPage} data-shell-aside="wide" onFocusCapture={(event) => {
+    <div className={cx("sale-page", trading && "coin-page")} data-sale-page="" {...coinPage} data-timed-page="coin" data-shell-aside="wide" onFocusCapture={(event) => {
       const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
       if (!bar || bar.contains(event.target)) return;
       const boundary = bar.getBoundingClientRect();

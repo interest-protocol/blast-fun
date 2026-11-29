@@ -91,5 +91,13 @@ test("tracks first-viewport readiness and reports one sample per committed visib
   commitPageView("/bonding", () => 0.1);
   window.dispatchEvent(new window.Event("pagehide"));
   assert.equal(reports.length, 2);
+
+  root.setAttribute("data-timed-page", "home");
+  first.dataset.timingAsOf = "1000";
+  first.dataset.timingMaxAgeMs = "500";
+  commitPageView("/feed", () => 0);
+  paint();
+  window.dispatchEvent(new window.Event("pagehide"));
+  assert.deepEqual(reports[2], { page: "home", ready_ms: null, worst_age_ms: 700, interaction_ms: null });
   assert.equal(timedPage("/presale/allowlists/new"), null);
 });

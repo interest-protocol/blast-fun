@@ -37,6 +37,7 @@ export function FeaturedCurve({
   seed,
   className,
   timingAsOf,
+  timingPending,
 }: Readonly<{
   row: DiscoveryRow;
   featured: boolean;
@@ -50,6 +51,7 @@ export function FeaturedCurve({
   /** Home lays the slide on its carousel's surface. */
   className?: string;
   timingAsOf?: number;
+  timingPending?: boolean;
 }>) {
   const client = useAppQueryClient();
   const details = useQuery(
@@ -66,7 +68,7 @@ export function FeaturedCurve({
   const cover = details.data?.cover;
   return (
     <IntentLink className={className ? `${styles.featured} ${className}` : styles.featured} data-list-row={`featured:${row.launchId}`} data-has-cover={!!cover || undefined}
-      data-timing-state={timingAsOf === undefined ? undefined : "settled"} data-timing-as-of={timingAsOf} href={coinPagePath(row.coinType)}>
+      data-timing-state={timingPending ? "pending" : timingAsOf === undefined ? undefined : "settled"} data-timing-as-of={timingAsOf} href={coinPagePath(row.coinType)}>
       {cover ? <span className={styles.cover}>
         {/* Published uploads are sanitized WebP files. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

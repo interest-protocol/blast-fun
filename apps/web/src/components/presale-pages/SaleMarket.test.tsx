@@ -524,13 +524,13 @@ test("a graduated pool's price names its move as the last 24 hours", async (t) =
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
-  const pool = { id: `0x${"9".repeat(64)}`, venue: "aftermath", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
   const poolKey = `${pool.venue}:${pool.id}`;
-  const market = fixtureCoinMarket({ pool });
+  const market = fixtureCoinMarket({ pool, price_usd: null });
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
-    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -546,12 +546,15 @@ test("a graduated pool's price names its move as the last 24 hours", async (t) =
     poolKey, cursor: null, price,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: FIXTURE_NOW + checkpoint, observedAt: FIXTURE_NOW + checkpoint, lagMs: 0 } as never,
   }));
-  await publish("0.0004127", 5);
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
+  const headline = () => container.querySelector("[data-cap-price]")?.closest("[data-timing-state]");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "no USD price does not confirm that the quote is absent");
+  await publish("0.0004127", 5);
   // The move is the shown price against the read's price 24 hours back ($0.399), not the read's own move. The market
   // cap leads, so the move is its percentage alone; the price sits small under it.
   await waitFor(() => /\+3\.43% 24h/.test(container.textContent ?? ""), "the day's move", 5_000);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "settled");
   assert.doesNotMatch(container.textContent!, /today/);
   await publish("0.000798", 6);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);

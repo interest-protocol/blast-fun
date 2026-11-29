@@ -69,12 +69,14 @@ function readVisibleNumbers(root: Element, initial: Viewport | null, previousAge
   for (const slot of slots) {
     const rect = timingRect(slot);
     if (!rect) continue;
+    const stamp = Number(slot.dataset.timingAsOf);
     if (initial && overlaps(rect, initial.width, initial.height, viewport.x - initial.x, viewport.y - initial.y)) {
       initialSlots += 1;
-      settled = settled && slot.dataset.timingState === "settled";
+      const maxAge = Number(slot.dataset.timingMaxAgeMs);
+      const expired = stamp > 0 && maxAge > 0 && now - stamp > maxAge;
+      settled = settled && slot.dataset.timingState === "settled" && !expired;
     }
     if (!overlaps(rect, viewport.width, viewport.height)) continue;
-    const stamp = Number(slot.dataset.timingAsOf);
     if (stamp > 0 && stamp <= now) age = Math.max(age ?? 0, now - stamp);
   }
   return { ready: initialSlots > 0 && settled, age };
@@ -116,7 +118,7 @@ function openView(page: TimedPage, start: number) {
   const observer = new MutationObserver(schedule);
   const observerOptions = {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ["data-timed-page", "data-timing-state", "data-timing-as-of", "hidden", "inert", "aria-hidden"],
+    attributeFilter: ["data-timed-page", "data-timing-state", "data-timing-as-of", "data-timing-max-age-ms", "hidden", "inert", "aria-hidden"],
   };
   observer.observe(document.documentElement, observerOptions);
   const timer = window.setInterval(schedule, 1_000);

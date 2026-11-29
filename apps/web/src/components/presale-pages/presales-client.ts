@@ -108,7 +108,8 @@ export function useSaleDetailRead(detail: SocialPresaleDetail, nowMs: number) {
     nowMs,
     client,
   );
-  return { detail: isSaleDetail(query.data, id) ? query.data : detail, readFailed: query.isError };
+  const live = isSaleDetail(query.data, id) ? query.data : undefined;
+  return { detail: live ?? detail, timingPending: !live || query.isError || query.isStale || query.isPlaceholderData };
 }
 
 export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): SocialPresaleDetail {

@@ -45,7 +45,7 @@ export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 /** The coin page's chart library loads only when a chart is on screen. */
 const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
   ssr: false,
-  loading: () => <span className={klineStyles.loadingFrame}><SkeletonBox className={klineStyles.loading} /></span>,
+  loading: () => <span className={klineStyles.loadingFrame} data-timing-state="pending"><SkeletonBox className={klineStyles.loading} /></span>,
 });
 
 export type ChartSourceName = "curve" | "venue";

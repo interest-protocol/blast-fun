@@ -176,7 +176,7 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
     <div className={styles.page} data-timed-page="bonding" ref={listRoot}>
       <PageHeader title="Bonding" />
       {phone ? [controls, feature] : [feature, controls]}
-      <div {...deferredSearch(settled !== normalized)}>
+      <div {...deferredSearch(normalized !== null && settled !== normalized)}>
         <BondingViewResults
           address={address}
           featured={shownAbove}

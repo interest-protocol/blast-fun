@@ -61,8 +61,8 @@ test("a held coin retains its streamed price until a newer read actually include
   t.after(async () => { await act(() => root.unmount()); container.remove(); window.history.replaceState(null, "", "/"); });
 
   function List({ coins, checkpoint }: Readonly<{ coins: readonly HomeCoin[]; checkpoint: number }>) {
-    const shown = useLiveCoins(coins, "newest:held", { checkpoint, holdIncoming: true });
-    return <ol>{shown.map(coin => <li key={coin.coin_type}>
+    const shown = useLiveCoins(coins, "newest:held", { checkpoint, asOf: checkpoint * 100, holdIncoming: true });
+    return <ol>{shown.map(coin => <li key={coin.coin_type} data-held-as-of={coin.retainedMarketAsOf ?? undefined}>
       {newerHomePrice(prices, coin, coin.readCheckpoint ?? 0)?.usd_price ?? coin.price_usd}
     </li>)}</ol>;
   }
@@ -72,8 +72,11 @@ test("a held coin retains its streamed price until a newer read actually include
   assert.deepEqual(texts(), ["1", "3"]);
   await render([incoming, { ...first, price_usd: "2" }], 12);
   assert.deepEqual(texts(), ["2", "3"], "an unrelated page checkpoint cannot roll the held coin back");
+  const stamps = () => [...container.querySelectorAll("li")].map(row => row.getAttribute("data-held-as-of"));
+  assert.deepEqual(stamps(), [null, "1000"], "only the absent coin keeps its earlier source stamp");
   await render([first, { ...held, price_usd: "4" }], 12);
   assert.deepEqual(texts(), ["1", "4"], "a read containing that coin supersedes the older stream frame");
+  assert.deepEqual(stamps(), [null, null]);
 });
 
 // Fails if the price stream follows sorted coin types instead of the rows on screen.

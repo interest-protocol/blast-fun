@@ -33,7 +33,7 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
  */
-export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered }: Readonly<{
+export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, onPriceEmpty }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
   quote?: Readonly<{ symbol: string; decimals: number }>;
   initialControls: ChartControls;
@@ -42,6 +42,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   price?: ChartPriceUpdate | null;
   /** Shown instead while the market read does not know this pool. */
   uncovered?: ReactNode;
+  /** Whether the existing chart read confirms there is no price in the pool tape. */
+  onPriceEmpty?: (empty: boolean) => void;
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
@@ -112,6 +114,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
       client.stop();
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
+
+  // A quiet date range can have older prices. Only the full history or the latest trade tape can confirm absence.
+  const priceEmpty = unknown || (!query.isError && state.key === key && state.venue?.state === "empty" &&
+    (controls.range === "all" || controls.range === "live"));
+  useEffect(() => onPriceEmpty?.(priceEmpty), [onPriceEmpty, priceEmpty]);
 
   if (unknown) return uncovered;
   const view = <ChartView
