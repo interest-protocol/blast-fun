@@ -596,6 +596,7 @@ function formAction({ reads, send, selection, wallet, atoms, amount, paused, sig
   const { info, token } = selection;
   const quoteSettled = reads.quote.isError && !reads.quote.isFetching && atoms !== null && !reads.typing && !paused;
   const quoteError = quoteSettled ? quoteErrorText(reads.quote.error, info, token) : null;
+  const insufficient = reads.balance.isSuccess && atoms !== null && exceedsBalance(atoms, reads.balance.data, token);
   const next = bridgeAction({
     paused,
     signedIn,
@@ -605,7 +606,7 @@ function formAction({ reads, send, selection, wallet, atoms, amount, paused, sig
     wrongChain: (reads.wrongChain && !send.busy) || send.switching,
     atoms,
     balanceReady: reads.balance.isSuccess,
-    insufficient: atoms !== null && reads.balance.data !== undefined && exceedsBalance(atoms, reads.balance.data, token),
+    insufficient,
     quoting: reads.typing || reads.quote.isFetching,
     quoteFailed: quoteError === QUOTE_FAILED_TEXT,
     quoteRefused: quoteError !== null && quoteError !== QUOTE_FAILED_TEXT,
@@ -627,7 +628,7 @@ function formAction({ reads, send, selection, wallet, atoms, amount, paused, sig
     busy: send.busy ? send.busyText : null,
     // The record exists while its own wallet prompt is open too, where the busy line leads.
     held: heldLine(unconfirmed),
-    note: solanaLine(send.solanaNotice, solanaSignature) ?? actionReason(action, token),
+    note: solanaLine(send.solanaNotice, solanaSignature) ?? actionReason(insufficient ? { kind: "short" } : action, token),
     money: moneySentence(reads, selection, amount),
   });
   const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);

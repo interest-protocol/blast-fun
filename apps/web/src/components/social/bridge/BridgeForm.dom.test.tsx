@@ -679,6 +679,21 @@ test("an amount over the balance is announced politely, since it comes and goes 
   }
 });
 
+test("an inbound quote shows the source shortfall while the Blast wallet is disconnected", async () => {
+  const calls = newCalls();
+  const form = await mount(fakeSdk(calls, [QUOTE]), calls, evm(), {}, { signedIn: false });
+  try {
+    await form.pickUsdc();
+    await form.type("2000");
+    assert.match(form.text(), /Not enough USDC\./);
+    assert.deepEqual(calls.quotes, [undefined]);
+    assert.equal(form.button().textContent, "Sign in");
+    assert.equal(calls.sends, 0);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test("a held send's warning keeps its line when the balance read fails too", async () => {
   window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
   const calls = newCalls();

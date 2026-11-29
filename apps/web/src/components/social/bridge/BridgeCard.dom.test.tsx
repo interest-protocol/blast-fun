@@ -178,7 +178,7 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
       gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
       fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
       circleMaxFee64: "0", redeemRelayerFee: 1, refundRelayerFee64: "1000000",
-      minAmountOut: 0.048, minReceivedBaseUnits: "48000000000000000",
+      minAmountOut: 0.97025053, minReceivedBaseUnits: "970250530000000000",
     }] }));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -190,9 +190,10 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const url = new URL(String(input), "http://127.0.0.1");
     if (url.hostname === "api-sui.cetus.zone") {
       const amount = url.searchParams.get("amount");
+      const output = "1628628951";
       return Response.json({ code: 200, msg: "", data: {
-        request_id: "route", amount_in: amount, amount_out: "100000000", deviation_ratio: "0",
-        paths: [{ id: pool, from: sui, target: usdc, provider: "CETUS", direction: true, fee_rate: "0.0025", amount_in: amount, amount_out: "100000000", published_at: pool }],
+        request_id: "route", amount_in: amount, amount_out: output, deviation_ratio: "0",
+        paths: [{ id: pool, from: sui, target: usdc, provider: "CETUS", direction: true, fee_rate: "0.0025", amount_in: amount, amount_out: output, published_at: pool }],
       } });
     }
     requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
@@ -207,16 +208,28 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     await act(async () => card.store.publish(sourceWallets([], false)));
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
-    await card.enterAmount("200");
-    const terms = "200 SUI → at least 0.048 ETH on Base.";
-    await waitFor(() => card.text().includes(terms), "the Base quote without a wallet");
-    assert.match(card.text(), /Refund: at least [\d.]+ USDC on Base after fees\./);
+    await card.enterAmount("2500");
+    const terms = /You send2,500 SUI→Minimum on Base0\.97025053 ETH/;
+    await waitFor(() => terms.test(card.text()), "the Base quote without a wallet");
+    const description = card.primary()?.getAttribute("aria-describedby");
+    const quote = description ? dom.document.getElementById(description)?.querySelector("[role=status]") : null;
+    assert.ok(quote);
+    assert.match(quote.textContent ?? "", /RefundAfter feesMinimum on Base1,611\.342662 USDC/);
+    assert.deepEqual(Array.from(quote.querySelectorAll("img"), (img) => img.getAttribute("src")), [
+      "/blast-ui/coins/sui.svg", "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/usdc.svg",
+    ]);
     assert.match(card.text(), /Balance 1 SUI/);
+    assert.match(card.text(), /Not enough SUI to send\./);
     assert.equal(card.primary()?.textContent, "Connect Base wallet");
     assert.equal(quotes[0]?.destinationAddress, undefined);
 
+    await card.enterAmount("1");
+    assert.doesNotMatch(card.text(), /Not enough SUI/);
+    await card.enterAmount("2500");
+    assert.match(card.text(), /Not enough SUI to send\./, "the warning is independent of a settled quote");
+
     await act(async () => card.store.publish(sourceWallets([], true)));
-    await waitFor(() => card.text().includes(terms) && card.text().includes("Not enough SUI to send."), "the quote and the send-only balance warning");
+    await waitFor(() => terms.test(card.text()) && card.text().includes("Not enough SUI to send."), "the quote and the send-only balance warning");
     assert.equal(quotes.at(-1)?.destinationAddress, SOURCE);
     assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
     await act(async () => card.primary()?.click());
