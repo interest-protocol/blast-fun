@@ -81,3 +81,21 @@ export async function worstLoss({ quote, chain, token, to, read, now }: Readonly
 export function asksFirst(loss: Loss): boolean {
   return loss.kind === "unknown" || loss.bps > LOSS_ASK_BPS;
 }
+
+/** Compare the reverse bridge's minimum with the value sent. */
+export async function bridgeOutLoss({ sent, minimum, from, to, read }: Readonly<{
+  sent: number;
+  minimum: number;
+  from: "SUI" | "USDC";
+  to: "ETH" | "USDC";
+  read: ReadPrice;
+}>): Promise<Loss> {
+  const [input, output] = await Promise.all([
+    dollars(from === "USDC" ? 1 : SUI_COIN_TYPE, read, Date.now),
+    dollars(to === "USDC" ? 1 : SUI_ETH, read, Date.now),
+  ]);
+  if (input === null || output === null) return { kind: "unknown" };
+  const value = sent * input;
+  const bps = Math.round((1 - minimum * output / value) * 1e10) / 1e6;
+  return Number.isFinite(bps) ? { kind: "loss", bps, sendMore: false } : { kind: "unknown" };
+}

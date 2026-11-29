@@ -7,6 +7,7 @@ import { configuredSigningChain, type SigningChainConfig } from "@blast/core/mod
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 
@@ -53,6 +54,7 @@ export type WebConfig = Readonly<{
    * Our hold: production stays off until one small real bridge per call shape arrives.
    */
   bridge: boolean;
+  bridgeOut: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -83,6 +85,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presaleDeployment: readPresaleDeploymentIdentity(environment),
     presale,
     bridge,
+    bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
   };

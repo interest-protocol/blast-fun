@@ -218,7 +218,7 @@ export function usdBand(usd: number | undefined): string {
 }
 
 /** Mayan's explorer status, as the card shows it. */
-export type TransferState = "pending" | "done" | "refunded";
+export type TransferState = "pending" | "done" | "refunded" | "failed";
 
 export function transferState(clientStatus: string | null | undefined): TransferState {
   if (clientStatus === "COMPLETED") return "done";

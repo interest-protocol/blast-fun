@@ -63,6 +63,7 @@ import {
 } from "./bridge-model.ts";
 import { asksFirst, worstLoss, type Loss } from "./bridge-safety.ts";
 import { mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
+import { BridgeDirection } from "./BridgeDirection.tsx";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
@@ -95,6 +96,7 @@ export type BridgeFormProps = Readonly<{
   /** A bridge this card watched has arrived: refresh balances, say so once. */
   onArrived: OnArrived;
   now?: () => number;
+  onFlip?: () => void;
 }>;
 
 const QUOTE_DEBOUNCE_MS = 400;
@@ -662,7 +664,7 @@ function LossStep({ send }: Readonly<{ send: ReturnType<typeof useBridgeSend> }>
   return <BridgeLossSheet loss={send.lossAsk.loss} onBack={send.dismissLoss} onClosed={send.clearLoss} onSend={send.confirmLoss} open={send.lossOpen} />;
 }
 
-export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, now = Date.now }: BridgeFormProps) {
+export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, onFlip, now = Date.now }: BridgeFormProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken } = useBridgeInputs();
@@ -673,7 +675,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
     console.error("Mayan refused this SDK version: upgrade @mayanfinance/swap-sdk", error);
   }, []);
 
-  const wallet: SourceWallet | null = info.kind === "evm" ? wallets.evm : wallets.solana;
+  const wallet: SourceWallet | null = wallets[info.kind];
   const { solanaAddress, signature, solanaPending } = usePendingSolanaSubmission(wallet);
   const unconfirmed = useUnconfirmedEvmSend(wallet);
   const atoms = amountAtoms(amount, token);
@@ -737,6 +739,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
             />
           ) : null}
         </SendPanel>
+        <BridgeDirection disabled={send.busy} onFlip={onFlip} />
         <GetPanel
           blastAddress={blastAddress}
           busy={inputsDisabled}

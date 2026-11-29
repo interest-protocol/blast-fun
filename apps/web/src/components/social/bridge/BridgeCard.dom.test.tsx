@@ -54,7 +54,7 @@ function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
  * Privy provider anywhere above the card, which is the real `BridgeCard`
  * behind `BridgeScreen`'s lazy import.
  */
-async function mount(load: () => Promise<PrivyRuntime>) {
+async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false) {
   const container = dom.document.createElement("div");
   // Menus draw into the Blast UI root.
   container.setAttribute("data-blast-ui", "");
@@ -66,7 +66,7 @@ async function mount(load: () => Promise<PrivyRuntime>) {
   await act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} signedIn />
+        <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={!reverseEnabled} />
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
@@ -78,6 +78,7 @@ async function mount(load: () => Promise<PrivyRuntime>) {
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
     failureCode: () => container.querySelector("[role=alert] [data-code], [role=alert][data-code]")?.getAttribute("data-code") ?? null,
     wallet: () => container.querySelector<HTMLButtonElement>("button[aria-label$='Change wallet']"),
+    button: (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
     unmount: async () => {
       await act(async () => root.unmount());
       container.remove();
@@ -110,10 +111,30 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
     await act(async () => card.store.publish(sourceWallets(connects, true)));
     await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is the source");
     assert.deepEqual(errors, [], "nothing failed while rendering");
+    assert.equal(card.button("Switch to Sui to Ethereum"), null, "ordinary Bridge has no reverse direction");
     await card.unmount();
     assert.ok(!card.store.wanted(), "a closed card stops the runtime's wallet hooks");
   } finally {
     console.error = original;
+    await card.unmount();
+  }
+});
+
+test("dev can flip Bridge to Sui → Ethereum and back with the same Ethereum wallet", async () => {
+  dom.window.localStorage.clear();
+  const card = await mount(() => new Promise(() => undefined), true);
+  try {
+    await act(async () => card.store.publish(sourceWallets([], true)));
+    const flip = await waitFor(() => card.button("Switch to Sui to Ethereum"), "the dev direction switch");
+    await act(async () => flip.click());
+    assert.match(card.text(), /You send on Sui/);
+    assert.match(card.text(), /You get on Ethereum/);
+    assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
+    assert.ok(card.button("0x1111…1111. Copy Ethereum wallet address"));
+    await act(async () => card.button("Switch to Ethereum to Sui")!.click());
+    assert.doesNotMatch(card.text(), /You get on Ethereum/);
+    assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
+  } finally {
     await card.unmount();
   }
 });

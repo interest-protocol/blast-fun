@@ -5,10 +5,15 @@ import { createContext, useContext, type ReactNode } from "react";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 
 const BridgeContext = createContext(false);
+const BridgeOutContext = createContext(false);
 
 /** Whether the server turned Bridge to Sui on. */
-export function BridgeProvider({ enabled, children }: Readonly<{ enabled: boolean; children: ReactNode }>) {
-  return <BridgeContext value={enabled}>{children}</BridgeContext>;
+export function BridgeProvider({ enabled, reverseEnabled = false, children }: Readonly<{ enabled: boolean; reverseEnabled?: boolean; children: ReactNode }>) {
+  return <BridgeContext value={enabled}><BridgeOutContext value={reverseEnabled}>{children}</BridgeOutContext></BridgeContext>;
+}
+
+export function useBridgeOutEnabled(): boolean {
+  return useContext(BridgeOutContext);
 }
 
 /**

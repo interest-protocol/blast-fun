@@ -26,7 +26,7 @@ export default async function AppLayout({
     return children;
   }
 
-  const { presale: config, presaleDeployment, bridge } = webConfig();
+  const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce");
   const initialSession = await readHeaderSession(
@@ -51,7 +51,7 @@ export default async function AppLayout({
       <FeelProvider>
         <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
           <SocialSession initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}>
-            <BridgeProvider enabled={bridge}>
+            <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
               {shell}
             </BridgeProvider>
           </SocialSession>

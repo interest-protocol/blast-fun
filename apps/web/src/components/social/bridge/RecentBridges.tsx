@@ -69,7 +69,6 @@ function announceBridgeArrival(queryClient: QueryClient, onArrived: OnArrived, r
 
 function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number; hidden: boolean }>) {
   const age = now() - Date.parse(row.at);
-  const watching = row.state === "pending" && age < STATUS_GIVE_UP_MS;
   const queryClient = useQueryClient();
   const statusKey = ["bridge", "status", row.hash] as const;
   const status = useQuery({
@@ -78,10 +77,12 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
       const before = queryClient.getQueryData<TransferStatus>(statusKey)?.state;
       const result = await sdk.status(row.hash);
       // The read can finish after the sheet closes.
-      if (before !== "done" && result.state === "done") announceBridgeArrival(queryClient, onArrived, row, result.toAmount);
+      if (before !== "done" && result.state === "done" && now() - Date.parse(row.at) < STATUS_GIVE_UP_MS) {
+        announceBridgeArrival(queryClient, onArrived, row, result.toAmount);
+      }
       return result;
     },
-    enabled: watching,
+    enabled: row.state === "pending",
     // Only while the page is visible; it stops once Mayan settles the swap.
     refetchInterval: (query) => (query.state.data?.state ?? "pending") === "pending" && now() - Date.parse(row.at) < STATUS_GIVE_UP_MS ? STATUS_POLL_MS : false,
     retry: 1,
@@ -93,20 +94,22 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
   useEffect(() => {
     const previous = previousState.current;
     previousState.current = state;
-    if (previous === "pending" && state === "done") announceBridgeArrival(queryClient, onArrived, row, toAmount);
-  }, [onArrived, queryClient, row, state, toAmount]);
+    if (previous === "pending" && state === "done" && age < STATUS_GIVE_UP_MS) {
+      announceBridgeArrival(queryClient, onArrived, row, toAmount);
+    }
+  }, [age, onArrived, queryClient, row, state, toAmount]);
   const info = row.chain ? CHAINS[row.chain] : null;
   const chain = info?.label ?? "another chain";
   const sentText = displayAmount(row.fromAmount, row.fromSymbol);
   // Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the recipient, not the coin sent.
   // Each status is short enough for one line on a phone; the title above already names the chain.
-  const refundedTo = row.refundOnSui ? "as USDC to Blast" : "to your wallet";
+  const refundedTo = row.outbound ? "as USDC on Ethereum" : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
   const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
   return (
     <li className={styles.row} data-state={state} hidden={hidden}>
       <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
       <div className={styles.rowText}>
-        <b>{sentText} from {chain}</b>
+        <b>{sentText} {row.outbound ? "to" : "from"} {chain}</b>
         <span role={state === "pending" ? undefined : "status"}>{line}</span>
       </div>
       <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
@@ -117,6 +120,7 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
 function statusLine(state: TransferState, refundedTo: string, toAmount: string | null | undefined, symbol: string, gaveUp: boolean): string {
   const received = toAmount ? displayAmount(toAmount, symbol) : null;
   if (state === "done") return `Arrived · ${received ?? symbol}`;
+  if (state === "failed") return "Sui send failed";
   if (state === "refunded") return `Refunded ${refundedTo}`;
   if (gaveUp) return "Still going. Check Mayan.";
   return received ? `On the way · ≈ ${received}` : "On the way";

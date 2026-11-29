@@ -60,6 +60,7 @@ export type BridgeRow = Readonly<{
   state: TransferState;
   /** MCTP and Fast MCTP pay any refund to the Blast wallet on Sui. */
   refundOnSui?: boolean;
+  outbound?: boolean;
   /** ISO time the bridge started. */
   at: string;
 }>;

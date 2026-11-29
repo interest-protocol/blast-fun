@@ -434,7 +434,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   // A new Blast session starts a new form (key), so nothing from the last account carries over.
   const bridgeScreen = (): ReactNode => !bridge ? depositScreen(false) : (
     <>
-      {head("Bridge to Sui")}
+      {head("Bridge")}
       <BridgeScreen
         blastAddress={wallet.address}
         key={wallet.address ?? "signed-out"}
