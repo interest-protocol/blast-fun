@@ -310,6 +310,23 @@ test("before Review the right column is the preview alone, and the launch sheet 
   assert.deepEqual(steps, state.draft.symbol ? [`Create $${state.draft.symbol}`, `Register $${state.draft.symbol}`, "Start trading"] : ["Create the coin", "Register the coin", "Start trading"]);
 });
 
+test("a reloaded frozen draft offers Resume launch, and a failed first step offers Edit draft", () => {
+  const state = ready({ step: "review", publishing: true, logoUrl: null });
+  assert.ok(issuesOf(state).some(({ path }) => path === "logo"));
+  const review = renderToStaticMarkup(<LaunchAside placement="rail" state={state} />);
+  assert.match(review, /data-launch=""[^>]*>Resume launch<\/button>/);
+  assert.doesNotMatch(review, /data-launch=""[^>]*disabled/);
+
+  const onAction = () => undefined;
+  const failed = { ...state, sheetOpen: true, publishError: "Your wallet could not sign." };
+  const first = renderToStaticMarkup(<LaunchSheet onEdit={onAction} onLaunch={onAction} state={{ ...failed, publishStep: "publish_coin" }} />);
+  assert.match(first, />Edit draft<\/button>/);
+
+  const registered = renderToStaticMarkup(<LaunchSheet onEdit={onAction} onLaunch={onAction} state={{ ...failed, publishStep: "register_currency" }} />);
+  assert.doesNotMatch(registered, />Edit draft<\/button>/);
+  assert.match(registered, />Resume launch<\/button>/);
+});
+
 test("the pool share is editable and recipients reduce the unused share", () => {
   const state = ready();
   const draft = { ...state.draft, curve_bps: 5_000, pool_bps: 2_000, recipients: [{ label: "Treasury", address: `0x${"1".repeat(64)}`, bps: 1_000 }] };

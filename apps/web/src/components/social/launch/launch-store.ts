@@ -44,6 +44,7 @@ export type LaunchState = Readonly<{
   coverPreview: string | null;
   coinType: string | null;
   publishing: boolean;
+  reopening: boolean;
   accountId: string | null;
   /** The account's publishing wallet and who pays its network fees. */
   selfAddress: string | null;
@@ -82,6 +83,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     coverPreview: null,
     coinType: null,
     publishing: false,
+    reopening: false,
     accountId: null,
     selfAddress: null,
     networkFees: null,

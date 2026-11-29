@@ -16,7 +16,7 @@ import type { Pool } from "pg";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
@@ -32,6 +32,8 @@ import type { CreateLogoStore } from "@blast/server/modules/social/create/route.
 import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
+import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -309,6 +311,67 @@ test("wallet fee recipients are pinned in the coin package without changing the 
       assert.deepEqual(transaction.commands[0]?.Publish?.modules, [expected]);
       assert.deepEqual(await ok(await publish()), plan);
     }
+  }));
+
+test("a failed first wallet step can return a reloaded bonding draft to editing", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    let status: "pending" | "failed" | "confirmed" = "pending";
+    const routes = make({ publicationStatus: async () => status });
+    const id = uuid(0x109);
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: MIRA.wallet }));
+    const publish = () => routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient());
+    await ok<LaunchPublishPlan>(await publish());
+    const reloaded = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(reloaded.publishing, true);
+    const edit = (did = KAI.did) => routes.draft.PUT(request(did, path(id), { method: "PUT", json: {
+      version: reloaded.version, edit_after_failure: true,
+    } }), testClient());
+    await refusal(await edit(MIRA.did), 404, "not_found");
+    await refusal(await edit(), 409, "draft_published");
+    status = "confirmed";
+    await refusal(await edit(), 409, "draft_published");
+    status = "failed";
+    const editable = await ok<LaunchDraftResponse>(await edit());
+    assert.equal(editable.publishing, false);
+    assert.equal(editable.version, reloaded.version + 1);
+    assert.deepEqual(editable.draft, reloaded.draft);
+    assert.equal(editable.logo_url, reloaded.logo_url);
+    await refusal(await publish(), 409, "draft_conflict");
+    const revised = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: {
+      version: editable.version, draft: { ...editable.draft, name: "Pip Again", creator_fee_recipient: "" },
+    } }), testClient()));
+    assert.equal(revised.draft.name, "Pip Again");
+    assert.equal(revised.draft.creator_fee_recipient, "");
+  }));
+
+test("cancelling a fresh launch reservation prevents submit and leaves an already-submitted reservation intact", { skip }, () =>
+  withDatabase(async ({ admin }) => {
+    const at = new Date();
+    const store = new PostgresSponsorReservations(admin);
+    const executions = new PostgresSponsorExecutions(admin);
+    async function reserve() {
+      const claim = await store.claim({
+        privyDid: KAI.did, sender: KAI.wallet, presaleId: null, intent: "create",
+        gasBudget: 1_000_000n, ...sponsorClaimWindow(at),
+      }, at);
+      if (claim.status !== "claimed") assert.fail("The fresh reservation was refused");
+      await store.complete(claim.id, { txBytes: new Uint8Array([1]), digest: DIGEST, expiresAt: new Date(at.getTime() + 60_000) }, at);
+      return claim.id;
+    }
+    const revoke = (reservationId: string) => withTransaction(admin, (tx) =>
+      expireUnsubmittedCreation(tx.forModule("presale-sponsor"), { reservationId, privyDid: KAI.did, sender: KAI.wallet }, null));
+
+    const cancelled = await reserve();
+    assert.equal(await revoke(cancelled), true);
+    assert.equal(await executions.submit(cancelled, KAI.did, at), false);
+    assert.equal((await executions.find(cancelled, KAI.did))?.state, "expired");
+
+    const submitted = await reserve();
+    assert.equal(await executions.submit(submitted, KAI.did, at), true);
+    assert.equal(await revoke(submitted), false);
+    assert.equal((await executions.find(submitted, KAI.did))?.state, "submitted");
   }));
 
 test("the existing deployment builds the coin, registration and launch with a 0xdead remainder", { skip }, () =>

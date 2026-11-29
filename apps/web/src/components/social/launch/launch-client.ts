@@ -45,6 +45,10 @@ export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, vers
   return call(options, recipientPath(socialLaunchDraftPath(draftId)), { method: "PUT", json: { version, draft } }, launchDraftResponseSchema);
 }
 
+export function reopenLaunchDraft(options: LaunchApiOptions, draftId: string, version: number): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  return call(options, recipientPath(socialLaunchDraftPath(draftId)), { method: "PUT", json: { version, edit_after_failure: true } }, launchDraftResponseSchema);
+}
+
 export function uploadLaunchLogo(options: LaunchApiOptions, draftId: string, file: Blob): Promise<LaunchApiResult<LaunchDraftResponse>> {
   return call(options, recipientPath(socialLaunchDraftLogoPath(draftId)), { method: "PUT", raw: file }, launchDraftResponseSchema);
 }

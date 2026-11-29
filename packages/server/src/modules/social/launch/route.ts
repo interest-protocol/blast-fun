@@ -56,6 +56,7 @@ import {
   readLaunchDraft,
   recordLaunchCoin,
   recordLaunchPublished,
+  reopenLaunchDraft,
   saveLaunchDraft,
   saveLaunchPublication,
   type LaunchCreatorX,
@@ -94,7 +95,7 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   preparePublication: (transaction: Transaction) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Null while unknown; only a confirmed failure permits replacing pinned bytes. */
   /** `accountKey` is the caller's `sponsorAccountKey`: a sponsored step's reservation is keyed by it. */
-  publicationStatus: (publication: LaunchStepPlan, creator: string, accountKey: string | null) => Promise<"failed" | "pending" | "confirmed">;
+  publicationStatus: (publication: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted?: boolean) => Promise<"failed" | "pending" | "confirmed">;
   /** Effect-derived coin of the stored, successful publication. Never client assertions. */
   publicationCoin: (publication: LaunchPublication) => Promise<LaunchPublishCoin>;
   findBlockedTerm: BlockedTermFinder;
@@ -266,6 +267,26 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
+  async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
+    const row = await ownedDraft(context);
+    if (!row.publication && row.publishedLaunchId === null) return respond(row);
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+    const publication = row.publication;
+    const saved = publication?.steps.publish_coin;
+    if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
+      throw new SocialRouteError("draft_published");
+    }
+    const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+    const status = await dependencies.publicationStatus(saved, publication.creator, accountKey, true);
+    if (status !== "failed") throw new SocialRouteError("draft_published");
+    const reopened = await context.transaction(
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
+      { label: "social.launch_reopen" },
+    );
+    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
+    return respond(reopened);
+  }
+
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, fee: "wallet" | "sponsored", step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
     if (!row.publication) return { saved: null, replaces: null };
     if (row.publication.creator !== creator || row.publication.fee !== fee) throw new SocialRouteError("draft_published");
@@ -364,6 +385,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
+        if (body.edit_after_failure === true) {
+          exactKeys(body, ["version", "edit_after_failure"]);
+          return context.json(await editAfterFailure(context, versionOf(body.version)));
+        }
         exactKeys(body, ["version", "draft"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);

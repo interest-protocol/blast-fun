@@ -230,6 +230,19 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
   return rows[0] ? { kind: "recorded", row: toRow(rows[0]) } : { kind: "conflict" };
 }
 
+/** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */
+export async function reopenLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, saved: LaunchStepPlan): Promise<LaunchDraftRow | null> {
+  const { rows } = await social.write<RawRow>(TABLE, `UPDATE ${TABLE}
+    SET publication = NULL, creator_x_subject = NULL, creator_x_commitment = NULL,
+      version = version + 1, updated_at = clock_timestamp()
+    WHERE draft_id = $1 AND account_id = $2 AND version = $3
+      AND coin_type IS NULL AND published_launch_id IS NULL
+      AND publication #> '{steps,publish_coin}' = $4::jsonb
+      AND NOT (publication->'steps' ?| array['register_currency', 'create_launch'])
+    RETURNING ${COLUMNS}`, [draftId, accountId, version, JSON.stringify(saved)]);
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
 const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(3)}`;
 
 /** Removes a draft whose coin was never published; a published coin's draft stays as its record. */

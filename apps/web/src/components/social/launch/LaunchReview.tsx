@@ -77,7 +77,8 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  return !ready || state.phase !== "ready" || state.publishing || state.logoPreview !== null || state.coverPreview !== null;
+  return (!ready && !state.publishing) || state.phase !== "ready" || state.reopening || state.publishedLaunchId !== null ||
+    (state.sheetOpen && state.publishError === null) || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -94,7 +95,7 @@ function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: 
   const ids = useId();
   const blocked = launchPublishBlocked(state, issues.length === 0);
   const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
+  const cost = blocked || state.publishing ? null : launchCostSentence(state);
   return (
     <>
       {cost ? <p className={cx("cr-cost num")} id={`${ids}-cost`}><TickerText symbols={[state.draft.symbol]} text={cost} /></p> : null}
@@ -107,7 +108,7 @@ function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: 
         size="lg"
         variant="primary"
       >
-        Launch
+        {state.publishing ? "Resume launch" : "Launch"}
       </Button>
       {reason ? <p className={cx("cr-note")} id={`${ids}-reason`}>{reason}</p> : null}
     </>
@@ -358,7 +359,14 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
 }
 
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
-export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; onLaunch: () => void }>) {
+export function LaunchEditButton({ state, onEdit }: Readonly<{ state: LaunchState; onEdit: () => void }>) {
+  if (!state.publishing || state.publishedLaunchId || (state.publishStep && state.publishStep !== "publish_coin")) return null;
+  return <Button disabled={state.reopening} onClick={onEdit}>
+    {state.reopening ? <LoadingIndicator label="Opening your draft">Edit draft</LoadingIndicator> : "Edit draft"}
+  </Button>;
+}
+
+export function LaunchSheet({ state, onEdit, onLaunch }: Readonly<{ state: LaunchState; onEdit?: () => void; onLaunch: () => void }>) {
   const done = state.publishedLaunchId !== null;
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const titleRef = useCallback((node: HTMLHeadingElement | null) => {
@@ -380,7 +388,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={onLaunch} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} note={note} onEdit={onEdit} onLaunch={onLaunch} state={state} /> : null}
     </Sheet>
   );
 }
@@ -404,11 +412,14 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, launchId, note, onLaunch }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void }>) {
+function LaunchSheetFooter({ done, note, onEdit, onLaunch, state }: Readonly<{ done: boolean; note: string | null; onEdit?: () => void; onLaunch: () => void; state: LaunchState }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note ? <p className={cx("snote")}>{note}</p> : null}
-    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">Resume launching</Button> : null}
+    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${state.publishedLaunchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
+      : state.publishError ? <>
+        <Button className={lcx("lc-block")} disabled={state.reopening} onClick={onLaunch} size="lg" variant="primary">Resume launch</Button>
+        {onEdit ? <LaunchEditButton onEdit={onEdit} state={state} /> : null}
+      </> : null}
   </SheetCta>;
 }
 

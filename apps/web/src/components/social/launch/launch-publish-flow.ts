@@ -199,6 +199,8 @@ function loadProgress(input: LaunchPublishInput): Checkpoint {
   return readPublishProgress(raw, checkpointSchema, input.version, {
     invalid: "Saved launch progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after launching started. Resume the original saved settings.",
+    // The server only advances a locked draft's version after ruling out its first transaction.
+    older: () => ({ version: input.version, transactions: {} }),
   });
 }
 
