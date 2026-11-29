@@ -124,7 +124,7 @@ type EntryRead = Section<Pick<ChartCandlePage, "candles">>;
  * server decides on a first load. `step` waits while any pool read failed or is stale, then decides once; `picked`
  * spends it, so the viewer's own pick is never stepped away from. A linked range always stays.
  */
-export function useEntryRange(launchAt: number | undefined) {
+export function useEntryRange() {
   const checked = useRef(false);
   return {
     picked: () => { checked.current = true; },
@@ -132,7 +132,7 @@ export function useEntryRange(launchAt: number | undefined) {
       if (checked.current || reads.some(read => read.state === "unavailable" || read.state === "stale")) return null;
       checked.current = true;
       const search = window.location.search;
-      if (linkedRange(search) || !quietRange(controls, reads, Date.now(), launchAt)) return null;
+      if (linkedRange(search) || !quietRange(controls, reads, Date.now())) return null;
       return fitControls({ range: "all", interval: linkedInterval(search) ?? rangeInterval("all") });
     },
   };

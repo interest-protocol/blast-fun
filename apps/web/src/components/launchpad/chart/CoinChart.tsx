@@ -61,7 +61,7 @@ export function CoinChart({
     : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
 
   // A saved range this coin barely traded in opens on all history instead, once, as the server does.
-  const entryRange = useEntryRange(source.launchAt);
+  const entryRange = useEntryRange();
   const change = (choice: ChartControls, remember = true) => {
     if (remember) entryRange.picked();
     stream.current?.stop();

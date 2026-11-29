@@ -20,12 +20,12 @@ function harness(t: test.TestContext) {
   const root = createRoot(dom.document.createElement("div"));
   t.after(async () => { await act(() => root.unmount()); });
   let hooks: Hooks | null = null;
-  function Probe({ initial, seeded, launchAt }: Readonly<{ initial: ChartControls; seeded: boolean; launchAt?: number }>) {
-    hooks = { controls: useCoinChartControls(true, initial, true, true, seeded, () => "1d"), entry: useEntryRange(launchAt) };
+  function Probe({ initial, seeded }: Readonly<{ initial: ChartControls; seeded: boolean }>) {
+    hooks = { controls: useCoinChartControls(true, initial, true, true, seeded, () => "1d"), entry: useEntryRange() };
     return null;
   }
   return {
-    render: (initial: ChartControls, seeded = true, launchAt?: number) => act(async () => root.render(<Probe initial={initial} seeded={seeded} launchAt={launchAt} />)),
+    render: (initial: ChartControls, seeded = true) => act(async () => root.render(<Probe initial={initial} seeded={seeded} />)),
     get hooks(): Hooks { return hooks!; },
   };
 }
@@ -44,7 +44,7 @@ test("the entry steps a quiet range onto all history once, waiting out failed re
   const chart = harness(t);
   const now = Date.now();
   const sixHours: ChartControls = { interval: "5m", range: "6h" };
-  await chart.render(sixHours, true, now - 72 * HOUR);
+  await chart.render(sixHours, true);
   const quiet = [answered([candle(now - 48 * HOUR, 4), candle(now - HOUR, 1)])];
   assert.equal(chart.hooks.entry.step(sixHours, [{ state: "unavailable", reason: "down" }]), null, "a failed read waits");
   const step = chart.hooks.entry.step(sixHours, quiet);
@@ -55,18 +55,18 @@ test("the entry steps a quiet range onto all history once, waiting out failed re
   assert.equal(chart.hooks.entry.step(sixHours, quiet), null, "once");
 
   const picked = harness(t);
-  await picked.render(sixHours, true, now - 72 * HOUR);
+  await picked.render(sixHours, true);
   picked.hooks.entry.picked();
   assert.equal(picked.hooks.entry.step(sixHours, quiet), null, "the viewer's pick stands");
 
   dom.window.history.replaceState(null, "", "/coin/x?range=6h&interval=1h");
   const linked = harness(t);
-  await linked.render(sixHours, true, now - 72 * HOUR);
+  await linked.render(sixHours, true);
   assert.equal(linked.hooks.entry.step(sixHours, quiet), null, "a linked range stays");
 
   dom.window.history.replaceState(null, "", "/coin/x?interval=1h");
   const interval = harness(t);
-  await interval.render(sixHours, true, now - 72 * HOUR);
+  await interval.render(sixHours, true);
   const wide = interval.hooks.entry.step(sixHours, quiet)!;
   let committed: ChartControls | null = null;
   await act(async () => { committed = interval.hooks.controls.commit(wide, false); });

@@ -46,7 +46,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
-  const entryRange = useEntryRange(undefined);
+  const entryRange = useEntryRange();
   const change = (choice: ChartControls, remember = true) => {
     if (remember) entryRange.picked();
     commit(choice, remember);

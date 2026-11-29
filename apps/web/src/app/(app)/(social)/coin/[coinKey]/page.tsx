@@ -107,12 +107,15 @@ async function readEntryChart(
   const snapshot = await readChartSnapshot(chart.source, chart.initialControls, market, now);
   // A failed pool read judges nothing, and costs no second read (`quietRange`).
   const reads = snapshot.pools.map(([, read]) => read.section);
-  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now, chart.source.launchAt)) return { chart, snapshot };
+  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now)) return { chart, snapshot };
   const all = new URLSearchParams(query);
   all.set("range", "all");
   const wide = chartFor(all);
   if (typeof wide === "string") return { chart, snapshot };
-  return { chart: wide, snapshot: await readChartSnapshot(wide.source, wide.initialControls, market, Date.now()) };
+  const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
+  // A failed wider read keeps the range already read, so the page still opens on candles.
+  if (wider.pools.some(([, read]) => read.section.state === "unavailable")) return { chart, snapshot };
+  return { chart: wide, snapshot: wider };
 }
 
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {

@@ -298,7 +298,15 @@ export const PRICE_TAG_PX = 18;
  * needs neither (each would print the same figure); a mark within a price tag's height of the tag on the latest
  * close would sit under it.
  */
-export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null): Readonly<{ high: boolean; low: boolean }> {
+/**
+ * Where the current-price tag is drawn on a price axis `height` px tall, from its unclamped `coord`: KLineCharts keeps
+ * the tag between 5% and 98% of the axis (`YAxisImp.convertToNicePixel`), so a close outside the bars in view sits at an edge.
+ */
+export function drawnTag(coord: number, height: number): number {
+  return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
+}
+
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number): Readonly<{ high: boolean; low: boolean }> {
   if (!visible.length) return { high: false, low: false };
   let high = -Infinity, low = Infinity;
   for (const bar of visible) {
@@ -306,7 +314,8 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
     low = Math.min(low, bar.low);
   }
   if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
-  const tag = close === null ? null : y(close);
+  const at = close === null ? null : y(close);
+  const tag = at === null ? null : drawnTag(at, height);
   const near = (value: number) => {
     const at = y(value);
     return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
@@ -314,11 +323,11 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
   return { high: !near(high), low: !near(low) };
 }
 
-/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick. */
-export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null): number[] {
+/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
+export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null, height: number): number[] {
   const first = ticks[0], last = ticks.at(-1);
   if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [];
-  const coord = first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value));
+  const coord = drawnTag(first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value)), height);
   return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
 }
 

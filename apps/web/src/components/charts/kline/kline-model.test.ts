@@ -179,18 +179,22 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
 
 test("the current-price tag covers no axis label and no high or low mark", () => {
   const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
-  const covered = ticksUnderTag(ticks, 25_210);
+  const covered = ticksUnderTag(ticks, 25_210, 320);
   assert.deepEqual(covered, [1], "$25.21K covers the 25.2K beside it");
   assert.deepEqual(blankTicks(ticks, covered).map((tick) => tick.text), ["25100", "", "25300", "25400"], "its grid line stays");
-  assert.deepEqual(ticksUnderTag(ticks, null), [], "no tag, every label");
+  assert.deepEqual(ticksUnderTag(ticks, null, 320), [], "no tag, every label");
+  // A close far above the bars in view: the tag is drawn at 5% of a 320 px axis (16 px), over a label at 30 px.
+  const edge = [{ coord: 300, value: 25_100, text: "25100" }, { coord: 30, value: 25_400, text: "25400" }];
+  assert.deepEqual(ticksUnderTag(edge, 26_000, 320), [1], "the tag held at the axis edge covers the label there");
   // 100 px tall over 95..110: y grows down.
   const y = (value: number) => (110 - value) / 15 * 100;
-  assert.deepEqual(priceMarks([bar(T0, 100, 100.5, 99.8, 100.2)], 100.2, y), { high: false, low: false }, "one flat price");
+  assert.deepEqual(priceMarks([bar(T0, 100, 100.5, 99.8, 100.2)], 100.2, y, 100), { high: false, low: false }, "one flat price");
   const bars = [bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 104, 95.5, 95.5)];
-  assert.deepEqual(priceMarks(bars, 95.5, y), { high: true, low: false }, "the close sits on the low");
-  assert.deepEqual(priceMarks(bars, null, y), { high: true, low: true }, "no tag drawn");
-  assert.deepEqual(priceMarks(bars, 95.5, (value) => (110 - value) / 15 * 1_000), { high: true, low: true }, "a taller plot parts them");
-  assert.deepEqual(priceMarks([], 95.5, y), { high: false, low: false });
+  assert.deepEqual(priceMarks(bars, 95.5, y, 100), { high: true, low: false }, "the close sits on the low");
+  assert.deepEqual(priceMarks(bars, null, y, 100), { high: true, low: true }, "no tag drawn");
+  assert.deepEqual(priceMarks(bars, 95.5, (value) => (110 - value) / 15 * 1_000, 1_000), { high: true, low: true }, "a taller plot parts them");
+  assert.deepEqual(priceMarks([], 95.5, y, 100), { high: false, low: false });
+  assert.deepEqual(priceMarks(bars, 200, y, 100), { high: false, low: true }, "a close far above is drawn at the top edge, over the high mark");
 });
 
 test("a held bar is faint only when nothing traded in it", () => {

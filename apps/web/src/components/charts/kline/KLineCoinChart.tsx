@@ -104,9 +104,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const current = chart.current;
     if (!current) return;
     const { realFrom, realTo } = current.getVisibleRange();
-    const visible = current.getDataList().slice(Math.max(0, Math.floor(realFrom)), Math.ceil(realTo) + 1).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
+    // The library's own high and low are over [realFrom, realTo): the same bars.
+    const visible = current.getDataList().slice(Math.max(0, realFrom), realTo).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
-    const next = priceMarks(visible, tag.current, y);
+    const next = priceMarks(visible, tag.current, y, current.getSize("candle_pane", "yAxis")?.height ?? 0);
     setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -298,20 +299,21 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
-  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; covered: string; build: () => void } | null>(null);
+  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
   useEffect(() => {
     const current = chart.current;
     if (!current) return;
     const room = traders ? bubbleHeadroom(BUBBLE_SIZE) : 0;
-    const built: NonNullable<typeof axis.current> = { ticks: [], covered: "", build: () => {} };
+    const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
       gap: paneGaps(12 + room, floor, priceHeight),
       createRange: ({ defaultRange }) => steadyAxisRange(defaultRange),
-      createTicks: ({ defaultTicks }) => {
-        const covered = ticksUnderTag(defaultTicks, tag.current);
+      createTicks: ({ defaultTicks, bounding }) => {
+        const covered = ticksUnderTag(defaultTicks, tag.current, bounding.height);
         built.ticks = defaultTicks;
+        built.height = bounding.height;
         built.covered = covered.join();
         const texts = marketCap ? capTickLabels(defaultTicks.map((tick) => Number(tick.value))) : null;
         // The current-price tag covers the axis label beside it: that label steps aside, its grid line stays.
@@ -324,7 +326,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useEffect(() => {
     const built = axis.current;
-    if (built && ticksUnderTag(built.ticks, tagAt).join() !== built.covered) built.build();
+    if (built && ticksUnderTag(built.ticks, tagAt, built.height).join() !== built.covered) built.build();
   }, [tagAt]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.findLast((bar) => bar.timestamp <= migrationAt)?.timestamp;
