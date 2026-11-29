@@ -1,13 +1,13 @@
 /* Groups sit 2× their inner gap apart: the two panels 0.5rem, the form's groups 1rem. */
 .form { display: flex; flex-direction: column; gap: 1rem; container-type: inline-size; }
 .panels { display: flex; flex-direction: column; gap: 0.5rem; }
-.direction {
+[data-blast-ui] .direction {
+  --control-radius: 50%;
   align-self: center;
   z-index: 1;
   margin-block: -1.125rem;
-  border-radius: 50%;
 }
-.direction svg { transform: rotate(90deg); }
+.direction svg { transform: rotate(90deg); stroke-width: 2.25; }
 .amountPresets { margin-block-start: 0.5rem; }
 [data-blast-ui] .amountPresets [data-ui-button] { --control-height: 2.75rem; }
 .coinPick { flex: none; margin-left: auto; }
@@ -51,6 +51,8 @@
 .message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
 /* The sentence read before pressing: body size, where the short messages are smaller. */
 .message[data-tone="money"] { font-size: 1rem; color: var(--ink); transition: color var(--t2) var(--ease-std); }
+.sendNote { display: block; font-size: 0.875rem; color: var(--muted); }
+.sendNote[data-short] { color: var(--down); }
 /*
  * A new quote replaces the numbers in place: they stay, turn muted while the
  * next one loads, and come back to ink. Nothing blanks, nothing moves. These

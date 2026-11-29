@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
 import clsx from "clsx";
-import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { Quote } from "@mayanfinance/swap-sdk";
 
@@ -97,7 +97,8 @@ export type BridgeFormProps = Readonly<{
   /** A bridge this card watched has arrived: refresh balances, say so once. */
   onArrived: OnArrived;
   now?: () => number;
-  onFlip?: () => void;
+  flipRef?: Ref<HTMLButtonElement>;
+  onFlip?: MouseEventHandler<HTMLButtonElement>;
   chainChoice?: BridgeChainChoice;
 }>;
 
@@ -670,7 +671,7 @@ function LossStep({ send }: Readonly<{ send: ReturnType<typeof useBridgeSend> }>
   return <BridgeLossSheet loss={lossAsk.loss} onBack={send.dismissLoss} onClosed={() => send.clearLoss(lossAsk)} onSend={send.confirmLoss} open={send.lossOpen} />;
 }
 
-export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, onFlip, chainChoice, now = Date.now }: BridgeFormProps) {
+export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, flipRef, onFlip, chainChoice, now = Date.now }: BridgeFormProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken } = useBridgeInputs(chainChoice);
@@ -745,7 +746,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
             />
           ) : null}
         </SendPanel>
-        <BridgeDirection chain={chain} disabled={send.busy} onFlip={onFlip} />
+        <BridgeDirection chain={chain} disabled={send.busy} flipRef={flipRef} onFlip={onFlip} />
         <GetPanel
           blastAddress={blastAddress}
           busy={inputsDisabled}

@@ -31,7 +31,7 @@ const result = z.discriminatedUnion("status", [
   z.object({ status: z.literal("no_route") }),
 ]);
 
-export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: string, recipient: string, signal: AbortSignal) {
+export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: string | null, recipient: string | null, signal: AbortSignal) {
   let amount = BigInt(ask.amountIn64);
   if (ask.from === "SUI") {
     const answer = await findCetusRoute({
@@ -54,8 +54,8 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
     amountIn64: bridge.amountIn64,
     slippageBps: "auto",
     gasDrop: 0,
-    swapperAddress: sender,
-    destinationAddress: recipient,
+    swapperAddress: sender ?? undefined,
+    destinationAddress: recipient ?? undefined,
   }, { fastMctp: true, mctp: false, swift: false, wormhole: false, shuttle: false, monoChain: false, blink: false, gasless: false });
   signal.throwIfAborted();
   for (const quote of quotes) {

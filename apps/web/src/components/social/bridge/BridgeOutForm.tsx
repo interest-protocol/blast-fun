@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
 import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
@@ -61,7 +61,7 @@ import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
 import styles from "./bridge.module.css";
 
 type Approval = MayanBridgeOutTerms["approval"];
-type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: () => void }>;
+type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
 type Check = Readonly<{ key: string; approval: Approval; loss: Loss }>;
 const noToken = async () => null;
 const ZERO_ATOMS = 0n;
@@ -316,24 +316,26 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
   const input = MAYAN_BRIDGE_OUT_INPUTS[from];
   const output = mayanBridgeOutput(chain, to);
   const atoms = parseAtoms(amount, input.decimals);
-  const settled = useDebouncedValue(atoms?.toString() ?? "", 350);
-  const parsed = mayanBridgeOutQuoteRequest.safeParse({ chain, from, to, amountIn64: settled });
+  const atomText = atoms?.toString() ?? "";
+  const settled = useDebouncedValue(atomText, 350);
+  const parsed = mayanBridgeOutQuoteRequest.safeParse({ chain, from, to, amountIn64: atomText });
   const ask = parsed.success ? parsed.data : null;
-  const key = [chain, from, to, atoms?.toString(), sender, recipient].join("|");
+  const key = [chain, from, to, atomText, sender, recipient].join("|");
+  const waitingForAmount = atomText !== settled;
   const balance = useWalletCoinBalance(sender, input.contract, sheetOpen && signedIn);
   const quote = useQuery({
     queryKey: ["bridge", "out", "quote", sender, recipient, chain, from, to, settled],
-    queryFn: ({ signal }) => previewBridgeOut(ask!, sender!, recipient!, signal),
-    enabled: Boolean(sheetOpen && ask && sender && recipient && !paused),
+    queryFn: ({ signal }) => previewBridgeOut(ask!, sender, recipient, signal),
+    enabled: Boolean(sheetOpen && ask && !waitingForAmount && !paused),
     staleTime: 15_000,
     retry: false,
   }, queryClient);
   const repriced = changed?.key === key ? changed.approval : undefined;
-  const { approval, minimum, refund } = readBridgeOutQuote(atoms?.toString(), settled, {
+  const { approval, minimum, refund } = readBridgeOutQuote(atomText, settled, {
     preview: quote.data, repriced, decimals: output.decimals,
   });
   const { balanceLabel, short } = sourceBalance(balance, atoms, from);
-  return { approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short };
+  return { approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short, waitingForAmount };
 }
 
 function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOutFormProps) {
@@ -363,8 +365,8 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
   const recipient = wallet ? sourceAddressKey(chain, wallet.address) : null;
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const { accountKey, acknowledge, history, historyKey, pending, resolution, rows, settlement } = useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice });
-  const { approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short } = useBridgeOutQuote({
-    chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step || pending), changed,
+  const { approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short, waitingForAmount } = useBridgeOutQuote({
+    chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step), changed,
   });
   const active = useRef(key);
   useLayoutEffect(() => { active.current = key; }, [key]);
@@ -375,9 +377,8 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
     return () => controller.abort();
   }, [sheetOpen]);
 
-  const unknown = pending !== null;
   const sendInput = bridgeOutSendInput({
-    wallet, sender, recipient, ask, approval, amount: atoms?.toString(), blocked: balance.status !== "ready" || short || unknown,
+    wallet, sender, recipient, ask, approval, amount: atoms?.toString(), blocked: balance.status !== "ready" || short || pending !== null,
   });
   const busy = step !== null;
   const source = wallets.sources[info.kind];
@@ -456,7 +457,7 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
     acknowledge, actionLabel, amount, ask, balance, balanceLabel, busy, chain, check, disableSend, edit,
     from, history, info, input, key, locked, lossOpen, minimum, notice, onPrivy, output, pending, quote,
     recipient, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
-    setCheck, setFrom, setLossOpen, setTo, settlement, sheetOpen, short, source, step, to, unknown, wallet,
+    setCheck, setFrom, setLossOpen, setTo, settlement, sheetOpen, short, source, step, to, waitingForAmount, wallet,
   };
 }
 
@@ -467,13 +468,13 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   const action = useRef<HTMLButtonElement>(null);
   const noticeId = useId();
   const { actionLabel, busy, check, disableSend, history, key, locked, lossOpen, onPrivy, send, setCheck, setLossOpen, sheetOpen, step, wallet } = form;
-  const { signedIn, chainChoice, onArrived, onFlip, onSignIn, sdk, wallets } = props;
+  const { signedIn, chainChoice, flipRef, onArrived, onFlip, onSignIn, sdk, wallets } = props;
   return (
     <div className={styles.form}>
       <PrivyCoinSignerBridge onChange={onPrivy} />
       <div className={styles.panels}>
         <BridgeOutSource form={form} />
-        <BridgeDirection chain={form.chain} disabled={form.locked} onFlip={onFlip} outgoing />
+        <BridgeDirection chain={form.chain} disabled={form.locked} flipRef={flipRef} onFlip={onFlip} outgoing />
         <BridgeOutDestination action={action} form={form} wallets={wallets} chooseChain={chainChoice.choose} />
       </div>
       <div className={styles.messageSlot} id={noticeId}><BridgeOutMessage form={form} signedIn={signedIn} /></div>
@@ -502,7 +503,7 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
 
 function BridgeOutSource({ form }: { form: BridgeOutView }) {
   const id = useId();
-  const { sender, amount, locked, unknown, from, input, edit, setAmount, setFrom, balanceLabel, balance } = form;
+  const { sender, amount, locked, from, input, edit, setAmount, setFrom, balanceLabel, balance } = form;
   return (
     <div className={coinStyles.amt}>
       <div className={styles.sourceRow}>
@@ -515,7 +516,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
           <TextField
             autoComplete="off"
             className={styles.amountInput}
-            disabled={locked || unknown}
+            disabled={locked}
             id={id}
             inputMode="decimal"
             onChange={(event) => edit(() => setAmount(fmtLive(decimalText(event), input.decimals)))}
@@ -526,7 +527,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
         </AmountFit>
         <Segmented
           className={styles.coinPick}
-          disabled={locked || unknown}
+          disabled={locked}
           label="Coin to send"
           onChange={(next) => edit(() => { setFrom(next); setAmount(""); })}
           options={[["SUI", coin("SUI", DESTINATIONS[0].logo)], ["USDC", coin("USDC", DESTINATIONS[1].logo)]]}
@@ -537,7 +538,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
       <div className={coinStyles.amtFoot}>{balanceLabel}</div>
       <div className={styles.amountPresets}>
         {balance.status === "unavailable" && balance.retry ? <Button disabled={locked} onClick={balance.retry} size="sm" variant="ghost">Refresh balance</Button> : (
-          <AmountPresets disabled={locked || unknown || balance.status !== "ready" || balance.atoms === ZERO_ATOMS} onPick={(preset) => {
+          <AmountPresets disabled={locked || balance.status !== "ready" || balance.atoms === ZERO_ATOMS} onPick={(preset) => {
             if (balance.status === "ready") edit(() => setAmount(decimal(sellPresetAtoms(preset, { atoms: balance.atoms, decimals: input.decimals }).toString(), input.decimals)));
           }} />
         )}
@@ -552,7 +553,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   form: BridgeOutView;
   wallets: BridgeFormProps["wallets"];
 }) {
-  const { chain, info, source, locked, unknown, edit, setTo, to, minimum, recipient } = form;
+  const { chain, info, source, locked, edit, setTo, to, minimum, recipient } = form;
   const { kind, label } = info;
   const [native, usdc] = info.tokens;
   return (
@@ -578,7 +579,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
         </AmountFit>
         <Segmented
           className={styles.coinPick}
-          disabled={locked || unknown}
+          disabled={locked}
           label="Coin to receive"
           onChange={(next) => edit(() => setTo(next))}
           options={[["native", coin(native.symbol, native.logo)], ["USDC", coin(usdc.symbol, usdc.logo)]]}
@@ -591,29 +592,28 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   );
 }
 
-function bridgeOutReadyLine({ amount, balance, from, sender, wallet }: BridgeOutView): string | null {
+function bridgeOutReadyLine({ ask, balance, from, sender, short, wallet }: BridgeOutView): string | null {
   if (wallet?.kind === "solana" && !wallet.signMessage) return "Use a Solana wallet that can sign messages.";
-  if (!sender || balance.status !== "ready") {
+  if (!ask) return "Enter an amount.";
+  if (!sender) return "Getting your Blast wallet ready…";
+  if (balance.status !== "ready") {
     return balance.status === "unavailable"
       ? diagnosticMessage("Couldn’t load your balance.", { code: "bridge_balance_failed" })
       : "Getting your Blast wallet ready…";
   }
-  if (!amount || !parseAtoms(amount, MAYAN_BRIDGE_OUT_INPUTS[from].decimals)) return "Enter an amount.";
-  return null;
+  return short ? `Not enough ${from} to send.` : null;
 }
 
 function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: boolean }) {
-  const { ask, from, minimum, notice, pending, quote, short, wallet } = form;
+  const { ask, minimum, notice, pending, quote, waitingForAmount, wallet } = form;
   if (pending) return <PendingBridgeOut form={form} pending={pending} />;
   if (notice && splitDiagnostic(notice).detail) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
-  if (notice) return minimum ? <BridgeOutMoney form={form} minimum={minimum} /> : <p className={styles.message} role="status">{notice}</p>;
-  if (short) return <p className={styles.message} data-tone="short" role="status">Not enough {from}.</p>;
   const readyLine = signedIn && wallet ? bridgeOutReadyLine(form) : null;
-  if (readyLine) return <p className={styles.message} role="status"><DiagnosticText message={readyLine} /></p>;
-  if (minimum) return <BridgeOutMoney form={form} minimum={minimum} />;
-  if (!ask || !wallet) return <p className={styles.message} role="status" />;
+  if (minimum) return <BridgeOutMoney form={form} minimum={minimum} sendNote={readyLine} />;
+  if (notice || !ask) return <p className={styles.message} role="status">{notice ?? readyLine}</p>;
+  if (waitingForAmount) return <p className={styles.message} role="status">Getting rate…</p>;
   if (quote.isError) return (
     <div className={styles.message} role="status">
       <DiagnosticText message={publicErrorMessage(quote.error, "Couldn’t load the rate.", "bridge_quote_failed")} /> <Button onClick={() => { void quote.refetch(); }} size="xs" variant="ghost">Try again</Button>
@@ -623,13 +623,14 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
   return <p className={styles.message} role="status"><DiagnosticText message={text} /></p>;
 }
 
-function BridgeOutMoney({ form, minimum }: { form: BridgeOutView; minimum: string }) {
+function BridgeOutMoney({ form, minimum, sendNote }: { form: BridgeOutView; minimum: string; sendNote: string | null }) {
   const { chain, info, notice, output, refund, to } = form;
   const amount = estimatesBridgeOutReceipt({ chain, to }) ? "About" : "At least";
   return (
     <p className={styles.message} data-tone="money" role="status">
       {notice ? `${notice} ` : ""}{amount} {minimum} {output.symbol}.
       {refund !== null ? ` Refund: at least ${refund} USDC on ${info.label} after fees.` : null}
+      {sendNote ? <span className={styles.sendNote} data-short={form.short || undefined}><DiagnosticText message={sendNote} /></span> : null}
     </p>
   );
 }

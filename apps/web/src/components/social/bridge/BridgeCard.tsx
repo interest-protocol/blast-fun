@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 
 import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
@@ -116,7 +116,16 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
   const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
   const configured = useBridgeOutEnabled();
   const reverse = (configured && dev) || reverseEnabled === true;
-  const onFlip = reverse ? () => setOutgoing((value) => !value) : undefined;
+  const restoreFlipFocus = useRef(false);
+  const flipRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !restoreFlipFocus.current) return;
+    restoreFlipFocus.current = false;
+    button.focus({ preventScroll: true });
+  }, []);
+  const onFlip = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    restoreFlipFocus.current = event.currentTarget === document.activeElement;
+    setOutgoing((value) => !value);
+  }, []);
 
   // The person's own wallets, never a Privy embedded one: that is not where their coins are. The newest EVM one leads until another is picked.
   const evmChoice = useSourceChoice("evm", evmWallets
@@ -171,8 +180,8 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
     });
   }, [balances, toast]);
 
-  const form = { blastAddress, chainChoice: { chain, choose: chooseChain }, onArrived, onSignIn, sdk, signedIn, wallets };
-  return outgoing && onFlip
+  const form = { blastAddress, chainChoice: { chain, choose: chooseChain }, flipRef, onArrived, onSignIn, sdk, signedIn, wallets };
+  return outgoing && reverse
     ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
-    : <BridgeForm {...form} onFlip={onFlip} />;
+    : <BridgeForm {...form} onFlip={reverse ? onFlip : undefined} />;
 }

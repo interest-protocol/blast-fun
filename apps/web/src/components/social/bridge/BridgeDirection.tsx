@@ -1,3 +1,5 @@
+import type { MouseEventHandler, Ref } from "react";
+
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 
@@ -5,11 +7,12 @@ import { MAYAN_BRIDGE_NETWORKS, type MayanBridgeNetwork } from "@blast/core/modu
 
 import styles from "./bridge.module.css";
 
-export function BridgeDirection({ chain, outgoing = false, disabled, onFlip }: Readonly<{
+export function BridgeDirection({ chain, outgoing = false, disabled, flipRef, onFlip }: Readonly<{
   chain: MayanBridgeNetwork;
   outgoing?: boolean;
   disabled: boolean;
-  onFlip?: () => void;
+  flipRef?: Ref<HTMLButtonElement>;
+  onFlip?: MouseEventHandler<HTMLButtonElement>;
 }>) {
   if (!onFlip) return null;
   const { label } = MAYAN_BRIDGE_NETWORKS[chain];
@@ -19,8 +22,9 @@ export function BridgeDirection({ chain, outgoing = false, disabled, onFlip }: R
       className={styles.direction}
       disabled={disabled}
       onClick={onFlip}
+      ref={flipRef}
       size="touch"
-      variant="secondary"
+      variant="ink"
     >
       <SwapIcon />
     </IconButton>
