@@ -50,7 +50,7 @@ export function compactPnl(value: CoinPnl | null) {
   const exact = currentPnl(value);
   if (!exact || typeof value?.pnl_usd !== "string") return null;
   const amount = exactDecimal(value.pnl_usd.replace(/^[+-]/, ""));
-  if (amount && unitsAt(amount, 2, "half-up") === 0n) return { ...exact, amount: "$0", percent: "0%", tone: "flat" } as const;
+  if (amount && unitsAt(amount, 2, "half-up") === 0n) return { amount: "$0", percent: exact.percent === null ? null : "0%", tone: "flat" } as const;
   const sign = exact.tone === "up" ? "+" : exact.tone === "down" ? "-" : "";
   return {
     ...exact,

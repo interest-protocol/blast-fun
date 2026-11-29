@@ -13,7 +13,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const hook = registerHooks({ resolve(specifier, context, next) {
   if (specifier === "./TradingViewChart" && context.parentURL?.endsWith("/charts/PoolCandleChart.tsx")) return {
     shortCircuit: true,
-    url: `data:text/javascript,${encodeURIComponent(`import React from ${JSON.stringify(import.meta.resolve("react"))}; export const VOLUME_SCALE = 'volume'; export const MIGRATION_LABEL_ROOM_PX = 72; export function TradingViewChart({series, priceFormatter, onProject, projectionKey, latestPrice, preview}) {
+    url: `data:text/javascript,${encodeURIComponent(`import React from ${JSON.stringify(import.meta.resolve("react"))}; import { distinctTicks } from ${JSON.stringify(new URL("../../charts/tradingview-model.ts", import.meta.url).href)}; export const VOLUME_SCALE = 'volume'; export const MIGRATION_LABEL_ROOM_PX = 72; export function TradingViewChart({series, priceFormatter, onProject, projectionKey, latestPrice, preview}) {
       React.useLayoutEffect(() => {
         let settled = false;
         const handle = {
@@ -31,7 +31,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
           return () => { mounted = false; };
         }
       }, [series, projectionKey]);
-      return React.createElement('div', {'data-latest-series': latestPrice?.seriesIndex, 'data-latest-label': latestPrice?.label, 'data-series': series.map(s=>s.type).join(','), 'data-tags': series.map(s=>String(s.options?.lastValueVisible)).join(','), 'data-points': series[0]?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(','), 'data-last-points': series.at(-1)?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(',')}, preview); }`)}`,
+      return React.createElement('div', {'data-latest-series': latestPrice?.seriesIndex, 'data-latest-label': latestPrice?.label, 'data-axis-ticks': distinctTicks([0, 100], priceFormatter).join('|'), 'data-series': series.map(s=>s.type).join(','), 'data-tags': series.map(s=>String(s.options?.lastValueVisible)).join(','), 'data-points': series[0]?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(','), 'data-last-points': series.at(-1)?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(',')}, preview); }`)}`,
   };
   return next(specifier, context);
 } });
@@ -50,7 +50,7 @@ test("pool chart axis, latest tag and candle follow the selected unit", async ()
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
-  const chart = (marketCap: boolean) => <PoolCandleChart compact marketCap={marketCap} memeDecimals={9} quoteDecimals={9} quoteUsd="600" quoteSymbol="SUI" sources={[{ source: "curve", page }]} />;
+  const chart = (marketCap: boolean, data = page) => <PoolCandleChart compact marketCap={marketCap} memeDecimals={9} quoteDecimals={9} quoteUsd="600" quoteSymbol="SUI" sources={[{ source: "curve", page: data }]} />;
   const shown = () => [
     container.querySelector("[data-points]")?.getAttribute("data-points")?.split(":").at(-1),
     container.querySelector("[data-latest-label]")?.getAttribute("data-latest-label"),
@@ -61,6 +61,9 @@ test("pool chart axis, latest tag and candle follow the selected unit", async ()
     assert.deepEqual(shown(), ["$1.2K", "$1.2K", "$1.2K"]);
     await act(async () => root.render(chart(false)));
     assert.deepEqual(shown(), ["$1200", "$1,200", "1,200"]);
+    const narrow = { ...page, candles: [{ ...page.candles[0]!, high: "2.005" }] };
+    await act(async () => root.render(chart(true, narrow)));
+    assert.equal(container.querySelector("[data-axis-ticks]")?.getAttribute("data-axis-ticks"), "$1200|$1203");
   } finally {
     await act(async () => root.unmount());
     container.remove();

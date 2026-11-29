@@ -32,6 +32,7 @@ test("compact PnL keeps signs, reads a P&L under half a cent as $0 flat as Home 
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "0.00000001", pnl_multiple: "1.0000000001" }), { amount: "$0", percent: "0%", tone: "flat" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.0049", pnl_multiple: "0.9999999999" }), { amount: "$0", percent: "0%", tone: "flat" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "0.005", pnl_multiple: "1.0000000001" }), { amount: "+$0.01", percent: "+0.0₇1%", tone: "up" });
+  assert.deepEqual(compactPnl({ ...profit, pnl_usd: "-0.0049", pnl_multiple: null }), { amount: "$0", percent: null, tone: "flat" });
   assert.deepEqual(compactPnl({ ...profit, pnl_usd: "+260.00", pnl_multiple: null }), { amount: "+$260", percent: null, tone: "up" });
   for (const [multiple, percent] of [["13.3456", "+1.23K%"], ["12346.6789", "+1.23M%"], ["12345679.9", "+1.23B%"]] as const) {
     assert.equal(compactPnl({ ...profit, pnl_multiple: multiple })?.percent, percent);

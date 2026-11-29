@@ -723,7 +723,10 @@ function poolChartModel({
     ...latestPoolMarker(latest, pointPrices, scale.coordinate, usd, cap),
     usd,
     cap,
-    format: (value: number, significant?: number) => cap ? readableUsd(scale.valueAt(value)) :
-      `${usd ? "$" : ""}${scale.format(value, significant ?? (compact ? 3 : undefined), compact)}`,
+    format: (value: number, significant?: number) => {
+      // The axis asks for more digits when adjacent compact labels collide.
+      if (cap && significant === undefined) return readableUsd(scale.valueAt(value));
+      return `${usd ? "$" : ""}${scale.format(value, significant ?? (compact ? 3 : undefined), compact)}`;
+    },
   };
 }
