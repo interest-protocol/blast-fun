@@ -251,8 +251,16 @@ test("the shared client reads and acts as the chosen account while both sign-ins
 
 const linkedXAccount = { type: "twitter_oauth", subject: "x-pilot", username: "Pilot" } as const;
 
+test("a signed-out visitor with no Privy user skips account and handle reads", async (t) => {
+  await withHandleSync(t, { signedOut: true, handle: null, verified: false }, async ({ posts, currentAccount }) => {
+    assert.equal(currentAccount(), null);
+    assert.deepEqual(posts, []);
+  });
+});
+
 test("an SDK user without an X link skips handle sync", async (t) => {
-  await withHandleSync(t, { linkedAccounts: [], handle: null, verified: false }, async ({ posts }) => {
+  const google = { type: "google_oauth", subject: "google-pilot", email: "pilot@example.test" } as const;
+  await withHandleSync(t, { linkedAccounts: [google], handle: null, verified: false }, async ({ posts }) => {
     assert.deepEqual(posts, []);
   });
 });
@@ -321,7 +329,11 @@ test("a missing subject is repaired once even when Privy has no username", async
 async function withHandleSync(
   t: TestContext,
   scenario: Readonly<{
-    linkedAccounts?: readonly Readonly<{ type: "twitter_oauth"; subject: string; username: string | null }>[];
+    linkedAccounts?: readonly (
+      | Readonly<{ type: "twitter_oauth"; subject: string; username: string | null }>
+      | Readonly<{ type: "google_oauth"; subject: string; email: string }>
+    )[];
+    signedOut?: true;
     handle: string | null;
     verified: boolean;
     repair?: Readonly<{ handle: string; verified: boolean }>;
@@ -340,7 +352,8 @@ async function withHandleSync(
     IS_REACT_ACT_ENVIRONMENT: true,
     t013Privy: {
       ...privy,
-      user: { id: "principal-A", linkedAccounts: scenario.linkedAccounts },
+      authenticated: !scenario.signedOut,
+      user: scenario.signedOut ? null : { id: "principal-A", linkedAccounts: scenario.linkedAccounts },
       getAccessToken: async () => "principal-A",
     },
   });
@@ -395,10 +408,15 @@ async function withHandleSync(
     await act(async () => {
       root.render(<QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>);
     });
-    await waitFor(() => accountLookupStarted, "the account lookup to start");
-    assert.deepEqual(posts, [], "handle sync waits for the first account result");
-    await act(async () => accountCanSettle.resolve());
-    await waitFor(() => accountState?.status === (scenario.accountUnavailable ? "error" : "ready"), "the account lookup to settle");
+    if (scenario.signedOut) {
+      await waitFor(() => accountState?.status === "signed_out", "the signed-out session");
+      assert.equal(accountLookupStarted, false);
+    } else {
+      await waitFor(() => accountLookupStarted, "the account lookup to start");
+      assert.deepEqual(posts, [], "handle sync waits for the first account result");
+      await act(async () => accountCanSettle.resolve());
+      await waitFor(() => accountState?.status === (scenario.accountUnavailable ? "error" : "ready"), "the account lookup to settle");
+    }
     await act(async () => {});
     await verify({ posts, client, currentAccount: () => accountState?.account });
   } finally {
