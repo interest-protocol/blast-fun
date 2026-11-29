@@ -33,7 +33,7 @@ test("traded presales show a shortened address beside the creator", () => {
 for (const signedIn of [true, false]) {
   test(`a ${signedIn ? "signed-in reader" : "visitor"} has one trade bar (Sell beside Buy, the Mobile board) even without a market price`, () => {
     const html = page(signedIn, { ...KSTL, presale: { ...KSTL.presale, price_usd: null, multiple: null } });
-    const bar = html.match(/<div class="m-commitbar onSale trading-entry">(.*?)<\/div>/)?.[1] ?? "";
+    const bar = html.match(/<div class="m-commitbar onSale trading-entry" data-coin-trade-dock="">(.*?)<\/div>/)?.[1] ?? "";
     assert.deepEqual([...bar.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]), ["Sell", "Buy KSTL"]);
     assert.equal((html.match(/class="m-commitbar onSale trading-entry"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /data-side="buy"|data-side="sell"/);

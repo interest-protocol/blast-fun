@@ -616,7 +616,7 @@ function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNo
   return <>
     {phone ? (
       <>
-        <div className={styles.tradeDock}>
+        <div className={styles.tradeDock} data-coin-trade-dock="">
           <Button aria-haspopup="dialog" onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
             setOpen(true);

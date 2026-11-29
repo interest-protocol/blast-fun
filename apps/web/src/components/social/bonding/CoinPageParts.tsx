@@ -131,26 +131,29 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, reserveCurrency }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
-  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode;
+  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; reserveCurrency?: string;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
   const currency = showCurrency ? displayCurrency : null;
+  const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
+  const currencyHeld = !currency && quoteSymbol != null;
   const hasPrice = price != null;
-  if (!hasPrice && !currency && !activity) return null;
+  if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
     {hasPrice || activity ? <div className={styles.marketPrice}>
       {hasPrice && <MarketFigures price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
-    {currency && <div className={styles.priceControls}>
+    {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
       <Segmented
         label="Price currency" size="sm"
-        options={[["usd", "USD"], ["quote", currency.quoteSymbol]]}
-        value={currency.currency} onChange={currency.setCurrency}
-        optionDisabled={(choice) => choice === "usd" && currency.rate === null && !currency.reading}
+        options={[["usd", "USD"], ["quote", quoteSymbol]]}
+        value={currency?.currency ?? "usd"} onChange={(choice) => currency?.setCurrency(choice)}
+        disabled={currencyHeld}
+        optionDisabled={(choice) => choice === "usd" && currency?.rate === null && !currency.reading}
       />
     </div>}
   </div>;

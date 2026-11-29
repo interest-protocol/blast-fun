@@ -10,6 +10,7 @@
 :global([data-blast-ui]) .backbar a svg { width: 1.125rem; height: 1.125rem; }
 @media (hover: hover) { :global([data-blast-ui]) .backbar a:hover { background: var(--chip); } }
 :global([data-blast-ui]) .follow .l-on, :global([data-blast-ui]) .follow .l-hover { display: none; }
+:global([data-blast-ui]) .follow-icon { display: none; }
 :global([data-blast-ui]) .follow.on { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2); opacity: 1; }
 :global([data-blast-ui]) .follow.on .l-off { display: none; }
 :global([data-blast-ui]) .follow.on .l-on { display: inline; }
@@ -722,6 +723,8 @@
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-head { padding-top: 0.375rem; }
+  /* Keep the 24h move below the chart controls clear of Sell and Buy as it loads. */
+  :global([data-blast-ui]) .coin-page [data-sale-market] { --coin-chart-dock-gap: 2rem; }
   :global([data-blast-ui]) .sale-cover-art { aspect-ratio: 4 / 1; border-radius: var(--r-md); }
   :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }
   :global([data-blast-ui]) .sale-id { padding-left: 0; padding-top: 1.5rem; align-items: flex-start; }
@@ -768,6 +771,18 @@
     --control-on-accent: var(--ink);
     --control-action-inset: var(--control-shadow);
   }
+}
+@media (max-width: 360px) {
+  :global([data-blast-ui]) .coin-page .sale-head { padding-top: .375rem; }
+  :global([data-blast-ui]) .sale-actions-compact { flex-wrap: nowrap; gap: .25rem; }
+  :global([data-blast-ui]) .sale-actions-compact .follow-compact {
+    --control-height: max(44px, 2.75rem);
+    --control-pad: 0px;
+    width: var(--control-height);
+  }
+  :global([data-blast-ui]) .follow-compact .follow-label { display: none; }
+  :global([data-blast-ui]) .follow-compact .follow-icon { display: flex; }
+  :global([data-blast-ui]) .follow-icon svg { width: 1.25rem; height: 1.25rem; }
 }
 /* Last, and one type selector stronger, so they win over the components they hide, including global controls. */
 @media (max-width: 760px) {

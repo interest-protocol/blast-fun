@@ -38,6 +38,7 @@
 .progressCard .stats > div { padding: .25rem 0; background: transparent; }
 .marketPriceRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; min-width: 0; }
 .priceControls { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-inline-start: auto; }
+.priceControls[aria-hidden="true"] { visibility: hidden; }
 .marketPrice { display: grid; gap: .5rem; min-width: 0; }
 .marketPrice > span, .migrationState > span { font-size: .8125rem; color: var(--muted); }
 .priceChange { font-variant-numeric: tabular-nums; }
@@ -142,15 +143,11 @@
   .identity:has(.identityActions) { grid-template-columns: auto minmax(0, 1fr); }
   .identityActions { grid-column: 2; }
   .heroMark > span { width: 3.25rem; height: 3.25rem; }
-  /* A compact head keeps the mark, name, stage and actions on one row; the page shows the creator and address elsewhere. */
-  /*
-   * The actions keep the row while the name has 5.5rem beside them (a 360 px phone); narrower, they take a row of their own.
-   * A name wider than its space ends in an ellipsis (its title holds it whole); a ticker never does, it breaks inside itself (blast-ui `.ticker`).
-   */
-  .identity[data-compact] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-  .identity[data-compact] [data-page-head] { flex: 1 1 0; min-width: 5.5rem; }
+  /* The coin name can give up width while the actions keep their tap targets. */
+  .identity[data-compact] { display: flex; align-items: center; gap: .5rem; }
+  .identity[data-compact] [data-page-head] { flex: 1 1 0; }
   .identity[data-compact] .coinNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .identity[data-compact] .identityActions { margin-inline-start: auto; }
+  .identity[data-compact] .identityActions { flex: none; align-self: center; }
   .identity[data-compact] .heroMark { padding: .125rem; }
   .identity[data-compact] .heroMark > span { width: 2.5rem; height: 2.5rem; }
   .identity[data-compact] h1 { font-size: 1.5rem; }
@@ -211,9 +208,10 @@
   }
   .tradeDock button { width: 100%; }
 }
-/* A narrow phone gives the price its own line from the start, so the first price never pushes the currency switch below. */
 @media (max-width: 360px) {
   .marketPrice { flex-basis: 100%; }
+  .marketChart > .marketPriceRow { flex-wrap: nowrap; column-gap: .5rem; }
+  .marketChart > .marketPriceRow > .marketPrice { flex-basis: 0; }
 }
 
 .progressPercent { margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
