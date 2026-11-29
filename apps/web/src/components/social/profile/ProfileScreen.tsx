@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 
 import clsx from "clsx";
@@ -65,7 +66,7 @@ export function ProfileScreen({
   const record = data.calls.status === "ready" ? data.calls.value.track_record : null;
   // oa41 `viewProfile`: `showPf = !own && a.openPortfolio`.
   const showPortfolio = !own && profile.portfolio_public;
-  const name = profile.display_name ?? profile.callsign;
+  const name = personName(profile);
   const pageLabel = loading
     ? { "aria-busy": true, "aria-label": "Loading profile", "data-route-loading": "profile", inert: true }
     : { "aria-labelledby": "profile-name" };

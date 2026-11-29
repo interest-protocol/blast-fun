@@ -17,11 +17,11 @@ const walletToken = "w".repeat(43);
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const verificationKey = keys.publicKey.export({ format: "pem", type: "spki" }).toString();
 const account: SocialAccount = {
-  account_id: "pilot", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: null,
+  account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: null,
   x_handle: null, verified: false, onboarding: { shown: true, completed: true }, privacy: "private",
   sharing_since_ms: null, 
 };
-const walletAccount = { ...account, account_id: "wallet-pilot", callsign: "wallet_pilot" };
+const walletAccount = { ...account, account_id: "00000000-0000-4000-8000-000000000002", callsign: "wallet_pilot" };
 
 function token(claims: Record<string, unknown> = {}, key = keys.privateKey) {
   const now = Math.floor(Date.now() / 1000);
@@ -55,29 +55,50 @@ function fixture() {
     const headers = new Headers(request.headers);
     headers.set("origin", origin);
     headers.set("sec-fetch-site", "same-origin");
-    return me.GET(new Request(request, { headers }), testClient());
+    return me.readForPage(new Request(request, { headers }), testClient());
   }, privy);
-  return { read, calls };
+  return { read, calls, me };
 }
 
 test("SSR validates the Privy cookie cryptographically and prefers it to a wallet session", async () => {
   const f = fixture();
-  const jwt = await token();
+  const expires = Math.floor(Date.now() / 1000) + 300;
+  const jwt = await token({ exp: expires });
   const result = await f.read(`privy-token=${jwt}; __Host-blast_wallet=${walletToken}`);
-  assert.equal(result?.signedIn, true);
-  assert.equal(result?.viewer?.accountId, account.account_id);
-  assert.equal(result?.viewerLoading, false);
+  assert.equal(result?.session.signedIn, true);
+  assert.equal(result?.session.viewer?.accountId, account.account_id);
+  assert.equal(result?.session.viewerLoading, false);
   assert.deepEqual(f.calls, [`privy:${did}`]);
-  assert.doesNotMatch(JSON.stringify(result), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
+  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [] } });
+  assert.doesNotMatch(JSON.stringify(result?.session), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
+});
+
+test("the browser Me response contains only the account", async () => {
+  const { me } = fixture();
+  const response = await me.GET(new Request(`${origin}/api/social/me`, {
+    headers: { authorization: `Bearer ${await token()}` },
+  }), testClient());
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await response.json(), { account: { ...account, wallets: [] } });
+});
+
+test("an older backend or unusable proof still supplies the shell session", async () => {
+  const request = new Request(`${origin}/api/social/me`, { headers: { cookie: `privy-token=${await token()}` } });
+  for (const privy of [undefined, { did: "other-user", expiresAtMs: Date.now() + 60_000 }, { did, expiresAtMs: 1 }]) {
+    const result = await readHeaderSession(request, async () => Response.json({ account: { ...account, wallets: [] }, privy }), true);
+    assert.equal(result?.session.viewer?.accountId, account.account_id);
+    assert.equal(result?.accountSeed, undefined);
+  }
 });
 
 test("SSR reads the selected Slush profile when both sessions remain signed in", async () => {
   const f = fixture();
   const both = `privy-token=${await token()}; __Host-blast_wallet=${walletToken}`;
   const slush = await f.read(`${both}; blast_active_account=wallet`);
-  assert.equal(slush?.viewer?.accountId, walletAccount.account_id);
+  assert.equal(slush?.session.viewer?.accountId, walletAccount.account_id);
+  assert.equal(slush?.accountSeed, undefined);
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
-  assert.equal((await f.read(`${both}; blast_active_account=privy`))?.viewer?.accountId, account.account_id);
+  assert.equal((await f.read(`${both}; blast_active_account=privy`))?.session.viewer?.accountId, account.account_id);
   assert.equal(await f.read("blast_active_account=wallet"), null);
   assert.equal(await f.read(`__Host-blast_wallet=${walletToken}; blast_active_account=privy`), null);
 });
@@ -85,12 +106,12 @@ test("SSR reads the selected Slush profile when both sessions remain signed in",
 test("SSR validates direct wallet sessions on a hard refresh and keeps answers request-local", async () => {
   const f = fixture();
   const wallet = await f.read(`__Host-blast_wallet=${walletToken}`);
-  assert.equal(wallet?.viewer?.accountId, walletAccount.account_id);
-  assert.equal(wallet?.signedIn, true);
+  assert.equal(wallet?.session.viewer?.accountId, walletAccount.account_id);
+  assert.equal(wallet?.session.signedIn, true);
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
-  assert.equal((await f.read(`privy-token=${await token()}`))?.viewer?.accountId, account.account_id);
+  assert.equal((await f.read(`privy-token=${await token()}`))?.session.viewer?.accountId, account.account_id);
   const refused = await f.read(`__Host-blast_wallet=${"r".repeat(43)}`, false);
-  assert.equal(refused?.signedIn, false, "expired/revoked sessions never reuse another request's answer");
+  assert.equal(refused?.session.signedIn, false, "expired/revoked sessions never reuse another request's answer");
 });
 
 test("expired, forged, wrong-app and wrong-issuer Privy cookies never authenticate or fall back to a wallet", async () => {
@@ -108,9 +129,9 @@ test("missing, refreshable, malformed, duplicated and hint-only cookies stay unr
   for (const cookie of ["", "privy-session=t", `privy-session=t; __Host-blast_wallet=${walletToken}`, "__Host-blast_wallet_hint=1", "privy-token=", "privy-token=not-a-jwt", "privy-token=a.b.c; privy-token=d.e.f", `privy-token=${"x".repeat(8193)}`]) {
     assert.equal(await f.read(cookie), null, cookie.slice(0, 100));
   }
-  assert.equal((await f.read(`blast_active_account=privy; __Host-blast_wallet=${walletToken}`, false))?.signedIn, false, "without Privy, an explicit Privy selection is signed out");
+  assert.equal((await f.read(`blast_active_account=privy; __Host-blast_wallet=${walletToken}`, false))?.session.signedIn, false, "without Privy, an explicit Privy selection is signed out");
   assert.deepEqual(f.calls, []);
-  assert.equal((await f.read("", false))?.signedIn, false, "without Privy, no credentials is signed out");
+  assert.equal((await f.read("", false))?.session.signedIn, false, "without Privy, no credentials is signed out");
 });
 
 test("provider/database failures, throttling and missing accounts stay unresolved", async () => {

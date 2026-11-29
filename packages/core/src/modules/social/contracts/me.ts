@@ -63,6 +63,14 @@ export const socialMeResponseSchema = z.strictObject({
 
 export type SocialMeResponse = Readonly<{ account: SocialMeAccount | null }>;
 
+/** Proof on the verified server-to-server page read. The browser API uses SocialMeResponse. */
+export const privyAccountReadProofSchema = z.strictObject({
+  did: z.string().startsWith("did:privy:").min("did:privy:".length + 1),
+  expiresAtMs: z.number().int().positive(),
+});
+
+export type PrivyAccountReadProof = Readonly<z.infer<typeof privyAccountReadProofSchema>>;
+
 export const SOCIAL_ME_ROUTE = "GET /api/social/me";
 export const SOCIAL_ME_PATH = "/api/social/me";
 

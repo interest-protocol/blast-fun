@@ -18,7 +18,8 @@ function LoadingAmount({ label, out = false }: Readonly<{ label: string; out?: b
  * 300 ms. Assistive technology hears the operation's name; nothing reads it on screen.
  */
 export function SwapLoading() {
-  return <div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
+  // Inside the Swap board's frame, as the form draws itself, so its boxes, presets and slot take the form's sizes.
+  return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
     <div aria-hidden="true" className={styles.swapPair}>
       <LoadingAmount label="Pay" />
       <div className={styles.presets}>{SELL_PRESETS.map(([, label]) => <button className={styles.preset} disabled key={label} type="button">{label}</button>)}</div>
@@ -27,5 +28,5 @@ export function SwapLoading() {
     </div>
     <div aria-hidden="true" className={styles.validationSlot} />
     <div aria-hidden="true"><button className="btn btn-primary btn-lg btn-block" data-trade="" disabled type="button"><SkeletonText>Swap</SkeletonText></button></div>
-  </div>;
+  </div></div>;
 }

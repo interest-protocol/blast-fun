@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -108,23 +109,27 @@ function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, r
   return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
 }
 
+function rateFreshness(asOf: number | null | undefined, updatedAt: number): number {
+  if (asOf == null || asOf > updatedAt) return 0;
+  return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - updatedAt);
+}
+
 /** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */
 function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; pending: boolean }> {
-  const { data, isStale, isFetching, isFetchedAfterMount } = useQuery({
+  const hydrated = useHydrated();
+  const { data, dataUpdatedAt, isStale, isFetching, isFetchedAfterMount } = useQuery({
     ...priceQuery({ kind: "coin", id: type ?? "", window: "1h" }),
     enabled: !!type && enabled,
-    staleTime: ({ state }) => {
-      const asOf = state.data?.price_as_of_ms;
-      if (asOf == null || asOf > state.dataUpdatedAt) return 0;
-      return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - state.dataUpdatedAt);
-    },
-    notifyOnChangeProps: ["data", "isStale", "isFetching", "isFetchedAfterMount"],
+    staleTime: ({ state }) => rateFreshness(state.data?.price_as_of_ms, state.dataUpdatedAt),
+    notifyOnChangeProps: ["data", "dataUpdatedAt", "isStale", "isFetching", "isFetchedAfterMount"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
   // Only the mount's read holds USD: once it answers, a later poll never makes a fallen-back page pending again (a poll that
   // brings a rate does restore the trader's USD choice).
   // A paused (offline) read is not fetching, so it is not pending either.
-  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
+  // The server and hydration use the seed's read time. The browser owns freshness after hydration.
+  const stale = hydrated ? isStale : rateFreshness(data?.price_as_of_ms, dataUpdatedAt) === 0;
+  return { price: freshRead(data?.price_usd, stale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
 
 /** A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing the quote coin first. */

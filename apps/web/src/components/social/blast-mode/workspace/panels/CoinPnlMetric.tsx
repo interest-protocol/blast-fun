@@ -10,8 +10,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCurrentBlastAccount } from "../BlastActionProvider";
 import { coinPanelPnlKey, useAccountCoinRead } from "./use-coin-read";
-import { currentPnl, ownTrade, type CoinPnl } from "./coin-pnl";
-import { terminalUsd } from "./coin-facts";
+import { compactPnl, currentPnl, ownTrade, type CoinPnl } from "./coin-pnl";
 import type { CoinPanelProps } from "./CoinPanel";
 import styles from "./FocusPanel.module.css";
 
@@ -47,6 +46,19 @@ function useOwnTradeRefresh(coinType: string | null) {
 
 const NO_POLL = { live: null, idle: null } as const;
 
+/** The compact figure as every row reads it (under half a cent is `$0`, flat); the inspector keeps the exact amount and percent. */
+function PnlFigure({ result, value }: Readonly<{ result: NonNullable<ReturnType<typeof currentPnl>>; value: CoinPnl }>) {
+  const shown = compactPnl(value) ?? result;
+  const percent = shown.tone === "flat" ? shown.percent : result.percent;
+  return (
+    <span className={styles.pnl} data-direction={shown.tone}>
+      <InspectValue label="current unrealized PnL across linked wallets" value={`${result.amount}${result.percent ? ` (${result.percent})` : ""} · acquisition cost $${value.basis_usd}`}>
+        {shown.amount}{percent && <span className={styles.pnlPercent}> {percent}</span>}
+      </InspectValue>
+    </span>
+  );
+}
+
 function CurrentPnlMetric({ read, hidden, symbol }: Readonly<{ read: ReturnType<typeof useAccountCoinRead<CoinPnl | null>>; hidden: boolean; symbol: string }>) {
   const result = currentPnl(read.value);
   if (read.status !== "pending" && read.status !== "error" && !result && !hidden) return null;
@@ -54,6 +66,6 @@ function CurrentPnlMetric({ read, hidden, symbol }: Readonly<{ read: ReturnType<
   if (hidden) content = "••••";
   else if (read.status === "pending") content = <span role="status" aria-label="Loading current PnL"><SkeletonText>+$000 · 00%</SkeletonText></span>;
   else if (read.status === "error") content = <Button variant="ghost" size="sm" className={styles.positionAction} aria-label="Retry current PnL" type="button" onClick={read.retry}>Retry</Button>;
-  else if (result) content = <span className={styles.pnl} data-direction={result.tone}><InspectValue label="current unrealized PnL across linked wallets" value={`${result.amount}${result.percent ? ` (${result.percent})` : ""} · acquisition cost $${read.value!.basis_usd}`}>{terminalUsd(`${result.tone === "up" ? "+" : ""}${read.value!.pnl_usd}`)}{result.percent && <span className={styles.pnlPercent}> {result.percent}</span>}</InspectValue></span>;
+  else if (result) content = <PnlFigure result={result} value={read.value!} />;
   return <div className={styles.positionPnl}><dt title={`${symbol} across your linked wallets`}>Unrealized PnL</dt><dd>{content}</dd></div>;
 }

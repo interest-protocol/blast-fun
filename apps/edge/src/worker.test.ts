@@ -3,13 +3,20 @@ import test from "node:test";
 
 import { mintGateToken, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 import { EDGE_CACHE_HEADER, EDGE_KEY_HEADER, EDGE_PAGE_HEADER } from "@blast/core/lib/web-security/edge-page.ts";
+import {
+  CLOUDFLARE_ADDRESS_HEADER,
+  CLOUDFLARE_KEY_HEADER,
+  frontendClientAddress,
+  frontendIngress,
+} from "@blast/core/modules/backend-api/frontend-ingress.ts";
 
 import { replacing } from "./stamp.ts";
 import { handle, type Env, type Origin } from "./worker.ts";
 
 // The nonce the origin's render made, as the cached copy carries it.
 const RENDERED = "R".repeat(10) + "endered_-0123456789abcdefghijklmnop"; // 45 base64url characters
-const ENV: Env = { BLAST_EDGE_SECRET: "e".repeat(32), BLAST_GATE_SECRET: "g".repeat(32) };
+const PAGE_ORIGIN = "https://www.blast.fun";
+const ENV: Env = { BLAST_PAGE_ORIGIN: PAGE_ORIGIN, BLAST_EDGE_SECRET: "e".repeat(32), BLAST_GATE_SECRET: "g".repeat(32) };
 const URL_PAGE = "https://www.blast.fun/coin/0xabc";
 const CSP = `default-src 'self'; script-src 'self' 'nonce-${RENDERED}' 'strict-dynamic'`;
 // The nonce sits in attributes and in the server props React streams inside inline scripts.
@@ -89,8 +96,9 @@ test("a shared page gets a fresh nonce per visit in its policy and every body oc
   assert.equal(seen.size, 3);
 });
 
-test("the shared request carries the key, Accept and User-Agent, and nothing else about the visitor", async () => {
+test("the shared request carries only the edge and ingress headers, Accept and User-Agent", async () => {
   const upstream = origin(() => edgePage());
+  const secret = "c".repeat(32);
   const token = mintGateToken(rotatingGateKeys(ENV.BLAST_GATE_SECRET!, null));
   // Each of these would shape the copy everyone gets: a prefetch drops the coin page's first market, the rewrite marker skips a redirect.
   const shaping = {
@@ -103,14 +111,79 @@ test("the shared request carries the key, Accept and User-Agent, and nothing els
     "accept-language": "pt",
     "user-agent": "Mozilla/5.0 test",
     [EDGE_KEY_HEADER]: "forged",
+    [CLOUDFLARE_KEY_HEADER]: "untrusted",
+    [CLOUDFLARE_ADDRESS_HEADER]: "2001:db8::1",
   };
-  await handle(visit(shaping), ENV, upstream.fetch);
+  await handle(visit(shaping), { ...ENV, BLAST_CLOUDFLARE_SECRET: secret }, upstream.fetch);
   const [{ request, init }] = upstream.calls as [Call];
-  assert.deepEqual([...request.headers.keys()].sort(), ["accept", "user-agent", EDGE_KEY_HEADER].sort());
+  assert.deepEqual(
+    [...request.headers.keys()].sort(),
+    ["accept", "user-agent", "x-real-ip", EDGE_KEY_HEADER, CLOUDFLARE_ADDRESS_HEADER, CLOUDFLARE_KEY_HEADER].sort(),
+  );
   assert.equal(request.headers.get(EDGE_KEY_HEADER), ENV.BLAST_EDGE_SECRET);
   assert.equal(request.headers.get("user-agent"), "Mozilla/5.0 test");
+  assert.equal(request.headers.get("x-real-ip"), "2001:db8::1");
+  assert.equal(
+    frontendClientAddress(request, frontendIngress({ VERCEL: "1", BLAST_CLOUDFLARE_SECRET: secret })),
+    "2001:db8::1",
+  );
   assert.equal(request.redirect, "manual");
   assert.deepEqual(init?.cf, { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } });
+});
+
+test("an authenticated origin request keeps its visitor address when the page bypasses the cache", async () => {
+  const secret = "c".repeat(32);
+  const upstream = origin(() => Response.redirect("https://docs.blast.fun/"));
+  const page = visit({
+    cookie: "privy-token=example",
+    [CLOUDFLARE_ADDRESS_HEADER]: "198.51.100.7",
+    "x-real-ip": "192.0.2.1",
+  });
+  const response = await handle(page, { BLAST_PAGE_ORIGIN: PAGE_ORIGIN, BLAST_CLOUDFLARE_SECRET: secret }, upstream.fetch);
+  const [{ request, init }] = upstream.calls as [Call];
+  assert.equal(init, undefined);
+  assert.equal(request.redirect, "manual");
+  assert.equal(request.headers.get("cookie"), page.headers.get("cookie"));
+  assert.equal(request.headers.get("x-real-ip"), "198.51.100.7");
+  const ingress = frontendIngress({ VERCEL: "1", BLAST_CLOUDFLARE_SECRET: secret });
+  assert.equal(frontendClientAddress(request, ingress), "198.51.100.7");
+  assert.equal(
+    frontendClientAddress(visit({ [CLOUDFLARE_ADDRESS_HEADER]: "198.51.100.7", "x-vercel-forwarded-for": "203.0.113.1" }), ingress),
+    "203.0.113.1",
+  );
+  assert.equal(response.status, 302);
+});
+
+test("origin keys stay off other hosts, HTTP and requests without the ingress binding", async () => {
+  const env = { ...ENV, BLAST_CLOUDFLARE_SECRET: "c".repeat(32) };
+  const supplied = { [CLOUDFLARE_KEY_HEADER]: "untrusted", [EDGE_KEY_HEADER]: "untrusted" };
+  for (const [url, bindings] of [
+    ["https://other.example/coin/0xabc", env],
+    ["http://www.blast.fun/coin/0xabc", { ...env, BLAST_PAGE_ORIGIN: "http://www.blast.fun" }],
+    [URL_PAGE, { ...env, BLAST_PAGE_ORIGIN: undefined }],
+    [URL_PAGE, { BLAST_PAGE_ORIGIN: PAGE_ORIGIN }],
+  ] as const) {
+    const upstream = origin(() => new Response());
+    await handle(visit(supplied, url), bindings, upstream.fetch);
+    const [{ request }] = upstream.calls as [Call];
+    assert.equal(request.headers.get(CLOUDFLARE_KEY_HEADER), null);
+    assert.equal(request.headers.get(EDGE_KEY_HEADER), null);
+  }
+});
+
+test("the Worker refuses requests with an invalid ingress binding or missing visitor identity", async () => {
+  const upstream = origin(() => new Response());
+  const secret = "c".repeat(32);
+  for (const [binding, address] of [[` ${secret}`, "198.51.100.7"], [secret, ""], [secret, "198.51.100.7, 192.0.2.1"]] as const) {
+    const response = await handle(
+      visit({ [CLOUDFLARE_ADDRESS_HEADER]: address }),
+      { BLAST_PAGE_ORIGIN: PAGE_ORIGIN, BLAST_CLOUDFLARE_SECRET: binding },
+      upstream.fetch,
+    );
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  assert.equal(upstream.calls.length, 0);
 });
 
 test("a fresh gate cookie is not reissued", async () => {

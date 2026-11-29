@@ -1,3 +1,4 @@
+import { personName } from "@blast/core/web/format.ts";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
   const profile = await profileOf(callsign);
   if (profile === null) return { title: "Page not found" };
   // FEATURE-MAP §0.3: `<Display name> · Blast` (the layout adds " · Blast").
-  return { title: profile.display_name ?? `@${callsign}`, alternates: { canonical: profilePagePath(callsign) } };
+  return { title: personName({ display_name: profile.display_name, callsign }, "@"), alternates: { canonical: profilePagePath(callsign) } };
 }
 
 /**

@@ -33,7 +33,8 @@ test("admin pins resolve in newest-pin order through canonical summaries, ignori
         ] } as never;
     },
   };
-  const result = await readFeaturedPresales(db, 150);
+  const { presales: result, asOfMs } = await readFeaturedPresales(db, 160);
+  assert.equal(asOfMs, 150, "the timestamp comes from the indexer, even when the request is later");
   assert.deepEqual(result.map((sale) => sale.presale_id), [id("b"), id("a")]);
   assert.equal(calls.length, 4, "watermark, pins, one summary batch and one facepile batch; no per-card reads");
   assert.match(calls[1].sql, /ORDER BY pinned_at DESC, presale_id COLLATE "C" DESC/);
@@ -52,5 +53,5 @@ test("no admin pins returns no featured sales and never invents a selection", as
       ? [{ market_checkpoint: "1", presale_checkpoint: "1", market_timestamp_ms: "150", presale_timestamp_ms: "150", observed_ms: "150" }]
       : [] }) as never,
   };
-  assert.deepEqual(await readFeaturedPresales(db, 150), []);
+  assert.deepEqual(await readFeaturedPresales(db, 160), { presales: [], asOfMs: 150 });
 });

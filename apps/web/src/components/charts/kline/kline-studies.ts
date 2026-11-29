@@ -1,11 +1,13 @@
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: the last-price mark and the crosshair read like the headline ($84.2K). */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
+/** Per-token USD price with the same precision as the regular price axis. */
+export const BLAST_USD_PRICE_AXIS = "blastUsdPrice";
 /** "Graduated" at 11 px with its 4 px side padding, a little over its measured 60 px. */
 const GRADUATED_CHIP_WIDTH = 64;
 
@@ -88,11 +90,15 @@ export function registerStudies() {
   });
 }
 
-let capAxis = false;
+let priceAxesRegistered = false;
 
-/** Registers the market-cap axis once per page. Its ticks get their own two places (createTicks), so close ones stay apart. */
-export function registerMarketCapAxis() {
-  if (capAxis) return;
-  capAxis = true;
-  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(String(value)) : capText(value)) });
+/** Dollar formats for the last-value tag and crosshair. Market cap ticks get their own precision in createTicks. */
+export function registerPriceAxes() {
+  if (priceAxesRegistered) return;
+  priceAxesRegistered = true;
+  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(numberDecimal(value)) : capText(value)) });
+  registerYAxis({
+    name: BLAST_USD_PRICE_AXIS,
+    displayValueToText: (value, precision) => `${value < 0 ? "-" : ""}$${Math.abs(value).toFixed(precision)}`,
+  });
 }

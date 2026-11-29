@@ -247,6 +247,9 @@ ol.toasts > li.toast.error[data-sonner-toast] {
   :global(html):has([data-blast-lanes]) ol.toasts > li.toast[data-sonner-toast] { width: min(21.5rem, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); }
   :global(html):has([data-blast-lanes] [data-panel-column][data-mode="sheet"][data-open]) ol.toasts[data-sonner-toaster] { top: calc(0.5rem + env(safe-area-inset-top, 0px)); bottom: auto; --stack-direction: 1; }
   :global(html):has([data-blast-lanes] [data-panel-column][data-mode="sheet"][data-open]) ol.toasts > li.toast[data-sonner-toast] { top: 0; bottom: auto; }
+  /* Any open bottom sheet (the quick Buy sheet, the coin page's Trade sheet) covers the bottom too, so its toasts go to the top. */
+  :global(html):has([data-sheet-scrim]:not([data-closing])) ol.toasts[data-sonner-toaster] { top: calc(0.5rem + env(safe-area-inset-top, 0px)); bottom: auto; --stack-direction: 1; }
+  :global(html):has([data-sheet-scrim]:not([data-closing])) ol.toasts > li.toast[data-sonner-toast] { top: 0; bottom: auto; }
 }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */

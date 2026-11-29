@@ -36,6 +36,9 @@ test("every lifecycle stage has its own state line, and trading is the coin page
 test("sale loading reserves the board layout and holdings wait for confirmed lifecycle data", () => {
   const sale = new JSDOM(renderToStaticMarkup(<SaleSkeleton />)).window.document;
   assert.ok(sale.querySelector('[aria-busy="true"][data-shell-aside="wide"]'));
+  assert.equal(sale.querySelector(".backbar a"), null, "a cold load has no confirmed destination yet");
+  const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
+  assert.equal(listed.querySelector(".backbar a")?.textContent, "Graduated");
   assert.ok(sale.querySelector(".sale-head .sale-cover"));
   assert.equal(sale.querySelectorAll(".sale-raise .sale-tiles > span").length, 4);
   assert.ok(sale.querySelector(".sale-notice"));

@@ -225,7 +225,7 @@ test("every /api request needs a valid gate cookie; pages are not gated", () => 
   );
 });
 
-test("the allowlist: cron with its bearer, the manifest, receipt images, agent keys, wallet metadata, /api/og and /api/gate", () => {
+test("the cookie exemptions admit only the expected routes, methods and headers", () => {
   const gate = { ...GATE, cronSecret: "cron-secret-of-at-least-32-chars" };
   const exempt = (request: Request) => {
     const verdict = apiGateVerdict(request, { gate, now: NOW });
@@ -365,6 +365,13 @@ test("the allowlist: cron with its bearer, the manifest, receipt images, agent k
     "refuse",
   );
 
+  const drain = "/api/launchpad/observability/timing-drain";
+  const drainSignature = { "x-vercel-signature": "0".repeat(40) };
+  assert.equal(exempt(api(drain, { method: "POST", headers: drainSignature })), "vercel-timing-drain");
+  assert.equal(exempt(api(drain, { method: "POST" })), "refuse");
+  assert.equal(exempt(api(drain, { headers: drainSignature })), "refuse");
+  assert.equal(exempt(api(drain + "/other", { method: "POST", headers: drainSignature })), "refuse");
+
   assert.deepEqual(
     [...new Set(API_GATE_EXEMPTIONS.map((exemption) => exemption.name))],
     [
@@ -374,6 +381,7 @@ test("the allowlist: cron with its bearer, the manifest, receipt images, agent k
       "presale-agent-key",
       "wallet-metadata",
       "og-image",
+      "vercel-timing-drain",
       "gate-refresh",
     ],
     "the allowlist is exactly the documented one",

@@ -5,7 +5,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
@@ -62,6 +62,57 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   return { client, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
+test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  const empty = (checkpoint: number): ChartPoolRead => ({
+    page: { ...page(), candles: [] },
+    section: { state: "empty", provenance: provenance(checkpoint) },
+  });
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(empty(9));
+  await settle();
+  assert.equal(chartPriceRead(CURVE), null);
+
+  const refresh = s.client.refresh();
+  s.loads.shift()!.resolve(empty(10));
+  await refresh;
+  assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(10) });
+
+  const expiry = s.timers.find(({ ms }) => ms === 30_000 - 20);
+  assert.ok(expiry);
+  expiry.run();
+  assert.equal(chartPriceRead(CURVE), null);
+});
+
+test("a live pool keeps confirmed absence without a history poll and drops it when coverage ends", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve({
+    page: { ...page(), candles: [] },
+    section: { state: "empty", provenance: provenance(10) },
+  });
+  await settle();
+  const covered = { price: null, provenance: provenance(10), coveredByLive: true };
+  assert.deepEqual(chartPriceRead(CURVE), covered);
+  s.advance(31_000);
+  s.timers.find(({ ms }) => ms === 15_000)!.run();
+  assert.equal(s.loads.length, 0);
+  assert.deepEqual(chartPriceRead(CURVE), covered);
+
+  s.source().emit("status", { state: "stale" });
+  assert.equal(chartPriceRead(CURVE), null);
+  s.source().emit("status", { state: "fresh" });
+  assert.deepEqual(chartPriceRead(CURVE), covered, "the same fence still covers the empty history");
+  assert.equal(s.loads.length, 0);
+  s.source().emit("market", trade(31_000)); s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+});
+
 test("stream opens before REST, shows behind-fence history, then applies only later checkpoints once", async () => {
   const s = setup();
   const prices: (ChartPriceUpdate | null)[] = [];
@@ -78,6 +129,8 @@ test("stream opens before REST, shows behind-fence history, then applies only la
   const behind = s.sections.at(-1)?.section;
   assert.equal(behind?.state === "available" && behind.data.candles[0].volumeQuote, 7n, "history behind the fence is shown; frames wait");
   assert.equal(prices.at(-1)?.provenance.checkpoint, 9, "its close is the best known price");
+  const behindPrice = chartPriceRead(CURVE);
+  assert.equal(behindPrice?.price != null && behindPrice.behindFence, true);
   assert.ok(s.timers.some(({ ms }) => ms === 2_000), "the next read waits past the read's own one-second retry");
   const read = s.client.refresh();
   s.source().emit("market", trade(10));
@@ -749,4 +802,99 @@ test("a tab shown after a long hide reads history at once, as a fresh chart did"
   onVisibility();
   assert.equal(loads.length, 2);
   client.stop();
+});
+
+/** The live screen's chart on a tab the trader can hide and show again; it streams from checkpoint 10. */
+async function hideable(t: import("node:test").TestContext, initial = answer(10)) {
+  let visible = true;
+  let onVisibility = () => {};
+  let now = NOW;
+  const sources: Source[] = [];
+  const timers: { run: () => void; ms: number }[] = [];
+  const schedule = (run: () => void, ms: number) => { const timer = { run, ms }; timers.push(timer); return () => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }; };
+  const hub = new MarketStreamHub({
+    createSource: () => { const source = new Source(); sources.push(source); return source; }, schedule, defer: queueMicrotask, random: () => 0, visible: () => visible,
+    onVisibilityChange: (listener) => { onVisibility = listener; return () => {}; },
+  });
+  const loads: { resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
+  const sections: Section<PoolCandlePage>[] = [];
+  const statuses: ChartStreamStatus[] = [];
+  const prices: (ChartPriceUpdate | null)[] = [];
+  t.after(subscribeChartPrice(CURVE, expected, (price) => prices.push(price)));
+  const client = new ChartStream({
+    pools: [CURVE], expected, migration: () => null, request: () => chartRequest({ interval: "1s", range: "all" }, NOW), livePolls: false,
+    load: () => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ resolve, reject })),
+    onSection: (_pool, section) => sections.push(section), onStatus: (status) => statuses.push(status),
+    hub, visible: () => visible, schedule, now: () => now, publish: () => () => {}, random: () => 0,
+  });
+  client.start();
+  t.after(() => client.stop());
+  sources.at(-1)!.ready(10);
+  sources.at(-1)!.emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  loads.shift()!.resolve(initial);
+  await settle();
+  assert.equal(statuses.at(-1), "streaming");
+  /** Hide the tab for `ms`: past the hub's grace its socket pauses, and every timer due meanwhile runs (the price's proof ends). */
+  const hide = (ms: number) => {
+    visible = false;
+    onVisibility();
+    now += ms;
+    for (const timer of timers.splice(0)) if (timer.ms <= ms) timer.run(); else timers.push(timer);
+  };
+  const show = () => { visible = true; onVisibility(); };
+  return { loads, sections, statuses, prices, hide, show, source: () => sources.at(-1)! };
+}
+
+test("a paused tab drops live empty coverage and confirms it again from a fresh read", async (t) => {
+  const empty = (checkpoint: number): ChartPoolRead => ({
+    page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) },
+  });
+  const s = await hideable(t, empty(10));
+  assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(10), coveredByLive: true });
+  s.hide(45_000);
+  assert.equal(chartPriceRead(CURVE), null, "the paused stream no longer proves absence");
+  s.show();
+  s.source().ready(45_000);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(45_000) });
+  s.loads.shift()!.resolve(empty(45_000));
+  await settle();
+  assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(45_000), coveredByLive: true });
+});
+
+// This fails if a tab hidden past the hub's grace drops its price to "—" or says "Trade updates delayed" while hidden,
+// or shows that price again after its return without a read that proves it.
+test("a tab hidden past its grace keeps its price unseen, and the read on return replaces it", async (t) => {
+  const s = await hideable(t);
+  s.hide(45_000);
+  assert.equal(s.statuses.at(-1), "paused");
+  assert.equal(s.prices.at(-1)?.provenance.checkpoint, 10, "no \"—\" while hidden");
+  assert.deepEqual(s.sections.map((section) => section.state), ["available"], "nor a delayed chart");
+  s.show();
+  assert.equal(s.loads.length, 1, "the return reads at once");
+  assert.equal(s.prices.at(-1)?.provenance.checkpoint, 10, "the screen stays until that read lands");
+  s.loads.shift()!.resolve(answer(45_000));
+  await settle();
+  assert.equal(s.prices.at(-1)?.provenance.checkpoint, 45_000);
+  assert.equal(s.sections.at(-1)?.state, "available");
+});
+
+// This fails if a long hide can leave the price from before it looking live after a read on return fails or lands no newer history.
+test("after a long hide a failed or older read on return marks the chart delayed and drops the old price", async (t) => {
+  const failed = await hideable(t);
+  failed.hide(45_000);
+  failed.show();
+  failed.loads.shift()!.reject(new Error("history read failed"));
+  await settle();
+  assert.equal(failed.prices.at(-1), null);
+  assert.equal(failed.sections.at(-1)?.state, "unavailable");
+  assert.equal(failed.statuses.at(-1), "unavailable", "Trade updates delayed.");
+
+  const older = await hideable(t);
+  older.hide(45_000);
+  older.show();
+  older.loads.shift()!.resolve(answer(5));
+  await settle();
+  assert.equal(older.prices.at(-1), null, "a read behind the shown history proves nothing");
+  assert.equal(older.sections.at(-1)?.state, "stale", "the history stays, marked delayed");
+  assert.equal(older.statuses.at(-1), "recovering");
 });

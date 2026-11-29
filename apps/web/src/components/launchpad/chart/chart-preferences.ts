@@ -5,7 +5,7 @@ import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch,
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
-type Preference = "controls" | "wallet-tags";
+type Preference = "controls" | "unit" | "wallet-tags";
 
 function snapshot(name: Preference): string {
   try {
@@ -90,7 +90,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
   const overrides = useRef(new Map<ChartControls["range"], ChartControls["interval"]>());
-  function commit(choice: ChartControls, remember = true): ChartControls {
+  function resolve(choice: ChartControls, remember: boolean): ChartControls {
     let next = choice;
     if (live && choice.range !== controls.range) {
       const fields = new URLSearchParams(snapshot("controls"));
@@ -101,7 +101,11 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
       const linked = remember ? undefined : linkedInterval(window.location.search);
       next = fitControls({ ...choice, interval: linked ?? overrides.current.get(choice.range) ?? interval ?? fallback });
     }
-    if (remember && live && choice.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
+    return next;
+  }
+  function commit(choice: ChartControls, remember = true): ChartControls {
+    const next = resolve(choice, remember);
+    if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
     if (remember && compact && next.range !== "live") saveChartControls(controls, next, live);
     setControls(next);
     // An automatic step is not the viewer's choice: it stays out of the URL, so a reload or a shared link decides again.
@@ -114,7 +118,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
   }
   // The viewer picked an interval: by link, or saved from an earlier visit.
   const chosen = saved?.includes("interval") || (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("interval"));
-  return { controls, ready, commit, chosen };
+  return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 
 type EntryRead = Section<Pick<ChartCandlePage, "candles">>;

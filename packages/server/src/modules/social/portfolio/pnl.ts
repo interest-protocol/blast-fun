@@ -42,8 +42,14 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
   return { presale_id: item.presale_id, ...(item.launch_id ? { launch_id: item.launch_id } : {}) };
 }
 
-function hasCompleteHistory(ledger: CostBasisLedger, wallet: WalletHoldings): boolean {
-  return !ledger.truncated && ledger.rows.every((row) => row.accounting_complete !== false) && wallet.sync.status === "ready";
+/**
+ * Whether every launch's history is complete, and whether one launch's is. A cut-short ledger or an unsynced
+ * wallet can hide any coin's rows; a row the indexer could not account for only hides its own coin's.
+ */
+function historyCompleteness(ledger: CostBasisLedger, wallet: WalletHoldings) {
+  const readComplete = !ledger.truncated && wallet.sync.status === "ready";
+  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.presale_id] : []));
+  return { all: readComplete && unaccounted.size === 0, of: (assetId: string) => readComplete && !unaccounted.has(assetId) };
 }
 
 function completeBasisUsd(figures: CostBasisFigures): string | null {
@@ -54,7 +60,8 @@ function completeBasisUsd(figures: CostBasisFigures): string | null {
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number): SocialPnl {
   const book = costBasisBook(ledger);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
-  const historyComplete = hasCompleteHistory(ledger, wallet);
+  const history = historyCompleteness(ledger, wallet);
+  const historyComplete = history.all;
   const assets: PnlAsset[] = [];
   for (const item of metadata) {
     const assetId = item.launch_id ?? item.presale_id!;
@@ -65,7 +72,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const tracked = balance < state.tracked ? balance : state.tracked;
     const figures = coinBasisFigures(book, assetId, { balance: tracked.toString(), decimals: item.decimals, price: holding?.price ?? null }, nowMs);
     // shortcut: transfers are reconciled at the current balance; replay transfer events before attributing PNL across intervening external transfers.
-    const accounted = historyComplete && balance >= state.tracked;
+    const accounted = history.of(assetId) && balance >= state.tracked;
     const realized = accounted && state.realised !== null ? usd(state.realised) : null;
     const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
     assets.push({

@@ -13,7 +13,7 @@ import {
   isHTTPAccessFallbackError,
 } from "next/dist/client/components/http-access-fallback/http-access-fallback.js";
 
-import type { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
+import { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import type { ComponentProps } from "react";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
@@ -81,7 +81,7 @@ registerHooks({
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
           import * as relayed from ${JSON.stringify(initialMarket)};
-          export const wantsInitialMarket = relayed.wantsInitialMarket;
+          export const { wantsInitialMarket, initialQuoteRate } = relayed;
           export function initialMarketDependencies(expected, headers) {
             const origin = globalThis.coinPageMarket;
             if (!origin) return relayed.initialMarketDependencies(expected, headers);
@@ -114,10 +114,17 @@ before(async () => {
 
 after(() => fixture.close());
 
-/** The page's terminal: its first child. */
+function screenOf(element: ReactElement): ReactElement<ComponentProps<typeof BondingCoinScreen>> {
+  const [boundary] = (element as ReactElement<{ children: ReactElement[] }>).props.children;
+  assert.ok(isValidElement<{ children: ReactNode }>(boundary));
+  const screen = boundary.props.children;
+  assert.ok(isValidElement<ComponentProps<typeof BondingCoinScreen>>(screen) && screen.type === BondingCoinScreen);
+  return screen;
+}
+
 function terminalOf<P>(element: ReactElement): ReactElement<P> {
-  const [screen] = (element as ReactElement<{ children: ReactElement<{ slots: P }>[] }>).props.children;
-  return { ...screen!, props: screen!.props.slots };
+  const screen = screenOf(element);
+  return { ...screen, props: screen.props.slots as P };
 }
 
 function params(coinKey: string, search: Record<string, string | string[]> = {}) {
@@ -456,7 +463,7 @@ test("a durable activity link opens Activity at its record, with the configured 
 test("the Blast coin page uses quote and venue icons, preserves cover and links, and mounts trading once", async () => {
   Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
   const element = await CoinPage(params(COIN_FIXTURE.launchId)) as ReactElement<{ children: ReactElement[] }>;
-  const screen = element.props.children[0]! as ReactElement<ComponentProps<typeof BondingCoinScreen>>;
+  const screen = screenOf(element);
   const html = renderToStaticMarkup(cloneElement(screen, {
     details: { tagline: "A permanent launch", cover: { url: "https://example.com/cover.webp", width: 1536, height: 512 }, links: [{ label: "Docs", url: "https://example.com/docs" }] },
     slots: { ...screen.props.slots, chart: <p>Chart fixture</p>, execution: <p>Trading fixture</p>, activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>, theses: <p>Theses fixture</p> },

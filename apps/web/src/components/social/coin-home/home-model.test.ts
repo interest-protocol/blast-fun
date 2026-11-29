@@ -146,7 +146,7 @@ test("market facts carry their period and show a dash, never 0, when unknown", (
 
 test("a tab is a stage and an order; a header sort keeps the stage's tab and leaves the shared stage's tabs", () => {
   assert.equal(tabOf({ stage: "all", sort: "relevant" }), "trending");
-  assert.equal(tabOf({ stage: "all", sort: "last_trade" }), "last");
+  assert.equal(tabOf({ stage: "all", sort: "last_trade" }), null);
   assert.equal(tabOf({ stage: "almost", sort: "held" }), "almost");
   assert.equal(tabOf({ stage: "graduated", sort: "market_cap" }), "graduated");
   assert.equal(tabOf({ stage: "all", sort: "market_cap" }), null);
@@ -219,7 +219,7 @@ test("Home's Trending asks for presales; every other tab's URL is unchanged, and
 
 test("the view state round-trips through the URL, with defaults left out and unknown values read as defaults", () => {
   // Home opens on Trending, its first tab, then Graduating (Jose, 2026-11-28).
-  assert.deepEqual(HOME_TAB_KEYS, ["trending", "almost", "new", "graduated", "last"]);
+  assert.deepEqual(HOME_TAB_KEYS, ["trending", "almost", "new", "graduated"]);
   assert.equal(tabOf(HOME_DEFAULT_FEED), "trending");
   assert.deepEqual(viewStateOf(new URLSearchParams("")), HOME_DEFAULT_FEED);
   const defaultQuery = discoverQueryOf(viewStateOf(new URLSearchParams("")));
@@ -287,6 +287,8 @@ test("the card's marks follow the words: each count and each line carries its di
   assert.deepEqual(raiseFigures(usdc), { raised: "$175", target: "$100K" });
   const suiSale = { quote: { type: SUI, symbol: "SUI", decimals: 9 }, sale: { start_ms: 0, end_ms: 0, raise_target: "400000000000000", raised: "399000000000000", participants: 40 } };
   assert.deepEqual(raiseFigures(suiSale), { raised: "399K SUI", target: "400K SUI" });
+  const over = { ...suiSale, sale: { ...suiSale.sale!, raised: "10000000123456000", raise_target: "4000000" } };
+  assert.deepEqual(raiseFigures(over), { raised: "10M SUI", target: "0.004 SUI" });
 });
 
 test("the row's line: counts by direction (a sell never dropped), the tape's line and the window's volume", () => {

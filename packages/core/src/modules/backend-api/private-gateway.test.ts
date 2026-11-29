@@ -197,6 +197,8 @@ test("closed route contracts preserve sign-in proof boundary and reject oversize
     "x-blast-gateway-signature": "forged",
     "x-blast-internal-user": "forged",
     "x-forwarded-for": "forged",
+    "cf-connecting-ip": "forged",
+    "x-blast-cloudflare-key": "the zone's secret",
     cookie: "kept",
   });
   stripPrivateHeaders(headers);

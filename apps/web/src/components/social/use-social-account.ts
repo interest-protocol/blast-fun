@@ -2,12 +2,13 @@
 
 import { publicErrorMessage, PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
-import { useQuery } from "@tanstack/react-query";
+import type { PrivyAccountReadProof, SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import {
   fetchSocialAccount,
@@ -19,6 +20,8 @@ import {
 import { useWalletSession } from "./WalletSession";
 import { useActivePrivySession } from "./use-active-privy-session";
 import { useSocialAccountSession, type SocialAccountSessionStatus } from "./use-social-account-session";
+
+export type PrivyAccountSeed = PrivyAccountReadProof & Readonly<{ account: SocialMeAccount }>;
 
 export type UseSocialAccount = SocialAccountState & Readonly<{
   /** Session provenance; absent in older injected contexts, which cannot confirm a workspace guest. */
@@ -36,6 +39,27 @@ export type UseSocialAccount = SocialAccountState & Readonly<{
  */
 export const SocialAccountContext = createContext<UseSocialAccount | null>(null);
 
+/** Only the first settled session in this document may use the page's answer. */
+function useInitialPrivyAccount(
+  accountSeed: PrivyAccountSeed | undefined,
+  client: QueryClient,
+  { hydrated, ready, eligibleDid }: Readonly<{ hydrated: boolean; ready: boolean; eligibleDid: string | null }>,
+): (() => SocialAccountState | undefined) | undefined {
+  // A client-side layout remount may still have the earlier server payload.
+  const [pendingSeed, setPendingSeed] = useState(() => hydrated ? undefined : accountSeed);
+  if (ready && pendingSeed) setPendingSeed(undefined);
+  if (!eligibleDid || pendingSeed?.did !== eligibleDid || client.getQueryState(queryKeys.me.account(eligibleDid))) {
+    return undefined;
+  }
+  return () => pendingSeed.expiresAtMs > Date.now() ? { status: "ready", account: pendingSeed.account } : undefined;
+}
+
+function socialAccountIdentity({ authenticated, user, walletActive, ready }: ReturnType<typeof useActivePrivySession>): string {
+  if (authenticated) return user?.id ?? "";
+  // The wallet hint leaves the principal unknown while Privy initializes.
+  return ready && walletActive ? "wallet" : "";
+}
+
 /**
  * Loads the viewer's account, creating saved random defaults when absent,
  * using the Privy access token or wallet session cookie whenever the identity changes or
@@ -44,14 +68,14 @@ export const SocialAccountContext = createContext<UseSocialAccount | null>(null)
  * when no Privy session is expected, Privy counts as ready and signed out, so
  * a wallet session still reads `me`.
  */
-export function useSocialAccountRead(enabled = true): UseSocialAccount {
+export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountSeed): UseSocialAccount {
   const privy = useActivePrivySession();
   const wallet = useWalletSession();
   const hydrated = useHydrated();
-  const { getAccessToken, user, walletActive } = privy;
+  const { getAccessToken, walletActive } = privy;
   const ready = hydrated && privy.ready;
   const authenticated = privy.authenticated;
-  const identity = authenticated ? (user?.id ?? "") : walletActive ? "wallet" : "";
+  const identity = socialAccountIdentity(privy);
   const walletRefresh = wallet.refresh;
   const client = useAppQueryClient();
   const tokenSource = useRef(getAccessToken);
@@ -62,9 +86,18 @@ export function useSocialAccountRead(enabled = true): UseSocialAccount {
   const settled = socialAccountFromSession({ ready, authenticated, wallet: walletActive });
   // One `me` read per signed-in identity (a shared query, OA-38), again on `refresh`.
   const enabledRead = settled === null && enabled;
+  // An unresolved session uses the idle key, leaving the verified principal's entry available to seed.
+  const queryKey = queryKeys.me.account(ready ? identity : "");
+  const initialData = useInitialPrivyAccount(accountSeed, client, {
+    hydrated,
+    ready,
+    eligibleDid: enabledRead && authenticated ? identity : null,
+  });
+
   const query = useQuery(
     {
-      queryKey: queryKeys.me.account(identity),
+      queryKey,
+      initialData,
       queryFn: async ({ signal }) => {
         const result = await fetchSocialAccount({ getAccessToken: async () => authenticated ? tokenSource.current() : null, signal });
         if (result.status === "error") throw new PublicError(publicErrorCopy(result.code, "Your account could not load. Try again."), result);

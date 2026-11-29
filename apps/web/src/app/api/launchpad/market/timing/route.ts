@@ -1,5 +1,6 @@
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { boundedText } from "@blast/server/modules/launchpad-telemetry/http.ts";
+import { parsePageTiming } from "#web/lib/live-stream/page-timing.ts";
 import { parseTimingReport } from "#web/lib/live-stream/live-timing.ts";
 
 export const runtime = "nodejs";
@@ -30,6 +31,19 @@ export async function POST(request: Request): Promise<Response> {
   try {
     body = JSON.parse(read.text);
   } catch { /* refused below */ }
+  const visit = parsePageTiming(body);
+  if (visit) {
+    const fields: Record<string, string | number | boolean> = {
+      page: visit.page,
+      continent: continent(request),
+      left_before_ready: visit.ready_ms === null,
+    };
+    if (visit.ready_ms !== null) fields.ready_ms = visit.ready_ms;
+    if (visit.worst_age_ms !== null) fields.worst_age_ms = visit.worst_age_ms;
+    if (visit.interaction_ms !== null) fields.interaction_ms = visit.interaction_ms;
+    observeMetric("page.timing", fields);
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
   const report = parseTimingReport(body);
   if (!report) return new Response(null, { status: 400 });
   const fields: Record<string, string | number> = { transport: report.transport, continent: continent(request) };

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
@@ -15,8 +16,8 @@ import { coinIdentity, pageLifecycle, venueRoute } from "#web/components/launchp
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
-import { readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
-import { initialMarketDependencies, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
+import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
@@ -113,8 +114,8 @@ async function readEntryChart(
   const wide = chartFor(all);
   if (typeof wide === "string") return { chart, snapshot };
   const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
-  // A failed wider read keeps the range already read, so the page still opens on candles.
-  if (wider.pools.some(([, read]) => read.section.state === "unavailable")) return { chart, snapshot };
+  const bounded = new Map(snapshot.pools);
+  if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
   return { chart: wide, snapshot: wider };
 }
 
@@ -138,7 +139,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   if (!poolCoin) {
     return (
       <>
-        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />} />
+        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
+          timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
         <CoinTypeTag coinType={coin.coinType} />
       </>
     );
@@ -206,9 +208,11 @@ async function renderLaunchCoin(
     : null;
   const chartFor = (query: URLSearchParams) =>
     chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, savedControls);
-  const [{ chart, snapshot: initialChart }, initialActivity] = await Promise.all([
+  // Seed the quote rate alongside the entry chart so its market cap can paint with the first HTML.
+  const [{ chart, snapshot: initialChart }, initialActivity, quoteRate] = await Promise.all([
     readEntryChart(chartFor, chartQuery, market),
     market ? readActivityPage(launchId, listStart(launchId, anchor), market) : undefined,
+    market ? initialQuoteRate(identity.quoteType, new Headers(requestHeaders)) : null,
   ]);
   const slots = coinTerminalSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
@@ -219,7 +223,9 @@ async function renderLaunchCoin(
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;
   return (
     <LiveScreen enabled={flags.liveScreen}>
-      <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      <HydrationBoundary state={quoteRate ?? undefined}>
+        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>
   );

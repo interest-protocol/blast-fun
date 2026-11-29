@@ -44,10 +44,12 @@ export type FeelPlayOptions = Readonly<{
    * may not be the reader's doing.
    */
   fresh?: boolean;
+  /** Own confirmations and the opt-in preview do not consume the market tick budget. */
+  personal?: boolean;
 }>;
 
 const TRADE_MIN_GAP_MS = 1_200;
-const isCurveTrade = (signal: FeelSignal) => signal.kind === "curve-buy" || signal.kind === "curve-sell";
+export const isCurveTrade = (signal: FeelSignal) => signal.kind === "curve-buy" || signal.kind === "curve-sell" || signal.kind === "curve-big-buy";
 
 export type FeelRefusal = "trade-rate" | "no-gesture" | "hidden" | "tap-rate" | "money-event" | "stale";
 
@@ -80,7 +82,7 @@ export class FeelGate {
     if (!this.#visible()) return "hidden";
     const now = this.#now();
     if (options.fresh === true && now - this.#lastGesture > FEEL_FRESH_GESTURE_MS) return "stale";
-    if (isCurveTrade(signal) && now - this.#lastTrade < TRADE_MIN_GAP_MS) return "trade-rate";
+    if (!options.personal && isCurveTrade(signal) && now - this.#lastTrade < TRADE_MIN_GAP_MS) return "trade-rate";
     if (signal.kind === "tap" && now - this.#lastTap < FEEL_TAP_MIN_GAP_MS) return "tap-rate";
     if (FEEL_MONEY_KINDS.has(signal.kind)) {
       const last = this.#lastMoney.get(signal.kind);
@@ -96,7 +98,7 @@ export class FeelGate {
   admit(signal: FeelSignal, options: FeelPlayOptions = {}): boolean {
     if (this.refusal(signal, options) !== null) return false;
     const now = this.#now();
-    if (isCurveTrade(signal)) this.#lastTrade = now;
+    if (!options.personal && isCurveTrade(signal)) this.#lastTrade = now;
     if (signal.kind === "tap") this.#lastTap = now;
     if (FEEL_MONEY_KINDS.has(signal.kind)) this.#lastMoney.set(signal.kind, now);
     return true;

@@ -114,6 +114,8 @@
 /* The Swap board's top line: the side's label and its balance, 12px muted, at either end. The trade rail's pay line holds its balance chip's height (a line plus 6px of padding, under 24px) from the first paint, so the box does not grow when the balance arrives; lines with no chip keep their own height. */
 .amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .amt[data-ui-field-variant="amount"] > .amtTop { min-height: 1.5rem; }
+/* Hold the coin picker's 44px in both the trade rail and the swap loading form. */
+.amt[data-ui-field-variant="amount"] > .amtRow, .loadingAmount { min-height: max(44px, 2.75rem); }
 .amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
 /* The balance beside its label: the figure stays on one line, held to its ticker by a no-break space; a long ticker breaks inside itself (the shared `.ticker`), so it shows in full here. */
 .amtTop > span:last-child { min-width: 0; text-align: right; }
@@ -396,6 +398,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .loadingAmount { font-size: 2.125rem; font-weight: 600; letter-spacing: -.045em; }
 /* The loading form (SwapLoading): the amount at the read-out's line height, the coin at the chip's size, the details row at the trigger's height. */
 .loadingValue { flex: 1; min-width: 0; line-height: 3.125rem; }
+.swapDialog .loadingValue { line-height: 2.625rem; }
 .loadingChip { flex: none; display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.9375rem; letter-spacing: normal; }
 /* MA-8: the placeholders wait 300 ms, so a quick load never flashes them; the boxes hold their size from the start. */
 .swapLoading > [aria-hidden="true"] { animation: coinsWait var(--t4) step-end; }

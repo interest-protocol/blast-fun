@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -36,7 +37,7 @@ import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGat
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { loadableOf, useSeededQuery, type Loadable } from "#web/lib/query/seed.ts";
-import type { PresaleListStatus, PresaleStatusCounts, SocialPresaleListPage, SocialPresaleSummary, SocialPresaleViewerResponse } from "@blast/core/web/contracts/presales.ts";
+import type { FeaturedPresalesRead, PresaleListStatus, PresaleStatusCounts, SocialPresaleListPage, SocialPresaleSummary, SocialPresaleViewerResponse } from "@blast/core/web/contracts/presales.ts";
 
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
@@ -83,7 +84,7 @@ export type PresalesListProps = Readonly<{
   calendarEnded?: SocialPresaleListPage | null;
   calendarRange?: CalendarRange;
   watchlist?: PresaleWatchlist;
-  featured?: readonly SocialPresaleSummary[] | null;
+  featured?: FeaturedPresalesRead | null;
   featuredEnabled?: boolean;
   initialPinSeed?: string;
 }>;
@@ -133,7 +134,7 @@ export function PresaleRow({ sale, now, viewer }: Readonly<{ sale: SocialPresale
   const following = viewer?.[sale.presale_id]?.following ?? [];
   const followed = following.slice(0, 3);
   const attribution = following.length === 1
-    ? `${following[0].account.display_name ?? following[0].account.callsign} backed`
+    ? `${personName(following[0].account)} backed`
     : `${following.length} people you follow backed`;
   const funding = catalogFunding(sale);
   const fundingDescriptionId = useId();
@@ -351,7 +352,7 @@ function useFeaturedSales({ featured, featuredEnabled, initialPinSeed = "", nowM
   const [seed] = useState(() => initialPinSeed);
   const visible = featuredVisible(view);
   const query = useSeededQuery({ ...featuredPresalesQuery(), enabled: featuredEnabled === true && visible }, featured, nowMs, client);
-  const sales = visible ? shuffleFeatured(eligibleFeatured(query.data ?? [], now), seed) : [];
+  const sales = visible ? shuffleFeatured(eligibleFeatured(query.data?.presales ?? [], now), seed) : [];
   // The hero can show pins outside the catalog's current tab or pages.
   const viewer = useViewerPresales(sales.map(sale => sale.presale_id));
   return { sales, viewer };

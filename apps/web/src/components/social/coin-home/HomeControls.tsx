@@ -31,7 +31,7 @@ export function SourceTabs({ source, onSource, ids }: Readonly<{ source: HomeSou
 const TAB_OPTIONS = HOME_TAB_KEYS.map((key) => [key, HOME_TABS[key].label] as const);
 
 /**
- * Discover's five tabs (plan decision 1), each a stage and an order, on one row that scrolls sideways when narrow.
+ * Discover's stage tabs scroll sideways when the row is too narrow.
  * A header sort the tabs do not name leaves no tab selected; every tab controls the one list.
  */
 export function CoinTabs({ state, onChange, onIntent, panelId }: ViewProps & Readonly<{ panelId: string; onIntent?: (tab: HomeTab) => void }>) {

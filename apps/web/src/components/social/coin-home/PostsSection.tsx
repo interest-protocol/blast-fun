@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import clsx from "clsx";
 import Link from "next/link";
@@ -30,7 +31,7 @@ const viewOf = (data: FeedPages) => ({ items: feedItems(data), asOf: latestAsOf(
 function PostAuthor({ item, handle = false }: Readonly<{ item: FeedItem; handle?: boolean }>) {
   const actor = item.actor;
   const coin = item.presale;
-  const author = actor?.type === "account" ? actor.display_name ?? actor.callsign : actor?.type === "address" ? actor.short : coin?.name ?? "Blast";
+  const author = actor?.type === "account" ? personName(actor) : actor?.type === "address" ? actor.short : coin?.name ?? "Blast";
   return <div className={styles.postAuthor}>
     {actor?.type === "account" ? <Avatar callsign={actor.callsign} size={30} src={actor.avatar_url} /> : actor?.type === "address" ? <WalletAvatar hue={walletHue(actor.short)} /> : coin ? <PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} src={coin.icon_url} size={34} /> : <Avatar callsign="blast" size={30} src={null} />}
     <div className={styles.identText}>{actor?.type === "account" ? <Link className={styles.tName} title={hoverExcerpt(author)} href={actor.path}>{author}</Link> : <span className={styles.tName} title={hoverExcerpt(author)}>{author}</span>}{handle && actor?.type === "account" ? <span className={styles.coinName} title={`@${actor.callsign}`}>@{actor.callsign}</span> : null}</div>
@@ -91,9 +92,9 @@ export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedP
     }
     pagination.onPage(page);
   };
-  if (!query.data || (items.length === 0 && query.isError)) return <TableCard>{query.isError ? <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Posts couldn’t load" /> : <ListSkeleton rows={3} />}</TableCard>;
+  if (!query.data || (items.length === 0 && query.isError)) return <TableCard timing="pending">{query.isError ? <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Posts couldn’t load" /> : <ListSkeleton rows={3} />}</TableCard>;
   const delayed = (query.data.asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS;
-  return <TableCard>
+  return <TableCard timing={delayed || query.isError || query.isPlaceholderData ? "pending" : "settled"} asOf={query.data.asOf?.timestamp_ms} maxAgeMs={SOCIAL_FEED_DELAYED_LAG_MS}>
     {delayed ? <p className={styles.marketNotice} role="status">Activity is delayed.</p> : null}
     {query.isError ? <p className={styles.marketNotice} role="alert">Posts couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
     {items.length === 0 ? <EmptyState listEmpty title="No posts yet" /> : <>

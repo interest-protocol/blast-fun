@@ -488,6 +488,7 @@
 /* Search and sound share the same header controls at every width. */
 .topbarTools { display: flex; align-items: center; }
 .topbarTool { flex: none; }
+@media (pointer: coarse) { .topbar .desktopAudio { display: none; } }
 /* Keep the balance anchored while the Deposit label's font loads. */
 .topbar .deposit { width: 5rem; flex: 0 0 5rem; }
 .accountBalance { width: 14rem; flex: 0 0 14rem; justify-content: space-between; }

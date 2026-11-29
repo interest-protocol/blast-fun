@@ -4,7 +4,9 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
+import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
@@ -38,15 +40,17 @@ import { poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-m
 import type { LaunchPageDetails } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import type { LegacyCoinMarket } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
-import { ChartPriceLaunch, useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
-import { ChartMarketCapSupply, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
@@ -168,18 +172,21 @@ function circulatingSupply(view: View): MarketCapSupply | null {
   return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
-/** The 24h move of the market cap, from the coin's live stats. */
-function capChange(changeBps: number | null | undefined): PriceMoveLabel | null {
-  return changeBps == null ? null : { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
+/** The 24h move of the market cap, from the coin's live stats: undefined while it is still read, null when there is none. */
+function capChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
+  if (changeBps == null) return changeBps;
+  return { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
 }
 
 /**
- * The market cap leads once the page has a supply and a rate; the price stays small under it in the
- * chosen currency. Without either, the price leads, as on a coin with no supply.
+ * The market cap leads once the page has a supply and a rate, and as a dash while that rate is read; the
+ * price stays small under it in the chosen currency. Without either, the price leads, as on a coin with no supply.
  */
 function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
   const capRate = useMarketCapRate();
-  if (capRate == null || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
+  const leads = useMarketCapLeads();
+  if (!leads || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
+  if (capRate == null) return { cap: { figure: NO_VALUE, reserve: null }, capUsd: null };
   const caps = poolPrices(units.memeDecimals, units.quoteDecimals, capRate);
   return {
     cap: {
@@ -190,14 +197,19 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
-function MarketPrice({ units, price, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
-  units: PriceUnits | null; price?: string | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
+  units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; coinType?: string | null;
 }>) {
+  const price = read?.price;
   const last = useLastPrice(price);
+  const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
+  const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
+  const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
+    timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? capChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
     activity={activity} showCurrency={showCurrency} />;
 }
@@ -206,12 +218,9 @@ function MarketPrice({ units, price, tradeId = null, activity, showCurrency, cha
 function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: PriceUnits | null; price?: string | null; changeBps: number | null | undefined; coinType: string | null }>) {
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
-  const reading = useCoinPriceCurrency()?.reading;
-  // While the rate is still being read (cap null), and until the first stats frame lands (changeBps
-  // undefined), the move keeps its space unseen, so the byline below does not move. A frame with no
-  // day's move (null) holds nothing.
-  if (cap === null && reading) return changeBps !== null && <PriceChange />;
-  return cap && <>{(change || changeBps === undefined) && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
+  // Beside the market cap (a dash while its rate is read), a known move shows. One still on its way (undefined)
+  // keeps its space unseen, so the byline below does not move when it lands; a known-absent one (null) holds none.
+  return cap && <>{change !== null && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
@@ -234,16 +243,16 @@ function shownHolders(stats: LiveCoinStats | null, read: number | null | undefin
 function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null }>) {
   const { economics, coin, venue, lifecycle } = view;
   const holders = shownHolders(stats, coin?.stats.holders);
-  const volume = useHomeDayVolume(view.identity.coinType, streamed);
+  const market = useHomeCoinMarket(view.identity.coinType, streamed);
   const currency = useCoinPriceCurrency();
   const rate = exactDecimal(currency?.rate);
   const fdv = fdvInQuote(economics?.price, economics?.inputs.currencySupply, economics?.inputs.quoteDecimals);
   const fdvLabel = fdv && rate ? readableUsd(exactText(multiplyExact(fdv, rate))) : null;
-  if (!fdvLabel && holders === null && volume == null && !venue) return null;
+  if (!fdvLabel && holders === null && market.volume == null && !venue) return null;
   return <dl className={styles.stats}>
     {fdvLabel && <Fact label="FDV"><LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvLabel}</LiveFigureCue></Fact>}
     {holders === null ? null : <Fact label="Holders">{holders.toLocaleString("en-US")}</Fact>}
-    {volume == null ? null : <Fact label="Volume 24h">{volume}</Fact>}
+    {market.volume == null ? null : <Fact label="Volume 24h" timing={market}>{market.volume}</Fact>}
     {venue ? <Fact label={lifecycle === "migrated" ? "Trading on" : "Graduates to"}><DexIdentity venue={venue} size={18} /></Fact> : null}
   </dl>;
 }
@@ -468,6 +477,15 @@ function LifecycleRefresh({ lifecycle }: Readonly<{ lifecycle: string | null }>)
   return null;
 }
 
+function indexedMarketTiming(page: CoinPage, graduated: boolean) {
+  const parts = [graduated ? page.venue : page.curve, page.coin];
+  const stamps = parts.flatMap((part) => part?.provenance?.timestampMs ?? []);
+  return {
+    "data-timing-state": parts.some((part) => part?.state !== "available" && part?.state !== "empty") ? "pending" : "settled",
+    "data-timing-as-of": stamps.length ? Math.min(...stamps) : undefined,
+  };
+}
+
 function CoinMarket({ snapshot, page, creatorXHandle, chart, activity, poolKey, checkpoint, expected }: Readonly<{
   snapshot: View; page: CoinPage; creatorXHandle?: string; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
@@ -480,18 +498,22 @@ function CoinMarket({ snapshot, page, creatorXHandle, chart, activity, poolKey, 
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
-  const price = useChartPrice(poolKey, null, page.launchId);
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId);
+  const price = priceRead?.price != null ? priceRead : null;
+  const units = priceUnits(view);
+  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);
+  const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
-  const recent = context && <ChartLastTrade placement="headline" />;
+  const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
-    <div className={styles.market}>
+    <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       <Reconnecting live={live} />
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
-        price={<MarketPrice units={priceUnits(view)} price={price?.price} tradeId={tradeId && price?.cursor ? tradeId : null}
-          showCurrency={view.identity.quoteType !== null} activity={recent} changeBps={live.stats?.changeBps} coinType={view.identity.coinType} />}
-        foot={<><MarketCapFoot units={priceUnits(view)} price={price?.price} changeBps={live.stats?.changeBps} coinType={view.identity.coinType} /><span className={styles.byline}><CreatorByline handle={creatorXHandle} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span></>} />
+        price={<MarketPrice units={units} read={priceRead} tradeId={price?.cursor ? tradeId : null}
+          showCurrency={view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
+        foot={<><MarketCapFoot units={units} price={price?.price} changeBps={changeBps} coinType={view.identity.coinType} /><span className={styles.byline}><CreatorByline handle={creatorXHandle} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span></>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
@@ -524,40 +546,79 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
 }
 
 /**
- * The 24h volume Home shows for this coin (curve trades plus DEX swaps), from Home's read of it, so a page read
- * never swaps it for the current pool's own tape. The streamed stats win once they send `volume_24h` and are
- * newer than that Home read, so the figure never steps back to an older read.
+ * Home's read of this coin (one shared entry: every figure below reads the same request), and the streamed stats
+ * once they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
-function useHomeDayVolume(coinType: string | null, streamed: LiveCoinStats | null): ReactNode {
-  return useHomeCoinMarket(coinType, streamed).volume;
-}
-
-/**
- * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
- * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
- */
-function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null): Readonly<{ volume: ReactNode; holders: number | null; fdvUsd: string | null }> {
-  const { data, isLoading } = useQuery({
+function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
+  const { data, isLoading, isError, isPlaceholderData, isStale } = useQuery({
     ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, true),
     refetchInterval: marketPoll(useLiveListening()),
   }, useAppQueryClient());
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
+  const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
+  return { coin, stats, isLoading, pending, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+}
+
+function homeFdvTiming(
+  { coin, stats }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "stats">,
+  discovery: ReturnType<typeof useLegacyMarket> | undefined,
+) {
+  if (stats?.fdvUsd != null) return undefined;
+  if (coin?.fdv_usd == null) return discovery?.fdvUsd != null ? discovery.fdvTiming : undefined;
+  if ("retainedMarketAsOf" in coin) {
+    return { pending: true, asOf: typeof coin.retainedMarketAsOf === "number" ? coin.retainedMarketAsOf : undefined };
+  }
+}
+
+/**
+ * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
+ * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
+ */
+function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, discovery?: ReturnType<typeof useLegacyMarket>) {
+  const source = useHomeCoin(coinType, streamed);
+  const { coin, stats, isLoading, pending: sourcePending, asOf } = source;
+  const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
+  const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
+  const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
   return {
-    volume: dayVolumeText(coin, stats) ?? (isLoading ? <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span> : undefined),
+    fdvPending,
+    fdvTiming: homeFdvTiming(source, discovery),
+    volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
     holders: shownHolders(stats, coin?.holders),
-    fdvUsd: stats?.fdvUsd ?? coin?.fdv_usd ?? null,
+    fdvUsd,
+    pending: sourcePending || fdvPending !== undefined,
+    asOf,
   };
+}
+
+/**
+ * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
+ * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
+ * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current. Undefined while it is
+ * still being read (the slot is held); null when there is none.
+ */
+function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamEnabled: boolean): number | null | undefined {
+  const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
+  const rate = useCoinPriceCurrency()?.rate;
+  if (stats?.changeBps != null) return stats.changeBps;
+  if (!coin) return isLoading || (streamEnabled && !stats) ? undefined : null;
+  const asOf = price?.provenance.timestampMs;
+  if (!price || !units || !rate || asOf == null) return coin.change_24h_bps;
+  const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
+  if (!prices.usd) return coin.change_24h_bps;
+  const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
+  return repriced.change_24h_bps ?? coin.change_24h_bps;
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{
   view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null;
 }>) {
   // Without the venue's read (an outage) the page shows no market figures, the day's volume among them.
-  const volume = useHomeDayVolume(view.pool ? view.identity.coinType : null, streamed);
+  const market = useHomeCoinMarket(view.pool ? view.identity.coinType : null, streamed);
   return <MarketOverview fdv={stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd)} holders={shownHolders(stats, view.coin?.stats.holders)}
-    volumeFigure={volume} venue={view.venue} tradeId={tradeId} />;
+    volumeFigure={market.volume} timing={market} venue={view.venue} tradeId={tradeId} />;
 }
 
 function coinPageMarket(page: CoinPage, view: View) {
@@ -631,12 +692,15 @@ function LegacyMarketDetails({ market, decimals, symbol }: Readonly<{ market?: L
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
 function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean) {
-  const { data, isRefetchError } = useQuery({
+  const { data, isLoading, isRefetchError, isStale } = useQuery({
     ...legacyCoinMarketQuery(),
     enabled,
     refetchInterval: listening ? false : (query) => pollInterval(60_000, query),
   }, useAppQueryClient());
-  return { market: data?.legacyMarket?.[coinType], fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
+  const market = data?.legacyMarket?.[coinType];
+  const asOf = market?.fdvAsOfMs;
+  const fdvTiming = { pending: isStale || asOf === undefined, asOf, maxAgeMs: PORTFOLIO_PRICE_MAX_AGE_MS };
+  return { isLoading, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
@@ -651,27 +715,26 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
     quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
   };
-  const price = useChartPrice(poolKey);
+  const price = useChartPriceRead(poolKey);
   const liveScreen = useLiveScreen();
   // Both pools of the Trades list (at most a stream's two), so neither waits on a poll while the other streams.
   const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
   useReportListening(live.live);
-  const { market, fdvUsd: readFdvUsd } = useLegacyMarket(coinType, !major, useLiveListening());
+  const discovery = useLegacyMarket(coinType, !major, useLiveListening());
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
-  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats);
-  const fdvUsd = homeMarket.fdvUsd ?? readFdvUsd;
+  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
-  return <div className={styles.page} data-legacy-coin="" data-coin-page="">
+  return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
     <CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
         <div className={styles.market}>
           <Reconnecting live={live} />
-          <ChartCard head={<MarketPrice units={units} price={price?.price} tradeId={price?.cursor} showCurrency={!major} />}
+          <ChartCard head={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={!major} />}
             foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
-          <MarketOverview fdv={major ? null : fdvUsd} holders={homeMarket.holders}
-            volumeFigure={homeMarket.volume} venue={major ? null : poolKey.split(":")[0]} />
+          <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
+            volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />
           <Card title="Trades">
             <SectionBoundary subject="trades" key={poolKeys.join()}>
               <IndexedPoolTrades poolKeys={poolKeys} units={units} />
@@ -680,7 +743,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         </div>
       </CoinPriceCurrencyProvider>
       {trade == null ? null : <CoinTradePlacement execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
-      <LegacyMarketDetails market={market} decimals={decimals} symbol={symbol} />
+      <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
     </div>
   </div>;
 }
@@ -697,7 +760,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
   const liveScreen = useLiveScreen();
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
-  return <div className={styles.page} data-bonding-coin="" data-coin-page="">
+  return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>

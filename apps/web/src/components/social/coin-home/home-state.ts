@@ -175,18 +175,14 @@ export const SORT_LABELS: Readonly<Record<HomeSort, string>> = { relevant: "Tren
 /** Blast mode's names: its Trending tab is the Volume order, so the blended score keeps the name Relevant there. */
 export const BLAST_MODE_SORT_LABELS: Readonly<Record<HomeSort, string>> = { ...SORT_LABELS, relevant: "Relevant" };
 /**
- * Home's five coin tabs (plan decision 1): each is a stage and the order it
- * opens on. The tab Home opens on is always first: Trending, then
- * Graduating (the curves closest to graduating), New, Graduated and Last
- * trade (Jose, 2026-11-28). Trending is the blended score (URL key
- * `relevant`).
+ * Each Home tab opens a stage in its default order. Trending opens first
+ * and uses the blended score (URL key `relevant`).
  */
 export const HOME_TABS = {
   trending: { label: "Trending", stage: "all", sort: "relevant" },
   almost: { label: "Graduating", stage: "almost", sort: "progress" },
   new: { label: "New", stage: "new", sort: "newest" },
   graduated: { label: "Graduated", stage: "graduated", sort: "market_cap" },
-  last: { label: "Last trade", stage: "all", sort: "last_trade" },
 } as const satisfies Record<string, Readonly<{ label: string; stage: HomeStage; sort: HomeSort }>>;
 export type HomeTab = keyof typeof HOME_TABS;
 export const HOME_TAB_KEYS = Object.keys(HOME_TABS) as HomeTab[];

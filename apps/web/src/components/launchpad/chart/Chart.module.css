@@ -266,6 +266,15 @@
   scrollbar-width: none;
 }
 .compactTools > * { flex: none; scroll-snap-align: start; }
+.compactTools .unitChoice { padding-block: 0; }
+/* On the smallest phones, the range picker still shows the interval when opened. */
+@container (width < 23rem) {
+  .compactTools:has(.unitChoice) .filterInterval { display: none; }
+  .compactHead .compactTools:has(.unitChoice) .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] {
+    --control-pad-end: 0;
+    min-inline-size: 44px;
+  }
+}
 .tradersToggle {
   display: inline-flex;
   align-items: center;
@@ -302,6 +311,7 @@
   /* The row fills the head: the range at the start, Traders at the end. */
   .compactTools { flex-grow: 1; margin-inline-start: 0; }
   .compactTools > .tradersToggle { margin-inline-start: auto; }
+  .compactTools .unitChoice[data-size="touch"] > button { padding-inline: .25rem; }
   /* The range's text starts on the plot's left edge, in line with the move and byline under it. */
   .compactHead .compactTools .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] { --control-pad-start: 0; }
 }

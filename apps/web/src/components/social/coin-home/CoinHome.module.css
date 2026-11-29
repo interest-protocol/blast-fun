@@ -153,6 +153,12 @@
 .mcap, .change, .vol, .holders { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mcap { font-weight: 600; }
 .mcap[data-stale] { color: var(--muted); }
+.saleRaised > [data-slot] { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; }
+/* A quote with no mark names itself; a long ticker shortens so the amount never spills into the coin's name. */
+.saleRaised { max-width: 100%; }
+.quoteSym { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A sale's figure names itself at every width ("1.2K raised", "14 backers"), in the phone labels' type. */
+.unit { font-weight: 400; color: var(--muted); font-size: 0.75rem; }
 .changeWindow { font-size: 0.75rem; color: var(--muted); font-weight: 400; }
 .change { font-size: 0.875rem; color: var(--ink-2); }
 /* Room for a trade's brief wash, without moving the figure. */
@@ -178,7 +184,9 @@
 @media (pointer: coarse) { .rowActions button { min-width: 44px; min-height: 44px; } }
 .up { color: var(--up); }
 .down { color: var(--down); }
-.metricLoading { display: inline-block; width: 2rem; height: 0.5rem; border-radius: var(--r-inner); background: var(--hair); animation: coin-pulse 1.2s ease-in-out infinite; }
+/* MA-8: reserve the space immediately and wait 300 ms before showing the placeholder. */
+.metricLoading { display: inline-block; width: 2rem; height: 0.5rem; border-radius: var(--r-inner); background: var(--hair); animation: coin-pulse 1.2s ease-in-out 300ms infinite, metricWait 300ms step-end; }
+@keyframes metricWait { from { opacity: 0; } }
 /* Leave room for the empty action or initial retry while the result is pending. */
 .coinResult { display: grid; min-height: 9.5rem; }
 .coinResult > * { justify-content: center; }
@@ -423,6 +431,8 @@ a.name:active { opacity: .6; }
   .vol, .holders { color: var(--ink); font-weight: 600; }
   .vol::after { content: " vol"; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
   .holders::after { content: " holders"; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+  .holders[data-backers]::after { content: none; }
+  .holders:empty::after { content: none; }
   .change { grid-column: 3; grid-row: 2; font-size: 0.75rem; line-height: 1.3; }
   .rowActions { grid-column: 4; grid-row: 1 / 3; min-width: 0; opacity: 1; }
   .rowActions:empty { display: none; }
@@ -469,7 +479,7 @@ a.name:active { opacity: .6; }
   .sectionTools:has(> .coinHead) { flex-basis: 100%; }
   .coinHead > .sources:global(.seg) { display: grid; flex: 1 0 100%; min-width: 0; grid-auto-columns: minmax(0, 1fr); }
   .coinHead > .sources:global(.seg) :global([role="tab"]) { min-height: 44px; padding-inline: 0.5rem; }
-  /* The five coin tabs fit a phone: the word is the target (44px tall, 8px apart). Under 375px the words drop to 12px (below); under 360px the row scrolls. */
+  /* Keep each tab word inside a touch target at least 44px wide. */
   .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { min-width: 44px; padding-inline: 0; }
   /* The thumb reaches into the gaps, so the picked word keeps its breathing room. */
   .coinTabs :global(.seg-ind) { box-sizing: content-box; margin-inline-start: -0.1875rem; padding-inline: 0.1875rem; }
@@ -494,7 +504,7 @@ a.name:active { opacity: .6; }
   .card { padding: 0.5rem 0 1.25rem; }
   .row.traderCols { padding-inline: 0; }
 }
-/* Under 375px the tab words drop to 12px, so all five still fit a 360px phone. */
+/* Use compact tab labels on narrow phones. */
 @media (max-width: 374px) {
   .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { font-size: 0.75rem; }
 }
@@ -515,7 +525,8 @@ a.name:active { opacity: .6; }
 }
 @media (prefers-reduced-motion: reduce) {
   .item, .row, .card, .rowActions { transition: none; }
-  .tapeLive i, .metricLoading, .skLine { animation: none; }
+  .tapeLive i, .skLine { animation: none; }
+  .metricLoading { animation: metricWait 300ms step-end !important; }
   .sectionsMenu, .metricTip { transition: opacity var(--t1) linear; }
   .sectionsMenu[data-starting-style], .sectionsMenu[data-ending-style], .metricTip[data-starting-style], .metricTip[data-ending-style] { transform: none; }
 }

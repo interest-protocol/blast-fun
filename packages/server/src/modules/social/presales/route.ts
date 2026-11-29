@@ -9,6 +9,7 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import {
+  FEATURED_PRESALES_AS_OF_HEADER,
   PRESALE_LIST_DEFAULT_LIMIT,
   PRESALE_LIST_MAX_LIMIT,
   PRESALE_LIST_SORTS,
@@ -116,11 +117,11 @@ export async function readPresaleListPage(
 /** Resolve Home's admin pins in one canonical batch, keeping newest-pin order and the list's visibility rules. */
 export async function readFeaturedPresales(database: ReadableDatabase, nowMs: number) {
   const db = chainViewsOnly(database);
-  await asOfOrUnavailable(db);
+  const asOf = await asOfOrUnavailable(db);
   const pins = await db.read<{ presale_id: string }>(`SELECT presale_id FROM social_presale_pins
     ORDER BY pinned_at DESC, presale_id COLLATE "C" DESC`);
   const ordered = pins.rows.map((pin) => pin.presale_id);
-  if (ordered.length === 0) return [];
+  if (ordered.length === 0) return { presales: [], asOfMs: asOf.timestamp_ms };
   const summaries = new Map((await readSummaries(db, ordered)).map((row) => [row.presale_id, summaryOf(row, nowMs)]));
   const featured = ordered.flatMap((id) => {
     const sale = summaries.get(id);
@@ -128,7 +129,7 @@ export async function readFeaturedPresales(database: ReadableDatabase, nowMs: nu
       ? [sale]
       : [];
   });
-  return withBackerSamples(db, featured);
+  return { presales: await withBackerSamples(db, featured), asOfMs: asOf.timestamp_ms };
 }
 
 /** One sale, exactly as the route answers it, or null when blast-infra has no such sale. */
@@ -184,8 +185,13 @@ export function createSocialPresaleRoutes(dependencies: SocialPresaleRouteDepend
   const publicSpec = (name: string) => ({ name, auth: "none", bucket: "social_read_presales", cache: "public" }) as const;
   return Object.freeze({
     featured: Object.freeze({
-      GET: kit.route(publicSpec("GET /api/social/presales/featured"), async (context) =>
-        context.json({ presales: await publicRead("featured", () => readFeaturedPresales(database(), now()), 10_000) })),
+      GET: kit.route(publicSpec("GET /api/social/presales/featured"), async (context) => {
+        // Older backend instances cache just the rows while a rolling deploy is in progress.
+        const { presales, asOfMs } = await publicRead("featured:with-watermark", () => readFeaturedPresales(database(), now()), 10_000);
+        const response = context.json({ presales });
+        response.headers.set(FEATURED_PRESALES_AS_OF_HEADER, String(asOfMs));
+        return response;
+      }),
     }),
     list: Object.freeze({
       GET: kit.route(publicSpec(SOCIAL_PRESALE_LIST_ROUTE), async (context) => {

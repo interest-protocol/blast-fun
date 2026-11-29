@@ -10,7 +10,10 @@ import type { PrivateHandlers } from "./handler.ts";
 
 /** The business owners are lazy, canonical and executed exclusively by Bun routes. */
 export const IDENTITY_HANDLERS = {
-  "social.me": (request, { client }) => socialMeRoute().GET(request, client),
+  "social.me": (request, { client, proof }) => {
+    const me = socialMeRoute();
+    return (proof.purpose === "ssr-read" ? me.readForPage : me.GET)(request, client);
+  },
   "social.accounts.create": (request, { client }) =>
     socialAccountCreationRoutes().create.POST(request, client),
   "social.callsign": (request, { client }) =>

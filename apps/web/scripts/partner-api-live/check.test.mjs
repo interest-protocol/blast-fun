@@ -325,7 +325,7 @@ test('compiled transport reaches backend admin and satisfies the unchanged produ
   const origin = await listen((request, response) => {
     calls.push({ destination: 'candidate', headers: request.headers });
     const incoming = new Request('http://127.0.0.1' + request.url, { headers: request.headers });
-    const address = frontendClientAddress(incoming, { vercel: true, localRun: false });
+    const address = frontendClientAddress(incoming, { vercel: true, localRun: false, cloudflareKey: null });
     response.writeHead(request.url.startsWith('/api/admin/') ? 404 : address ? 200 : 503,
       { 'Content-Type': 'application/json' });
     response.end('{}');

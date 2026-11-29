@@ -1,6 +1,7 @@
 "use client";
 
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
+import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -159,6 +160,16 @@ function traderTotal(data: HomeTradersPage): string {
   return `${countWords(data.total, "trader", "traders")}${data.search ? " found · Ranks are global" : " ranked"}`;
 }
 
+function traderTiming(query: ReturnType<typeof useTraderRead>, searchFailed: boolean) {
+  const asOf = query.data?.as_of;
+  const pending = [!query.data, query.isError, query.isPlaceholderData, searchFailed, (asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS].some(Boolean);
+  return {
+    timing: pending ? "pending" as const : "settled" as const,
+    asOf: asOf?.timestamp_ms,
+    maxAgeMs: SOCIAL_FEED_DELAYED_LAG_MS,
+  };
+}
+
 export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number }>) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -177,7 +188,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
     <div role="status" className="sr">
       {traderCount(query.data, query.isError)}
     </div>
-    <TableCard>
+    <TableCard {...traderTiming(query, issue !== null)}>
       {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending}>
         <TraderContent data={query.data} error={query.isError} rows={pagination.rows} open={open}
           onToggle={(key) => setOpen((current) => current === key ? null : key)} onRetry={() => void query.refetch()} />

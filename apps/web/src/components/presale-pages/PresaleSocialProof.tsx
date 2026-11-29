@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import styles from "./PresaleSocialProof.module.css";
 
 function BackerAvatar({ person }: Readonly<{ person: SocialPresalePerson }>) {
   const [open, setOpen] = useState(false);
-  const name = person.display_name ?? person.callsign;
+  const name = personName(person);
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger
       aria-label={`${name} backed this.`}
@@ -53,7 +54,7 @@ export function PresaleSocialProof({ following }: Readonly<{ following: readonly
               <ul className={styles.list}>
                 {remaining.map(person => <li className={styles.person} key={person.callsign}>
                   <span aria-hidden="true" className={styles.avatar}><AccountAvatar accountId={person.callsign} avatarUrl={person.avatar_url} size={24} /></span>
-                  <span className={styles.name}>{person.display_name ?? person.callsign}</span>
+                  <span className={styles.name}>{personName(person)}</span>
                 </li>)}
               </ul>
             </PopoverSurface>

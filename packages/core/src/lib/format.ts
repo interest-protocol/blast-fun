@@ -235,6 +235,18 @@ export function shortAddress(address: string, head = 6, tail = 4): string {
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
 }
 
+const RAW_ADDRESS = /^0x[0-9a-fA-F]{10,}$/;
+
+/**
+ * A person's name for a row: their display name, else their callsign (`@callsign` with `handle`). A raw
+ * address used as a name is shortened like an address (`0x1a2b…9f0e`, never `@`); copy the full value elsewhere.
+ */
+export function personName(person: Readonly<{ display_name?: string | null; callsign: string }>, handle?: "@"): string {
+  const display = person.display_name?.trim();
+  if (display) return RAW_ADDRESS.test(display) ? shortAddress(display) : display;
+  return RAW_ADDRESS.test(person.callsign) ? shortAddress(person.callsign) : `${handle ?? ""}${person.callsign}`;
+}
+
 /** `one` for exactly one, else `many`: `plural(n, "coin", "coins")`. */
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
@@ -340,8 +352,8 @@ export function shortFloor(value: number): string {
 
 /**
  * A raised figure as every surface shows it (the USDC path of the reference's
- * `qsRaised`): rounded down while the sale is still filling (to the cent
- * under a dollar), one step under its target where that would read the same,
+ * `qsRaised`): floors the supplied dollars while the sale is still filling
+ * (on detail reads the server has already rounded them to cents), one step under its target where that would read the same,
  * and `short()` from its target, where rounding down would hide an
  * oversubscription.
  */
@@ -381,14 +393,14 @@ export function times2(value: number): string {
   return `${value.toFixed(2)}×`;
 }
 
-/** What a P&L cell reads without a figure (the gate's Positions table): an en dash. */
-export const NO_PNL = "–";
+/** What a P&L cell reads without a figure (the gate's Positions table). */
+export const NO_PNL = NO_VALUE;
 
 /**
  * R3-32's P&L as the gate writes it (FEATURE-MAP-R3 §15.7.3, §15.9) from a
  * position's or coin's `pnl_usd` and `pnl_multiple`: `+$958 · 4.19×`,
  * `−$12.40 · 0.81×`. Without them — no basis, a zero or incomplete one (a
- * full sell, a transfer in), no fresh price — `–`, never `∞`, `0×` or a
+ * full sell, a transfer in), no fresh price — `—`, never `∞`, `0×` or a
  * bare value. `hidden` (the privacy eye) masks the dollars, as the gate's
  * mask does; the multiple is not an amount.
  */
@@ -562,6 +574,17 @@ function compactCoin(text: string, value: Exact, symbol: string): string {
   return `${atLeastPow10(value, 0) ? text : twoPlaces(value)} ${symbol}`;
 }
 
+/** When a positive target itself rounds to zero, show its exact quote units and those of the raise beside it. */
+export function tinyTargetFigures(quote: SaleQuote, raisedAtoms: string | null, targetAtoms: string | null) {
+  const goal = coinOf(quote, targetAtoms);
+  if (!goal || goal.n === 0n || unitsAt(goal, 2, "half-up") !== 0n) return null;
+  const raised = coinOf(quote, raisedAtoms);
+  return {
+    raised: raised && unitsAt(raised, 2, "half-up") === 0n ? groupedExact(raised, quote.decimals) : null,
+    target: groupedExact(goal, quote.decimals),
+  };
+}
+
 /** The gate's `qs`: compact — `short()` for a USDC sale, else `numShort` with the symbol: `400K SUI`, `1.25M SUI`. */
 export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): string | null {
   if (readsInCoin(quote)) {
@@ -573,14 +596,14 @@ export function qs(quote: SaleQuote | null | undefined, amount: SaleAmount): str
 
 /**
  * A coin raise's compact figure while it is under its target: rounded down, and one step under the target's figure
- * where it would read the same. A target under one reads in two places, and so does the raise beside it.
+ * where it would read the same. A raise under one keeps two places even when the target is larger.
  */
 function fillingCoin(value: Exact, goal: Exact): string {
   const small = !atLeastPow10(goal, 0);
-  const text = small ? twoPlaces(value, "floor") : shortFloorExact(value);
+  const text = atLeastPow10(value, 0) ? shortFloorExact(value) : twoPlaces(value, "floor");
   const reads = readsAs(small ? twoPlaces(goal) : numShortExact(goal));
   // A `<0.01` target has nothing to step under.
-  if (reads === 0 || readsAs(text) < reads) return text === "0" && value.n > 0n ? "<1" : text;
+  if (reads === 0 || readsAs(text) < reads) return text;
   const step = Math.round(reads * 100) - 1;
   if (step === 0) return "<0.01";
   const under = exactNumber(step / 100)!;

@@ -26,7 +26,7 @@ import { coinTypeIdentity, usePanelIdentities, useReportPanelIdentity } from "..
 import { FlowCard } from "./FlowCard";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
-import { compactFigure, readablePrice } from "#web/lib/market-format.ts";
+import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-format.ts";
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -834,7 +834,7 @@ function ObservedPrice({ checkedAt, observedAt, price, loading, hidden, failed =
   if (hidden) return <Figure className={styles.priceFigure} text="••••" />;
   return (
     <InspectValue value={price} label={`observed USD price${observedAt == null ? "" : ` · Last observation ${new Date(observedAt).toISOString()}`} · ${checkedTime(checkedAt)}`}>
-      <Figure className={styles.priceFigure} text={`$${readablePrice(price)}`} />
+      <Figure className={styles.priceFigure} text={readableUsdPrice(price)} />
     </InspectValue>
   );
 }

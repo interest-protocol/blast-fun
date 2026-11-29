@@ -42,6 +42,11 @@ test("qty writes what the gate writes: `47,619`, `1.2M`, `2.31M`, `4,239.83`", (
   assert.equal(qtyExact(dec("999999999")), "1B", "a carry past 999.99M moves up a unit; the gate printed 1000M");
 });
 
+// Fails if a floored qty rounds a raise up to a figure it has not reached.
+test("qty with floor rounds down at every scale and never carries up a unit", () => {
+  assert.deepEqual(["999.999", "19999.99", "1999999.99", "999999999"].map((value) => qtyExact(dec(value), "floor")), ["999.99", "19,999", "1.99M", "999.99M"]);
+});
+
 // Fails if bxUsdExact moves the $100 cents threshold or prints `.00`.
 test("bxUsd: whole dollars from $100, cents below, never `.00`", () => {
   for (const value of ["860", "1260", "99.85", "50", "4180", "2520", "99.97", "1278.4", "9", "0.5", "12345.67"]) {
@@ -66,6 +71,7 @@ test("amtFmt: floored and grouped from 10,000, two places floored from 1, three 
   }
   assert.equal(amtExact({ n: 341_997_073n, scale: 6 }), "341.99");
   assert.equal(amtExact({ n: 2_565_136n, scale: 9 }), "0.00257", "half up below one, as toPrecision(3)");
+  assert.deepEqual([amtExact({ n: 999_999n, scale: 6 }, "floor"), amtExact({ n: 2_565_136n, scale: 9 }, "floor")], ["0.999", "0.00256"], "down below one on request");
   assert.equal(amtExact({ n: 18_446_744_073_709_551_615n, scale: 9 }), "18,446,744,073");
 });
 

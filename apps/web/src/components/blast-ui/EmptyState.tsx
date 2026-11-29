@@ -21,6 +21,7 @@ export function EmptyState({
   heading,
   listEmpty = false,
   className,
+  timing,
 }: Readonly<{
   title: ReactNode;
   children?: ReactNode;
@@ -37,10 +38,11 @@ export function EmptyState({
   /** It stands in for a list's rows (empty or failed): the list drops its toolbar, and Home hides the section while lists are late. */
   listEmpty?: boolean;
   className?: string;
+  timing?: "pending" | "settled";
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
   return (
-    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} role={role}>
+    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}

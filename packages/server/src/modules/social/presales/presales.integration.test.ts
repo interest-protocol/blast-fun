@@ -32,7 +32,7 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { readHappening } from "@blast/server/modules/social/happening/read.ts";
 import type { SocialHappeningResponse } from "@blast/core/modules/social/contracts/happening.ts";
 import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/presales.ts";
-import { PRESALE_BACKER_SAMPLE_COMMITS, PRESALE_COMMIT_FIELDS_HEADER, PRESALE_LIST_SORTS } from "@blast/core/modules/social/contracts/presales.ts";
+import { FEATURED_PRESALES_AS_OF_HEADER, PRESALE_BACKER_SAMPLE_COMMITS, PRESALE_COMMIT_FIELDS_HEADER, PRESALE_LIST_SORTS } from "@blast/core/modules/social/contracts/presales.ts";
 import { readBackerSamples } from "@blast/server/modules/social/presales/backer-sample.ts";
 
 /**
@@ -741,6 +741,7 @@ test("admin Pin/Unpin drives Home and Featured from the same saved selection and
       const response = await featured();
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("cache-control"), SOCIAL_PUBLIC_CACHE_CONTROL);
+      assert.equal(response.headers.get(FEATURED_PRESALES_AS_OF_HEADER), String(NOW));
       return ((await response.json()) as { presales: SocialPresaleSummary[] }).presales;
     };
     const homeIds = async () => (await happening()).today.map((row) => row.presale.presale_id);

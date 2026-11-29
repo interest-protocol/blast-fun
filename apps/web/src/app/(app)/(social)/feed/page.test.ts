@@ -49,7 +49,7 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
         }`);
       }
       if (specifier === "#web/lib/backend-api/presales.ts") {
-        return localModule("export async function readFeaturedPresalesFromBackend() { return []; }");
+        return localModule("export async function readFeaturedPresalesFromBackend() { return { presales: [] }; }");
       }
       return next(specifier, context);
     },

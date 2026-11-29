@@ -61,6 +61,16 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   );
 }
 
+type NumberTiming = Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }>;
+
+function numberTiming(timing: NumberTiming | undefined) {
+  return {
+    "data-timing-state": timing && (timing.pending ? "pending" : "settled"),
+    "data-timing-as-of": timing?.asOf ?? undefined,
+    "data-timing-max-age-ms": timing?.maxAgeMs,
+  };
+}
+
 export function CoinPriceFigure({ price, tradeId, quoteSymbol, quoteMark }: Readonly<{
   price: string; tradeId: string | null; quoteSymbol?: string; quoteMark?: ReactNode;
 }>) {
@@ -125,14 +135,15 @@ export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel
 export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
 
 /**
- * `cap`: the market cap leads, the price small beside it in the chosen currency. Null when the
- * page knows the supply but not yet a rate: the price leads, and the small line keeps its space,
- * so nothing moves when the rate arrives. Left out on a page with no supply: the price alone.
+ * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
+ * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
+ * a page with no supply, or none in circulation: the price alone.
+ * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, timing }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
-  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode;
+  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; timing?: NumberTiming;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -140,7 +151,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const hasPrice = price != null;
   if (!hasPrice && !currency && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
-    {hasPrice || activity ? <div className={styles.marketPrice}>
+    {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
       {hasPrice && <MarketFigures price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
@@ -163,33 +174,35 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
   const leadReserve = cap ? cap.reserve : reserve;
   return <>
     <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
-    {change && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
+    {/* Beside a market cap, a move still on its way (undefined) keeps its space unseen, so the line does not wrap late; a known-absent one (null) holds none. */}
+    {(change || (cap && change === undefined)) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
     {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
       {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
     </span>}
   </>;
 }
 
-export function Fact({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
+  return <div {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
 export function MarketOverview({
-  fdv, fdvFigure, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
 }: Readonly<{
-  fdv?: string | null; fdvFigure?: ReactNode;
+  fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
   volume?: string | null; volumeFigure?: ReactNode;
   venue?: string | null; tradeId?: string | null;
+  timing?: NumberTiming;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
   if (fdvValue == null && holdersValue == null && volumeValue == null && !venue) return null;
-  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview">
+  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {fdvValue == null ? null : <Fact label="FDV">{fdvValue}</Fact>}
+      {fdvValue == null ? null : <Fact label="FDV" timing={fdvTiming}>{fdvValue}</Fact>}
       {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}
       {volumeValue == null ? null : <Fact label="Volume 24h">{volumeValue}</Fact>}
       {venue ? <Fact label="DEX"><DexIdentity venue={venue} iconOnly size={18} /></Fact> : null}
