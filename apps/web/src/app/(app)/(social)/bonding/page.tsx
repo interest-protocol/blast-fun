@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 
 import { BondingScreen } from "#web/components/social/bonding/BondingScreen.tsx";
-import { readBondingHeroFromBackend } from "#web/lib/backend-api/bonding.ts";
+import { readBondingCatalogSeed, readBondingHeroFromBackend } from "#web/lib/backend-api/bonding.ts";
 
 export const metadata: Metadata = { title: "Bonding curves", alternates: { canonical: "/bonding" } };
 
@@ -12,5 +13,6 @@ export const metadata: Metadata = { title: "Bonding curves", alternates: { canon
  */
 export default async function BondingPage() {
   await connection();
-  return <BondingScreen hero={await readBondingHeroFromBackend()} />;
+  const catalogSeed = headers().then((requestHeaders) => readBondingCatalogSeed(requestHeaders));
+  return <BondingScreen hero={await readBondingHeroFromBackend()} catalogSeed={catalogSeed} />;
 }

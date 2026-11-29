@@ -13,7 +13,7 @@ import { handleDiscoveryRequest } from "@blast/server/modules/launchpad-discover
 import type { VerifiedReader } from "@blast/server/modules/launchpad-discovery/verified.ts";
 import { FIXTURE_TIMESTAMP_MS } from "../../../../../../packages/server/test/fixtures/modules/launchpad-contract/fixtures.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
+import type { BondingCatalogSeed, BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 import { bondingCatalogQuery, bondingFeaturedQuery } from "./bonding-client.ts";
 
 const { document } = installTestDom();
@@ -56,6 +56,7 @@ async function mount(
   delayFeatured = false,
   savedFeature: readonly string[] = [],
   hero?: BondingHeroSeed,
+  catalogSeed?: Promise<BondingCatalogSeed | null>,
 ) {
   state.signedIn = false;
   state.status = "signed_out";
@@ -137,7 +138,7 @@ async function mount(
     globalThis.fetch = originalFetch;
   });
   await act(async () =>
-    root.render(withQueryClient(client, <BondingScreen hero={hero} />)),
+    root.render(withQueryClient(client, <BondingScreen hero={hero} catalogSeed={catalogSeed} />)),
   );
   if (delayFeatured) {
     await act(async () => {
@@ -166,7 +167,7 @@ async function mount(
     client,
     releaseFeatured,
     rerender: async () =>
-      act(async () => root.render(withQueryClient(client, <BondingScreen hero={hero} />))),
+      act(async () => root.render(withQueryClient(client, <BondingScreen hero={hero} catalogSeed={catalogSeed} />))),
   };
 }
 
@@ -217,6 +218,38 @@ test("the featured launch follows percentage order; unchanged market refreshes r
         path.includes("catalog=graduated") && path.includes("sort=newest"),
     ),
   );
+});
+
+test("a pending server catalog leaves the hero visible, then seeds both observers once", async (t) => {
+  const { promise, resolve } = Promise.withResolvers<BondingCatalogSeed | null>();
+  const { container, requests, client } = await mount(t, false, false, [], undefined, promise);
+  assert.ok(container.querySelector('section[aria-label="Selected bonding curves"]'));
+  assert.equal(container.querySelector('ol[aria-label="Bonding curves"]'), null);
+  assert.match(container.textContent, /Loading bonding curves/);
+  assert.equal(requests.some((path) => path.includes("catalog=bonding")), false);
+
+  const engine = discoveryFixtureEngine({ state: () => "serving", now: () => FIXTURE_TIMESTAMP_MS });
+  const response = await handleDiscoveryRequest(
+    new Request("https://blast.test/api/launchpad/discovery?catalog=bonding&sort=progress&q=&limit=12"),
+    engine,
+  );
+  const answer = parseDiscoveryResponse(await response.json());
+  await act(async () => {
+    resolve({ answer, nowMs: Date.now() });
+    await settleQueries(client);
+  });
+  assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
+  assert.equal(requests.some((path) => path.includes("catalog=bonding")), false);
+
+  await editSearch(container, "bl");
+  await act(async () => settleQueries(client));
+  assert.ok(requests.some((path) => new URL(path, "https://blast.test").searchParams.get("q") === "bl"));
+});
+
+test("an unavailable server seed falls back to the shared browser catalog request", async (t) => {
+  const { container, requests } = await mount(t, false, false, [], undefined, Promise.resolve(null));
+  assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
+  assert.equal(requests.filter((path) => path.includes("catalog=bonding")).length, 1);
 });
 
 test("cached Bonding numbers stay visible while both reads wait to regain freshness", async (t) => {
