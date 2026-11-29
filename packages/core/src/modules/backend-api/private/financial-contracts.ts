@@ -1,3 +1,4 @@
+import { MAYAN_BRIDGE_OUT_PATH, MAYAN_BRIDGE_OUT_SETTLE_PATH } from "../../social/contracts/mayan-bridge-out.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 import type { RoutePath } from "../route-path.ts";
 
@@ -38,6 +39,25 @@ const routes: readonly PrivateRouteContract[] = [
     path: "/api/social/me/bridge-withdrawals",
     maxBodyBytes: 4096, resourceClass: "provider-heavy",
     workBudgetMs: 120_000,
+  },
+  {
+    id: "social.bridge.out.recent",
+    method: "GET",
+    path: MAYAN_BRIDGE_OUT_PATH,
+    maxBodyBytes: 0,
+  },
+  {
+    id: "social.bridge.out.prepare",
+    method: "POST",
+    path: MAYAN_BRIDGE_OUT_PATH,
+    maxBodyBytes: 4096, resourceClass: "provider-heavy",
+    workBudgetMs: 45_000,
+  },
+  {
+    id: "social.bridge.out.settle",
+    method: "POST",
+    path: MAYAN_BRIDGE_OUT_SETTLE_PATH,
+    maxBodyBytes: 0,
   },
   {
     id: "social.bridge.withdraw.settle",

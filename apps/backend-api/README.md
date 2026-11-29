@@ -170,6 +170,13 @@ budgets, still count under the primary namespace. Process capacity (in-flight
 work, hint streams) is shared too. Unset or blank keeps one site. An invalid
 value stops startup and names only the variable.
 
+`BLAST_MAYAN_BRIDGE_OUT_DEV=1` allows Sui-to-Ethereum Bridge requests from
+verified browser relays for `https://dev.blast.fun`. The same origin check
+applies to settlement and sponsored execution. Apply migration 0174 and verify
+the API build before enabling `NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV=1` in the dev
+web environment. The reverse bridge has its own 0.15 SUI gas cap. Verify the
+gas pool accepts that limit before enabling the web flag.
+
 The web server requires `BLAST_BACKEND_API_ORIGIN` for partner admission and
 explicit first-party public-read adapters. Local workflows run the same Bun
 backend at a loopback origin. Missing or invalid configuration returns a bounded

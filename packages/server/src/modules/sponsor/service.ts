@@ -1,3 +1,4 @@
+import { MAYAN_BRIDGE_OUT_GAS_CAP } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { routeSponsorCaller, sponsorAccountKey, type SponsorCaller } from "./caller.ts";
 import { deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
@@ -366,6 +367,7 @@ type SponsorTarget = {
     presaleId: Intent extends PresaleSponsorIntent ? string : null;
     /** Internal durable withdrawal identity; the public sponsor route never accepts this field. */
     reservationId?: Intent extends KeyedSponsorIntent ? string : never;
+    validBeforeMs?: Intent extends "bridge_out" ? number : never;
   }>;
 }[SponsorIntent];
 
@@ -396,7 +398,7 @@ export type SponsorKindRequest = SponsorTarget &
 export type RecoverBridgeWithdrawal = Readonly<{ reservationId: string; accountKey: string; sender: string }>;
 
 /** Only authenticated server workflows supply this durable identity, never the public HTTP sponsor route. */
-async function recoverBridgeWithdrawal(reservations: SponsorReservationStore, request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null> {
+async function recoverBridgeReservation(reservations: SponsorReservationStore, request: RecoverBridgeWithdrawal, intent: KeyedSponsorIntent): Promise<SponsorResponse | null> {
   if (!reservations.completed) throw new PresaleRouteError("service_unavailable");
   const retained = await reservations.completed(request.reservationId);
   if (!retained) {
@@ -406,7 +408,7 @@ async function recoverBridgeWithdrawal(reservations: SponsorReservationStore, re
     if (attempt) throw new PresaleRouteError("service_unavailable", { retryAfterSeconds: 60 });
     return null;
   }
-  if (retained.privyDid !== request.accountKey || retained.sender !== request.sender || retained.presaleId !== null || retained.intent !== "bridge_withdraw")
+  if (retained.privyDid !== request.accountKey || retained.sender !== request.sender || retained.presaleId !== null || retained.intent !== intent)
     throw new PresaleRouteError("target_not_allowed");
   return { reservation_id: retained.id, transaction_bytes: toBase64(retained.txBytes), sponsor_signature: "", expires_at_ms: retained.expiresAt.getTime(), gas_budget: `${retained.gasBudget}` };
 }
@@ -414,6 +416,8 @@ async function recoverBridgeWithdrawal(reservations: SponsorReservationStore, re
 export type PresaleSponsorService = Readonly<{
   /** Recover first bytes before fresh balance, object, fee or deployment checks. Caller already proves the wallet. */
   recoverBridgeWithdrawal(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  recoverBridgeOut(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  sponsorBridgeOut(request: Extract<SponsorKindRequest, { intent: "bridge_out" }>): Promise<SponsorResponse>;
   /**
    * Steps 3 to 12 of the route below; throws its `PresaleRouteError`s. Every
    * caller uses the IP request rate and any daily limits for its intent
@@ -450,6 +454,11 @@ async function countSponsorBudgets(
   request: Pick<SponsorKindRequest, "caller" | "ip" | "intent">,
   ipCounted: boolean,
 ): Promise<void> {
+  if (request.intent === "bridge_out") {
+    await countSponsorBudget(limits, "mayan_bridge_out_account_daily", { accountId: sponsorAccountKey(request.caller) });
+    await countSponsorBudget(limits, "mayan_bridge_out_global_daily", {});
+    return;
+  }
   if (!ipCounted) {
     await countSponsorBudget(limits, "presale_sponsor_ip", { ip: request.ip });
   }
@@ -498,7 +507,10 @@ export function createSponsorService(
 ): PresaleSponsorService {
   const sponsor = sponsorKind(dependencies);
   return Object.freeze({
-    recoverBridgeWithdrawal: (request: RecoverBridgeWithdrawal) => recoverBridgeWithdrawal(dependencies.reservations, request),
+    recoverBridgeWithdrawal: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_withdraw"),
+    recoverBridgeOut: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_out"),
+    sponsorBridgeOut: (request: Extract<SponsorKindRequest, { intent: "bridge_out" }>) =>
+      sponsor(request, { ipCounted: true, serverBuilt: true }),
     sponsor: (request: SponsorKindRequest) =>
       sponsor(request, { ipCounted: false }),
     sponsorServerCommit: (request: Extract<SponsorKindRequest, { intent: "commit" }>) =>
@@ -530,7 +542,7 @@ async function retainedReservation(
   if (!recoversByKey(request.intent) || !dependencies.reservations.completed || !dependencies.reservations.beginBudgetAttempt || !dependencies.reservations.budgetAttempt || !dependencies.reservations.refuseBudgetAttempt)
     throw new PresaleRouteError("service_unavailable");
   // The route bound this id to immutable facts before external work.
-  return recoverBridgeWithdrawal(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender });
+  return recoverBridgeReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
 }
 
 /** Step 5: the intent's target policy. Server-built kinds (`trusted`, and `sponsorServerCommit`'s) never reach the public route. */
@@ -546,6 +558,10 @@ async function policyDecision(inputs: PolicyInputs) {
   switch (policy) {
     case "trusted":
       return { allowed: true as const };
+    case "bridge_out":
+      return inputs.serverBuilt && body.reservationId && Number.isFinite(body.validBeforeMs)
+        ? { allowed: true as const }
+        : refusal("the Mayan bridge must build and record the transaction");
     case "bridge_withdraw":
       return burnIds
         ? evaluateBridgeWithdrawPolicy({ kind, sender: body.sender, ids: burnIds })
@@ -797,7 +813,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = config.maxGasMist;
+    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP : config.maxGasMist;
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,
@@ -822,6 +838,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     ]);
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
+    checkBridgeOutSigningTime(body.validBeforeMs, clock);
     if (request.reservationId !== undefined) {
       const completed = await firstKeyedBudgetAttempt(dependencies, request, request.reservationId, clock());
       if (completed) return completed;
@@ -834,7 +851,8 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     // Nothing is reserved elsewhere: the sponsor address balance pays at execute.
     const claimedAt = clock();
     const transactionBytes = build(budget);
-    const expiresAt = new Date(claimedAt.getTime() + SPONSOR_RESERVATION_SECONDS * 1_000 - SPONSOR_EXPIRY_MARGIN_MS);
+    const normalExpiry = claimedAt.getTime() + SPONSOR_RESERVATION_SECONDS * 1_000 - SPONSOR_EXPIRY_MARGIN_MS;
+    const expiresAt = new Date(Math.min(normalExpiry, body.validBeforeMs ?? normalExpiry));
     const completion = { txBytes: transactionBytes, digest: TransactionDataBuilder.getDigestFromBytes(transactionBytes), expiresAt };
     const claimResult = await dependencies.reservations.claim(
       {
@@ -869,6 +887,12 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       gas_budget: `${budget}`,
     };
   };
+}
+
+function checkBridgeOutSigningTime(validBeforeMs: number | undefined, clock: () => Date) {
+  if (validBeforeMs !== undefined && validBeforeMs <= clock().getTime() + 10_000) {
+    throw new PresaleRouteError("service_unavailable");
+  }
 }
 
 /**

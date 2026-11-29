@@ -121,7 +121,7 @@ export type CompletedSponsorReservation = SponsorReservationCompletion & Readonl
   gasBudget: bigint;
 }>;
 
-export type SponsorBudgetRefusal = "presale_sponsor_ip" | "presale_sponsor_account_daily" | "presale_sponsor_global" | "open_reservations" | "claim_busy";
+export type SponsorBudgetRefusal = "mayan_bridge_out_account_daily" | "mayan_bridge_out_global_daily" | "presale_sponsor_ip" | "presale_sponsor_account_daily" | "presale_sponsor_global" | "open_reservations" | "claim_busy";
 export type SponsorBudgetAttempt = Readonly<{ state: "started" | "completed" | "refused"; refusalReason: SponsorBudgetRefusal | null }>;
 
 /** An internal keyed workflow has a definite retained refusal, rather than ambiguous consumption. */
