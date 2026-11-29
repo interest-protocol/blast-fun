@@ -8,11 +8,12 @@ import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { atomsValue, fieldNumber, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
-import { firstBuyMemeOut, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { firstBuyMemeOut, launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import { CheckIcon } from "../create/create-icons";
@@ -26,7 +27,7 @@ import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
-import { compact, creatorHandleLabel, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, creatorRecipientLabel, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import { launchBlockedReason } from "./launch-review-model";
 
@@ -155,16 +156,24 @@ const recipientLine = (row: Readonly<{ address: string; bps: number }>) => `${ro
 /** A Review group: its folded row's short value, the issue sections that open it, and its rows. */
 type LaunchReviewGroup = Readonly<{ title: string; summary: string; sections: readonly LaunchIssue["section"][]; rows: readonly (readonly [string, ReviewValue])[] }>;
 
-function creatorFeeCopy(handle?: string) {
-  const recipient = creatorHandleLabel(handle);
+function creatorFeeCopy(draft: LaunchState["draft"]) {
+  const recipient = creatorRecipientLabel(draft);
   return recipient ? { line: `${recipient} gets`, summary: `${recipient} gets` } : { line: "You get", summary: "you get" };
+}
+
+function creatorWalletRow(state: LaunchState): readonly (readonly [string, ReviewValue])[] {
+  const recipient = launchCreatorFeeRecipient(state.draft);
+  const wallet = recipient.kind === "address" ? recipient.address
+    : recipient.kind === "publishing_wallet" || (recipient.kind === "account" && !state.publishing)
+      ? state.selfAddress : null;
+  return wallet ? [["Recipient", <CopyAddress key={wallet} copyLabel="Copy recipient address" label="Wallet" value={wallet} />]] : [];
 }
 
 /** Review: every setting, grouped (the name and ticker are the hero, not a row); the stepper is the one way back to edit. */
 function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const { draft, rules } = state;
   if (!rules) return [];
-  const creator = creatorFeeCopy(draft.creator_x_handle);
+  const creator = creatorFeeCopy(draft);
   const split = launchSplit(draft, rules);
   const figures = launchFigures(draft, rules);
   const unit = quoteLabel(draft.quote_type);
@@ -195,6 +204,7 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
       // No row holds more than three numbers: your share first, then Blast's, then the rest.
       ["Pool fees", { text: `${creator.line} ${pct(draft.creator_fee_bps)} of pool fees`, detail: "After Blast’s share" }],
       ["Blast’s share", <>{`${pct(rules.pool_fee_quote_bps)} of ${unit} · ${pct(rules.pool_fee_meme_bps)} of `}{sym}</>],
+      ...creatorWalletRow(state),
       ["Other shares", others],
       ...draft.fee_recipients.map((row, index) => [`${index + 1}. ${walletLabel(row.label || "Fee recipient")}`, recipientLine(row)] as const),
     ] },

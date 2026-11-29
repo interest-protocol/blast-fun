@@ -10,7 +10,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromHex, toBase64, toHex } from "@mysten/sui/utils";
+import { toBase64, toHex } from "@mysten/sui/utils";
 import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -20,7 +20,7 @@ import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/dat
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import type { LaunchDraftResponse, LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -29,7 +29,7 @@ import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts
 import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
-import type { MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
+import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
@@ -81,7 +81,7 @@ const RULES: LaunchRules = {
 /** The SDK's template, in the test's own thread. */
 const TEMPLATE: MemeTemplate = {
   async bytecode(input) {
-    return toBase64(await buildMemePackageBytecode({ ...input, sellBurnBps: BigInt(input.sellBurnBps), creatorRecipient: { kind: "account", accountCommitment: fromHex(input.accountCommitment) } }, { originalPackageId: input.launchpadOriginalPackageId, core: { originalPackageId: input.coreOriginalPackageId } }));
+    return toBase64(await buildMemePackageBytecode({ ...input, sellBurnBps: BigInt(input.sellBurnBps), creatorRecipient: input.creatorRecipient }, { originalPackageId: input.launchpadOriginalPackageId, core: { originalPackageId: input.coreOriginalPackageId } }));
   },
 };
 
@@ -93,7 +93,8 @@ function token(did: string): string {
   return `${header}.${payload}.${signature.toString("base64url")}`;
 }
 
-const path = (id = "", tail = "") => `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}`;
+const path = (id = "", tail = "", supportsRecipient = true) =>
+  `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}${supportsRecipient ? `?${LAUNCH_RECIPIENT_CAPABILITY}=1` : ""}`;
 
 function request(did: string, url: string, init: RequestInit & { json?: unknown } = {}): Request {
   const headers = new Headers(init.headers);
@@ -242,6 +243,73 @@ test("an unknown key or an out-of-bound value is refused before anything is stor
     await refusal(await routes.draft.GET(request(KAI.did, path(id)), testClient()), 404, "not_found");
   }));
 
+test("the older launch client can resume a compatible draft without seeing or changing the newer recipient", { skip }, () =>
+  withDatabase(async ({ routes: make }) => {
+    const routes = make();
+    const legacy = uuid(0x111);
+    const current = uuid(0x112);
+    for (const [id, draft] of [[legacy, named()], [current, named({ creator_fee_recipient: MIRA.wallet })]] as const) {
+      await ok(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201);
+    }
+    const list = async (supportsRecipient: boolean) =>
+      (await ok<{ drafts: { draft_id: string }[] }>(await routes.list.GET(request(KAI.did, path("", "", supportsRecipient)), testClient()))).drafts.map((draft) => draft.draft_id);
+    assert.deepEqual(await list(true), [current, legacy]);
+    assert.deepEqual(await list(false), [legacy]);
+    await refusal(await routes.draft.GET(request(KAI.did, path(current, "", false)), testClient()), 404, "not_found");
+    await refusal(await routes.draft.PUT(request(KAI.did, path(current, "", false), { method: "PUT", json: { version: 1, draft: named() } }), testClient()), 404, "not_found");
+    await refusal(await routes.publish.POST(request(KAI.did, path(current, "/publish", false), {
+      method: "POST", json: { version: 1, step: "publish_coin", creator: KAI.wallet },
+    }), testClient()), 404, "not_found");
+    assert.equal((await routes.draft.DELETE(request(KAI.did, path(current, "", false), { method: "DELETE" }), testClient())).status, 204);
+    const retained = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(current)), testClient()));
+    assert.equal(retained.draft.creator_fee_recipient, MIRA.wallet);
+    assert.equal(retained.version, 1);
+  }));
+
+test("wallet fee recipients are pinned in the coin package without changing the publisher", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const routes = make({
+      async commitment() { assert.fail("A wallet assignment needs no account commitment"); },
+      async resolveCreatorX() { assert.fail("A wallet assignment needs no X lookup"); },
+      template: {
+        async bytecode(input) {
+          const selected = await launchMemeTemplate.bytecode(input);
+          const { creatorRecipient } = input;
+          assert.equal(creatorRecipient.kind, "address");
+          assert.equal(selected, await TEMPLATE.bytecode(input));
+          return selected;
+        },
+      },
+    });
+    for (const [index, input, address] of [
+      [0x109, "", KAI.wallet],
+      [0x110, MIRA.wallet.toUpperCase(), MIRA.wallet],
+    ] as const) {
+      const id = uuid(index);
+      const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: input }));
+      const publish = () => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+        method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet },
+      }), testClient());
+      const plan = await ok<LaunchPublishPlan>(await publish());
+      const transaction = commands(plan);
+      assert.equal(transaction.sender, KAI.wallet);
+      const expected = await TEMPLATE.bytecode({
+        decimals: draft.draft.decimals,
+        symbol: draft.draft.symbol,
+        name: draft.draft.name,
+        description: draft.draft.description,
+        iconUrl: draft.logo_url!,
+        burnable: draft.draft.burnable,
+        sellBurnBps: String(draft.draft.sell_burn_bps),
+        launchpadOriginalPackageId: plan.launchpad_original_package_id,
+        coreOriginalPackageId: plan.core_original_package_id,
+        creatorRecipient: { kind: "address", address },
+      });
+      assert.deepEqual(transaction.commands[0]?.Publish?.modules, [expected]);
+      assert.deepEqual(await ok(await publish()), plan);
+    }
+  }));
+
 test("the existing deployment builds the coin, registration and launch with a 0xdead remainder", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     const routes = make();
@@ -353,7 +421,8 @@ test("a published X assignment recovers after a closed tab and only the assigned
       readPublishedLaunch: readPublished,
       template: {
         bytecode(input) {
-          preparedCommitment = input.accountCommitment;
+          assert.equal(input.creatorRecipient.kind, "account");
+          preparedCommitment = toHex(input.creatorRecipient.accountCommitment);
           return TEMPLATE.bytecode(input);
         },
       },
@@ -362,8 +431,8 @@ test("a published X assignment recovers after a closed tab and only the assigned
         digest: tx.getData().commands[0]?.$kind === "Publish" ? DIGEST : createDigest,
       }),
     });
-    const draft = await finishedDraft(routes, png, id, named({ creator_x_handle: "@Mira", x_handle: "PipCoin" }));
-    assert.equal(draft.draft.creator_x_handle, "Mira");
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: "@Mira", x_handle: "PipCoin" }));
+    assert.equal(draft.draft.creator_fee_recipient, "@Mira");
     const publish = (step: string, coin?: unknown) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
       method: "POST", json: { version: draft.version, step, creator: KAI.wallet, ...(coin ? { coin } : {}) },
     }), testClient());

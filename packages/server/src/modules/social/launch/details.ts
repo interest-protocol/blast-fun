@@ -10,16 +10,14 @@ import {
   type ReadableDatabase,
 } from "@blast/core/modules/database/transaction.ts";
 import { z } from "zod";
-import { LAUNCH_HANDLE_MAX, LAUNCH_LINK_MAX } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, LAUNCH_CREATOR_RECIPIENT_MAX, LAUNCH_HANDLE_MAX, LAUNCH_LINK_MAX, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
-function launchFeeAssignment(verified: boolean, handle: string | undefined): Pick<LaunchPageDetails, "creatorFeeAssignment"> {
-  if (!verified || !handle) return {};
+function launchFeeAssignment(verified: boolean, draft: Pick<LaunchDraft, "creator_fee_recipient" | "creator_x_handle">): Pick<LaunchPageDetails, "creatorFeeAssignment"> {
+  if (!verified) return {};
   // The draft has been immutable since the server verified the handle and pinned its X ID.
-  const recipient = normalizeXHandle(handle);
-  return recipient.ok && recipient.value
-    ? { creatorFeeAssignment: { provider: "x", handleAtAssignment: recipient.value } }
-    : {};
+  const recipient = launchCreatorFeeRecipient(draft);
+  return recipient.kind === "x" ? { creatorFeeAssignment: { provider: "x", handleAtAssignment: recipient.handle } } : {};
 }
 
 type IndexedCreation = Readonly<{
@@ -91,6 +89,7 @@ export async function readLaunchDetails(
       audit_url: z.string().max(LAUNCH_LINK_MAX),
       x_handle: z.string().max(LAUNCH_HANDLE_MAX),
       creator_x_handle: z.string().max(LAUNCH_HANDLE_MAX).optional(),
+      creator_fee_recipient: z.string().max(LAUNCH_CREATOR_RECIPIENT_MAX).optional(),
       telegram: z.string().max(LAUNCH_HANDLE_MAX),
     }).parse(row.body);
   } catch {
@@ -110,7 +109,7 @@ export async function readLaunchDetails(
     tagline: draft.tagline,
     ...(row.logo_url?.startsWith("https://") ? { iconUrl: row.logo_url } : {}),
     links,
-    ...launchFeeAssignment(row.creator_x_verified, draft.creator_x_handle),
+    ...launchFeeAssignment(row.creator_x_verified, draft),
     cover:
       row.cover_url && row.cover_width && row.cover_height
         ? {

@@ -6,6 +6,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
@@ -174,8 +175,17 @@ async function runLaunch(
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
+  const beforeSave = launchStore.get();
+  if (!beforeSave.publishing && beforeSave.draft.creator_fee_recipient === undefined && beforeSave.draft.creator_x_handle === undefined) {
+    launchStore.edit((draft) => ({ ...draft, creator_fee_recipient: "" }));
+  }
+  const intended = launchStore.get();
   await save();
   const current = launchStore.get();
+  if (current.accountId !== intended.accountId || current.draftId !== intended.draftId ||
+    !sameLaunchDraft(parseLaunchDraft(intended.draft), parseLaunchDraft(current.draft))) {
+    throw new PublicError("Your draft changed. Review who receives the fees, then launch again.", { code: "draft_conflict" });
+  }
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Resuming before a publication exists still starts a new launch.
   const issue = current.publishing ? undefined : issuesOf(current)[0];

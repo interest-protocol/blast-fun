@@ -17,10 +17,11 @@ import { venueName } from "@blast/core/lib/format.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import {
+  LAUNCH_CREATOR_RECIPIENT_MAX,
   LAUNCH_DESCRIPTION_MAX,
-  LAUNCH_HANDLE_MAX,
   LAUNCH_MAX_RECIPIENTS,
   LAUNCH_VENUES,
+  launchCreatorFeeRecipient,
   launchFigures,
   launchRecipientLimit,
   launchSplit,
@@ -43,7 +44,7 @@ import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
 import { compatibleLaunchPool, goToLaunchStep, launchStore, reviewLaunch, shownIssue, type LaunchState } from "./launch-store";
-import { compact, creatorHandleLabel, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, creatorRecipientLabel, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
 type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
@@ -334,18 +335,32 @@ function TokenSplit({ form }: Readonly<{ form: Form }>) {
   );
 }
 
-function CreatorXField({ form, available }: Readonly<{ form: Form; available: boolean }>) {
+function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: Form; xAvailable: boolean }>) {
   const id = useId();
-  if (!available && !form.state.draft.creator_x_handle) return null;
-
+  const { draft } = form.state;
+  const recipient = launchCreatorFeeRecipient(draft);
+  const path = draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle";
+  const value = draft.creator_fee_recipient ?? (recipient.kind === "x" ? `@${recipient.handle}` : draft.creator_x_handle ?? "");
+  const error = shown(form, path);
+  const label = "Creator fee recipient (optional)";
+  const help = xAvailable ? "Enter a Sui address or @handle." : "Enter a Sui address. X handles are temporarily unavailable.";
+  function edit(value: string | number) {
+    const input = String(value);
+    // Keep an oversized paste invalid instead of clipping it to a valid destination.
+    const draftInput = input.length > LAUNCH_CREATOR_RECIPIENT_MAX
+      ? `${input.slice(0, LAUNCH_CREATOR_RECIPIENT_MAX - 1)}…`
+      : input;
+    launchStore.edit((draft) => {
+      const edited = { ...draft, creator_fee_recipient: draftInput };
+      delete edited.creator_x_handle;
+      return edited;
+    });
+  }
   return (
-    <CrField
-      error={<CrErr message={shown(form, "creator_x_handle")} path="creator_x_handle" />}
-      help={<span id={`${id}-help`}>{available ? "This account can claim the creator fees. Leave blank to claim them yourself." : "X assignments are temporarily unavailable. Clear the handle to launch with your own account."}</span>}
-      htmlFor={id}
-      label="Creator X handle"
-    >
-      <Field describedBy={`${id}-help`} form={form} id={id} label="Creator X handle" maxLength={LAUNCH_HANDLE_MAX} path="creator_x_handle" placeholder="@handle" type="text" />
+    <CrField error={<CrErr message={error} path={path} />} help={<span id={`${id}-help`}>{help}</span>} htmlFor={id} label={label}>
+      <CrIn bad={Boolean(error)} describedBy={`${id}-help`} id={id} label={label}
+        onLeave={launchStore.touch} onValue={edit}
+        path={path} placeholder="Your wallet" size="lg" type="text" value={value} />
     </CrField>
   );
 }
@@ -366,9 +381,9 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
   const tradingFold = useSectionFold(form);
   const raiseFold = useSectionFold(form);
   const feesFold = useSectionFold(form, "fees");
-  const creatorHandle = creatorHandleLabel(draft.creator_x_handle);
-  const creator = creatorHandle ?? "You";
-  const creatorGets = creatorHandle ? `${creatorHandle} gets` : "You get";
+  const creatorRecipient = creatorRecipientLabel(draft);
+  const creator = creatorRecipient ?? "You";
+  const creatorGets = creatorRecipient ? `${creatorRecipient} gets` : "You get";
   return (
     <>
       <Card id="curve" title="Curve">
@@ -429,10 +444,10 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
 
         <Card aside="After graduation, forever" fold={feesFold} id="fees" title="Pool fees" value={`${creator} ${pct(draft.creator_fee_bps)}, holders ${pct(draft.holders_fee_bps)}`}>
           <p className={lcx("lc-blast-first")}>Blast takes {pct(rules.pool_fee_quote_bps)} of {unit} fees and {pct(rules.pool_fee_meme_bps)} of {draft.symbol || "token"} fees first.</p>
-          <CreatorXField available={creatorXAvailable} form={form} />
+          <CreatorRecipientField form={form} xAvailable={creatorXAvailable} />
           <SplitSummary bps={feeTotal} parts={[[draft.creator_fee_bps, you!, creator], [draft.holders_fee_bps, holders!, "Holders"], [draft.auto_lp_fee_bps, autoLp!, "Auto-LP"], [draft.burn_fee_bps, burn!, "Buyback & burn"], [sumBps(draft.fee_recipients), feeRecipients!, "Recipients"]]} />
           <div className={`${cx("cr-tiles")} ${lcx("lc-tiles4")}`}>
-            <Tile color={you!} label={creator} sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label={creatorHandle ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
+            <Tile color={you!} label={creator} sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label={creatorRecipient ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={holders!} label="Holders" sub="Daily rewards to holders" value={<Field className="cr-pct" form={form} label="Holders' share of pool fees" path="holders_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={autoLp!} label="Auto-LP" sub="Added back to the pool" value={<Field className="cr-pct" form={form} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={burn!} label="Buyback & burn" sub={`${draft.symbol || "Token"} fees burned; ${unit} fees buy ${draft.symbol || "it"} back to burn`} value={<Field className="cr-pct" form={form} label="Buyback and burn share of pool fees" path="burn_fee_bps" size="md" suf="%" type="pct" />} />
