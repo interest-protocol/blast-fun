@@ -40,7 +40,7 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
-import { useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
@@ -507,11 +507,11 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
   const poolKey = `${pool.venue}:${pool.id}`;
   const supported = MIGRATOR_POOL_KEY.test(poolKey);
   // The headline and chart hold to the same price read. Other venues have no tracked price history.
-  const price = usePresalePoolPrice(pool);
+  const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState title="No price history for this pool yet" />;
-  const frame = (chart: ReactNode, priceEmpty: boolean) => (
+  const frame = (chart: ReactNode) => (
     <div className={coinStyles.market} data-sale-market="">
-      <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} priceEmpty={priceEmpty} />}
+      <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} />}
         foot={<PresaleMarketMove market={market} move={extras.move} />}>{chart}</ChartCard>
     </div>
   );
@@ -525,21 +525,21 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
         quote={market.quote}
         initialControls={POOL_CHART_CONTROLS}
         live
-        price={price}
+        price={read?.price != null ? read : null}
         uncovered={uncharted}
         frame={frame}
-      /> : frame(uncharted, true)}
+      /> : frame(uncharted)}
     </ChartMarketCapSupply>
     {extras.note}
   </CoinPriceCurrencyProvider>;
 }
 
-/** The pool's price from its chart, once it is newer than the pool's last change the market read saw. */
-function usePresalePoolPrice(pool: HomeCoinMarket["pool"]) {
-  const price = useChartPrice(pool ? `${pool.venue}:${pool.id}` : null);
-  const confirmedAt = price?.provenance.timestampMs;
+/** The chart's price or confirmed absence must cover the pool's latest known change. */
+function usePresalePoolRead(pool: HomeCoinMarket["pool"]) {
+  const read = useChartPriceRead(pool ? `${pool.venue}:${pool.id}` : null);
+  const confirmedAt = read?.provenance.timestampMs;
   // Consecutive checkpoints can share a timestamp. Require proof past the last pool mutation.
-  return pool && confirmedAt != null && confirmedAt > pool.as_of_ms ? price : null;
+  return pool && confirmedAt != null && confirmedAt > pool.as_of_ms ? read : null;
 }
 
 /**
@@ -550,7 +550,8 @@ function usePresalePoolPrice(pool: HomeCoinMarket["pool"]) {
  */
 function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | undefined) {
   const currency = useCoinPriceCurrency();
-  const live = usePresalePoolPrice(market.pool);
+  const read = usePresalePoolRead(market.pool);
+  const live = read?.price != null ? read : null;
   const last = useLastPrice(live?.price);
   const prices = poolPrices(market.decimals, market.quote.decimals, currency?.quoteUsd);
   const capRate = useMarketCapRate();
@@ -558,7 +559,7 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const leads = useMarketCapLeads() === true;
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const dayMove = (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move;
-  return { currency, live, last, prices, caps, leads, change: presaleChange(dayMove, last, prices.usd, caps != null) };
+  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change: presaleChange(dayMove, last, prices.usd, caps != null) };
 }
 
 /** With the market cap leading, the move is its percentage alone: the price line below names the currency. */
@@ -567,8 +568,8 @@ function presaleChange(move: PriceMove | null | undefined, last: string | null, 
   return { value: <>{cap ? formatChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
 }
 
-function PresaleMarketPrice({ market, move, activity, priceEmpty }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode; priceEmpty: boolean }>) {
-  const { currency, live, last, prices, caps, leads, change } = usePresaleHeadline(market, move);
+function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode }>) {
+  const { currency, live, last, prices, caps, leads, priceEmpty, change } = usePresaleHeadline(market, move);
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
   const held = !shown && !currency?.pending && last != null;

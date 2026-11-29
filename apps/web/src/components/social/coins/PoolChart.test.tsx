@@ -44,11 +44,11 @@ async function mount(t: test.TestContext, reply: (path: string) => Response, pri
     initialControls={CONTROLS}
     live
     uncovered={<p>The earlier sale chart</p>}
-    frame={(chart, empty) => <div data-price-empty={empty}>{chart}</div>}
+    frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
   />)));
   await act(async () => settleQueries(client));
-  return { asked, text: () => container.textContent ?? "", priceEmpty: () => container.querySelector("[data-price-empty]")?.getAttribute("data-price-empty") };
+  return { asked, text: () => container.querySelector("[data-test-frame]")?.textContent ?? "" };
 }
 
 const [venue, poolId] = POOL_KEY.split(":");
@@ -60,13 +60,11 @@ test("a sale pool the market read knows draws the shared pool chart in the sale'
   assert.ok(chart.asked.includes(CANDLE_PATH), "history is the pool's own candle read");
   assert.match(chart.text(), /USDC/);
   assert.doesNotMatch(chart.text(), /earlier sale chart/);
-  assert.equal(chart.priceEmpty(), "false");
 });
 
 test("a sale pool the market read does not know keeps the sale's earlier chart after one read", async (t) => {
   const chart = await mount(t, () => Response.json({ error: { code: "not_found" } }, { status: 404 }));
   assert.match(chart.text(), /The earlier sale chart/);
-  assert.equal(chart.priceEmpty(), "true");
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
 });
 

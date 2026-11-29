@@ -10,7 +10,7 @@ import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/
 import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
 import { streamNotice, streamStart, type ChartNoticeStatus } from "#web/components/launchpad/chart/chart-stream-notice.ts";
 import { chartTailRequest, readChartPool } from "#web/components/launchpad/chart/chart-client.ts";
-import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls, type ChartState } from "#web/components/launchpad/chart/chart-model.ts";
+import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -31,11 +31,6 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
 
 const unframed = (chart: ReactNode) => chart;
 
-function confirmsNoPrice(state: ChartState, key: string, range: ChartControls["range"], readFailed: boolean) {
-  // A quiet date range can have older prices. Full history or the latest trade tape can confirm absence.
-  return !readFailed && state.key === key && state.venue?.state === "empty" && (range === "all" || range === "live");
-}
-
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
@@ -49,8 +44,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   price?: ChartPriceUpdate | null;
   /** Shown instead while the market read does not know this pool. */
   uncovered?: ReactNode;
-  /** Let a shared heading use the same read to confirm a missing price. */
-  frame?: (chart: ReactNode, priceEmpty: boolean) => ReactNode;
+  /** Wrap the chart and its fallback in the page's card. */
+  frame?: (chart: ReactNode) => ReactNode;
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
@@ -122,7 +117,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
 
-  if (unknown) return frame(uncovered, true);
+  if (unknown) return frame(uncovered);
   const view = <ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
@@ -145,5 +140,5 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   />;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
   const content = live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
-  return frame(content, confirmsNoPrice(state, key, controls.range, query.isError));
+  return frame(content);
 }
