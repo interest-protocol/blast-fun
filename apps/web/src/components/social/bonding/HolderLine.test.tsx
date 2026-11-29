@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 // The viewer and the PnL read stand in for the app's: the test sets who is signed in and counts the reads.
 const viewer = "export const useSocialViewer = () => globalThis.viewer;";
-const queries = `export function profilePnlQuery() {
+const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON.stringify(new URL("../queries.ts", import.meta.url).href)};
+export function profilePnlQuery() {
   return { queryKey: ["blast", "me", "portfolio", "pnl"], queryFn: async () => { globalThis.reads += 1; return globalThis.pnl; } };
 }`;
 registerHooks({ resolve(specifier, context, next) {
@@ -21,7 +23,7 @@ registerHooks({ resolve(specifier, context, next) {
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
@@ -179,4 +181,52 @@ test("a switch straight to an account whose callsign is still loading starts wit
   await render(10n);
   assert.equal(container.textContent, "");
   assert.equal(world.reads, 1);
+});
+
+test("a phone coin page shows private PnL to current holders with the trade sheet closed", async (t) => {
+  const matchMedia = dom.window.matchMedia.bind(dom.window);
+  t.mock.method(dom.window, "matchMedia", (media: string) => ({ ...matchMedia(media), matches: media === SHELL_PHONE_QUERY }));
+  const address = `0x${"0".repeat(63)}a`;
+  const secondCoin = `${RAIL_COIN.split("::")[0]}::curve::COIN`;
+  const previousPnl = world.pnl;
+  const assets = [RAIL_COIN, secondCoin].map((coin_type) => ({ coin_type, tracked_balance: "10", basis_usd: "1" }));
+  world.pnl = { wallet_sync: { status: "ready" }, assets };
+  t.after(() => { world.pnl = previousPnl; });
+  world.viewer = { signedIn: true, callsign: "phone", getAccessToken: async () => "token" };
+  world.reads = 0;
+  let atoms = "0";
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(input), dom.window.location.origin);
+    assert.equal(pathname, "/api/social/me/wallet");
+    if (searchParams.get("identity") === "1") return Response.json({ address, signer: "wallet", fee: "sponsored", as_of_ms: 1, coins: null });
+    const coin = searchParams.get("balance_coin");
+    assert.ok(coin === RAIL_COIN || coin === secondCoin);
+    return Response.json({ address, coin_type: coin, atoms: coin === secondCoin ? atoms : "10", as_of_ms: 1 });
+  });
+  const client = createTestQueryClient();
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  const open = (coin: string, tradeSheetOpen = false) => act(async () => {
+    root.render(<QueryProvider client={client}><HeldBalanceProvider>
+      <ChartMarketCapSupply value={{ atoms: "1000", decimals: 0 }}><HolderLine coinType={coin} capUsd="1000" /></ChartMarketCapSupply>
+      {tradeSheetOpen && <Rail wallet={address} coin={coin} atoms={0n} />}
+    </HeldBalanceProvider></QueryProvider>);
+  });
+  await open(secondCoin);
+  await act(async () => settleQueries(client));
+  assert.equal(container.textContent, "");
+  assert.equal(world.reads, 0);
+
+  await open(COIN);
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the phone holder's line appears with no trade rail", 5_000);
+  assert.equal(world.reads, 1);
+  await open(secondCoin, true);
+  await open(secondCoin);
+  await act(async () => settleQueries(client));
+  assert.equal(container.textContent, "");
+  atoms = "10";
+  await act(async () => invalidateAfter(client, { kind: "balances" }));
+  await waitFor(() => /^In at \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
 });
