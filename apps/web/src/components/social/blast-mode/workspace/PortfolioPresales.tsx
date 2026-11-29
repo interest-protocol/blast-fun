@@ -114,7 +114,7 @@ function PortfolioPresaleRow({ row, hidden, now, coins, referencesPending }: Rea
           <span className={styles.figTop}>{figures.top}</span>
           <span className={styles.figSub} data-direction={figures.tone ?? undefined}>{figures.bottom}</span>
         </> : <>
-          <span className={styles.figTop}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${row.presale.symbol} exact commitment`} value={`${walletAmount(row.committed_atoms, row.presale.quote_decimals)} ${row.presale.quote_symbol}`}><span className={styles.mark}><QuoteMark symbol={row.presale.quote_symbol} /></span>{committedFigure(row)}</InspectValue>}</span>
+          <span className={styles.figTop}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${row.presale.symbol} exact commitment`} value={`${walletAmount(row.committed_atoms, row.presale.quote_decimals)} ${row.presale.quote_symbol}`}><span className={styles.mark}><QuoteMark symbol={row.presale.quote_symbol} /></span>{rowMoney(row.presale, row.committed_usd, row.committed_atoms)}</InspectValue>}</span>
           {" "}<span className={styles.figSub}>committed</span>
         </>}
       </span>
@@ -133,10 +133,4 @@ function positionState(status: MePresalePosition["status"], sale: string, view: 
   if (status === "claimable") return sale === "cancelled" ? "Refund ready" : "Ready to claim";
   if (status === "open" && view.right.kind === "figures") return `Open · ${view.right.bottom}`;
   return view.right.kind === "figures" ? `${view.right.top} · ${view.right.bottom}` : view.sub;
-}
-
-/** The commitment as the row shows it (whole dollars or the quote coin); a nonzero commitment never reads as zero. */
-function committedFigure(row: MePresalePosition): string {
-  const text = rowMoney(row.presale, row.committed_usd, row.committed_atoms);
-  return row.committed_atoms !== "0" && /^\$0$/.test(text) ? "<$1" : text;
 }

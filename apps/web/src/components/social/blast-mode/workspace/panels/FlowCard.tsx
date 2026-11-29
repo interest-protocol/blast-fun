@@ -2,7 +2,8 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { short, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE, servedText, servedUsd } from "@blast/core/web/format.ts";
+import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { HOME_MARKET_WINDOWS, type HomeCoinMarket, type HomeMarketWindow, type HomeMarketWindowName } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -86,15 +87,18 @@ function WindowMove({ window, loading }: Readonly<{ window: HomeMarketWindow | n
 function Pressure({ window, symbol }: Readonly<{ window: HomeMarketWindow; symbol: string | null }>) {
   const hidden = useShellPrefs().amountsHidden;
   const count = (value: number) => value.toLocaleString("en-US");
-  const priced = window.bought_usd !== null || window.sold_usd !== null;
+  const bought = sideDollars(window.bought_usd, window.bought_atoms, window.unpriced_buys, `USD bought${symbol ? ` of ${symbol}` : ""}`);
+  const sold = sideDollars(window.sold_usd, window.sold_atoms, window.unpriced_sells, `USD sold${symbol ? ` of ${symbol}` : ""}`);
+  const priced = (window.bought_usd !== null || window.sold_usd !== null) && (bought !== null || sold !== null);
+  const masked = (figure: ReactNode) => (hidden && figure !== null ? "••••" : figure);
   return (
     <div className={styles.pressure}>
       <PressureRow a={count(window.buys)} aLabel={plural(window.buys, "buy")} b={count(window.sells)} bLabel={plural(window.sells, "sell")} share={[window.buys, window.sells]} />
       {priced && (
         <PressureRow
-          a={hidden ? "••••" : <SideDollars usd={window.bought_usd} unpriced={window.unpriced_buys} label={`USD bought${symbol ? ` of ${symbol}` : ""}`} />}
+          a={masked(bought)}
           aLabel="bought"
-          b={hidden ? "••••" : <SideDollars usd={window.sold_usd} unpriced={window.unpriced_sells} label={`USD sold${symbol ? ` of ${symbol}` : ""}`} />}
+          b={masked(sold)}
           bLabel="sold"
           share={[Number(window.bought_usd ?? 0), Number(window.sold_usd ?? 0)]}
         />
@@ -106,10 +110,19 @@ function Pressure({ window, symbol }: Readonly<{ window: HomeMarketWindow; symbo
 
 const plural = (value: number, word: string) => (value === 1 ? word : `${word}s`);
 
-/** A side's priced dollars (a + when some trades had no price), exact amounts in the inspector. */
-function SideDollars({ usd, unpriced, label }: Readonly<{ usd: string | null; unpriced: number; label: string }>) {
+/** One side's figure and its word; a side with no figure leaves its end of the row empty. */
+function Figure({ value, label }: Readonly<{ value: ReactNode; label: string }>) {
+  return <span>{value !== null && <><b>{value}</b> <span className={styles.label}>{label}</span></>}</span>;
+}
+
+/**
+ * A side's priced dollars (a + when some trades had no price), exact amounts in the inspector. Null when a partial sum
+ * has no figure to show: that side then drops its figure and its word.
+ */
+function sideDollars(usd: string | null, atoms: string, unpriced: number, label: string): ReactNode {
   if (usd === null) return NO_VALUE;
-  return <InspectValue label={label} value={`$${usd}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{`${short(Number(usd))}${unpriced > 0 ? "+" : ""}`}</InspectValue>;
+  const text = usdVolumeText({ usd: String(servedUsd(usd, atoms)), usd_complete: unpriced === 0 });
+  return text === null ? null : <InspectValue label={label} value={`${servedText(usd, atoms, `$${usd}`)}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{text}</InspectValue>;
 }
 
 function PressureRow({ a, aLabel, b, bLabel, share }: Readonly<{ a: ReactNode; aLabel: string; b: ReactNode; bLabel: string; share: readonly [number, number] }>) {
@@ -117,8 +130,8 @@ function PressureRow({ a, aLabel, b, bLabel, share }: Readonly<{ a: ReactNode; a
   return (
     <div className={styles.row}>
       <div className={styles.figures}>
-        <span><b>{a}</b> <span className={styles.label}>{aLabel}</span></span>
-        <span><b>{b}</b> <span className={styles.label}>{bLabel}</span></span>
+        <Figure value={a} label={aLabel} />
+        <Figure value={b} label={bLabel} />
       </div>
       <span className={styles.bar} aria-hidden="true" data-empty={total === 0 || undefined}>
         <span className={styles.buySide} {...dyn({ flexGrow: total === 0 ? 1 : share[0] })} />

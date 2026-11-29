@@ -1,4 +1,4 @@
-import { quoteOf, readsInCoin, shortAddress, personName } from "@blast/core/web/format.ts";
+import { dollarsText, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, personName } from "@blast/core/web/format.ts";
 import type { SocialPresaleDetail, SocialPresalePerson, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { gatePixel } from "#web/components/charts/spark-model.ts";
@@ -20,8 +20,8 @@ export type ChartOverlays = Readonly<{ mine: boolean; following: boolean; big: b
 
 export type ChartMark = Readonly<{
   t: number;
-  /** The commit in dollars, for every sale (the gate's `usd(p.b.usd)`; a SUI commit's at its own time): its tooltip and its rank. */
-  usd: number;
+  /** The commit in dollars, for every sale (a SUI commit's at its own time): its tooltip and its rank. Null when unpriced. */
+  usd: number | null;
   who: string;
   person: Pick<SocialPresalePerson, "avatar_url"> & Partial<Pick<SocialPresalePerson, "callsign">> | null;
   why: string | null;
@@ -72,10 +72,10 @@ const MARK_GAP = 4;
  * already placed, and the "now" dot while the sale is open, by its radius plus
  * theirs plus 4. What is kept comes back in its original (time) order.
  */
-export function unpiledMarks<M extends MarkSpot & Readonly<{ rank: number; usd: number }>>(marks: readonly M[], now: Readonly<{ x: number; y: number }> | null): M[] {
+export function unpiledMarks<M extends MarkSpot & Readonly<{ rank: number; usd: number | null }>>(marks: readonly M[], now: Readonly<{ x: number; y: number }> | null): M[] {
   const placed: MarkSpot[] = now ? [{ x: now.x, y: now.y, r: NOW_R }] : [];
   const kept = new Set<M>();
-  const byPriority = [...marks].sort((a, b) => a.rank - b.rank || b.usd - a.usd);
+  const byPriority = [...marks].sort((a, b) => a.rank - b.rank || (b.usd ?? 0) - (a.usd ?? 0));
   for (const mark of byPriority) {
     if (placed.some((spot) => Math.hypot(spot.x - mark.x, spot.y - mark.y) < spot.r + mark.r + MARK_GAP)) continue;
     placed.push(mark);
@@ -139,8 +139,11 @@ export function raiseGeometry(detail: SocialPresaleDetail, nowMs: number): Raise
 export function raiseLabels(detail: SocialPresaleDetail): Readonly<{ label: string; target: string }> {
   const sale = detail.presale;
   const final = detail.raise.points.at(-1);
+  // A series with no point yet is a raise of nothing.
+  const last = final ? { usd: final[1], atoms: final[2] ?? null } : { usd: "0", atoms: "0" };
+  const raised = raisedAmount(quoteOf(sale), last, { usd: sale.target_usd, atoms: sale.target_atoms });
   return {
-    label: `Total raised over time: ${saleMoney(sale, final?.[1] ?? "0", final?.[2] ?? "0")} of ${saleMoney(sale, sale.target_usd, sale.target_atoms)}`,
+    label: `Total raised over time: ${saleMoney(sale, raised.usd, raised.atoms)} of ${saleMoney(sale, sale.target_usd, sale.target_atoms)}`,
     target: `Target ${saleShort(sale, sale.target_usd, sale.target_atoms)}`,
   };
 }
@@ -187,7 +190,7 @@ export function placeMarks<M extends Readonly<{ mark: ChartMark; r: number }>>(
   width: number,
   items: readonly M[],
   height = RAISE_CHART_HEIGHT,
-): (M & MarkSpot & Readonly<{ rank: number; usd: number }>)[] {
+): (M & MarkSpot & Readonly<{ rank: number; usd: number | null }>)[] {
   const scale = raiseScale(geometry, width, height);
   return unpiledMarks(
     items.map((item) => ({ ...item, rank: item.mark.rank, usd: item.mark.usd, x: scale.x(item.mark.t), y: scale.y(raisedAt(points, item.mark.t, geometry.quote)) })),
@@ -195,16 +198,27 @@ export function placeMarks<M extends Readonly<{ mark: ChartMark; r: number }>>(
   );
 }
 
+/** A commit's dollars for its marker: null when unpriced, and never zero for one that has atoms (`servedUsd`). */
+function commitUsd(usd: string | null, atoms: string): number | null {
+  return usd === null ? null : servedUsd(usd, atoms);
+}
+
+/** A marker's tooltip: who, how much (left out when unpriced) and their thesis. */
+export function markText(mark: ChartMark, hidden: boolean): string {
+  const amount = hidden ? "Amount hidden" : mark.usd === null ? null : dollarsText(mark.usd);
+  return [mark.who, amount, mark.why].filter(Boolean).join(" · ");
+}
+
 function followedChartMarks(following: SocialPresaleViewerEntry["following"]): ChartMark[] {
-  return following.flatMap((row) => row.commits.map(([t, value]) => ({
-    t, usd: n(value), who: personName(row.account).split(" ")[0]!,
+  return following.flatMap((row) => row.commits.map(([t, value, atoms]) => ({
+    t, usd: commitUsd(value, atoms), who: personName(row.account).split(" ")[0]!,
     person: row.account, why: row.why, kind: "following" as const, rank: 1 as const,
   })));
 }
 
 function publicChartMark(marker: SocialPresaleDetail["raise"]["markers"][number], big: boolean, rank: ChartMark["rank"]): ChartMark {
   return {
-    t: marker.t, usd: n(marker.commit_usd),
+    t: marker.t, usd: commitUsd(marker.commit_usd, marker.commit_atoms),
     who: marker.account ? personName(marker.account).split(" ")[0]! : shortAddress(marker.wallet),
     person: marker.account, why: marker.why, kind: big ? "big" : "thesis", rank,
   };
@@ -240,7 +254,7 @@ export function saleChartMarks(
     out.push(mark);
   };
   if (overlays.mine) {
-    for (const [t, value] of viewerEntry?.mine?.commits ?? []) add({ t, usd: n(value), who: "You", person: me ? { ...me, callsign: viewerCallsign ?? undefined } : null, why: null, kind: "mine", rank: 0 });
+    for (const [t, value, atoms] of viewerEntry?.mine?.commits ?? []) add({ t, usd: commitUsd(value, atoms), who: "You", person: me ? { ...me, callsign: viewerCallsign ?? undefined } : null, why: null, kind: "mine", rank: 0 });
   }
   if (overlays.following) {
     for (const mark of followedChartMarks(viewerEntry?.following ?? [])) add(mark);

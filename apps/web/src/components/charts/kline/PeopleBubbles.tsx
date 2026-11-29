@@ -18,9 +18,8 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
 import type { Bar } from "./kline-model.ts";
-import { barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import styles from "./PeopleBubbles.module.css";
 
 /** Bubble size in px: a face you can tell apart, still narrow enough for neighbouring bars; a little smaller on phones. */
@@ -247,8 +246,8 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
     </Popover.Title>
     {person.address !== null && <TraderWallet address={person.address} />}
     <dl className={styles.cardFigures}>
-      {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{usd(person.bought)}</dd></div>}
-      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{usd(person.sold)}</dd></div>}
+      {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{tradeUsd(person.bought)}</dd></div>}
+      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}</dd></div>}
     </dl>
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     {person.labels.length > 0 && <p className={styles.cardLabels}>
@@ -285,7 +284,7 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
     {trades.map((trade) => <li key={trade.id}>
       <span data-side={trade.side}>{trade.side === "buy" ? "Buy" : "Sell"}</span>
       <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>
-      <span>{usd(trade.usd)}</span>
+      <span>{tradeUsd(trade.usd)}</span>
     </li>)}
   </ol>;
 }
@@ -312,7 +311,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile, allVenues }: Read
           return <li key={`${person.bar}:${traderKey(person)}`}>
             <span>{personIdentity(person.address, profile(person)).name}</span>
             <span data-side={person.side}>{person.side === "buy" ? "Bought" : "Sold"}{count > 1 ? ` · ${tradeCount(count)}` : ""}</span>
-            <span>{usd(spent)}</span>
+            <span>{tradeUsd(spent)}</span>
           </li>;
         })}
       </ul>
@@ -332,4 +331,3 @@ const TRADE_TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute:
 const TRADE_DAY_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** A trade's time in the viewer's zone, as the chart's axis reads; the day too when it isn't today. */
 const tradeTime = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? TRADE_TIME : TRADE_DAY_TIME).format(ms);
-const usd = (value: number | null) => value === null ? "—" : readableUsd(value.toFixed(6));

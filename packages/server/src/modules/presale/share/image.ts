@@ -1,6 +1,7 @@
 import { cardAssetPath } from "@blast/server/lib/card-assets.ts";
 import { renderAsync, Resvg } from "@resvg/resvg-js";
 
+import { quoteOf, raisedAmount } from "@blast/core/lib/format.ts";
 import { fundingAmount, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { bloomGradient, brandLockup, CARD_PALETTE as C, linearGradient, STANDARD_CARD as S, svgText } from "@blast/core/modules/mission-control/card-renderer/card-brand.ts";
 import type { PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
@@ -33,7 +34,8 @@ export function presaleShareSvg(sale: SocialPresaleSummary, artwork: PresaleShar
   const symbol = displayText(sale.symbol.replace(/^\$+/, ""), 24);
   const tagline = displayText(sale.metadata?.tagline ?? "", 80);
   const funding = fundingAmount(sale.raised_atoms, sale.target_atoms);
-  const raised = saleMoney(sale, sale.raised_usd, sale.raised_atoms);
+  const shown = raisedAmount(quoteOf(sale), { usd: sale.raised_usd, atoms: sale.raised_atoms }, { usd: sale.target_usd, atoms: sale.target_atoms });
+  const raised = saleMoney(sale, shown.usd, shown.atoms);
   const target = saleMoney(sale, sale.target_usd, sale.target_atoms);
   const defs = linearGradient("frame", S.frame, 0, 0, 1, 1) +
     linearGradient("bg", S.bg, 0, 0, 1, 0.5) +
