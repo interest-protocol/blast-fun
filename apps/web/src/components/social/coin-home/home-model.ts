@@ -649,6 +649,43 @@ function saleStatus(coin: HomeCoin, sale: NonNullable<HomeCoin["sale"]>, nowMs: 
   return { text: lifecycle.charAt(0).toUpperCase() + lifecycle.slice(1) };
 }
 
+/** The quote coins that ship a logo, so a row draws the mark in place of the symbol. */
+export function quoteHasMark(symbol: string): boolean {
+  const key = symbol.toLowerCase();
+  return key === "usdc" || key === "sui";
+}
+
+/**
+ * What a sale's row shows where a listed coin shows its market cap, move and holders. A sale has no price, cap or
+ * holders until it lists (`isUnsettled` on the server), so: `raise` (open, time up or funded) shows the raise and its
+ * backers, kept until the coin lists; `quiet` (upcoming or cancelled) shows empty cells; null is a coin with a market,
+ * or a sale whose figures the read does not carry.
+ */
+export type HomeSaleCells =
+  | Readonly<{ kind: "raise"; raisedAtoms: string; raised: string | null; target: string | null; backers: number }>
+  | Readonly<{ kind: "quiet" }>;
+
+export function homeSaleCells(coin: HomeCoin, nowMs: number): HomeSaleCells | null {
+  const { sale } = coin;
+  if (coin.presale_id === null || coin.lifecycle === "migrated" || coin.curve) return null;
+  const lifecycle = saleLifecycleAt(coin.lifecycle, sale?.start_ms, nowMs);
+  if (lifecycle === "pending" || lifecycle === "cancelled") return { kind: "quiet" };
+  if (!sale) return null;
+  const { decimals } = coin.quote;
+  return { kind: "raise", raisedAtoms: sale.raised, raised: saleAmountText(sale.raised, decimals), target: saleAmountText(sale.raise_target, decimals), backers: sale.participants };
+}
+
+/**
+ * A raise in its own coin, rounded down so it never reads as a figure it has not reached: the quote amount as rows
+ * write it below 1,000 (`compactQuoteAmount`: `2.5`, `0.05`), the short figure from 1,000 (`1.2K`, `19.9K`, `399K`),
+ * which keeps the column narrow. Null for nothing (no raise yet, or no target).
+ */
+function saleAmountText(atoms: string, decimals: number): string | null {
+  const exact = exactAtoms(atoms, decimals);
+  if (exact === null || exact.n === 0n) return null;
+  return atLeastPow10(exact, 3) ? shortFloorExact(exact) : compactQuoteAmount(atoms, decimals, undefined, "floor");
+}
+
 /** How a Home row's Buy trades: on the curve, in the swap, or by joining the open sale; null draws no Buy. */
 export type HomeBuyRoute = "curve" | "swap" | "join";
 

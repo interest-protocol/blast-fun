@@ -6,6 +6,7 @@ import type { HomeKind } from "@blast/core/web/contracts/home.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "./CoinHome.module.css";
+import { quoteHasMark } from "./home-model";
 
 /**
  * The card's marks (the owner's "be very visual"): a direction's glyph, the
@@ -31,9 +32,8 @@ export function KindGlyph({ kind, size = 14 }: Readonly<{ kind: HomeKind; size?:
 
 /** The quote coin's logo (USDC and SUI ship one; another quote draws nothing). */
 export function QuoteMark({ symbol }: Readonly<{ symbol: string }>) {
-  const key = symbol.toLowerCase();
-  if (key !== "usdc" && key !== "sui") return null;
-  return <CoinMark coin={{ key, iconUrl: null, round: true, symbol }} size={18} />;
+  if (!quoteHasMark(symbol)) return null;
+  return <CoinMark coin={{ key: symbol.toLowerCase(), iconUrl: null, round: true, symbol }} size={18} />;
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
