@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
@@ -247,3 +248,164 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     Reflect.deleteProperty(globalThis, "t013Privy");
   }
 });
+
+const linkedXAccount = { type: "twitter_oauth", subject: "x-pilot", username: "Pilot" } as const;
+
+test("an SDK user without an X link skips handle sync", async (t) => {
+  await withHandleSync(t, { linkedAccounts: [], handle: null, verified: false }, async ({ posts }) => {
+    assert.deepEqual(posts, []);
+  });
+});
+
+test("a verified account with the exact linked handle skips handle sync", async (t) => {
+  await withHandleSync(t, { linkedAccounts: [linkedXAccount], handle: "Pilot", verified: true }, async ({ posts }) => {
+    assert.deepEqual(posts, []);
+  });
+});
+
+test("an exact handle without a stored subject still posts for repair", async (t) => {
+  await withHandleSync(t, { linkedAccounts: [linkedXAccount], handle: "Pilot", verified: false }, async ({ posts }) => {
+    await waitFor(() => posts.length === 1, "the missing-subject repair", 1_000);
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+  });
+});
+
+test("a case-only X rename posts once and refreshes account and profile data", async (t) => {
+  await withHandleSync(t, {
+    linkedAccounts: [linkedXAccount],
+    handle: "pilot",
+    verified: true,
+    repair: { handle: "Pilot", verified: true },
+  }, async ({ posts, client, currentAccount }) => {
+    await waitFor(() => currentAccount()?.x_handle === "Pilot", "the updated account handle", 1_000);
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+    assert.equal(client.getQueryState(queryKeys.profiles.all)?.isInvalidated, true);
+  });
+});
+
+test("a failed account lookup leaves the linked handle refresh to the server", async (t) => {
+  await withHandleSync(t, { linkedAccounts: [linkedXAccount], handle: null, verified: false, accountUnavailable: true }, async ({ posts }) => {
+    await waitFor(() => posts.length === 1, "handle refresh after the failed lookup", 1_000);
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+  });
+});
+
+test("an unavailable linked-account list leaves handle refresh to the server", async (t) => {
+  await withHandleSync(t, { handle: "Pilot", verified: true }, async ({ posts }) => {
+    await waitFor(() => posts.length === 1, "handle refresh without the Privy link snapshot", 1_000);
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+  });
+});
+
+test("a linked X account without a username can still need repair", async (t) => {
+  const linkWithoutHandle = { ...linkedXAccount, username: null };
+  await withHandleSync(t, { linkedAccounts: [linkWithoutHandle], handle: null, verified: true }, async ({ posts }) => {
+    await waitFor(() => posts.length === 1, "handle refresh without a linked username", 1_000);
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+  });
+});
+
+test("a missing subject is repaired once even when Privy has no username", async (t) => {
+  await withHandleSync(t, {
+    linkedAccounts: [{ ...linkedXAccount, username: null }],
+    handle: "Pilot",
+    verified: false,
+    repair: { handle: "Pilot", verified: true },
+  }, async ({ posts, currentAccount }) => {
+    await waitFor(() => currentAccount()?.verified, "the repaired account subject", 1_000);
+    await act(async () => {});
+    assert.deepEqual(posts, ["Bearer principal-A"]);
+  });
+});
+
+async function withHandleSync(
+  t: TestContext,
+  scenario: Readonly<{
+    linkedAccounts?: readonly Readonly<{ type: "twitter_oauth"; subject: string; username: string | null }>[];
+    handle: string | null;
+    verified: boolean;
+    repair?: Readonly<{ handle: string; verified: boolean }>;
+    accountUnavailable?: boolean;
+  }>,
+  verify: (result: Readonly<{
+    posts: (string | null)[];
+    client: QueryClient;
+    currentAccount: () => ReturnType<typeof useSocialAccount>["account"] | undefined;
+  }>) => Promise<void>,
+) {
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    t013Privy: {
+      ...privy,
+      user: { id: "principal-A", linkedAccounts: scenario.linkedAccounts },
+      getAccessToken: async () => "principal-A",
+    },
+  });
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  client.setQueryData(queryKeys.profiles.all, "previous profile");
+  const posts: (string | null)[] = [];
+  let { handle, verified } = scenario;
+  let accountState: ReturnType<typeof useSocialAccount> | undefined;
+  let accountLookupStarted = false;
+  const accountCanSettle = Promise.withResolvers<void>();
+  t.mock.method(globalThis, "fetch", async (url: URL | string, init?: RequestInit) => {
+    const path = new URL(String(url), dom.window.location.origin).pathname;
+    if (path === "/api/social/me/x-handle") {
+      assert.equal(init?.method, "POST");
+      posts.push(new Headers(init?.headers).get("authorization"));
+      const repair = posts.length === 1 ? scenario.repair : undefined;
+      if (repair) {
+        ({ handle, verified } = repair);
+      }
+      return Response.json({ updated: repair !== undefined });
+    }
+    assert.equal(path, "/api/social/me");
+    assert.equal(init?.method ?? "GET", "GET");
+    accountLookupStarted = true;
+    await accountCanSettle.promise;
+    if (scenario.accountUnavailable) {
+      return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+    }
+    return Response.json({
+      account: {
+        account_id: ACCOUNT_A,
+        kind: "new",
+        callsign: "pilot",
+        display_name: null,
+        avatar_url: null,
+        x_handle: handle,
+        verified,
+        onboarding: { shown: false, completed: false },
+        privacy: "public",
+        sharing_since_ms: null,
+        wallets: [],
+      },
+    });
+  });
+  function Probe() {
+    accountState = useSocialAccount();
+    return null;
+  }
+
+  try {
+    await act(async () => {
+      root.render(<QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>);
+    });
+    await waitFor(() => accountLookupStarted, "the account lookup to start");
+    assert.deepEqual(posts, [], "handle sync waits for the first account result");
+    await act(async () => accountCanSettle.resolve());
+    await waitFor(() => accountState?.status === (scenario.accountUnavailable ? "error" : "ready"), "the account lookup to settle");
+    await act(async () => {});
+    await verify({ posts, client, currentAccount: () => accountState?.account });
+  } finally {
+    await act(async () => root.unmount());
+    accountCanSettle.resolve();
+    client.clear();
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+}
