@@ -51,7 +51,20 @@
 .message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
 /* The sentence read before pressing: body size, where the short messages are smaller. */
 .message[data-tone="money"] { font-size: 1rem; color: var(--ink); transition: color var(--t2) var(--ease-std); }
-.sendNote { display: block; font-size: 0.875rem; color: var(--muted); }
+.quoteMessage { display: grid; gap: 0.5rem; inline-size: 100%; }
+.quoteSummary { display: grid; gap: 1rem; padding-inline: 0.75rem; }
+.quoteRoute { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 0.5rem; }
+.quoteRefund { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: end; gap: 0.5rem; }
+.quoteRoute > :last-child, .quoteRefund > :last-child { text-align: end; }
+.quoteRoute > :last-child .quoteAmount, .quoteRefund .quoteAmount { justify-content: flex-end; }
+.quoteLabel { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.quoteAmount { display: flex; align-items: start; gap: 0.375rem; margin-block-start: 0.25rem; color: var(--ink); font-weight: 650; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.quoteAmount > span:last-child { overflow-wrap: anywhere; }
+.quoteAmount .logo { margin-block-start: 0.125rem; }
+.quoteArrow { color: var(--muted); line-height: 1.25rem; }
+.quoteRefund .quoteAmount, .refundTitle { font-size: 0.875rem; }
+.refundTitle { color: var(--ink); font-weight: 600; line-height: 1.25rem; }
+.sendNote { margin: 0; text-align: center; font-size: 0.875rem; color: var(--muted); }
 .sendNote[data-short] { color: var(--down); }
 /*
  * A new quote replaces the numbers in place: they stay, turn muted while the
@@ -93,6 +106,8 @@
   .walletFull { display: none; }
   .walletTail { display: inline; }
   .coinPick .logo { display: none; }
+  .quoteSummary { padding-inline: 0.625rem; }
+  .quoteRoute { grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr); gap: 0.375rem; }
   .rowLogo, .moreWord { display: none; }
   .row { gap: 0.5rem; }
 }

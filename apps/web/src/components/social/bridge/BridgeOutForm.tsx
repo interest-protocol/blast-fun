@@ -5,7 +5,7 @@ import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
-import { exactText } from "@blast/core/lib/exact-amount.ts";
+import { exactText, groupDigits } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   estimatesBridgeOutReceipt,
@@ -592,7 +592,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   );
 }
 
-function bridgeOutReadyLine({ ask, balance, from, sender, short, wallet }: BridgeOutView): string | null {
+function bridgeOutReadyLine({ ask, balance, sender, wallet }: BridgeOutView): string | null {
   if (wallet?.kind === "solana" && !wallet.signMessage) return "Use a Solana wallet that can sign messages.";
   if (!ask) return "Enter an amount.";
   if (!sender) return "Getting your Blast wallet ready…";
@@ -601,20 +601,33 @@ function bridgeOutReadyLine({ ask, balance, from, sender, short, wallet }: Bridg
       ? diagnosticMessage("Couldn’t load your balance.", { code: "bridge_balance_failed" })
       : "Getting your Blast wallet ready…";
   }
-  return short ? `Not enough ${from} to send.` : null;
+  return null;
 }
 
 function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: boolean }) {
-  const { ask, minimum, notice, pending, quote, waitingForAmount, wallet } = form;
+  const { ask, from, minimum, notice, pending, short, wallet } = form;
   if (pending) return <PendingBridgeOut form={form} pending={pending} />;
   if (notice && splitDiagnostic(notice).detail) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
-  const readyLine = signedIn && wallet ? bridgeOutReadyLine(form) : null;
-  if (ask && minimum) return (
-    <BridgeOutMoney form={form} minimum={minimum} sendAmount={decimal(ask.amountIn64, form.input.decimals)} sendNote={readyLine} />
+  const sendNote = short ? `Not enough ${from} to send.` : signedIn && wallet && (minimum || !ask) ? bridgeOutReadyLine(form) : null;
+  return (
+    <div className={styles.quoteMessage}>
+      <BridgeOutRate form={form} />
+      {sendNote ? (
+        <p className={styles.sendNote} data-short={short || undefined} role="status"><DiagnosticText message={sendNote} /></p>
+      ) : null}
+    </div>
   );
-  if (notice || !ask) return <p className={styles.message} role="status">{notice ?? readyLine}</p>;
+}
+
+function BridgeOutRate({ form }: { form: BridgeOutView }) {
+  const { ask, minimum, notice, quote, waitingForAmount } = form;
+  if (ask && minimum) return (
+    <BridgeOutMoney form={form} minimum={minimum} sendAmount={decimal(ask.amountIn64, form.input.decimals)} />
+  );
+  if (notice) return <p className={styles.message} role="status">{notice}</p>;
+  if (!ask) return null;
   if (waitingForAmount) return <p className={styles.message} role="status">Getting rate…</p>;
   if (quote.isError) return (
     <div className={styles.message} role="status">
@@ -625,21 +638,51 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
   return <p className={styles.message} role="status"><DiagnosticText message={text} /></p>;
 }
 
-function BridgeOutMoney({ form, minimum, sendAmount, sendNote }: {
+function BridgeOutMoney({ form, minimum, sendAmount }: {
   form: BridgeOutView;
   minimum: string;
   sendAmount: string;
-  sendNote: string | null;
 }) {
-  const { chain, from, info, notice, output, refund, to } = form;
-  const receive = estimatesBridgeOutReceipt({ chain, to }) ? "about" : "at least";
+  const { chain, from, info, notice, refund, to } = form;
+  const source = DESTINATIONS[from === "SUI" ? 0 : 1];
+  const [native, usdc] = info.tokens;
+  const receive = estimatesBridgeOutReceipt({ chain, to }) ? "Estimate" : "Minimum";
+
   return (
-    <p className={styles.message} data-tone="money" role="status">
-      {notice ? `${notice} ` : ""}{sendAmount} {from} → {receive} {minimum} {output.symbol} on {info.label}.
-      {refund !== null ? ` Refund: at least ${refund} USDC on ${info.label} after fees.` : null}
-      {sendNote ? <span className={styles.sendNote} data-short={form.short || undefined}><DiagnosticText message={sendNote} /></span> : null}
-    </p>
+    <div className={styles.quoteSummary} role="status">
+      {notice ? <p className={styles.sendNote}>{notice}</p> : null}
+      <div className={styles.quoteRoute}>
+        <div>
+          <div className={styles.quoteLabel}>You send</div>
+          <QuoteAmount amount={sendAmount} token={source} />
+        </div>
+        <span aria-hidden="true" className={styles.quoteArrow}>→</span>
+        <div>
+          <div className={styles.quoteLabel}>{receive} on {info.label}</div>
+          <QuoteAmount amount={minimum} token={to === "native" ? native : usdc} />
+        </div>
+      </div>
+      {refund !== null ? (
+        <div className={styles.quoteRefund}>
+          <div>
+            <div className={styles.refundTitle}>Refund</div>
+            <div className={styles.quoteLabel}>After fees</div>
+          </div>
+          <div>
+            <div className={styles.quoteLabel}>Minimum on {info.label}</div>
+            <QuoteAmount amount={refund} token={usdc} />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
+}
+
+function QuoteAmount({ amount, token }: { amount: string; token: { logo: string | null; symbol: string } }) {
+  return <div className={styles.quoteAmount}>
+    <BridgeLogo size={16} src={token.logo} />
+    <span>{groupDigits(amount)}{" "}{token.symbol}</span>
+  </div>;
 }
 
 function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pending: NonNullable<BridgeOutView["pending"]> }) {
