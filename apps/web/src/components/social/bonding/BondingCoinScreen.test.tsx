@@ -16,6 +16,8 @@ import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fi
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { priceQuery } from "#web/components/social/prices/price-client.ts";
+import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 function coinScreen(page: CoinPage, verified = false) {
   return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [] }} slots={{
@@ -33,7 +35,8 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const page = coinScreenFixture();
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Holders.*Volume 24h.*DEX/);
+  // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*FDV.*\$53\.9K.*Holders.*Volume 24h.*DEX/);
   assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*DEX/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector("[data-page-head] [data-coin-type-tag]");
@@ -159,7 +162,7 @@ test("graduated reading order shows market stats between the chart and recent tr
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Current pool price.*Chart fixture.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*Volume 24h/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -167,7 +170,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*FDV.*\$53\.9K.*Volume 24h/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -220,10 +223,16 @@ test("missing optional price/FDV are omitted", () => {
 test("missing USD conversion omits FDV without relabeling quote amounts as dollars", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
-  const doc = render({ ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } });
+  assert.ok(page.curve.state === "available");
+  // The dollar rate's read has answered with no price: the wait is over, so the pool price leads in the quote coin.
+  const client = createTestQueryClient();
+  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
+  const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen({ ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } })))).window.document;
+  client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
   assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*Volume 24h/);
+  assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
 test("stale venue data is marked delayed without losing the graduated view", () => {
@@ -240,7 +249,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Current pool price.*TSUI.*Chart fixture.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Chart fixture.*Volume 24h/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 

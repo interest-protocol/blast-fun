@@ -14,7 +14,6 @@ import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartC
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -56,8 +55,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     // Outside the stream's callback: changing controls stops this stream.
     if (wide) queueMicrotask(() => { if (current()) change(wide, false); });
   });
-  const currency = useCoinPriceCurrency();
-  const { quoteUsd, tradeUsd, marketCap } = useChartUnits();
+  const { quoteUsd, tradeUsd, marketCap, holding } = useChartUnits();
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
@@ -120,7 +118,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
-    state={state.key === key && !currency?.pending ? state : initialChart(key, true)}
+    state={state.key === key && !holding ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
     controls={controls}
     request={chartRequest(controls, query.data?.readAt ?? 0)}
