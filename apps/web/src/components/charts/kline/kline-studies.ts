@@ -1,5 +1,5 @@
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_GRADUATION = "blastGraduation";
@@ -96,7 +96,7 @@ let priceAxesRegistered = false;
 export function registerPriceAxes() {
   if (priceAxesRegistered) return;
   priceAxesRegistered = true;
-  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(String(value)) : capText(value)) });
+  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(numberDecimal(value)) : capText(value)) });
   registerYAxis({
     name: BLAST_USD_PRICE_AXIS,
     displayValueToText: (value, precision) => `${value < 0 ? "-" : ""}$${Math.abs(value).toFixed(precision)}`,

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
-import { tabMarketStream, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
+import { coinKey, tabMarketStream, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
 /** A screen that has not been live this long says it is reconnecting. */
 export const LIVE_STALE_MS = 10_000;
@@ -115,8 +115,8 @@ export function useLiveCoin(request: Readonly<{
     let stats: LiveCoinStats | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const publish = () => setShown({ key, value: { stats, live: state === "live", reconnecting: reconnecting(state, since, Date.now()) } });
-    // Typed apart so the `stats` listener compiles before and after the hub names it.
-    const listener: MarketStreamListener & { stats?: (frame: unknown) => void } = {
+    const expectedCoin = coinKey(coin);
+    const listener: MarketStreamListener = {
       state: () => {},
       // One pool's state: the other pool may recover or wait for a slot without the header saying so.
       pool: (poolKey, next) => {
@@ -129,6 +129,7 @@ export function useLiveCoin(request: Readonly<{
         publish();
       },
       stats: (frame) => {
+        if (!expectedCoin || coinKey(frame.coin) !== expectedCoin) return;
         const next = liveCoinStats(frame);
         if (!next) return;
         stats = newerStats(stats, next);

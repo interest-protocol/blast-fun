@@ -54,7 +54,7 @@ test("profile counts do not reuse hypothetical call performance as account PnL",
   const tiles = trackTiles({ presales_backed: 6, launched: 2, pnl_usd: "880.00" });
   assert.deepEqual(tiles.map((tile) => tile.label), ["Presales backed", "Backed, now trading"]);
   assert.deepEqual(tiles.map((tile) => tile.value), ["6", "2"]);
-  assert.deepEqual(trackTiles(null).map((tile) => tile.value), ["–", "–"]);
+  assert.deepEqual(trackTiles(null).map((tile) => tile.value), ["—", "—"]);
   assert.ok(!trackTiles(null).some((tile) => /Best call|Hit rate/.test(tile.label)));
 });
 

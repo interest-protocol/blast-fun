@@ -36,14 +36,6 @@ export function formatAmountShort(value: bigint, decimals: number): string {
   return `0.${fraction.slice(0, leading + 4).replace(/0+$/, "")}`;
 }
 
-/** A USD decimal string with two fractional digits, or its significant ones below a cent. */
-export function formatUsd(value: string): string {
-  const [whole, fraction = ""] = value.split(".");
-  if (whole === "0" && /^00/.test(fraction)) return `$${significantPrice(value, 2)}`;
-  const kept = fraction.slice(0, 2).replace(/0+$/, "");
-  return `$${groupDigits(whole!)}${kept ? `.${kept}` : ""}`;
-}
-
 /** Unix ms as absolute UTC, the same on the server and in the browser. */
 export function formatTime(ms: number | bigint): string {
   const iso = new Date(Number(ms)).toISOString();

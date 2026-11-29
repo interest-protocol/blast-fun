@@ -130,8 +130,8 @@ test("no impact without one (OA-29): a visitor's quote, an unaffordable one — 
 
 test("before the answer the line keeps its shape; a route-less or failed quote says why", () => {
   const waiting = (draft: TradeDraft) => quoteLineText(tradeQuoteLine({ draft, facts: KAI, quote: null, failed: false }));
-  assert.equal(waiting(typed("buy", "100")), "≈ – KSTL");
-  assert.equal(waiting(typed("sell", "100")), "≈ 47,619 KSTL → –", "the tokens asked for are known; what they fetch is the route's");
+  assert.equal(waiting(typed("buy", "100")), "≈ — KSTL");
+  assert.equal(waiting(typed("sell", "100")), "≈ 47,619 KSTL → —", "the tokens asked for are known; what they fetch is the route's");
   const noRoute = { ...quoteOf(typed("buy", "100")), unavailable_reason: "no_pool" as const };
   assert.equal(quoteLineText(tradeQuoteLine({ draft: typed("buy", "100"), facts: KAI, quote: noRoute, failed: false })), "No market for this trade yet");
   assert.equal(quoteLineText(tradeQuoteLine({ draft: typed("buy", "100"), facts: KAI, quote: null, failed: true })), "Couldn’t get a price. Try again");
