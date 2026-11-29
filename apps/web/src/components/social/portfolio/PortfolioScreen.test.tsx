@@ -12,6 +12,7 @@ const { SocialAccountContext } = await import("../use-social-account.ts");
 const { PortfolioScreen } = await import("./PortfolioScreen.tsx");
 const { default: PortfolioLoading } = await import("../../../app/(app)/(social)/portfolio/loading.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { PrivySessionContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { ShellPortfolioProvider } = await import("../shell-portfolio-context.tsx");
 const { useShellPortfolio } = await import("../use-shell-portfolio.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
@@ -64,19 +65,25 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
   });
   const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
   const getAccessToken = async () => "portfolio-fixture-token";
+  const otherSession = {
+    ...privySessionValue(null, true, async () => { throw new Error("The fixture never starts Privy."); }, () => () => undefined),
+    authenticated: true,
+  };
   function Route({ loading }: Readonly<{ loading: boolean }>) {
     const shell = useShellPortfolio({ enabled: true, accountId: account.account_id, getAccessToken });
     return <ShellPortfolioProvider value={shell}>
       {loading ? <PortfolioLoading /> : <PortfolioScreen nowMs={0} />}
     </ShellPortfolioProvider>;
   }
-  const render = (loading: boolean) => act(async () => root.render(
+  const render = (loading: boolean, bothWallets = false) => act(async () => root.render(
     <QueryProvider client={client}><AppRouterContext value={router}>
-      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
-        <SocialViewerProvider signedIn callsign={account.callsign} getAccessToken={getAccessToken}>
-          <Route loading={loading} />
-        </SocialViewerProvider>
-      </SocialAccountContext>
+      <PrivySessionContext value={bothWallets ? otherSession : null}>
+        <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+          <SocialViewerProvider signedIn callsign={account.callsign} getAccessToken={getAccessToken} sessionIdentity="wallet">
+            <Route loading={loading} />
+          </SocialViewerProvider>
+        </SocialAccountContext>
+      </PrivySessionContext>
     </AppRouterContext></QueryProvider>,
   ));
 
@@ -88,6 +95,10 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
   await act(async () => setShellPref("amountsHidden", true));
   assert.doesNotMatch(preview?.textContent ?? "", /\$125\.34/);
   await act(async () => setShellPref("amountsHidden", false));
+
+  await render(true, true);
+  assert.doesNotMatch(preview?.textContent ?? "", /\$125\.34/);
+  assert.deepEqual(reads, []);
 
   await render(false);
   const expected = [
