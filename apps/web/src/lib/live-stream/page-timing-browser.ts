@@ -58,6 +58,11 @@ function timingRect(slot: HTMLElement) {
   return box?.getBoundingClientRect();
 }
 
+function numberSettled(slot: HTMLElement, age: number) {
+  const maxAge = Number(slot.dataset.timingMaxAgeMs);
+  return slot.dataset.timingState === "settled" && !(maxAge > 0 && age > maxAge);
+}
+
 function readVisibleNumbers(root: Element, initial: Viewport | null, previousAge: number | null) {
   const viewport = currentViewport();
   const now = Date.now();
@@ -72,9 +77,7 @@ function readVisibleNumbers(root: Element, initial: Viewport | null, previousAge
     const stamp = Number(slot.dataset.timingAsOf);
     if (initial && overlaps(rect, initial.width, initial.height, viewport.x - initial.x, viewport.y - initial.y)) {
       initialSlots += 1;
-      const maxAge = Number(slot.dataset.timingMaxAgeMs);
-      const expired = stamp > 0 && maxAge > 0 && now - stamp > maxAge;
-      settled = settled && slot.dataset.timingState === "settled" && !expired;
+      settled = settled && numberSettled(slot, stamp > 0 ? now - stamp : 0);
     }
     if (!overlaps(rect, viewport.width, viewport.height)) continue;
     if (stamp > 0 && stamp <= now) age = Math.max(age ?? 0, now - stamp);
