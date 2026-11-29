@@ -479,7 +479,7 @@ a.name:active { opacity: .6; }
   .sectionTools:has(> .coinHead) { flex-basis: 100%; }
   .coinHead > .sources:global(.seg) { display: grid; flex: 1 0 100%; min-width: 0; grid-auto-columns: minmax(0, 1fr); }
   .coinHead > .sources:global(.seg) :global([role="tab"]) { min-height: 44px; padding-inline: 0.5rem; }
-  /* The five coin tabs fit a phone: the word is the target (44px tall, 8px apart). Under 375px the words drop to 12px (below); under 360px the row scrolls. */
+  /* Keep each tab word inside a touch target at least 44px wide. */
   .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { min-width: 44px; padding-inline: 0; }
   /* The thumb reaches into the gaps, so the picked word keeps its breathing room. */
   .coinTabs :global(.seg-ind) { box-sizing: content-box; margin-inline-start: -0.1875rem; padding-inline: 0.1875rem; }
@@ -504,7 +504,7 @@ a.name:active { opacity: .6; }
   .card { padding: 0.5rem 0 1.25rem; }
   .row.traderCols { padding-inline: 0; }
 }
-/* Under 375px the tab words drop to 12px, so all five still fit a 360px phone. */
+/* Use compact tab labels on narrow phones. */
 @media (max-width: 374px) {
   .coinTabs:global(.seg[data-stretch]) :global([role="tab"]) { font-size: 0.75rem; }
 }
