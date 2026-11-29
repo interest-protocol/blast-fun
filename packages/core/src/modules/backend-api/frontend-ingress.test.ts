@@ -63,8 +63,15 @@ test("Cloudflare's visitor address is used only on requests that carry our Cloud
     if (key !== undefined) headers[CLOUDFLARE_KEY_HEADER] = key;
     assert.equal(frontendClientAddress(request(headers), orange), "192.0.2.50", String(key));
   }
+  // The key sent twice arrives joined, and never matches.
+  const twice = new Headers({ "cf-connecting-ip": "203.0.113.66", "x-vercel-forwarded-for": "192.0.2.50" });
+  twice.append(CLOUDFLARE_KEY_HEADER, secret);
+  twice.append(CLOUDFLARE_KEY_HEADER, secret);
+  assert.equal(frontendClientAddress(new Request("https://www.blast.fun/", { headers: twice }), orange), "192.0.2.50");
 
-  assert.throws(() => frontendIngress({ VERCEL: "1", BLAST_CLOUDFLARE_SECRET: "short" }), /BLAST_CLOUDFLARE_SECRET/);
+  for (const bad of ["short", `${secret}\n`, ` ${secret}`, `${secret} x`]) {
+    assert.throws(() => frontendIngress({ VERCEL: "1", BLAST_CLOUDFLARE_SECRET: bad }), /BLAST_CLOUDFLARE_SECRET/, JSON.stringify(bad));
+  }
 });
 
 test("a relay read rebuilt from a page request carries only the headers that pick the address", () => {

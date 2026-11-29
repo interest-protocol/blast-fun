@@ -27,9 +27,13 @@ const INGRESS_HEADERS = [VERCEL_ADDRESS_HEADER, CLOUDFLARE_ADDRESS_HEADER, CLOUD
  */
 export type FrontendIngress = Readonly<{ vercel: boolean; localRun: boolean; cloudflareKey: Buffer | null }>;
 
-/** `BLAST_CLOUDFLARE_SECRET` (32+ characters), unset while Cloudflare does not proxy the site. */
+/** `BLAST_CLOUDFLARE_SECRET` (32+ printable characters, no spaces), unset while Cloudflare does not proxy the site. */
 export function frontendIngress(environment: Environment): FrontendIngress {
   const secret = optionalSecret(environment, "BLAST_CLOUDFLARE_SECRET");
+  // Header values lose outer whitespace in transit, so a padded secret would never match.
+  if (secret !== null && !/^[\x21-\x7e]+$/.test(secret)) {
+    throw new Error("BLAST_CLOUDFLARE_SECRET must be printable ASCII with no spaces.");
+  }
   return {
     vercel: environment.VERCEL === "1",
     localRun: deploymentIdentity(environment).localRun,
