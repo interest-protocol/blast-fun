@@ -1,13 +1,17 @@
 import { z } from "zod";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
-import type { SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
+import { privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import type { HeaderSession } from "#web/components/social/use-header-session.ts";
+import type { PrivyAccountSeed } from "#web/components/social/use-social-account.ts";
 
-const SIGNED_OUT: HeaderSession = { signedIn: false, viewer: null, viewerLoading: false, viewerError: false };
+type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed }>;
+
+const SIGNED_OUT: HeaderAccountRead = { session: { signedIn: false, viewer: null, viewerLoading: false, viewerError: false } };
+const pageMeResponse = z.object({ account: socialMeResponseSchema.shape.account, privy: z.unknown().optional() });
 const HEADER_SESSION_TIMEOUT_MS = 1_000;
 /** One in ten expected answers logs its time; a timeout, failure or server error always does. */
 const HEADER_SESSION_SAMPLE_RATE = 0.1;
@@ -32,7 +36,7 @@ export async function readHeaderSession(
   request: Request,
   readMe: (request: Request) => Promise<Response>,
   privyEnabled: boolean,
-): Promise<HeaderSession | null> {
+): Promise<HeaderAccountRead | null> {
   const cookieHeader = request.headers.get("cookie") ?? "";
   const selection = selectedAccountSession(cookieHeader);
   const usePrivy = privyEnabled && selection !== "wallet";
@@ -47,7 +51,7 @@ export async function readHeaderSession(
   headers.delete("authorization");
   if (privyToken) headers.set("authorization", `Bearer ${privyToken}`);
   // Bun restores trusted SSR metadata only after verifying the separate read-only proof.
-  return readAccount(request, headers, readMe, privyEnabled);
+  return readAccount(request, headers, readMe, privyEnabled, privyToken !== null);
 }
 
 /** The me read within the header's wait; every outcome is timed (`recordWait`). */
@@ -56,7 +60,8 @@ async function readAccount(
   headers: Headers,
   readMe: (request: Request) => Promise<Response>,
   privyEnabled: boolean,
-): Promise<HeaderSession | null> {
+  sentPrivyToken: boolean,
+): Promise<HeaderAccountRead | null> {
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_SESSION_TIMEOUT_MS);
   try {
@@ -67,10 +72,17 @@ async function readAccount(
       recordWait(startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
       return response.status === 401 && !privyEnabled ? SIGNED_OUT : null;
     }
-    const { account }: SocialMeResponse = await response.json();
+    const body = pageMeResponse.parse(await response.json());
+    signal.throwIfAborted();
+    const { account } = body;
     recordWait(startedMs, account ? "signed_in" : "no_account");
     // First-time account creation remains in the existing client sign-in flow.
-    return account ? { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false } : null;
+    if (!account) return null;
+    const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
+    const proof = sentPrivyToken ? privyAccountReadProofSchema.safeParse(body.privy).data : undefined;
+    return proof && proof.expiresAtMs > Date.now()
+      ? { session, accountSeed: { ...proof, account } }
+      : { session };
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
     recordWait(startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));

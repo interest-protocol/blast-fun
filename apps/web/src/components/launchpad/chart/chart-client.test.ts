@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { sameOriginFetch, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 import { browserMarketDependencies } from "../blast-infra-browser.ts";
-import { readChart, type ChartSource } from "./chart-client.ts";
+import { canWidenPool, readChart, type ChartSource } from "./chart-client.ts";
 
 const ORIGIN = "https://infra.test";
 const captured = (name: string) =>
@@ -81,4 +81,19 @@ test("a recorded venue pool blast-infra cannot chart leaves the venue out, not t
   );
   assert.equal(chart.curve.state, "available");
   assert.equal(chart.venue, null);
+});
+
+test("an automatic range needs a fresh answer at least as current as each plotted pool", () => {
+  const provenance = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 10, timestampMs: AT, observedAt: AT, lagMs: 0 } as const;
+  const plotted = { state: "available", data: {}, provenance } as const;
+  const empty = { state: "empty", provenance } as const;
+  assert.ok(canWidenPool(plotted, plotted));
+  assert.ok(canWidenPool(plotted, { state: "unavailable", reason: "interrupted" }), "a fresh read can recover a pool that went down");
+  assert.ok(canWidenPool(empty), "a newly included venue may have no trades");
+  assert.ok(canWidenPool(empty, empty));
+  assert.equal(canWidenPool(empty, plotted), false);
+  assert.equal(canWidenPool({ ...plotted, provenance: { ...provenance, checkpoint: 9 } }, plotted), false);
+  assert.equal(canWidenPool({ ...plotted, provenance: { ...provenance, checkpoint: null } }), false);
+  assert.equal(canWidenPool({ ...plotted, state: "stale", reason: "history behind" }, plotted), false);
+  assert.equal(canWidenPool({ state: "unavailable", reason: "timeout" }, plotted), false);
 });

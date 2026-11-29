@@ -5,7 +5,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { saleDetailsHinted } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 // This fails if Following or Watchlist leave a sale's raise, backers or status on their 60 s poll, let either figure
 // step back, or read a sale that can no longer take commits.
@@ -162,8 +162,8 @@ test("a sale that lists asks its list to read once, spread, and shows loading on
   assert.equal(requests.length, 2);
 
   // The read fails (or answers with the sale still open): loading ends, the dash shows, and nothing asks again.
-  await act(async () => { fail(new Error("read failed")); await new Promise((done) => realTimeout(done, 5)); });
-  assert.equal(market()?.textContent, "—Market cap unknown");
+  await act(async () => { fail(new Error("read failed")); });
+  await waitFor(() => market()?.textContent === "—Market cap unknown", "the market cap fallback after the rejected read");
   await hint();
   await tick();
   assert.equal(requests.length, 2);
