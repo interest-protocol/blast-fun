@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   actionDisabled,
   actionLabel,
+  actionPending,
   actionReason,
   amountAtoms,
   amountText,
@@ -72,18 +73,22 @@ test("Mayan's explorer status maps to the row state", () => {
 test("quote errors read as plain sentences with Mayan's limits, each saying what to do", () => {
   const base = CHAINS.base;
   const read = (error: unknown, token = ETH) => quoteErrorText(error, base, token);
-  assert.equal(read({ code: 9999, message: "Swap SDK is outdated!" }, USDC), "Bridging is paused. You can still deposit on Sui. Code: bridge_paused.");
-  assert.equal(read({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn: 0.05 } }, USDC), "The smallest amount is 0.05\u00a0USDC. Code: bridge_amount_too_small.");
-  assert.equal(read({ code: "AMOUNT_TOO_LARGE", data: { maxAmountIn: 300 } }, USDC), "The largest amount is 300\u00a0USDC. Code: bridge_amount_too_large.");
-  assert.equal(read({ code: "AMOUNT_TOO_SMALL", message: "Amount too small (min ~0.00043 ETH)", data: { minAmountIn: 0.00043 } }), "The smallest amount is 0.00043\u00a0ETH. Code: bridge_amount_too_small.");
-  assert.equal(read({ code: "BRIDGE_LIMIT_EXCEEDED", message: "CCTP does not have enough capacity for this amount. Max per swap: 75.94588242742242" }), "Largest right now: 75.94\u00a0ETH. Code: bridge_amount_too_large.");
+  assert.equal(read({ code: 9999, message: "Swap SDK is outdated!" }, USDC), "Paused. You can still deposit on Sui. Code: bridge_paused.");
+  assert.equal(read({ code: "AMOUNT_TOO_SMALL", data: { minAmountIn: 0.05 } }, USDC), "Minimum is 0.05\u00a0USDC. Code: bridge_amount_too_small.");
+  assert.equal(read({ code: "AMOUNT_TOO_LARGE", data: { maxAmountIn: 300 } }, USDC), "Maximum is 300\u00a0USDC. Code: bridge_amount_too_large.");
+  assert.equal(read({ code: "AMOUNT_TOO_SMALL", message: "Amount too small (min ~0.00043 ETH)", data: { minAmountIn: 0.00043 } }), "Minimum is 0.00043\u00a0ETH. Code: bridge_amount_too_small.");
+  assert.equal(read({ code: "BRIDGE_LIMIT_EXCEEDED", message: "CCTP does not have enough capacity for this amount. Max per swap: 75.94588242742242" }), "Max right now: 75.94\u00a0ETH. Code: bridge_amount_too_large.");
   assert.equal(read({ code: "BRIDGE_LIMIT_EXCEEDED", message: "Over capacity." }), "Try a smaller amount. Code: bridge_amount_too_large.");
   assert.equal(read({ code: "ALLOWANCE_TOO_LOW", message: "Over the fast limit." }), "Try a smaller amount. Code: bridge_amount_too_large.");
-  assert.equal(read({ code: "SDK_VERSION_TOO_OLD", message: "Upgrade sdk" }), "Bridging is paused. You can still deposit on Sui. Code: bridge_paused.");
-  assert.equal(read({ code: "ROUTE_NOT_FOUND" }), "No price for ETH. Bridge USDC. Code: bridge_no_route.");
-  assert.equal(read({ code: "ROUTE_NOT_FOUND" }, USDC), "No price for USDC. Try another chain. Code: bridge_no_route.");
+  assert.equal(read({ code: "SDK_VERSION_TOO_OLD", message: "Upgrade sdk" }), "Paused. You can still deposit on Sui. Code: bridge_paused.");
+  assert.equal(read({ code: "ROUTE_NOT_FOUND" }), "No route for ETH. Try USDC. Code: bridge_no_route.");
+  assert.equal(read({ code: "ROUTE_NOT_FOUND" }, USDC), "No route for USDC. Try another chain. Code: bridge_no_route.");
   assert.equal(read(new TypeError("Failed to fetch")), "Couldn’t get a price. Code: bridge_quote_failed.");
   assert.equal(read(null), "Couldn’t get a price. Code: bridge_quote_failed.");
+  // A limit is named only when Mayan's code says so and gives the number.
+  for (const error of [{ code: "AMOUNT_TOO_SMALL" }, { code: "AMOUNT_TOO_LARGE" }, { code: "UNKNOWN", data: { minAmountIn: 1, maxAmountIn: 2 } }]) {
+    assert.equal(read(error), "Couldn’t get a price. Code: bridge_quote_failed.", JSON.stringify(error));
+  }
 });
 
 const READY: ActionInput = {
@@ -107,12 +112,15 @@ test("the one button names the next step, in order", () => {
   const cases: [Partial<ActionInput>, string, string | null, boolean][] = [
     [{ paused: true, signedIn: false }, "Bridge", null, true],
     [{ signedIn: false, sourceConnected: false }, "Sign in", null, false],
-    [{ blastAddress: null }, "Bridge", "Loading your account.", true],
-    [{ sourceConnected: false, atoms: null }, "Connect Base wallet", null, false],
+    [{ blastAddress: null }, "Bridge", null, true],
+    [{ sourceConnected: false, atoms: null }, "Connect wallet", null, false],
     [{ wrongChain: true }, "Switch to Base", null, false],
+    [{ evmUnconfirmed: true, atoms: null }, "I checked, start over", null, false],
+    [{ evmUnconfirmed: true, wrongChain: true }, "I checked, start over", null, false],
+    [{ evmUnconfirmed: true, busy: true }, "Bridge", null, true],
     [{ atoms: null }, "Bridge", "Enter an amount.", true],
-    [{ balanceReady: false }, "Bridge", "Checking your balance.", true],
-    [{ insufficient: true }, "Bridge", "Not enough USDC for this amount.", true],
+    [{ balanceReady: false }, "Bridge", null, true],
+    [{ insufficient: true }, "Bridge", "Not enough USDC.", true],
     [{ busy: true, needsApproval: true }, "Bridge", null, true],
     [{ quoting: true }, "Bridge", null, true],
     [{ hasQuote: false }, "Bridge", null, true],
@@ -125,9 +133,20 @@ test("the one button names the next step, in order", () => {
   for (const [change, label, reason, disabled] of cases) {
     const action = bridgeAction({ ...READY, ...change });
     assert.equal(actionLabel(action, CHAINS.base, USDC), label, JSON.stringify(change));
-    assert.equal(actionReason(action, USDC), reason, JSON.stringify(change));
+    assert.equal(actionReason(action, USDC)?.text ?? null, reason, JSON.stringify(change));
     assert.equal(actionDisabled(action), disabled, label);
   }
+});
+
+test("the button spins only while something is on its way, never after Mayan refuses an amount", () => {
+  const waits = (change: Partial<ActionInput>, balanceFailed = false) => actionPending(bridgeAction({ ...READY, ...change }), balanceFailed);
+  assert.equal(waits({ blastAddress: null }), "Loading your account");
+  assert.equal(waits({ balanceReady: false }), "Loading your balance");
+  assert.equal(waits({ balanceReady: false }, true), null, "a failed balance read has its own retry");
+  assert.equal(waits({ hasQuote: false }), "Getting a price");
+  assert.equal(waits({ hasQuote: false, quoteRefused: true }), null);
+  assert.equal(actionDisabled(bridgeAction({ ...READY, hasQuote: false, quoteRefused: true })), true);
+  assert.equal(waits({ hasQuote: false, quoteRefused: true, quoting: true }), "Getting a price", "a changed amount asks again");
 });
 
 test("every chain and coin logo is a file the app serves", () => {
@@ -141,7 +160,11 @@ test("the analytics band is coarse and marks amounts near the BLINK cap", () => 
 
 test("the balance line cuts to six places, never rounds up, and never shows a held coin as zero", () => {
   assert.equal(bridgeBalanceText(4_612_654_423_117_055_599n, 18), "4.612654");
-  assert.equal(bridgeBalanceText(25_416_101_600_513_364_934_679n, 18), "25,416.1016");
+  assert.equal(bridgeBalanceText(25_416_101_600_513_364_934_679n, 18), "25,416.1");
+  assert.equal(bridgeBalanceText(9_300_003_431_671n, 6), "9.3M");
+  assert.equal(bridgeBalanceText(1_999_999_999_999n, 6), "1.99M", "millions are cut too");
+  assert.equal(bridgeBalanceText(1_000_000_000_000n, 6), "1M", "the short form starts at one million exactly");
+  assert.equal(bridgeBalanceText(1_000_000_000n, 6), "1,000", "grouping starts at one thousand exactly");
   assert.equal(bridgeBalanceText(500_000_000n, 18), "0.0000000005");
   assert.equal(bridgeBalanceText(0n, 18), "0");
 });

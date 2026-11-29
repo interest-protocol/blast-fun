@@ -12,29 +12,41 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
 const { BridgeScreen } = await import("./BridgeScreen.tsx");
-const { LOAD_FAILED_TEXT } = await import("./bridge-model.ts");
 
 const BLAST = `0x${"ab".repeat(32)}`;
 const SOURCE = `0x${"11".repeat(20)}`;
+const SECOND = `0x${"22".repeat(20)}`;
+const THIRD = `0x${"44".repeat(20)}`;
+const LOAD_FAILED = /Bridge to Sui couldn’t load\./;
 
 type Connects = Array<Parameters<PrivySourceWallets["connectWallet"]>[0]>;
 
-/** Privy's connected wallets as the runtime publishes them: one EVM wallet on Base, or none. */
-function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
-  const wallet = {
-    address: SOURCE,
+/** One of Privy's connected EVM wallets, on Base. `left` records the wallets Privy was asked to disconnect. */
+function evmWallet(name: string, address: string, connectedAt: number, left: string[] = [], walletClientType = name.toLowerCase()) {
+  return {
+    address,
     chainId: "eip155:8453",
-    walletClientType: "metamask",
-    connectedAt: 1,
+    walletClientType,
+    connectedAt,
+    meta: { name },
+    disconnect: () => void left.push(name),
     switchChain: async () => undefined,
     getEthereumProvider: async () => ({ request: async () => null }),
   };
+}
+
+function privyWallets(evm: ReturnType<typeof evmWallet>[], connectWallet: PrivySourceWallets["connectWallet"]): PrivySourceWallets {
   return {
-    evm: (evm ? [wallet] : []) as unknown as PrivySourceWallets["evm"],
+    evm: evm as unknown as PrivySourceWallets["evm"],
     solana: [],
-    connectWallet: (options) => void connects.push(options),
+    connectWallet,
     signSolanaTransaction: async () => { throw new Error("not used"); },
   };
+}
+
+/** Privy's connected wallets as the runtime publishes them: one EVM wallet on Base, or none. */
+function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
+  return privyWallets(evm ? [evmWallet("MetaMask", SOURCE, 1)] : [], (options) => void connects.push(options));
 }
 
 /**
@@ -44,6 +56,8 @@ function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
  */
 async function mount(load: () => Promise<PrivyRuntime>) {
   const container = dom.document.createElement("div");
+  // Menus draw into the Blast UI root.
+  container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
   const store = new PrivySourceWalletsStore();
@@ -61,9 +75,13 @@ async function mount(load: () => Promise<PrivyRuntime>) {
     text: () => container.textContent ?? "",
     primary: () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]"),
     chain: () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!,
-    send: () => container.querySelector<HTMLInputElement>("[inputmode=decimal]")!,
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
-    unmount: () => act(async () => root.unmount()),
+    failureCode: () => container.querySelector("[role=alert] [data-code], [role=alert][data-code]")?.getAttribute("data-code") ?? null,
+    wallet: () => container.querySelector<HTMLButtonElement>("button[aria-label$='Change wallet']"),
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
   };
 }
 
@@ -80,14 +98,12 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
     await waitFor(() => card.loading(), "the skeleton while Privy starts");
     assert.ok(loads > 0, "opening Bridge starts Privy");
     assert.ok(card.store.wanted(), "the open card asks the runtime for Privy's wallets");
-    assert.ok(!card.text().includes(LOAD_FAILED_TEXT), "no load failure before Privy is ready");
+    assert.doesNotMatch(card.text(), LOAD_FAILED, "no load failure before Privy is ready");
 
     const connects: Connects = [];
     await act(async () => card.store.publish(sourceWallets(connects, false)));
-    const connect = await waitFor(() => card.primary()?.textContent === "Connect Base wallet" && card.primary(), "the form asks for the Base wallet");
+    const connect = await waitFor(() => card.primary()?.textContent === "Connect wallet" && card.primary(), "the form asks for a source wallet");
     assert.ok(card.chain().compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING, "connect follows the source chain");
-    assert.ok(connect.compareDocumentPosition(card.send()) & Node.DOCUMENT_POSITION_FOLLOWING, "connect comes before the send amount");
-    assert.ok(!card.text().includes("25%"), "presets wait for the source wallet");
     await act(async () => connect.click());
     assert.deepEqual(connects, [{ walletChainType: "ethereum-only" }], "connect opens Privy's EVM picker");
 
@@ -107,9 +123,85 @@ test("a Privy start that fails shows the load failure with a retry", async () =>
   console.error = () => undefined;
   const card = await mount(async () => { throw new Error("Privy did not start. Try again."); });
   try {
-    await waitFor(() => card.text().includes(LOAD_FAILED_TEXT), "the load failure");
+    await waitFor(() => LOAD_FAILED.test(card.text()), "the load failure");
+    assert.equal(card.failureCode(), "Code: bridge_load_failed.");
   } finally {
     console.error = original;
+    await card.unmount();
+  }
+});
+
+test("the person picks which wallet pays, and a disconnected one stays out until they connect it again", async () => {
+  dom.window.localStorage.clear();
+  dom.window.localStorage.setItem("blast:bridge-wallet:evm", "{not json");
+  const left: string[] = [];
+  const connects: Connects = [];
+  let connected: Parameters<PrivySourceWallets["connectWallet"]>[1] = () => undefined;
+  // Privy keeps listing a browser wallet after `disconnect()`, as its docs say of MetaMask and Phantom.
+  const listed = privyWallets(
+    [evmWallet("Rabby", SECOND, 1, left), evmWallet("MetaMask", SOURCE, 2, left), evmWallet("Privy", `0x${"33".repeat(20)}`, 3, left, "privy")],
+    (options, onConnected) => {
+      connects.push(options);
+      connected = onConnected;
+    },
+  );
+  const open = async () => {
+    const card = await mount(() => new Promise(() => undefined));
+    await act(async () => card.store.publish(listed));
+    await waitFor(() => card.primary(), "the form");
+    return card;
+  };
+  const pays = (card: Awaited<ReturnType<typeof open>>) => card.wallet()?.getAttribute("aria-label")?.split(" ")[0] ?? null;
+  const choose = async (card: Awaited<ReturnType<typeof open>>, item: string) => {
+    await act(async () => card.wallet()!.click());
+    const option = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role^='menuitem']")].find((element) => element.textContent?.startsWith(item)), `${item} in the wallet menu`);
+    await act(async () => option.click());
+  };
+
+  let card = await open();
+  try {
+    assert.equal(pays(card), "MetaMask", "the newest connected wallet leads, and never the Privy one");
+
+    await choose(card, "Rabby");
+    assert.equal(pays(card), "Rabby");
+    await card.unmount();
+    card = await open();
+    assert.equal(pays(card), "Rabby", "the pick survives reopening");
+    await act(async () => card.store.publish({ ...listed, evm: privyWallets([evmWallet("Rabby", THIRD, 1, left), evmWallet("MetaMask", SOURCE, 2, left)], listed.connectWallet).evm }));
+    assert.equal(pays(card), "Rabby", "another account in the picked wallet keeps that wallet");
+
+    await choose(card, "Disconnect Rabby");
+    assert.deepEqual(left, ["Rabby"]);
+    assert.equal(pays(card), "MetaMask");
+    await choose(card, "Disconnect MetaMask");
+    assert.equal(card.wallet(), null);
+    assert.equal(card.primary()?.textContent, "Connect wallet");
+    await card.unmount();
+    card = await open();
+    assert.equal(card.primary()?.textContent, "Connect wallet", "a disconnected wallet stays out after reopening");
+
+    await act(async () => card.primary()!.click());
+    assert.deepEqual(connects, [{ walletChainType: "ethereum-only" }]);
+    // A different wallet was disconnected while the picker was open.
+    await act(async () => {
+      dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: ["MetaMask", "Rabby", "Coinbase"] }));
+      dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "blast:bridge-wallet:evm" }));
+    });
+    await act(async () => connected({ meta: { name: "Rabby" }, address: SECOND } as Parameters<typeof connected>[0]));
+    assert.equal(pays(card), "Rabby", "connecting it again brings it back");
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("blast:bridge-wallet:evm")!).removed, ["MetaMask", "Coinbase"]);
+
+    // Another tab disconnects Rabby: this card stops paying from it without being reopened.
+    await act(async () => {
+      dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: ["MetaMask", "Rabby"] }));
+      dom.window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "blast:bridge-wallet:evm" }));
+      // The remote tab made another choice before React committed our first notification.
+      dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: [] }));
+    });
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("blast:bridge-wallet:evm")!).removed, []);
+    assert.equal(pays(card), null);
+    assert.equal(card.primary()?.textContent, "Connect wallet");
+  } finally {
     await card.unmount();
   }
 });

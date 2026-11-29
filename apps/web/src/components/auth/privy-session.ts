@@ -118,6 +118,9 @@ export function usePrivyLoginEvents(listener: PrivyLoginListener): void {
   useEffect(() => subscribe((event) => latest.current(event)), [subscribe]);
 }
 
+/** What Privy says about a wallet just connected: its address and the wallet's own name. */
+export type PrivyConnectedAccount = Readonly<{ address: string; meta: Readonly<{ name: string }> }>;
+
 /**
  * The wallets a person connects to fund Blast (Bridge to Sui), read inside
  * Privy's provider by the lazily loaded runtime and published to the page,
@@ -126,7 +129,11 @@ export function usePrivyLoginEvents(listener: PrivyLoginListener): void {
 export type PrivySourceWallets = Readonly<{
   evm: ReturnType<typeof useWallets>["wallets"];
   solana: ReturnType<typeof useSolanaWallets>["wallets"];
-  connectWallet: ReturnType<typeof useConnectWallet>["connectWallet"];
+  /** Opens Privy's wallet picker; `onConnected` hears which wallet the person connected in it. */
+  connectWallet: (
+    options: Parameters<ReturnType<typeof useConnectWallet>["connectWallet"]>[0],
+    onConnected: (wallet: PrivyConnectedAccount) => void,
+  ) => void;
   signSolanaTransaction: ReturnType<typeof useSignTransaction>["signTransaction"];
 }>;
 

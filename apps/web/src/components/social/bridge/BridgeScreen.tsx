@@ -1,12 +1,9 @@
 "use client";
 
-import clsx from "clsx";
 import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-
-import coinStyles from "../coins/coins.module.css";
+import { splitDiagnostic } from "#web/lib/errors.ts";
 
 import type { BridgeCardProps } from "./BridgeCard.tsx";
 import { BridgeLoading } from "./BridgeLoading.tsx";
@@ -53,9 +50,10 @@ class ChunkBoundary extends Component<Readonly<{ onRetry: () => void; children: 
 
   render() {
     if (!this.state.failed) return this.props.children;
+    const { text, detail } = splitDiagnostic(LOAD_FAILED_TEXT);
     return (
       <div className={styles.form}>
-        <p className={clsx(coinStyles.status, styles.note)} role="alert"><DiagnosticText message={LOAD_FAILED_TEXT} /></p>
+        <div className={styles.messageSlot}><p className={styles.message} data-code={detail ?? undefined} data-tone="error" role="alert">{text}</p></div>
         <Button onClick={this.retry} size="lg" variant="secondary">Try again</Button>
       </div>
     );

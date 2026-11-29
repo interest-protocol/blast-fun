@@ -1,0 +1,123 @@
+"use client";
+
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { Button } from "#web/components/blast-ui/Button.tsx";
+import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+
+import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
+import { explorerLink, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
+import styles from "./bridge.module.css";
+import { BridgeLogo } from "./BridgeLogo.tsx";
+
+/** Mayan's docs: poll a pending swap every 2 seconds. */
+const STATUS_POLL_MS = 2_000;
+const STATUS_GIVE_UP_MS = 30 * 60_000;
+
+export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
+
+/**
+ * The card's last line, one row tall: who runs the bridge until there is a
+ * bridge to show, then the newest one. The rest wait behind a press.
+ */
+export function BridgeFooter({ rows, sdk, onArrived, onRetry, now }: Readonly<{
+  rows: readonly BridgeRow[];
+  sdk: BridgeSdk;
+  onArrived: OnArrived;
+  onRetry?: () => void;
+  now: () => number;
+}>) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  if (rows.length === 0) {
+    return (
+      <div className={styles.footer}>
+        {onRetry
+          ? <div className={styles.historyFailed} data-code="bridge_history_failed" role="alert"><span>Couldn’t load recent bridges.</span><Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button></div>
+          : <p className={styles.powered}>Powered by Mayan</p>}
+      </div>
+    );
+  }
+  return (
+    <section aria-label="Recent bridges" className={styles.footer}>
+      {/* Every row stays mounted: a hidden one still watches its bridge arrive. */}
+      <ul id={id}>
+        {rows.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} />)}
+      </ul>
+      {onRetry ? <Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button> : null}
+      {rows.length > 1 ? (
+        <Button aria-controls={id} aria-expanded={expanded} aria-label={expanded ? undefined : `+${rows.length - 1} more`} onClick={() => setExpanded((open) => !open)} size="xs" variant="ghost">
+          {expanded ? "Less" : <span>+{rows.length - 1}<span className={styles.moreWord}> more</span></span>}
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
+function announceBridgeArrival(queryClient: QueryClient, onArrived: OnArrived, row: BridgeRow, toAmount: string | null) {
+  const arrivalKey = ["bridge", "arrival", row.hash];
+  if (queryClient.getQueryData(arrivalKey)) return;
+  queryClient.setQueryData(arrivalKey, true);
+  void queryClient.invalidateQueries({ queryKey: ["bridge", "balance"] });
+  try {
+    onArrived(row, toAmount);
+  } catch (error) {
+    console.error("Bridge arrival announcement failed", error);
+  }
+}
+
+function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number; hidden: boolean }>) {
+  const age = now() - Date.parse(row.at);
+  const watching = row.state === "pending" && age < STATUS_GIVE_UP_MS;
+  const queryClient = useQueryClient();
+  const statusKey = ["bridge", "status", row.hash] as const;
+  const status = useQuery({
+    queryKey: statusKey,
+    queryFn: async () => {
+      const before = queryClient.getQueryData<TransferStatus>(statusKey)?.state;
+      const result = await sdk.status(row.hash);
+      // The read can finish after the sheet closes.
+      if (before !== "done" && result.state === "done") announceBridgeArrival(queryClient, onArrived, row, result.toAmount);
+      return result;
+    },
+    enabled: watching,
+    // Only while the page is visible; it stops once Mayan settles the swap.
+    refetchInterval: (query) => (query.state.data?.state ?? "pending") === "pending" && now() - Date.parse(row.at) < STATUS_GIVE_UP_MS ? STATUS_POLL_MS : false,
+    retry: 1,
+  });
+  const settled = row.state === "pending" ? status.data : row;
+  const state = settled?.state ?? row.state;
+  const toAmount = state === "pending" ? settled?.toAmount ?? row.toAmount : settled?.toAmount ?? null;
+  const previousState = useRef(state);
+  useEffect(() => {
+    const previous = previousState.current;
+    previousState.current = state;
+    if (previous === "pending" && state === "done") announceBridgeArrival(queryClient, onArrived, row, toAmount);
+  }, [onArrived, queryClient, row, state, toAmount]);
+  const info = row.chain ? CHAINS[row.chain] : null;
+  const chain = info?.label ?? "another chain";
+  const sentText = displayAmount(row.fromAmount, row.fromSymbol);
+  // Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the recipient, not the coin sent.
+  // Each status is short enough for one line on a phone; the title above already names the chain.
+  const refundedTo = row.refundOnSui ? "as USDC to Blast" : "to your wallet";
+  const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
+  return (
+    <li className={styles.row} data-state={state} hidden={hidden}>
+      <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
+      <div className={styles.rowText}>
+        <b>{sentText} from {chain}</b>
+        <span role={state === "pending" ? undefined : "status"}>{line}</span>
+      </div>
+      <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
+    </li>
+  );
+}
+
+function statusLine(state: TransferState, refundedTo: string, toAmount: string | null | undefined, symbol: string, gaveUp: boolean): string {
+  const received = toAmount ? displayAmount(toAmount, symbol) : null;
+  if (state === "done") return `Arrived · ${received ?? symbol}`;
+  if (state === "refunded") return `Refunded ${refundedTo}`;
+  if (gaveUp) return "Still going. Check Mayan.";
+  return received ? `On the way · ≈ ${received}` : "On the way";
+}
