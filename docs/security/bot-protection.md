@@ -247,9 +247,9 @@ Why each part:
   the zone ("Set static", which overwrites any value a client sent;
   [request header rules](https://developers.cloudflare.com/rules/transform/request-header-modification/))
   sets the key on every proxied request. Cloudflare does not say whether a
-  Worker's own `fetch()` to the origin gets the rule again, so the page
-  Worker sets the key itself from its own copy of the secret. The comparison
-  is constant time.
+  Worker's own `fetch()` to the origin gets the rule again. Before enabling
+  the page Worker, its origin requests must set the key from its own secret
+  binding. The origin compares the key in constant time.
 - **Ours: no fallback once the key matches.** A request that proves it came
   through Cloudflare but has no usable `CF-Connecting-IP` would otherwise be
   counted under a Cloudflare address shared with many visitors.
@@ -282,9 +282,12 @@ Cloudflare's ranges (Verified Proxy Lite is undocumented on this):
 
    Delete the project either way.
 
-Rotate `BLAST_CLOUDFLARE_SECRET` by changing the Cloudflare rule and Vercel
-together. While they disagree, proxied requests fall back to the Cloudflare
-address, so do it in a quiet minute.
+Rotate `BLAST_CLOUDFLARE_SECRET` in a quiet minute. Set the new production
+value on Vercel and redeploy the web app. As that deployment takes traffic,
+set the same value in the Cloudflare request header rule and, if the page
+Worker is in use, in its secret binding. Deploy the Worker version with the
+new binding. Until each sender matches the live web app, requests from that
+sender fall back to Vercel's address and may share a rate limit.
 
 ### Buckets added or changed (WP3)
 
