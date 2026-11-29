@@ -71,6 +71,15 @@ export async function readChartSnapshot(source: ChartSource, controls: ChartCont
   return { key: chartKey(controls), readAt: now, pools: reads };
 }
 
+/** A wider history may replace a pool only when it is fresh and keeps the trades already on screen. */
+export function canWidenPool(next: Section<unknown>, shown?: Section<unknown>): boolean {
+  if (next.state !== "available" && next.state !== "empty") return false;
+  // A new venue can be empty. A pool already showing history cannot lose its trades when we zoom out.
+  if (next.state === "empty" && shown && shown.state !== "empty") return false;
+  const checkpoint = next.provenance.checkpoint;
+  return checkpoint !== null && checkpoint >= (shown?.provenance?.checkpoint ?? 0);
+}
+
 export function chartFromSnapshot(source: ChartSource, controls: ChartControls, snapshot?: ChartSnapshot) {
   const key = chartKey(controls);
   const venue = source.venuePoolKey ?? source.migration?.venuePoolKey ?? null;
