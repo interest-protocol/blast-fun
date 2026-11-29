@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { recordMetric } from "../../lib/metrics.ts";
+import type { BackendFetch } from "./relay-client.ts";
 
 const auditPattern = /^bcache-(control|candidate)-(?:prime|[0-9]{2})-[a-z0-9]{6}$/;
 const auditReferer = "https://dev.blast.fun/bonding?bonding_cache_probe=";
@@ -26,9 +27,9 @@ export function bondingBrowserAuditRun(request: Request): string | undefined {
 
 export function bondingOriginAudit(
   request: Request,
-  fetcher: typeof fetch | undefined,
+  fetcher: BackendFetch | undefined,
   enabled: boolean,
-): typeof fetch | undefined {
+): BackendFetch | undefined {
   if (!enabled || request.method !== "GET") return fetcher;
   const serverRun = bondingAuditRun(request.headers.get(auditHeader));
   const run = serverRun ?? bondingBrowserAuditRun(request);

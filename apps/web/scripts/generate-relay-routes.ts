@@ -67,6 +67,12 @@ function maxDuration(route: RelayRoute): number | undefined {
 
 function relayFileSource(route: RelayRoute): string {
   const methods = relayMethods(route);
+  const imports = [RELAY_IMPORT[route.relay]];
+  // Only the Next Discovery route can fill the Bonding snapshot from its response.
+  const fillsBondingSnapshot = route.relay === "first-party" && route.path === "/api/launchpad/discovery";
+  if (fillsBondingSnapshot) {
+    imports.push('import { bondingSnapshotFill } from "#web/lib/backend-api/bonding-snapshot-cache.ts";');
+  }
   const config = ['export const runtime = "nodejs";', 'export const dynamic = "force-dynamic";'];
   const duration = maxDuration(route);
   if (duration !== undefined) {
@@ -77,14 +83,16 @@ function relayFileSource(route: RelayRoute): string {
       ? [
           // Next passes route context second, where the relay takes an environment override.
           "export function GET(request: Request): Promise<Response> {",
-          "  return backendFirstPartyRead(request);",
+          fillsBondingSnapshot
+            ? "  return backendFirstPartyRead(request, undefined, bondingSnapshotFill);"
+            : "  return backendFirstPartyRead(request);",
           "}",
         ]
       : methods.map(
           (method) =>
             `export const ${method} = ${route.relay === "cron" ? "backendCronRequest" : "backendPrivateRequest"};`,
         );
-  return [MARKER, RELAY_IMPORT[route.relay], "", ...config, "", ...handlers, ""].join("\n");
+  return [MARKER, ...imports, "", ...config, "", ...handlers, ""].join("\n");
 }
 
 function catchAllFileSource(routes: readonly RelayRoute[]): string {

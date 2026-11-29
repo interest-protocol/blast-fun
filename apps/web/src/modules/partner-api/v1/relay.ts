@@ -1,12 +1,9 @@
-import {
-  bondingBrowserAuditRun,
-  bondingOriginAudit,
-} from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
+import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { INTERNAL_READ_PREFIX } from "@blast/core/modules/backend-api/gateway.ts";
-import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
+import { callBackend, type BackendFetch } from "@blast/core/modules/backend-api/relay-client.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
   canonicalFirstPartyAlias,
@@ -21,6 +18,10 @@ import {
 } from "@blast/server/modules/partner-api/v1/response.ts";
 
 type ReadHandler = (request: Request) => Promise<Response>;
+type BondingSnapshotFill = (
+  request: Request,
+  scope: string | undefined,
+) => ((response: Response) => void) | undefined;
 
 function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
@@ -38,13 +39,6 @@ function partnerUnavailable(request: Request, route: string): Response {
   );
 }
 
-async function prepareBondingSnapshotFill(request: Request, scope?: string) {
-  if (!scope || !bondingBrowserAuditRun(request)?.startsWith("bcache-candidate-")) return;
-  // The shared relay also runs outside Next, where the cache module cannot load.
-  const { bondingSnapshotFill } = await import("#web/lib/backend-api/bonding-snapshot-cache.ts");
-  return bondingSnapshotFill(request, scope);
-}
-
 export function createBackendRelay(
   origin: string,
   secret: string,
@@ -52,8 +46,9 @@ export function createBackendRelay(
     namespace: string;
     firstParty?: boolean;
     bondingAuditScope?: string;
+    bondingSnapshotFill?: BondingSnapshotFill;
     clientAddress: (request: Request) => string | null;
-    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    fetch?: BackendFetch;
   },
 ): ReadHandler {
   const bondingAuditScope = options.firstParty ? options.bondingAuditScope : undefined;
@@ -93,7 +88,7 @@ export function createBackendRelay(
         origin,
       );
       unavailableRoute = "partner.relay_upstream";
-      const fillSnapshot = await prepareBondingSnapshotFill(request, bondingAuditScope);
+      const fillSnapshot = options.bondingSnapshotFill?.(request, bondingAuditScope);
       const relayed = await callBackend({
         url: target,
         method: request.method,
@@ -136,11 +131,16 @@ function relayRequestHeaders(
 }
 
 /** The relay `config` configures, or null while its origin, secret or namespace is unset. */
-function configuredRelay(config: RelayConfig, firstParty: boolean): ReadHandler | null {
+function configuredRelay(
+  config: RelayConfig,
+  firstParty: boolean,
+  bondingSnapshotFill?: BondingSnapshotFill,
+): ReadHandler | null {
   if (config.apiOrigin === null || config.gatewaySecret === null || config.quotaNamespace === null) return null;
   return createBackendRelay(config.apiOrigin, config.gatewaySecret, {
     firstParty,
     bondingAuditScope: config.bondingAuditScope,
+    bondingSnapshotFill,
     namespace: config.quotaNamespace,
     clientAddress: (request) => frontendClientAddress(request, config.ingress),
   });
@@ -178,10 +178,11 @@ export function firstPartyCanonicalPath(path: string): string | null {
 export async function backendFirstPartyRead(
   request: Request,
   config?: RelayConfig,
+  bondingSnapshotFill?: BondingSnapshotFill,
 ): Promise<Response> {
   let relay: ReadHandler | null;
   try {
-    relay = configuredRelay(config ?? relayConfig(), true);
+    relay = configuredRelay(config ?? relayConfig(), true, bondingSnapshotFill);
   } catch {
     relay = null;
   }
