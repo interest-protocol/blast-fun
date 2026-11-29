@@ -13,6 +13,7 @@ import { ClockOffset, CLOCK_STEP_FORWARD_MS, createLiveTiming, frameSegments, LI
  */
 function recorder(afterPaint?: (run: () => void) => void) {
   let runPing = () => {};
+  let reportScheduled = false;
   const it = {
     now: 500_000,
     jump: 0,
@@ -34,8 +35,10 @@ function recorder(afterPaint?: (run: () => void) => void) {
     now: () => it.now,
     monotonic: () => it.now - it.jump,
     schedule: (run, ms) => {
-      if (ms === TIMING_REPORT_MS) it.report = run;
-      else runPing = run;
+      if (ms === TIMING_REPORT_MS && (!reportScheduled || run === it.report)) {
+        it.report = run;
+        reportScheduled = true;
+      } else runPing = run;
     },
     afterPaint: afterPaint ?? ((run) => run()),
     visible: () => true,
@@ -134,13 +137,14 @@ test("a sampled tab pings its socket and sends one beacon a minute", () => {
 // this measurement exists to speed up.
 test("a burst of frames is timed four times a second, not frame by frame", () => {
   let now = 100_000;
+  const paints: (() => void)[] = [];
   const beacons: string[] = [];
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
     monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
-    afterPaint: (run) => run(),
+    afterPaint: (run) => { paints.push(run); },
     visible: () => true,
     send: (_path, body) => { beacons.push(body); },
   });
@@ -149,19 +153,25 @@ test("a burst of frames is timed four times a second, not frame by frame", () =>
   now += 3_000; // past the resume grace
   // Fifty coins answering one checkpoint inside the same millisecond.
   for (let i = 0; i < 50; i += 1) frame();
+  for (const paint of paints.splice(0)) paint();
   now += 250;
   frame();
+  for (const paint of paints.splice(0)) paint();
   now += 249;
   frame(); // 499 ms after the first: one short of its own slot
   now += 1;
   frame();
+  now += 24;
+  for (const paint of paints.splice(0)) paint();
   report();
   // `paint` is recorded for every timed frame, with or without a clock offset,
   // so its count is exactly how many frames were timed. The three kept frames
   // sit at 0, 250 and 500 ms, and the one at 499 ms is dropped, which pins the
   // window at 250 ms from both sides: a wider one would keep two of the four,
   // and treating 250 ms as too soon would keep two as well.
-  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 3, "one frame per 250 ms, not 53");
+  const paint = parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint;
+  assert.equal(paint?.n, 3, "one frame per 250 ms, not 53");
+  assert.equal(paint?.p95, 24, "the frame at 500 ms was kept and the frame at 499 ms was dropped");
 });
 
 // This fails if a reconnect's resume replay is timed as live pipeline latency:
@@ -563,6 +573,28 @@ for (const observer of ["paint", "fence"] as const) {
   });
 }
 
+test("paint uses the receipt's skew even if a faster pong moves the calibration", () => {
+  const paints: (() => void)[] = [];
+  const it = recorder((run) => { paints.push(run); });
+  it.timing.socket({ send: () => true });
+  it.pong(500);
+  it.now += 4_000 - 40;
+  it.jump = -40;
+  it.frame();
+  it.now += 240;
+  it.jump = 200;
+  it.pong(40);
+  it.now += 40;
+  it.jump = 240;
+  paints.shift()!();
+  it.now += 300;
+  it.frame();
+  paints.shift()!();
+  it.report();
+  assert.equal(it.hops()?.hops.paint?.n, 1);
+  assert.equal(it.hops()?.hops.chain?.p95, 740);
+});
+
 // A 300 ms forward step leaves the apparent RTT under the 1 s limit. The
 // response to a ping sent before that step cannot calibrate the new clock.
 test("a pong crossing a detected clock step cannot restore the old offset", () => {
@@ -585,6 +617,30 @@ test("a pong crossing a detected clock step cannot restore the old offset", () =
   assert.equal(it.hops(1)?.hops.chain?.p95, 700);
 });
 
+for (const [startSkew, endSkew] of [[-40, 240], [40, -40]] as const) {
+  test(`a pong rejects drift from ${startSkew} to ${endSkew} ms even when both ends fit the epoch`, () => {
+    const it = recorder();
+    it.timing.socket({ send: () => true });
+    it.pong(500);
+    it.now += 4_000 + startSkew;
+    it.jump = startSkew;
+    const t = it.ping();
+    it.now += 100 + endSkew - startSkew;
+    it.jump = endSkew;
+    it.timing.pong(JSON.stringify({ t, server_ms: t - startSkew + 50 }));
+    it.frame();
+    it.report();
+    assert.equal(it.hops()?.offset_rtt_ms, 500);
+    assert.equal(it.hops()?.hops.chain?.p95, 700 + endSkew);
+    it.pong(40);
+    it.now += 300;
+    it.frame();
+    it.report();
+    assert.equal(it.hops(1)?.offset_rtt_ms, 40);
+    assert.equal(it.hops(1)?.hops.chain?.p95, 700);
+  });
+}
+
 // This fails if the beacon reports the narrowest round trip behind its samples
 // instead of the widest. The offset keeps the best ping it has, so a reconnect
 // inside the minute can leave two epochs' samples in one window; the beacon has
@@ -601,6 +657,22 @@ test("the beacon reports the widest round trip behind its samples", () => {
   it.frame();
   it.report();
   assert.equal(it.hops()?.offset_rtt_ms, 400, "the worse of the two epochs");
+});
+
+test("a calibration with no retained cross-clock samples leaves the window round trip alone", () => {
+  const it = recorder();
+  it.timing.socket({ send: () => true });
+  it.pong(40);
+  it.now += 4_000;
+  it.frame();
+  it.timing.socket({ send: () => true });
+  it.pong(400);
+  it.now += 4_000;
+  it.timing.frame(JSON.stringify({ timestamp_ms: it.now + 100, provenance: { hops: { relay_ms: it.now + 10 } } }));
+  it.report();
+  assert.equal(it.hops()?.hops.paint?.n, 2);
+  assert.equal(it.hops()?.hops.chain?.n, 1);
+  assert.equal(it.hops()?.offset_rtt_ms, 40);
 });
 
 // This fails if a round trip too wide for the beacon's own parser can reach it.

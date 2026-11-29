@@ -84,6 +84,11 @@ const CLOCK_STEP_BACK_MS = 50;
 const MAX_PING_RTT_MS = 1_000;
 const MAX_SAMPLES = 1_000;
 
+function clockStepped(fromSkew: number, toSkew: number): boolean {
+  const change = toSkew - fromSkew;
+  return change > CLOCK_STEP_FORWARD_MS || change < -CLOCK_STEP_BACK_MS;
+}
+
 export const TIMING_SEGMENTS = ["intake", "market", "reader", "hints", "wire", "paint", "chain"] as const;
 export type TimingSegment = (typeof TIMING_SEGMENTS)[number];
 export type HopStats = Readonly<{ n: number; p50: number; p95: number }>;
@@ -190,7 +195,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let clock = new ClockOffset();
   const samples = new Map<TimingSegment, number[]>();
   let socket: TimingSocket | null = null;
-  let pendingPingMs: number | null = null;
+  let pendingPing: { sent: number; skew: number } | null = null;
   let lastFrameMs = Number.NEGATIVE_INFINITY;
   let timeFromMs = Number.POSITIVE_INFINITY;
   /** Wall clock minus monotonic clock when the current offset's epoch began. */
@@ -201,12 +206,12 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
     const sent = deps.now();
-    look(sent);
+    const skew = look(sent);
     if (!current.send(JSON.stringify({ op: "ping", t: sent }))) {
       if (retries < PING_RETRIES) deps.schedule(() => ping(current, step, retries + 1), PING_RETRY_MS);
       return;
     }
-    pendingPingMs = sent;
+    pendingPing = { sent, skew };
     deps.schedule(() => ping(current, step + 1), PING_DELAYS_MS[step + 1] ?? PING_EVERY_MS);
   };
   const report = () => {
@@ -260,11 +265,10 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
    */
   const look = (at: number) => {
     const skew = at - deps.monotonic();
-    const moved = epochSkewMs === null ? 0 : skew - epochSkewMs;
-    if (moved > CLOCK_STEP_FORWARD_MS || moved < -CLOCK_STEP_BACK_MS) {
+    if (epochSkewMs !== null && clockStepped(epochSkewMs, skew)) {
       lastFrameMs = Number.NEGATIVE_INFINITY;
       clock = new ClockOffset();
-      pendingPingMs = null;
+      pendingPing = null;
       timeFromMs = at + RESUME_GRACE_MS;
       epochSkewMs = skew;
     } else if (epochSkewMs === null) epochSkewMs = skew;
@@ -284,7 +288,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       // Another instance, a sleep or a clock step: the old offset may no longer
       // hold. Let grace notice a step before the next ping recalibrates.
       clock = new ClockOffset();
-      pendingPingMs = null;
+      pendingPing = null;
       grace();
       deps.schedule(() => ping(next, 0), PING_DELAYS_MS[0]!);
     },
@@ -315,8 +319,10 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
         if (typeof t !== "number" || typeof serverMs !== "number") return;
         const received = deps.now();
         const skew = look(received);
-        if (t !== pendingPingMs) return;
-        pendingPingMs = null;
+        const ping = pendingPing;
+        if (!ping || t !== ping.sent) return;
+        pendingPing = null;
+        if (clockStepped(ping.skew, skew)) return;
         if (clock.sample(t, serverMs, received)) epochSkewMs = skew;
       } catch { /* a malformed pong is just not a sample */ }
     },
@@ -330,7 +336,7 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       if (!deps.visible()) return;
       const receipt = deps.now();
       // A clock step takes the grace again and clears what it stranded; see `look`.
-      look(receipt);
+      const receiptSkew = look(receipt);
       if (receipt < timeFromMs) return;
       if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
       lastFrameMs = receipt;
@@ -347,14 +353,17 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
         // The step may have landed between the receipt and this callback, in
         // which case the two ends of every segment sit on different clocks.
         const paintMs = deps.now();
-        look(paintMs);
-        if (clock !== receiptClock) return;
+        const paintSkew = look(paintMs);
+        if (clock !== receiptClock || clockStepped(receiptSkew, paintSkew)) return;
         const rtt = clock.rtt;
-        if (rtt !== null && (windowRttMs === null || rtt > windowRttMs)) windowRttMs = rtt;
         for (const [segment, value] of Object.entries(frameSegments(stamps, receipt, paintMs, clock.offset)) as [TimingSegment, number][]) {
           let list = samples.get(segment);
           if (!list) samples.set(segment, (list = []));
-          if (list.length < MAX_SAMPLES) list.push(value);
+          if (list.length >= MAX_SAMPLES) continue;
+          list.push(value);
+          if ((segment === "wire" || segment === "chain") && rtt !== null) {
+            windowRttMs = Math.max(windowRttMs ?? rtt, rtt);
+          }
         }
       });
     },
