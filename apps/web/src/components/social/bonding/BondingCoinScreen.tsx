@@ -1,5 +1,6 @@
 "use client";
 
+import type { HomeCoinsByIds } from "@blast/core/web/contracts/home.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -8,7 +9,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -533,25 +534,30 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
   };
 }
 
-function waitForHomeFdv(coinType: string | null, fdvUsd: string | null | undefined, reading: boolean | undefined) {
-  return coinType !== null && fdvUsd == null && reading;
-}
-
 /**
  * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
  * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
 function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, discovery?: ReturnType<typeof useLegacyMarket>) {
-  const { data, isLoading, isError, isPlaceholderData } = useQuery({
+  const read = useQuery({
     ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, true),
     refetchInterval: marketPoll(useLiveListening()),
   }, useAppQueryClient());
+  return homeCoinMarketFigures(coinType, read, streamed, discovery);
+}
+
+function homeCoinMarketFigures(
+  coinType: string | null,
+  { data, isLoading, isError, isPlaceholderData }: UseQueryResult<HomeCoinsByIds>,
+  streamed: LiveCoinStats | null,
+  discovery: ReturnType<typeof useLegacyMarket> | undefined,
+) {
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
-  const fdvPending = waitForHomeFdv(coinType, fdvUsd, isLoading || discovery?.isLoading) ? pending : undefined;
+  const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
   return {
     fdvPending,
     volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
