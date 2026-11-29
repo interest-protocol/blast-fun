@@ -1,5 +1,5 @@
 import { NOT_OPEN_YET, fillPct, multiple, opensAt, signPct, timeLeft, utc } from "@blast/core/web/format.ts";
-import { readablePrice } from "#web/lib/market-format.ts";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import type { PresalePhase, SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 import type { ProfilePresale } from "@blast/core/web/contracts/profile-page.ts";
@@ -71,7 +71,7 @@ export function watchedCoinIds(rows: readonly WatchlistRow[]): string[] {
  */
 export function watchedCoin(row: WatchlistRow, changeBps: number | null | undefined): Readonly<{ price: string; move: Readonly<{ text: string; tone: "up" | "down" }> | "loading" | null; label: string }> | null {
   if (!isCoin(row)) return null;
-  const price = `$${readablePrice(row.price_usd)}`;
+  const price = readableUsdPrice(row.price_usd);
   const move = changeBps === undefined ? ("loading" as const) : changeBps === null ? null : { text: signPct(changeBps / 100), tone: changeBps >= 0 ? ("up" as const) : ("down" as const) };
   return { price, move, label: `${row.symbol}, ${price}${move !== null && move !== "loading" ? `, ${move.text} today` : ""}` };
 }
