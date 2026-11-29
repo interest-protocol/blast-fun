@@ -1,4 +1,6 @@
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
+import { canonicalAddress } from "@blast/core/lib/web-security/ingress.ts";
+import { CLOUDFLARE_ADDRESS_HEADER, CLOUDFLARE_KEY_HEADER, isCloudflareSecret } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 import { EDGE_CACHE_HEADER, EDGE_KEY_HEADER, EDGE_PAGE_HEADER } from "@blast/core/lib/web-security/edge-page.ts";
 import { pageGateSetCookie, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
@@ -17,9 +19,11 @@ import { freshNonce, fromFirstCopy, policyNonces, stamped, type Tally } from "./
  */
 
 export type Env = Readonly<{
+  BLAST_PAGE_ORIGIN?: string;
   BLAST_EDGE_SECRET?: string;
   BLAST_GATE_SECRET?: string;
   BLAST_GATE_SECRET_PREVIOUS?: string;
+  BLAST_CLOUDFLARE_SECRET?: string;
 }>;
 
 /** Cloudflare's per-subrequest cache controls (all plans). */
@@ -88,22 +92,44 @@ function policyProblem(nonces: readonly string[], page: boolean): string | null 
 }
 
 export async function handle(request: Request, env: Env, origin: Origin = fetch): Promise<Response> {
-  const headers = new Headers(request.headers);
-  // Only this Worker may present the key, and only on the requests it stamps.
+  const url = new URL(request.url);
+  // Both origin keys are scoped to the configured HTTPS origin.
+  const toPageOrigin = url.protocol === "https:" && url.origin === env.BLAST_PAGE_ORIGIN;
+  const share = toPageOrigin && configured(env) && isSharedPageLoad(request);
+  const headers = new Headers(share ? undefined : request.headers);
   headers.delete(EDGE_KEY_HEADER);
-  if (!configured(env) || !isSharedPageLoad(request)) {
-    return origin(new Request(request, { headers }));
+  headers.delete(CLOUDFLARE_KEY_HEADER);
+
+  if (toPageOrigin && env.BLAST_CLOUDFLARE_SECRET) {
+    if (!isCloudflareSecret(env.BLAST_CLOUDFLARE_SECRET)) return refused("invalid Cloudflare binding", url.pathname);
+    const address = canonicalAddress(request.headers.get(CLOUDFLARE_ADDRESS_HEADER));
+    if (address === null) return refused("missing Cloudflare visitor address", url.pathname);
+    headers.set(CLOUDFLARE_KEY_HEADER, env.BLAST_CLOUDFLARE_SECRET);
+    headers.set(CLOUDFLARE_ADDRESS_HEADER, address);
+    // Cloudflare derives CF-Connecting-IP from x-real-ip on same-zone subrequests.
+    headers.set("x-real-ip", address);
   }
 
-  const shared = new Headers({ [EDGE_KEY_HEADER]: env.BLAST_EDGE_SECRET });
+  // Cloudflare follows redirects with every header when redirect mode is "follow".
+  if (!share) return origin(new Request(request, { headers, redirect: "manual" }));
+
+  headers.set(EDGE_KEY_HEADER, env.BLAST_EDGE_SECRET);
   for (const name of SHARED_REQUEST_HEADERS) {
     const value = request.headers.get(name);
-    if (value !== null) shared.set(name, value);
+    if (value !== null) headers.set(name, value);
   }
-  const answer = await origin(new Request(request.url, { method: request.method, headers: shared, redirect: "manual" }), {
+  const answer = await origin(new Request(request.url, { method: request.method, headers, redirect: "manual" }), {
     cf: SHARED_CACHE,
   });
-  const path = new URL(request.url).pathname;
+  return stampPage(request, answer, env, url.pathname);
+}
+
+async function stampPage(
+  request: Request,
+  answer: Response,
+  env: Env & { BLAST_GATE_SECRET: string },
+  path: string,
+): Promise<Response> {
   if (!answer.headers.has(EDGE_PAGE_HEADER)) {
     // The origin does not know the key: it rendered with its own nonce and set its own gate cookie.
     console.error(JSON.stringify({ event: "edge.page.unmarked", path }));
