@@ -92,6 +92,7 @@ test("a sale that lists asks its list to read once, spread, and shows loading on
   const { document } = installTestDom();
   const { act, StrictMode } = await import("react");
   const { createRoot } = await import("react-dom/client");
+  const { useQuery } = await import("@tanstack/react-query");
   const { useListedRefresh, useLiveSaleRows } = await import("./use-live-sale-rows");
   const { CoinCard } = await import("./CoinCard");
   const { VIEWER_SPREAD_MS } = await import("../live-queries");
@@ -111,61 +112,73 @@ test("a sale that lists asks its list to read once, spread, and shows loading on
     if (ms === VIEWER_SPREAD_MS / 2) { spread.push(ms); return realTimeout(run, 0); }
     return realTimeout(run, ms);
   }) as typeof setTimeout);
-  let asks = 0;
+  const listKey = ["test-following-list"] as const;
+  const requests: AbortSignal[] = [];
   let fail: (error: Error) => void = () => undefined;
   const host = document.createElement("div");
   function Rows({ coins }: Readonly<{ coins: readonly HomeCoin[] }>) {
     const live = useLiveSaleRows(coins);
-    // A new callback on every render, as the lists pass it.
-    const waiting = useListedRefresh(coins, live, {
-      isEnabled: true, isPlaceholderData: false, isPaused: false,
-      refetch: () => { asks += 1; return new Promise((_, reject) => { fail = reject; }); },
+    const read = useQuery({
+      queryKey: listKey,
+      refetchOnMount: false,
+      staleTime: Infinity,
+      queryFn: ({ signal }) => new Promise<readonly HomeCoin[]>((_, reject) => {
+        requests.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        fail = reject;
+      }),
     });
+    const waiting = useListedRefresh(coins, live, read);
     const coin = live[0];
     return coin && <CoinCard coin={coin} window="1h" nowMs={0} trading={false} marketLoading={waiting.has(coin.presale_id ?? "")} />;
   }
-  const client = createTestQueryClient();
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData(listKey, [open]);
   const root = createRoot(host);
   const market = () => host.querySelector('[data-slot="coin-mcap"]');
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  const hint = () => act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
+  const hint = () => act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); });
   const tick = () => act(async () => { await new Promise((done) => realTimeout(done, 5)); });
 
   await act(async () => root.render(withQueryClient(client, <Rows coins={[open]} />)));
   await act(async () => settleQueries(client));
-  assert.equal(asks, 0, "an open sale asks for nothing");
+  assert.equal(requests.length, 0, "an open sale asks for nothing");
   assert.match(host.textContent ?? "", /raised/i);
 
+  await act(async () => { void client.refetchQueries({ queryKey: listKey }); });
+  assert.equal(requests.length, 1, "the older read is pending before the lifecycle hint");
   lifecycle = "migrated";
   await hint();
   await tick();
+  await tick();
   assert.deepEqual(spread, [VIEWER_SPREAD_MS / 2], "the ask waits a random part of the viewer spread");
-  assert.equal(asks, 1, "the listing asks the list to read once");
+  assert.equal(requests.length, 2, "the listing asks for one fresh read despite the older pending read");
+  assert.equal(requests[0]?.aborted, true);
   assert.ok(market()?.querySelector('[aria-label="Loading market cap"]'), "the market cap loads while that read runs");
 
   // More hints and re-renders while it runs: no new ask.
   await hint();
   await act(async () => root.render(withQueryClient(client, <Rows coins={[{ ...open }]} />)));
-  assert.equal(asks, 1);
+  assert.equal(requests.length, 2);
 
   // The read fails (or answers with the sale still open): loading ends, the dash shows, and nothing asks again.
   await act(async () => { fail(new Error("read failed")); await new Promise((done) => realTimeout(done, 5)); });
   assert.equal(market()?.textContent, "—Market cap unknown");
   await hint();
   await tick();
-  assert.equal(asks, 1);
+  assert.equal(requests.length, 2);
 
   // Come back to the same stale list after the read failed. The tab has already spent its one read.
   await act(async () => root.render(null));
   await act(async () => root.render(withQueryClient(client, <StrictMode><Rows coins={[open]} /></StrictMode>)));
   await act(async () => settleQueries(client));
   await tick();
-  assert.equal(asks, 1, "remounting a personal list does not repeat a listing read");
+  assert.equal(requests.length, 2, "remounting a personal list does not repeat a listing read");
   assert.equal(market()?.textContent, "—Market cap unknown", "effect cleanup and remount cannot strand the placeholder");
 
   // Its next normal list read supplies the market cap for the selected window.
   const priced = { ...listed, mobile_market: { market_cap_usd: "123.00", change_1h_bps: null } };
   await act(async () => root.render(withQueryClient(client, <Rows coins={[priced]} />)));
   assert.equal(market()?.textContent, "$123");
-  assert.equal(asks, 1);
+  assert.equal(requests.length, 2);
 });

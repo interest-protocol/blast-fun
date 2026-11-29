@@ -66,7 +66,7 @@ export function useLiveSaleRows<Coin extends HomeCoin>(coins: readonly Coin[]): 
 }
 
 type ListingRead = Pick<UseQueryResult, "isEnabled" | "isPlaceholderData" | "isPaused"> & {
-  refetch: (options: { cancelRefetch: false }) => Promise<unknown>;
+  refetch: (options: { cancelRefetch: true }) => Promise<unknown>;
 };
 
 function newlyListedIds(coins: readonly HomeCoin[], live: readonly HomeCoin[], read: ListingRead): string[] {
@@ -84,7 +84,8 @@ export function useListedRefresh(coins: readonly HomeCoin[], live: readonly Home
     queries: ids.map((id) => ({ queryKey: queryKeys.home.listedRefresh(id), queryFn: skipToken, gcTime: Infinity })),
   }, client);
   const unclaimed = ids.filter((_, index) => markers[index]?.data === undefined).sort().join(",");
-  const readList = useEffectEvent(() => read.refetch({ cancelRefetch: false }));
+  // A list request started before the sale listed can still return the old row.
+  const readList = useEffectEvent(() => read.refetch({ cancelRefetch: true }));
   useEffect(() => {
     if (!unclaimed) return;
     const timer = setTimeout(() => {
