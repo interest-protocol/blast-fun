@@ -2,15 +2,17 @@ import {
   addresses,
   createSwapFromSuiMoveCalls,
   getAmountOfFractionalAmount,
+  nativeAddressToHexString,
   resolveInputCoin,
   type Quote,
 } from "@mayanfinance/swap-sdk";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase58, fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 
+import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   checkMayanBridgeOutQuote,
   MAYAN_BRIDGE_OUT_INPUTS,
@@ -24,8 +26,10 @@ import { evaluateTradePolicy, parseSwapTargets } from "@blast/core/modules/spons
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { fullnodeTradeChain, simulationBytes } from "@blast/server/modules/social/trades/chain.ts";
 
-const ETHEREUM_CCTP_DOMAIN = 0;
-const ETHEREUM_FAST_MCTP = normalizeSuiAddress("0xc1062b7c5dc8e4b1df9f200fe360cdc0ed6e7741");
+const EVM_FAST_MCTP = normalizeSuiAddress("0xc1062b7c5dc8e4b1df9f200fe360cdc0ed6e7741");
+// PDAs registered in the Fast MCTP Sui state for the Solana program.
+const SOLANA_BRIDGE_CALLER = bcs.Address.parse(fromBase58("8qYH55TzU67FbMFGT13gZd5pmfwS6jn1WXbqM67UjYMs"));
+const SOLANA_BRIDGE_RECIPIENT = bcs.Address.parse(fromBase58("34CDiCbdFvtkbzn2cYsHmWXxYHYrJ8uGfgXxQSbgTnkp"));
 const SUI_FAST_MCTP_PACKAGE = "0x1d2e4a268caf2c9a6cca996f9dfb5590b02628e8da5d5c92de89b386a3770af1";
 // Cetus SDK 1.7.3's mainnet router and the deployed Cetus v5 and Bluefin v2
 // adapters. Reconfirm package lineage and unsigned simulations before updating.
@@ -59,27 +63,29 @@ type Command = Programmable["commands"][number];
 type MoveCall = NonNullable<Command["MoveCall"]>;
 type Argument = MoveCall["arguments"][number];
 
-/** The USDC floor depends on these two deployed registries pointing at the reviewed Ethereum contract. */
-async function checkEthereumBridge(client: ClientWithCoreApi, currencyId: string, signal: AbortSignal | undefined) {
+/** Check the two Sui registry entries that control where the burned USDC can be minted. */
+async function checkDestinationBridge(client: ClientWithCoreApi, chain: MayanBridgeNetwork, currencyId: string, signal: AbortSignal | undefined) {
+  const { domain } = MAYAN_BRIDGE_NETWORKS[chain];
+  const participants = chain === "solana" ? [SOLANA_BRIDGE_CALLER, SOLANA_BRIDGE_RECIPIENT] : [EVM_FAST_MCTP, EVM_FAST_MCTP];
   const { object } = await client.core.getObject({ objectId: addresses.SUI_FAST_MCTP_STATE, include: { json: true }, signal });
   const state = bridgeState.parse(object.json);
   const fields = await Promise.all([
     client.core.getDynamicField({
       parentId: state.cctp_mayan_caller_registry.id,
-      name: { type: "u32", bcs: bcs.u32().serialize(ETHEREUM_CCTP_DOMAIN).toBytes() },
+      name: { type: "u32", bcs: bcs.u32().serialize(domain).toBytes() },
       signal,
     }),
     client.core.getDynamicField({
       parentId: state.cctp_mayan_recipient_registry.id,
       name: {
         type: `${SUI_FAST_MCTP_PACKAGE}::state::MayanRecipientKey`,
-        bcs: mayanRecipientKey.serialize({ domain: ETHEREUM_CCTP_DOMAIN, currencyId }).toBytes(),
+        bcs: mayanRecipientKey.serialize({ domain, currencyId }).toBytes(),
       },
       signal,
     }),
   ]);
-  if (fields.some(({ dynamicField: { value } }) => value.type !== "address" || bcs.Address.parse(value.bcs) !== ETHEREUM_FAST_MCTP)) {
-    throw new Error("The Ethereum bridge contract changed");
+  if (fields.some(({ dynamicField: { value } }, index) => value.type !== "address" || bcs.Address.parse(value.bcs) !== participants[index])) {
+    throw new Error("The destination bridge contract changed");
   }
 }
 
@@ -102,16 +108,17 @@ function pureU64(bytes: Uint8Array | null): bigint | null {
   return bytes ? BigInt(bcs.u64().parse(bytes)) : null;
 }
 
-function checkOrderTerms(read: (index: number) => Uint8Array | null, quote: Quote, approval: MayanBridgeOutApproval) {
+function checkOrderTerms(read: (index: number) => Uint8Array | null, quote: Quote, approval: MayanBridgeOutApproval, decimals: number) {
+  const precision = Math.min(8, decimals);
   const minimum = pureU64(read(5));
   const refundFee = pureU64(read(8));
   if (pureAddress(read(4)) !== normalizeSuiAddress("0x0") || minimum === null ||
-      minimum !== getAmountOfFractionalAmount(quote.minAmountOut, 8) ||
-      minimum * 10_000_000_000n < approval.minimumOut || refundFee === null ||
+      minimum !== getAmountOfFractionalAmount(quote.minAmountOut, precision) ||
+      minimum * 10n ** BigInt(decimals - precision) < approval.minimumOut || refundFee === null ||
       refundFee !== BigInt(quote.refundRelayerFee64!) ||
       approval.maximumRefundFeeUsdc === null || refundFee > approval.maximumRefundFeeUsdc ||
       pureU64(read(9)) !== BigInt(quote.deadline64)) {
-    throw new Error("Unexpected ETH order terms");
+    throw new Error("Unexpected bridge order terms");
   }
 }
 
@@ -132,11 +139,12 @@ function checkBridgeTerms(kind: Programmable, call: MoveCall, transfer: CheckedT
   const order = quote.hasAuction;
   const args = call.arguments;
   const read = (index: number) => pureBytes(kind, args[index]);
-  const domain = read(order ? 3 : 4);
-  // Circle's Ethereum domain is 0. Mayan left-pads the EVM recipient.
-  if (pureAddress(read(order ? 2 : 3)) !== normalizeSuiAddress(recipient) ||
-      !domain || bcs.u32().parse(domain) !== ETHEREUM_CCTP_DOMAIN) {
-    throw new Error("Unexpected Ethereum recipient");
+  const { domain, wormhole } = MAYAN_BRIDGE_NETWORKS[bridgeAsk.chain];
+  const encodedDomain = read(order ? 3 : 4);
+  const expectedRecipient = nativeAddressToHexString(recipient, wormhole);
+  if (pureAddress(read(order ? 2 : 3)) !== normalizeSuiAddress(expectedRecipient) ||
+      !encodedDomain || bcs.u32().parse(encodedDomain) !== domain) {
+    throw new Error("Unexpected bridge recipient");
   }
   if (!argumentMatches(args[order ? 0 : 1], sourceCoin)) {
     throw new Error("Mayan changed the source coin");
@@ -145,7 +153,7 @@ function checkBridgeTerms(kind: Programmable, call: MoveCall, transfer: CheckedT
   if (pureU64(read(order ? 1 : 2)) !== inTransit) throw new Error("Unexpected bridge amount");
 
   checkBridgeFees(read, quote);
-  if (order) checkOrderTerms(read, quote, approval);
+  if (order) checkOrderTerms(read, quote, approval, mayanBridgeOutput(bridgeAsk.chain, bridgeAsk.to).decimals);
 }
 
 function commandArgs(command: Command): Argument[] {
@@ -220,7 +228,7 @@ export async function prepareMayanBridgeOutKind(transfer: CheckedTransfer, clien
   const mayanTx = tx as unknown as Parameters<typeof resolveInputCoin>[4];
   const amount = BigInt(ask.amountIn64);
   const bridgeAmount = BigInt(bridgeAsk.amountIn64);
-  if (ask.to !== bridgeAsk.to ||
+  if (ask.chain !== bridgeAsk.chain || ask.to !== bridgeAsk.to ||
       (ask.from === "SUI" ? sourceSwap?.route.amountIn !== amount : sourceSwap !== null || bridgeAmount !== amount)) {
     throw new Error("The funding route changed");
   }
@@ -240,7 +248,7 @@ export async function prepareMayanBridgeOutKind(transfer: CheckedTransfer, clien
     throw new Error("The Sui swap is outside the approved trade policy");
   }
   const source = funding.ProgrammableTransaction!;
-  await checkEthereumBridge(client, quote.fastMctpInputCurrencyId!, signal);
+  await checkDestinationBridge(client, ask.chain, quote.fastMctpInputCurrencyId!, signal);
   const built = await createSwapFromSuiMoveCalls(quote, sender, recipient, null, null, mayanClient, {
     builtTransaction: mayanTx,
     inputCoin: { result: input },
