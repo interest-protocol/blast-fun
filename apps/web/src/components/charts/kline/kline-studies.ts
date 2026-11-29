@@ -1,14 +1,11 @@
-import { registerIndicator, registerOverlay, type Chart, type OverlayFigure } from "klinecharts";
-import { fibLabelRows, RSI_PERIOD, rsiValues } from "./kline-model.ts";
+import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
+import { readableUsd } from "#web/lib/market-format.ts";
+import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
-/** The usual RSI guides. */
-const RSI_GUIDES = [30, 70] as const;
-/** Fibonacci retracement levels, top to bottom, as TradingView draws them. */
-export const FIB_LEVELS = [1, 0.786, 0.618, 0.5, 0.382, 0.236, 0] as const;
-
-export const BLAST_RSI = "blastRsi";
-export const BLAST_FIB = "blastFib";
 export const BLAST_GRADUATION = "blastGraduation";
+export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
+/** The price axis in USD market cap: the last-price mark and the crosshair read like the headline ($84.2K). */
+export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
 /** "Graduated" at 11 px with its 4 px side padding, a little over its measured 60 px. */
 const GRADUATED_CHIP_WIDTH = 64;
 
@@ -20,59 +17,49 @@ function plainText(chart: Chart) {
 
 let registered = false;
 
-/** Registers the chart's own studies and drawings once per page. */
+/** The floor volume bars' colours, by the bar's direction. */
+export type FloorVolumeColors = Readonly<{ up: string; down: string; flat: string }>;
+
+/** Registers the graduation marker and the floor volume bars once per page. */
 export function registerStudies() {
   if (registered) return;
   registered = true;
 
-  registerIndicator<{ rsi?: number }>({
-    name: BLAST_RSI,
-    shortName: "RSI",
-    calcParams: [RSI_PERIOD],
-    precision: 1,
-    minValue: 0,
-    maxValue: 100,
-    figures: [{ key: "rsi", title: `RSI${RSI_PERIOD}: `, type: "line" }],
-    calc: (dataList) => rsiValues(dataList.map((bar) => bar.close)).map((rsi) => rsi === null ? {} : { rsi }),
-    // The 30 and 70 guides, dashed under the line; the line itself is drawn as usual.
-    draw: ({ ctx, bounding, yAxis, chart }) => {
-      ctx.strokeStyle = chart.getStyles().grid.horizontal.color;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      for (const level of RSI_GUIDES) {
-        const y = Math.round(yAxis.convertToPixel(level)) + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(bounding.width, y);
-        ctx.stroke();
+  // A phone's volume: faint bars on the price pane's floor, each its share of the tallest bar in view, up to
+  // FLOOR_VOLUME_SHARE of the pane. It has no figures, so it never widens the price axis; the price pane's
+  // bottom gap keeps the candles above the bars. Drawn here (`draw` returns true), so the library adds nothing.
+  // The price axis takes the fewest decimals of the price and its pane's indicators (YAxisImp.createRangeImp),
+  // so the bars claim the most (16, kline-model `pricePrecision`) and leave the price's own.
+  registerIndicator<unknown, unknown, FloorVolumeColors>({
+    name: BLAST_FLOOR_VOLUME,
+    precision: 16,
+    figures: [],
+    calc: (dataList) => dataList.map(() => ({})),
+    createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
+    draw: ({ ctx, chart, indicator, bounding, xAxis }) => {
+      const bars = chart.getDataList();
+      // realFrom/realTo bound the bars on screen, padded by one each side (StoreImp._adjustVisibleRange), so keep only
+      // bars whose rectangle reaches into the plot: an offscreen spike must not set the scale.
+      const { realFrom, realTo } = chart.getVisibleRange();
+      const { gapBar, halfGapBar } = chart.getBarSpace();
+      const width = Math.max(1, gapBar);
+      const shown: Array<{ bar: (typeof bars)[number]; x: number }> = [];
+      for (let index = Math.max(0, realFrom); index < Math.min(bars.length, realTo); index++) {
+        const bar = bars[index];
+        const x = xAxis.convertToPixel(index) - halfGapBar;
+        if (bar && x + width > 0 && x < bounding.width) shown.push({ bar, x });
       }
-      return false;
-    },
-  });
-
-  registerOverlay({
-    name: BLAST_FIB,
-    totalStep: 3,
-    needDefaultPointFigure: true,
-    needDefaultXAxisFigure: true,
-    needDefaultYAxisFigure: true,
-    createPointFigures: ({ chart, coordinates, bounding, overlay }) => {
-      const [start, end] = overlay.points;
-      if (coordinates.length < 2 || typeof start?.value !== "number" || typeof end?.value !== "number") return [];
-      const [from, to] = [coordinates[0]!, coordinates[1]!];
-      const precision = chart.getSymbol()?.pricePrecision ?? 2;
-      const ys = FIB_LEVELS.map((level) => to.y + (from.y - to.y) * level);
-      const shown = fibLabelRows(ys);
-      const styles = chart.getStyles();
-      // Quiet levels in the axis colour; each label sits on a chip of the card colour so a candle under it never garbles it.
-      const figures: OverlayFigure[] = [{ type: "line", attrs: ys.map((y) => ({ coordinates: [{ x: 0, y }, { x: bounding.width, y }] })), styles: { color: styles.yAxis.tickText.color } }];
-      const texts = FIB_LEVELS.flatMap((level, index) => {
-        if (!shown[index]) return [];
-        const value = chart.getDecimalFold().format((end.value! + (start.value! - end.value!) * level).toFixed(precision));
-        return [{ x: bounding.width - 6, y: ys[index]! - 1, text: `${(level * 100).toFixed(1)}%  ${value}`, align: "right" as const, baseline: "bottom" as const }];
-      });
-      figures.push({ type: "text", attrs: texts, styles: { ...plainText(chart), backgroundColor: styles.overlay.text.color, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1, borderRadius: 2 }, ignoreEvent: true });
-      return figures;
+      const tallest = shown.reduce((most, { bar }) => Math.max(most, bar.volume ?? 0), 0);
+      if (!(tallest > 0)) return true;
+      const band = bounding.height * FLOOR_VOLUME_SHARE;
+      const colors = indicator.extendData;
+      for (const { bar, x } of shown) {
+        const height = floorBarHeight(bar.volume, tallest, band);
+        if (!height) continue;
+        ctx.fillStyle = bar.close > bar.open ? colors.up : bar.close < bar.open ? colors.down : colors.flat;
+        ctx.fillRect(x, bounding.height - height, width, height);
+      }
+      return true;
     },
   });
 
@@ -99,4 +86,13 @@ export function registerStudies() {
       return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 2 }, ignoreEvent: true }];
     },
   });
+}
+
+let capAxis = false;
+
+/** Registers the market-cap axis once per page. Its ticks get their own two places (createTicks), so close ones stay apart. */
+export function registerMarketCapAxis() {
+  if (capAxis) return;
+  capAxis = true;
+  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: (value) => (value > 0 ? readableUsd(String(value)) : capText(value)) });
 }

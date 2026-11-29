@@ -4,9 +4,10 @@ import test from "node:test";
 import type { Candle, MigratedChart, MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, parseChartControls, preferredChartControls, rangeIntervals } from "./chart-model.ts";
+import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
 import { chartPoolKeys } from "./chart-client.ts";
+import type { ChartControls } from "./chart-model.ts";
 
 const NOW = 1_790_338_482_000;
 
@@ -179,4 +180,33 @@ test("each range offers only intervals that draw at least 12 candles and fit one
   assert.deepEqual(parseChartControls({ range: "24h", interval: "1w" }).range, "24h");
   assert.ok(rangeIntervals("24h").includes(parseChartControls({ range: "24h", interval: "1w" }).interval));
   assert.deepEqual(fitControls({ range: "7d", interval: "1h" }), { range: "7d", interval: "1h" });
+});
+
+test("a link names a range or an interval only once and only when valid", () => {
+  assert.equal(linkedRange("?range=6h"), true);
+  assert.equal(linkedRange("?range=live"), true);
+  assert.equal(linkedRange("?range=bogus"), false, "an invalid range names none");
+  assert.equal(linkedRange("?range=6h&range=24h"), false, "a doubled range names none");
+  assert.equal(linkedRange(""), false);
+  assert.equal(linkedInterval("?interval=1h"), "1h");
+  assert.equal(linkedInterval("?interval=1h&interval=5m"), undefined);
+  assert.equal(linkedInterval("?interval=bogus"), undefined);
+});
+
+test("a saved range the coin barely traded in opens on all history, only when older trades exist", () => {
+  const now = T0 + 7 * 24 * 3_600_000;
+  const sixHours: ChartControls = { interval: "5m", range: "6h" };
+  const older = candle(T0, "1", "2");
+  const recent = (n: number) => candle(now - n * 5 * 60_000, "2", "3");
+  assert.equal(quietRange(sixHours, [answered(page([older]))], now), true, "no trade in 6 hours of a coin that traded before");
+  assert.equal(quietRange(sixHours, [answered(page([older, recent(1)]))], now), true, "one trade in range, older ones read");
+  assert.equal(quietRange(sixHours, [answered(page([older, recent(3), recent(2), recent(1)]))], now), false, "three trades fill the range");
+  assert.equal(quietRange(sixHours, [answered(page([recent(1)]))], now), false, "a coin whose first trade is in range has nothing older to show");
+  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0 }, recent(1)]))], now), false, "a held bucket is no trade");
+  assert.equal(quietRange({ interval: "5m", range: "all" }, [answered(page([older, recent(1)]))], now), false, "all history is already all");
+  assert.equal(quietRange(sixHours, [{ state: "empty", provenance: PROVENANCE }], now), false, "a pool that never traded has nothing older");
+  assert.equal(quietRange(sixHours, [answered(page([older])), { state: "empty", provenance: PROVENANCE }], now), true, "an empty pool beside one that traded before");
+  assert.equal(quietRange(sixHours, [answered(page([older])), down("not_ready")], now), false, "a failed read judges nothing");
+  assert.equal(quietRange(sixHours, [{ state: "stale", data: page([older]), provenance: PROVENANCE, reason: "not_ready" }], now), false, "a stale read judges nothing");
+  assert.equal(quietRange(sixHours, [], now), false, "no read judges nothing");
 });

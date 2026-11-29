@@ -78,21 +78,6 @@ export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: 
   return filled;
 }
 
-/** Real trading buckets in `bars` (a filled bar carries no volume). */
-export function tradedBars(bars: readonly Bar[]): number {
-  let count = 0;
-  for (const bar of bars) if (bar.volume > 0) count++;
-  return count;
-}
-
-/** Below this many traded buckets the chart draws a line, whatever the style. */
-const FEW_TRADED_BARS = 10;
-
-/** A handful of trades reads better as a line than as a row of flat candles. */
-export function forcesLine(bars: readonly Bar[]): boolean {
-  return tradedBars(bars) < FEW_TRADED_BARS;
-}
-
 function joinBars(earlier: Bar, later: Bar): Bar {
   return {
     timestamp: earlier.timestamp,
@@ -108,12 +93,45 @@ function joinBars(earlier: Bar, later: Bar): Bar {
  * Decimals that keep four significant digits of the smallest price shown, from 2 (a
  * dollar coin) to 16 (a coin at 1e-12). The axis folds the leading zeros (0.0₉1234).
  */
-export function pricePrecision(bars: readonly Bar[]): number {
+export function pricePrecision(bars: readonly Bar[], floor = 2): number {
   let smallest = Infinity;
   for (const bar of bars) if (bar.low > 0 && bar.low < smallest) smallest = bar.low;
-  if (!Number.isFinite(smallest)) return 2;
-  return Math.min(16, Math.max(2, 3 - Math.floor(Math.log10(smallest))));
+  if (!Number.isFinite(smallest)) return floor;
+  return Math.min(16, Math.max(floor, 3 - Math.floor(Math.log10(smallest))));
 }
+
+/** A market cap, short: 84.2K, 1.25M; under a thousand, whole dollars. */
+export function capText(value: number, places = 1): string {
+  return compact(value, Math.abs(value) < 1_000 ? 0 : places);
+}
+
+const FULL_CAP = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+
+function compact(value: number, places: number): string {
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: places }).format(value);
+}
+
+/**
+ * Market caps shown together (a candle's open to close), short: `from` places, or more until every two values that
+ * read apart at six places read apart here, as near $1.25M or under $1,000. A dust-sized gap that six places cannot
+ * show adds no places.
+ */
+export function capLabels(values: readonly number[], from: number): string[] {
+  const finest = values.map((value) => compact(value, 6));
+  for (let places = from; places < 6; places++) {
+    const texts = values.map((value) => compact(value, places));
+    if (finest.every((text, i) => finest.every((other, j) => text === other || texts[i] !== texts[j]))) return texts;
+  }
+  return finest;
+}
+
+/** Axis ticks, short as {@link capLabels}; ticks too close for six short places read in full: 1,250,000.2. */
+export function capTickLabels(values: readonly number[]): string[] {
+  const texts = capLabels(values, 2);
+  const blurred = values.some((value, i) => values.some((other, j) => value !== other && texts[i] === texts[j]));
+  return blurred ? values.map((value) => FULL_CAP.format(value)) : texts;
+}
+
 
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:
@@ -169,47 +187,26 @@ export function foldTrades(history: readonly Bar[], interval: CandleInterval, tr
   return bars;
 }
 
-export const MAIN_INDICATORS = ["MA", "EMA", "BOLL"] as const;
-export const PANE_INDICATORS = ["VOL", "MACD", "RSI"] as const;
-export type IndicatorName = (typeof MAIN_INDICATORS)[number] | (typeof PANE_INDICATORS)[number];
-const INDICATORS: readonly IndicatorName[] = [...MAIN_INDICATORS, ...PANE_INDICATORS];
-
-export const isPaneStudy = (name: IndicatorName) => (PANE_INDICATORS as readonly string[]).includes(name);
-
 /**
- * Pane heights in px. The price pane keeps its room whatever studies are on; each study
- * pane adds its own height (plus a 1 px separator) and the card grows to hold it.
+ * Pane heights in px. A desktop chart has the price pane and under it the volume pane with its
+ * 1 px separator. A phone has no volume pane (`pane: 0`): volume is faint bars on the price pane's
+ * floor (`FLOOR_VOLUME_SHARE`), so the price pane takes the whole plot over the time axis.
  */
-export const PANE_LAYOUT = { phone: { price: 200, pane: 80 }, desktop: { price: 290, pane: 100 } } as const;
+export const PANE_LAYOUT = { phone: { price: 403, pane: 0 }, desktop: { price: 290, pane: 100 } } as const;
 const TIME_AXIS = 25;
+/** The share of a phone's price pane, from its floor, that the volume bars may reach. */
+export const FLOOR_VOLUME_SHARE = .15;
 
-/** The plot's height in px for these studies: price pane, each study pane with its separator, time axis. */
-export function plotHeightFor(indicators: readonly IndicatorName[], phone: boolean): number {
+/** A floor volume bar's px: its share of the tallest bar in view, of `band`; at least 1 px when it traded, none when not. */
+export function floorBarHeight(volume: number | undefined, tallest: number, band: number): number {
+  if (!volume || !(tallest > 0)) return 0;
+  return Math.max(1, band * Math.min(volume, tallest) / tallest);
+}
+
+/** The plot's height in px: price pane, volume pane with its separator (none on a phone), time axis. */
+export function plotHeightFor(phone: boolean): number {
   const layout = phone ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
-  return layout.price + indicators.filter(isPaneStudy).length * (layout.pane + 1) + TIME_AXIS;
-}
-
-export type ChartSettings = Readonly<{ indicators: readonly IndicatorName[] }>;
-export const DEFAULT_CHART_SETTINGS: ChartSettings = { indicators: ["MA", "VOL"] };
-
-/** Saved settings, keeping only known indicators; anything unreadable is the default. */
-export function readChartSettings(text: string | null): ChartSettings {
-  if (!text) return DEFAULT_CHART_SETTINGS;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (typeof value !== "object" || value === null) return DEFAULT_CHART_SETTINGS;
-    const { indicators } = value as { indicators?: unknown };
-    return {
-      indicators: Array.isArray(indicators) ? INDICATORS.filter((name) => indicators.includes(name)) : DEFAULT_CHART_SETTINGS.indicators,
-    };
-  } catch {
-    return DEFAULT_CHART_SETTINGS;
-  }
-}
-
-export function toggleIndicator(settings: ChartSettings, name: IndicatorName): ChartSettings {
-  const on = settings.indicators.includes(name);
-  return { ...settings, indicators: on ? settings.indicators.filter((item) => item !== name) : INDICATORS.filter((item) => item === name || settings.indicators.includes(item)) };
+  return layout.price + (layout.pane ? layout.pane + 1 : 0) + TIME_AXIS;
 }
 
 /**
@@ -227,52 +224,6 @@ export function volumeText(volume: number): string {
   if (!(volume > 0)) return "0";
   if (volume < 1) return chartNumber(volume, 3);
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: volume < 1_000 ? 2 : 1 }).format(volume);
-}
-
-/** The RSI the chart draws: Wilder's 14. */
-export const RSI_PERIOD = 14;
-/** Fibonacci level labels closer than this (px) to the one drawn above them are left out. */
-const FIB_LABEL_GAP = 14;
-
-/**
- * RSI over `period` closes with Wilder's smoothing. Null until the period has passed,
- * and null while the price has not moved at all: no gains and no losses is no reading,
- * where the textbook formula (and KLineCharts' own RSI) says 100.
- */
-export function rsiValues(closes: readonly number[], period = RSI_PERIOD): Array<number | null> {
-  let gain = 0;
-  let loss = 0;
-  return closes.map((close, index) => {
-    if (index === 0) return null;
-    const previous = closes[index - 1]!;
-    // A change below a billionth of the price is float noise, not a trade.
-    const change = Math.abs(close - previous) <= Math.abs(previous) * 1e-9 ? 0 : close - previous;
-    const up = Math.max(change, 0);
-    const down = Math.max(-change, 0);
-    if (index <= period) {
-      gain += up / period;
-      loss += down / period;
-      if (index < period) return null;
-    } else {
-      gain = (gain * (period - 1) + up) / period;
-      loss = (loss * (period - 1) + down) / period;
-    }
-    if (gain === 0 && loss === 0) return null;
-    return loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
-  });
-}
-
-/**
- * The y of each Fibonacci level label that has room: a label within `FIB_LABEL_GAP` px of
- * the last one kept is dropped, so a short retracement shows its ends and middle, not a pile.
- */
-export function fibLabelRows(ys: readonly number[], gap = FIB_LABEL_GAP): boolean[] {
-  const kept: number[] = [];
-  return ys.map((y) => {
-    if (kept.some((other) => Math.abs(other - y) < gap)) return false;
-    kept.push(y);
-    return true;
-  });
 }
 
 /** The library's date templates, read as the viewer's own short dates: "Nov 26" on the axis, "Wed, Nov 26, 14:30" under the crosshair. */
@@ -306,12 +257,105 @@ export function ticksInside<T extends { coord: number; text: string | number }>(
   });
 }
 
+/** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
+export const MIN_AXIS_SHARE = .02;
+
+type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: number; realTo: number; realRange: number; displayFrom: number; displayTo: number; displayRange: number }>;
+
 /**
- * The y-axis `gap.top` that keeps `px` free above the highest value in a `height` px pane.
- * KLineCharts adds the gap as a share of the value range, not of the pane, and `bottom`
- * (a share too) widens the range as well, so `px / height` alone leaves less room.
- * Capped under 1, since KLineCharts reads a gap of 1 or more as pixels.
+ * The price axis over `range`, widened about its middle to `MIN_AXIS_SHARE` of the price when the prices in view
+ * barely move: one flat bar at $10.97K reads $10.9K to $11.1K, not $10.970K to $10.979K. The bars keep their values.
+ * The axis has no value transform, so its real and display values are its values.
  */
-export function topGap(px: number, height: number, bottom: number): number {
-  return px < height ? Math.min(.99, px * (1 + bottom) / (height - px)) : .99;
+export function steadyAxisRange<T extends AxisSpan>(range: T): T {
+  const middle = (range.from + range.to) / 2;
+  const least = Math.abs(middle) * MIN_AXIS_SHARE;
+  if (!(least > 0) || range.range >= least) return range;
+  const from = middle - least / 2, to = middle + least / 2;
+  return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
+}
+
+/** Bars may widen to this px when few: a candle a thumb can find. */
+const FEW_BARS_SPACE = 24;
+
+/**
+ * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
+ * at the right with 12 px to spare, 2 to 12 px each (a longer run scrolls). A few bars widen up to
+ * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
+ */
+export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
+  const space = Math.max(2, Math.min(12, (plot - 12) / count));
+  if (space < 12) return { space, offset: 12 };
+  const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);
+  return { space: wide, offset: Math.max(12, (plot - wide * count) / 2) };
+}
+
+/** The current-price tag's height on the price axis, px, with a little room either side. */
+export const PRICE_TAG_PX = 18;
+
+/**
+ * Which high and low marks to draw over the `visible` bars, as the price axis places them (`y`, px). One flat price
+ * needs neither (each would print the same figure); a mark within a price tag's height of the tag on the latest
+ * close would sit under it.
+ */
+/**
+ * Where the current-price tag is drawn on a price axis `height` px tall, from its unclamped `coord`: KLineCharts keeps
+ * the tag between 5% and 98% of the axis (`YAxisImp.convertToNicePixel`), so a close outside the bars in view sits at an edge.
+ */
+export function drawnTag(coord: number, height: number): number {
+  return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
+}
+
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number): Readonly<{ high: boolean; low: boolean }> {
+  if (!visible.length) return { high: false, low: false };
+  let high = -Infinity, low = Infinity;
+  for (const bar of visible) {
+    high = Math.max(high, bar.high);
+    low = Math.min(low, bar.low);
+  }
+  if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
+  const at = close === null ? null : y(close);
+  const tag = at === null ? null : drawnTag(at, height);
+  const near = (value: number) => {
+    const at = y(value);
+    return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
+  };
+  return { high: !near(high), low: !near(low) };
+}
+
+/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
+export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null, height: number): number[] {
+  const first = ticks[0], last = ticks.at(-1);
+  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [];
+  const coord = drawnTag(first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value)), height);
+  return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
+}
+
+/** The ticks with the covered ones' labels blank: their grid lines stay. */
+export function blankTicks<T extends Readonly<{ text: string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+  const blank = new Set(covered);
+  return ticks.map((tick, index) => blank.has(index) ? { ...tick, text: "" } : tick);
+}
+
+/**
+ * How a bar is coloured. A bar with no volume is a held bucket carrying the last price, never a trade: it is drawn
+ * faint. A traded bar is up or down on its own open, or flat when it closed where it opened.
+ */
+export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null): "up" | "down" | "flat" | "held" {
+  if (!bar || !bar.volume) return "held";
+  if (bar.close > bar.open) return "up";
+  if (bar.close < bar.open) return "down";
+  return "flat";
+}
+
+/**
+ * The y-axis gaps that keep `top` px free above the highest value and `bottom` px free under the
+ * lowest in a `height` px pane. KLineCharts adds each gap as a share of the value range, not of
+ * the pane, so each is its px over the px left for the range. Capped under 1, since KLineCharts
+ * reads a gap of 1 or more as pixels.
+ */
+export function paneGaps(top: number, bottom: number, height: number): Readonly<{ top: number; bottom: number }> {
+  const range = height - top - bottom;
+  if (range <= 0) return { top: .99, bottom: .99 };
+  return { top: Math.min(.99, top / range), bottom: Math.min(.99, bottom / range) };
 }

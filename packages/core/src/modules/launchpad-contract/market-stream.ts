@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { compareExact, exactDecimal } from "../../lib/exact-amount.ts";
 import { COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN } from "../../lib/sui/ids.ts";
 import { EVENT_CURSOR } from "./cursor.ts";
+import { signedAtomicSchema } from "./decimal.ts";
 import { POOL_KEY } from "./venues.ts";
 
 /** One browser stream covers the chart's curve and optional recorded venue pool. */
@@ -18,6 +20,19 @@ export const MARKET_STREAM_BUDGET = Object.freeze({
 export const MARKET_STREAM_PATH = "/api/launchpad/market/stream";
 
 export const displayPriceCoinSchema = z.string().max(320).regex(/^[\w:<>,]+$/).regex(COIN_TYPE_WITH_GENERICS);
+export const marketTradeCueSchema = z.object({
+  coin_type: displayPriceCoinSchema,
+  cursor: z.string().regex(EVENT_CURSOR),
+  side: z.enum(["buy", "sell"]),
+  timestamp_ms: z.number().int().positive(),
+  quote_atoms: z.string().max(128).regex(/^[1-9][0-9]*$/),
+  usd: z.string().max(128).refine((value) => {
+    const amount = exactDecimal(value);
+    return amount !== null && compareExact(amount, { n: 1n, scale: 0 }) > 0;
+  }),
+});
+export type MarketTradeCue = Readonly<z.infer<typeof marketTradeCueSchema>>;
+
 export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,
   usd_price: z.string().max(128).regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
@@ -46,13 +61,15 @@ export const coinStatsFrameSchema = z.object({
   lifecycle: z.string().max(32).nullable(),
   price: decimal,
   market_cap: decimal,
-  market: z.object({ market_cap_usd: decimal, fdv_usd: decimal, change_24h_bps: z.number().int().nullable() }).partial().nullable(),
+  market: z.object({ market_cap_usd: decimal, fdv_usd: decimal, change_24h_bps: signedAtomicSchema.max(80).nullable() }).partial().nullable(),
   quote_usd: z.record(z.string().max(64), z.unknown()).nullable(),
   window_24h: z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count }).partial().nullable(),
+  /** The 24h volume every page shows: curve tape trades plus Cetus and Bluefin swaps, `usd_complete` false on a partial sum. */
+  volume_24h: z.object({ usd: decimal, usd_complete: z.boolean() }).partial().nullable(),
   holders: count,
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
-}).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
+}).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
 export const displayPriceSnapshotSchema = z.object({
   prices: z.array(z.unknown()).max(MARKET_STREAM_BUDGET.maxPriceCoins),

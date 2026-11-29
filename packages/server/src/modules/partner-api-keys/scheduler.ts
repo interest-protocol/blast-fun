@@ -11,14 +11,27 @@ type Waiter = {
 };
 type TenantQueue = { keys: Map<string, Waiter[]>; lastKey?: string };
 
+const INTERNAL_LANE = Symbol("internal partner responses");
+type ResponseLane = string | typeof INTERNAL_LANE;
+type ResponseWaiter = { tenantId: string; keyId: string; grant: () => void };
+
+export class PartnerResponseUnavailable extends RecognitionUnavailable {
+  readonly reason: "response_queue_full" | "response_queue_timeout" | "response_cancelled";
+
+  constructor(reason: PartnerResponseUnavailable["reason"]) {
+    super();
+    this.reason = reason;
+  }
+}
+
 /** Two primary workers; fair tenant/key quanta and bounded aggregate queues. */
 export class PartnerScheduler {
   #active = 0;
   #cursor = 0;
   #queues = new Map<string, TenantQueue>();
   #activeByTenant = new Map<string, number>();
-  #lanes = new Map<string, number>();
-  #internal = 0;
+  #lanes = new Map<ResponseLane, number>();
+  #responseQueues = new Map<ResponseLane, Set<ResponseWaiter>>();
   #classifier = 0;
   readonly capacity: PartnerCapacity;
   constructor(capacity: PartnerCapacity) {
@@ -38,28 +51,78 @@ export class PartnerScheduler {
       }
     };
   }
-  lane(tenantId: string, internal = false): () => void {
+  async lane(
+    tenantId: string,
+    keyId: string,
+    signal: AbortSignal,
+    internal = false,
+  ): Promise<() => void> {
     const tenant = this.capacity.tenants.find((item) => item.id === tenantId);
     if (!tenant) throw new RecognitionUnavailable();
-    const count = internal ? this.#internal : (this.#lanes.get(tenantId) ?? 0);
-    const maximum = internal
-      ? this.capacity.internalMaxInflight
-      : tenant.maxInflight;
-    if (count >= Math.floor(maximum / this.capacity.maxReplicas))
-      throw new RecognitionUnavailable();
-    if (internal) this.#internal++;
-    else this.#lanes.set(tenantId, count + 1);
+    if (signal.aborted) throw new PartnerResponseUnavailable("response_cancelled");
+    const lane = internal ? INTERNAL_LANE : tenantId;
+    const maxInflight = Math.floor(
+      (internal ? this.capacity.internalMaxInflight : tenant.maxInflight) /
+        this.capacity.maxReplicas,
+    );
+    if ((this.#lanes.get(lane) ?? 0) < maxInflight) return this.#takeLane(lane);
+
+    const queue = this.#responseQueues.get(lane) ?? new Set<ResponseWaiter>();
+    let tenantWaiting = 0;
+    let keyWaiting = 0;
+    for (const waiter of queue) {
+      if (waiter.tenantId !== tenantId) continue;
+      tenantWaiting++;
+      if (waiter.keyId === keyId) keyWaiting++;
+    }
+    // The shared internal backlog is at most one wave of response work per replica.
+    if (
+      (internal && queue.size >= maxInflight) ||
+      tenantWaiting >= tenant.queueLimit ||
+      keyWaiting >= Math.max(1, Math.floor(tenant.queueLimit / 2))
+    ) {
+      throw new PartnerResponseUnavailable("response_queue_full");
+    }
+
+    return new Promise((resolve, reject) => {
+      const remove = () => {
+        queue.delete(waiter);
+        if (!queue.size) this.#responseQueues.delete(lane);
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+      };
+      const abort = () => {
+        remove();
+        reject(new PartnerResponseUnavailable("response_cancelled"));
+      };
+      const waiter = {
+        tenantId,
+        keyId,
+        grant: () => {
+          remove();
+          resolve(this.#takeLane(lane));
+        },
+      };
+      const timer = setTimeout(() => {
+        remove();
+        reject(new PartnerResponseUnavailable("response_queue_timeout"));
+      }, this.capacity.queueWaitMs);
+      signal.addEventListener("abort", abort, { once: true });
+      queue.add(waiter);
+      this.#responseQueues.set(lane, queue);
+    });
+  }
+
+  #takeLane(lane: ResponseLane): () => void {
+    this.#lanes.set(lane, (this.#lanes.get(lane) ?? 0) + 1);
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      if (internal) {
-        this.#internal--;
-        return;
-      }
-      const remaining = (this.#lanes.get(tenantId) ?? 1) - 1;
-      if (remaining) this.#lanes.set(tenantId, remaining);
-      else this.#lanes.delete(tenantId);
+      const remaining = this.#lanes.get(lane)! - 1;
+      if (remaining) this.#lanes.set(lane, remaining);
+      else this.#lanes.delete(lane);
+      this.#responseQueues.get(lane)?.values().next().value?.grant();
     };
   }
   run<T>(
@@ -176,6 +239,7 @@ export class PartnerScheduler {
     internal: number;
     classifier: number;
   } {
+    const internal = this.#lanes.get(INTERNAL_LANE) ?? 0;
     return {
       active: this.#active,
       queued: [...this.#queues.values()].reduce(
@@ -184,8 +248,8 @@ export class PartnerScheduler {
           [...tenant.keys.values()].reduce((n, queue) => n + queue.length, 0),
         0,
       ),
-      lanes: [...this.#lanes.values()].reduce((sum, count) => sum + count, 0),
-      internal: this.#internal,
+      lanes: [...this.#lanes.values()].reduce((sum, count) => sum + count, 0) - internal,
+      internal,
       classifier: this.#classifier,
     };
   }

@@ -31,13 +31,16 @@ import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
 import { coinAmt, coinDraftKey, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
+import { accountSwitchSignal } from "../account-selection";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
 import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
+import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
+import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
 export const DEPOSIT_POLL_MS = 5_000;
@@ -90,10 +93,12 @@ function useCoinSheetState(initial: ReturnType<typeof initialCoinState>, active:
   const [first, setFirst] = useState<CoinScreen>(initial.first);
   const [screen, setScreen] = useState<CoinScreen | null>(null);
   const [extraCoins, setExtraCoins] = useState<readonly WalletCoinView[]>(initial.coins);
+  const [walletDraft, setWalletDraft] = useState<WalletActionDraft>();
   const [lastOpening, setLastOpening] = useState<CoinOpening>();
 
-  const show = useCallback((next: CoinScreen, coins?: readonly WalletCoinView[]) => {
+  const show = useCallback((next: CoinScreen, coins?: readonly WalletCoinView[], draft?: WalletActionDraft) => {
     if (coins) setExtraCoins(coins);
+    setWalletDraft(draft);
     setFirst(next);
     setScreen(next);
     setSession((value) => value + 1);
@@ -103,10 +108,10 @@ function useCoinSheetState(initial: ReturnType<typeof initialCoinState>, active:
 
   if (opening && opening !== lastOpening) {
     setLastOpening(opening);
-    show(opening.screen, opening.coins);
+    show(opening.screen, opening.coins, opening.walletDraft);
   }
 
-  return { open, setOpen, walletRead, setRead, session, first, screen, setScreen, extraCoins, show };
+  return { open, setOpen, walletRead, setRead, session, first, screen, setScreen, extraCoins, show, walletDraft };
 }
 
 function walletReadFor(walletRead: ReturnType<typeof useCoinWalletRead>[0], owner: string | null) {
@@ -143,6 +148,15 @@ function useCoinNavigationDraft(
  * session alike (owner ruling 2026-11-20, reversing OA-17), and a wallet
  * session pays its own only for a trade past the day's cap.
  */
+function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, viewer: ReturnType<typeof useSocialViewer>, open: boolean, show: ReturnType<typeof useCoinSheetState>["show"]) {
+  const { inline, draftOwner } = initial;
+  const surface = inline && draftOwner ? `inline:${draftOwner}` : "overlay";
+  useWalletActionDraft(surface, viewer.sessionIdentity === "wallet" ? "wallet" : "privy", restored => {
+    show(restored.screen, restored.coins, restored.walletDraft);
+  }, inline && open && viewer.signedIn && !viewer.sessionPending);
+  return surface;
+}
+
 export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: Readonly<{ inlineSale?: SocialPresaleDetail["presale"]; inlineTrade?: TradeAction; opening?: CoinOpening; active?: boolean }>) {
   const { hideSmallBalances } = useShellPrefs();
   const pinnedKeys = JSON.stringify(useCoinPins());
@@ -163,7 +177,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const client = useRef<SuiGrpcClient | null>(null);
   const initial = initialCoinState(inlineSale, inlineTrade);
   const { inline, draftOwner } = initial;
-  const { open, setOpen, walletRead, setRead, session, first, screen, setScreen, extraCoins, show } = useCoinSheetState(initial, active, opening);
+  const { open, setOpen, walletRead, setRead, session, first, screen, setScreen, extraCoins, show, walletDraft } = useCoinSheetState(initial, active, opening);
+  const walletDraftSurface = useCoinActionHandoff(initial, viewer, open, show);
   const read = walletReadFor(walletRead, accountId);
   /** The withdrawal in flight per request: its id and digest survive a retry of the same ask. */
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
@@ -281,27 +296,33 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }));
       return false;
     }
-    const key = `${accountId}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
-    if (attempt.current?.key !== key) attempt.current = { key, requestId: newRequestId(), digest: null };
+    const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
+    if (attempt.current?.key !== key) {
+      const receipt = readWithdrawReceipt(key);
+      attempt.current = { key, requestId: receipt?.requestId ?? newRequestId(), digest: receipt?.digest ?? null };
+    }
     const current = attempt.current;
+    const rememberDigest = (digest: string) => {
+      current.digest = digest;
+      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
+    };
     const releaseAttempt = () => {
+      clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
     if (client.current === null) client.current = mainnet();
     const result = await runWithdraw(
       {
-        api,
+        api: { ...api, signal: accountSwitchSignal },
         client: client.current,
         signer,
         knownDigest: current.digest,
-        onDigest: (digest) => {
-          current.digest = digest;
-        },
+        onDigest: rememberDigest,
       },
       { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
     );
     if (result.status === "pending") {
-      current.digest = result.digest;
+      rememberDigest(result.digest);
       toast(`${diagnosticMessage("Withdrawal is still being confirmed. Retry to check it; this will not send it again.", { code: "execution_unconfirmed" })} Transaction: ${result.digest}.`);
       balances.changed();
       return "pending";
@@ -416,6 +437,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         session={session}
         trading={trading}
         wallet={sheetWallet}
+        walletDraft={walletDraft}
+        walletDraftSurface={walletDraftSurface}
       />
     </>
   );

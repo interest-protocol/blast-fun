@@ -1,4 +1,6 @@
-import { DISPLAY_PRICES } from "@blast/core/modules/social/prices/test-sui.ts";
+import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
+import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { exactAtoms, exactDecimal, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   PRESALE_VIEWER_MAX_IDS,
@@ -12,6 +14,7 @@ import {
   Params,
   addressesOfAccountsSql,
   firstCommitSql,
+  identityJoinSql,
   latestThesisSql,
   personOf,
   quoteAtParSql,
@@ -26,15 +29,20 @@ import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/cr
 const MAX_FOLLOWED_PER_SALE = 100;
 const MAX_COMMITS = 20;
 
+/** A row of `followedSql`: every column but `followed_count` is null on its one row when nothing matched. */
 type FollowedRow = PersonColumns & Readonly<{
-  presale_id: string;
+  followed_count: number;
+  presale_id: string | null;
   account_id: string;
-  commitment_usd: string | null;
   commitment_atoms: string;
   last_commit_ms: string;
   why: string | null;
   commits: [string, string | null, string][];
 }>;
+
+type MatchedRow = FollowedRow & Readonly<{ presale_id: string }>;
+
+type PricedFollowedRow = MatchedRow & Readonly<{ commitment_usd: string | null }>;
 
 type MineRow = Readonly<{
   presale_id: string;
@@ -52,12 +60,14 @@ type MineRow = Readonly<{
   commits: [string, string | null, string][];
 }>;
 
-/** Read each wallet's newest commits by its activity index before taking the sale-wide limit. */
-function recentCommitsSql(wallets: string, presale: string, stable: string, decimals: string): string {
+/**
+ * Read each wallet's newest commits by its activity index before taking the sale-wide limit.
+ * `usd` is each commit's dollars as text, an expression over the commit `a`.
+ */
+function recentCommitsSql(wallets: string, presale: string, usd: string): string {
   return `(SELECT COALESCE(json_agg(json_build_array(c.timestamp_ms::text, c.usd, c.atoms) ORDER BY c.timestamp_ms), '[]'::json)
     FROM (
-      SELECT a.timestamp_ms, round(CASE WHEN ${stable} THEN a.quote_amount / (10::numeric ^ ${decimals})
-        ELSE a.usd_value END, 2)::text AS usd, a.quote_amount::text AS atoms
+      SELECT a.timestamp_ms, ${usd} AS usd, a.quote_amount::text AS atoms
       FROM unnest(${wallets}) AS w(wallet)
       CROSS JOIN LATERAL (
         SELECT a.timestamp_ms, a.quote_amount, a.usd_value
@@ -70,35 +80,116 @@ function recentCommitsSql(wallets: string, presale: string, stable: string, deci
 }
 
 /**
- * The positions of the accounts `viewer` follows, per presale and account,
- * named by the position rule (an account that is private or started sharing
- * after its first commit to the sale is left out), in `presales` (a text[]
- * placeholder) or, when `presales` is null, in the presales of `status`.
+ * The positions of the accounts `viewer` follows in `presales` (a text[]
+ * placeholder), per presale and account, named by the position rule: each
+ * wallet counts only when its account is public and shared both the account
+ * and the wallet link no later than that wallet's first commit to the sale.
+ * Unpriced: `priceFollowed` adds the dollars from each sale's quote, so the
+ * statement plans no price view. Identity is read once per grouped row.
+ * One row carries only `followed_count` when no position matches.
  */
-function followedSql(params: Params, viewer: string, scope: string): string {
-  const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
-  const followed = `ARRAY(SELECT f.target_id::uuid FROM social_follows f
-      WHERE f.follower_account_id = ${viewer}::uuid AND f.target_kind = 'account')`;
-  const held = `SELECT pp.presale_id, o.account_id, pp.wallet, pp.commitment, pp.last_commit_ms, p.quote_decimals,
-        ${quoteAtParSql(parQuotes)} AS stable, ${quoteUsdSql(parQuotes)} AS quote_usd
-      FROM (${addressesOfAccountsSql(followed)}) o
+function followedSql(params: Params, viewer: string, presales: string): string {
+  const named = `SELECT pp.presale_id, o.account_id, pp.wallet, pp.commitment, pp.last_commit_ms
+      FROM (${addressesOfAccountsSql("followed.ids")}) o
       JOIN social_accounts account ON account.account_id = o.account_id
       JOIN chain_read_v1.presale_positions pp ON pp.wallet = o.address
-      JOIN ${SHOWN_PRESALES} p ON p.presale_id = pp.presale_id
-      LEFT JOIN ${DISPLAY_PRICES} qp ON qp.coin_type = p.quote_type
-      WHERE ${scope} AND account.privacy = 'public' AND account.sharing_since IS NOT NULL AND o.linked_at IS NOT NULL
+      WHERE pp.presale_id = ANY(${presales}::text[])
+        AND account.privacy = 'public' AND account.sharing_since IS NOT NULL AND o.linked_at IS NOT NULL
         AND extract(epoch FROM greatest(account.sharing_since, o.linked_at)) * 1000 <= ${firstCommitSql("pp.wallet", "pp.presale_id")}`;
+  const grouped = `SELECT n.presale_id, n.account_id, sum(n.commitment) AS commitment,
+        max(n.last_commit_ms) AS last_commit_ms, array_agg(n.wallet) AS wallets
+      FROM (${named}) n
+      GROUP BY n.presale_id, n.account_id`;
   return `
-    SELECT n.presale_id, n.account_id::text AS account_id, ${PERSON_COLUMNS},
-      round(sum(n.commitment) / (10::numeric ^ n.quote_decimals) * n.quote_usd, 2)::text AS commitment_usd,
-      sum(n.commitment)::text AS commitment_atoms,
-      max(n.last_commit_ms)::text AS last_commit_ms,
-      ${latestThesisSql("n.presale_id", "n.account_id")} AS why,
-      ${recentCommitsSql("array_agg(n.wallet)", "n.presale_id", "n.stable", "n.quote_decimals")} AS commits
-    FROM (${held}) n
-    LEFT JOIN social_account_identities i ON i.account_id = n.account_id
-    GROUP BY n.presale_id, n.account_id, n.quote_decimals, n.stable, n.quote_usd,
-      i.callsign, i.display_name, i.avatar_url, i.x_handle`;
+    SELECT cardinality(followed.ids) AS followed_count, g.presale_id, g.account_id::text AS account_id, ${PERSON_COLUMNS},
+      g.commitment::text AS commitment_atoms,
+      g.last_commit_ms::text AS last_commit_ms,
+      ${latestThesisSql("g.presale_id", "g.account_id")} AS why,
+      ${recentCommitsSql("g.wallets", "g.presale_id", "round(a.usd_value, 2)::text")} AS commits
+    FROM (SELECT ARRAY(SELECT f.target_id::uuid FROM social_follows f
+        WHERE f.follower_account_id = ${params.add(viewer)}::uuid AND f.target_kind = 'account') AS ids) followed
+    LEFT JOIN LATERAL (${grouped}) g ON TRUE
+    ${identityJoinSql("g.account_id")}`;
+}
+
+/** What prices a sale's quote atoms: its decimals, whether it is a one-dollar quote, and USD per whole quote coin (null without a price). */
+type SaleQuote = Readonly<{ quote_decimals: number; stable: boolean; quote_usd: string | null }>;
+
+/**
+ * A read shared by every viewer: `publicRead` coalesces it and keeps it
+ * `cacheMs`, the same as the public presale pages' cache life.
+ */
+export type SharedRead = <T>(key: string, load: () => Promise<T>, cacheMs: number) => Promise<T>;
+
+/** Without a shared cache, each call reads for itself. */
+const uncached: SharedRead = (_key, load) => load();
+
+/** The public presale pages' cache life: viewer reads see sale prices and the sales shown no older than those pages. */
+const SHARED_CACHE_MS = 10_000;
+
+type SaleQuoteRow = SaleQuote & Readonly<{ presale_id: string }>;
+
+/** The quote of every shown sale (or of `only`), each priced once. */
+function saleQuotesSql(params: Params, only?: readonly string[]): string {
+  const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
+  return `SELECT p.presale_id, p.quote_decimals::int AS quote_decimals, ${quoteAtParSql(parQuotes)} AS stable,
+      ${quoteUsdSql(parQuotes)}::text AS quote_usd
+    FROM ${SHOWN_PRESALES} p
+    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE${only ? `
+    WHERE p.presale_id = ANY(${params.add(only)}::text[])` : ""}`;
+}
+
+/**
+ * The quotes of `needed`: every shown sale's from one read for all viewers per
+ * cache life, and any sale shown after that read from a direct read, so a
+ * followed position is never dropped for a stale shared entry.
+ */
+async function readSaleQuotes(db: ReadableDatabase, publicRead: SharedRead, needed: readonly string[]): Promise<Map<string, SaleQuote>> {
+  const read = async (only?: readonly string[]) => {
+    const params = new Params();
+    return (await db.read<SaleQuoteRow>(saleQuotesSql(params, only), params.values)).rows;
+  };
+  const quotes = new Map((await publicRead("viewer:sale-quotes", () => read(), SHARED_CACHE_MS)).map((row) => [row.presale_id, row]));
+  const missing = [...new Set(needed)].filter((id) => !quotes.has(id));
+  if (missing.length) {
+    for (const row of await read(missing)) quotes.set(row.presale_id, row);
+  }
+  return quotes;
+}
+
+/** `atoms` at `usdPerCoin` to the cent, half away from zero: Postgres `round(atoms / 10^decimals * usd, 2)::text`. */
+function usdOf(atoms: string, decimals: number, usdPerCoin: string | null): string | null {
+  const amount = exactAtoms(atoms, decimals);
+  const price = exactDecimal(usdPerCoin);
+  return amount && price ? fixedExact(multiplyExact(amount, price), 2) : null;
+}
+
+/**
+ * The followed rows of the sales in `quotes`, with dollars from each sale's
+ * quote: the total at its price, and a one-dollar quote's commits at par (a
+ * priced quote's commits keep the dollars indexed with them).
+ */
+function priceFollowed(rows: readonly MatchedRow[], quotes: ReadonlyMap<string, SaleQuote>): PricedFollowedRow[] {
+  return rows.flatMap((row) => {
+    const quote = quotes.get(row.presale_id);
+    if (!quote) return [];
+    return [{
+      ...row,
+      commitment_usd: usdOf(row.commitment_atoms, quote.quote_decimals, quote.quote_usd),
+      commits: row.commits.map(([t, usd, atoms]): [string, string | null, string] =>
+        [t, quote.stable ? usdOf(atoms, quote.quote_decimals, "1") : usd, atoms]),
+    }];
+  });
+}
+
+/** Reads the followed rows over `database` and records how many accounts the viewer follows and how many rows came back. */
+async function readFollowed(database: ReadableDatabase, viewerAccountId: string, presaleIds: readonly string[], scope: "ids" | "status"): Promise<MatchedRow[]> {
+  const params = new Params();
+  const presales = params.add(presaleIds);
+  const { rows } = await database.read<FollowedRow>(followedSql(params, viewerAccountId, presales), params.values);
+  const followed = rows.filter((row): row is MatchedRow => row.presale_id !== null);
+  recordMetric("social.presales.follow", { outcome: "ok", scope, followed: rows[0]?.followed_count ?? 0, rows: followed.length });
+  return followed;
 }
 
 /** The caller's own positions in `presales` over `addresses` (text[] placeholders). */
@@ -119,12 +210,13 @@ function mineSql(params: Params, addresses: string, presales: string, claimWalle
       (jsonb_agg(jsonb_build_object('schedule_id', v.schedule_id, 'beneficiary', v.beneficiary,
         'total', v.total::text, 'claimed', v.claimed::text, 'remaining', (v.total - v.claimed)::text))
         FILTER (WHERE pp.wallet = ${wallet} AND v.schedule_id IS NOT NULL))->0 AS buyer_vesting,
-      ${recentCommitsSql(`${addresses}::text[]`, "pp.presale_id", quoteAtParSql(parQuotes), "p.quote_decimals")} AS commits
+      ${recentCommitsSql(`${addresses}::text[]`, "pp.presale_id",
+        `round(CASE WHEN ${quoteAtParSql(parQuotes)} THEN a.quote_amount / (10::numeric ^ p.quote_decimals) ELSE a.usd_value END, 2)::text`)} AS commits
     FROM chain_read_v1.presale_positions pp
     JOIN ${SHOWN_PRESALES} p ON p.presale_id = pp.presale_id
     LEFT JOIN chain_read_v1.vesting_schedules v ON v.schedule_id = pp.claim_vesting_id
       AND v.presale_id = pp.presale_id AND v.beneficiary = pp.wallet AND v.share = 'participant' AND v.asset = 'sale_token'
-    LEFT JOIN ${DISPLAY_PRICES} qp ON qp.coin_type = p.quote_type
+    LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
     WHERE pp.wallet = ANY(${addresses}::text[]) AND pp.presale_id = ANY(${presales}::text[])
     GROUP BY pp.presale_id, p.quote_decimals, p.quote_type, qp.usd_price`;
 }
@@ -136,7 +228,7 @@ const sumUsd = (values: readonly (string | null)[]): string | null =>
 /** Quote atoms of one sale summed exactly (one sale, one unit). */
 const sumAtoms = (values: readonly string[]) => values.reduce((sum, value) => sum + BigInt(value), 0n).toString();
 
-function entries(followed: readonly FollowedRow[], mine: readonly MineRow[], presaleIds: readonly string[], includeCommitFields = false) {
+function entries(followed: readonly PricedFollowedRow[], mine: readonly MineRow[], presaleIds: readonly string[], includeCommitFields = false) {
   const presales: Record<string, SocialPresaleViewerEntry> = {};
   const ownByPresale = new Map<string, MineRow>();
   for (const row of mine) if (!ownByPresale.has(row.presale_id)) ownByPresale.set(row.presale_id, row);
@@ -197,19 +289,17 @@ export async function readViewerPresales(
   claimWallet: string | null = ownAddresses.length === 1 ? ownAddresses[0]! : null,
   includeCommitFields = false,
   optionalFollowing?: Readonly<{ database: ReadableDatabase; onUnavailable: () => void }>,
+  publicRead: SharedRead = uncached,
 ): Promise<SocialPresaleViewerResponse> {
   const ids = [...new Set(presaleIds)];
-  const followedParams = new Params();
-  const viewer = followedParams.add(viewerAccountId);
-  const scope = `pp.presale_id = ANY(${followedParams.add(ids)}::text[])`;
   const mineParams = new Params();
   const addresses = mineParams.add([...new Set(ownAddresses)]);
   const presales = mineParams.add(ids);
   const [mine, followed] = await Promise.all([
     ownAddresses.length ? db.read<MineRow>(mineSql(mineParams, addresses, presales, claimWallet), mineParams.values) : null,
-    (optionalFollowing?.database ?? db)
-      .read<FollowedRow>(followedSql(followedParams, viewer, scope), followedParams.values)
-      .then((result) => result.rows)
+    // Quotes are read only to price followed rows; their failure recovers like the follow read's.
+    readFollowed(optionalFollowing?.database ?? db, viewerAccountId, ids, "ids")
+      .then(async (rows) => rows.length ? priceFollowed(rows, await readSaleQuotes(db, publicRead, rows.map((row) => row.presale_id))) : [])
       .catch((error: unknown) => {
         if (!optionalFollowing) throw error;
         optionalFollowing.onUnavailable();
@@ -232,13 +322,19 @@ export async function readViewerBackedPresales(
   nowMs: number,
   claimWallet: string | null = ownAddresses.length === 1 ? ownAddresses[0]! : null,
   followingDatabase: ReadableDatabase = db,
+  publicRead: SharedRead = uncached,
 ): Promise<SocialPresaleViewerResponse> {
-  const params = new Params();
-  const viewer = params.add(viewerAccountId);
-  const scope = statusFilterSql(status, () => `${params.add(nowMs)}::bigint`);
-  const followed = await followingDatabase.read<FollowedRow>(followedSql(params, viewer, scope), params.values);
+  // A stale id list only delays a sale joining or leaving `status` by the cache life, as on the public lists:
+  // the entries shown are priced from fresh summaries, so none drops a position or reads zero for it.
+  const inStatus = await publicRead(`viewer:status-ids:${status}`, async () => {
+    const params = new Params();
+    const scope = statusFilterSql(status, () => `${params.add(nowMs)}::bigint`);
+    const { rows } = await db.read<Readonly<{ presale_id: string }>>(`SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE ${scope}`, params.values);
+    return rows.map((row) => row.presale_id);
+  }, SHARED_CACHE_MS);
+  const followed = await readFollowed(followingDatabase, viewerAccountId, inStatus, "status");
   const counts = new Map<string, number>();
-  for (const row of followed.rows) counts.set(row.presale_id, (counts.get(row.presale_id) ?? 0) + 1);
+  for (const row of followed) counts.set(row.presale_id, (counts.get(row.presale_id) ?? 0) + 1);
   const summaries = await readSummaries(db, [...counts.keys()]);
   const ordered = summaries
     .sort((a, b) =>
@@ -253,9 +349,9 @@ export async function readViewerBackedPresales(
   const mine = ownAddresses.length && ids.length
     ? await db.read<MineRow>(mineSql(mineParams, addresses, presales, claimWallet), mineParams.values)
     : null;
-  const shownIds = new Set(ids);
+  const quoteOf = new Map(ordered.map((row) => [row.presale_id, row]));
   return {
-    presales: entries(followed.rows.filter((row) => shownIds.has(row.presale_id)), mine?.rows ?? [], ids),
+    presales: entries(priceFollowed(followed, quoteOf), mine?.rows ?? [], ids),
     rows: ordered.map((row) => summaryOf(row, nowMs)),
   };
 }

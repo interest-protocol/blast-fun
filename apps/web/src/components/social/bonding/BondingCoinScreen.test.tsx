@@ -5,11 +5,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
+import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 
 function coinScreen(page: CoinPage, verified = false) {
   return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [] }} slots={{
@@ -23,11 +29,11 @@ function render(page: CoinPage, verified = false) {
   return new JSDOM(renderToStaticMarkup(coinScreen(page, verified))).window.document;
 }
 
-test("graduated page leads with venue economics and pool volume instead of the emptied curve", () => {
+test("graduated page leads with venue economics instead of the emptied curve", () => {
   const page = coinScreenFixture();
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Holders.*Volume 24h.*\$310\.69.*DEX/);
+  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Holders.*Volume 24h.*DEX/);
   assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*DEX/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector("[data-page-head] [data-coin-type-tag]");
@@ -39,6 +45,23 @@ test("graduated page leads with venue economics and pool volume instead of the e
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+});
+
+// This fails if a graduated coin's page sends the trader back to the bonding board it left.
+test("opened directly, a graduated page goes back to Home's Graduated tab and a filling curve to Bonding", () => {
+  const back = (page: CoinPage) => render(page).querySelector("a")!;
+  const graduated = back(coinScreenFixture("migrated"));
+  assert.equal(graduated.textContent, "Graduated");
+  assert.equal(graduated.getAttribute("href"), "/?stage=graduated");
+  const live = back(coinScreenFixture("live"));
+  assert.equal(live.textContent, "Bonding");
+  assert.equal(live.getAttribute("href"), "/bonding");
+});
+
+test("back from a list names where the viewer came from: Bonding, Home, or the Home tab its link named", () => {
+  const label = (path: string) => originLabel(new URL(path, "https://blast.test"));
+  assert.deepEqual(["/bonding", "/bonding?sort=progress", "/", "/?stage=almost", "/?stage=graduated", "/?src=following&stage=almost"].map(label),
+    ["Bonding", "Bonding", "Home", "Graduating", "Graduated", "Home"]);
 });
 
 test("the creator byline uses the wallet’s SuiNS name when available", () => {
@@ -144,7 +167,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Volume 24h.*\$310\.69/);
+  assert.match(doc.body.textContent!, /Current pool price—.*Chart fixture.*FDV.*\$53\.9K.*Volume 24h/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -186,14 +209,12 @@ test("last-good data during a market outage keeps launch facts and only one dela
   assert.doesNotMatch(doc.body.textContent!, /Market data is delayed|index is catching up|Complete migration|Chart fixture|Recent trades fixture/);
 });
 
-test("missing optional price/FDV are omitted; confirmed zero pool volume remains visible", () => {
+test("missing optional price/FDV are omitted", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   const pool = page.venue.data;
-  const doc = render({ ...page, venue: { ...page.venue, data: { ...pool, fdvUsd: null, economics: { ...pool.economics, price: null, marketCap: null }, stats: { ...pool.stats, day: { ...pool.stats.day, volumeQuote: 0n, volumeUsd: "0" } } } } });
-  const overview = doc.querySelector('[aria-label="Market overview"]')!;
+  const doc = render({ ...page, venue: { ...page.venue, data: { ...pool, fdvUsd: null, economics: { ...pool.economics, price: null, marketCap: null } } } });
   assert.doesNotMatch(doc.body.textContent!, /pool price[^a-z]*[\d.].*SUI|FDV/);
-  assert.match(overview.textContent!, /Volume 24h\$0/);
 });
 
 test("missing USD conversion omits FDV without relabeling quote amounts as dollars", () => {
@@ -202,7 +223,7 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   const doc = render({ ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*Volume 24h\$310\.69/);
+  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*Volume 24h/);
 });
 
 test("stale venue data is marked delayed without losing the graduated view", () => {
@@ -219,7 +240,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Current pool price.*TSUI.*Chart fixture.*Volume 24h\$310\.69/);
+  assert.match(doc.body.textContent!, /Current pool price.*TSUI.*Chart fixture.*Volume 24h/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
@@ -233,12 +254,47 @@ test("bonding keeps progress while migration-ready shows target reached and keep
   assert.equal(pending.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
 
- test("unknown USD volume omits the figure and label", () => {
+// This fails if a graduated page's read shows its current pool's own tape instead of Home's 24h volume for the coin.
+test("a graduated page's 24h volume is Home's figure for the coin, and an unpriced sum shows no figure", () => {
   const page = coinScreenFixture("migrated");
-  if (!page.venue || !("data" in page.venue)) throw new Error("fixture");
-  const pool = page.venue.data;
-  const doc = render({ ...page, venue: { ...page.venue, data: { ...pool, stats: { ...pool.stats, day: { ...pool.stats.day, volumeUsd: null } } } } });
-  assert.doesNotMatch(doc.querySelector('[aria-label="Market overview"]')!.textContent!, /Volume 24h/);
+  assert.ok(page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const client = createTestQueryClient();
+  const coin: HomeCoin = { ...fixtureMarket(), presale_id: null, coin_type: coinType, dex_volume: { usd: "52340.5", usd_complete: false, venues: { cetus: { usd: null, usd_complete: false }, bluefin: { usd: "52340.5", usd_complete: true } } } };
+  const seed = (each: HomeCoin) => client.setQueryData(
+    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+  );
+  const overview = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
+    .querySelector('[aria-label="Market overview"]')!.textContent!;
+  seed(coin);
+  assert.equal(marketVolume(coin).text, "$52.3K+");
+  assert.ok(overview().includes(`Volume 24h${marketVolume(coin).text}`), overview());
+  seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
+  assert.doesNotMatch(overview(), /Volume 24h/);
+});
+
+// This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
+// Home sends a filling curve no `dex_volume`, so the figure is its tracked trades (`activity`).
+test("a bonding page's 24h volume is Home's figure for the coin on first load, and an unpriced sum shows no figure", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const client = createTestQueryClient();
+  const market = fixtureMarket();
+  const trade = { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1000000000", usd: "428", usd_complete: true };
+  const coin: HomeCoin = { ...market, presale_id: null, coin_type: coinType, activity: { ...market.activity, bought: [trade] } };
+  const seed = (each: HomeCoin) => client.setQueryData(
+    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+  );
+  const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
+    .querySelector('[aria-label="Launch progress"]')!.textContent!;
+  seed(coin);
+  assert.equal(marketVolume(coin).text, "$428");
+  assert.ok(progress().includes("Volume 24h$428"), progress());
+  seed({ ...coin, activity: { ...coin.activity, bought: [{ ...trade, usd: null }] } });
+  assert.doesNotMatch(progress(), /Volume 24h/);
 });
 
 

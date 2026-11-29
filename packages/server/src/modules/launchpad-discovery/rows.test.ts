@@ -5,6 +5,8 @@ import { FIXTURE_TIMESTAMP_MS } from "../../../test/fixtures/modules/launchpad-c
 import { discoveryFixtureEngine } from "../../../test/fixtures/modules/launchpad-discovery/fixture-engine.ts";
 import { handleDiscoveryRequest } from "@blast/server/modules/launchpad-discovery/resource.ts";
 import type { VerifiedReader } from "@blast/server/modules/launchpad-discovery/verified.ts";
+import { openingRoundsOf } from "@blast/server/modules/launchpad-discovery/row.ts";
+import type { LaunchSummary } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { parseDiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 
 async function served(query: string, state: "serving" | "starting" = "serving"): Promise<unknown> {
@@ -79,5 +81,28 @@ test("R3-23: a verified curve coin is marked from the response list; older bodie
     assert.equal("verifiedTeam" in (await get(query, async () => { throw new Error("replica down"); })), false);
     for (const bad of ["bad", [1, null], { [first.launchId]: true }])
       assert.deepEqual(parseDiscoveryResponse({ ...plain, verifiedTeam: bad }).section, legacy.section);
+  }
+});
+
+// Fails if a round's pot misses its card, a curve already trading gets one, or a bad entry breaks the section.
+test("opening rounds ride beside the rows for opening-round curves only; a malformed entry is dropped", async () => {
+  const round = { totalCommittedQuote: 1_500_000_000n, endsAtMs: 9_000n } as LaunchSummary["openingRound"];
+  const summary = (launchId: string, lifecycle: LaunchSummary["lifecycle"]) => ({ launchId, lifecycle, openingRound: round }) as LaunchSummary;
+  assert.deepEqual(openingRoundsOf([summary("a", "opening_round"), summary("b", "live")]), { openingRounds: { a: { potQuote: "1500000000", endsAtMs: 9_000 } } });
+  assert.deepEqual(openingRoundsOf([summary("b", "live")]), {});
+
+  const body = await served("view=new") as Record<string, unknown>;
+  const plain = parseDiscoveryResponse(body);
+  assert.ok(plain.section.state === "available");
+  const opening = plain.section.data.rows.find((row) => row.lifecycle === "opening_round");
+  const live = plain.section.data.rows.find((row) => row.lifecycle === "live");
+  assert.ok(opening && live, "the fixture lists an opening-round and a live curve");
+  const entry = { potQuote: "1500000000", endsAtMs: 9_000 };
+  const parsed = parseDiscoveryResponse({ ...body, openingRounds: { [opening.launchId]: entry, [live.launchId]: entry } });
+  assert.deepEqual(parsed.openingRounds, { [opening.launchId]: entry });
+  for (const bad of ["bad", { [opening.launchId]: { potQuote: "-1", endsAtMs: null } }, { [opening.launchId]: { potQuote: "1", endsAtMs: "soon" } }]) {
+    const answer = parseDiscoveryResponse({ ...body, openingRounds: bad });
+    assert.equal(answer.openingRounds, undefined);
+    assert.deepEqual(answer.section, plain.section);
   }
 });

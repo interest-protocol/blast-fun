@@ -2,14 +2,12 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, bxSigned, fillPercent, qs, qsRaised, qm, raisedShort, short, shortAddress, signPct, timeUntil, usd0 } from "@blast/core/web/format.ts";
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
-import type { DiscoveryResponse, DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { HOME_BONDING_ROWS } from "@blast/core/modules/launchpad-discovery/bonding.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { numberDecimal, readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { ALMOST_GRADUATED_BPS, compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
+import { compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import type { FreshnessHint } from "../home/feed-freshness";
 
@@ -30,97 +28,6 @@ import type { FreshnessHint } from "../home/feed-freshness";
 export type CoinWords = Readonly<{ symbol: string; decimals: number }>;
 
 const COIN = (symbol: string | null, decimals: number | null) => (symbol !== null && decimals !== null ? { symbol, decimals } : null);
-
-export type BondingColumn = "new" | "almost" | "graduated";
-export const BONDING_COLUMN_ROWS = HOME_BONDING_ROWS;
-
-function isNewCurve(row: DiscoveryRow): boolean {
-  return row.lifecycle !== "migrated" && (row.progressBps === null || row.progressBps < ALMOST_GRADUATED_BPS);
-}
-
-function isAlmostGraduated(row: DiscoveryRow): row is DiscoveryRow & { progressBps: number } {
-  return row.lifecycle !== "migrated" && row.progressBps !== null && row.progressBps >= ALMOST_GRADUATED_BPS;
-}
-
-/** A newer page can update rows that still appear in an older catalog. */
-function newerDiscoveryRows(current: DiscoveryResponse | undefined, other: DiscoveryResponse | undefined) {
-  const section = other?.section;
-  const currentCheckpoint = current?.section.provenance?.checkpoint ?? -1;
-  return new Map((section?.state === "available" || section?.state === "stale") &&
-    (section.provenance?.checkpoint ?? -1) > currentCheckpoint
-    ? section.data.rows.map((row) => [row.launchId, row] as const)
-    : []);
-}
-
-/** Keep the catalog order and reserve four of the ten Graduated rows for V1 coins. */
-export function columnRows(column: BondingColumn, answer: DiscoveryResponse | undefined): readonly DiscoveryRow[] | null {
-  const section = answer?.section;
-  if (!section || section.state === "unavailable") return null;
-  if (section.state === "empty") return [];
-  const rows = section.data.rows;
-
-  if (column === "graduated") return rows.slice(0, BONDING_COLUMN_ROWS - BLAST_V1_COINS.length);
-
-  const kept = column === "new" ? rows.filter(isNewCurve) : rows.filter(isAlmostGraduated);
-  return kept.slice(0, BONDING_COLUMN_ROWS);
-}
-
-/** Use more recent progress we already know while the ordered progress page catches up. */
-export function homeAlmostColumn(answer: DiscoveryResponse | undefined, newest: DiscoveryResponse | undefined): readonly DiscoveryRow[] | null {
-  const newer = newerDiscoveryRows(answer, newest);
-  if (newer.size === 0) return columnRows("almost", answer);
-
-  const section = answer?.section;
-  const current = section?.state === "available" || section?.state === "stale" ? section.data.rows : [];
-  const candidates = new Map(current.map((row) => [row.launchId, row]));
-  for (const [id, row] of newer) candidates.set(id, row);
-  const ranked = [...candidates.values()].filter(isAlmostGraduated).sort((a, b) => b.progressBps - a.progressBps);
-  if (!ranked.length && (!section || section.state === "unavailable")) return null;
-  return ranked.slice(0, BONDING_COLUMN_ROWS);
-}
-
-/**
- * The live New page ranks all recent launches, including ones outside Home's
- * New column. Fill any remaining slots past that page from the HTTP catalog.
- */
-export function homeNewColumn(
-  answer: DiscoveryResponse | undefined,
-  catalog: DiscoveryResponse | undefined,
-  progress: DiscoveryResponse | undefined,
-): { rows: readonly DiscoveryRow[] | null; needsCatalogTail: boolean } {
-  const section = answer?.section;
-  if (!section || section.state === "unavailable") return { rows: null, needsCatalogTail: false };
-  if (section.state === "empty") return { rows: [], needsCatalogTail: false };
-
-  const { rows, nextCursor } = section.data;
-  const newer = newerDiscoveryRows(answer, progress);
-  const kept = rows.map((row) => newer.get(row.launchId) ?? row).filter(isNewCurve);
-  const needsCatalogTail = answer !== catalog && nextCursor !== null && kept.length < BONDING_COLUMN_ROWS;
-  if (!needsCatalogTail) return { rows: kept.slice(0, BONDING_COLUMN_ROWS), needsCatalogTail };
-
-  const liveIds = new Set(rows.map((row) => row.launchId));
-  const oldestLiveMs = rows.at(-1)?.createdAtMs ?? Infinity;
-  const cached = catalog?.section;
-  const newerTail = newerDiscoveryRows(catalog, progress);
-  const tail = cached?.state === "available" || cached?.state === "stale"
-    ? cached.data.rows.map((row) => newerTail.get(row.launchId) ?? row)
-      .filter((row) => isNewCurve(row) && row.createdAtMs <= oldestLiveMs && !liveIds.has(row.launchId))
-    : [];
-  const combined = [...kept, ...tail].slice(0, BONDING_COLUMN_ROWS);
-  return { rows: combined.length || (cached && cached.state !== "unavailable") ? combined : null, needsCatalogTail };
-}
-
-export function graduatedColumnRows(rows: readonly DiscoveryRow[] | null, answer: DiscoveryResponse | undefined) {
-  const launches = (rows ?? []).map((row) => ({
-    kind: "launch" as const, row, cap: exactDecimal(answer?.metrics?.[row.launchId]?.market?.market_cap_usd),
-  }));
-  const legacy = BLAST_V1_COINS.map((coin) => {
-    const value = answer?.legacyMarket?.[coin.coinType]?.marketCapUsd;
-    return { kind: "legacy" as const, coin, value, cap: exactDecimal(value) };
-  });
-  return [...launches, ...legacy].sort((a, b) =>
-    a.cap && b.cap ? compareExact(b.cap, a.cap) : Number(!a.cap) - Number(!b.cap));
-}
 
 /** A whole-coin figure from atoms: `100 SUI`, `1,234.5 SUI`; null for an asset the web cannot name. */
 export function coinFigure(atoms: string, symbol: string | null, decimals: number | null, places = 2): string | null {
@@ -194,13 +101,12 @@ export function tradeCueOf(trade: Pick<HomeCueTrade, "quote_atoms" | "quote_deci
   return trade.side === "buy" ? { ...cue, side: "buy" } : { text: `\u2212${cue.text.slice(1)}`, tier: "small", side: "sell" };
 }
 
-/** Home pops a trade worth more than this many dollars, or an unpriced buy from a read (shown in its own coin). */
+/** Home pops a trade with a confirmed value above this many dollars. */
 export const HOME_POP_MIN_USD = "1";
 const MIN_POP_USD = exactDecimal(HOME_POP_MIN_USD)!;
 
 /** Whether a trade earns a pop: above `HOME_POP_MIN_USD`, compared as an exact decimal. */
 export function popsOn(trade: Pick<HomeCueTrade, "usd">): boolean {
-  if (trade.usd === undefined) return true;
   const usd = exactDecimal(trade.usd);
   return usd !== null && compareExact(usd, MIN_POP_USD) > 0;
 }
@@ -405,16 +311,36 @@ export function volumeLabel(window: HomeWindow, text: string | null, scope?: Hom
   return `${window} volume: ${partial ? text.slice(0, -1) : text}${detail ? ` (${detail})` : ""}`;
 }
 
-/** Use the venue total when present. Label the narrower fallback from tracked trades. */
-export function marketVolume(coin: Pick<HomeCoin, "activity" | "dex_volume">) {
+/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
+export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string {
+  return `${compactUsdText(volume.usd)}${volume.usd_complete ? "" : "+"}`;
+}
+
+/**
+ * Use the coin's one volume when present (curve trades plus DEX swaps); every page shows it this way.
+ * Label the narrower fallback from tracked trades.
+ */
+export function marketVolume(coin: Pick<HomeCoin, "activity"> & Readonly<{ dex_volume?: Readonly<{ usd: string | null; usd_complete: boolean }> | null }>) {
   const { activity, dex_volume: volume } = coin;
   if (volume) {
-    const text = volume.usd === null ? null : `${compactUsdText(volume.usd)}${volume.usd_complete ? "" : "+"}`;
+    const text = volume.usd === null ? null : usdVolumeText({ usd: volume.usd, usd_complete: volume.usd_complete });
     return { text, label: volumeLabel(activity.window, text) };
   }
   const hasAmounts = activity.bought.length + activity.sold.length + activity.committed.length > 0;
   const text = hasAmounts ? volumeText(activity) : null;
   return { text, label: volumeLabel(activity.window, text, activity.scope) };
+}
+
+/**
+ * A coin page's 24h volume by Home's rule: a newer `coin_stats` frame's `volume_24h` once the stream sends one,
+ * else Home's read of the coin (`marketVolume`). Null when neither has a figure.
+ */
+export function dayVolumeText(
+  coin: Parameters<typeof marketVolume>[0] | null,
+  live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
+): string | null {
+  if (live?.volumeUsd != null) return usdVolumeText({ usd: live.volumeUsd, usd_complete: live.volumeComplete });
+  return coin ? marketVolume(coin).text : null;
 }
 
 /** A portfolio's value for a tight row: `$1.2K`; null when it is not shown. */
@@ -645,7 +571,8 @@ export type HomeStatus = Readonly<{ text: string; fill?: number; venue?: string;
 export function homeStatus(coin: HomeCoin, nowMs: number): HomeStatus {
   if (coin.curve) return curveStatus(coin, coin.curve, nowMs);
   if (coin.sale && coin.lifecycle !== "migrated") return saleStatus(coin, coin.sale, nowMs);
-  if (coin.lifecycle === "migrated" && (coin.presale_id !== null || coin.launch_id !== null)) return { text: since("Listed", coin.launched_ms, nowMs) };
+  // The age already sits beside the ticker, so a listed coin's status is the word alone.
+  if (coin.lifecycle === "migrated" && (coin.presale_id !== null || coin.launch_id !== null)) return { text: "Listed" };
   return coin.venue ? { text: "", venue: coin.venue } : { text: "—" };
 }
 
@@ -692,4 +619,32 @@ function saleStatus(coin: HomeCoin, sale: NonNullable<HomeCoin["sale"]>, nowMs: 
   if (lifecycle === "funded") return { text: "Funded", fill: 100 };
   if (lifecycle === "cancelled") return { text: "Cancelled" };
   return { text: lifecycle.charAt(0).toUpperCase() + lifecycle.slice(1) };
+}
+
+/** How a Home row's Buy trades: on the curve, in the swap, or by joining the open sale; null draws no Buy. */
+export type HomeBuyRoute = "curve" | "swap" | "join";
+
+/**
+ * The route a row's Buy opens. A curve coin buys on its live curve, a listed coin the
+ * swap can trade buys in the swap (the server's `tradable`), and an open sale is joined
+ * before it ends. Anything else (an opening round, a curve ready to migrate, an upcoming,
+ * ended, funded or cancelled sale) has nothing to buy right now, so it shows no Buy.
+ */
+export function homeBuyRoute(coin: HomeCoin, nowMs: number): HomeBuyRoute | null {
+  if (coin.curve?.lifecycle === "live" && coin.launch_id !== null) return "curve";
+  if (coin.lifecycle === "migrated") return coin.tradable ? "swap" : null;
+  const sale = coin.sale;
+  if (!sale || coin.presale_id === null) return null;
+  return saleLifecycleAt(coin.lifecycle, sale.start_ms, nowMs) === "open" && sale.end_ms > nowMs ? "join" : null;
+}
+
+/**
+ * The row's coin as the trade sheet names it. A curve buy carries its launch, so the sheet
+ * mounts the coin page's curve rail; an open sale carries its quote, so the sheet joins it.
+ */
+export function tradeCoinOf(coin: HomeCoin, route: HomeBuyRoute): SocialTradeCoin {
+  const base = { coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.icon_url, usd_price: coin.price_usd, presale_id: coin.presale_id };
+  if (route === "curve" && coin.launch_id !== null) return { ...base, launch_id: coin.launch_id };
+  if (route === "join") return { ...base, in_presale: true, quote_symbol: coin.quote.symbol, quote_type: coin.quote.type };
+  return base;
 }

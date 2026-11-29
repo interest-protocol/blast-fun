@@ -1,4 +1,4 @@
-import { DISPLAY_PRICES } from "@blast/core/modules/social/prices/test-sui.ts";
+import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { z } from "zod";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -46,6 +46,8 @@ export type SummaryRow = SaleMetadataRow & Readonly<{
   total_commitments: string;
   quote_decimals: number;
   stable: boolean;
+  /** USD per whole quote coin: 1 for a one-dollar quote, else its display price (null without one). */
+  quote_usd: string | null;
   target_usd: string | null;
   raised_usd: string | null;
   allowlisted: boolean;
@@ -74,8 +76,8 @@ type Join = "prices" | "lifecycle" | "interest" | "claims" | "trust" | "pin";
 function joinSql(join: Join): string {
   switch (join) {
     case "prices":
-      return `LEFT JOIN ${DISPLAY_PRICES} qp ON qp.coin_type = p.quote_type
-  LEFT JOIN ${DISPLAY_PRICES} sp ON sp.coin_type = p.sale_token AND p.lifecycle = 'migrated'`;
+      return `LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
+  LEFT JOIN ${displayPriceOf("p.sale_token", "p.lifecycle = 'migrated'")} sp ON TRUE`;
     case "lifecycle":
       return `LEFT JOIN LATERAL (
     SELECT max(l.timestamp_ms) FILTER (WHERE l.state = 'opened') AS opened_ms,
@@ -116,6 +118,7 @@ function summarySelect(parQuotes: string): string {
     p.sale_token, p.sale_decimals::int AS sale_decimals, p.quote_symbol, p.quote_type,
     p.raise_target::text AS raise_target, p.total_commitments::text AS total_commitments, p.quote_decimals::int AS quote_decimals,
     ${quoteAtParSql(parQuotes)} AS stable,
+    ${quoteUsdSql(parQuotes)}::text AS quote_usd,
     ${usdSql("p.raise_target", parQuotes)} AS target_usd,
     ${usdSql("p.total_commitments", parQuotes)} AS raised_usd,
     -- An allowlisted sale (no wallet cap: each wallet's is its allowlist leaf's) takes any positive amount (min 1 atom).

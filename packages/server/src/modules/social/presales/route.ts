@@ -37,6 +37,7 @@ import { readBackerSamples, withBackerSamples } from "@blast/server/modules/soci
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { PRESALE_READ, webPath } from "@blast/server/modules/partner-api/v1/paths.ts";
+import { readStep } from "@blast/server/modules/social/read-steps.ts";
 
 export type PresaleListRequest = Readonly<{
   status: PresaleListStatus;
@@ -137,7 +138,7 @@ export async function readPresalePage(
   options: Readonly<{ nowMs: number; config: SocialConfig; terms: PresaleTermsSource }>,
 ): Promise<SocialPresaleDetail | null> {
   const db = chainViewsOnly(database);
-  const asOf = await asOfOrUnavailable(db);
+  const asOf = await readStep("presale", "as_of", () => asOfOrUnavailable(db));
   return readPresaleDetail(db, presaleId, { ...options, asOf });
 }
 
@@ -239,13 +240,13 @@ export function createSocialPresaleRoutes(dependencies: SocialPresaleRouteDepend
               database: followingDatabase,
               onUnavailable: () => { followingUnavailable = true; },
             } : undefined;
-            const answer = await readViewerPresales(db, accountId, own, body.presale_ids, claimWallet, includeCommitFields, following);
+            const answer = await readViewerPresales(db, accountId, own, body.presale_ids, claimWallet, includeCommitFields, following, publicRead);
             recordMetric("social.presales", { route: "viewer", scope: "ids", ms: Math.round(performance.now() - started) });
             const response = context.json(answer);
             if (followingUnavailable) response.headers.set("X-Blast-Presale-Following", "unavailable");
             return response;
           }
-          const answer = await readViewerBackedPresales(db, accountId, own, body.status, now(), claimWallet, followingDatabase);
+          const answer = await readViewerBackedPresales(db, accountId, own, body.status, now(), claimWallet, followingDatabase, publicRead);
           recordMetric("social.presales", { route: "viewer", scope: "status", ms: Math.round(performance.now() - started) });
           return context.json({ ...answer, rows: await withCatalogTerms(answer.rows ?? [], terms) });
         },

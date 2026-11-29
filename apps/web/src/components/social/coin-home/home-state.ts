@@ -1,13 +1,16 @@
 import {
   HOME_DEFAULT_QUERY,
+  HOME_NEW_DEFAULT_AGE,
   HOME_PAGE_DEFAULT,
   HOME_PAGE_LAST,
   isHomeAge,
+  isHomeNewAge,
   isHomeSort,
   isHomeSource,
   isHomeStage,
   isHomeWindow,
   type HomeAge,
+  type HomeNewAge,
   type HomeQuery,
   type HomeSort,
   type HomeSource,
@@ -27,7 +30,7 @@ import {
  */
 export type HomeViewState = Readonly<{
   source: HomeSource;
-  /** Which coins Discover lists: every coin, curves at 60% or more, or coins on a DEX. */
+  /** Which coins Discover lists: every coin, the curves closest to graduating, the newest launches, or coins on a DEX. */
   stage: HomeStage;
   sort: HomeSort;
   window: HomeWindow;
@@ -52,7 +55,10 @@ export const HOME_DEFAULT_VIEW: HomeViewState = Object.freeze({
   page: 1,
 });
 
-/** Home opens on Trending (sort key `relevant`): the blended score of traders, net inflow, volume, new holders, recency and holders (`home/rank.ts`). */
+/**
+ * Home opens on Trending (Jose, 2026-11-28): every coin by the blended score,
+ * presales next to coins. A link that names a tab opens that tab.
+ */
 export const HOME_DEFAULT_FEED: HomeViewState = Object.freeze({ ...HOME_DEFAULT_VIEW, sort: "relevant" });
 
 /** The minimum-participants choices the filter offers. */
@@ -75,7 +81,6 @@ function pageOf(raw: string | null): number {
 export function viewStateOf(params: URLSearchParams): HomeViewState {
   const source = params.get(KEYS.source);
   const rawStage = params.get(KEYS.stage);
-  const stage = isHomeStage(rawStage) ? rawStage : "all";
   const sort = params.get(KEYS.sort);
   const window = params.get(KEYS.window);
   const age = params.get(KEYS.age);
@@ -84,15 +89,18 @@ export function viewStateOf(params: URLSearchParams): HomeViewState {
   const filters = {
     window: isHomeWindow(window) ? window : HOME_DEFAULT_VIEW.window,
     minParticipants,
-    age: isHomeAge(age) ? age : HOME_DEFAULT_VIEW.age,
+    // New offers its own ages only; any other reads as its default. New is never implied, so its link names it.
+    age: rawStage === "new" ? (isHomeNewAge(age) ? age : HOME_NEW_DEFAULT_AGE) : isHomeAge(age) ? age : HOME_DEFAULT_VIEW.age,
     tradable: params.get(KEYS.tradable) === "1",
     knownDeployer: params.get(KEYS.knownDeployer) === "1",
   };
   const page = pageOf(params.get(KEYS.page));
+  const ranked = hasRankedQueryFields({ ...filters, page });
+  const stage = isHomeStage(rawStage) ? rawStage : HOME_DEFAULT_VIEW.stage;
   return {
     source: isHomeSource(source) ? source : HOME_DEFAULT_VIEW.source,
     stage,
-    sort: isHomeSort(sort) ? sort : impliedSort(stage, hasRankedQueryFields({ ...filters, page })),
+    sort: isHomeSort(sort) ? sort : impliedSort(stage, ranked),
     ...filters,
     page,
   };
@@ -111,11 +119,11 @@ function impliedSort(stage: HomeStage, ranked: boolean): HomeSort {
 export function viewSearchOf(state: HomeViewState): string {
   const params = new URLSearchParams();
   if (state.source !== HOME_DEFAULT_VIEW.source) params.set(KEYS.source, state.source);
-  if (state.stage !== "all") params.set(KEYS.stage, state.stage);
+  if (state.stage !== HOME_DEFAULT_VIEW.stage) params.set(KEYS.stage, state.stage);
   if (state.sort !== impliedSort(state.stage, hasRankedQueryFields(state))) params.set(KEYS.sort, state.sort);
   if (state.window !== HOME_DEFAULT_VIEW.window) params.set(KEYS.window, state.window);
   if (state.minParticipants !== 0) params.set(KEYS.minParticipants, String(state.minParticipants));
-  if (state.age !== "all") params.set(KEYS.age, state.age);
+  if (state.age !== stageDefaultAge(state.stage)) params.set(KEYS.age, state.age);
   if (state.tradable) params.set(KEYS.tradable, "1");
   if (state.knownDeployer) params.set(KEYS.knownDeployer, "1");
   if (state.page > 1) params.set(KEYS.page, String(state.page));
@@ -148,9 +156,10 @@ export function discoverQueryOf(state: HomeViewState, rows: number = HOME_PAGE_D
   return { ...HOME_DEFAULT_QUERY, stage: state.stage, sort: state.sort, window: state.window, minParticipants: state.minParticipants, age: state.age, tradable: state.tradable, knownDeployer: state.knownDeployer, limit: rows, page: state.page, presales: true };
 }
 
-/** How many filters are away from their default (the Filters button's badge). */
-export function activeFilterCount(state: Pick<HomeViewState, "age" | "minParticipants" | "tradable" | "knownDeployer">): number {
-  return (state.minParticipants !== 0 ? 1 : 0) + (state.age !== "all" ? 1 : 0) + (state.tradable ? 1 : 0) + (state.knownDeployer ? 1 : 0);
+/** How many filters are away from their default (the Filters button's badge). New's age is its own control, not a filter. */
+export function activeFilterCount(state: Pick<HomeViewState, "age" | "minParticipants" | "tradable" | "knownDeployer"> & Partial<Pick<HomeViewState, "stage">>): number {
+  const age = state.stage !== "new" && state.age !== "all";
+  return (state.minParticipants !== 0 ? 1 : 0) + (age ? 1 : 0) + (state.tradable ? 1 : 0) + (state.knownDeployer ? 1 : 0);
 }
 
 /** Whether the sort and the filters apply: Discover only (Following and the Watchlist have their own order). */
@@ -167,12 +176,15 @@ export const SORT_LABELS: Readonly<Record<HomeSort, string>> = { relevant: "Tren
 export const BLAST_MODE_SORT_LABELS: Readonly<Record<HomeSort, string>> = { ...SORT_LABELS, relevant: "Relevant" };
 /**
  * Home's five coin tabs (plan decision 1): each is a stage and the order it
- * opens on. Trending is the blended score (URL key `relevant`).
+ * opens on. The tab Home opens on is always first: Trending, then
+ * Graduating (the curves closest to graduating), New, Graduated and Last
+ * trade (Jose, 2026-11-28). Trending is the blended score (URL key
+ * `relevant`).
  */
 export const HOME_TABS = {
   trending: { label: "Trending", stage: "all", sort: "relevant" },
-  new: { label: "New", stage: "all", sort: "newest" },
-  almost: { label: "Almost graduated", stage: "almost", sort: "progress" },
+  almost: { label: "Graduating", stage: "almost", sort: "progress" },
+  new: { label: "New", stage: "new", sort: "newest" },
   graduated: { label: "Graduated", stage: "graduated", sort: "market_cap" },
   last: { label: "Last trade", stage: "all", sort: "last_trade" },
 } as const satisfies Record<string, Readonly<{ label: string; stage: HomeStage; sort: HomeSort }>>;
@@ -183,7 +195,25 @@ export const HOME_TAB_KEYS = Object.keys(HOME_TABS) as HomeTab[];
 export function stageDefaultSort(stage: HomeStage): HomeSort {
   if (stage === "almost") return "progress";
   if (stage === "graduated") return "market_cap";
-  return HOME_DEFAULT_FEED.sort;
+  if (stage === "new") return "newest";
+  return HOME_TABS.trending.sort;
+}
+
+/** The launch age a stage opens on: New its last day, every other stage any time. */
+export function stageDefaultAge(stage: HomeStage): HomeAge {
+  return stage === "new" ? HOME_NEW_DEFAULT_AGE : HOME_DEFAULT_VIEW.age;
+}
+
+/**
+ * A tab's view (or query), from the one shown: its stage and order, and the
+ * age it opens on. New opens on its default age, and leaving it drops that
+ * age; between other tabs the Launched filter stays. The tab prefetch builds
+ * here too, so a tab press reads what was prefetched.
+ */
+export function withTab<State extends Readonly<{ stage: HomeStage; sort: HomeSort; age: HomeAge }>>(state: State, tab: HomeTab): State {
+  const { stage, sort } = HOME_TABS[tab];
+  const age = stage === "new" ? (state.stage === "new" ? state.age : HOME_NEW_DEFAULT_AGE) : state.stage === "new" ? HOME_DEFAULT_VIEW.age : state.age;
+  return { ...state, stage, sort, age };
 }
 
 /** The selected tab: a narrowed stage is its tab whatever the column order; on every coin, the tab whose order is shown, or none when a column header reorders the list. */
@@ -195,10 +225,12 @@ export function tabOf(state: Pick<HomeViewState, "stage" | "sort">): HomeTab | n
 export type HeaderSort = Extract<HomeSort, "market_cap" | "trending" | "held">;
 
 export const WINDOW_LABELS: Readonly<Record<HomeWindow, string>> = { "1h": "1h", "24h": "24h" };
-export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
+export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
+/** New's ages, one word each (its control on the tab). */
+export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };
 export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Watchlist" };
 
-/** The spoken summary after a change: `Discover · Almost graduated · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
+/** The spoken summary after a change: `Discover · Graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
 export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort" | "window">, count: number | null, pages = 1): string {
   const parts = [SOURCE_LABELS[state.source]];
   if (controlsApply(state.source) && state.stage !== "all") parts.push(HOME_TABS[state.stage].label);

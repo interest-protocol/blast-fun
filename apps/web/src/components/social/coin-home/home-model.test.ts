@@ -18,6 +18,7 @@ import {
   tabOf,
   viewSearchOf,
   viewStateOf,
+  withTab,
   type HomeViewState,
 } from "./home-state";
 import {
@@ -148,6 +149,22 @@ test("a tab is a stage and an order; a header sort keeps the stage's tab and lea
   assert.equal(tabOf({ stage: "all", sort: "market_cap" }), null);
 });
 
+test("New is its own stage with one age control: it opens on the last day, its link names only a changed age, and leaving it drops the age", () => {
+  assert.equal(tabOf({ stage: "new", sort: "market_cap" }), "new");
+  const fresh = withTab(HOME_DEFAULT_FEED, "new");
+  assert.deepEqual([fresh.stage, fresh.sort, fresh.age], ["new", "newest", "24h"]);
+  assert.equal(viewSearchOf(fresh), "?stage=new");
+  assert.deepEqual(viewStateOf(new URLSearchParams("stage=new")), fresh);
+  assert.equal(viewSearchOf({ ...fresh, age: "1h" }), "?stage=new&age=1h");
+  assert.equal(viewStateOf(new URLSearchParams("stage=new&age=30d")).age, "24h", "an age New does not offer reads as its default");
+  assert.equal(activeFilterCount({ ...fresh, age: "7d" }), 0, "New's age is its control, not a filter");
+  assert.equal(discoverQueryOf({ ...fresh, age: "1h" }).age, "1h");
+  assert.equal(withTab({ ...fresh, age: "7d" }, "trending").age, "all");
+  assert.equal(withTab({ ...HOME_DEFAULT_FEED, age: "30d" }, "graduated").age, "30d", "the Launched filter stays between other tabs");
+  assert.equal(withTab({ ...fresh, age: "1h" }, "new").age, "1h");
+  assert.equal(resultsAnnouncement(fresh, 3), "Discover · New · 3 coins · sorted by Newest · last hour");
+});
+
 test("the Status cell says where a coin is in one line: its curve, its sale, its listing or its venue", () => {
   const DAY = 86_400_000;
   const base = {
@@ -162,7 +179,7 @@ test("the Status cell says where a coin is in one line: its curve, its sale, its
   assert.deepEqual(homeStatus(curve({ lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" }), NOW), { text: "Graduating", fill: 100 });
   assert.deepEqual(homeStatus({ ...curve({ lifecycle: "migrated" }), graduated_ms: NOW - 3 * DAY }, NOW), { text: "Graduated 3d ago" });
   assert.deepEqual(homeStatus(curve({ lifecycle: "migrated" }), NOW), { text: "Graduated" });
-  assert.deepEqual(homeStatus({ ...base, presale_id: "0xsale", launch_id: null }, NOW), { text: "Listed 3d ago" });
+  assert.deepEqual(homeStatus({ ...base, presale_id: "0xsale", launch_id: null }, NOW), { text: "Listed" });
   assert.deepEqual(homeStatus({ ...base, launch_id: null, venue: "cetus" }, NOW), { text: "", venue: "cetus" });
   const sale = { ...base, presale_id: "0xsale", launch_id: null, lifecycle: "open", sale: { start_ms: NOW - DAY, end_ms: NOW + 3 * 3_600_000, raise_target: "100", raised: "42", participants: 3 } } satisfies HomeCoin;
   assert.deepEqual(homeStatus(sale, NOW), { text: "Live · ends in 3h", fill: 42, label: "Live · ends in 3h · 42% filled" });
@@ -186,26 +203,32 @@ test("a sale opens its presale page, a curve coin its coin page, and a coin with
 
 test("Home's Trending asks for presales; every other tab's URL is unchanged, and Blast mode never asks", () => {
   const path = (state: HomeViewState) => socialHomePath(discoverQueryOf(state));
-  assert.equal(path(HOME_DEFAULT_FEED), "/api/social/home?window=1h&presales=1");
-  assert.equal(path({ ...HOME_DEFAULT_FEED, window: "24h", page: 2 }), "/api/social/home?presales=1&page=2");
+  const trending = HOME_DEFAULT_FEED;
+  assert.equal(path(trending), "/api/social/home?window=1h&presales=1");
+  assert.equal(path({ ...trending, window: "24h", page: 2 }), "/api/social/home?presales=1&page=2");
   for (const key of HOME_TAB_KEYS.filter((tab) => tab !== "trending")) {
     const { stage, sort } = HOME_TABS[key];
     assert.doesNotMatch(path({ ...HOME_DEFAULT_FEED, stage, sort }), /presales/, key);
   }
-  assert.doesNotMatch(path({ ...HOME_DEFAULT_FEED, sort: "held" }), /presales/, "a header sort");
-  assert.equal(socialHomePath(workspaceDiscoverQuery(HOME_DEFAULT_FEED, 10)), "/api/social/home?window=1h");
+  assert.doesNotMatch(path({ ...trending, sort: "held" }), /presales/, "a header sort");
+  assert.equal(socialHomePath(workspaceDiscoverQuery(trending, 10)), "/api/social/home?window=1h");
 });
 
 test("the view state round-trips through the URL, with defaults left out and unknown values read as defaults", () => {
+  // Home opens on Trending, its first tab, then Graduating (Jose, 2026-11-28).
+  assert.deepEqual(HOME_TAB_KEYS, ["trending", "almost", "new", "graduated", "last"]);
+  assert.equal(tabOf(HOME_DEFAULT_FEED), "trending");
   assert.deepEqual(viewStateOf(new URLSearchParams("")), HOME_DEFAULT_FEED);
   const defaultQuery = discoverQueryOf(viewStateOf(new URLSearchParams("")));
-  assert.equal(defaultQuery.sort, "relevant");
+  assert.deepEqual([defaultQuery.stage, defaultQuery.sort, defaultQuery.presales], ["all", "relevant", true]);
   assert.equal(defaultQuery.window, "1h");
   assert.equal(discoverQueryOf(HOME_DEFAULT_FEED, 5).limit, 5);
   assert.equal(viewStateOf(new URLSearchParams("w=24h")).window, "24h");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("w=1h"))), "");
-  // Relevant is the default view, so its old explicit link folds to the plain address.
-  assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=relevant"))), "");
+  // An old Trending link still opens Trending, now the bare address; a link filtered or paged without a tab keeps its old list.
+  assert.deepEqual(viewStateOf(new URLSearchParams("sort=relevant")), HOME_DEFAULT_FEED);
+  const legacy = viewStateOf(new URLSearchParams("w=24h"));
+  assert.deepEqual([legacy.stage, legacy.sort], ["all", "held"]);
   const state = { source: "following", stage: "all", sort: "newest", window: "24h", minParticipants: 5, age: "7d", tradable: true, knownDeployer: true, page: 3 } as const;
   assert.equal(viewSearchOf(state), "?src=following&sort=newest&w=24h&min=5&age=7d&tradable=1&known=1&page=3");
   assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(state))), state);
@@ -216,11 +239,17 @@ test("the view state round-trips through the URL, with defaults left out and unk
   const almost = viewStateOf(new URLSearchParams("stage=almost"));
   assert.deepEqual([almost.stage, almost.sort], ["almost", "progress"]);
   assert.equal(viewSearchOf(almost), "?stage=almost");
+  assert.equal(viewSearchOf({ ...almost, window: "24h" }), "?stage=almost&w=24h");
   assert.equal(viewSearchOf({ ...almost, sort: "held" }), "?stage=almost&sort=held");
   assert.equal(viewStateOf(new URLSearchParams("stage=graduated")).sort, "market_cap");
   assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "all");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=last_trade"))), "?sort=last_trade");
-  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Almost graduated · 12 coins · page 1 of 3 · sorted by Progress · last hour");
+  // Every tab's own link opens that tab again, with and without a saved window.
+  for (const key of HOME_TAB_KEYS) for (const window of ["1h", "24h"] as const) {
+    const view = { ...withTab(HOME_DEFAULT_FEED, key), window };
+    assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(view))), view, `${key} ${window}`);
+  }
+  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
   // The page: an integer from 1; anything else (0, a fraction, a word, beyond the last page allowed) is page 1.
   assert.equal(viewStateOf(new URLSearchParams("page=12")).page, 12);
   assert.equal(viewStateOf(new URLSearchParams("page=12")).sort, "held");
@@ -363,7 +392,7 @@ test("trades above $1 pop, at most 3 a row and 12 a page, biggest first", () => 
   assert.equal(popsOn(trade("a", "1", "1")), false, "exactly $1 does not pop");
   assert.equal(popsOn(trade("a", "1", "1.000000000000000001")), true);
   assert.equal(popsOn(trade("a", "1", "0.5", "sell")), false);
-  assert.equal(popsOn(trade("a", "1")), true, "a read's unpriced buy pops in its own coin");
+  assert.equal(popsOn(trade("a", "1")), false, "a buy with unknown USD value does not pop");
 
   const first = addPops([], [trade("a", "s", "5"), trade("a", "b", "500", "sell")]);
   assert.deepEqual(first.map(pop => [pop.id, pop.slot, pop.cue.text]), [["b", 0, "\u2212$500"], ["s", 1, "+$5"]]);

@@ -9,6 +9,7 @@ import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { atomsUsd, type RouteQuoteCoin } from "@blast/core/modules/social/trades/route-quote.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import { normalizeTradeCoinQuery, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
@@ -195,6 +196,24 @@ export function swapPanels(input: Readonly<{ inCoin: WalletCoinView; outCoin: Wa
   };
 }
 
+/** A side's coin and the screen's dollar price for it, null while it has none. */
+type PricedSide = Omit<RouteQuoteCoin, "symbol">;
+
+/**
+ * `quote` with the dollar values it came without, from the screen's prices. For display: a value the
+ * quote carries is never replaced, and a side without a price stays unknown.
+ */
+export function quoteWithUsd(quote: SocialTradeQuote | null, inSide: PricedSide, outSide: PricedSide): SocialTradeQuote | null {
+  if (quote === null) return null;
+  const fill = (served: string | null, coinType: string, atoms: string | null, side: PricedSide) =>
+    served ?? (coinType === side.coinType && atoms !== null ? atomsUsd(BigInt(atoms), side) : null);
+  return {
+    ...quote,
+    amount_in_usd: fill(quote.amount_in_usd, quote.in_coin, quote.amount_in, inSide),
+    amount_out_usd: fill(quote.amount_out_usd, quote.out_coin, quote.amount_out, outSide),
+  };
+}
+
 // ---------- the transaction detail ----------
 
 /** The collapsed row: the price line and the fee chip (`Free` only when Blast pays, OA-17). */
@@ -345,10 +364,15 @@ export function tradeAction(inCoin: Pick<WalletCoinView, "key">, outCoin: Pick<W
   return "trade";
 }
 
-/** The trade screen's title (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
-export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+/** The trade's words on its button before a quote (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
+export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null, mark = ""): string {
   const action = tradeAction(inCoin, outCoin, focus);
-  return action === "buy" ? `Buy ${outCoin.symbol}` : action === "sell" ? `Sell ${inCoin.symbol}` : "Swap";
+  return action === "buy" ? `Buy ${mark}${outCoin.symbol}` : action === "sell" ? `Sell ${mark}${inCoin.symbol}` : "Swap";
+}
+
+/** The trade sheet's heading: `Buy $KSTL`, `Sell $KSTL` or `Swap`, the `$` ticker of the curve sheet's `Trade $KSTL`. */
+export function tradeHeading(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+  return tradeTitle(inCoin, outCoin, focus, "$");
 }
 
 /**
@@ -520,8 +544,20 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
   const ok =
     typeof coin.coin_type === "string" && typeof coin.symbol === "string" && typeof coin.name === "string" &&
     Number.isSafeInteger(coin.decimals) && (coin.icon_url === null || typeof coin.icon_url === "string") &&
-    (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string");
+    (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
+    optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
+    optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
   return ok ? { side: value.side, coin: coin as unknown as SocialTradeCoin } : null;
+}
+
+function optional(value: unknown, type: "string" | "boolean"): boolean {
+  return value === undefined || typeof value === type;
+}
+
+/** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin }> | null {
+  const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
+  return action && launchId ? { launchId, coin: action.coin } : null;
 }
 
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */

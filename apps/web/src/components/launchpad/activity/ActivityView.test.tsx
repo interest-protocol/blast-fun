@@ -25,7 +25,7 @@ import {
   type FlowState,
   type ListState,
 } from "./activity-model";
-import { WalletTradesProvider } from "./wallet-trades";
+import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
 import { ActivityView, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./CoinActivity";
 
@@ -403,6 +403,31 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   assert.equal(requests.length, 1);
 });
 
+test("the last trade the chart names skips only tiny trades, so a 50-cent trade still counts", async (t) => {
+  const { rows: all, next, provenance } = activity("migrated").view!;
+  const [first, second] = all.filter(isActivityTrade);
+  const rows = [{ ...first!, amounts: { ...first!.amounts, quote: 1_000n } }, { ...second!, amounts: { ...second!.amounts, quote: 500_000n } }];
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => root.unmount()); });
+  const seen: { latest: ActivityRow | null } = { latest: null };
+  function Latest() {
+    seen.latest = useLatestActivityTrade();
+    return null;
+  }
+  await act(async () => root.render(<WalletTradesProvider deployer={null}>
+    <CoinActivity
+      compact
+      source={{ launchId: COIN_FIXTURE.launchId, expected: null, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 }, explorer: EXPLORER, anchor: null }}
+      initialActivity={{ kind: "rows", rows, next, provenance, lagging: false }}
+    />
+    <Latest />
+  </WalletTradesProvider>));
+  assert.equal(seen.latest?.position, rows[1]!.position, "a tenth of a cent is dust; fifty cents is a trade, the switch on or off");
+});
+
 test("a vault claim preserves the trades and appears only in the full activity ledger", () => {
   const body = classifiedActivityBody("migrated", { limit: 100 }, NOW);
   assert.ok(Array.isArray(body.activity));
@@ -466,7 +491,7 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   const container = document.createElement("div");
   container.innerHTML = html;
   document.body.append(container);
-  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(2026, 0, 1, 23, 59, 59) });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: new Date(2026, 0, 1, 23, 59, 59) });
   const errors: unknown[] = [];
   const root = await act(async () => hydrateRoot(container, element, { onRecoverableError: (error) => errors.push(error) }));
   t.after(async () => {
@@ -487,8 +512,14 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
 
   await act(async () => { t.mock.timers.tick(1_000); });
   assert.deepEqual(labels(), ["7s", "1m", "6h"]);
+  // Away from the tab for two days, then back: the ages are right at once.
+  let visibility = "hidden";
+  Object.defineProperty(document, "visibilityState", { get: () => visibility, configurable: true });
+  t.after(() => { delete (document as { visibilityState?: string }).visibilityState; });
+  await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
   await act(async () => {
     t.mock.timers.setTime(new Date(2026, 0, 3, 12).getTime());
+    visibility = "visible";
     document.dispatchEvent(new window.Event("visibilitychange"));
   });
   assert.deepEqual(labels(), ["2d", "2d", "2d"]);

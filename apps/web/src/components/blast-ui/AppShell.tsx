@@ -64,6 +64,7 @@ export type AppShellProps = Readonly<{
   /** The signed-in account; null for a visitor or while it loads. */
   viewer: ShellViewer | null;
   renderAvatar?: RenderAvatar;
+  accountMenuItems?: (closeMenu: () => void) => ReactNode;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
   viewerError?: boolean;
@@ -163,6 +164,7 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
 }
 
 function ShellFrame({
+  accountMenuItems,
   signedIn,
   viewer,
   viewerLoading = false,
@@ -346,12 +348,13 @@ function ShellFrame({
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onLogOut={logOut}
         onProfile={() => router.push(ownProfile)}
-        onPortfolio={() => router.push(PORTFOLIO_PATH)}
         onSettings={() => router.push(SETTINGS_PATH)}
         onInvites={() => router.push(INVITES_PATH)}
         theme={prefs.theme}
         viewer={account}
-      />
+      >
+        {accountMenuItems?.(() => accountMenu.close())}
+      </AccountMenu>
       <CreateMenu handle={createMenu} />
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
@@ -363,7 +366,7 @@ function LaunchDestinations({ current, mobile = false }: Readonly<{ current: She
   const Item = mobile ? TabItem : RailItem;
   return (
     <>
-      <Item current={current} href={BONDING_PATH} icon={<CurveIcon />} item="bonding" label="Bonding" prefetch={false} />
+      <Item current={current} href={BONDING_PATH} icon={<CurveIcon />} item="bonding" label="Bonding" />
       <Item current={current} href={PRESALES_PATH} icon={<TicketIcon />} item="presales" label="Presales" />
     </>
   );

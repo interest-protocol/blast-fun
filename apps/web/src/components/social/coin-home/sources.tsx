@@ -7,13 +7,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
-import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
+import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot, useWatchlistRetry, useWatchStar } from "../watchlist/Watchlist";
@@ -21,9 +22,11 @@ import { CoinCard } from "./CoinCard";
 import styles from "./CoinHome.module.css";
 import { coinsByIdsQuery, discoverQuery, followingCoinsQuery } from "./home-client";
 import { resultsAnnouncement, SORT_LABELS, type HeaderSort } from "./home-state";
-import { addPops, biggestTrade, homeCoinKey, popsOn, tradeCueOf, type HomeCueTrade, type HomePop } from "./home-model";
+import { addPops, biggestTrade, homeCoinKey, tradeCueOf, type HomeCueTrade, type HomePop } from "./home-model";
 import { TableFooter } from "./TableFooter";
 import { countWords } from "@blast/core/web/format.ts";
+import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { FeedFreshnessSource } from "../home/feed-freshness";
 import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
@@ -32,6 +35,7 @@ import { useLiveCoins, type RankedCoin } from "./use-live-coins";
 import { useRankMotion } from "./use-rank-motion";
 import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
+import { NewLaunchEmpty } from "./HomeControls";
 
 /** What every source list shares: the view and the clock. */
 export type ListProps = Readonly<{
@@ -41,6 +45,8 @@ export type ListProps = Readonly<{
   trading: boolean;
   onReset?: () => void;
   onWindow?: (window: HomeWindow) => void;
+  /** New's launch age, which its empty state widens to 7 days. */
+  onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
   /** Discover's tab (its stage and order) and how a header changes the order; the other sources keep their own order. */
   stage?: HomeStage;
@@ -125,11 +131,11 @@ function motionKeys(props: ListProps, viewKey: string | undefined, motionVersion
  * With no rows (a `result` in their place) the pager, count go;
  * a settled `empty` result drops the column header and its sorts too.
  */
-export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, pops = NO_POPS, swapping = false }: Readonly<{ coins: readonly RankedCoin[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** Trades popping on these rows. */ pops?: readonly HomePop[]; /** The previous view's rows, held while the new view loads. */ swapping?: boolean }>) {
+export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, pops = NO_POPS, swapping = false, onTradeCue }: Readonly<{ coins: readonly RankedCoin[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** Trades popping on these rows. */ pops?: readonly HomePop[]; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; onTradeCue?: (cue: MarketTradeCue) => void }>) {
   const motion = motionKeys(props, viewKey, rankings?.motionVersion);
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
   const hasResult = Boolean(result);
-  const latest = useHomePrices(coins, props.streamPrices === true && !hasResult);
+  const latest = useHomePrices(coins, props.streamPrices === true && !hasResult, onTradeCue);
   // Home shows new-coin admissions in the Coins header.
   const slotted = useRankingsSlot(rankings);
   const controls = rankings && !slotted ? <RankingControls rankings={rankings} /> : null;
@@ -243,10 +249,10 @@ function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | u
   const [pops, setPops] = useState<{ view: string; showing: readonly HomePop[] }>({ view, showing: NO_POPS });
   const [announced, setAnnounced] = useState("");
   const nextAnnounceAt = useRef(0);
-  useHomeLive(query, settled, freshness, trades => {
+  const queueTrade = useHomeLive(query, settled, freshness, trades => {
     if (!showTrades) return;
     const listed = new Map(coins.map(coin => [homeCoinKey(coin), coin.symbol]));
-    const popping = trades.filter(trade => listed.has(trade.coin_key) && popsOn(trade));
+    const popping = trades.filter(trade => listed.has(trade.coin_key));
     if (!popping.length) return;
     setPops(current => {
       const showing = addPops(current.view === view ? current.showing : NO_POPS, popping);
@@ -268,7 +274,21 @@ function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | u
       if (announcing) setAnnounced("");
     }, HOME_POP_MS);
   });
-  return { pops: settled && pops.view === view ? pops.showing : NO_POPS, announced };
+  const byType = useMemo(() => new Map(coins.map(coin => [coinKey(coin.coin_type), coin])), [coins]);
+  const receiveCue = (cue: MarketTradeCue) => {
+    const row = byType.get(cue.coin_type);
+    if (!row) return;
+    queueTrade({
+      coin_key: homeCoinKey(row), activity_id: cue.cursor, side: cue.side,
+      occurred_at_ms: cue.timestamp_ms, quote_atoms: cue.quote_atoms,
+      quote_symbol: null, quote_decimals: null, usd: cue.usd,
+    });
+  };
+  return {
+    pops: settled && pops.view === view ? pops.showing : NO_POPS,
+    announced,
+    onTradeCue: settled && showTrades ? receiveCue : undefined,
+  };
 }
 
 /** One trade as a screen reader hears it: `JOEY buy for $42`. */
@@ -281,7 +301,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const client = useAppQueryClient();
   const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined }, client);
   const settled = settledHomePage(read);
-  useSortPrefetch(query, settled !== undefined);
+  useSortPrefetch(query);
   // Keep populated rows during a view change, but only show an empty message for the current view.
   const previous = read.isPlaceholderData && read.data?.coins.length ? read.data : undefined;
   const data = settled ?? previous;
@@ -290,14 +310,14 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
     checkpoint: settled?.as_of?.checkpoint,
   });
   const coins = previous?.coins ?? rankings.coins;
-  const { pops, announced } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);
+  const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);
   useLastPage(props.page, settled?.pages, props.onPage);
 
   const refresh = () => void read.refetch({ cancelRefetch: false });
   const error = listReadError(read, data !== undefined, refresh);
   const result = data === undefined
     ? error ?? <PendingPanel label="Loading coins" />
-    : coins.length === 0 ? <DiscoverEmpty query={query} onReset={props.onReset} /> : null;
+    : coins.length === 0 ? <DiscoverEmpty query={query} onAge={props.onAge} onReset={props.onReset} /> : null;
 
   return (
     <>
@@ -307,6 +327,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
       <CoinList
         checkpoint={previous?.as_of?.checkpoint}
         pops={pops}
+        onTradeCue={onTradeCue}
         rankings={rankings}
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
@@ -321,30 +342,33 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   );
 }
 
-type DiscoverEmptyProps = Readonly<{ query: HomeQuery; onReset?: () => void; compact?: boolean }>;
+type DiscoverEmptyProps = Readonly<{ query: HomeQuery; onReset?: () => void; onAge?: (age: HomeNewAge) => void; compact?: boolean }>;
 
-export function DiscoverEmpty({ query, onReset, compact }: DiscoverEmptyProps) {
-  const filtered = query.minParticipants > 0 || query.age !== "all" || query.tradable || query.knownDeployer;
-  if (!filtered) return <DiscoverCatalogEmpty compact={compact} stage={query.stage} />;
-  return <FilteredDiscoverEmpty compact={compact} onReset={onReset} query={query} />;
+export function DiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyProps) {
+  // New's age is its own control, not a filter: its empty state offers the week instead.
+  const filtered = query.minParticipants > 0 || (query.stage !== "new" && query.age !== "all") || query.tradable || query.knownDeployer;
+  if (!filtered) return <DiscoverCatalogEmpty compact={compact} onAge={onAge} query={query} />;
+  return <FilteredDiscoverEmpty compact={compact} onAge={onAge} onReset={onReset} query={query} />;
 }
 
-/** An empty tab says what it is waiting for, in the Bonding Curves card's words. */
-const STAGE_EMPTY: Readonly<Record<HomeStage, string>> = {
+/** An empty tab says what it is waiting for; Graduating, with no live curve at all, offers the launch instead. */
+const STAGE_EMPTY: Readonly<Record<Exclude<HomeStage, "new">, string>> = {
   all: "No coins to discover.",
-  almost: "No curve is at 60% yet.",
+  almost: "Launch the next curve",
   graduated: "No coin has graduated yet.",
 };
 
-function DiscoverCatalogEmpty({ compact, stage }: Readonly<{ compact?: boolean; stage: HomeStage }>) {
-  return <EmptyState compact={compact} listEmpty role="status" title={STAGE_EMPTY[stage]} />;
+function DiscoverCatalogEmpty({ compact, query, onAge }: Readonly<{ compact?: boolean; query: HomeQuery; onAge?: (age: HomeNewAge) => void }>) {
+  if (query.stage === "new") return <NewLaunchEmpty age={query.age} compact={compact} onAge={onAge} />;
+  const action = query.stage === "almost" ? <ButtonLink href={LAUNCH_PATH} size="sm">Launch</ButtonLink> : undefined;
+  return <EmptyState action={action} compact={compact} listEmpty role="status" title={STAGE_EMPTY[query.stage]} />;
 }
 
-function FilteredDiscoverEmpty({ query, onReset, compact }: DiscoverEmptyProps) {
+function FilteredDiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyProps) {
   const client = useAppQueryClient();
-  const unfiltered = useQuery(discoverQuery({ ...query, minParticipants: 0, age: "all", tradable: false, knownDeployer: false, page: 1, cursor: null }), client);
+  const unfiltered = useQuery(discoverQuery({ ...query, minParticipants: 0, age: query.stage === "new" ? query.age : "all", tradable: false, knownDeployer: false, page: 1, cursor: null }), client);
   const total = settledHomePage(unfiltered)?.total;
-  if (total === 0) return <DiscoverCatalogEmpty compact={compact} stage={query.stage} />;
+  if (total === 0) return <DiscoverCatalogEmpty compact={compact} onAge={onAge} query={query} />;
   return <EmptyState
     action={onReset && total !== undefined && total > 0 ? <Button onClick={onReset} size="sm">Reset filters</Button> : undefined}
     compact={compact}

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
+import { liveCoinStats } from "./coin/live-coin.ts";
 import { HIDDEN_GRACE_MS, LINGER_MS, MarketStreamHub, RECONNECT_MIN_MS, SET_ANSWER_MS, STABLE_MS, type MarketEventSource, type MarketStreamState, type MarketTrade } from "./market-stream-hub.ts";
 
 const CURVE = `blast_curve:0x${"11".repeat(32)}`;
@@ -143,6 +145,58 @@ test("two subscribers to the same pool share one source, and it closes after the
   assert.equal(s.listening(), false);
 });
 
+test("changing and reconnecting a Discover page only accepts cues from its acknowledged coins", async () => {
+  const s = setup();
+  const deep = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!.coinType;
+  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType;
+  const received: string[] = [];
+  const watch = (coin: string) => s.hub.subscribe({
+    pools: [], priceCoins: [coin], expected: null,
+    listener: { state: () => {}, tradeCue: (cue) => received.push(cue.cursor) },
+  });
+  const hello = (source: Source) => source.emit("hint", {
+    type: "hello", provenance: wireProvenance(1), set: true, trade_cues: true,
+  });
+  const answer = (source: Source, coin: string) => {
+    const { seq } = source.sets().at(-1)!;
+    assert.deepEqual(source.sets().at(-1), {
+      op: "set", seq, pools: [], price_coins: [coin], presale: null, trade_cues: true,
+    });
+    source.emit("set", { seq, ok: true, held: { pools: [], price_coins: [coin], presale: null, trade_cues: true } });
+  };
+  const cue = (source: Source, coin_type: string, cp: number) => source.emit("trade_cue", {
+    coin_type, cursor: `${cp}:1:1:0`, side: "sell", timestamp_ms: NOW + cp, quote_atoms: "50", usd: "12",
+  });
+
+  const pageTwo = watch(wal);
+  await settle();
+  const first = s.source();
+  hello(first);
+  answer(first, wal);
+  cue(first, wal, 10);
+  pageTwo.stop();
+  const pageThree = watch(deep);
+  await settle();
+  cue(first, wal, 11);
+  cue(first, deep, 12);
+  answer(first, deep);
+  cue(first, deep, 13);
+  first.emit("error");
+  s.fire(RECONNECT_MIN_MS);
+  const second = s.source();
+  assert.notEqual(second, first);
+  assert.deepEqual(new URL(second.url, "https://blast.test").searchParams.getAll("price_coin"), [deep]);
+  hello(second);
+  answer(second, deep);
+  cue(first, deep, 14);
+  cue(second, wal, 15);
+  cue(second, deep, 16);
+  assert.deepEqual(received, ["10:1:1:0", "13:1:1:0", "16:1:1:0"]);
+  pageThree.stop();
+  await settle();
+  assert.deepEqual(s.source().sets().at(-1), { op: "set", seq: 4, pools: [], price_coins: [], presale: null, trade_cues: false });
+});
+
 test("a legacy relay keeps its original heartbeat deadline and requires a new fence after loss", async () => {
   const s = setup();
   const chart = watcher();
@@ -184,6 +238,21 @@ test("a late subscriber to a live pool starts from what the stream already deliv
   s.source().emit("market", trade(15));
   assert.equal(late.trades.length, 1);
   assert.equal(early.trades.length, 2);
+});
+
+test("Home's price-only stream gets the same 15 s when hidden; longer pauses it", () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { ...watcher([]).listener, tradeCue: () => {} } });
+  s.source().hello();
+  s.setVisible(false);
+  assert.equal(s.source().closed, false, "a quick tab flip keeps Home's socket");
+  s.setVisible(true);
+  assert.equal(s.sources.length, 1, "coming back asks for no new ticket or socket");
+  s.setVisible(false);
+  s.fire(HIDDEN_GRACE_MS);
+  assert.equal(s.source().closed, true);
+  s.setVisible(true);
+  assert.equal(s.sources.length, 2);
 });
 
 test("a hidden tab keeps its stream for 15 s; longer pauses it, and showing it again reconnects", async () => {
@@ -840,7 +909,8 @@ for (const hiddenFor of [1_000, LINGER_MS]) {
   test(`a sale that subscribes late in the linger resumes on the hub after a ${hiddenFor} ms tab hide`, async (t) => {
     const s = setup();
     const { hints, fallback } = activityClient(s);
-    const home = s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: watcher([]).listener });
+    // Real Home takes trade cues, so leaving it empties the socket's topics at once.
+    const home = s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { ...watcher([]).listener, tradeCue: () => {} } });
     s.source().hello();
     home.stop();
     await settle();
@@ -962,6 +1032,29 @@ test("coin stats reach only the fenced pool's subscribers from the expected depl
   s.source().emit("stats", { ...stats(4), holders: -1 });
   assert.deepEqual(curve, [2]);
   assert.deepEqual(other, []);
+});
+
+// This fails if the browser rejects a value shaped as blast-infra's `ws_coin_stats` schema sends it: the whole frame is lost.
+test("coin stats with a 24h change, as blast-infra sends them, reach the screen's header numbers", async () => {
+  const s = setup();
+  const seen: unknown[] = [];
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, stats: (frame) => seen.push(liveCoinStats(frame)) } });
+  await settle();
+  s.source().fence(10);
+  s.source().hello();
+  s.source().emit("stats", {
+    type: "coin_stats", coin: `0x${"44".repeat(32)}::meme::MEME`, pool_key: CURVE, checkpoint: 20, timestamp_ms: NOW + 20,
+    cursor: "20:0:4294967295:0", provenance: wireProvenance(20), lifecycle: "live", price: "0.000088098231292", market_cap: "88098231292",
+    market: {
+      market_cap_usd: "4120.5", fdv_usd: "5230.75", change_24h_bps: "-2124", interval_end_ms: NOW + 20,
+      baseline_timestamp_ms: NOW - 86_400_000, baseline_pool: CURVE, current_pool: CURVE, basis: "usd_price", baseline_resolution_ms: 300_000,
+    },
+    quote_usd: { price: "342000000", expo: -8, publish_time: 1_790_000_000, age_ms: 20 }, quote_decimals: "9",
+    window_24h: { volume_quote: "2456000000000", volume_usd: "8400.25", buys: 12, sells: 5, trades: 17 },
+    volume_24h: { usd: "8400.25", usd_complete: true },
+    holders: 412, progress_bps: 7250, liquidity_quote: "310000000000",
+  });
+  assert.deepEqual(seen, [{ poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, fdvUsd: "5230.75", volumeUsd: "8400.25", volumeComplete: true, changeBps: -2124 }]);
 });
 
 // This fails if a migrated coin's frozen curve stats replace its venue stats, or a late screen waits for the next change.

@@ -479,6 +479,14 @@ test("UI-10: the viewer read names the caller's followed backers and own positio
     ]);
     assert.equal(mrdn.following_total_usd, "20100.00");
     assert.equal(mrdn.following[0].commits.length, 1);
+    // A shared quote entry filled before these sales were shown: the direct read prices them the same.
+    const ids = [story.presaleIds.MRDN, story.presaleIds.SABL];
+    const reader = autocommitReader(admin, "social");
+    const staleQuotes = (async <T>(key: string, load: () => Promise<T>) => key === "viewer:sale-quotes" ? [] as T : load());
+    assert.deepEqual(
+      await readViewerPresales(reader, PRESALE_STORY_ACCOUNTS.kai, [], ids, null, false, undefined, staleQuotes),
+      await readViewerPresales(reader, PRESALE_STORY_ACCOUNTS.kai, [], ids),
+    );
     assert.equal(mrdn.mine?.commitment_usd, "100.00");
     assert.equal(mrdn.mine?.claim_wallet_commitment_atoms, undefined);
     const commitRead = await viewer(KAI, { presale_ids: [story.presaleIds.MRDN] }, { [PRESALE_COMMIT_FIELDS_HEADER]: "1" });
@@ -678,6 +686,38 @@ test("a USDsui presale reads at one dollar per USDsui without an indexed price",
     assert.equal(detail.presale.min_commitment_usd, "10.00");
     const answer = await ok<SocialPresaleViewerResponse>(await viewer(KAI, { presale_ids: [presaleId] }), "presale-viewer-response", "private, no-store");
     assert.equal(answer.presales[presaleId]?.mine?.commitment_usd, "100.00");
+  }));
+
+test("followed backers: an unpriced quote reads atoms without dollars, a price applies once per sale, and a wallet two accounts reach names neither", { skip }, () =>
+  withFixture(async ({ admin, story, viewer }) => {
+    const id = story.presaleIds.MRDN;
+    await meridianInSui(admin, id);
+    await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = $1", [SUI_TYPE]);
+    const read = async (body: unknown) => ok<SocialPresaleViewerResponse>(await viewer(KAI, body), "presale-viewer-response", "private, no-store");
+    const unpriced = (await read({ presale_ids: [id] })).presales[id];
+    assert.equal(unpriced.following.length, 7);
+    assert.ok(unpriced.following.every((row) => row.commitment_usd === null && /^[1-9][0-9]*$/.test(row.commitment_atoms)));
+    assert.equal(unpriced.following_total_usd, null);
+    assert.equal(unpriced.following_total_atoms, "20100000000000");
+
+    await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, 3.4271, $2, 'pyth')", [SUI_TYPE, SUI_AS_OF]);
+    const priced = (await read({ presale_ids: [id] })).presales[id];
+    // Postgres `round(atoms / 10^9 * 3.4271, 2)`: half away from zero, exact.
+    const cents = (atoms: string) => {
+      const scaled = (BigInt(atoms) * 34_271n * 100n * 2n + 10n ** 13n) / (2n * 10n ** 13n);
+      return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, "0")}`;
+    };
+    assert.deepEqual(priced.following.map((row) => row.commitment_usd), priced.following.map((row) => cents(row.commitment_atoms)));
+    assert.deepEqual(priced.following.map((row) => row.commitment_atoms), unpriced.following.map((row) => row.commitment_atoms));
+    const backed = await read({ status: "live" });
+    assert.deepEqual(backed.presales[id], priced, "the status read answers the same rows as the id read");
+
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", ["did:privy:presale-story-luca", PRESALE_STORY_WALLETS.mira]);
+    const shared = (await read({ presale_ids: [id] })).presales[id];
+    assert.deepEqual(
+      shared.following.map((row) => row.account.callsign),
+      priced.following.map((row) => row.account.callsign).filter((callsign) => callsign !== "mirachen"),
+    );
   }));
 
 test("R3-40-AC-4: the seeded SUI sale at 99.97% of its target lists as 99.9K SUI of 100K SUI, never its target", { skip }, () =>

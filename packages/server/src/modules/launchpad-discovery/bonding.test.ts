@@ -5,7 +5,7 @@ import { handleWalletLaunchesRequest } from "@blast/server/modules/launchpad-dis
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { discoveryFixtureEngine } from "../../../test/fixtures/modules/launchpad-discovery/fixture-engine.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { GRADUATED_MARKET_CAP_PATH } from "@blast/core/modules/launchpad-discovery/bonding.ts";
+import { GRADUATED_MARKET_CAP_CATALOG } from "@blast/core/modules/launchpad-discovery/bonding.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import {
   parseDiscoveryResponse,
@@ -139,7 +139,7 @@ test("Home selects the highest market caps across pages and shares only complete
   const readLegacy = async () => ({ legacyFdvUsd: { [legacyCoin]: "12.00" } });
   const read = (cache?: ReturnType<typeof createPublicPresaleReader>) =>
     handleDiscoveryRequest(
-      new Request(`https://blast.test${GRADUATED_MARKET_CAP_PATH}`),
+      new Request(`https://blast.test/api/launchpad/discovery?catalog=${GRADUATED_MARKET_CAP_CATALOG}`),
       deps, undefined, async () => new Set(), cache, readLegacy,
     );
   const cache = createPublicPresaleReader();

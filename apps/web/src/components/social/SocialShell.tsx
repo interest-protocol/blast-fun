@@ -10,9 +10,12 @@ import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
+import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
+import { AccountSwitchItems } from "./AccountSwitchItems";
 import type { RenderAvatar } from "#web/components/blast-ui/shell-avatar-renderer.ts";
 import { useClaimHost } from "./claim/ClaimHost";
 import { useCommitHost } from "./commit/CommitHost";
@@ -29,6 +32,7 @@ import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useHeaderSession, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
+import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
 import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
@@ -58,10 +62,10 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * `rail` fills the right column on every page but the coin Home, whose ledger takes the width; it
  * column and `banner` sits above the page; both may be empty.
  */
-type SocialShellProps = Readonly<{ banner?: ReactNode; initialSession?: HeaderSession | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
+type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialSession?: HeaderSession | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
 
-export function SocialShell(props: SocialShellProps) {
-  return <ToastProvider><SocialShellContent {...props} /></ToastProvider>;
+export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
+  return <ToastProvider><CurveTradeSetupContext value={curveTrade}><SocialShellContent {...props} /></CurveTradeSetupContext></ToastProvider>;
 }
 
 function SocialShellContent({
@@ -116,7 +120,9 @@ function SocialShellContent({
     <UnreadNotificationsProvider value={unread}>
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={viewer.callsign ?? ""}>
     <FeedOverlaysProvider value={overlays}>
+    <HeldBalanceProvider>
     <AppShell
+      accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={isHomePath(pathname) ? null : rail}
       asideMini={<TrendingCoinStrip />}
@@ -146,6 +152,7 @@ function SocialShellContent({
     >
       {children}
     </AppShell>
+    </HeldBalanceProvider>
     </FeedOverlaysProvider>
     </WatchlistProvider>
     </UnreadNotificationsProvider>

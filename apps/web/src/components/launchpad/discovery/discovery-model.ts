@@ -22,9 +22,6 @@ export type ViewList = DiscoveryPageData;
 /** Launches per page in the rail. */
 export const RAIL_PAGE_SIZE = 10;
 
-/** The least progress a curve needs to be listed as almost graduated: 60%. */
-export { ALMOST_GRADUATED_BPS } from "@blast/core/modules/launchpad-discovery/rows.ts";
-
 /**
  * The discovery resource's URL for a page of `view` after `cursor` (null: the first page).
  * Almost graduated reads the bonding catalog by progress, highest first: the
