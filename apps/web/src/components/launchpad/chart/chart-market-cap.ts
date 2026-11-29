@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import { exactAtoms } from "@blast/core/web/exact-amount.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
+import { saveChartPreference, useChartPreference } from "./chart-preferences";
 
 /** The coin's supply in circulation, in atoms of a coin with `decimals`. */
 export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
@@ -36,17 +37,32 @@ export function useMarketCapLeads(): boolean | undefined {
   return capRate === undefined ? undefined : capRate !== null || reading;
 }
 
+type ChartUnit = "market-cap" | "price";
+
+export type ChartUnitChoice = Readonly<{ value: ChartUnit; onChange: (value: ChartUnit) => void }>;
+
 /**
- * The chart's unit. `quoteUsd` scales every price the chart shows: to market cap in USD when the
- * page has a supply and a rate, else to the price in the chosen currency. `tradeUsd` stays the
- * quote's own rate, for each trade's dollar size. `marketCap` holds from the first paint on a page
- * that will lead with the cap; `holding` is set until its rate lands (the chart keeps its loading frame
- * rather than plot prices under a market-cap label), and while the page's USD rate is still out.
+ * Scale the plot with the selected unit. Compact coin charts with a cap offer USD price too.
+ * Trade amounts use the quote's USD rate. Hold the plot while waiting for its selected rate.
  */
-export function useChartUnits(standaloneRate: string | null = null) {
+export function useChartUnits({ compact, standaloneRate = null }: Readonly<{ compact?: boolean; standaloneRate?: string | null }>) {
   const currency = useCoinPriceCurrency();
   const capRate = useMarketCapRate();
   const leads = useMarketCapLeads() === true;
-  const tradeUsd = currency ? currency.quoteUsd : standaloneRate;
-  return { quoteUsd: capRate ?? tradeUsd, tradeUsd, marketCap: leads, holding: currency?.pending === true || (leads && capRate == null) };
+  const saved = useChartPreference("unit");
+  const [chosen, setChosen] = useState<ChartUnit>();
+  const value = chosen ?? (saved === "price" ? "price" : "market-cap");
+  const canChoose = compact && leads;
+  const marketCap = leads && !(canChoose && value === "price");
+  const tradeUsd = canChoose ? currency?.rate ?? null : currency ? currency.quoteUsd : standaloneRate;
+  const quoteUsd = marketCap ? capRate ?? null : tradeUsd;
+  const holding = marketCap ? capRate == null : canChoose ? quoteUsd === null : currency?.pending === true;
+  const unitChoice: ChartUnitChoice | undefined = canChoose ? {
+    value,
+    onChange: (unit) => {
+      setChosen(unit);
+      saveChartPreference("unit", unit);
+    },
+  } : undefined;
+  return { quoteUsd, tradeUsd, marketCap, holding, unitChoice };
 }

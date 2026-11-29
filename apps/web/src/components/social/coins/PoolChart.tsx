@@ -55,7 +55,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     // Outside the stream's callback: changing controls stops this stream.
     if (wide) queueMicrotask(() => { if (current()) change(wide, false); });
   });
-  const { quoteUsd, tradeUsd, marketCap, holding } = useChartUnits();
+  const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
@@ -125,6 +125,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
     marketCap={marketCap}
+    unitChoice={unitChoice}
     hidden={[]}
     pending={query.isFetching}
     updates={live ? streamNotice(status) : null}
