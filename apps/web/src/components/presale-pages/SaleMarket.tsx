@@ -533,6 +533,8 @@ function usePresalePoolPrice(pool: HomeCoinMarket["pool"]) {
  * currency. `caps` turns the same price into the market cap in USD, once the read has a circulating
  * supply and a rate: never the sale's stream cap. The 24h move is the dollar price against the read's
  * price 24 hours back, so it follows each trade and quote tick; the cap moves by the same percentage.
+ * `change` is undefined while a move is still on its way (the rate is read, or a day's move waits for the
+ * first price), so its slot is held unseen; null when there is none (no day's move, or a zero day open).
  */
 function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | undefined) {
   const currency = useCoinPriceCurrency();
@@ -544,7 +546,13 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const leads = useMarketCapLeads() === true;
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const dayMove = (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move;
-  return { currency, live, last, prices, caps, leads, change: presaleChange(dayMove, last, prices.usd, caps != null) };
+  // Beside a cap still showing a dash, a known move shows, as on a bonding page.
+  const label = presaleChange(dayMove, last, prices.usd, caps != null || leads);
+  // A day's open of zero or malformed gives no live move, so it waits for nothing.
+  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
+  const pending = movable && ((caps === null && currency?.reading === true) || (last == null && (prices.usd || caps != null || leads)));
+  const change: PriceMoveLabel | null | undefined = label ?? (pending ? undefined : null);
+  return { currency, live, last, prices, caps, leads, change };
 }
 
 /** With the market cap leading, the move is its percentage alone: the price line below names the currency. */
@@ -574,13 +582,10 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { currency, live, last, prices, caps, change } = usePresaleHeadline(market, move);
-  // While an older price holds, the rate is being read (caps null), or a priced move waits for the first price (only while a day's move exists), the line keeps its space unseen, so the content below does not move.
-  // A day's open of zero or malformed gives no live move, so it holds nothing.
-  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
-  const pending = movable && ((caps === null && currency?.reading) || (last == null && (prices.usd || caps != null)));
+  const { live, caps, change } = usePresaleHeadline(market, move);
+  // While an older price holds, or the move is still on its way (undefined), the line keeps its space unseen, so the content below does not move.
   return <>
-    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange />}
+    {change !== null && <PriceChange change={change} held={change && !live ? true : undefined} />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }

@@ -463,3 +463,77 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   assert.equal(lead(), "$2M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
 });
+
+test("a bonding page's phone move line keeps its space only while its move is on its way", async (t) => {
+  const page = { ...coinScreenFixture("live"), launchId: "move-slot-launch" };
+  assert.ok(page.curve.state === "available");
+  const read = page.curve;
+  const coinType = read.data.launch.coinType;
+  const quote = quotePriceType(read.data.launch.quoteType);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  // The rate read never answers unless the test sets it.
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const homeRead = (coins: readonly ReturnType<typeof fixtureMarket>[]) => client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
+    coins, missing: [], clock_ms: Date.now(), window: "24h",
+    as_of: { checkpoint: read.provenance.checkpoint! + 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
+  // Home has read this coin's day move.
+  homeRead([{ ...fixtureMarket(), presale_id: null, coin_type: coinType, change_24h_bps: 800, live_inputs: undefined }]);
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    publishChartPrice(CURVE_POOL_KEY, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}>
+        <LiveScreen enabled>
+          <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+        </LiveScreen>
+      </QueryProvider>
+    </AppRouterContext>,
+  ));
+  const footMove = () => container.querySelector("[data-chart-foot] [class*='priceChange']");
+  const lead = () => container.querySelector('[class*="marketPrice"] strong')?.textContent;
+  const frame = (checkpoint: number, market: Record<string, unknown>) => act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market });
+    }
+  });
+  // The rate is still read: the cap is a dash, and Home's known move shows beside it, on the phone's line too.
+  assert.equal(lead(), "—");
+  await waitFor(() => /^\+8\.00% 24h$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
+  assert.equal(footMove()?.getAttribute("data-held"), null);
+  // The rate lands; a coin Home does not list has no move until the stream's first frame: its slot waits unseen.
+  await act(async () => {
+    client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+      presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+      price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+      change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+    }));
+    homeRead([]);
+  });
+  await waitFor(() => footMove()?.getAttribute("data-held") === "true", "the held slot before the first frame", 5_000);
+  // A frame that knows there is no day's move: the slot goes, nothing holds space for it.
+  const at = read.provenance.checkpoint! + 2;
+  await frame(at, { change_24h_bps: null });
+  await waitFor(() => footMove() === null, "no slot for a known-absent move", 5_000);
+  await frame(at + 1, { change_24h_bps: "500" });
+  await waitFor(() => /^\+5\.00% 24h$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+});

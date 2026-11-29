@@ -163,9 +163,10 @@ function circulatingSupply(view: View): MarketCapSupply | null {
   return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
-/** The 24h move of the market cap, from the coin's live stats. */
-function capChange(changeBps: number | null | undefined): PriceMoveLabel | null {
-  return changeBps == null ? null : { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
+/** The 24h move of the market cap, from the coin's live stats: undefined while it is still read, null when there is none. */
+function capChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
+  if (changeBps == null) return changeBps;
+  return { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
 }
 
 /**
@@ -203,12 +204,9 @@ function MarketPrice({ units, price, tradeId = null, activity, showCurrency, cha
 function MarketCapFoot({ units, price, changeBps, coinType }: Readonly<{ units: PriceUnits | null; price?: string | null; changeBps: number | null | undefined; coinType: string | null }>) {
   const { cap, capUsd } = useCapFigure(units, price, null, null);
   const change = capChange(changeBps);
-  const reading = useCoinPriceCurrency()?.reading;
-  // While the rate is still being read (cap null), and until the first stats frame lands (changeBps
-  // undefined), the move keeps its space unseen, so the byline below does not move. A frame with no
-  // day's move (null) holds nothing.
-  if (cap === null && reading) return changeBps !== null && <PriceChange />;
-  return cap && <>{(change || changeBps === undefined) && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
+  // Beside the market cap (a dash while its rate is read), a known move shows. One still on its way (undefined)
+  // keeps its space unseen, so the byline below does not move when it lands; a known-absent one (null) holds none.
+  return cap && <>{change !== null && <PriceChange change={change} />}<HolderLine coinType={coinType} capUsd={capUsd} /></>;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
