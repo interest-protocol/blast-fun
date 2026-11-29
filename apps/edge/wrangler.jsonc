@@ -9,6 +9,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
+  "vars": { "BLAST_PAGE_ORIGIN": "https://www.blast.fun" },
   "routes": [
     { "pattern": "www.blast.fun/", "zone_name": "blast.fun" },
     { "pattern": "www.blast.fun/feed", "zone_name": "blast.fun" },
@@ -20,5 +21,5 @@
     { "pattern": "www.blast.fun/@*", "zone_name": "blast.fun" },
     { "pattern": "www.blast.fun/p/*", "zone_name": "blast.fun" }
   ]
-  // Secrets (`wrangler secret put`): BLAST_EDGE_SECRET, BLAST_GATE_SECRET, BLAST_GATE_SECRET_PREVIOUS.
+  // Secrets (see README.md): BLAST_EDGE_SECRET, BLAST_GATE_SECRET, BLAST_GATE_SECRET_PREVIOUS, BLAST_CLOUDFLARE_SECRET.
 }
