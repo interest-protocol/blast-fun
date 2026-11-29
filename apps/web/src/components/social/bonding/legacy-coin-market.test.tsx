@@ -7,6 +7,7 @@ import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 
 test("V1 discovery reads refresh FDV and details while the price waits for its stream", async (t) => {
   const { document, window } = installTestDom();
@@ -269,10 +270,11 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   const volume = { usd: "316000.00", usd_complete: false };
   const home = {
     coins: [{
-      ...fixtureMarket(0), presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
+      ...fixtureMarket(0), lifecycle: "migrated", price_usd: "1.50", price_as_of_ms: Date.now(),
+      presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: null, fdv_usd: "109030000.00",
       dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
     }],
-    missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
+    missing: [], clock_ms: Date.now(), window: "24h" as const, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
   };
   const homeRead = Promise.withResolvers<void>();
   const asked: string[] = [];
@@ -298,6 +300,22 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   // Home sends holders null for tracked coins: no figure, never 0.
   assert.doesNotMatch(overview(), /Holders/);
   assert.match(overview(), /Volume 24h\$316K\+/);
+  const key = coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey;
+  await act(async () => {
+    client.setQueryData(key, {
+      ...home,
+      as_of: { ...home.as_of, checkpoint: 2, timestamp_ms: home.as_of.timestamp_ms + 2000 },
+      coins: [{ ...home.coins[0], price_usd: null, fdv_usd: null }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const market = container.querySelector('[aria-label="Market overview"]');
+  assert.equal(market?.getAttribute("data-timing-state"), "settled");
+  const retained = [...(market?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
+  assert.ok(retained);
+  assert.equal(retained.textContent, "FDV$109.03M");
+  assert.equal(retained.getAttribute("data-timing-state"), "pending");
+  assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
 test("a V1 coin page reads Graduated and goes back to Home's Graduated tab; an ecosystem coin page has no Graduated status and goes back Home", async (t) => {

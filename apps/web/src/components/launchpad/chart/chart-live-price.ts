@@ -6,6 +6,9 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; provenance: Provenance }>;
 
+export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true }>) |
+  Readonly<{ price: null; provenance: Provenance }>;
+
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
 export function priceCoversHeader(update: ChartPriceUpdate, checkpoint: number | null): boolean {
   const streamed = update.provenance.checkpoint;
@@ -15,8 +18,12 @@ export function priceCoversHeader(update: ChartPriceUpdate, checkpoint: number |
 
 type Listener = Readonly<{ expected: ExpectedDeployment | null; receive: (price: ChartPriceUpdate | null) => void }>;
 const listeners = new Map<string, Set<Listener>>();
-const currentPrices = new Map<string, ChartPriceUpdate>();
+const currentPrices = new Map<string, ChartPriceRead>();
 const noPrice = () => null;
+
+export function chartPriceRead(poolKey: string | null): ChartPriceRead | null {
+  return poolKey === null ? null : currentPrices.get(poolKey) ?? null;
+}
 
 const ownTrades = new Map<string, number>();
 const ownTradeListeners = new Set<() => void>();
@@ -43,16 +50,22 @@ export const ChartPriceLaunch = createContext<Readonly<{ poolKey: string | null;
  * viewer's own transaction, but the stream delivers the rest of the checkpoint with it.
  */
 export function useChartPrice(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceUpdate | null {
+  const read = useChartPriceRead(poolKey, checkpoint, ownLaunch);
+  return read?.price != null ? read : null;
+}
+
+/** A fresh empty history is a different result from a price read that has not answered yet. */
+export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceRead | null {
   const launch = useContext(ChartPriceLaunch);
   const launchId = ownLaunch ?? (launch && launch.poolKey === poolKey ? launch.launchId : null);
   const ownTrade = useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
   const subscribe = useCallback((changed: () => void) => poolKey
     ? subscribeChartPrice(poolKey, null, changed)
     : () => {}, [poolKey]);
-  const snapshot = () => poolKey ? currentPrices.get(poolKey) ?? null : null;
-  const price = useSyncExternalStore(subscribe, snapshot, noPrice);
-  if (!price || !priceCoversHeader(price, checkpoint)) return null;
-  return ownTrade === null || (price.provenance.checkpoint ?? -1) >= ownTrade ? price : null;
+  const read = useSyncExternalStore(subscribe, () => chartPriceRead(poolKey), noPrice);
+  if (!read || (read.provenance.checkpoint ?? -1) < (ownTrade ?? -1)) return null;
+  if (read.price === null) return checkpoint === null || (read.provenance.checkpoint ?? -1) >= checkpoint ? read : null;
+  return priceCoversHeader(read, checkpoint) ? read : null;
 }
 
 /** Source progress expires independently of transport liveness or the age of the last swap. */
@@ -74,9 +87,10 @@ export function subscribeChartPrice(poolKey: string, expected: ExpectedDeploymen
   };
 }
 
-export function publishChartPrice(poolKey: string, price: ChartPriceUpdate | null): void {
-  if (price) currentPrices.set(poolKey, price);
+export function publishChartPrice(poolKey: string, read: ChartPriceRead | null): void {
+  if (read) currentPrices.set(poolKey, read);
   else currentPrices.delete(poolKey);
+  const price = read?.price != null ? read : null;
   for (const listener of listeners.get(poolKey) ?? []) {
     listener.receive(price && !deploymentMismatch(price.provenance, listener.expected) ? price : null);
   }

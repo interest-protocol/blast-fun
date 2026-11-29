@@ -77,7 +77,13 @@ test("both coin price consumers show the best known close at once, and after the
   // The waiting row keeps the last price's space, unseen, so the page below it does not move.
   const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
+  const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
   await render(checkpoint);
+  assert.deepEqual(values(), ["—", "—"]);
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(timing()?.getAttribute("data-timing-as-of"), String(curve.provenance.timestampMs));
   // A quiet pool's close can predate the page's read: it is still the price.
   await publish(checkpoint - 5, "1.25");
   const shown = header();
@@ -92,6 +98,9 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => noteOwnTrade(page.launchId, checkpoint + 2));
   assert.deepEqual(values(), ["—", "—"]);
   assert.equal(held(), shown);
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
+  assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
   assert.ok(header() && header() !== "—");
   assert.equal(values()[1], "1.5");

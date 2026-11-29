@@ -13,6 +13,7 @@ import type { VerifiedReader } from "@blast/server/modules/launchpad-discovery/v
 import { FIXTURE_TIMESTAMP_MS } from "../../../../../../packages/server/test/fixtures/modules/launchpad-contract/fixtures.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
+import { bondingCatalogQuery, bondingFeaturedQuery } from "./bonding-client.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -215,6 +216,26 @@ test("the featured launch follows percentage order; unchanged market refreshes r
         path.includes("catalog=graduated") && path.includes("sort=newest"),
     ),
   );
+});
+
+test("cached Bonding numbers stay visible while both reads wait to regain freshness", async (t) => {
+  const { container, client } = await mount(t);
+  const featured = container.querySelector('section[aria-label="Selected bonding curves"]');
+  const catalog = container.querySelector('ol[aria-label="Bonding curves"]')?.closest("[data-timing-state]");
+  assert.ok(featured && catalog);
+  assert.equal(featured.getAttribute("data-timing-state"), "settled");
+  assert.equal(catalog.getAttribute("data-timing-state"), "settled");
+
+  await act(async () => {
+    for (const query of [bondingFeaturedQuery(), bondingCatalogQuery("bonding", "progress", "", null)]) {
+      client.setQueryData(query.queryKey, client.getQueryData(query.queryKey), { updatedAt: Date.now() - 16_000 });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  assert.equal(featured.getAttribute("data-timing-state"), "pending");
+  assert.equal(catalog.getAttribute("data-timing-state"), "pending");
+  assert.match(featured.textContent ?? "", /Graduating/);
+  assert.ok(catalog.querySelector("[data-list-row]"));
 });
 
 test("a failed optional details read preserves the hero and the market list", async (t) => {

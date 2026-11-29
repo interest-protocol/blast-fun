@@ -186,9 +186,9 @@ export function Fact({ label, children, timing }: Readonly<{ label: string; chil
 }
 
 export function MarketOverview({
-  fdv, fdvFigure, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
 }: Readonly<{
-  fdv?: string | null; fdvFigure?: ReactNode;
+  fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
   volume?: string | null; volumeFigure?: ReactNode;
   venue?: string | null; tradeId?: string | null;
@@ -201,7 +201,7 @@ export function MarketOverview({
   if (fdvValue == null && holdersValue == null && volumeValue == null && !venue) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {fdvValue == null ? null : <Fact label="FDV">{fdvValue}</Fact>}
+      {fdvValue == null ? null : <Fact label="FDV" timing={fdvTiming}>{fdvValue}</Fact>}
       {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}
       {volumeValue == null ? null : <Fact label="Volume 24h">{volumeValue}</Fact>}
       {venue ? <Fact label="DEX"><DexIdentity venue={venue} iconOnly size={18} /></Fact> : null}

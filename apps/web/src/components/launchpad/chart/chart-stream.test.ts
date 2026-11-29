@@ -5,7 +5,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
@@ -62,6 +62,30 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   return { client, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
+test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  const empty = (checkpoint: number): ChartPoolRead => ({
+    page: { ...page(), candles: [] },
+    section: { state: "empty", provenance: provenance(checkpoint) },
+  });
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(empty(9));
+  await settle();
+  assert.equal(chartPriceRead(CURVE), null);
+
+  const refresh = s.client.refresh();
+  s.loads.shift()!.resolve(empty(10));
+  await refresh;
+  assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(10) });
+
+  const expiry = s.timers.find(({ ms }) => ms === 30_000 - 20);
+  assert.ok(expiry);
+  expiry.run();
+  assert.equal(chartPriceRead(CURVE), null);
+});
+
 test("stream opens before REST, shows behind-fence history, then applies only later checkpoints once", async () => {
   const s = setup();
   const prices: (ChartPriceUpdate | null)[] = [];
@@ -78,6 +102,8 @@ test("stream opens before REST, shows behind-fence history, then applies only la
   const behind = s.sections.at(-1)?.section;
   assert.equal(behind?.state === "available" && behind.data.candles[0].volumeQuote, 7n, "history behind the fence is shown; frames wait");
   assert.equal(prices.at(-1)?.provenance.checkpoint, 9, "its close is the best known price");
+  const behindPrice = chartPriceRead(CURVE);
+  assert.equal(behindPrice?.price != null && behindPrice.behindFence, true);
   assert.ok(s.timers.some(({ ms }) => ms === 2_000), "the next read waits past the read's own one-second retry");
   const read = s.client.refresh();
   s.source().emit("market", trade(10));

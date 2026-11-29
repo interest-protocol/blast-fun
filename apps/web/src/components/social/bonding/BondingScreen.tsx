@@ -40,6 +40,7 @@ import {
 import {
   bondingCatalogQuery,
   bondingFeaturedQuery,
+  discoveryTimingPending,
   pageOf,
   readMyBondingLaunches,
 } from "./bonding-client.ts";
@@ -155,7 +156,7 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
     changeView({ search: "", tab: "bonding" });
   }
   const showFeatured = tab === "bonding" && !search.trim();
-  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} failed={featured.isError} details={hero?.details} nowMs={hero?.nowMs} /> : null;
+  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
   // A list left with only carousel coins has nothing to arrange.
@@ -215,15 +216,13 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   />;
 }
 
-function FeaturedCurves({ heroes, answer, details, nowMs, failed }: Readonly<{
+function FeaturedCurves({ heroes, answer, details, nowMs, pending }: Readonly<{
   heroes: readonly DiscoveryRow[];
   answer: DiscoveryResponse | undefined;
-  failed: boolean;
+  pending: boolean;
   details?: BondingHeroSeed["details"];
   nowMs?: number;
 }>) {
-  const state = answer?.section.state;
-  const pending = failed || (state !== "available" && state !== "empty");
   if (heroes.length === 0) return pending ? <template data-timing-state="pending" /> : null;
   return <section aria-label="Selected bonding curves" data-timing-state={pending ? "pending" : "settled"} data-timing-as-of={answer?.section.provenance?.timestampMs ?? undefined}>
     <FeaturedCarousel kind="bonding curves">
@@ -434,7 +433,7 @@ function CatalogResults({
   };
   return (
     <>
-      <div data-timing-state={!read.isError && !read.isPlaceholderData && (read.data?.section.state === "empty" || read.data?.section.state === "available") ? "settled" : "pending"} data-timing-as-of={read.data?.section.provenance?.timestampMs ?? undefined}>
+      <div data-timing-state={discoveryTimingPending(read) ? "pending" : "settled"} data-timing-as-of={read.data?.section.provenance?.timestampMs ?? undefined}>
         <BondingResults
           answer={read.data}
           error={read.isError}

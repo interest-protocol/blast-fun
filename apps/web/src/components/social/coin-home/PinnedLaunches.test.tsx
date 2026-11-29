@@ -75,6 +75,19 @@ test("Home shows the closest coin once when Blast has already pinned it", async 
   assert.doesNotMatch(container.textContent ?? "", /Graduating/);
 });
 
+test("a reused stale Bonding hero keeps its timestamp and stays pending on Home", async (t) => {
+  const { section, ...ranked } = await rankedCurves();
+  assert.equal(section.state, "available");
+  const container = await mount(t, {
+    presales, pinSeed: "page-a",
+    curves: { ...ranked, featured: false, section: { ...section, state: "stale", reason: "indexer-lag" } },
+  });
+  const first = container.querySelector(".slide:not([inert])");
+  assert.match(first?.textContent ?? "", /Graduating · 83\.33%/);
+  assert.ok(first?.querySelector(`[data-timing-state="pending"][data-timing-as-of="${section.provenance.timestampMs}"]`));
+  assert.ok(container.querySelector('.slide[inert] [data-timing-state="settled"]'));
+});
+
 test("Home continues past a ranked page containing only curves that reached their target", async (t) => {
   const ranked = await rankedCurves();
   assert.equal(ranked.section.state, "available");

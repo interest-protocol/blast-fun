@@ -6,7 +6,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { tabMarketStream, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
 import { applyChartFrame, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
-import { chartPriceRemaining, publishChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, chartPriceRemaining, publishChartPrice, type ChartPriceRead } from "./chart-live-price.ts";
 import type { ChartRequest } from "./chart-model.ts";
 
 export type ChartStreamStatus = "connecting" | "streaming" | "recovering" | "reconnecting" | "unavailable" | "paused";
@@ -89,7 +89,7 @@ export class ChartStream {
   private cancelPoll: (() => void) | null = null;
   private cancelPublish: (() => void) | null = null;
   private readonly pending = new Set<string>();
-  private readonly pendingPrices = new Map<string, ChartPriceUpdate | null>();
+  private readonly pendingPrices = new Map<string, ChartPriceRead | null>();
 
   constructor(options: Options) {
     this.options = options;
@@ -234,7 +234,9 @@ export class ChartStream {
       // latest trade has none.
       // A fence while the pool's reads are backing off waits its turn: repeated fences cost few reads.
       else {
-        if (priceMissing) this.invalidatePrice(key);
+        const price = chartPriceRead(key);
+        if (priceMissing || price?.price === null) this.invalidatePrice(key);
+        else if (price && (price.provenance.checkpoint ?? -1) < reach) publishChartPrice(key, { ...price, behindFence: true });
         if (pool.retryAttempts > 0) this.retry(key);
         else void this.load(key);
       }
@@ -386,9 +388,12 @@ export class ChartStream {
     pool.untouched = checkpoint;
     const close = latestClose(page);
     this.pending.add(key);
-    this.pendingPrices.set(key, section.state === "available" && close !== undefined
-      ? { price: close, poolKey: key, cursor: null, provenance: section.provenance }
-      : null);
+    // Both the history tail and live tape read up to the newest trade without a lower time bound.
+    const empty = follow && section.state === "empty" && !(page.source === "curve" && page.migration);
+    const price: ChartPriceRead | null = section.state === "available" && close !== undefined
+      ? { price: close, poolKey: key, cursor: null, provenance: section.provenance, ...(!follow && { behindFence: true }) }
+      : empty ? { price: null, provenance: section.provenance } : null;
+    this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;
       pool.retryAttempts = 0;
@@ -429,7 +434,7 @@ export class ChartStream {
   private expirePrice(key: string): void {
     const pool = this.pools.get(key)!;
     pool.cancelPriceExpiry = null;
-    if (this.options.livePolls === false && pool.state === "live" && pool.cutoff !== null) pool.priceHeld = true;
+    if (pool.priced && this.options.livePolls === false && pool.state === "live" && pool.cutoff !== null) pool.priceHeld = true;
     else this.invalidatePrice(key);
   }
 
@@ -472,12 +477,12 @@ export class ChartStream {
       publishChartPrice(key, null);
       return;
     }
-    pool.priced = true;
+    pool.priced = price.price !== null;
     pool.cancelPriceExpiry = this.schedule(() => this.expirePrice(key), remaining);
     publishChartPrice(key, price);
   }
 
-  private priceRemaining(provenance: ChartPriceUpdate["provenance"]): number {
+  private priceRemaining(provenance: ChartPriceRead["provenance"]): number {
     return chartPriceRemaining(provenance, WORKLOAD_ROUTES.market.maxLagMs, this.now());
   }
 

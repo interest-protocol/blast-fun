@@ -16,18 +16,14 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSeededQuery } from "#web/lib/query/seed.ts";
 
-import { bondingCatalogQuery, bondingFeaturedQuery, closestLiveCurve, closestLiveCurveQuery, pageOf } from "../bonding/bonding-client.ts";
+import { bondingCatalogQuery, bondingFeaturedQuery, closestLiveCurve, closestLiveCurveQuery, discoveryTimingPending, pageOf } from "../bonding/bonding-client.ts";
 import { FeaturedCurve } from "../bonding/FeaturedCurve.tsx";
 import { featuredPresalesQuery } from "../queries.ts";
 
 /** Pins are editorial and change rarely, so Home asks once a minute (the Bonding board asks every 15 s). */
 const PIN_POLL_MS = 60_000;
 
-function discoveryPending(answer: DiscoveryResponse | undefined) {
-  return answer?.section.state !== "available" && answer?.section.state !== "empty";
-}
-
-function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: QueryClient) {
+function useClosestLiveCurve(featured: DiscoveryResponse | undefined, featuredPending: boolean, client: QueryClient) {
   // With no pins, reuse the Bonding hero's already ranked live curve and its refresh.
   const heroCurve = featured?.featured === false ? closestLiveCurve(featured) : undefined;
   const ranking = useQuery({
@@ -41,12 +37,12 @@ function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: Qu
     ...closestLiveCurveQuery(cursor),
     refetchInterval: (query) => pollInterval(PIN_POLL_MS, query),
   }, client);
-  if (heroCurve) return { row: heroCurve, answer: featured, pending: false };
-  if (rankedCurve) return { row: rankedCurve, answer: ranking.data, pending: ranking.isError || discoveryPending(ranking.data) };
+  if (heroCurve) return { row: heroCurve, answer: featured, pending: featuredPending };
+  if (rankedCurve) return { row: rankedCurve, answer: ranking.data, pending: discoveryTimingPending(ranking) };
   return {
     row: closestLiveCurve(laterPages.data),
     answer: laterPages.data,
-    pending: ranking.isError || discoveryPending(ranking.data) || (cursor !== null && (laterPages.isError || discoveryPending(laterPages.data))),
+    pending: discoveryTimingPending(ranking) || (cursor !== null && discoveryTimingPending(laterPages)),
   };
 }
 
@@ -65,22 +61,23 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
   const [seed] = useState(() => initialPinSeed);
   const sales = eligibleFeatured(presales.data ?? [], now);
   const pinnedCurves = curves.data?.featured === true ? (pageOf(curves.data)?.rows ?? []) : [];
-  const { row: nearest, answer: closestRead, pending: closestPending } = useClosestLiveCurve(curves.data, client);
+  const curvesPending = discoveryTimingPending(curves);
+  const { row: nearest, answer: closestRead, pending: closestPending } = useClosestLiveCurve(curves.data, curvesPending, client);
   const closestCurve = nearest && !pinnedCurves.some((row) => row.coinType === nearest.coinType) ? nearest : undefined;
   const curveRows = closestCurve ? [...pinnedCurves, closestCurve] : pinnedCurves;
   const slides = shuffleFeaturedBy([
     ...sales.map((sale) => ({ id: `presale:${sale.presale_id}`, sale })),
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
-  const curvesPending = curves.isError || discoveryPending(curves.data);
-  const waiting = closestPending || !presales.data || presales.isError || curvesPending;
+  const presalesPending = !presales.data || presales.isError || presales.isStale;
+  const waiting = closestPending || presalesPending || curvesPending;
   if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
     <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} timing={presales.isError || presales.isStale ? "pending" : "settled"} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} timing={presalesPending ? "pending" : "settled"} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;
