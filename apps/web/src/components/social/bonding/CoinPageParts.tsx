@@ -127,7 +127,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
 /**
  * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
  * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
- * a page with no supply: the price alone.
+ * a page with no supply, or none in circulation: the price alone.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{

@@ -28,7 +28,7 @@ export function useMarketCapRate(): string | null | undefined {
 /**
  * Whether the page leads with the market cap: it knows its supply and has the rate, or is still reading
  * the rate (the cap shows a dash meanwhile, so the labels do not change when it lands). Undefined on a
- * page with no supply; false once a read ends with no rate, and the price leads.
+ * page with no supply, or none in circulation; false once a read ends with no rate, and the price leads.
  */
 export function useMarketCapLeads(): boolean | undefined {
   const capRate = useMarketCapRate();
