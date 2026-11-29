@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { addresses } from "@mayanfinance/swap-sdk";
@@ -177,30 +175,26 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
   const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
   const pool = `0x${"1".repeat(64)}`;
   const quotes: { amountIn64: string; destinationAddress?: string }[] = [];
-  const server = createServer(async (request, response) => {
-    let body = "";
-    for await (const chunk of request) body += String(chunk);
-    const quote = JSON.parse(body) as (typeof quotes)[number];
-    quotes.push(quote);
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ minimumSdkVersion: [1, 0, 0], quotes: [{
-      type: "FAST_MCTP", fromChain: "sui", toChain: "base",
-      fromToken: { contract: usdc, chainId: 1999, wChainId: 21, decimals: 6 },
-      toToken: { contract: `0x${"0".repeat(40)}`, chainId: 8453, wChainId: 30, decimals: 18 },
-      effectiveAmountIn64: quote.amountIn64, hasAuction: true, deadline64: String(Math.floor(Date.now() / 1000) + 600),
-      gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
-      fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
-      circleMaxFee64: "0", redeemRelayerFee: 1, refundRelayerFee64: "1000000",
-      minAmountOut: 0.97025053, minReceivedBaseUnits: "970250530000000000",
-    }] }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const priceUrl = addresses.PRICE_URL;
-  addresses.PRICE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  t.after(() => { addresses.PRICE_URL = priceUrl; server.close(); });
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), "http://127.0.0.1");
+    if (url.href === `${addresses.PRICE_URL}/quote`) {
+      assert.equal(init?.method, "POST");
+      const body = init?.body;
+      assert.ok(typeof body === "string");
+      const quote = JSON.parse(body) as (typeof quotes)[number];
+      quotes.push(quote);
+      return Response.json({ minimumSdkVersion: [1, 0, 0], quotes: [{
+        type: "FAST_MCTP", fromChain: "sui", toChain: "base",
+        fromToken: { contract: usdc, chainId: 1999, wChainId: 21, decimals: 6 },
+        toToken: { contract: `0x${"0".repeat(40)}`, chainId: 8453, wChainId: 30, decimals: 18 },
+        effectiveAmountIn64: quote.amountIn64, hasAuction: true, deadline64: String(Math.floor(Date.now() / 1000) + 600),
+        gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
+        fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
+        circleMaxFee64: "0", redeemRelayerFee: 1, refundRelayerFee64: "1000000",
+        minAmountOut: 0.97025053, minReceivedBaseUnits: "970250530000000000",
+      }] });
+    }
     if (url.hostname === "api-sui.cetus.zone") {
       const amount = url.searchParams.get("amount");
       const output = "1628628951";
