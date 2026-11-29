@@ -32,7 +32,7 @@ export function SaleTransition({ sale, children, aside = false }: Readonly<{ sal
         <SkeletonText>Trading and your tokens</SkeletonText>
         <SkeletonText>Your claimable allocation</SkeletonText>
         <SkeletonText>Preparing your next action</SkeletonText>
-      </div> : <SaleSkeleton />}
+      </div> : <SaleSkeleton listed={sale.phase === "trading"} />}
     </div> : null}
   </div>;
 }
