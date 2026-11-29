@@ -1,5 +1,11 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
+
+export function creatorHandleLabel(input = ""): string | null {
+  const handle = normalizeXHandle(input);
+  return handle.ok && handle.value ? `@${handle.value}` : null;
+}
 
 /** A whole-coin figure, short: `10.2K`, `1.25M`, `840`. */
 export function compact(value: number): string {
