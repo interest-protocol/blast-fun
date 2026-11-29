@@ -26,7 +26,7 @@ import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
-import { compact, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, creatorHandleLabel, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import { launchBlockedReason } from "./launch-review-model";
 
@@ -155,10 +155,16 @@ const recipientLine = (row: Readonly<{ address: string; bps: number }>) => `${ro
 /** A Review group: its folded row's short value, the issue sections that open it, and its rows. */
 type LaunchReviewGroup = Readonly<{ title: string; summary: string; sections: readonly LaunchIssue["section"][]; rows: readonly (readonly [string, ReviewValue])[] }>;
 
+function creatorFeeCopy(handle?: string) {
+  const recipient = creatorHandleLabel(handle);
+  return recipient ? { line: `${recipient} gets`, summary: `${recipient} gets` } : { line: "You get", summary: "you get" };
+}
+
 /** Review: every setting, grouped (the name and ticker are the hero, not a row); the stepper is the one way back to edit. */
 function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const { draft, rules } = state;
   if (!rules) return [];
+  const creator = creatorFeeCopy(draft.creator_x_handle);
   const split = launchSplit(draft, rules);
   const figures = launchFigures(draft, rules);
   const unit = quoteLabel(draft.quote_type);
@@ -175,19 +181,19 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
       ["Raise in", unit],
       ["Starting liquidity", `${fieldNumber(draft.virtual_quote)}\u00a0${unit}${figures ? ` · starts at ${compact(figures.opening)}\u00a0${unit}\u00a0FDV` : ""}`],
       ["Raise target", `${fieldNumber(draft.graduation_target)}\u00a0${unit}${figures ? ` · graduates at ~${compact(figures.terminal)}\u00a0${unit}\u00a0FDV` : ""}`],
-      ["Curve trading fee", { text: `You get ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
+      ["Curve trading fee", { text: `${creator.line} ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
     ] },
     { title: "Splits", summary: `Curve ${pct(split.curve_bps)}, pool ${pct(split.pool_bps)}`, sections: ["split"], rows: [
       ["Token", tokenSplitLine(split, draft.recipients.length > 0)],
       [`Raised ${unit}`, `${pct(poolQuoteBps(rules))} pool · ${pct(rules.protocol_quote_bps)} Blast`],
       ...draft.recipients.map((row, index) => [`${index + 1}. ${walletLabel(row.label || "Token recipient")}`, recipientLine(row)] as const),
     ] },
-    { title: "Pool", summary: `${venue}, you get ${pct(draft.creator_fee_bps)} of fees`, sections: ["pool", "fees"], rows: [
+    { title: "Pool", summary: `${venue}, ${creator.summary} ${pct(draft.creator_fee_bps)} of fees`, sections: ["pool", "fees"], rows: [
       ["Venue", `${venue} · ${ppmPct(draft.pool_fee)} pool fee`],
       ...(figures ? [["Liquidity", { text: <>{`${compact(figures.poolTokens)} `}{sym}{` + ${compact(figures.poolQuote)} ${unit}`}</>, detail: "Locked forever" }] as const] : []),
       ...(figures ? [["Opening price vs. curve", poolPriceDifference(figures.poolAtCurveSupply, figures.terminal)] as const] : []),
       // No row holds more than three numbers: your share first, then Blast's, then the rest.
-      ["Pool fees", { text: `You get ${pct(draft.creator_fee_bps)} of pool fees`, detail: "After Blast’s share" }],
+      ["Pool fees", { text: `${creator.line} ${pct(draft.creator_fee_bps)} of pool fees`, detail: "After Blast’s share" }],
       ["Blast’s share", <>{`${pct(rules.pool_fee_quote_bps)} of ${unit} · ${pct(rules.pool_fee_meme_bps)} of `}{sym}</>],
       ["Other shares", others],
       ...draft.fee_recipients.map((row, index) => [`${index + 1}. ${walletLabel(row.label || "Fee recipient")}`, recipientLine(row)] as const),

@@ -18,6 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import {
   LAUNCH_DESCRIPTION_MAX,
+  LAUNCH_HANDLE_MAX,
   LAUNCH_MAX_RECIPIENTS,
   LAUNCH_VENUES,
   launchFigures,
@@ -42,7 +43,7 @@ import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
 import { compatibleLaunchPool, goToLaunchStep, launchStore, reviewLaunch, shownIssue, type LaunchState } from "./launch-store";
-import { compact, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, creatorHandleLabel, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
 type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
@@ -89,7 +90,7 @@ function Field(props: Readonly<{ form: Form; path: string; type: FieldType; labe
       size={props.size ?? "lg"}
       suf={props.suf}
       type={props.type}
-      value={valueAt(form.state.draft, path)}
+      value={valueAt(form.state.draft, path) ?? ""}
     />
   );
 }
@@ -333,7 +334,23 @@ function TokenSplit({ form }: Readonly<{ form: Form }>) {
   );
 }
 
-export function CurveStep({ form }: Readonly<{ form: Form }>) {
+function CreatorXField({ form, available }: Readonly<{ form: Form; available: boolean }>) {
+  const id = useId();
+  if (!available && !form.state.draft.creator_x_handle) return null;
+
+  return (
+    <CrField
+      error={<CrErr message={shown(form, "creator_x_handle")} path="creator_x_handle" />}
+      help={<span id={`${id}-help`}>{available ? "This account can claim the creator fees. Leave blank to claim them yourself." : "X assignments are temporarily unavailable. Clear the handle to launch with your own account."}</span>}
+      htmlFor={id}
+      label="Creator X handle"
+    >
+      <Field describedBy={`${id}-help`} form={form} id={id} label="Creator X handle" maxLength={LAUNCH_HANDLE_MAX} path="creator_x_handle" placeholder="@handle" type="text" />
+    </CrField>
+  );
+}
+
+export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: Form; creatorXAvailable?: boolean }>) {
   const ids = useId();
   const { draft } = form.state;
   const { rules } = form;
@@ -349,6 +366,9 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
   const tradingFold = useSectionFold(form);
   const raiseFold = useSectionFold(form);
   const feesFold = useSectionFold(form, "fees");
+  const creatorHandle = creatorHandleLabel(draft.creator_x_handle);
+  const creator = creatorHandle ?? "You";
+  const creatorGets = creatorHandle ? `${creatorHandle} gets` : "You get";
   return (
     <>
       <Card id="curve" title="Curve">
@@ -393,7 +413,7 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
           </div>
         </Card>
 
-        <Card fold={tradingFold} id="trading" title="Curve trading fees" value={`You get ${pct(10_000 - rules.protocol_fee_share_bps)}`}>
+        <Card fold={tradingFold} id="trading" title="Curve trading fees" value={`${creatorGets} ${pct(10_000 - rules.protocol_fee_share_bps)}`}>
           <p className={cx("cr-detail")}>Fee {pct(rules.quote_fee_bps)} of {unit} + {pct(rules.meme_fee_bps)} of {draft.symbol || "the token"} · Blast {pct(rules.protocol_fee_share_bps)} · Collect in Portfolio → Rewards</p>
         </Card>
 
@@ -407,11 +427,12 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
           </div>
         </Card>
 
-        <Card aside="After graduation, forever" fold={feesFold} id="fees" title="Pool fees" value={`You ${pct(draft.creator_fee_bps)}, holders ${pct(draft.holders_fee_bps)}`}>
+        <Card aside="After graduation, forever" fold={feesFold} id="fees" title="Pool fees" value={`${creator} ${pct(draft.creator_fee_bps)}, holders ${pct(draft.holders_fee_bps)}`}>
           <p className={lcx("lc-blast-first")}>Blast takes {pct(rules.pool_fee_quote_bps)} of {unit} fees and {pct(rules.pool_fee_meme_bps)} of {draft.symbol || "token"} fees first.</p>
-          <SplitSummary bps={feeTotal} parts={[[draft.creator_fee_bps, you!, "You"], [draft.holders_fee_bps, holders!, "Holders"], [draft.auto_lp_fee_bps, autoLp!, "Auto-LP"], [draft.burn_fee_bps, burn!, "Buyback & burn"], [sumBps(draft.fee_recipients), feeRecipients!, "Recipients"]]} />
+          <CreatorXField available={creatorXAvailable} form={form} />
+          <SplitSummary bps={feeTotal} parts={[[draft.creator_fee_bps, you!, creator], [draft.holders_fee_bps, holders!, "Holders"], [draft.auto_lp_fee_bps, autoLp!, "Auto-LP"], [draft.burn_fee_bps, burn!, "Buyback & burn"], [sumBps(draft.fee_recipients), feeRecipients!, "Recipients"]]} />
           <div className={`${cx("cr-tiles")} ${lcx("lc-tiles4")}`}>
-            <Tile color={you!} label="You" sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label="Your share of pool fees" path="creator_fee_bps" size="md" suf="%" type="pct" />} />
+            <Tile color={you!} label={creator} sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label={creatorHandle ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={holders!} label="Holders" sub="Daily rewards to holders" value={<Field className="cr-pct" form={form} label="Holders' share of pool fees" path="holders_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={autoLp!} label="Auto-LP" sub="Added back to the pool" value={<Field className="cr-pct" form={form} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={burn!} label="Buyback & burn" sub={`${draft.symbol || "Token"} fees burned; ${unit} fees buy ${draft.symbol || "it"} back to burn`} value={<Field className="cr-pct" form={form} label="Buyback and burn share of pool fees" path="burn_fee_bps" size="md" suf="%" type="pct" />} />
