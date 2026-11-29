@@ -9,7 +9,7 @@ import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
 import { streamNotice, streamStart, type ChartNoticeStatus } from "#web/components/launchpad/chart/chart-stream-notice.ts";
-import { canWidenPool, chartTailRequest, readChartPool } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
@@ -64,12 +64,13 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     ...polling,
     enabled: false,
   }, client);
-  const [seed, setSeed] = useState<Awaited<ReturnType<typeof readPoolChart>>>();
+  const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
+  const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   const change = (choice: ChartControls) => {
     entryRange.picked();
     stream.current?.stop();
     stream.current = null;
-    setSeed(undefined);
+    handoff.current = undefined;
     commit(choice);
   };
   const stepToAll = useEffectEvent(async (section: Section<ChartCandlePage>, currentSection: () => Section<ChartCandlePage> | null) => {
@@ -86,7 +87,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     stream.current?.stop();
     stream.current = null;
     setState(afterChartSourceRead(initialChart(wideKey, true), wideKey, "venue", read.section, null));
-    setSeed(read);
+    handoff.current = { key: wideKey, read };
     commit(wide, false);
   });
   const load = useEffectEvent(async (checkpoint: number | null) => {
@@ -109,15 +110,23 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (!ready || unknown) return;
     // A chart that streams nothing stays silent.
     const start = streamStart((next) => { if (live) setStatus(next); });
+    const seed = handoff.current?.key === key ? handoff.current.read : undefined;
+    handoff.current = undefined;
+    const previous = checkpoint.current;
+    let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
     let lastSection: Section<ChartCandlePage>;
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
-      load: (_, checkpoint) => load(checkpoint),
+      load: async (_, at) => chartReadAtLeast(await load(at), plotted),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
       onStatus: (next) => { if (stream.current === client) start.status(next); },
       onSection: (_, section) => {
         if (stream.current !== client) return;
+        if (section.state !== "unavailable" && section.provenance.checkpoint !== null) {
+          plotted = section.provenance.checkpoint;
+          checkpoint.current = { key, poolKey, value: plotted };
+        }
         lastSection = retainChartHistory(lastSection, section);
         void stepToAll(lastSection, () => stream.current === client ? lastSection : null);
         setState((previous) => afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null));
@@ -130,7 +139,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
       if (stream.current === client) stream.current = null;
       client.stop();
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, seed]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
 
   if (unknown) return uncovered;
   const view = <ChartView

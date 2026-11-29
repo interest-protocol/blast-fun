@@ -44,6 +44,14 @@ function chartRoute(source: ChartPools, migration: MigrationMarker | null): Char
 export type ChartPoolRead = Readonly<{ section: Section<StreamChartPage>; page: StreamChartPage | null }>;
 export type StreamChartPage = PoolCandlePage & Pick<ChartCandlePage, "liveTrades" | "truncated">;
 
+/** An older REST page cannot take over a chart that advanced before a stream restart. */
+export function chartReadAtLeast<T extends ChartPoolRead>(read: T, checkpoint: number | undefined): T {
+  if (read.page && checkpoint !== undefined && (read.section.provenance?.checkpoint ?? -1) < checkpoint) {
+    throw new Error("Chart history is behind the plotted checkpoint");
+  }
+  return read;
+}
+
 export type ChartSnapshot = Readonly<{
   key: string;
   readAt: number;
@@ -61,14 +69,24 @@ export function chartPoolKeys(source: ChartPools, controls: ChartControls, now: 
 }
 
 export async function readChartSnapshot(source: ChartSource, controls: ChartControls, dependencies: MarketDataDependencies, now: number): Promise<ChartSnapshot> {
-  const reads = await Promise.all(chartPoolKeys(source, controls, now).map(async (pool) => {
-    const read = await readChartPool(pool, controls, dependencies, now, source.migration);
-    if (source.migration && read.page && !sameChartMigration(source.migration, read.page.migration)) {
-      return [pool, { section: { state: "unavailable", reason: "migration-history-mismatch" }, page: null }] as const;
-    }
-    return [pool, read] as const;
-  }));
-  return { key: chartKey(controls), readAt: now, pools: reads };
+  const pools = chartPoolKeys(source, controls, now);
+  const reads = await Promise.all(pools.map(async (pool) =>
+    [pool, await readChartPool(pool, controls, dependencies, now, source.migration)] as const));
+  // The curve can be first to report a migration. Read the newly required venue
+  // in the same snapshot before an automatic range can commit.
+  const curve = reads.find(([pool]) => pool === source.curvePoolKey)?.[1];
+  const migration = source.migration ?? curve?.page?.migration ?? null;
+  const venue = chartRoute(source, migration).venuePoolKey;
+  if (venue && !pools.includes(venue)) {
+    reads.push([venue, await readChartPool(venue, controls, dependencies, now, migration)]);
+  }
+  return {
+    key: chartKey(controls),
+    readAt: now,
+    pools: reads.map(([pool, read]) => migration && read.page && !sameChartMigration(migration, read.page.migration)
+      ? [pool, { section: { state: "unavailable", reason: "migration-history-mismatch" }, page: null }]
+      : [pool, read]),
+  };
 }
 
 /** A wider history may replace a pool only when it is fresh and keeps the trades already on screen. */

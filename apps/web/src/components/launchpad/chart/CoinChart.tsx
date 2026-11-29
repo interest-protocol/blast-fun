@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartTailRequest, readChartSnapshot, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartSnapshot, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, denseInterval, tradedBuckets, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -50,8 +50,8 @@ export function CoinChart({
   const liveScreen = useLiveScreen();
   const known = useRef(state.migration);
   const [requestAt, setRequestAt] = useState(entry?.readAt ?? 0);
-  const [snapshot, setSeed] = useState(entry);
-  const seed = snapshot?.key === chartKey(controls) ? snapshot : undefined;
+  const handoff = useRef(entry);
+  const checkpoints = useRef<{ key: string; pools: Map<string, number> } | undefined>(undefined);
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
   const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey);
@@ -71,7 +71,7 @@ export function CoinChart({
     densityChecked.current = true;
     stream.current?.stop();
     stream.current = null;
-    setSeed(undefined);
+    handoff.current = undefined;
     const next = commit(choice);
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
@@ -99,8 +99,10 @@ export function CoinChart({
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) return;
     stream.current?.stop();
     stream.current = null;
-    setState(chartFromSnapshot(route, next, candidate));
-    setSeed(candidate);
+    const nextState = chartFromSnapshot(route, next, candidate);
+    known.current = nextState.migration;
+    setState(nextState);
+    handoff.current = candidate;
     setRequestAt(candidate.readAt);
     applyAuto(next);
     // After widening, judge the density of the new range once.
@@ -110,8 +112,12 @@ export function CoinChart({
   useEffect(() => {
     if (!ready) return;
     const key = chartKey(controls);
+    const seed = handoff.current?.key === key ? handoff.current : undefined;
     const startedAt = seed?.readAt ?? Date.now();
     const pools = chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, controls, startedAt);
+    handoff.current = undefined;
+    const plotted = checkpoints.current?.key === key ? checkpoints.current.pools : new Map<string, number>();
+    checkpoints.current = { key, pools: plotted };
     const densityReads = new Map<string, Section<ChartCandlePage>>();
     const start = streamStart(setStreamStatus);
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
@@ -122,11 +128,15 @@ export function CoinChart({
       migration: () => committed ?? known.current,
       request: () => chartTailRequest(controls, Date.now()),
       // Live builds its page from the trade tape, which names no migration: hand it the known one.
-      load: (pool, checkpoint) => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current),
+      load: async (pool, checkpoint) => chartReadAtLeast(
+        await readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current),
+        plotted.get(pool),
+      ),
       onSection: (pool, section, migration) => {
         if (stream.current !== client) return;
         const marker = committed ?? migration ?? known.current;
         known.current = marker;
+        if (section.state !== "unavailable" && section.provenance.checkpoint !== null) plotted.set(pool, section.provenance.checkpoint);
         densityReads.set(pool, retainChartHistory(densityReads.get(pool), section));
         void stepToDensity(densityReads, pools, () => stream.current === client);
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
@@ -147,7 +157,7 @@ export function CoinChart({
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, seed, liveScreen]);
+  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen]);
 
   const refresh = () => {
     setPending(true);
