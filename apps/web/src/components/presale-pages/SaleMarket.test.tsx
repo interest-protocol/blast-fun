@@ -692,3 +692,74 @@ test("on the live screen, a graduated sale keeps one socket: its trades open it 
   assert.equal(tickets, 1, "one ticket");
   assert.equal(live.sockets.length, 1, "one socket");
 });
+
+/** The phone's move line under the chart (`PresaleMarketMove`). */
+const chartFoot = (html: string) => /data-chart-foot="">([\s\S]*?)<\/div><\/section>/.exec(html)?.[1] ?? "";
+
+test("a sale's move keeps its space only while it is on its way, beside the cap and on the phone's line", () => {
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const render = (asSui: boolean, overrides: Partial<HomeCoinMarket> = {}) => {
+    const client = createTestQueryClient();
+    const detail = fixtureDetail("kstl", { asSui });
+    const sale = { ...detail.presale, price_usd: null };
+    const quote = asSui ? { type: sale.quote_type, symbol: "SUI", decimals: 9 } : undefined;
+    const market = fixtureCoinMarket({ ...(quote && { quote }), pool, price_usd: null, price_as_of_ms: null, ...overrides });
+    client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], market);
+    const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
+    client.clear();
+    return html;
+  };
+  const held = /<span class="priceChange" data-held="true" aria-hidden="true">/;
+  // The dollar rate is still read (a SUI-quoted sale): both slots wait unseen.
+  const reading = render(true);
+  assert.match(chartFoot(reading), held);
+  assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(chartFoot(render(true, { supply: null })), held);
+  // The rate is known (USDC at par), and the day's move waits for the pool's first confirmed price.
+  const waiting = render(false);
+  assert.match(chartFoot(waiting), held);
+  const uncharted = render(false, { pool: { ...pool, venue: "other" } });
+  assert.doesNotMatch(chartFoot(uncharted), /priceChange/);
+  // A zero day's open and no move from the read: nothing is on its way, so neither line holds a slot.
+  const day = fixtureCoinMarket().windows["24h"];
+  const flat = render(false, { windows: { ...fixtureCoinMarket().windows, "24h": { ...day, open_usd: "0", change_usd: null, change_bps: null } } });
+  assert.doesNotMatch(chartFoot(flat), /priceChange/);
+  assert.doesNotMatch(flat, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange"/);
+  assert.match(flat, /<span>Market cap<\/span>/);
+});
+
+test("while the dollar rate is read, a sale shows its known move beside the dashed cap, as a bonding page does", async (t) => {
+  const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  // The rate read never answers in this test.
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl", { asSui: true });
+  const sale = { ...detail.presale, price_usd: null };
+  const quote = { type: sale.quote_type, symbol: "SUI", decimals: 9 };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], fixtureCoinMarket({ quote, pool, price_usd: null, price_as_of_ms: null }));
+  const poolKey = `cetus:${pool.id}`;
+  publishChartPrice(poolKey, {
+    poolKey, cursor: null, price: "1",
+    provenance: { source: "blast-infra", network: null, deployment: null, checkpoint: 2, timestampMs: FIXTURE_NOW + 1, observedAt: FIXTURE_NOW + 1, lagMs: 0 },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    publishChartPrice(poolKey, null);
+    client.clear();
+  });
+  await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />)));
+  const headline = container.querySelector('[class*="marketPrice"]')!;
+  assert.equal(headline.querySelector("span")?.textContent, "Market cap");
+  assert.equal(headline.querySelector("strong")?.textContent, "—");
+  const move = headline.querySelector('[class*="priceChange"]');
+  assert.match(move?.textContent ?? "", /^\+3\.42% 24h$/);
+  assert.equal(move?.getAttribute("data-held"), null);
+  const foot = container.querySelector("[data-chart-foot] [class*='priceChange']");
+  assert.match(foot?.textContent ?? "", /^\+3\.42% 24h$/);
+  assert.equal(foot?.getAttribute("data-held"), null);
+});

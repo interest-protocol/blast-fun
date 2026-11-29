@@ -49,9 +49,22 @@ function SocialSessionViewer({ children }: Readonly<{ children: ReactNode }>) {
   const account = useSocialAccountRead();
   const client = useAppQueryClient();
   const privyId = privy.ready && privy.authenticated ? privy.user?.id : null;
+  const linkedAccounts = privy.user?.linkedAccounts;
+  const linkedX = linkedAccounts?.find((link) => link.type === "twitter_oauth");
+  const hasNoXLink = linkedAccounts !== undefined && linkedX === undefined;
+  const { subject: linkedXSubject, username: linkedXHandle } = linkedX ?? {};
+  const accountSettled = account.status !== "loading";
+  // The server can still fill a missing subject, even with the same handle.
+  const hasSyncedXHandle = Boolean(
+    linkedXSubject && linkedXHandle &&
+    account.status === "ready" && account.sessionIdentity === privyId &&
+    account.account?.verified && account.account.x_handle === linkedXHandle,
+  );
   const { getAccessToken } = privy;
   useEffect(() => {
-    if (!privyId) return;
+    if (!privyId || !accountSettled || hasNoXLink || hasSyncedXHandle) {
+      return;
+    }
     const controller = new AbortController();
     void refreshSocialXHandle({
       getAccessToken,
@@ -59,14 +72,18 @@ function SocialSessionViewer({ children }: Readonly<{ children: ReactNode }>) {
     }).then(async (updated) => {
       if (!updated || controller.signal.aborted) return;
       // Discard a pre-refresh me read before requesting the updated identity.
-      await client.cancelQueries({ queryKey: queryKeys.me.account() });
+      const accountQuery = { queryKey: queryKeys.me.account(privyId), exact: true };
+      await client.cancelQueries(accountQuery);
+      if (controller.signal.aborted) {
+        return;
+      }
       await Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.me.account() }),
+        client.invalidateQueries(accountQuery),
         client.invalidateQueries({ queryKey: queryKeys.profiles.all }),
       ]);
     });
     return () => controller.abort();
-  }, [privyId, getAccessToken, client]);
+  }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
   const { end, keepAccount } = wallet;
   const { logout: privyLogout } = privy;
   const logout = useCallback(async () => {

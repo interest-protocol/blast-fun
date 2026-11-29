@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
-import { px, signPct } from "@blast/core/web/format.ts";
+import { px, signPct, personName } from "@blast/core/web/format.ts";
 import { CloseIcon, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet } from "#web/components/blast-ui/Sheet.tsx";
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
@@ -324,7 +324,7 @@ export function SearchSheet() {
         )}
         <span className={styles.t}>
           <b>
-            <span className="nm">{row.person.display_name ?? row.person.callsign}</span>
+            <span className="nm">{personName(row.person)}</span>
             {row.person.verified ? <VerifiedBadge className="verified" /> : null}
           </b>
           <span>@{row.person.callsign}</span>

@@ -1,3 +1,4 @@
+import { personName } from "@blast/core/web/format.ts";
 import type { SocialBuyAlert } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
@@ -10,7 +11,7 @@ export const SWIPE_VELOCITY = 0.11;
 /** The card's line: who, what, how much, and the cap when known. */
 export function buyAlertText(alert: SocialBuyAlert): Readonly<{ name: string; amount: string | null; symbol: string; cap: string | null }> {
   return {
-    name: alert.actor.display_name ?? alert.actor.callsign,
+    name: personName(alert.actor),
     amount: alert.usd === null ? null : readableUsd(alert.usd),
     symbol: alert.coin.symbol,
     cap: alert.market_cap_usd === null ? null : readableUsd(alert.market_cap_usd),

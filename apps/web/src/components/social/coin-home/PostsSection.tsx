@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import clsx from "clsx";
 import Link from "next/link";
@@ -30,7 +31,7 @@ const viewOf = (data: FeedPages) => ({ items: feedItems(data), asOf: latestAsOf(
 function PostAuthor({ item, handle = false }: Readonly<{ item: FeedItem; handle?: boolean }>) {
   const actor = item.actor;
   const coin = item.presale;
-  const author = actor?.type === "account" ? actor.display_name ?? actor.callsign : actor?.type === "address" ? actor.short : coin?.name ?? "Blast";
+  const author = actor?.type === "account" ? personName(actor) : actor?.type === "address" ? actor.short : coin?.name ?? "Blast";
   return <div className={styles.postAuthor}>
     {actor?.type === "account" ? <Avatar callsign={actor.callsign} size={30} src={actor.avatar_url} /> : actor?.type === "address" ? <WalletAvatar hue={walletHue(actor.short)} /> : coin ? <PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} src={coin.icon_url} size={34} /> : <Avatar callsign="blast" size={30} src={null} />}
     <div className={styles.identText}>{actor?.type === "account" ? <Link className={styles.tName} title={hoverExcerpt(author)} href={actor.path}>{author}</Link> : <span className={styles.tName} title={hoverExcerpt(author)}>{author}</span>}{handle && actor?.type === "account" ? <span className={styles.coinName} title={`@${actor.callsign}`}>@{actor.callsign}</span> : null}</div>

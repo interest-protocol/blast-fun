@@ -1,4 +1,4 @@
-import { dollarsText, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress } from "@blast/core/web/format.ts";
+import { dollarsText, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, personName } from "@blast/core/web/format.ts";
 import type { SocialPresaleDetail, SocialPresalePerson, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { gatePixel } from "#web/components/charts/spark-model.ts";
@@ -212,7 +212,7 @@ export function markText(mark: ChartMark, hidden: boolean): string {
 
 function followedChartMarks(following: SocialPresaleViewerEntry["following"]): ChartMark[] {
   return following.flatMap((row) => row.commits.map(([t, value, atoms]) => ({
-    t, usd: commitUsd(value, atoms), who: (row.account.display_name ?? row.account.callsign).split(" ")[0]!,
+    t, usd: commitUsd(value, atoms), who: personName(row.account).split(" ")[0]!,
     person: row.account, why: row.why, kind: "following" as const, rank: 1 as const,
   })));
 }
@@ -220,7 +220,7 @@ function followedChartMarks(following: SocialPresaleViewerEntry["following"]): C
 function publicChartMark(marker: SocialPresaleDetail["raise"]["markers"][number], big: boolean, rank: ChartMark["rank"]): ChartMark {
   return {
     t: marker.t, usd: commitUsd(marker.commit_usd, marker.commit_atoms),
-    who: marker.account ? (marker.account.display_name ?? marker.account.callsign).split(" ")[0]! : shortAddress(marker.wallet),
+    who: marker.account ? personName(marker.account).split(" ")[0]! : shortAddress(marker.wallet),
     person: marker.account, why: marker.why, kind: big ? "big" : "thesis", rank,
   };
 }

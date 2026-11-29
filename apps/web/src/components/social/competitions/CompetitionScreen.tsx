@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -100,7 +101,7 @@ function ReadError({ retry, pending, title = "Competitions couldn’t load" }: R
 function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember; you?: boolean }>) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const name = member.display_name ?? `@${member.callsign}`;
+  const name = personName(member, "@");
   return (
     <li className={styles.member} data-you={you || undefined} data-top={member.rank !== null && member.rank <= 3 ? "" : undefined}>
       <div className={styles.row}>
