@@ -64,6 +64,8 @@ export type WebConfig = Readonly<{
    */
   bridge: boolean;
   bridgeOut: boolean;
+  /** The dev.blast.fun custom environment stays out of search results. */
+  searchIndexingAllowed: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -82,7 +84,7 @@ type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: s
 
 export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(environment);
-  const { production } = deploymentIdentity(environment);
+  const { production, target } = deploymentIdentity(environment);
   const presale = readPresaleConfig(environment);
   const bridge = readBridgeEnabled(environment) && !production;
 
@@ -99,6 +101,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presale,
     bridge,
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    searchIndexingAllowed: target !== "dev",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),
