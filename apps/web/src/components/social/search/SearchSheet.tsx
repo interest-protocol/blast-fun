@@ -13,7 +13,7 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct } from "@blast/core/web/format.ts";
@@ -161,7 +161,8 @@ function SearchResultsLoading() {
   </div>;
 }
 
-function SearchPendingStatus({ loading, hasResults }: Readonly<{ loading: boolean; hasResults: boolean }>) {
+function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ loading: boolean; hasResults: boolean; openingCoin: boolean }>) {
+  if (openingCoin) return <div className={styles.status}><LoadingIndicator label="Opening coin…" /></div>;
   const message = hasResults ? "Loading results… Previous matches are shown." : "Loading results…";
   return <>{loading ? hasResults ? <div className={styles.status}><LoadingIndicator label={message} /></div> : <SearchResultsLoading /> : null}</>;
 }
@@ -179,6 +180,7 @@ export function SearchSheet() {
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [openingCoin, startCoinNavigation] = useTransition();
   const [raw, setRaw] = useState("");
   const [composing, setComposing] = useState(false);
   const [recents, setRecents] = useState<readonly string[]>([]);
@@ -197,6 +199,7 @@ export function SearchSheet() {
     setOpen(true);
   });
   const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing);
+  const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.
   const answer = read.answer;
   // The coins listed for the term the read was for (the last ones stay while the next are read).
@@ -219,6 +222,13 @@ export function SearchSheet() {
   }, [current, rows.length]);
 
   const close = () => setOpen(false);
+  const openCoinPage = (href: string) => {
+    if (openingCoin) return;
+    startCoinNavigation(() => {
+      router.push(href);
+      close();
+    });
+  };
   const pick = (row: Extract<SearchRow, { kind: "presale" | "person" }>) => {
     setRecents((now) => rememberRecent(storage(), now, row.pick));
     close();
@@ -229,7 +239,7 @@ export function SearchSheet() {
     input.current?.focus();
   };
   const activate = (index: number) => {
-    if (loading) return;
+    if (busy) return;
     const row = rows[index] ?? rows[0];
     if (!row) return;
     if (row.kind === "recent") {
@@ -237,10 +247,7 @@ export function SearchSheet() {
       return;
     }
     if (row.kind === "coin") {
-      if (row.href) {
-        close();
-        router.push(row.href);
-      }
+      if (row.href) openCoinPage(row.href);
       return;
     }
     pick(row);
@@ -280,12 +287,16 @@ export function SearchSheet() {
       );
     }
     if (row.kind === "coin") {
-      return row.href === null ? (
+      const href = row.href;
+      return href === null ? (
         <div aria-disabled="true" aria-selected={false} className={styles.item} key={row.key} role="option">
           <CoinRowBody coin={row.coin} />
         </div>
       ) : (
-        <Link key={row.key} {...common} href={row.href} onNavigate={close}>
+        <Link key={row.key} {...common} href={href} onNavigate={(event) => {
+          event.preventDefault();
+          openCoinPage(href);
+        }}>
           <CoinRowBody coin={row.coin} />
         </Link>
       );
@@ -376,10 +387,10 @@ export function SearchSheet() {
       {groups.length || empty || failed || loading ? (
         <div className={styles.res} ref={results}>
           {noCoins ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
-          <div aria-busy={loading || undefined} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={loading || undefined} role="listbox">
+          <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">
             {groups.map(groupOf)}
           </div>
-          <SearchPendingStatus hasResults={groups.length > 0} loading={loading} />
+          <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
           {empty ? <EmptyState role="status" title={empty} /> : null}
           {failed ? (
             <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Search isn’t available right now">

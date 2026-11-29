@@ -10,7 +10,7 @@ const motion = recordAnimations();
 Object.assign(document, { oninput: null });
 Object.assign(window, { getSelection: () => ({ rangeCount: 0, anchorNode: null, anchorOffset: 0, focusNode: null, focusOffset: 0 }) });
 
-const { act } = await import("react");
+const { act, startTransition, Suspense, use, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { ShellActionsProvider, useShellAction, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
@@ -40,7 +40,23 @@ function CoinOpener({ opened }: Readonly<{ opened: (string | undefined)[] }>) {
 async function mount(t: TestContext, coin: SocialTradeCoin) {
   const opened: (string | undefined)[] = [];
   const pushed: string[] = [];
-  const router = { push: (href: string) => void pushed.push(href), replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
+  const destination = Promise.withResolvers<void>();
+  function Router() {
+    const [navigating, setNavigating] = useState(false);
+    if (navigating) use(destination.promise);
+    const router = { push: (href: string) => {
+      pushed.push(href);
+      startTransition(() => setNavigating(true));
+    } } as AppRouterInstance;
+    return <AppRouterContext value={router}>
+      <SocialViewerProvider callsign="kaimoreno" signedIn>
+        <ShellActionsProvider>
+          <CoinOpener opened={opened} />
+          <SearchSheet />
+        </ShellActionsProvider>
+      </SocialViewerProvider>
+    </AppRouterContext>;
+  }
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -54,14 +70,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin) {
     root.render(
       withQueryClient(
         queries,
-        <AppRouterContext value={router}>
-          <SocialViewerProvider callsign="kaimoreno" signedIn>
-            <ShellActionsProvider>
-              <CoinOpener opened={opened} />
-              <SearchSheet />
-            </ShellActionsProvider>
-          </SocialViewerProvider>
-        </AppRouterContext>,
+        <Suspense><Router /></Suspense>,
       ),
     ),
   );
@@ -77,7 +86,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin) {
     queries.clear();
     container.parentNode?.removeChild(container);
   });
-  return { opened, pushed };
+  return { opened, pushed, destination };
 }
 
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -98,13 +107,18 @@ test("a coin without a Blast page is displayed without a wallet sheet action", a
   assert.deepEqual(pushed, [], "no navigation");
 });
 
-test("Enter on a Blast launch result closes search and opens the coin page", async (t) => {
-  const { opened, pushed } = await mount(t, { ...NIMBUS, launch_id: hex(25) });
+test("opening a coin keeps search over Home until the destination is ready", async (t) => {
+  const { opened, pushed, destination } = await mount(t, { ...NIMBUS, launch_id: hex(25) });
   const input = document.querySelector<HTMLElement>('input[role="combobox"]') as TestElement;
   input.focus();
   await act(async () => void input.dispatchEvent(testEvent("keydown", { key: "Enter", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })));
   await act(async () => motion.finishAll());
   assert.deepEqual(pushed, [`/coin/${encodeURIComponent(NIMBUS.coin_type)}`]);
   assert.deepEqual(opened, []);
+  assert.ok(sheet(), "Home stays covered while the coin route is pending");
+  await act(async () => void input.dispatchEvent(testEvent("keydown", { key: "Enter" })));
+  assert.equal(pushed.length, 1, "one navigation while the destination is pending");
+  await act(async () => destination.resolve());
+  await act(async () => motion.finishAll());
   assert.equal(sheet(), null);
 });
