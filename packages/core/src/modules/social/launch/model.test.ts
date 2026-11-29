@@ -74,6 +74,18 @@ test("a supplied creator X recipient must resolve to a nonempty handle before pu
   assert.equal(parseLaunchDraft(finished({ creator_x_handle: " @Mira " })).creator_x_handle, "Mira");
 });
 
+test("the creator fee field keeps the wallet default, valid overrides and invalid input distinct", () => {
+  const issues = (input: string) => launchIssues(parseLaunchDraft(finished({ creator_fee_recipient: input })), { rules: RULES, logoUrl: "logo" })
+    .filter(({ section }) => section === "fees");
+  const wallet = `0x${"1".repeat(64)}`;
+  for (const input of ["", "  ", wallet, "@Mira"]) assert.deepEqual(issues(input), [], input);
+  for (const input of [wallet + "1", "0x123", `0x${"0".repeat(64)}`, "@", "@@Mira", "https://x.com/Mira"]) {
+    assert.equal(issues(input)[0]?.path, "creator_fee_recipient", input);
+  }
+  assert.equal(parseLaunchDraft(finished({ creator_fee_recipient: "  " })).creator_fee_recipient, "");
+  assert.throws(() => parseLaunchDraft(finished({ creator_fee_recipient: "", creator_x_handle: "Mira" })));
+});
+
 test("curve and pool shares stay fixed while recipients consume the 0xdead remainder", () => {
   const draft = finished({ curve_bps: 5_000, pool_bps: 2_000 });
   const split = launchSplit(draft, RULES);
