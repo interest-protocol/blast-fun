@@ -18,7 +18,6 @@ import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
@@ -26,7 +25,6 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { AmountPresets } from "../coins/AmountPresets.tsx";
 import coinStyles from "../coins/coins.module.css";
 import { priceQuery } from "../prices/price-client.ts";
-import { fmtLive } from "../trade/trade-ticket.ts";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { bridgeInReceipt, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
@@ -35,7 +33,7 @@ import {
   actionLabel,
   actionPending,
   actionReason,
-  amountAtoms,
+  parseBridgeAmount,
   BALANCE_FAILED_TEXT,
   bridgeAction,
   bridgeBalanceText,
@@ -67,7 +65,7 @@ import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
-import { BridgeQuoteSummary, type BridgeQuoteDetails } from "./BridgeQuoteSummary.tsx";
+import { BridgeQuoteLoading, BridgeQuoteSummary, type BridgeQuoteDetails } from "./BridgeQuoteSummary.tsx";
 import { clearEvmSubmission, evmSubmission, readEvmSubmission, withEvmSubmissionLock } from "./evm-submission.ts";
 import { BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
 import { isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
@@ -572,7 +570,7 @@ function useBridgeInputs(choice?: BridgeChainChoice) {
   const chooseToken = (next: SourceToken) => {
     if (next.mayan === token.mayan) return;
     setToken(next);
-    setToIndex(next === info.tokens[1] ? 1 : 0);
+    setToIndex(next.mayan === info.tokens[1].mayan ? 1 : 0);
     setAmount("");
   };
   return { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken };
@@ -629,12 +627,12 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
     busy: send.busy ? send.busyText : null,
     // The record exists while its own wallet prompt is open too, where the busy line leads.
     held: heldLine(unconfirmed),
-    note: solanaLine(send.solanaNotice, solanaSignature) ?? actionReason(insufficient ? { kind: "short" } : action, token),
+    note: solanaLine(send.solanaNotice, solanaSignature) ?? (action.kind === "short" ? null : actionReason(action, token)),
   });
   const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, message: formMessage(line, reads, selection, atoms), pending };
+  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, atoms, action.kind === "wait"), pending };
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -649,8 +647,8 @@ function solanaLine(notice: string | null | undefined, signature: string | null)
   return text ? { tone: "note", text } : null;
 }
 
-function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null) {
-  const quote = !line || line.tone === "short" ? inboundQuoteDetails(reads, selection, atoms) : null;
+function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null, waitingForWallet: boolean) {
+  const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection, atoms) : null;
   const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
   return { hasDescription, line, quote };
 }
@@ -692,10 +690,10 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   const wallet: SourceWallet | null = wallets[info.kind];
   const { solanaAddress, signature, solanaPending } = usePendingSolanaSubmission(wallet);
   const unconfirmed = useUnconfirmedEvmSend(wallet);
-  const atoms = amountAtoms(amount, token);
+  const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
   const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, evmAddress: wallets.evm?.address ?? null });
-  const { action, balance, balanceFailed, balanceLoading, error, message, pending } = formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed });
+  const { action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending } = formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed });
 
   const request = (): BridgeRequest => ({ chain, token, to: selection.to, amountIn64: atoms!.toString(), blastAddress: blastAddress!, sourceAddress: wallet!.address });
   const press = () => pressAction(action.kind, {
@@ -725,48 +723,53 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
 
   return (
     <div className={styles.form}>
-      <div className={styles.panels}>
-        <SendPanel
-          amount={amount}
-          balance={balance}
-          balanceFailed={balanceFailed}
-          balanceLoading={balanceLoading}
-          busy={inputsDisabled}
-          chain={chain}
-          id={id}
-          onAmount={changed(setAmount)}
-          onRetryBalance={() => { void reads.balance.refetch(); }}
-          onToken={changed(chooseToken)}
-          sdk={sdk}
-          token={token}
-        >
-          <ChainChoice side="From" chain={chain} disabled={locked} onChange={changed(chooseChain)} />
-          {source.current ? (
-            <SourceWalletMenu
-              current={source.current}
-              disabled={send.busy}
-              fallbackFocus={button}
-              onChoose={changed((next: string) => wallets.choose(info.kind, next))}
-              onConnect={() => wallets.connect(info.kind)}
-              onDisconnect={() => { wallets.disconnect(info.kind); send.dismissFailed(); }}
-              options={source.options}
-            />
-          ) : null}
-        </SendPanel>
-        <BridgeDirection chain={chain} disabled={send.busy} flipRef={flipRef} onFlip={onFlip} />
-        <GetPanel
-          blastAddress={blastAddress}
-          busy={inputsDisabled}
-          facts={reads.facts}
-          onTo={changed(setToIndex)}
-          refreshing={reads.refreshing}
-          toIndex={toIndex}
-          waiting={reads.waiting && !error}
-        />
+      <div className={styles.body}>
+        <div className={styles.panels}>
+          <SendPanel
+            amount={amount}
+            amountError={amountError}
+            amountWarning={insufficient ? actionReason({ kind: "short" }, token)?.text : undefined}
+            balance={balance}
+            balanceFailed={balanceFailed}
+            balanceLoading={balanceLoading}
+            busy={inputsDisabled}
+            chain={chain}
+            id={id}
+            onAmount={changed(setAmount)}
+            onRetryBalance={() => { void reads.balance.refetch(); }}
+            onToken={changed(chooseToken)}
+            sdk={sdk}
+            token={token}
+          >
+            <ChainChoice side="From" chain={chain} disabled={locked} onChange={changed(chooseChain)} />
+            {source.current ? (
+              <SourceWalletMenu
+                current={source.current}
+                disabled={send.busy}
+                fallbackFocus={button}
+                onChoose={changed((next: string) => wallets.choose(info.kind, next))}
+                onConnect={() => wallets.connect(info.kind)}
+                onDisconnect={() => { wallets.disconnect(info.kind); send.dismissFailed(); }}
+                options={source.options}
+              />
+            ) : null}
+          </SendPanel>
+          <BridgeDirection chain={chain} disabled={send.busy} flipRef={flipRef} onFlip={onFlip} />
+          <GetPanel
+            blastAddress={blastAddress}
+            busy={inputsDisabled}
+            facts={reads.facts}
+            onTo={changed(setToIndex)}
+            refreshing={reads.refreshing}
+            toIndex={toIndex}
+            waiting={reads.waiting && !error}
+          />
+        </div>
+        {/* The button's "Bridge at new rate" says it on screen. */}
+        {send.rateChanged ? <p className="sr-only" role="status">The quote changed. Review it before continuing.</p> : null}
+        <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />
+        <BridgeFooter now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={mergeRows(send.sent, reads.history.data ?? [])} sdk={sdk} />
       </div>
-      {/* The button's "Bridge at new rate" says it on screen. */}
-      {send.rateChanged ? <p className="sr-only" role="status">The quote changed. Review it before continuing.</p> : null}
-      <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} />
       <ActionButton
         busyText={send.busyText}
         describedBy={message.hasDescription ? noteId : undefined}
@@ -777,7 +780,6 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
         ref={button}
       />
       <LossStep send={send} />
-      <BridgeFooter now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={mergeRows(send.sent, reads.history.data ?? [])} sdk={sdk} />
     </div>
   );
 }
@@ -811,17 +813,18 @@ function ActionButton({ label, pending, disabled, describedBy, onPress, busyText
 }
 
 /** The quote and any action note above the button. */
-function MessageLine({ line, noteId, quote, signature, refreshing }: Readonly<{
+function MessageLine({ line, noteId, quote, signature, refreshing, waiting }: Readonly<{
   line: CardLine | null;
   noteId: string;
   quote: BridgeQuoteDetails | null;
   refreshing: boolean;
+  waiting: boolean;
   signature: string | null;
 }>) {
   return (
     <div className={styles.messageSlot} id={noteId}>
       <div className={styles.quoteMessage}>
-        {quote ? <BridgeQuoteSummary quote={quote} refreshing={refreshing} /> : null}
+        {quote ? <BridgeQuoteSummary quote={quote} refreshing={refreshing} /> : waiting ? <BridgeQuoteLoading /> : null}
         {line ? <MessageText line={line} signature={line.tone === "error" || line.tone === "note" ? signature : null} /> : null}
       </div>
     </div>
@@ -889,9 +892,11 @@ function pressAction(kind: BridgeAction["kind"], handlers: PressHandlers): void 
   }
 }
 
-function SendPanel({ id, amount, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{
+function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{
   id: string;
   amount: string;
+  amountError?: string;
+  amountWarning?: string;
   onAmount: (amount: string) => void;
   balance: bigint | undefined;
   balanceFailed: boolean;
@@ -907,6 +912,7 @@ function SendPanel({ id, amount, onAmount, balance, balanceFailed, balanceLoadin
 }>) {
   // No wallet, or a read that failed, shows no figure.
   const balanceText = balance === undefined ? NO_VALUE : `${bridgeBalanceText(balance, token.decimals)} ${token.symbol}`;
+  const amountNote = amountError ?? amountWarning;
   return (
     <div className={coinStyles.amt}>
       <div className={styles.sourceRow}>{children}</div>
@@ -914,23 +920,24 @@ function SendPanel({ id, amount, onAmount, balance, balanceFailed, balanceLoadin
       <div className={coinStyles.amtRow}>
         <AmountFit value={amount}>
           <TextField
+            aria-describedby={amountNote ? `${id}-amount-note` : undefined}
+            aria-invalid={Boolean(amountError) || undefined}
             autoComplete="off"
             className={styles.amountInput}
             data-coin-focus=""
             disabled={busy}
             id={`${id}-amount`}
             inputMode="decimal"
-            onChange={(event) => onAmount(fmtLive(decimalText(event), token.decimals))}
-            onDrop={(event) => dropDecimal(event, (text) => onAmount(fmtLive(text, token.decimals)))}
-            onPaste={(event) => pasteDecimal(event, (text) => onAmount(fmtLive(text, token.decimals)))}
+            onChange={(event) => onAmount(event.currentTarget.value)}
             placeholder="0"
             value={amount}
           />
         </AmountFit>
         <SourceTokenPicker chain={chain} disabled={busy} key={chain} onChange={onToken} sdk={sdk} token={token} />
       </div>
-      <div className={coinStyles.amtFoot}>
-        <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : `Balance ${balanceText}`}</span>
+      <div className={clsx(coinStyles.amtFoot, styles.amountBalance)}>
+        {amountNote ? <span className={styles.amountError} id={`${id}-amount-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
+        {!amountError ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : `Balance ${balanceText}`}</span> : null}
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (
@@ -961,7 +968,7 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
   return (
     <div aria-live="polite" className={clsx(coinStyles.amt, coinStyles.amtOut)}>
       <div className={coinStyles.amtTop}>
-        <span className={coinStyles.lbl}>You get on Sui</span>
+        <span className={coinStyles.lbl}>Estimated on Sui</span>
       </div>
       <div className={coinStyles.amtRow}>
         <AmountFit value={amount}>

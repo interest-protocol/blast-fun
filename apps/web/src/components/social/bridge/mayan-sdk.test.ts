@@ -136,6 +136,26 @@ for (const only of [FAST, MCTP]) {
   });
 }
 
+test("a quote expiring during wallet setup never opens a signing prompt or saves a send record", async (t) => {
+  const start = Date.now();
+  const quote = fresh(FAST);
+  const sent: Sent[] = [];
+  const wallet = recordingWallet(sent);
+  const sdk = mayanSdk();
+  let time = start;
+  t.mock.method(Date, "now", () => time);
+  const lateWallet: EvmWallet = { ...wallet, provider: async () => {
+    time = Number(quote.deadline64) * 1000;
+    return wallet.provider();
+  } };
+  await assert.rejects(
+    sdk.send(quote, REQUEST, lateWallet, () => assert.fail("no signature"), new AbortController().signal),
+    /Bridge quote refused before signing: expired/,
+  );
+  assert.deepEqual(sent, []);
+  assert.equal(readEvmSubmission(SOURCE), null);
+});
+
 test("a wallet that sends and then answers with an error is not asked to send again", async (t) => {
   await fakeMayan(t, [fresh(FAST)]);
   const sdk = mayanSdk();

@@ -164,7 +164,18 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
     sources: { evm: evmChoice.shown, solana: solanaChoice.shown },
     // The wallet picked in Privy's picker is the one that pays, even when it was already connected.
     connect: (kind) => connectWallet(
-      { walletChainType: kind === "evm" ? "ethereum-only" : "solana-only" },
+      {
+        description: outgoing
+          ? `Choose a wallet to receive on ${CHAINS[chain].label}.`
+          : `Choose a wallet to send from ${CHAINS[chain].label}.`,
+        ...(kind === "evm" ? {
+          walletChainType: "ethereum-only",
+          walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "rainbow", "wallet_connect_qr"],
+        } : {
+          walletChainType: "solana-only",
+          walletList: ["detected_solana_wallets", "phantom", "solflare", "backpack", "jupiter", "wallet_connect_qr_solana"],
+        }),
+      },
       (wallet) => choices[kind].pick({ app: wallet.meta.name, address: wallet.address }),
     ),
     choose: (kind, id) => choices[kind].choose(id),

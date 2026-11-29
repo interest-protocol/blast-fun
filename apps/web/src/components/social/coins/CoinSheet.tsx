@@ -263,7 +263,8 @@ function walletFailureMessage(wallet: Extract<CoinSheetWallet, { status: "error"
   return wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" });
 }
 
-function swapDialogClassName(screen: CoinScreen, outCoin: WalletCoinView): string | undefined {
+function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
+  if (screen.kind === "bridge" && bridgeEnabled) return styles.bridgeScreen;
   const isSwap = screen.kind === "pickt" || (screen.kind === "trade" && !outCoin.presale?.inPresale);
   return isSwap ? styles.swapDialog : undefined;
 }
@@ -539,7 +540,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
     }
   };
   const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && outCoin.presale?.inPresale);
-  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, swapDialogClassName(shown, outCoin))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <p className={styles.status} role="alert">{walletFailureMessage(props.wallet)} <button className="btn btn-quiet btn-sm" onClick={props.onRetry} type="button">Try again</button></p> : null}</div>;
+  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <p className={styles.status} role="alert">{walletFailureMessage(props.wallet)} <button className="btn btn-quiet btn-sm" onClick={props.onRetry} type="button">Try again</button></p> : null}</div>;
 }
 
 function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: string; quoteSymbol?: string }>) {

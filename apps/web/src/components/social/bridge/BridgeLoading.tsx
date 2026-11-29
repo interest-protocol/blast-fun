@@ -12,23 +12,25 @@ import styles from "./bridge.module.css";
 export function BridgeLoading() {
   return (
     <SkeletonRegion className={clsx(styles.form, styles.loadingWait)} label="Loading Bridge to Sui">
-      <div aria-hidden="true" className={styles.panels}>
-        <div className={coinStyles.amt}>
-          <div className={styles.sourceRow}><SkeletonBox className={styles.chainsLoading} /></div>
-          <div className={clsx(coinStyles.amtRow, styles.amountLoading)}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
-          <div className={coinStyles.amtFoot}><SkeletonText>Balance 0.0000</SkeletonText></div>
-          <div className={styles.amountPresets}><SkeletonBox className={styles.presetsLoading} /></div>
+      <div className={styles.body}>
+        <div aria-hidden="true" className={styles.panels}>
+          <div className={coinStyles.amt}>
+            <div className={styles.sourceRow}><SkeletonBox className={styles.chainsLoading} /></div>
+            <div className={clsx(coinStyles.amtRow, styles.amountLoading)}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
+            <div className={coinStyles.amtFoot}><SkeletonText>Balance 0.0000</SkeletonText></div>
+            <div className={styles.amountPresets}><SkeletonBox className={styles.presetsLoading} /></div>
+          </div>
+          <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+            <div className={coinStyles.amtTop}><span><SkeletonText>Estimated on Sui</SkeletonText></span></div>
+            <div className={coinStyles.amtRow}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
+            <div className={clsx(coinStyles.amtFoot, styles.recipient)}><SkeletonText>Your Blast wallet</SkeletonText></div>
+            <div className={styles.facts} data-empty="true" />
+          </div>
         </div>
-        <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
-          <div className={coinStyles.amtTop}><span><SkeletonText>You get on Sui</SkeletonText></span></div>
-          <div className={coinStyles.amtRow}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
-          <div className={clsx(coinStyles.amtFoot, styles.recipient)}><SkeletonText>Your Blast wallet</SkeletonText></div>
-          <div className={styles.facts} data-empty="true" />
-        </div>
+        <div className={styles.messageSlot} />
+        <div className={styles.footer}><p className={styles.powered}>Powered by Mayan</p></div>
       </div>
-      <div className={styles.messageSlot} />
-      <SkeletonBox className={styles.actionLoading} />
-      <div className={styles.footer}><p className={styles.powered}>Powered by Mayan</p></div>
+      <SkeletonBox className={clsx(styles.action, styles.actionLoading)} />
     </SkeletonRegion>
   );
 }

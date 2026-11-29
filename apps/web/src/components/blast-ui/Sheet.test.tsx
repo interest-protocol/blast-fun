@@ -379,6 +379,26 @@ test("OA-28 M2: Escape is heard on the document: with focus fallen to <body> it 
 });
 
 
+test("Escape belongs to the portaled wallet picker before the sheet underneath", async (t) => {
+  const calls = await mount(t);
+  await open();
+  await settle();
+  const picker = document.createElement("div");
+  picker.id = "privy-dialog";
+  picker.setAttribute("aria-modal", "true");
+  document.body.appendChild(picker);
+  t.after(() => picker.remove());
+  const escape = testEvent("keydown", { key: "Escape" });
+  await act(async () => void picker.dispatchEvent(escape));
+  assert.equal(escape.defaultPrevented, false, "Privy's key handler remains able to dismiss the wallet picker");
+  assert.equal(calls.requests.length, 0, "closing the picker leaves the sheet open");
+
+  picker.remove();
+  await act(async () => void document.body.dispatchEvent(testEvent("keydown", { key: "Escape" })));
+  assert.equal(calls.requests.length, 1);
+  await settle();
+});
+
 test("a closing phone sheet can be caught and pulled back; it stays modal after settling", async (t) => {
   const calls = await mount(t, { phone: true });
   await open();

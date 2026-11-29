@@ -6,6 +6,11 @@ export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: strin
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   account_switch_failed: "Could not switch accounts. Try again.",
+  bridge_amount_invalid: "Enter a positive number like 0.01.",
+  bridge_amount_precision: "Use fewer decimal places.",
+  bridge_settlement_failed: "Couldn’t check your last send. Try again.",
+  bridge_no_route: "No route for this amount. Try a different amount.",
+  bridge_quote_failed: "Could not get a quote. Try again.",
   music_playback_failed: "Playback failed. Turn music off and back on to retry.",
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",

@@ -8,6 +8,7 @@ import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+import { CHAINS } from "./bridge-model.ts";
 import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
@@ -46,7 +47,7 @@ type Calls = { quotes: Array<string | undefined>; sends: number; approves: numbe
 /** The fake Mayan: each quote call takes the next answer (the last one repeats). */
 function fakeSdk(calls: Calls, answers: ReadonlyArray<Quote | Error>, overrides: Partial<BridgeSdk> = {}): BridgeSdk {
   return {
-    tokens: async () => [],
+    tokens: async (chain) => [...CHAINS[chain].tokens],
     async quote(input) {
       calls.quotes.push(input.swapper);
       const answer = answers[Math.min(calls.quotes.length - 1, answers.length - 1)]!;
@@ -120,7 +121,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   await render(wallet);
   const button = () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]")!;
   const text = () => container.textContent ?? "";
-  const summary = () => [...container.querySelectorAll<HTMLElement>("[role=status]")]
+  const summary = () => [...container.querySelectorAll<HTMLElement>("[role=status]:not([aria-busy=true])")]
     .find((element) => element.textContent?.startsWith("You send"));
   /** Muted diagnostics rendered beside the public error messages. */
   const codes = () => [...container.querySelectorAll(".err-code")].map((line) => line.textContent?.trim()).join(" ");
@@ -303,7 +304,8 @@ test("a search picks a catalog token by its contract and quotes its own decimals
   const form = await mount(fakeSdk(calls, [QUOTE], {
     tokens: async (chain) => {
       assert.equal(chain, "base");
-      return [token];
+      const [native, stable] = CHAINS[chain].tokens;
+      return [native, { ...stable, variant: "native" }, token];
     },
     quote: async (input) => {
       requests.push(input);
@@ -314,15 +316,24 @@ test("a search picks a catalog token by its contract and quotes its own decimals
   try {
     const trigger = form.container.querySelector<HTMLButtonElement>("[aria-label^='Coin to send:']")!;
     await act(async () => trigger.click());
+    const stable = await waitFor(() => [...dom.document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent?.includes("USDCNative on Base")), "the USDC catalog entry");
+    await act(async () => stable.click());
+    await act(async () => motion.finishAll());
+    assert.equal(form.container.querySelector("[aria-label='Coin to receive'] [aria-pressed='true']")?.textContent, "USDC");
+    await act(async () => trigger.click());
     const search = await waitFor(() => dom.document.querySelector<HTMLInputElement>("[aria-label='Search tokens']"), "the token search");
     assert.equal(search.closest("[role=dialog]")?.getAttribute("aria-modal"), "true");
     await waitFor(() => dom.document.activeElement === search, "the token search takes focus");
+    const dialog = search.closest("[role=dialog]")!;
+    const native = () => [...dialog.querySelectorAll("button")].some((button) => button.textContent?.includes("ETHNative on Base"));
+    assert.ok(native());
     await act(async () => {
       setInputValue(search, token.mayan);
       search.dispatchEvent(testEvent("input"));
     });
     const match = () => [...dom.document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.includes("Coinbase Wrapped BTC"));
     await waitFor(() => !!match(), "the matching catalog token");
+    assert.ok(!native());
     await act(async () => match()!.click());
     await act(async () => motion.finishAll());
     assert.equal(trigger.getAttribute("aria-label"), "Coin to send: CBBTC");
@@ -336,6 +347,7 @@ test("a search picks a catalog token by its contract and quotes its own decimals
     assert.equal(requests[0]!.token.mayan, token.mayan);
     assert.equal(requests[0]!.amountIn64, "20000");
     await waitFor(() => /Code: bridge_no_route\./.test(form.codes()), "the no-route message");
+    assert.match(form.text(), /Choose USDC as the coin to send/);
     assert.equal(form.blocked(), true);
     assert.equal(form.button().hasAttribute("aria-busy"), false, "a refused price is not still on its way");
     assert.equal(calls.sends, 0);
@@ -345,6 +357,33 @@ test("a search picks a catalog token by its contract and quotes its own decimals
   }
 });
 
+
+test("invalid source amounts stay in the input and cannot reuse a usable quote", async () => {
+  const calls = newCalls();
+  const form = await mount(fakeSdk(calls, [QUOTE]), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    const amount = form.container.querySelector<HTMLInputElement>("input[inputmode=decimal]")!;
+    const quotes = calls.quotes.length;
+    for (const value of ["1e-3", "-0.01"]) {
+      await act(async () => {
+        setInputValue(amount, value);
+        amount.dispatchEvent(testEvent("input"));
+      });
+      assert.equal(amount.value, value);
+      assert.equal(amount.getAttribute("aria-invalid"), "true");
+      assert.match(form.text(), /Enter a positive number/);
+      assert.equal(form.summary(), undefined);
+      assert.equal(form.blocked(), true);
+      await act(async () => form.button().click());
+    }
+    assert.equal(calls.quotes.length, quotes);
+    assert.equal(calls.sends, 0);
+  } finally {
+    await form.unmount();
+  }
+});
 
 test("a checked quote bridges on one press, lists the row and reports the arrival once", async () => {
   const calls = newCalls();
@@ -356,7 +395,7 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     assert.equal(form.container.querySelector<HTMLInputElement>("[inputmode=decimal]")?.value, "500");
     await form.type("20");
     await waitFor(() => form.summary(), "the quote summary");
-    assert.equal(form.quoteText(), "You send20 USDC→Minimum on Sui29.3968 SUIRefundBase wallet");
+    assert.equal(form.quoteText(), "You send20 USDC→Minimum receive29.3968 SUIOn SuiRefund if the transfer failsBase wallet");
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/coins/usdc.svg", "/blast-ui/coins/sui.svg", "/blast-ui/chains/base.svg",
     ]);
@@ -568,17 +607,21 @@ test("closing Bridge while the fresh quote is on its way opens no wallet", async
   let release: (quote: Quote) => void = () => undefined;
   const sdk = fakeSdk(calls, [QUOTE]);
   const form = await mount({ ...sdk, quote: (input) => hold ? new Promise<Quote>((resolve) => { calls.quotes.push(input.swapper); release = resolve; }) : sdk.quote(input) }, calls);
-  await form.pickUsdc();
-  await form.type("20");
-  hold = true;
-  const asked = calls.quotes.length;
-  await act(async () => form.button().click());
-  await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
-  await form.hide();
-  await act(async () => release(QUOTE));
-  await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
-  assert.equal(calls.sends, 0);
-  await form.unmount();
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    hold = true;
+    const asked = calls.quotes.length;
+    await act(async () => form.button().click());
+    await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
+    await form.hide();
+    await act(async () => release(QUOTE));
+    await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
+    assert.equal(calls.sends, 0);
+  } finally {
+    release(QUOTE);
+    await form.unmount();
+  }
 });
 
 test("a press made before the sheet started closing opens no wallet, even after a reopen, and the next press sends", async () => {
@@ -606,6 +649,7 @@ test("a press made before the sheet started closing opens no wallet, even after 
     await form.press();
     assert.equal(calls.sends, 1);
   } finally {
+    release(QUOTE);
     await form.unmount();
   }
 });
@@ -645,7 +689,7 @@ test("after a failed send, the first press only clears it, so the press that sen
     await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the failure is cleared");
     assert.equal(calls.sends, 1, "clearing a failure sends nothing");
-    assert.equal(form.quoteText(), "You send20 USDC→Minimum on Sui29.3968 SUIRefundBase wallet");
+    assert.equal(form.quoteText(), "You send20 USDC→Minimum receive29.3968 SUIOn SuiRefund if the transfer failsBase wallet");
     await form.press();
     assert.equal(calls.sends, 2);
   } finally {
@@ -680,6 +724,7 @@ test("an amount over the balance is announced politely, since it comes and goes 
     await act(async () => { setInputValue(input, "2000"); input.dispatchEvent(testEvent("input")); });
     const line = await waitFor(() => [...form.container.querySelectorAll("[role=status]")].find((element) => element.textContent === "Not enough USDC."), "the balance line");
     assert.ok(line);
+    assert.equal(input.getAttribute("aria-describedby"), line.id);
     assert.equal(form.container.querySelector("[role=alert]"), null);
     assert.equal(form.blocked(), true);
   } finally {
@@ -806,13 +851,18 @@ test("history can confirm a watched bridge before the status read does", async (
 test("closing Bridge while the SDK prepares the send aborts it before the wallet", async () => {
   const calls = newCalls();
   let seen: AbortSignal | null = null;
-  const form = await mount(fakeSdk(calls, [QUOTE], { send: (_quote, _request, _wallet, _onSigned, signal) => { seen = signal; return new Promise<string>(() => undefined); } }), calls);
-  await form.pickUsdc();
-  await form.type("20");
-  await act(async () => form.button().click());
-  await waitFor(() => seen !== null, "the SDK has the send");
-  assert.equal(seen!.aborted, false);
-  await form.unmount();
+  const sending = Promise.withResolvers<string>();
+  const form = await mount(fakeSdk(calls, [QUOTE], { send: (_quote, _request, _wallet, _onSigned, signal) => { seen = signal; return sending.promise; } }), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await act(async () => form.button().click());
+    await waitFor(() => seen !== null, "the SDK has the send");
+    assert.equal(seen!.aborted, false);
+  } finally {
+    await form.unmount();
+    if (seen) await act(async () => sending.reject(new Error("The sheet closed")));
+  }
   assert.equal(seen!.aborted, true);
 });
 
@@ -1290,7 +1340,7 @@ test("direct Fast MCTP explains the estimate and fee change before sending", asy
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
-    assert.equal(form.quoteText(), "You send20 USDC→Estimate on Sui19.9803 USDC");
+    assert.equal(form.quoteText(), "You send20 USDC→Estimated receive19.9803 USDCOn Sui");
     assert.match(form.text(), /Fee\$0\.02/);
     assert.doesNotMatch(form.text(), /Route|Mayan Blink|Fast MCTP/);
     await form.press();
@@ -1314,12 +1364,12 @@ test("a second press cannot replace an auction minimum with a direct estimate", 
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
-    assert.match(form.quoteText(), /Minimum on Sui19 USDCRefundAfter feesTo your Blast walletUSDC/);
+    assert.match(form.quoteText(), /Minimum receive19 USDCOn SuiRefund if the transfer failsAfter feesTo your Blast walletUSDC/);
     await form.press();
     await waitFor(() => Boolean(sheet()), "loss confirmation for the auction quote");
     await act(async () => sheetButton("Send").click());
     await closeSheet();
-    await waitFor(() => /Estimate on Sui19\.9803 USDC/.test(form.quoteText()), "replacement estimate");
+    await waitFor(() => /Estimated receive19\.9803 USDCOn Sui/.test(form.quoteText()), "replacement estimate");
     assert.equal(calls.sends, 0);
     assert.doesNotMatch(form.quoteText(), /Refund/);
   } finally {
@@ -1335,7 +1385,7 @@ test("a worst case under 3% reads both prices once and sends on one press", asyn
     await form.type("0.01");
     assert.equal(prices.length, 0, "typing reads no price");
     assert.equal(form.text().split("24.4211").length - 1, 1, "the minimum appears once");
-    assert.match(form.quoteText(), /RefundAfter feesTo your Blast walletUSDC/, "an auction order says what comes back");
+    assert.match(form.quoteText(), /Refund if the transfer failsAfter feesTo your Blast walletUSDC/, "an auction order says what comes back");
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/sui.svg", "/blast-ui/coins/usdc.svg",
     ]);
@@ -1458,7 +1508,7 @@ test("a Blink quote alone sends, with its own refund wording", async () => {
   try {
     await form.pickUsdc();
     await form.type("20");
-    assert.match(form.quoteText(), /RefundBase wallet/);
+    assert.match(form.quoteText(), /Refund if the transfer failsBase wallet/);
     await form.press();
     // The fixed test clock is older than the stubbed price, so the price counts as fresh.
     assert.equal(calls.sends, 1);
@@ -1475,7 +1525,7 @@ test("signed out with no wallet, any pair shows price, minimum, fee and time, an
     await form.type("0.01");
     const shown = form.text().replaceAll(" ", " ");
     assert.match(shown, /24\.7917/);
-    assert.match(form.quoteText(), /You send0\.01 ETH→Minimum on Sui24\.4211 SUI/);
+    assert.match(form.quoteText(), /You send0\.01 ETH→Minimum receive24\.4211 SUIOn Sui/);
     assert.match(shown, /Fee\$0\.04/);
     assert.match(shown, /ArrivesAbout 35 s/);
     assert.equal(bodies.length, 1);
@@ -1508,7 +1558,7 @@ for (const [name, failure] of [["Mayan's own 5xx", JSON.stringify({ code: "INTER
     const form = await liveCard(realQuotes(calls), calls);
     try {
       await form.type("0.01");
-      assert.match(form.quoteText(), /Minimum on Sui/);
+      assert.match(form.quoteText(), /Minimum receive/);
       assert.equal(bodies.length, 2);
     } finally {
       await form.unmount();
@@ -1521,7 +1571,7 @@ test("a dropped connection, as the browser reports it, is asked again", async ()
   const form = await liveCard(funded(calls, [new TypeError("Network request failed"), ETH_TO_SUI]), calls);
   try {
     await form.type("0.01");
-    assert.match(form.quoteText(), /Minimum on Sui/);
+    assert.match(form.quoteText(), /Minimum receive/);
     assert.equal(calls.quotes.length, 2);
   } finally {
     await form.unmount();

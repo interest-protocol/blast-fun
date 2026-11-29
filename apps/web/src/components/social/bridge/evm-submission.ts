@@ -43,10 +43,11 @@ function userSaidNo(error: unknown): boolean {
 }
 
 /** The wallet's provider, keeping the record around `eth_sendTransaction`. */
-export function recordingProvider(provider: Eip1193, address: string, chain: BridgeChain): Eip1193 {
+export function recordingProvider(provider: Eip1193, address: string, chain: BridgeChain, check?: () => void): Eip1193 {
   return {
     async request(args) {
       if (args.method !== "eth_sendTransaction") return provider.request(args);
+      check?.();
       saveSendRecord(keyFor(address), `${chain}:${Date.now()}`);
       let answer: unknown;
       try {

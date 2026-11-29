@@ -10,7 +10,10 @@ export async function fetchSourceTokens(chain: BridgeChain): Promise<SourceToken
   const tokens = await fetchTokenList(chain, false, [...standards]);
   const chainId = info.chainId ?? 0;
   const wormholeId = getWormholeChainIdByName(chain);
-  const known = new Set(info.tokens.map((token) => sourceAddressKey(chain, token.mayan)));
+  const [native, defaultStable] = info.tokens;
+  const stableAddress = sourceAddressKey(chain, defaultStable.mayan);
+  let stable = defaultStable;
+  const known = new Set([sourceAddressKey(chain, native.mayan)]);
   const catalog: SourceToken[] = [];
   for (const token of tokens) {
     if (token.verified !== true || token.chainId !== chainId || token.wChainId !== wormholeId) continue;
@@ -19,9 +22,15 @@ export async function fetchSourceTokens(chain: BridgeChain): Promise<SourceToken
     const symbol = token.symbol?.trim();
     if (!symbol || !address || known.has(address)) continue;
     known.add(address);
+    const variant = tokenVariant(chain, token, address);
+    if (address === stableAddress) {
+      stable = { ...defaultStable, name: token.name?.trim(), variant };
+      continue;
+    }
     catalog.push({
       symbol,
       name: token.name?.trim(),
+      variant,
       mayan: address,
       decimals: token.decimals,
       native: false,
@@ -30,7 +39,15 @@ export async function fetchSourceTokens(chain: BridgeChain): Promise<SourceToken
       standard: token.standard === "spl" || token.standard === "spl2022" ? token.standard : undefined,
     });
   }
-  return catalog;
+  return [native, stable, ...catalog];
+}
+
+function tokenVariant(chain: BridgeChain, token: Token, address: string): SourceToken["variant"] {
+  const origin = token.realOriginChainId;
+  if (!origin) return undefined;
+  if (origin !== token.wChainId) return "bridged";
+  if (token.realOriginContractAddress && sourceAddressKey(chain, token.realOriginContractAddress) === address) return "native";
+  return undefined;
 }
 
 function catalogAddress(chain: BridgeChain, token: Token): string | null {
