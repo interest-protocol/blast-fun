@@ -553,7 +553,7 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const dayMove = (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move;
   const cap = caps != null || leads;
-  const waiting = (last == null && (prices.usd || cap)) || (caps === null && currency?.reading === true);
+  const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true);
   const change = presaleChange(market, dayMove, last, prices.usd, cap, waiting);
   return { currency, live, last, prices, caps, leads, change };
 }

@@ -111,8 +111,8 @@
 /* The Swap board's top line: the side's label and its balance, 12px muted, at either end. The trade rail's pay line holds its balance chip's height (a line plus 6px of padding, under 24px) from the first paint, so the box does not grow when the balance arrives; lines with no chip keep their own height. */
 .amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .amt[data-ui-field-variant="amount"] > .amtTop { min-height: 1.5rem; }
-/* The pay row holds the coin picker's 44px from the first paint, so the box does not drop when the picker mounts. */
-.amt[data-ui-field-variant="amount"] > .amtRow { min-height: max(44px, 2.75rem); }
+/* Hold the coin picker's 44px in both the trade rail and the swap loading form. */
+.amt[data-ui-field-variant="amount"] > .amtRow, .loadingAmount { min-height: max(44px, 2.75rem); }
 .amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
 /* The balance beside its label: the figure stays on one line, held to its ticker by a no-break space; a long ticker breaks inside itself (the shared `.ticker`), so it shows in full here. */
 .amtTop > span:last-child { min-width: 0; text-align: right; }

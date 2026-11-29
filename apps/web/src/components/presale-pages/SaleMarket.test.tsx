@@ -692,6 +692,7 @@ test("a sale's move keeps its space only while it is on its way, beside the cap 
   const reading = render(true);
   assert.match(chartFoot(reading), held);
   assert.match(reading, /<span>Market cap<\/span><strong>—<\/strong><span class="priceChange" data-held="true"/);
+  assert.match(chartFoot(render(true, { supply: null })), held);
   // The rate is known (USDC at par), and the day's move waits for the pool's first confirmed price.
   const waiting = render(false);
   assert.match(chartFoot(waiting), held);
