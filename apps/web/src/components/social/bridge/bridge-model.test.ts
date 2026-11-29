@@ -8,7 +8,7 @@ import {
   actionLabel,
   actionPending,
   actionReason,
-  amountAtoms,
+  parseBridgeAmount,
   amountText,
   bridgeAction,
   bridgeBalanceText,
@@ -28,12 +28,14 @@ const [ETH, USDC] = CHAINS.base.tokens;
 const [POL] = CHAINS.polygon.tokens;
 
 test("typed amounts become atoms; presets and the balance check keep gas back for native tokens", () => {
-  assert.equal(amountAtoms("20", USDC), 20_000_000n);
-  assert.equal(amountAtoms("1,000.5", USDC), 1_000_500_000n);
-  assert.equal(amountAtoms("0.0000001", USDC), null, "below one atom");
-  assert.equal(amountAtoms("", ETH), null);
-  assert.equal(amountAtoms("abc", ETH), null);
-  assert.equal(amountAtoms("0.01", ETH), 10_000_000_000_000_000n);
+  assert.equal(parseBridgeAmount("20", USDC.decimals).atoms, 20_000_000n);
+  assert.equal(parseBridgeAmount("1,000.5", USDC.decimals).atoms, 1_000_500_000n);
+  assert.deepEqual(parseBridgeAmount("0.0000001", USDC.decimals), { atoms: null, error: "Use up to 6 decimal places." });
+  assert.equal(parseBridgeAmount("", ETH.decimals).atoms, null);
+  for (const input of ["1e-3", "-0.01", "+0.01", "1,2", "0.00.1", "abc"]) {
+    assert.deepEqual(parseBridgeAmount(input, ETH.decimals), { atoms: null, error: "Enter a positive number like 0.01." }, input);
+  }
+  assert.equal(parseBridgeAmount("0.01", ETH.decimals).atoms, 10_000_000_000_000_000n);
 
   assert.equal(presetField(5_000_000n, USDC, "max"), "5");
   assert.equal(presetField(25n, { ...USDC, decimals: 8 }, "max"), "0.00000025");
@@ -82,7 +84,7 @@ test("quote errors read as plain sentences with Mayan's limits, each saying what
   assert.equal(read({ code: "BRIDGE_LIMIT_EXCEEDED", message: "Over capacity." }), "Try a smaller amount. Code: bridge_amount_too_large.");
   assert.equal(read({ code: "ALLOWANCE_TOO_LOW", message: "Over the fast limit." }), "Try a smaller amount. Code: bridge_amount_too_large.");
   assert.equal(read({ code: "SDK_VERSION_TOO_OLD", message: "Upgrade sdk" }), "Paused. You can still deposit on Sui. Code: bridge_paused.");
-  assert.equal(read({ code: "ROUTE_NOT_FOUND" }), "No route for ETH. Try USDC. Code: bridge_no_route.");
+  assert.equal(read({ code: "ROUTE_NOT_FOUND" }), "No route for ETH. Choose USDC as the coin to send. Code: bridge_no_route.");
   assert.equal(read({ code: "ROUTE_NOT_FOUND" }, USDC), "No route for USDC. Try another chain. Code: bridge_no_route.");
   assert.equal(read(new TypeError("Failed to fetch")), "Couldn’t get a price. Code: bridge_quote_failed.");
   assert.equal(read(null), "Couldn’t get a price. Code: bridge_quote_failed.");
@@ -114,7 +116,7 @@ test("the one button names the next step, in order", () => {
     [{ paused: true, signedIn: false }, "Bridge", null, true],
     [{ signedIn: false, sourceConnected: false }, "Sign in", null, false],
     [{ blastAddress: null }, "Bridge", null, true],
-    [{ sourceConnected: false, atoms: null }, "Connect wallet", null, false],
+    [{ sourceConnected: false, atoms: null }, "Connect Base wallet", null, false],
     [{ wrongChain: true }, "Switch to Base", null, false],
     [{ evmUnconfirmed: true, atoms: null }, "I checked, start over", null, false],
     [{ evmUnconfirmed: true, wrongChain: true }, "I checked, start over", null, false],

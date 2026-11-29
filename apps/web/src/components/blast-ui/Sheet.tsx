@@ -100,6 +100,12 @@ export function useSheet(): SheetApi {
 }
 
 const PHONE = "(max-width: 760px)";
+// Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys.
+function privyDialogOwnsKey(event: Event): boolean {
+  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
+    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
+}
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isPhone(): boolean {
@@ -204,7 +210,7 @@ function LiveSheet(props: SheetProps) {
   useEffect(() => {
     if (!mounted || !open || sheet === null) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !isTopSheet(sheet)) return;
+      if (event.key !== "Tab" || !isTopSheet(sheet) || privyDialogOwnsKey(event)) return;
       const focusables = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null);
       if (focusables.length === 0) {
         event.preventDefault();
@@ -273,7 +279,7 @@ function LiveSheet(props: SheetProps) {
     details.cancel();
     details.allowPropagation();
     // The key can reach another sheet after React has closed the top sheet in the same event.
-    if (next || details.reason !== "escape-key" || details.event.defaultPrevented || !isOpen.current || sheet === null || !isTopSheet(sheet)) return;
+    if (next || details.reason !== "escape-key" || details.event.defaultPrevented || privyDialogOwnsKey(details.event) || !isOpen.current || sheet === null || !isTopSheet(sheet)) return;
     details.event.preventDefault();
     latest.current.onRequestClose();
   };

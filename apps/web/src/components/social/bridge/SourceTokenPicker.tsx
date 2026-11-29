@@ -45,7 +45,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
   const folded = term.toLowerCase();
   const addressTerm = sourceAddressKey(chain, term);
   const loading = useDebouncedValue(catalog.isFetching, 300) && catalog.isFetching;
-  const named = [...CHAINS[chain].tokens, ...(catalog.data ?? [])];
+  const named = catalog.data ?? CHAINS[chain].tokens;
   const symbols = new Map<string, number>();
   for (const option of named) {
     const key = option.symbol.toLowerCase();
@@ -54,7 +54,9 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
   const options = term
     ? named.filter((option) => {
       const address = sourceAddressKey(chain, option.mayan);
-      return option.symbol.toLowerCase().includes(folded) || option.name?.toLowerCase().includes(folded)
+      return option.symbol.toLowerCase().includes(folded)
+        || option.name?.toLowerCase().includes(folded)
+        || tokenSubtitle(option, chain)?.toLowerCase().includes(folded)
         || (!option.native && address.includes(addressTerm));
     })
     : named;
@@ -92,6 +94,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         <div className={styles.tokenList}>
           {options.map((option) => {
             const selected = option.mayan === token.mayan;
+            const subtitle = tokenSubtitle(option, chain);
             const duplicate = !option.native && (symbols.get(option.symbol.toLowerCase()) ?? 0) > 1;
             return (
               <div className={styles.tokenRow} key={option.mayan}>
@@ -105,7 +108,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
                   <TokenMark token={option} />
                   <span className={styles.tokenText} data-ui-label="">
                     <b><Ticker bare symbol={option.symbol} /></b>
-                    {option.name && option.name !== option.symbol ? <small>{option.name}</small> : null}
+                    {subtitle ? <small>{subtitle}</small> : null}
                   </span>
                   {selected ? <CheckIcon strong /> : null}
                 </Button>
@@ -126,6 +129,16 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
       </Sheet>
     </>
   );
+}
+
+function tokenSubtitle(token: SourceToken, chain: BridgeChain): string | undefined {
+  if (token.native || token.variant === "native") return `Native on ${CHAINS[chain].label}`;
+  const name = token.name === token.symbol ? undefined : token.name;
+  if (token.variant === "bridged") {
+    const origin = /\(Portal from ([^)]+)\)$/.exec(name ?? "")?.[1];
+    return origin ? `Bridged from ${origin}` : name ? `Bridged · ${name}` : "Bridged";
+  }
+  return name;
 }
 
 function TokenMark({ token }: Readonly<{ token: SourceToken }>) {

@@ -8,6 +8,16 @@
 [data-blast-ui] .sheet.sheet:has(> :is([data-coin-screen="fund"], [data-coin-screen="dep"])) { height: auto; }
 
 .screen { display: flex; flex-direction: column; gap: 1.0625rem; min-width: 0; }
+[data-blast-ui] .sheet.sheet:has(> .bridgeScreen) { overflow: hidden; }
+.screen.bridgeScreen { flex: 1; min-block-size: 0; }
+.screen.bridgeScreen > :is(.head, .status) { flex: none; }
+@media (min-width: 761px) and (max-height: 640px) {
+  [data-blast-ui] .sheet.sheet:has(> .bridgeScreen) {
+    padding-block: 1.25rem;
+  }
+  .screen.bridgeScreen { gap: 0.75rem; }
+  .screen.bridgeScreen .amt { padding-block: 0.5rem; }
+}
 .reveal { animation: coinReveal var(--t2) var(--ease-std); }
 @keyframes coinReveal { from { opacity: 0; } to { opacity: 1; } }
 /* Reduced motion resolves each screen immediately. */

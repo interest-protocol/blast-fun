@@ -81,6 +81,7 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
   return {
     store,
     text: () => container.textContent ?? "",
+    amountInput: () => container.querySelector<HTMLInputElement>("input[inputmode=decimal]"),
     primary: () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]"),
     chain: () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!,
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
@@ -116,10 +117,14 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
 
     const connects: Connects = [];
     await act(async () => card.store.publish(sourceWallets(connects, false)));
-    const connect = await waitFor(() => card.primary()?.textContent === "Connect wallet" && card.primary(), "the form asks for a source wallet");
+    const connect = await waitFor(() => card.primary()?.textContent === "Connect Base wallet" && card.primary(), "the form asks for a source wallet");
     assert.ok(card.chain().compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING, "connect follows the source chain");
     await act(async () => connect.click());
-    assert.deepEqual(connects, [{ walletChainType: "ethereum-only" }], "connect opens Privy's EVM picker");
+    assert.deepEqual(connects, [{
+      description: "Choose a wallet to send from Base.",
+      walletChainType: "ethereum-only",
+      walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "rainbow", "wallet_connect_qr"],
+    }], "connect opens Privy's EVM picker");
 
     await act(async () => card.store.publish(sourceWallets(connects, true)));
     await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is the source");
@@ -135,9 +140,10 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
 
 test("dev Bridge flips its selected chain and keeps the right wallet type", async () => {
   dom.window.localStorage.clear();
-  const card = await mount(() => new Promise(() => undefined), true);
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  const connects: Connects = [];
   try {
-    await act(async () => card.store.publish(sourceWallets([], true)));
+    await act(async () => card.store.publish(sourceWallets(connects, true)));
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     flip.focus();
     await act(async () => flip.click());
@@ -154,6 +160,13 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
     await act(async () => card.button("Switch to Solana to Sui")!.click());
     assert.ok(card.button("From Solana. Change chain"));
     assert.equal(card.wallet(), null);
+    assert.equal(card.primary()?.textContent, "Connect Solana wallet");
+    await act(async () => card.primary()?.click());
+    assert.deepEqual(connects, [{
+      description: "Choose a wallet to send from Solana.",
+      walletChainType: "solana-only",
+      walletList: ["detected_solana_wallets", "phantom", "solflare", "backpack", "jupiter", "wallet_connect_qr_solana"],
+    }]);
   } finally {
     await card.unmount();
   }
@@ -209,17 +222,20 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     await card.enterAmount("2500");
-    const terms = /You send2,500\sSUI→Minimum on Base0\.97025053\sETH/;
+    const terms = /You send2,500\sSUI→Minimum receive0\.97025053\sETHOn Base/;
     await waitFor(() => terms.test(card.text()), "the Base quote without a wallet");
     const description = card.primary()?.getAttribute("aria-describedby");
     const quote = description ? dom.document.getElementById(description)?.querySelector("[role=status]") : null;
     assert.ok(quote);
-    assert.match(quote.textContent ?? "", /RefundAfter feesMinimum on Base1,611\.342662\sUSDC/);
+    assert.match(quote.textContent ?? "", /Refund if the transfer failsAfter feesOn BaseAt least 1,611\.342662\sUSDC/);
     assert.deepEqual(Array.from(quote.querySelectorAll("img"), (img) => img.getAttribute("src")), [
       "/blast-ui/coins/sui.svg", "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/usdc.svg",
     ]);
     assert.match(card.text(), /Balance 1 SUI/);
-    assert.match(card.text(), /Not enough SUI to send\./);
+    const amount = card.amountInput()!;
+    const shortfall = dom.document.getElementById(amount.getAttribute("aria-describedby")!);
+    assert.equal(shortfall?.textContent, "Not enough SUI to send.");
+    assert.equal(shortfall?.getAttribute("role"), "status");
     assert.equal(card.primary()?.textContent, "Connect Base wallet");
     assert.equal(quotes[0]?.destinationAddress, undefined);
 
@@ -232,7 +248,16 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     await waitFor(() => terms.test(card.text()) && card.text().includes("Not enough SUI to send."), "the quote and the send-only balance warning");
     assert.equal(quotes.at(-1)?.destinationAddress, SOURCE);
     assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+    const quoteCount = quotes.length;
+    for (const invalid of ["1e-3", "-0.01"]) {
+      await card.enterAmount(invalid);
+      assert.equal(card.amountInput()?.value, invalid);
+      assert.equal(card.amountInput()?.getAttribute("aria-invalid"), "true");
+      assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+      assert.doesNotMatch(card.text(), terms);
+    }
     await act(async () => card.primary()?.click());
+    assert.equal(quotes.length, quoteCount);
     assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
   } finally {
     await card.unmount();
@@ -323,13 +348,17 @@ test("the person picks which wallet pays, and a disconnected one stays out until
     assert.equal(pays(card), "MetaMask");
     await choose(card, "Disconnect MetaMask");
     assert.equal(card.wallet(), null);
-    assert.equal(card.primary()?.textContent, "Connect wallet");
+    assert.equal(card.primary()?.textContent, "Connect Base wallet");
     await card.unmount();
     card = await open();
-    assert.equal(card.primary()?.textContent, "Connect wallet", "a disconnected wallet stays out after reopening");
+    assert.equal(card.primary()?.textContent, "Connect Base wallet", "a disconnected wallet stays out after reopening");
 
     await act(async () => card.primary()!.click());
-    assert.deepEqual(connects, [{ walletChainType: "ethereum-only" }]);
+    assert.deepEqual(connects, [{
+      description: "Choose a wallet to send from Base.",
+      walletChainType: "ethereum-only",
+      walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "rainbow", "wallet_connect_qr"],
+    }]);
     // A different wallet was disconnected while the picker was open.
     await act(async () => {
       dom.window.localStorage.setItem("blast:bridge-wallet:evm", JSON.stringify({ picked: null, removed: ["MetaMask", "Rabby", "Coinbase"] }));
@@ -348,7 +377,7 @@ test("the person picks which wallet pays, and a disconnected one stays out until
     });
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("blast:bridge-wallet:evm")!).removed, []);
     assert.equal(pays(card), null);
-    assert.equal(card.primary()?.textContent, "Connect wallet");
+    assert.equal(card.primary()?.textContent, "Connect Base wallet");
   } finally {
     await card.unmount();
   }

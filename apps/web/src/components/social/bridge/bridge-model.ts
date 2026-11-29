@@ -17,6 +17,7 @@ export type SourceToken = Readonly<{
   reserve: bigint;
   logo: string | null;
   name?: string;
+  variant?: "native" | "bridged";
   standard?: "spl" | "spl2022";
 }>;
 
@@ -106,10 +107,18 @@ export const DESTINATIONS: readonly DestinationToken[] = [
   },
 ];
 
-/** Typed text as atoms; null when empty, unreadable or zero. */
-export function amountAtoms(text: string, token: SourceToken): bigint | null {
-  const atoms = parseAtoms(text, token.decimals);
-  return atoms && atoms > 0n ? atoms : null;
+/** Validate before parsing so signs, exponents and excess precision cannot change a send. */
+export function parseBridgeAmount(text: string, decimals: number): { atoms: bigint | null; error?: string } {
+  const value = text.trim();
+  if (value === "" || value === ".") return { atoms: null };
+  if (value.length > 128 || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
+    return { atoms: null, error: "Enter a positive number like 0.01." };
+  }
+  if ((value.split(".")[1]?.length ?? 0) > decimals) {
+    return { atoms: null, error: decimals === 0 ? "Enter a whole number." : `Use up to ${decimals} decimal places.` };
+  }
+  const atoms = parseAtoms(value, decimals);
+  return { atoms: atoms === 0n ? null : atoms };
 }
 
 /** The full source precision, including token balances smaller than one millionth. */
@@ -238,7 +247,7 @@ type QuoteFailure = Readonly<{ code?: unknown; message?: unknown; data?: { minAm
 /** USDC is the coin most likely to have a price, so offer it unless it is the coin that failed. */
 function noRouteText(chain: ChainInfo, token: SourceToken): string {
   const isUsdc = token.mayan.toLowerCase() === chain.tokens[1].mayan.toLowerCase();
-  return `No route for ${token.symbol}. ${isUsdc ? "Try another chain" : "Try USDC"}. Code: bridge_no_route.`;
+  return `No route for ${token.symbol}. ${isUsdc ? "Try another chain" : "Choose USDC as the coin to send"}. Code: bridge_no_route.`;
 }
 
 /** Mayan names its current limit only in the message, in the source coin. Cut, so the figure still fits. */
@@ -346,7 +355,7 @@ export function actionLabel(action: BridgeAction, chain: ChainInfo, token: Sourc
     case "signIn":
       return "Sign in";
     case "connect":
-      return "Connect wallet";
+      return `Connect ${chain.label} wallet`;
     case "switch":
       return `Switch to ${chain.label}`;
     case "approve":
