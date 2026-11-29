@@ -277,6 +277,17 @@ test("qty, bxUsd and bxPx round the printed number half up and keep its minus un
   assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["-2.5M", "-$5.50", "$0", "$1,410.35"]);
 });
 
+test("a raw address used as a name is shortened; real names and callsigns stay whole", async () => {
+  const { personName } = await import("./format.ts");
+  const address = `0x1a2b${"0".repeat(56)}9f0e`;
+  assert.equal(personName({ display_name: address, callsign: "ana" }), "0x1a2b…9f0e");
+  assert.equal(personName({ display_name: " Ana Lee ", callsign: "ana" }), "Ana Lee");
+  assert.equal(personName({ display_name: "  ", callsign: "ana" }, "@"), "@ana");
+  assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }), "0x1a2b…8b9c");
+  assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }, "@"), "0x1a2b…8b9c");
+  assert.equal(personName({ display_name: "0xdeadbeef", callsign: "ana" }), "0xdeadbeef");
+});
+
 // Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.
 test("a USDC sale's amount under a dollar reads in cents, never as nothing", async () => {
   const f = await import("./format.ts");

@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 
@@ -16,7 +17,7 @@ import { Avatar } from "./PostMedia";
 /** "Ana" (a first name), or "You" for the viewer. */
 function faceName(backer: FeedItemBacker, viewerCallsign: string | null): string {
   if (backer.callsign === viewerCallsign) return "You";
-  return (backer.display_name ?? backer.callsign).split(" ")[0] ?? backer.callsign;
+  return personName(backer).split(" ")[0] ?? backer.callsign;
 }
 
 /**

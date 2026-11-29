@@ -8,7 +8,8 @@ import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 installTestDom();
 const { act } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -60,6 +61,28 @@ function seedRead(client: Harness["client"], coin: string, usd: string | null) {
   }));
   return () => client.getQueryCache().find({ queryKey })!;
 }
+
+test("a quote rate that expires between the HTML and hydration refetches without a markup mismatch", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  seedRead(client, CREATE_SUI_QUOTE_TYPE, "2");
+  const view = <QueryProvider client={client}><Rate id="sui" /></QueryProvider>;
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(view);
+  assert.equal(container.textContent, "2");
+
+  const now = Date.now;
+  t.mock.method(Date, "now", () => now() + PORTFOLIO_PRICE_MAX_AGE_MS + 1);
+  const errors: unknown[] = [];
+  const root = hydrateRoot(container, view, { onRecoverableError: (error) => errors.push(error) });
+  try {
+    await waitFor(() => container.textContent === "none", "the expired seed drops after hydration");
+    assert.deepEqual(errors, []);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
 
 // This fails if each reader opens its own stream subscription, a reader leaving stops the others' rate, or the
 // 60 s read keeps polling while the stream has a fresh rate.

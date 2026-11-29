@@ -1,4 +1,4 @@
-import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, px, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft } from "@blast/core/web/format.ts";
+import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, px, personName, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft } from "@blast/core/web/format.ts";
 import { exactAtoms, exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
@@ -60,7 +60,7 @@ export function trackTiles(record: ProfileTrackRecord | null): readonly TrackTil
 
 /** The mutuals line: "Followed by Luca, Mira, Ana and others you follow" (the last part only when there are more). */
 export function mutualsLine(mutuals: SocialProfileMutuals): string | null {
-  const names = mutuals.accounts.map((account) => (account.display_name ?? account.callsign).split(" ")[0]);
+  const names = mutuals.accounts.map((account) => personName(account).split(" ")[0]);
   if (names.length === 0) return null;
   if (mutuals.total > names.length) return `Followed by ${names.join(", ")} and others you follow`;
   if (names.length === 1) return `Followed by ${names[0]}`;

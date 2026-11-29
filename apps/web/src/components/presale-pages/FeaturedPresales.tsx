@@ -1,5 +1,6 @@
 "use client";
 
+import { personName } from "@blast/core/web/format.ts";
 import { useId } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -30,7 +31,7 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
   const following = viewer?.[sale.presale_id]?.following ?? [];
   if (!following.length) return null;
   const first = following[0]!.account;
-  const name = first.display_name ?? `@${first.callsign}`;
+  const name = personName(first, "@");
   const others = following.length - 1;
   return <span className={styles.heroSocial}>
     <span aria-hidden="true" className={styles.heroFaces}>

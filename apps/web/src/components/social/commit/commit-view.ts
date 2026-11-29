@@ -2,7 +2,7 @@ import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 
 import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qm, qp, qs, qty, quoteOf, readsInCoin, timeLeft, usd, venueName } from "@blast/core/web/format.ts";
+import { atomsValue, qm, qp, qs, qty, quoteOf, readsInCoin, timeLeft, usd, venueName, personName } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
@@ -284,7 +284,7 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   if (!actor || actor.type !== "account") return null;
   if (viewerCallsign !== null && actor.callsign === viewerCallsign) return null;
   // The reference takes the first word of the display name, and the callsign otherwise.
-  return (actor.display_name ?? actor.callsign).split(" ")[0] ?? actor.callsign;
+  return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
 export type SaleFact = Readonly<{ label: string; value: string; note: string | null }>;

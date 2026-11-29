@@ -432,9 +432,9 @@ export function SaleMarket({
   // The only copy, so it plays the sound; a phone hides it from sight (screen readers keep it).
   const lastTrade = <ChartLastTrade placement="headline" playSound />;
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
-  const poolKey = market?.pool ? `${market.pool.venue}:${market.pool.id}` : null;
+  const poolKey = chartedPoolKey(market?.pool);
   // The chart's own pool, so the tab's stream does not widen; a pool the stream cannot key is never joined.
-  const streamed = poolKey !== null && MIGRATOR_POOL_KEY.test(poolKey);
+  const streamed = poolKey !== null;
   const live = useLiveCoin({ coin: sale.sale_token, pools: streamed ? [poolKey] : [], expected: null, enabled: liveScreen && streamed });
   useReportListening(live.live);
   const coin =
@@ -500,12 +500,12 @@ function SalePoolChart({ sale, market, pool }: Readonly<{
   market: HomeCoinMarket;
   pool: NonNullable<HomeCoinMarket["pool"]>;
 }>) {
-  const poolKey = `${pool.venue}:${pool.id}`;
+  const poolKey = chartedPoolKey(pool);
   // The headline's rule, so the chart never shows a price the headline hides, or the reverse.
   const price = usePresalePoolPrice(pool);
   const uncharted = <EmptyState title="No price history for this pool yet" />;
   // The shared feed keys pools by the venues it indexes: a pool on any other venue has no chart.
-  if (!MIGRATOR_POOL_KEY.test(poolKey)) return uncharted;
+  if (poolKey === null) return uncharted;
   return <PoolChart
     key={pool.id}
     poolKey={poolKey}
@@ -518,6 +518,12 @@ function SalePoolChart({ sale, market, pool }: Readonly<{
     price={price}
     uncovered={uncharted}
   />;
+}
+
+function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
+  if (!pool) return null;
+  const key = `${pool.venue}:${pool.id}`;
+  return MIGRATOR_POOL_KEY.test(key) ? key : null;
 }
 
 /** The pool's price from its chart, once it is newer than the pool's last change the market read saw. */
@@ -533,6 +539,8 @@ function usePresalePoolPrice(pool: HomeCoinMarket["pool"]) {
  * currency. `caps` turns the same price into the market cap in USD, once the read has a circulating
  * supply and a rate: never the sale's stream cap. The 24h move is the dollar price against the read's
  * price 24 hours back, so it follows each trade and quote tick; the cap moves by the same percentage.
+ * `change` is undefined while a move is still on its way (the rate is read, or a day's move waits for the
+ * first price), so its slot is held unseen; null when there is none (no day's move, or a zero day open).
  */
 function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | undefined) {
   const currency = useCoinPriceCurrency();
@@ -544,13 +552,19 @@ function usePresaleHeadline(market: HomeCoinMarket, move: PriceMove | null | und
   const leads = useMarketCapLeads() === true;
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const dayMove = (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move;
-  return { currency, live, last, prices, caps, leads, change: presaleChange(dayMove, last, prices.usd, caps != null) };
+  const cap = caps != null || leads;
+  const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true);
+  const change = presaleChange(market, dayMove, last, prices.usd, cap, waiting);
+  return { currency, live, last, prices, caps, leads, change };
 }
 
-/** With the market cap leading, the move is its percentage alone: the price line below names the currency. */
-function presaleChange(move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean): PriceMoveLabel | null {
-  if (!move || last == null || !(usd || cap)) return null;
-  return { value: <>{cap ? formatChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
+/** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
+function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
+  if (move && last != null && (usd || cap)) {
+    return { value: <>{cap ? formatChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
+  }
+  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
+  return waiting && movable && chartedPoolKey(market.pool) !== null ? undefined : null;
 }
 
 function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null; activity: ReactNode }>) {
@@ -574,13 +588,10 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */
 function PresaleMarketMove({ market, move }: Readonly<{ market: HomeCoinMarket; move?: PriceMove | null }>) {
-  const { currency, live, last, prices, caps, change } = usePresaleHeadline(market, move);
-  // While an older price holds, the rate is being read (caps null), or a priced move waits for the first price (only while a day's move exists), the line keeps its space unseen, so the content below does not move.
-  // A day's open of zero or malformed gives no live move, so it holds nothing.
-  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
-  const pending = movable && ((caps === null && currency?.reading) || (last == null && (prices.usd || caps != null)));
+  const { live, caps, change } = usePresaleHeadline(market, move);
+  // While an older price holds, or the move is still on its way (undefined), the line keeps its space unseen, so the content below does not move.
   return <>
-    {change ? <PriceChange change={change} held={live ? undefined : true} /> : pending && <PriceChange />}
+    {change !== null && <PriceChange change={change} held={change && !live ? true : undefined} />}
     {caps && <HolderLine coinType={market.coin_type} capUsd={live ? caps.price(live.price) : null} />}
   </>;
 }
