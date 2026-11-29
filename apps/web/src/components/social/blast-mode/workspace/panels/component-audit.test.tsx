@@ -75,7 +75,7 @@ test("compact terminal dollars retain sign and meaningful tiny values, and keep 
   assert.equal(terminalUsd("123456789012345.678901"), "$123.46T");
   assert.equal(terminalUsd("-9007199254.74099301"), "−$9.01B");
   assert.equal(terminalUsd("+0"), "$0");
-  assert.equal(terminalUsd("0.000000000000000123"), "$0.0₁₅123");
+  assert.equal(terminalUsd("0.000000000000000123"), "<$0.01");
   assert.equal(terminalUsd("bad"), "—");
 });
 

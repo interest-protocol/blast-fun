@@ -23,7 +23,7 @@ import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { formatPricePerToken, formatTime, shiftDecimal } from "../coin/coin-format";
 import { sectionState } from "../coin/coin-view";
 import { DataState } from "../primitives/DataState";
@@ -76,7 +76,7 @@ function tokenPrice(price: string | null, source: ChartViewSource, quoteUsd?: st
   if (price === null || source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const rate = exactDecimal(quoteUsd);
   const whole = rate && exactDecimal(shiftDecimal(price, source.memeDecimals - source.quoteDecimals));
-  if (rate && whole) return readableUsd(exactText(multiplyExact(whole, rate)));
+  if (rate && whole) return readableUsdPrice(exactText(multiplyExact(whole, rate)));
   return `${formatPricePerToken(price, source.memeDecimals, source.quoteDecimals)} ${source.quoteSymbol}`;
 }
 

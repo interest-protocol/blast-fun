@@ -326,7 +326,7 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   const only = (bought: HomeAmount[], sold: HomeAmount[] = []) => volumeText(activity({ bought, sold, committed: [] }));
   assert.equal(only([priced("0.05")]), "$0.05");
   assert.equal(only([priced("0.03")], [priced("0.12")]), "$0.15");
-  assert.equal(only([priced("0.0000001")]), "$0.0₆1");
+  assert.equal(only([priced("0.0000001")]), "<$0.01");
   assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05+");
   assert.equal(only([priced("0.00")]), "$0");
   assert.equal(only([priced("1.40")]), "$1");
