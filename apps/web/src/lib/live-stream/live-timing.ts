@@ -37,7 +37,9 @@ const MAX_HOP_MS = 120_000;
  */
 const FRAME_THROTTLE_MS = 250;
 /**
- * Frames are not timed for this long after a socket opens. On connect the
+ * Frames are not timed for this long after the recorder is handed a socket.
+ * That is at construction, not at open, because the relay's source hands the
+ * socket over in the `WebSocket` constructor's own turn. On connect the
  * relay replays its resume ring, up to 120 s of trades, with their original
  * `timestamp_ms`. Those are live frames by every test the recorder can apply
  * (`MAX_HOP_MS` lets a 120 s age through), so timing them would report a tab's
@@ -46,9 +48,19 @@ const FRAME_THROTTLE_MS = 250;
  * It is deliberately a window after connect rather than a ceiling on the
  * measurement: a stalled pipeline genuinely puts an old number on screen and
  * must count, and dropping slow frames by age would quietly flatter the p95 in
- * exactly the case this lane exists to catch.
+ * exactly the case this lane exists to catch. `MAX_HOP_MS` is still an outer
+ * bound on every segment, so a stall past two minutes is recorded only up to
+ * the point where a frame's own age stops being plausible.
  */
 const RESUME_GRACE_MS = 3_000;
+/**
+ * A wall clock that moves this far from the monotonic clock between two looks
+ * has stepped rather than run: NTP, a resume from sleep, or a user changing
+ * the clock. The threshold is well above the few milliseconds of drift and
+ * timer slack between two looks, and well below the smallest step worth
+ * noticing.
+ */
+const CLOCK_STEP_MS = 1_000;
 const MAX_SAMPLES = 1_000;
 
 export const TIMING_SEGMENTS = ["intake", "market", "reader", "hints", "wire", "paint", "chain"] as const;
@@ -135,6 +147,12 @@ export type TimingSocket = Readonly<{ send(text: string): boolean }>;
 
 export type LiveTimingDependencies = Readonly<{
   now: () => number;
+  /**
+   * A clock that only moves forward, at the rate of real time
+   * (`performance.now`). It is not compared with server time; it is the only
+   * way to tell a wall-clock step from time passing.
+   */
+  monotonic: () => number;
   schedule: (run: () => void, ms: number) => void;
   afterPaint: (run: () => void) => void;
   /** Hidden tabs do not paint: their frames would record the hidden time as paint. */
@@ -149,8 +167,10 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
   let socket: TimingSocket | null = null;
   let lastFrameMs = Number.NEGATIVE_INFINITY;
   let timeFromMs = Number.POSITIVE_INFINITY;
-  /** The last reading of the wall clock, kept frame or not: a step is measured against this. */
-  let lastSeenMs = Number.NEGATIVE_INFINITY;
+  /** Wall clock minus monotonic clock at the last look; `null` before the first. */
+  let lastSkewMs: number | null = null;
+  /** The widest round trip behind any sample in the current window. */
+  let windowRttMs: number | null = null;
 
   const ping = (current: TimingSocket, step: number, retries = 0) => {
     if (socket !== current) return;
@@ -169,41 +189,58 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       hops[segment] = { n: values.length, p50: percentile(values, 0.5), p95: percentile(values, 0.95) };
     }
     samples.clear();
+    // The offset in force when these samples were taken, not the one in force
+    // now: a reconnect or a clock step inside the window replaces the clock,
+    // and reporting the new one would attach a fresh round trip to numbers the
+    // old one measured — or `null` to numbers that were measured well.
+    const rtt = windowRttMs;
+    windowRttMs = null;
     if (!Object.keys(hops).length) return;
-    const rtt = clock.rtt;
     deps.send(LIVE_TIMING_PATH, JSON.stringify({ transport: "socket", offset_rtt_ms: rtt === null ? null : Math.round(rtt), hops }));
   };
   deps.schedule(report, TIMING_REPORT_MS);
 
   /**
-   * Skip the replay that follows a connect or a fence, and notice a backward
-   * clock step on the way in.
+   * Notice a wall-clock step, in either direction, and clear what it strands.
    *
-   * `now` is the wall clock, which NTP or a resume can step backwards. That
-   * strands both anchors in the future, and throttling or gating on a stale one
-   * would silence the tab for the size of the step, however large. So clear the
-   * stamp rather than trust the frames either side. The step is measured
-   * against the last time this tab looked at the clock, not the last frame it
-   * kept, because a step inside the grace itself happens before any frame is
-   * kept and would otherwise go unnoticed until the stranded deadline expired.
+   * `now` is the wall clock, which NTP, a resume from sleep or a user can step
+   * either way. A step is not time passing, and nothing the recorder holds
+   * survives one:
    *
-   * A step also moves the clock out from under the offset, and the offset keeps
-   * whichever sample had the shortest round trip, so a stale one can outlive
-   * many pongs. Drop it: `frameSegments` omits the cross-clock segments until
-   * this socket's next ping answers, which is better than reporting a `chain`
-   * that is wrong by the size of the step.
+   * - Both deadlines are wall-clock stamps. A backward step strands them in
+   *   the future, and gating on a stranded one would silence the tab for the
+   *   size of the step, however large.
+   * - The offset keeps whichever ping had the shortest round trip, so it is
+   *   sticky by design and a stale one outlives many pongs. A forward step
+   *   leaves it wrong by the size of the step in the direction that inflates
+   *   `chain`, which is the number this lane exists to publish. One tab can
+   *   then own the board's p95.
    *
-   * The check lives here, and not only in `frame`, because a connect or a fence
-   * between the step and the next frame would otherwise move `lastSeenMs`
-   * forward and hide it — leaving the throttle and the offset stranded.
+   * So measure the wall clock against the monotonic clock, which a step does
+   * not touch, and treat a jump in the distance between them as a step. That
+   * catches a forward step, which no comparison of wall-clock readings can,
+   * and a backward step smaller than the gap since the last look, which the
+   * earlier check also missed. Drop the offset rather than keep it:
+   * `frameSegments` then omits the cross-clock segments until this socket's
+   * next ping answers, which is better than a wrong `chain`.
+   *
+   * Every look goes through here — a frame, a connect, a fence — because a
+   * connect or a fence between the step and the next frame would otherwise
+   * take the new reading and hide it.
    */
-  const grace = (at = deps.now()) => {
-    if (at < lastSeenMs) {
+  const look = (at: number) => {
+    if (lastSkewMs !== null && Math.abs(at - deps.monotonic() - lastSkewMs) > CLOCK_STEP_MS) {
       lastFrameMs = Number.NEGATIVE_INFINITY;
       clock = new ClockOffset();
+      timeFromMs = at + RESUME_GRACE_MS;
     }
+    lastSkewMs = at - deps.monotonic();
+  };
+
+  /** Skip the replay that follows a connect or a fence. */
+  const grace = (at = deps.now()) => {
+    look(at);
     timeFromMs = at + RESUME_GRACE_MS;
-    lastSeenMs = at;
   };
 
   return {
@@ -251,10 +288,8 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
     frame(data: string | undefined): void {
       if (!deps.visible()) return;
       const receipt = deps.now();
-      // A backward clock step takes the grace again, and clears the anchors it
-      // stranded; see `grace`.
-      if (receipt < lastSeenMs) grace(receipt);
-      lastSeenMs = receipt;
+      // A clock step takes the grace again and clears what it stranded; see `look`.
+      look(receipt);
       if (receipt < timeFromMs) return;
       if (receipt - lastFrameMs < FRAME_THROTTLE_MS) return;
       lastFrameMs = receipt;
@@ -267,6 +302,8 @@ export function createLiveTiming(deps: LiveTimingDependencies) {
       }
       deps.afterPaint(() => {
         if (!deps.visible()) return;
+        const rtt = clock.rtt;
+        if (rtt !== null && (windowRttMs === null || rtt > windowRttMs)) windowRttMs = rtt;
         for (const [segment, value] of Object.entries(frameSegments(stamps, receipt, deps.now(), clock.offset)) as [TimingSegment, number][]) {
           let list = samples.get(segment);
           if (!list) samples.set(segment, (list = []));

@@ -42,6 +42,7 @@ test("a sampled tab pings its socket and sends one beacon a minute", () => {
   const beacons: [string, string][] = [];
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { timers.push({ run, at: now + ms }); },
     afterPaint: (run) => { now += 16; run(); },
     visible: () => true,
@@ -85,6 +86,7 @@ test("a burst of frames is timed four times a second, not frame by frame", () =>
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -98,11 +100,16 @@ test("a burst of frames is timed four times a second, not frame by frame", () =>
   now += 250;
   frame();
   now += 249;
+  frame(); // 499 ms after the first: one short of its own slot
+  now += 1;
   frame();
   report();
   // `paint` is recorded for every timed frame, with or without a clock offset,
-  // so its count is exactly how many frames were timed.
-  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 2, "one frame per 250 ms, not 52");
+  // so its count is exactly how many frames were timed. The three kept frames
+  // sit at 0, 250 and 500 ms, and the one at 499 ms is dropped, which pins the
+  // window at 250 ms from both sides: a wider one would keep two of the four,
+  // and treating 250 ms as too soon would keep two as well.
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 3, "one frame per 250 ms, not 53");
 });
 
 // This fails if a reconnect's resume replay is timed as live pipeline latency:
@@ -113,6 +120,7 @@ test("the resume replay after a connect is not timed", () => {
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -141,6 +149,7 @@ test("a fence on a live socket skips the frames it replays", () => {
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -170,6 +179,7 @@ test("a reconnect's replay is skipped too", () => {
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -192,10 +202,12 @@ test("a reconnect's replay is skipped too", () => {
 // nothing for the size of the step — an hour here — instead of a few seconds.
 test("a backward clock step does not silence the tab", () => {
   let now = 500_000;
+  let jump = 0;
   const beacons: string[] = [];
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now - jump,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -205,7 +217,8 @@ test("a backward clock step does not silence the tab", () => {
   timing.socket({ send: () => true });
   now += 4_000;
   frame(); // one live sample before the step
-  now -= 3_600_000; // an hour back, mid-connection: no new socket, no fence
+  jump -= 3_600_000; // an hour back, mid-connection: no new socket, no fence
+  now -= 3_600_000;
   frame();
   report();
   assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 1, "the step itself is not trusted");
@@ -226,6 +239,7 @@ test("the relay's stale and fresh notices do not hide a stall", () => {
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -250,21 +264,33 @@ test("the relay's stale and fresh notices do not hide a stall", () => {
   assert.equal(beacons.length, 1, "a real fence still skips its replay, so there is nothing to send");
 });
 
-// This fails if a malformed or stateless status throws out of the listener.
+// This fails if a malformed or stateless status throws out of the listener, and
+// it fails if one re-arms the grace: a status the recorder cannot read is not a
+// fence, so nothing is about to be replayed and the next frames are live. Only
+// `live` says a replay is coming.
 test("a status the recorder cannot read is not a fence", () => {
+  let now = 500_000;
+  const beacons: string[] = [];
+  let report = () => {};
   const timing = createLiveTiming({
-    now: () => 500_000,
-    schedule: () => {},
+    now: () => now,
+    monotonic: () => now,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
-    send: () => true,
+    send: (_path, body) => { beacons.push(body); },
   });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
   timing.socket({ send: () => true });
-  timing.fence(undefined);
-  timing.fence("");
-  timing.fence("{ not json");
-  timing.fence("{}");
-  timing.fence('{"state":null}');
+  now += 4_000;
+  frame();
+  for (const status of [undefined, "", "{ not json", "{}", '{"state":null}', '{"state":"stale"}']) {
+    now += 250;
+    timing.fence(status);
+    frame();
+  }
+  report();
+  assert.equal(parseTimingReport(JSON.parse(beacons[0]!))?.hops.paint?.n, 7, "none of them skipped the frame behind it");
 });
 
 // This fails if a step is measured against the last kept frame instead of the
@@ -273,10 +299,12 @@ test("a status the recorder cannot read is not a fence", () => {
 // leaving the grace deadline stranded for the size of the step, not 3 s.
 test("a clock step inside the grace is noticed too", () => {
   let now = 500_000;
+  let jump = 0;
   const beacons: string[] = [];
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now - jump,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -284,7 +312,8 @@ test("a clock step inside the grace is noticed too", () => {
   });
   const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
   timing.socket({ send: () => true }); // grace runs to 503,000
-  now -= 100_000; // a step back before any frame was kept
+  jump -= 100_000; // a step back before any frame was kept
+  now -= 100_000;
   frame();
   now += 3_001; // the new grace has passed; the stranded one would not have
   frame();
@@ -297,10 +326,12 @@ test("a clock step inside the grace is noticed too", () => {
 // pongs, and `chain` would be wrong by the size of the step.
 test("a backward clock step drops the stale offset", () => {
   let now = 500_000;
+  let jump = 0;
   const beacons: string[] = [];
   let report = () => {};
   const timing = createLiveTiming({
     now: () => now,
+    monotonic: () => now - jump,
     schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
     afterPaint: (run) => run(),
     visible: () => true,
@@ -313,6 +344,7 @@ test("a backward clock step drops the stale offset", () => {
   frame();
   report();
   assert.ok(parseTimingReport(JSON.parse(beacons[0]!))?.hops.chain, "chain is recorded while the offset holds");
+  jump -= 100_000;
   now -= 100_000;
   frame();
   now += 3_001;
@@ -323,6 +355,47 @@ test("a backward clock step drops the stale offset", () => {
   assert.equal(after?.chain, undefined, "chain waits for a fresh offset rather than reporting the step");
 });
 
+// This fails if a forward clock step keeps the stale offset. No comparison of
+// two wall-clock readings can see a forward step — it looks exactly like time
+// passing — so it is the one a monotonic clock is needed for. The offset would
+// then be wrong by the size of the step, in the direction that inflates
+// `chain`, and the stickiest sample holds it: one such tab owns the board's
+// p95 until its socket is replaced.
+test("a forward clock step drops the stale offset", () => {
+  let now = 500_000;
+  let jump = 0;
+  const beacons: string[] = [];
+  let report = () => {};
+  const timing = createLiveTiming({
+    now: () => now,
+    monotonic: () => now - jump,
+    schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
+    afterPaint: (run) => run(),
+    visible: () => true,
+    send: (_path, body) => { beacons.push(body); },
+  });
+  const frame = () => timing.frame(JSON.stringify({ timestamp_ms: now - 700, provenance: { hops: {} } }));
+  timing.socket({ send: () => true });
+  timing.pong(JSON.stringify({ t: now, server_ms: now })); // rtt 0: the stickiest offset there is
+  now += 4_000;
+  frame();
+  report();
+  assert.deepEqual(parseTimingReport(JSON.parse(beacons[0]!))?.offset_rtt_ms, 0, "the offset held for these samples");
+  jump += 100_000; // the clock jumped forward: a resume, or NTP correcting a slow clock
+  now += 100_000;
+  frame();
+  now += 3_001; // past the grace the step took
+  frame();
+  // A pong lands after the samples were taken: the beacon must describe the
+  // offset those samples used, which is none, not the one it has now.
+  timing.pong(JSON.stringify({ t: now - 400, server_ms: now }));
+  report();
+  const after = parseTimingReport(JSON.parse(beacons[1]!));
+  assert.ok(after?.hops.paint, "the tab is still timing");
+  assert.equal(after?.hops.chain, undefined, "chain waits for a fresh offset rather than reporting the step");
+  assert.equal(after?.offset_rtt_ms, null, "and the beacon says it had no offset for them");
+});
+
 // This fails if a connect or a fence between the clock step and the next frame
 // hides the step. Each of them moves the wall-clock anchor forward, so the step
 // goes unnoticed and the throttle stays stranded in the future — silent for the
@@ -330,10 +403,12 @@ test("a backward clock step drops the stale offset", () => {
 for (const between of ["fence", "socket"] as const) {
   test(`a ${between} between a clock step and the next frame does not hide it`, () => {
     let now = 500_000;
+    let jump = 0;
     const beacons: string[] = [];
     let report = () => {};
     const timing = createLiveTiming({
       now: () => now,
+      monotonic: () => now - jump,
       schedule: (run, ms) => { if (ms === TIMING_REPORT_MS) report = run; },
       afterPaint: (run) => run(),
       visible: () => true,
@@ -343,6 +418,7 @@ for (const between of ["fence", "socket"] as const) {
     timing.socket({ send: () => true });
     now += 4_000;
     frame(); // the throttle now points at 504_000
+    jump -= 100_000;
     now -= 100_000;
     if (between === "fence") timing.fence('{"state":"live","pool_key":"p"}');
     else timing.socket({ send: () => true });
