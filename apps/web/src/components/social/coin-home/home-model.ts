@@ -1,5 +1,5 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil, personName } from "@blast/core/web/format.ts";
+import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, personName, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -459,6 +459,7 @@ export function poolSummaryParts(activity: HomeActivity): Readonly<{ counts: rea
 export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{ raised: string | null; target: string | null }> {
   if (coin.sale === null) return { raised: null, target: null };
   const quote = { symbol: coin.quote.symbol, decimals: coin.quote.decimals };
+  const tiny = tinyTargetFigures(quote, coin.sale.raised, coin.sale.raise_target);
   if (quote.symbol.toUpperCase() === "USDC") {
     const raised = exactAtoms(coin.sale.raised, quote.decimals);
     const target = exactAtoms(coin.sale.raise_target, quote.decimals);
@@ -466,14 +467,16 @@ export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{
     const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(exactText(value)));
     const raisedUsd = dollars(raised);
     const targetUsd = dollars(target);
+    const compactRaised = raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd);
+    const compactTarget = targetUsd === null ? null : shortDollars(targetUsd);
     return {
-      raised: raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd),
-      target: targetUsd === null ? null : shortDollars(targetUsd),
+      raised: tiny?.raised != null ? `$${tiny.raised}` : compactRaised,
+      target: tiny ? `$${tiny.target}` : compactTarget,
     };
   }
   return {
-    raised: qsRaised(quote, { usd: null, atoms: coin.sale.raised }, { usd: null, atoms: coin.sale.raise_target }),
-    target: qs(quote, { usd: null, atoms: coin.sale.raise_target }),
+    raised: tiny?.raised != null ? `${tiny.raised} ${quote.symbol}` : qsRaised(quote, { usd: null, atoms: coin.sale.raised }, { usd: null, atoms: coin.sale.raise_target }),
+    target: tiny ? `${tiny.target} ${quote.symbol}` : qs(quote, { usd: null, atoms: coin.sale.raise_target }),
   };
 }
 
@@ -647,6 +650,43 @@ function saleStatus(coin: HomeCoin, sale: NonNullable<HomeCoin["sale"]>, nowMs: 
   if (lifecycle === "funded") return { text: "Funded", fill: 100 };
   if (lifecycle === "cancelled") return { text: "Cancelled" };
   return { text: lifecycle.charAt(0).toUpperCase() + lifecycle.slice(1) };
+}
+
+/** The quote coins that ship a logo, so a row draws the mark in place of the symbol. */
+export function quoteHasMark(symbol: string): boolean {
+  const key = symbol.toLowerCase();
+  return key === "usdc" || key === "sui";
+}
+
+/**
+ * What a sale's row shows where a listed coin shows its market cap, move and holders. A sale has no price, cap or
+ * holders until it lists (`isUnsettled` on the server), so: `raise` (open, time up or funded) shows the raise and its
+ * backers, kept until the coin lists; `quiet` (upcoming or cancelled) shows empty cells; null is a coin with a market,
+ * or a sale whose figures the read does not carry.
+ */
+export type HomeSaleCells =
+  | Readonly<{ kind: "raise"; raisedAtoms: string; raised: string | null; target: string | null; backers: number }>
+  | Readonly<{ kind: "quiet" }>;
+
+export function homeSaleCells(coin: HomeCoin, nowMs: number): HomeSaleCells | null {
+  const { sale } = coin;
+  if (coin.presale_id === null || coin.lifecycle === "migrated" || coin.curve) return null;
+  const lifecycle = saleLifecycleAt(coin.lifecycle, sale?.start_ms, nowMs);
+  if (lifecycle === "pending" || lifecycle === "cancelled") return { kind: "quiet" };
+  if (!sale) return null;
+  const { decimals } = coin.quote;
+  return { kind: "raise", raisedAtoms: sale.raised, raised: saleAmountText(sale.raised, decimals), target: saleAmountText(sale.raise_target, decimals), backers: sale.participants };
+}
+
+/**
+ * A raise in its own coin, rounded down so it never reads as a figure it has not reached: the quote amount as rows
+ * write it below 1,000 (`compactQuoteAmount`: `2.5`, `0.05`), the short figure from 1,000 (`1.2K`, `19.9K`, `399K`),
+ * which keeps the column narrow. Null for nothing (no raise yet, or no target).
+ */
+function saleAmountText(atoms: string, decimals: number): string | null {
+  const exact = exactAtoms(atoms, decimals);
+  if (exact === null || exact.n === 0n) return null;
+  return atLeastPow10(exact, 3) ? shortFloorExact(exact) : compactQuoteAmount(atoms, decimals, undefined, "floor");
 }
 
 /** How a Home row's Buy trades: on the curve, in the swap, or by joining the open sale; null draws no Buy. */

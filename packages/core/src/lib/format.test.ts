@@ -218,22 +218,22 @@ test("R3-06: times read local, with UTC only in a tooltip's second half", async 
   assert.equal(f.ago(at - 800 * 86_400_000, at), "2y");
 });
 
-test("R3-32: the P&L reads as the gate writes it, and `–` wherever the basis cannot answer", () => {
+test("R3-32: the P&L reads as the gate writes it, and `—` wherever the basis cannot answer", () => {
   // §15.7.3 and §15.9: `+$958 · 4.19×`, the chip's `+319%`.
   assert.equal(pnlText("958.00", "4.1933"), "+$958 · 4.19×");
   assert.equal(pnlPercent("4.1933"), "+319%");
   assert.equal(pnlText("-12.40", "0.8100"), "−$12.40 · 0.81×");
   assert.equal(pnlPercent("0.8100"), "−19%");
-  // R3-32-AC-3: a full sell leaves a zero basis, so no P&L and no multiple: `–`, never infinity or zero.
-  assert.equal(NO_PNL, "\u2013");
+  // R3-32-AC-3: a full sell leaves a zero basis, so no P&L and no multiple: `—`, never infinity or zero.
+  assert.equal(NO_PNL, "\u2014");
   for (const [usd, multiple] of [[null, null], ["0.00", null], [null, "1.0000"]] as const) {
-    assert.equal(pnlText(usd, multiple), "–");
+    assert.equal(pnlText(usd, multiple), "—");
     assert.ok(!/∞|Infinity|NaN|0\.00×/.test(pnlText(usd, multiple)));
   }
   assert.equal(pnlPercent(null), null);
   // Amounts hidden: the dollars are masked, the multiple is not an amount.
   assert.equal(pnlText("958.00", "4.1933", true), `${HIDDEN_AMOUNT} · 4.19×`);
-  assert.equal(pnlText(null, null, true), "–");
+  assert.equal(pnlText(null, null, true), "—");
 });
 
 test("bxPx keeps four significant digits and never prints e-notation (#558)", () => {
@@ -296,7 +296,7 @@ test("a USDC sale's amount under a dollar reads in cents, never as nothing", asy
   assert.equal(f.qs(quote, { usd: "0.60", atoms: "600000" }), "0.60 USDC");
   assert.equal(f.usdc(0.003), "<0.01 USDC");
   assert.equal(f.raisedShort(0.06, 400_000), "$0.06");
-  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1)], ["$0", "$1", "$1"]);
+  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1), f.dollarsText(-5.5)], ["$0", "$1", "$1", "$-6"]);
   assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "-5 USDC", "$1.25M"]);
 });
 
@@ -359,13 +359,14 @@ test("a raise whose rounded-down figure still reads as its target prints one ste
     [usdc, 1234.2, 1234.49, "1,233 USDC of 1,234 USDC", "1.1K USDC of 1.2K USDC"],
     [usdc, 1000.2, 1000.4, "999 USDC of 1,000 USDC", "999 USDC of 1K USDC"],
     [usdc, 1.1, 1.2, "0.99 USDC of 1 USDC", "0.99 USDC of 1 USDC"],
-    // 1,000 atoms toward 4,000: both under a cent, which is all either can say.
+    // Standalone amounts retain the threshold. Paired figures can show the exact target and raise.
     [usdc, 0.001, 0.004, "<0.01 USDC of <0.01 USDC", "<0.01 USDC of <0.01 USDC"],
     [sui, 0.063, 0.064, "0.05 SUI of 0.06 SUI", "0.05 SUI of 0.06 SUI"],
     [sui, 0.4, 0.45, "0.4 SUI of 0.45 SUI", "0.4 SUI of 0.45 SUI"],
     [sui, 0.004, 0.45, "<0.01 SUI of 0.45 SUI", "<0.01 SUI of 0.45 SUI"],
     [sui, 0.012, 0.014, "<0.01 SUI of 0.01 SUI", "<0.01 SUI of 0.01 SUI"],
     [sui, 0.001, 0.004, "<0.01 SUI of <0.01 SUI", "<0.01 SUI of <0.01 SUI"],
+    [sui, 0.619, 6, "0.62 SUI of 6 SUI", "0.61 SUI of 6 SUI"],
     [sui, 0.69, 0.7, "0.69 SUI of 0.7 SUI", "0.69 SUI of 0.7 SUI"],
     [sui, 1.1, 1.2, "1.1 SUI of 1.2 SUI", "0.99 SUI of 1 SUI"],
     [sui, 1.5, 1.504, "1.49 SUI of 1.5 SUI", "1 SUI of 2 SUI"],
@@ -382,4 +383,17 @@ test("a raise whose rounded-down figure still reads as its target prints one ste
     [f.raisedShort(100.1, 100.4), f.raisedShort(1234.2, 1234.49), f.raisedShort(1.1, 1.2), f.raisedShort(0.063, 0.064), f.raisedShort(1_000_100, 1_000_400)],
     ["$99", "$1.1K", "$0.99", "$0.05", "$999K"],
   );
+});
+
+// Fails if exact quote units hide a missing figure or override the usual precision at half a cent.
+test("only targets below half a cent use paired exact figures", async () => {
+  const { tinyTargetFigures } = await import("./format.ts");
+  const usdc = { symbol: "USDC", decimals: 6 };
+  assert.equal(tinyTargetFigures(usdc, "1000", null), null);
+  assert.equal(tinyTargetFigures(usdc, "1000", "0"), null);
+  assert.equal(tinyTargetFigures(usdc, "1000", "5000"), null);
+  assert.deepEqual(tinyTargetFigures(usdc, "1000", "4999"), { raised: "0.001", target: "0.004999" });
+  assert.deepEqual(tinyTargetFigures(usdc, "0", "1"), { raised: "0", target: "0.000001" });
+  assert.deepEqual(tinyTargetFigures(usdc, null, "1"), { raised: null, target: "0.000001" });
+  assert.deepEqual(tinyTargetFigures(usdc, "5000", "1"), { raised: null, target: "0.000001" });
 });

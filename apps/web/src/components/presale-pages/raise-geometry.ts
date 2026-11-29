@@ -3,7 +3,7 @@ import type { SocialPresaleDetail, SocialPresalePerson, SocialPresaleViewerEntry
 
 import { gatePixel } from "#web/components/charts/spark-model.ts";
 
-import { n, saleMoney, saleShort, type QuoteSource } from "@blast/core/modules/presale/presentation.ts";
+import { n, tinySaleFunding, saleMoney, saleShort, type QuoteSource } from "@blast/core/modules/presale/presentation.ts";
 
 /**
  * The raise chart's geometry (FEATURE-MAP §10.3, the gate's `raiseChart`):
@@ -37,14 +37,14 @@ export const RAISE_PAD_BOTTOM = 26;
 /** A raise point as the read answers it: `[ms, usd, atoms]` (R3-40 added the atoms). */
 export type RaiseSample = readonly [number, string, string?];
 
-/**
- * R3-40: a point's height in the sale's own coin — its dollars for a USDC
- * sale, its quote atoms over the decimals for a SUI sale. Geometry only: the
- * figures the chart prints come from `saleMoney` / `saleShort`, exactly.
- */
+/** Use quote units when a USDC read rounds a positive amount to zero. Older points may carry only dollars. */
+function quoteHeight(sale: QuoteSource, usd: string | null, atoms?: string): number {
+  if (readsInCoin(quoteOf(sale))) return n(atoms) / 10 ** sale.quote_decimals;
+  return usd !== null && n(usd) === 0 && atoms ? n(atoms) / 10 ** sale.quote_decimals : n(usd);
+}
+
 export function pointValue(sale: QuoteSource, point: RaiseSample): number {
-  if (!readsInCoin(quoteOf(sale))) return n(point[1]);
-  return n(point[2]) / 10 ** sale.quote_decimals;
+  return quoteHeight(sale, point[1], point[2]);
 }
 
 /** The raised total at `t` from the downsampled series (the last point at or before it), in the sale's unit (dollars without one). */
@@ -111,7 +111,7 @@ export function raiseGeometry(detail: SocialPresaleDetail, nowMs: number): Raise
   const sale = detail.presale;
   const points = detail.raise.points;
   const quote: QuoteSource = { quote_symbol: sale.quote_symbol, quote_decimals: sale.quote_decimals };
-  const target = readsInCoin(quoteOf(sale)) ? n(sale.target_atoms) / 10 ** sale.quote_decimals : n(sale.target_usd);
+  const target = quoteHeight(sale, sale.target_usd, sale.target_atoms);
   const open = sale.phase === "open";
   const t0 = sale.opened_ms ?? sale.start_ms;
   const t1 = open ? Math.max(nowMs, points.at(-1)?.[0] ?? t0) : sale.end_ms;
@@ -141,10 +141,11 @@ export function raiseLabels(detail: SocialPresaleDetail): Readonly<{ label: stri
   const final = detail.raise.points.at(-1);
   // A series with no point yet is a raise of nothing.
   const last = final ? { usd: final[1], atoms: final[2] ?? null } : { usd: "0", atoms: "0" };
+  const tiny = tinySaleFunding(sale, last);
   const raised = raisedAmount(quoteOf(sale), last, { usd: sale.target_usd, atoms: sale.target_atoms });
   return {
-    label: `Total raised over time: ${saleMoney(sale, raised.usd, raised.atoms)} of ${saleMoney(sale, sale.target_usd, sale.target_atoms)}`,
-    target: `Target ${saleShort(sale, sale.target_usd, sale.target_atoms)}`,
+    label: `Total raised over time: ${tiny?.raised ?? saleMoney(sale, raised.usd, raised.atoms)} of ${tiny?.target ?? saleMoney(sale, sale.target_usd, sale.target_atoms)}`,
+    target: `Target ${tiny?.target ?? saleShort(sale, sale.target_usd, sale.target_atoms)}`,
   };
 }
 

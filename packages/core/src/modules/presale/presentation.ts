@@ -8,6 +8,8 @@ import {
   qs,
   qsRaised,
   quoteOf,
+  tinyTargetFigures,
+  type SaleAmount,
   readsInCoin,
   utc,
   utcDay,
@@ -56,7 +58,7 @@ export function fundingAmount(raisedAtoms: string, targetAtoms: string) {
   else if (raised > target) relationship = "oversubscribed";
   else if (raised === target) relationship = "reached";
   const percent = target > 0n ? raised * 10_000n / target : null;
-  let percentage = "–";
+  let percentage = NO_VALUE;
   if (percent !== null) {
     percentage = `${percent / 100n}.${String(percent % 100n).padStart(2, "0")}%`;
     if (relationship === "oversubscribed" && percent === 10_000n) percentage = ">100%";
@@ -263,12 +265,12 @@ export function saleShare(sale: QuoteSource, usdValue: string | null | undefined
 }
 
 /**
- * A dollar figure the gate prints for every sale (`usd`, `short`), or `–`
+ * A dollar figure the gate prints for every sale (`usd`, `short`), or `—`
  * when the read has none: a SUI sale's dollars need the SUI price, and
  * without it no figure is guessed (R3-40).
  */
 export function orDash(value: string | null | undefined, format: (value: number) => string): string {
-  return value === null || value === undefined ? "–" : format(n(value));
+  return value === null || value === undefined ? NO_VALUE : format(n(value));
 }
 
 /** The Oversubscribed example amount: twice the target, short (in the sale's coin). */
@@ -294,20 +296,34 @@ export function fillPctOf(sale: Pick<SocialPresaleSummary, "fill_bps">): number 
   return fillPct(sale.fill_bps);
 }
 
-/** R3-40: a row's target in the sale's coin (`qs`): `$400K`, `100K SUI`; `–` when unknown. */
+/** With a sub-cent target, read the quote atoms directly so both sides of the raise remain distinguishable. */
+export function tinySaleFunding(
+  sale: QuoteSource & Pick<SocialPresaleSummary, "target_atoms" | "target_usd" | "raised_atoms" | "raised_usd">,
+  raised: SaleAmount = { usd: sale.raised_usd, atoms: sale.raised_atoms },
+) {
+  const quote = quoteOf(sale);
+  const exact = tinyTargetFigures(quote, raised.atoms, sale.target_atoms);
+  if (!exact || (!readsInCoin(quote) && sale.target_usd === null)) return null;
+  return {
+    raised: exact.raised !== null && (readsInCoin(quote) || raised.usd !== null) ? `${exact.raised} ${quote.symbol}` : null,
+    target: `${exact.target} ${quote.symbol}`,
+  };
+}
+
+/** R3-40: a row's target in the sale's coin (`qs`): `$400K`, `100K SUI`; `—` when unknown. */
 export function targetText(sale: SocialPresaleSummary): string {
-  return qs(quoteOf(sale), { usd: sale.target_usd, atoms: sale.target_atoms }) ?? "–";
+  return tinySaleFunding(sale)?.target ?? qs(quoteOf(sale), { usd: sale.target_usd, atoms: sale.target_atoms }) ?? NO_VALUE;
 }
 
 /**
  * R3-40: a row's raised figure in the sale's coin, floored while it fills
  * (`qsRaised`): `$399K`, `99.9K SUI`. A USDC sale without a target figure
- * reads its raise compact, as before; `–` when the raise is unknown.
+ * reads its raise compact, as before; `—` when the raise is unknown.
  */
 export function raisedText(sale: SocialPresaleSummary): string {
   const quote = quoteOf(sale);
   const raised = { usd: sale.raised_usd, atoms: sale.raised_atoms };
-  return qsRaised(quote, raised, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? qs(quote, raised) ?? "–";
+  return tinySaleFunding(sale)?.raised ?? qsRaised(quote, raised, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? qs(quote, raised) ?? NO_VALUE;
 }
 
 /**
@@ -319,7 +335,7 @@ export function raisedText(sale: SocialPresaleSummary): string {
 export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
   if (sale.allowlisted) return "up to each wallet's cap";
   const coin = readsInCoin(quoteOf(sale));
-  if ((coin ? sale.min_commitment_atoms : sale.min_commitment_usd) === null) return "–";
+  if ((coin ? sale.min_commitment_atoms : sale.min_commitment_usd) === null) return NO_VALUE;
   const from = saleMoney(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
   if ((coin ? sale.wallet_cap_atoms : sale.wallet_cap_usd) === null) return `From ${from}`;
   return `${from} to ${saleMoney(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;

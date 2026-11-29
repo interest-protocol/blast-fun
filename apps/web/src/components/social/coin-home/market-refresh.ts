@@ -44,3 +44,38 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
 }
 
 export const marketReadPolicy = { retry: retryMarketRead, retryDelay: marketRetryDelay, gcTime: 30 * 60_000 };
+
+/**
+ * How far a sale has moved. A funded sale that misses its liquidity deadline is cancelled, so cancelled ranks above
+ * funded; a cancelled sale never lists. Lifecycle is an open string: one Home does not know has no rank (null).
+ */
+const SALE_STAGE: Readonly<Record<string, number>> = { pending: 0, open: 1, funded: 2, cancelled: 3, migrated: 4 };
+export const saleStage = (lifecycle: string): number | null => SALE_STAGE[lifecycle] ?? null;
+/** Whether `next` is an earlier stage than `held`; a lifecycle with no rank is never earlier, so the newest stands. */
+export const stepsBack = (next: string, held: string): boolean => {
+  const [a, b] = [saleStage(next), saleStage(held)];
+  return a !== null && b !== null && a < b;
+};
+const higher = (a: string, b: string): string => (BigInt(a) >= BigInt(b) ? a : b);
+
+/**
+ * Keep the furthest a sale's row has been seen across refreshes, so an older edge answer never steps it back: a row
+ * never returns to an earlier known lifecycle (an unknown one is taken as read), and while the sale is open its raise and backer count only rise, each on its
+ * own (the contract only adds commits while a sale is open). Once it has ended (funded, cancelled, listed) the newest
+ * row stands as read, since refunds and claims may truly lower its figures.
+ */
+export function keepSaleProgress<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
+  const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as HomeCoin[] : [];
+  const byId = new Map(previous.flatMap((coin) => (coin.presale_id === null ? [] : [[coin.presale_id, coin] as const])));
+  return { ...next, coins: next.coins.map((coin) => {
+    const before = coin.presale_id === null ? undefined : byId.get(coin.presale_id);
+    if (!before) return coin;
+    if (stepsBack(coin.lifecycle, before.lifecycle)) return before;
+    if (coin.lifecycle !== "open" || before.lifecycle !== "open" || !coin.sale || !before.sale) return coin;
+    return { ...coin, sale: {
+      ...coin.sale,
+      raised: higher(coin.sale.raised, before.sale.raised),
+      participants: Math.max(coin.sale.participants, before.sale.participants),
+    } };
+  }) };
+}

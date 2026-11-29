@@ -1,4 +1,4 @@
-import { HIDDEN_AMOUNT, dollarsText, multiple, px, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft, personName } from "@blast/core/web/format.ts";
+import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, px, personName, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft } from "@blast/core/web/format.ts";
 import { exactAtoms, exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
@@ -53,8 +53,8 @@ export type TrackTile = Readonly<{ label: string; value: string; tone: "up" | "d
  */
 export function trackTiles(record: ProfileTrackRecord | null): readonly TrackTile[] {
   return [
-    { label: "Presales backed", value: record ? String(record.presales_backed) : "–", tone: null },
-    { label: "Backed, now trading", value: record ? String(record.launched) : "–", tone: null },
+    { label: "Presales backed", value: record ? String(record.presales_backed) : NO_VALUE, tone: null },
+    { label: "Backed, now trading", value: record ? String(record.launched) : NO_VALUE, tone: null },
   ];
 }
 

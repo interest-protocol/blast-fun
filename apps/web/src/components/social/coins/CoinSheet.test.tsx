@@ -84,6 +84,13 @@ test("R3-33-AC-10 (§14.2): a coin is its header and one big balance; Trade is t
   assert.match(render([{ kind: "coin", key: "lumn" }], { wallet: notTrading }), /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Trade<\/button>/);
 });
 
+// Fails if the wallet total or selected coin rounds real dust to zero.
+test("the wallet total and coin balance both show a holding under half a cent", () => {
+  const wallet = { ...READY, coins: [{ ...FIXTURE_COINS[0]!, atoms: 4000n, amount: 0.004, value: 0.004 }] } as CoinSheetWallet;
+  assert.match(text(render([{ kind: "all" }], { wallet })), /coins · &lt;\$0\.01/);
+  assert.match(render([{ kind: "coin", key: FIXTURE_COINS[0]!.key }], { wallet }), /<span class="num">&lt;\$0\.01<\/span>/);
+});
+
 test("Deposit shows the full Sui address and the desktop QR code", () => {
   const deposit = render([{ kind: "dep" }]);
   assert.ok(text(deposit).includes(FIXTURE_WALLET_ADDRESS));

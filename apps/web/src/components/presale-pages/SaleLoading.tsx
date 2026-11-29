@@ -1,7 +1,6 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -11,8 +10,7 @@ import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
 import { cx } from "./cx";
-import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { SaleView } from "./SaleView";
+import { SaleBackBar, SaleView } from "./SaleView";
 
 export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: string }> = {}) {
   const params = useParams<{ presaleId: string }>();
@@ -27,7 +25,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
 }
 
 /** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card, the state line and the terms. */
-export function SaleSkeleton() {
+export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
   return (
     <div
       aria-busy="true"
@@ -38,12 +36,7 @@ export function SaleSkeleton() {
       data-shell-aside="wide"
     >
       <div className={cx("sale-head")}>
-        <div className={cx("backbar")} data-page-head="">
-          <Link href="/presale">
-            <PreviousIcon />
-            Presales
-          </Link>
-        </div>
+        {listed === undefined ? <div aria-hidden="true" className={cx("backbar")} data-page-head=""><Text>Back</Text></div> : <SaleBackBar listed={listed} />}
         <div aria-hidden="true" className={cx("sale-cover")}>
           <span className={clsx(cx("sale-cover-art"), styles.shape)} />
           <span className={cx("skeleton-mark")} data-artwork-size={84} />
