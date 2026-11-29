@@ -6,7 +6,7 @@
  * alone it answers 134 elements — every link, button, row, tab and card. Asking
  * each of them to opt in would be both impossible to finish and impossible to
  * keep finished, so this is one delegated listener per event, in the capture
- * phase, exactly as the gate does it. Three listeners replace 134 opt-ins.
+ * phase, exactly as the gate does it. The shared listeners replace 134 opt-ins.
  *
  * Every one of them goes through the caller's `FeelScope`, so `FeelProvider`'s
  * effect cleanup is a single `scope.stop()` and `feelActive()` can prove there
@@ -15,13 +15,13 @@
  */
 
 import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
-import { FeelGate, gatedPlay, type FeelPlayOptions } from "./feel-gate.ts";
+import { FeelGate, gatedPlay, isCurveTrade, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
-import { followSoundEnabled } from "./feel-sound-pref.ts";
+import { followSoundEnabled, touchAudioDevice } from "./feel-sound-pref.ts";
 import { FeelSynth, type FeelAudioContextFactory } from "./feel-synth.ts";
 
 /** The slice of a pointer event the press rule needs. */
-export type FeelPointerish = Readonly<{ button: number; target: unknown }>;
+export type FeelPointerish = Readonly<{ button: number; pointerType?: string; target: unknown }>;
 /** The slice of a keyboard event the press rule needs. */
 export type FeelKeyish = Readonly<{ key: string; repeat: boolean; target: unknown }>;
 /** The slice of a click event the own-cue rule needs. */
@@ -48,14 +48,25 @@ export type FeelMountHost = Readonly<{
 }>;
 
 /**
- * Installs the three delegated cue listeners. Returns nothing to undo: the
+ * Installs the delegated cue listeners. Returns nothing to undo: the
  * caller's `scope.stop()` is the undo, so there is exactly one teardown path.
  */
 export function mountFeelCues(host: FeelMountHost): void {
   const { scope, play } = host;
 
-  // A press answers on the way down, with the button's own scale.
+  // A mouse press answers on the way down.
   scope.on<FeelPointerish>(host.target, "pointerdown", (event) => {
+    if (event.pointerType && event.pointerType !== "mouse") return;
+    if (event.button !== 0) return;
+    host.gesture?.();
+    if (!isFeelNode(event.target)) return;
+    const signal = pointerPressSignal(event.button, event.target);
+    if (signal) play(signal);
+  });
+
+  // Touch and pen activate the document on release. A scroll cancels the pointer.
+  scope.on<FeelPointerish>(host.target, "pointerup", (event) => {
+    if (!event.pointerType || event.pointerType === "mouse" || event.button !== 0) return;
     host.gesture?.();
     if (!isFeelNode(event.target)) return;
     const signal = pointerPressSignal(event.button, event.target);
@@ -93,6 +104,7 @@ export type FeelAudioHost = Readonly<{
 export type FeelAudio = Readonly<{
   /** One cue through the gate: silent while sound is off, before a gesture, while hidden, or over a cap. */
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
+  preview: () => void;
   /** Stops following the flag and closes the audio context. The listeners go with the host's scope. */
   dispose: () => void;
 }>;
@@ -113,11 +125,32 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   mountFeelCues({
     target: host.target,
     scope: host.scope,
-    gesture: () => gate.gesture(),
-    play: (signal) => gatedPlay(synth, gate, signal),
+    gesture: () => {
+      gate.gesture();
+      if (host.visible()) synth.wake();
+    },
+    play: (signal) => {
+      if (synth.running && !touchAudioDevice()) gatedPlay(synth, gate, signal);
+    },
   });
   return {
-    play: (signal, options) => gatedPlay(synth, gate, signal, options),
+    play: (signal, options) => {
+      // Ignore a result delivered while the wallet or OS has interrupted audio.
+      // Scheduling on the suspended clock would replay it on the next gesture.
+      if (!synth.running) return;
+      const touch = touchAudioDevice();
+      if (touch && (signal.kind === "buy" || signal.kind === "sell")) {
+        gatedPlay(synth, gate, { kind: signal.kind === "buy" ? "curve-buy" : "curve-sell" }, { ...options, personal: true });
+        return;
+      }
+      if (!touch || isCurveTrade(signal)) gatedPlay(synth, gate, signal, options);
+    },
+    preview: () => {
+      gate.gesture();
+      if (!host.visible()) return;
+      synth.wake();
+      gatedPlay(synth, gate, { kind: touchAudioDevice() ? "curve-buy" : "tap" }, { personal: true });
+    },
     dispose: () => {
       unfollow();
       synth.dispose();

@@ -148,7 +148,7 @@ export function FeelProvider({
     // The synth follows the flag at once, so the confirming tap can already sound.
     setSoundEnabled(enabled);
     // Turning it on confirms itself, as the gate does; turning it off is silent.
-    if (enabled) audioRef.current?.play({ kind: "tap" });
+    if (enabled) audioRef.current?.preview();
   }, []);
 
   const value = useMemo<FeelContextValue>(

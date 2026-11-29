@@ -113,24 +113,27 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // Presales not trading yet, and live curves traded in the window, are Trending candidates only: the other orders rank traded markets.
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && query.sort === "relevant";
       const ctxRead = { ...context(ctx), ...marketOptions(params), trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales };
-      const baseCache = dependencies.caches?.discoverBase;
-      const load = () => {
+      const { shared, caches } = dependencies;
+      const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
-        const base = baseCache && (async () => {
+        const loadBase: ReadLoad<HomeDiscoverBase> = (baseReadAt) => readStep("home_discover", "base",
+          () => readHomeDiscoverBase(db, query.window, query.stage, ctxRead, shared && { shared, now, readAt: baseReadAt }),
+          { window: query.window });
+        const base = async () => {
+          if (!caches?.discoverBase) return loadBase(readAt);
           let built = false;
-          const value = await baseCache.read(homeDiscoverBaseKey(query.window, query.stage, ctxRead), () => {
+          const value = await caches.discoverBase.read(homeDiscoverBaseKey(query.window, query.stage, ctxRead), (baseReadAt) => {
             built = true;
-            return readStep("home_discover", "base", () => readHomeDiscoverBase(db, query.window, query.stage, ctxRead), { window: query.window });
-          });
-          // How often this process's page builds reuse its window read (one in flight counts as reused).
+            return loadBase(baseReadAt);
+          }, (_, baseReadAt) => readAt(baseReadAt));
+          // A window already in flight also counts as reused.
           observeMetric("social.home_discover_base", { window: query.window, outcome: built ? "built" : "reused" }, { sampleRate: READ_STEP_SAMPLE_RATE });
           return value;
-        });
+        };
         return readHomeDiscover(db, query, ctxRead, base);
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales]);
-      // One read per page for the whole fleet: requests for a page spread over every process, and each would otherwise read it itself.
-      return cachedResponse(ctx, dependencies.caches?.discover, key, sharedLoad(dependencies.shared, `home.discover:${key}`, load, now));
+      return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     COINS: kit.route({ name: SOCIAL_HOME_COINS_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
@@ -235,12 +238,16 @@ async function cachedResponse<T>(
   cache: ReadCache<T> | undefined,
   key: string,
   load: ReadLoad<T>,
-  options: Readonly<{ fresh?: boolean }> = {},
+  options: Readonly<{ fresh?: boolean; now?: () => number }> = {},
 ): Promise<Response> {
   let ageMs = 0;
-  const value = cache ? await cache.read(key, load, (age) => { ageMs = age; }) : await load(() => {});
+  let readAtMs = options.now?.() ?? 0;
+  const value = cache
+    ? await cache.read(key, load, (age) => { ageMs = age; })
+    : await load((ms) => { readAtMs = Math.min(readAtMs, ms); });
+  if (!cache && options.now) ageMs = Math.max(0, options.now() - readAtMs);
   const response = ctx.json(value);
-  if (cache && response.headers.get("cache-control")?.startsWith("public,")) {
+  if ((cache || options.now) && response.headers.get("cache-control")?.startsWith("public,")) {
     const remaining = Math.max(0, Math.floor(10 - ageMs / 1000));
     const stale = options.fresh ? "" : ", stale-while-revalidate=20";
     response.headers.set("cache-control", remaining > 0 ? `public, s-maxage=${remaining}${stale}` : "no-store");

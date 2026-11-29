@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -72,7 +73,7 @@ export function useCoinTrade(coin: string | null, poolKey: string | null, checkp
     return () => stop();
   }, [coin, poolKey]);
   useEffect(() => {
-    if (!latest?.showCue || !latest.side || document.visibilityState === "hidden") return;
+    if (touchAudioDevice() || !latest?.showCue || !latest.side || document.visibilityState === "hidden") return;
     const kind = latest.side === "buy" ? "curve-buy" : "curve-sell";
     // Let the same trade's row and chart finish committing before sounding it.
     const frame = requestAnimationFrame(() => play({ kind }));
