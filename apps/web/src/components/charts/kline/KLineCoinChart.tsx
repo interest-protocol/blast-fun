@@ -153,7 +153,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     const unbindTouch = bindChartTouch(created, element, {
       onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
-      getPriceRange: () => view.priceRange.get()?.range,
       onPriceRange: (range) => {
         view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
         axis.current?.build();

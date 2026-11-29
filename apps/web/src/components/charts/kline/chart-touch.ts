@@ -2,7 +2,6 @@ import type { AxisRange, Chart, Crosshair } from "klinecharts";
 
 type ChartTouchOptions = Readonly<{
   onCrosshair: (x: number | undefined) => void;
-  getPriceRange: () => AxisRange | undefined;
   onPriceRange: (range: AxisRange) => void;
 }>;
 
@@ -10,7 +9,7 @@ type ChartTouchOptions = Readonly<{
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onCrosshair, getPriceRange, onPriceRange }: ChartTouchOptions,
+  { onCrosshair, onPriceRange }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -21,6 +20,7 @@ export function bindChartTouch(
   };
   let swipe: { x: number; y: number; vertical: boolean | null } | null = null;
   let pair: TouchPair | null = null;
+  let pinchRange: AxisRange | null = null;
   let pinching = false;
   // Whether this touch is scrubbing: a hold, or a drag from where the last tap left the crosshair.
   let held = false;
@@ -57,6 +57,7 @@ export function bindChartTouch(
       pinching = true;
     }
     pair = fingers.length === 2 ? touchPair(fingers[0], fingers[1]) : null;
+    pinchRange = null;
   };
   const movePinch = (event: TouchEvent) => {
     event.preventDefault();
@@ -71,11 +72,15 @@ export function bindChartTouch(
     if (next.x !== pair.x) chart.scrollByDistance(next.x - pair.x);
     if (next.height !== pair.height || next.y !== pair.y) {
       const priceAxis = chart.getYAxes({ paneId: "candle_pane" })[0];
-      const range = getPriceRange() ?? priceAxis?.getRange();
+      // A mouse or axis drag can change the displayed range between pinches.
+      const range = pinchRange ?? priceAxis?.getRange();
       const adjusted = priceAxis && range
         ? priceRangeForPinch(range, pair, next, pane, priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0))
         : null;
-      if (adjusted) onPriceRange(adjusted);
+      if (adjusted) {
+        pinchRange = adjusted;
+        onPriceRange(adjusted);
+      }
     }
     pair = next;
   };
@@ -96,6 +101,7 @@ export function bindChartTouch(
       const fingers = chartTouches(container, event.touches);
       pinching = fingers.length > 0;
       pair = fingers.length === 2 ? touchPair(fingers[0], fingers[1]) : null;
+      pinchRange = null;
       return;
     }
     if (event.targetTouches.length) return;
