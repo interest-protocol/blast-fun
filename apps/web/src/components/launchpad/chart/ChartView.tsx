@@ -15,8 +15,8 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
 
@@ -609,14 +609,58 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
 function CompactChartFrame({ head, notices, timing, children }: Readonly<{
   head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
 }>) {
-  return <div className={styles.chart} data-compact-chart="">
-    <div className={styles.compactHead}>{head}</div>
+  const chart = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const plot = useRef<HTMLDivElement>(null);
+  useTradeDockSpace(chart, controls, plot);
+  return <div className={styles.chart} data-compact-chart="" ref={chart}>
+    <div className={styles.compactHead} ref={controls}>{head}</div>
     <ChartLastTrade />
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage} {...timing}>{children}</div>
-      {notices}
+      <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
+      <div className={styles.plotNotices}>{notices}</div>
     </div>
   </div>;
+}
+
+/** Fit the plot and its controls above the phone's trade bar, whose height varies by page. */
+function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
+  const phone = usePhoneLayout();
+  useLayoutEffect(() => {
+    const frame = chart.current;
+    const toolbar = controls.current;
+    const stage = plot.current;
+    const page = frame?.closest("[data-coin-page]");
+    const dock = page?.querySelector<HTMLElement>("[data-coin-trade-dock]");
+    if (!phone || !frame || !toolbar || !stage || !page || !dock) return;
+
+    const property = "--coin-chart-dock-chrome";
+    const measure = () => {
+      // The document position and the dock's bottom inset hold steady as the page scrolls.
+      const plotBounds = stage.getBoundingClientRect();
+      const before = plotBounds.top + window.scrollY;
+      const bar = dock.getBoundingClientRect().height;
+      const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
+      const after = toolbar.getBoundingClientRect().bottom - plotBounds.bottom;
+      frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
+    };
+    measure();
+
+    const resize = new ResizeObserver(measure);
+    resize.observe(toolbar);
+    resize.observe(dock);
+    if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
+    // Headings and other rows before the plot can wrap without resizing the chart itself.
+    for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
+      for (let prior = row.previousElementSibling; prior; prior = prior.previousElementSibling) resize.observe(prior);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+      frame.style.removeProperty(property);
+    };
+  }, [chart, controls, phone, plot]);
 }
 
 /** Hold the compact plot's space before its pool is known. */

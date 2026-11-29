@@ -1134,7 +1134,7 @@ function TradingBar({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
   if (!tradesInApp(sale.venue)) return null;
   const open = (side: "buy" | "sell") => run("openTrade", encodeTradeAction({ side, coin: tradeCoinOf(sale) }));
-  return <div className={cx("m-commitbar onSale trading-entry")}>
+  return <div className={cx("m-commitbar onSale trading-entry")} data-coin-trade-dock="">
     <Button onClick={() => open("sell")} size="lg">Sell</Button>
     <Button onClick={() => open("buy")} size="lg" variant="primary">Buy {sale.symbol.replace(/^\$/, "")}</Button>
   </div>;
