@@ -14,7 +14,7 @@ const log = {
   environment: "preview",
   timestamp: 1_790_000_000_000,
   proxy: { clientIp: "127.0.0.5", path: "/coin/private" },
-  message: JSON.stringify({ metric: "page.timing", page: "coin", continent: "EU", ready_ms: 505, interaction_ms: 32, cookie: "must not leave Vercel" }),
+  message: JSON.stringify({ metric: "page.timing", page: "coin", continent: "EU", region: "europe", ready_ms: 505, interaction_ms: 32, cookie: "must not leave Vercel" }),
 };
 
 function request(body: string, signature = createHmac("sha1", SECRET).update(body).digest("hex")) {
@@ -45,7 +45,7 @@ test("only signed, allowlisted timing logs reach Loki, in one batch", async (t) 
   });
   const live = {
     ...log, id: "fixture-2",
-    message: JSON.stringify({ metric: "live.timing", transport: "socket", continent: "NA", chain_n: 4, chain_p50: 2414, chain_p95: 2765 }),
+    message: JSON.stringify({ metric: "live.timing", transport: "socket", continent: "NA", region: "raw-scope-not-allowed", chain_n: 4, chain_p50: 2414, chain_p95: 2765 }),
   };
   const body = JSON.stringify([log, live, { ...log, projectId: "someone-else" }, { ...log, path: "/coin/other" }, { ...log, message: "other application log" }]);
   assert.equal((await POST(request(body, "0".repeat(40)))).status, 403);
@@ -61,7 +61,7 @@ test("only signed, allowlisted timing logs reach Loki, in one batch", async (t) 
   assert.notEqual(values[0]![0], values[1]![0]);
   const fields = Object.fromEntries(values.map(([, json]) => { const field = JSON.parse(json); return [field.metric, field]; }));
   assert.deepEqual(fields["page.timing"], {
-    metric: "page.timing", continent: "EU", page: "coin", ready_ms: 505, worst_age_ms: null, interaction_ms: 32, left_before_ready: false,
+    metric: "page.timing", continent: "EU", region: "europe", page: "coin", ready_ms: 505, worst_age_ms: null, interaction_ms: 32, left_before_ready: false,
   });
   assert.deepEqual(fields["live.timing"], {
     metric: "live.timing", transport: "socket", continent: "NA", offset_rtt_ms: null, chain_n: 4, chain_p50: 2414, chain_p95: 2765,

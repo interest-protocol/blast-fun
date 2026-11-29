@@ -8,18 +8,21 @@ export const dynamic = "force-dynamic";
 
 const MAX_BODY_CHARS = 2_048;
 const BODY_DEADLINE_MS = 5_000;
-/**
- * Vercel's continent code for the requester (`x-vercel-ip-continent`). The
- * board splits each hop by continent, and a continent is as fine as
- * this goes: no country, city or address is read or logged. An unknown or
- * unset value becomes `unknown`, so the label stays one of eight values and
- * the metric's series count stays bounded.
- */
+/** Vercel's eight bounded requester continent labels, including unknown. */
 const CONTINENTS = new Set(["AF", "AN", "AS", "EU", "NA", "OC", "SA"]);
 
 export function continent(request: Request): string {
   const value = request.headers.get("x-vercel-ip-continent")?.toUpperCase() ?? "";
   return CONTINENTS.has(value) ? value : "unknown";
+}
+
+/** Store only the requested baseline cohorts and one catch-all. */
+function baselineRegion(request: Request, area: string): string {
+  if (area === "EU") return "europe";
+  if (area === "AS") return "asia";
+  const country = request.headers.get("x-vercel-ip-country")?.toUpperCase();
+  if (area === "NA" && country === "US") return "us";
+  return "other";
 }
 
 /** One sampled tab's minute of hop timing (`live-timing.ts`), logged as one metric line. */
@@ -31,11 +34,14 @@ export async function POST(request: Request): Promise<Response> {
   try {
     body = JSON.parse(read.text);
   } catch { /* refused below */ }
+  const area = continent(request);
+  const region = baselineRegion(request, area);
   const visit = parsePageTiming(body);
   if (visit) {
     const fields: Record<string, string | number | boolean> = {
       page: visit.page,
-      continent: continent(request),
+      continent: area,
+      region,
       left_before_ready: visit.ready_ms === null,
     };
     if (visit.ready_ms !== null) fields.ready_ms = visit.ready_ms;
@@ -46,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const report = parseTimingReport(body);
   if (!report) return new Response(null, { status: 400 });
-  const fields: Record<string, string | number> = { transport: report.transport, continent: continent(request) };
+  const fields: Record<string, string | number> = { transport: report.transport, continent: area, region };
   if (report.offset_rtt_ms !== null) fields.offset_rtt_ms = report.offset_rtt_ms;
   for (const [segment, stats] of Object.entries(report.hops)) {
     fields[`${segment}_n`] = stats.n;

@@ -5,6 +5,8 @@ import { parsePageTiming } from "./page-timing";
 
 const CONTINENTS = new Set(["AF", "AN", "AS", "EU", "NA", "OC", "SA", "unknown"]);
 
+const BASELINE_REGIONS = new Set(["europe", "asia", "us", "other"]);
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
@@ -19,7 +21,10 @@ function timingFields(message: unknown) {
     return;
   }
   if (!fields || typeof fields.continent !== "string" || !CONTINENTS.has(fields.continent)) return;
-  const { continent, metric } = fields;
+  const { continent, metric, region } = fields;
+  const geography = typeof region === "string" && BASELINE_REGIONS.has(region)
+    ? { continent, region }
+    : { continent };
   if (metric === "page.timing") {
     const report = parsePageTiming({
       page: fields.page,
@@ -28,7 +33,7 @@ function timingFields(message: unknown) {
       interaction_ms: fields.interaction_ms ?? null,
     });
     if (!report) return;
-    return { metric, continent, ...report, left_before_ready: report.ready_ms === null };
+    return { metric, ...geography, ...report, left_before_ready: report.ready_ms === null };
   }
   if (metric !== "live.timing") return;
   const hops: Record<string, { n: unknown; p50: unknown; p95: unknown }> = {};
@@ -43,7 +48,7 @@ function timingFields(message: unknown) {
   const samples = Object.fromEntries(Object.entries(report.hops).flatMap(([name, { n, p50, p95 }]) => [
     [`${name}_n`, n], [`${name}_p50`, p50], [`${name}_p95`, p95],
   ]));
-  return { metric, continent, transport: report.transport, offset_rtt_ms: report.offset_rtt_ms, ...samples };
+  return { metric, ...geography, transport: report.transport, offset_rtt_ms: report.offset_rtt_ms, ...samples };
 }
 
 type Stream = { stream: { job: string; environment: string }; values: [string, string][] };
