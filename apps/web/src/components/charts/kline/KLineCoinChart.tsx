@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type Chart, type Crosshair, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, capLabels, capTickLabels, chartDate, fillGaps, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, barFit, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, registerMarketCapAxis, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -94,6 +94,30 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     view.hovered.set(bars[Math.min(bars.length - 1, Math.max(0, next))]!.timestamp);
   };
 
+  // Where the current-price tag sits, on the latest close.
+  const tagAt = latestAvailable ? bars.at(-1)?.close ?? null : null;
+  const tag = useRef(tagAt);
+  // High and low marks only where they say something: not on one flat price, not under the current-price tag.
+  // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
+  const [marks, setMarks] = useState({ high: false, low: false });
+  const readMarks = useEffectEvent(() => {
+    const current = chart.current;
+    if (!current) return;
+    const { realFrom, realTo } = current.getVisibleRange();
+    // The library's own high and low are over [realFrom, realTo): the same bars.
+    const visible = current.getDataList().slice(Math.max(0, realFrom), realTo).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
+    const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
+    const next = priceMarks(visible, tag.current, y, current.getSize("candle_pane", "yAxis")?.height ?? 0);
+    setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
+  });
+  // The library lays out in microtasks after a change; the next frame is after all of them.
+  const marksFrame = useRef(0);
+  const readMarksAfterLayout = useEffectEvent(() => {
+    cancelAnimationFrame(marksFrame.current);
+    marksFrame.current = requestAnimationFrame(() => readMarks());
+  });
+  // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
+  const moved = useRef(false);
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- The lift handler's timer is cleared by this effect's cleanup (window.clearTimeout(lifted)).
   useEffect(() => {
     const element = host.current;
@@ -171,18 +195,31 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     element.addEventListener("touchcancel", lift);
     // Scrolled back by more than a bar: offer the way back to the newest one.
     // Away from the newest bar, the price axis's width places Latest just inside the plot.
-    created.subscribeAction("onVisibleRangeChange", (data) => view.away.set((data as VisibleRange).realTo < created.getDataList().length - 1
-      ? created.getSize("candle_pane", "yAxis")?.width ?? 0
-      : null));
+    created.subscribeAction("onVisibleRangeChange", (data) => {
+      view.away.set((data as VisibleRange).realTo < created.getDataList().length - 1
+        ? created.getSize("candle_pane", "yAxis")?.width ?? 0
+        : null);
+      // The axis follows the bars in view: read the marks after it lays out.
+      readMarksAfterLayout();
+    });
+    created.subscribeAction("onZoom", () => { moved.current = true; });
+    created.subscribeAction("onScroll", () => { moved.current = true; });
     const retheme = () => setTheme((count) => count + 1);
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", retheme);
     const themeObserver = new MutationObserver(retheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    // A new width (a rotated phone, a resized window) fits the bars to it again, as a new range does, unless the viewer zoomed or scrolled.
+    let width = element.clientWidth;
     const resize = new ResizeObserver(() => {
       created.resize();
+      const widened = element.clientWidth !== width;
+      width = element.clientWidth;
       // The library lays out in a microtask; read the pane after it.
-      queueMicrotask(() => setPricePane(created.getSize("candle_pane")?.height ?? null));
+      queueMicrotask(() => {
+        setPricePane(created.getSize("candle_pane")?.height ?? null);
+        if (widened && !moved.current && chart.current === created) fitBars(created, element, created.getDataList().length);
+      });
     });
     resize.observe(element);
     return () => {
@@ -195,6 +232,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       window.clearTimeout(lifted);
       themeObserver.disconnect();
       resize.disconnect();
+      cancelAnimationFrame(marksFrame.current);
       chart.current = null;
       push.current = null;
       dispose(element);
@@ -225,12 +263,17 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitBars(current, host.current, bars.length);
     // KLineCharts lays out in a microtask (ChartImp.layout), so the new price labels' axis width is known only then: fit again after it.
     queueMicrotask(() => { if (chart.current === current) fitBars(current, host.current, bars.length); });
+    moved.current = false;
     view.away.set(null);
   }, [bars, precision, interval, view]);
 
   useEffect(() => {
-    chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable } } } });
-  }, [latestAvailable, theme]);
+    tag.current = tagAt;
+    readMarksAfterLayout();
+  }, [tagAt, bars, priceHeight]);
+  useEffect(() => {
+    chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
+  }, [latestAvailable, marks.high, marks.low, theme]);
 
   // Volume, rebuilt with the theme for its colours: its own pane under the price, or on a phone faint bars on the price pane's floor.
   useEffect(() => {
@@ -255,19 +298,36 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
+  // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
+  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
   useEffect(() => {
+    const current = chart.current;
+    if (!current) return;
     const room = traders ? bubbleHeadroom(BUBBLE_SIZE) : 0;
-    chart.current?.overrideYAxis({
+    const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
+    built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: marketCap ? BLAST_MARKET_CAP_AXIS : "normal",
       gap: paneGaps(12 + room, floor, priceHeight),
-      createTicks: ({ defaultTicks }) => {
-        if (!marketCap) return defaultTicks;
-        const texts = capTickLabels(defaultTicks.map((tick) => Number(tick.value)));
-        return defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! }));
+      createRange: ({ defaultRange }) => steadyAxisRange(defaultRange),
+      createTicks: ({ defaultTicks, bounding }) => {
+        const covered = ticksUnderTag(defaultTicks, tag.current, bounding.height);
+        built.ticks = defaultTicks;
+        built.height = bounding.height;
+        built.covered = covered.join();
+        const texts = marketCap ? capTickLabels(defaultTicks.map((tick) => Number(tick.value))) : null;
+        // The current-price tag covers the axis label beside it: that label steps aside, its grid line stays.
+        return blankTicks(texts ? defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! })) : defaultTicks, covered);
       },
     });
+    axis.current = built;
+    built.build();
   }, [priceHeight, traders, floor, marketCap]);
+  // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
+  useEffect(() => {
+    const built = axis.current;
+    if (built && ticksUnderTag(built.ticks, tagAt, built.height).join() !== built.covered) built.build();
+  }, [tagAt]);
 
   const graduationAt = migrationAt === undefined ? undefined : bars.findLast((bar) => bar.timestamp <= migrationAt)?.timestamp;
   useEffect(() => {
@@ -445,9 +505,9 @@ function useBucketStart(interval: CandleInterval): number {
 /** The chosen range fills the plot (the chart less its price axis); a range too long for 2 px a bar scrolls from its newest bar. */
 function fitBars(chart: Chart, element: HTMLElement | null, count: number) {
   if (!element || count === 0) return;
-  const plot = element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
-  chart.setOffsetRightDistance(12);
-  chart.setBarSpace(Math.min(12, Math.max(2, (plot - 12) / count)));
+  const { space, offset } = barFit(element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72), count);
+  chart.setOffsetRightDistance(offset);
+  chart.setBarSpace(space);
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "tint1" | "tint2" | "tint3" | "family", string>>;
@@ -486,11 +546,18 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
   const { up, down, ink, muted, hair, card, family } = colors;
   const text = { color: muted, size: 11, family };
   const label = { color: card, family };
+  const tones = {
+    up: { color: up, borderColor: up, wickColor: up },
+    down: { color: down, borderColor: down, wickColor: down },
+    flat: { color: muted, borderColor: muted, wickColor: muted },
+    held: { color: faded(muted, .45), borderColor: faded(muted, .45), wickColor: faded(muted, .45) },
+  };
   return {
     grid: { horizontal: { color: hair }, vertical: { show: false } },
     candle: {
       type: "candle_solid",
-      bar: { upColor: up, downColor: down, noChangeColor: muted, upBorderColor: up, downBorderColor: down, noChangeBorderColor: muted, upWickColor: up, downWickColor: down, noChangeWickColor: muted },
+      // A bucket nothing traded in carries the last price and is drawn faint, never as a trade (`barTone`).
+      bar: ({ current }) => tones[barTone(current)],
       priceMark: { high: { color: muted, textFamily: family }, low: { color: muted, textFamily: family }, last: { upColor: up, downColor: down, noChangeColor: muted, text: label } },
       // The readout over the plot carries the bar's time, prices and volume.
       tooltip: { showRule: "none" },

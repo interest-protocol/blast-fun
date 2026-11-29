@@ -226,7 +226,7 @@ function FeaturedCurves({ heroes, answer, details, nowMs }: Readonly<{
 
 function CurveSort({ sort, onSort }: Readonly<{ sort: BondingSort; onSort: (sort: BondingSort) => void }>) {
   const field = <SelectField aria-label="Sort bonding curves" value={sort} onChange={(event) => onSort(event.target.value as BondingSort)}>
-    <option value="progress">Closest to graduation</option>
+    <option value="progress">Graduating</option>
     <option value="newest">Newest</option>
   </SelectField>;
   if (!usePhoneLayout()) return field;

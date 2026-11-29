@@ -99,7 +99,7 @@ test("a trade holds once, a burst stays quiet and remounting historical data can
   assert.equal(host.querySelector("[data-chart-last-trade]"), null, "a chart without a live market has no empty strip");
 });
 
-test("a stream trade under a dollar never becomes the Last-trade pill; the latest real trade stays", async t => {
+test("the pill names the trade the chart drew: a tiny trade never, a trade under a dollar quietly", async t => {
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const host = dom.document.createElement("div");
   const root = createRoot(host);
@@ -114,8 +114,10 @@ test("a stream trade under a dollar never becomes the Last-trade pill; the lates
     </WalletTradesProvider>);
   });
   await render(1, 100n);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 250 USDC", "$0.0001 of USDC is dust");
-  await render(2, 1_000_000n);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 250 USDC", "$0.0001 of USDC is a tiny trade");
+  await render(2, 500_000n);
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 0.5 USDC", "the chart draws a 50 cent buy, so the pill names it");
+  await render(3, 1_000_000n);
   assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 1 USDC", "a dollar is a trade");
 });
 
