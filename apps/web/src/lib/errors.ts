@@ -6,6 +6,7 @@ export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: strin
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   account_switch_failed: "Could not switch accounts. Try again.",
+  music_playback_failed: "Playback failed. Turn music off and back on to retry.",
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",
   trade_coin_mismatch: "This coin can’t be bought here. Open its page to trade.",
