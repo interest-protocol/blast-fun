@@ -11,7 +11,7 @@ import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/us
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
-import { dustQuoteUsd, isTradeUnderDollar } from "../activity/small-trades.ts";
+import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
 import { lastTradeUsd, recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
@@ -35,16 +35,11 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   const history = useLatestActivityTrade();
   const currency = useCoinPriceCurrency();
   const shown = source && (source.placement ?? "chart") === placement ? source : null;
-  // Dust never becomes the Last-trade pill, as the trades list hides it. A pool's
-  // stream trade is checked here; a feed's trade (no pool) was picked past dust.
-  const observed = shown?.trade && (shown.poolKey === null || !isTradeUnderDollar({
-    usd: shown.tradeUsd, quote: shown.trade.quoteAmount, decimals: shown.decimals,
-    quoteUsd: dustQuoteUsd(shown.quoteType, currency),
-  })) ? shown.trade : null;
+  const { observed, small } = streamTrade(shown, currency);
   const trade = shown ? latestTrade(history, observed) : null;
   const { usd, ownRate } = useLastTradeUsd(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
   if (!shown) return null;
-  const cue = trade === observed && shown.receivedAt !== null ? observed : null;
+  const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate);
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
@@ -65,13 +60,26 @@ function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | u
   return { usd, ownRate: own.rate };
 }
 
+/**
+ * The stream trade the pill may name: the trade the chart last drew, anything but a tiny trade, which no list or
+ * candle counts. `small`: under a dollar, shown quietly with no cue or sound. A pool's stream trade is checked
+ * here; a feed's trade (no pool) was picked past dust.
+ */
+function streamTrade(shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
+  if (!shown?.trade) return { observed: null, small: false };
+  if (shown.poolKey === null) return { observed: shown.trade, small: false };
+  // A recorded zero is an unknown size, never a proven tiny trade (`recordedTradeUsd`).
+  const size = { usd: recordedTradeUsd(shown.tradeUsd), quote: shown.trade.quoteAmount, decimals: shown.decimals, quoteUsd: dustQuoteUsd(shown.quoteType, currency) };
+  return isTradeUnderDollar(size, tradeFloor(false)) ? { observed: null, small: false } : { observed: shown.trade, small: isTradeUnderDollar(size) };
+}
+
 function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observed: ChartTradeCue | null): LastTrade | null {
   if (!history || (observed && compareEventCursors(history.position, observed.cursor) <= 0)) return observed;
   return {
     timestampMs: history.timestampMs,
     side: history.kind === "curve_buy" || history.kind === "venue_buy" ? "buy" : "sell",
     quoteAmount: history.amounts.quote!,
-    usd: history.volumeUsd ?? null,
+    usd: recordedTradeUsd(history.volumeUsd),
   };
 }
 

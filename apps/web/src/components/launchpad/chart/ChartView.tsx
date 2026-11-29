@@ -246,9 +246,11 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
   const migration = state.migration;
   const holdCurveAfterMigration = live && migration !== null && state.venue?.state === "empty";
   const venuePoolKey = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
-  const sources = chartSources(state)
-    .filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null))
-    .map((read) => priceSource(read, request, liveStart, source.opening, migration?.timestampMs, holdCurveAfterMigration));
+  const reads = chartSources(state).filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null));
+  // Whether the reads, before they are cut to the range, hold a trade older than it.
+  const from = request.from;
+  const olderTrades = from !== undefined && reads.some(({ section }) => hasData(section) && section.data.candles.some((candle) => candle.bucketStart < from && candle.trades > 0));
+  const sources = reads.map((read) => priceSource(read, request, liveStart, source.opening, migration?.timestampMs, holdCurveAfterMigration));
   const label = (name: ChartSourceName) => sourceLabel(name, venuePoolKey);
   const selectable = sources.filter(({ section, carriedClose }) => hasData(section) && (section.data.candles.length > 0 || carriedClose));
   const shown = (name: ChartSourceName) =>
@@ -269,7 +271,7 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
   const hasPriceUnits = source.memeDecimals !== null && source.quoteDecimals !== null;
   const geometry = hasPriceUnits ? chartGeometry(drawn, migration, request.from, liveEnd ?? (request.from === undefined ? null : chainTime || null)) : null;
   const missingPriceUnits = Boolean(latest) && !hasPriceUnits;
-  return { venuePoolKey, request, migration, sources, selectable, drawn, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
+  return { venuePoolKey, request, migration, sources, selectable, drawn, olderTrades, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
 }
 
 function priceSource(
@@ -616,10 +618,29 @@ function StreamNotice({ view }: Readonly<{ view: ChartViewControls }>) {
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
   const notice = streamNotice(view);
+  const hint = view.geometry && !alert && !notice ? chartHint(view) : null;
   return <div className={styles.alertSlot} role="status">
     {alert ? <p className={`${styles.note} ${styles.alertCard}`}>{alert}</p>
-      : notice ? <p className={`${styles.note} ${styles.alertCard} ${styles.slotNotice}`}>{notice}</p> : null}
+      : notice ? <p className={`${styles.note} ${styles.alertCard} ${styles.slotNotice}`}>{notice}</p>
+      : hint ? <p className={`${styles.note} ${styles.alertCard}`} data-chart-hint="">{hint}</p> : null}
   </div>;
+}
+
+/**
+ * What a sparse plot's held bars mean, said as the next move on the card over its foot. A quiet Live window holds
+ * the last price carried in from before it; a bounded range with one trade and older ones before it opens onto
+ * every trade in one tap. A delayed source cannot say there were no trades: its own alert speaks instead.
+ */
+function chartHint(view: ChartViewControls) {
+  if (view.sources.some(({ section }) => isBehind(section))) return null;
+  const { controls, request, drawn, olderTrades } = view;
+  if (controls.range === "live") return drawn.every(({ page }) => noTrades(page)) ? "Holding the last price. Next trade moves it." : null;
+  const from = request.from;
+  if (controls.range === "all" || from === undefined) return null;
+  const candles = drawn.flatMap(({ page }) => page.candles);
+  const trades = candles.reduce((count, candle) => candle.bucketStart >= from ? count + candle.trades : count, 0);
+  if (trades !== 1 || !olderTrades) return null;
+  return <Button size="sm" variant="ghost" onClick={() => view.onControls(fitControls({ ...controls, range: "all" }))}>Show all trades</Button>;
 }
 
 function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls; traders: boolean }>) {
@@ -696,10 +717,6 @@ function compactSourceAlert(view: ReturnType<typeof useChartViewControls>) {
 const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candle.volumeQuote === 0n);
 
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
-  // A quiet Live window draws the last price carried in from before it: say so, so flat bars never read as trades.
-  // A delayed source cannot say there were no trades, so its own alert speaks instead.
-  const quiet = view.controls.range === "live" && !view.sources.some(({ section }) => isBehind(section)) && view.drawn.every(({ page }) => noTrades(page));
-  if (quiet) return <p className={styles.note}>No trades in the last 5 min. The bars hold the last traded price.</p>;
   return <>{view.sources.map(({ name, section }) => {
     if (!hasData(section)) return null;
     const note = limitedNote(section.data, view.request, view.controls.range);
