@@ -117,8 +117,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     if (typeof launchId !== "string" || !SUI_OBJECT_ID_PATTERN.test(launchId)) throw new SocialRouteError("invalid_request");
     const caller = context.caller!;
     const wallet = await blastWallet(caller);
-    if (wallet === null) throw new SocialRouteError("blast_wallet_missing");
-    const claimant = normalizeSuiAddress(wallet);
+    const claimant = wallet === null ? null : normalizeSuiAddress(wallet);
 
     const reads = await chain();
     if (reads === null) throw new SocialRouteError("claim_unavailable");
@@ -127,15 +126,19 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     // The recipient is consumed by the claim or cleared by an administrator's reassignment.
     const recipient = launch.creatorRecipient;
     if (recipient === null) throw new SocialRouteError("creator_caps_claimed");
-    const target = { caller, claimant, reads, launch };
+    const target = { caller, reads, launch };
     if (recipient.kind === "address") {
+      if (claimant === null) throw new SocialRouteError("blast_wallet_missing");
       if (normalizeSuiAddress(recipient.address) !== claimant) throw new SocialRouteError("not_creator_recipient");
-      return { ...target, recipient: "address" as const, account: null };
+      return { ...target, claimant, recipient: "address" as const, account: null };
     }
 
     const assignment = await verifyAccountRecipient(context, launch, recipient.accountCommitment);
     const key = await admittedSigner(reads, context.request.signal);
-    return { ...target, recipient: "account" as const, account: { assignment, key, commitment: recipient.accountCommitment } };
+    if (claimant === null) {
+      throw new SocialRouteError("blast_wallet_missing", { extra: { reasons: ["creator_recipient_verified"] } });
+    }
+    return { ...target, claimant, recipient: "account" as const, account: { assignment, key, commitment: recipient.accountCommitment } };
   }
 
   const commitment = kit.route(

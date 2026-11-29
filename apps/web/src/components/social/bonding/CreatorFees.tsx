@@ -9,6 +9,7 @@ import { useEffect, type ReactNode } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
@@ -53,11 +54,16 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const router = useRouter();
+  const runShellAction = useShellActions();
   const path = useShellClaimPath();
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const eligibility = useQuery({
     queryKey: queryKeys.me.creatorCaps(walletIdentityScope(viewer), launch.launchId),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchCreatorCapsEligibility({ getAccessToken, signal }, launch.launchId)),
+    queryFn: async ({ signal }) => {
+      const result = await fetchCreatorCapsEligibility({ getAccessToken, signal }, launch.launchId);
+      if (result.status === "refused" && result.code === "blast_wallet_missing" && result.reasons?.includes("creator_recipient_verified")) return null;
+      return unwrapApiResult(result);
+    },
     retry: false,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
@@ -65,7 +71,14 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   }, client);
   const claims = useToastedClaims(path, { onSettled: () => router.refresh() });
 
-  if (!eligibility.isSuccess || eligibility.isFetching || normalizeSuiAddress(eligibility.data.launch_id) !== launch.launchId) return null;
+  if (!eligibility.isSuccess) return null;
+  if (eligibility.data === null) {
+    return <Panel action={<>
+      <Button variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</Button>
+      <Button variant="ghost" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</Button>
+    </>}><p>Set up your Blast wallet to claim these fees.</p></Panel>;
+  }
+  if (eligibility.isFetching || normalizeSuiAddress(eligibility.data.launch_id) !== launch.launchId) return null;
   return <Panel action={<ClaimButton claims={claims} target={creatorCapsClaimTarget(launch)} label="Claim rights" />} />;
 }
 

@@ -80,6 +80,7 @@ type Options = Readonly<{
   recipient?: CreatorRecipient;
   launch?: "absent";
   chain?: "off";
+  missingWallet?: boolean;
   stored?: Uint8Array | null;
   xAssignment?: Readonly<{ launchId: string; commitment: Uint8Array; subject: string }>;
   linkedXSubject?: (did: string) => Promise<string | null>;
@@ -150,7 +151,7 @@ function harness(options: Options = {}) {
         return signer.sign(message);
       },
     },
-    blastWallet: async (caller) => (caller.kind === "privy" ? EMBEDDED : caller.address),
+    blastWallet: async (caller) => (caller.kind === "privy" ? (options.missingWallet ? null : EMBEDDED) : caller.address),
     linkedXSubject: options.linkedXSubject ?? (async () => null),
     sponsor: options.sponsor ?? (async (request) => {
       sponsored.push(request);
@@ -168,6 +169,9 @@ function harness(options: Options = {}) {
     signed,
     commitment: (as: "embedded" | "session" | "none" = "embedded") =>
       routes.commitment(new Request(`${ORIGIN}${CREATOR_COMMITMENT_PATH}`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
+    eligibility: () => routes.eligibility(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}?launch_id=${LAUNCH_ID}`, {
+      headers: { origin: ORIGIN, ...auth("embedded") },
+    }), testClient()),
     caps: (body: unknown, as: "embedded" | "session" | "none" = "embedded") =>
       routes.caps(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}`, {
         method: "POST",
@@ -263,6 +267,20 @@ test("the assigned X user can claim for their verified session's wallet without 
   const claim = await claimOf(await h.caps({ launch_id: LAUNCH_ID }));
   assert.equal(claim.claimant, EMBEDDED);
   assert.equal(claim.sponsored?.reservation_id, "r-1");
+});
+
+test("only the verified creator is prompted to set up a missing wallet", async () => {
+  const xAssignment = { launchId: LAUNCH_ID, commitment: OWN, subject: X_RECIPIENT };
+  const recipient = harness({ xAssignment, missingWallet: true, linkedXSubject: async () => X_RECIPIENT });
+  const other = harness({ xAssignment, missingWallet: true, linkedXSubject: async () => "18934567890123456788" });
+
+  const response = await recipient.eligibility();
+  assert.equal(response.status, 409);
+  const { error } = await response.json();
+  assert.equal(error.code, "blast_wallet_missing");
+  assert.deepEqual(error.reasons, ["creator_recipient_verified"]);
+  await assertError(await other.eligibility(), "not_creator_recipient");
+  assert.equal(recipient.signed.length, 0);
 });
 
 test("a different X ID, a missing X link, and a wallet-only session cannot claim the X recipient's caps", async () => {

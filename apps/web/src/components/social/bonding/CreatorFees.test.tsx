@@ -29,6 +29,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { FeedOverlaysProvider } = await import("#web/components/social/feed-ui/shell-bridge.tsx");
 const { CreatorFees } = await import("./CreatorFees.tsx");
 
@@ -39,6 +40,8 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   const client = createTestQueryClient();
   let owner = "";
   let claimed = false;
+  let walletReady = false;
+  let fundOpens = 0;
   let refreshed = 0;
   let eligibilityReads = 0;
   const actions: string[] = [];
@@ -55,9 +58,10 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     const account = new Headers(init.headers).get("authorization");
     if (path === "/api/social/me/creator-caps") {
       eligibilityReads += 1;
-      return account === "Bearer recipient"
+      if (account !== "Bearer recipient") return Response.json({ error: { code: "not_creator_recipient" } }, { status: 403 });
+      return walletReady
         ? Response.json({ launch_id: launchId, claimant: capOwner })
-        : Response.json({ error: { code: "not_creator_recipient" } }, { status: 403 });
+        : Response.json({ error: { code: "blast_wallet_missing", reasons: ["creator_recipient_verified"] } }, { status: 409 });
     }
     if (path.startsWith("/api/launchpad/creator-caps/")) return Response.json({ owner });
     if (path === "/api/social/me/wallet") return Response.json({ address: account === "Bearer recipient" ? capOwner : normalizeSuiAddress("0x1"), signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 });
@@ -83,16 +87,26 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   const router = { bfcacheId: "test", push() {}, replace() {}, back() {}, forward() {}, prefetch() {}, hmrRefresh() {}, refresh() { refreshed += 1; } };
   const panel = () => container.querySelector('section[aria-label="Creator fees"]');
   const button = () => panel()?.querySelector("button");
+  function Fund() {
+    useShellAction("openFund", () => {
+      fundOpens += 1;
+      walletReady = true;
+    });
+    return null;
+  }
   async function render(account?: "launcher" | "recipient") {
     await act(async () => root.render(
       <AppRouterContext.Provider value={router}>
         <QueryProvider client={client}>
           <SocialViewerProvider signedIn={!!account} sessionIdentity={account} getAccessToken={async () => account ?? null}>
-            <FeedOverlaysProvider value={{ claimPath }}>
+            <ShellActionsProvider>
+              <Fund />
+              <FeedOverlaysProvider value={{ claimPath }}>
               <CreatorFees launch={{ launchId, name: "Test" }} recipientPending={!claimed}
                 capId={claimed ? normalizeSuiAddress("0x4") : null} expected={null}
                 units={{ symbol: "TEST", memeDecimals: 9, quoteSymbol: "SUI", quoteDecimals: 9, quoteType: SUI_COIN_TYPE }} />
-            </FeedOverlaysProvider>
+              </FeedOverlaysProvider>
+            </ShellActionsProvider>
           </SocialViewerProvider>
         </QueryProvider>
       </AppRouterContext.Provider>,
@@ -106,7 +120,11 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await render("launcher");
   assert.equal(panel(), null);
   await render("recipient");
-  assert.equal(button()?.textContent, "Claim rights");
+  assert.equal(button()?.textContent, "Set up wallet");
+  await act(async () => button()?.click());
+  assert.equal(fundOpens, 1);
+  await act(async () => [...(panel()?.querySelectorAll("button") ?? [])].find((action) => action.textContent === "Check again")?.click());
+  await waitFor(() => button()?.textContent === "Claim rights", "claim after the Blast wallet is ready");
   await act(async () => button()?.click());
   await waitFor(() => refreshed === 1, "the coin page refresh after claiming");
   assert.deepEqual(actions, ["claim_creator_caps"]);
