@@ -66,6 +66,16 @@ outside `/api`) when the request has no valid gate cookie or one older than
   never blocked (pages are not gated);
 - `GET /api/gate` (below) for a tab whose cookie has expired.
 
+One exception: a page the page Worker (`apps/edge`) asks for with its edge key
+(docs/security/edge-pages.md). Those answers must be the same bytes for every
+anonymous visitor so Cloudflare can keep one copy, so the proxy sets **no**
+gate cookie on them. The Worker sets it instead, after the cache, with the
+same rule (`pageGateSetCookie`, the same `BLAST_GATE_SECRET`): a visitor's
+first document still arrives with its cookie. A cached copy, though, never
+passes the Vercel Firewall (see "Once Cloudflare proxies www"). Requests without the key (every
+request while www.blast.fun is not proxied by Cloudflare, signed-in visitors,
+RSC navigations, any path outside the Worker's routes) are unchanged.
+
 API responses never carry a gate cookie, so a CDN-cached API answer never
 holds one.
 
@@ -287,7 +297,13 @@ one counter update per bucket in its selected store, stopping at the first full 
 
 **Rotating `BLAST_GATE_SECRET`:** set `BLAST_GATE_SECRET_PREVIOUS` to the
 current value and `BLAST_GATE_SECRET` to a new one, redeploy, and remove
-`BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime). Without
+`BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime). Once the
+page Worker is live, update it second: first deploy Vercel with both values,
+then `wrangler secret put` the same two on the Worker (apps/edge/README.md).
+A Worker secret takes effect at once, so a Worker ahead of Vercel would mint
+cookies the API refuses until the redeploy finishes. The Worker signs with
+the old secret until its own update, so count the two hours from the Worker
+update, then remove `BLAST_GATE_SECRET_PREVIOUS` from both. Without
 the previous value a rotation is still safe: open tabs get one 401, refresh
 through `/api/gate` and retry. To revoke every cookie at once (a leaked
 secret), rotate without `BLAST_GATE_SECRET_PREVIOUS`.
@@ -343,6 +359,26 @@ dashboard's traffic for the rule, then switch to `rate_limit` / `challenge` /
    action on page rules.
 6. **Attack Mode** is the emergency switch for an active attack (the owner
    enables it from the dashboard or `vercel firewall attack-mode enable`).
+
+### Once Cloudflare proxies www (the page Worker)
+
+The rules above assume Vercel sees every request. With `www.blast.fun`
+orange-clouded (docs/security/edge-pages.md) two things change, and both must
+be settled before that switch:
+
+- **A cache hit never reaches Vercel.** The Firewall's page rules (Bot
+  Protection's challenge, the SSR rate limits) and the proxy never see it, yet
+  the Worker still sets the gate cookie. A client the Firewall would challenge
+  can get a cookie from a cached page; its API calls still pass the Firewall's
+  API rules. Put the page-side protection on Cloudflare for the Worker's
+  routes (Bot Fight Mode and a rate rule per IP), or accept that pages are
+  only rate-limited by Cloudflare's own DDoS layer.
+- **Vercel may see Cloudflare's addresses.** Every request then arrives from
+  a Cloudflare edge. Check which address the Firewall's per-IP rules count
+  behind a proxy; if it is Cloudflare's, those rules would lump visitors
+  together and must move to Cloudflare or be switched to `log`. The app's own
+  per-IP buckets need the client-IP fix in the cutover list
+  (apps/edge/README.md).
 
 ## Tests
 
