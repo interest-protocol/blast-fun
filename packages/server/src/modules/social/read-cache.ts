@@ -9,10 +9,10 @@ import { databaseErrorCause } from "@blast/core/modules/database/retry.ts";
 export type ReadLoad<T> = (readAt: (ms: number) => void) => Promise<T>;
 
 /** Bounded, process-local public read reuse. No Redis or authorization state. */
-export type ReadCache<T> = Readonly<{ read(key: string, load: ReadLoad<T>, age?: (ms: number) => void): Promise<T>; clear(): void }>;
+export type ReadCache<T> = Readonly<{ read(key: string, load: ReadLoad<T>, age?: (ms: number, readAtMs: number) => void): Promise<T>; clear(): void }>;
 
 /** The fleet-wide public read tier (`publicReadCache`): one load of a key per `ttlMs` across every process. */
-export type SharedPublicRead = <T>(key: string, load: () => Promise<T>, ttlMs: number) => Promise<T>;
+export type SharedPublicRead = <T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number) => Promise<T>;
 
 /** How long one process's read is reused by the others: the CDN's `s-maxage=10`. */
 export const SHARED_READ_TTL_MS = 10_000;
@@ -23,13 +23,14 @@ export const SHARED_READ_TTL_MS = 10_000;
  * answer carries the time its read began, and the local entry ages from that
  * time: a reused answer is never sent as fresher than it is.
  */
-export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: () => Promise<T>, now = Date.now): ReadLoad<T> {
+export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: ReadLoad<T>, now = Date.now): ReadLoad<T> {
   if (!shared) return load;
   return async (readAt) => {
     const stored = await shared(key, async () => {
-      const readAtMs = now();
-      return { readAtMs, value: await load() };
-    }, SHARED_READ_TTL_MS);
+      let readAtMs = now();
+      const value = await load((ms) => { readAtMs = Math.min(readAtMs, ms); });
+      return { readAtMs, value };
+    }, SHARED_READ_TTL_MS, (value) => value.readAtMs);
     readAt(stored.readAtMs);
     return stored.value;
   };
@@ -51,7 +52,7 @@ export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date
   const label = stale?.label ?? "";
   const entries = new Map<string, Entry<T>>();
   const ageOf = (entry: Entry<T>) => Math.max(0, now() - entry.startedMs);
-  const serve = (entry: Entry<T>, age?: (ms: number) => void) => entry.value.then((value) => { age?.(ageOf(entry)); return value; });
+  const serve = (entry: Entry<T>, age?: (ms: number, readAtMs: number) => void) => entry.value.then((value) => { age?.(ageOf(entry), entry.startedMs); return value; });
   const keep = (key: string, entry: Entry<T>) => {
     entries.delete(key);
     entries.set(key, entry);
@@ -59,7 +60,7 @@ export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date
   };
   const start = (key: string, load: ReadLoad<T>): Entry<T> => {
     const startedMs = now();
-    const entry: Entry<T> = { startedMs, pending: true, value: Promise.resolve().then(() => load((ms) => { entry.startedMs = Math.min(startedMs, ms); })) };
+    const entry: Entry<T> = { startedMs, pending: true, value: Promise.resolve().then(() => load((ms) => { entry.startedMs = Math.min(entry.startedMs, ms); })) };
     entry.value = entry.value.then((value) => {
       entry.pending = false;
       return value;
