@@ -1,5 +1,5 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
-import { atLeastPow10, exactDecimal, fixedExact, groupedExact } from "@blast/core/web/exact-amount.ts";
+import { atLeastPow10, exactDecimal, fixedExact, groupedExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { CostBasisFigures } from "@blast/core/web/contracts/portfolio.ts";
 import type { QueryClient } from "@tanstack/react-query";
 import { portfolioQuery } from "#web/components/social/queries.ts";
@@ -45,10 +45,12 @@ export function currentPnl(value: CoinPnl | null) {
   return { amount: `${sign}$${groupedExact(amount, amount.scale)}`, percent: pnlPercent(value.pnl_multiple), tone: amount.n === 0n ? "flat" : negative ? "down" : "up" } as const;
 }
 
-/** Compact row figures only; currentPnl retains the exact values for inspection. */
+/** Compact row figures only; currentPnl retains the exact values for inspection. Under half a cent reads `$0`, flat, as Home's does. */
 export function compactPnl(value: CoinPnl | null) {
   const exact = currentPnl(value);
   if (!exact || typeof value?.pnl_usd !== "string") return null;
+  const amount = exactDecimal(value.pnl_usd.replace(/^[+-]/, ""));
+  if (amount && unitsAt(amount, 2, "half-up") === 0n) return { ...exact, amount: "$0", percent: "0%", tone: "flat" } as const;
   const sign = exact.tone === "up" ? "+" : exact.tone === "down" ? "-" : "";
   return {
     ...exact,
