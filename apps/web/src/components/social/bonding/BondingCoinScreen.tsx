@@ -533,6 +533,10 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
   };
 }
 
+function waitForHomeFdv(coinType: string | null, fdvUsd: string | null | undefined, reading: boolean | undefined) {
+  return coinType !== null && fdvUsd == null && reading;
+}
+
 /**
  * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
  * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
@@ -547,7 +551,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
-  const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
+  const fdvPending = waitForHomeFdv(coinType, fdvUsd, isLoading || discovery?.isLoading) ? pending : undefined;
   return {
     fdvPending,
     volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),

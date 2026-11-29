@@ -506,29 +506,29 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
 }>) {
   const poolKey = `${pool.venue}:${pool.id}`;
   const supported = MIGRATOR_POOL_KEY.test(poolKey);
-  const [priceEmpty, setPriceEmpty] = useState(false);
   // The headline and chart hold to the same price read. Other venues have no tracked price history.
   const price = usePresalePoolPrice(pool);
   const uncharted = <EmptyState title="No price history for this pool yet" />;
+  const frame = (chart: ReactNode, priceEmpty: boolean) => (
+    <div className={coinStyles.market} data-sale-market="">
+      <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} priceEmpty={priceEmpty} />}
+        foot={<PresaleMarketMove market={market} move={extras.move} />}>{chart}</ChartCard>
+    </div>
+  );
   return <CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
     <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
-      <div className={coinStyles.market} data-sale-market="">
-        <ChartCard head={<PresaleMarketPrice market={market} move={extras.move} activity={activity} priceEmpty={!supported || priceEmpty} />}
-          foot={<PresaleMarketMove market={market} move={extras.move} />}>
-          {supported ? <PoolChart
-            poolKey={poolKey}
-            coinType={sale.sale_token}
-            symbol={sale.symbol}
-            decimals={market.decimals}
-            quote={market.quote}
-            initialControls={POOL_CHART_CONTROLS}
-            live
-            price={price}
-            uncovered={uncharted}
-            onPriceEmpty={setPriceEmpty}
-          /> : uncharted}
-        </ChartCard>
-      </div>
+      {supported ? <PoolChart
+        poolKey={poolKey}
+        coinType={sale.sale_token}
+        symbol={sale.symbol}
+        decimals={market.decimals}
+        quote={market.quote}
+        initialControls={POOL_CHART_CONTROLS}
+        live
+        price={price}
+        uncovered={uncharted}
+        frame={frame}
+      /> : frame(uncharted, true)}
     </ChartMarketCapSupply>
     {extras.note}
   </CoinPriceCurrencyProvider>;
