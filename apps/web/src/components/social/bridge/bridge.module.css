@@ -1,6 +1,13 @@
 /* Groups sit 2× their inner gap apart: the two panels 0.5rem, the form's groups 1rem. */
 .form { display: flex; flex-direction: column; gap: 1rem; container-type: inline-size; }
 .panels { display: flex; flex-direction: column; gap: 0.5rem; }
+.direction {
+  align-self: center;
+  z-index: 1;
+  margin-block: -1.125rem;
+  border-radius: 50%;
+}
+.direction svg { transform: rotate(90deg); }
 .amountPresets { margin-block-start: 0.5rem; }
 [data-blast-ui] .amountPresets [data-ui-button] { --control-height: 2.75rem; }
 .coinPick { flex: none; margin-left: auto; }

@@ -21,8 +21,9 @@ export type WalletOptions = Readonly<{ current: WalletOption | null; options: re
  * connected one, connect another, or disconnect this one. The Blast wallet that
  * receives is never listed here.
  */
-export function SourceWalletMenu({ current, options, disabled, onChoose, onConnect, onDisconnect, fallbackFocus }: Readonly<{
+export function SourceWalletMenu({ current, options, disabled, onChoose, onConnect, onDisconnect, fallbackFocus, label = "From wallet" }: Readonly<{
   current: WalletOption;
+  label?: string;
   options: readonly WalletOption[];
   disabled: boolean;
   onChoose: (id: string) => void;
@@ -40,7 +41,7 @@ export function SourceWalletMenu({ current, options, disabled, onChoose, onConne
         leaving.current = false;
         return left ? fallbackFocus.current : true;
       }}
-      label="From wallet"
+      label={label}
       placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 1.5rem)" })}
       trigger={
         <BlastMenuTrigger

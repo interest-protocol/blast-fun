@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
@@ -8,9 +8,13 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 
 import { useBalancesContext } from "../coins/balances.tsx";
 
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+
 import { displayAmount } from "./bridge-model.ts";
+import { useBridgeOutEnabled } from "./bridge-context.tsx";
 import { explorerLink, type BridgeRow, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
 import { BridgeForm, type BridgeWallets } from "./BridgeForm.tsx";
+import { BridgeOutForm } from "./BridgeOutForm.tsx";
 import { BridgeLoading } from "./BridgeLoading.tsx";
 import { mayanSdk } from "./mayan-sdk.ts";
 import { accountKey, chooseSource, pickWallet, readWalletChoice, removeWallet, saveWalletChoice, subscribeWalletChoice, type SourceAccount, type SourceKind } from "./source-wallets.ts";
@@ -20,6 +24,7 @@ export type BridgeCardProps = Readonly<{
   blastAddress: string | null;
   signedIn: boolean;
   onSignIn: () => void;
+  reverseEnabled?: boolean;
 }>;
 
 /** `eip155:8453` → 8453. */
@@ -96,11 +101,20 @@ function BridgeStartupFailure(): never {
   throw new Error("Privy did not start for Bridge to Sui.");
 }
 
-function BridgeReady({ blastAddress, signedIn, onSignIn, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
+const subscribeOrigin = () => () => undefined;
+const noReverse = () => false;
+const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
+
+function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
   const { evm: evmWallets, solana: solanaWallets, connectWallet, signSolanaTransaction: signTransaction } = source;
   const toast = useToast();
   const balances = useBalancesContext();
   const sdk = useMemo(() => mayanSdk(), []);
+  const [outgoing, setOutgoing] = useState(false);
+  const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
+  const configured = useBridgeOutEnabled();
+  const reverse = (configured && dev) || reverseEnabled === true;
+  const onFlip = reverse ? () => setOutgoing((value) => !value) : undefined;
 
   // The person's own wallets, never a Privy embedded one: that is not where their coins are. The newest EVM one leads until another is picked.
   const evmChoice = useSourceChoice("evm", evmWallets
@@ -142,22 +156,16 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, source }: BridgeCardPro
   };
 
   const onArrived = useCallback((row: BridgeRow, toAmount: string | null) => {
-    balances.changed();
+    if (!row.outbound) balances.changed();
     toast(`Arrived · ${toAmount ? displayAmount(toAmount, row.toSymbol) : row.toSymbol}`, {
-      sub: "In your Blast wallet",
+      sub: row.outbound ? "In your Ethereum wallet" : "In your Blast wallet",
       href: explorerLink(row.hash),
       link: "View on Mayan",
     });
   }, [balances, toast]);
 
-  return (
-    <BridgeForm
-      blastAddress={blastAddress}
-      onArrived={onArrived}
-      onSignIn={onSignIn}
-      sdk={sdk}
-      signedIn={signedIn}
-      wallets={wallets}
-    />
-  );
+  const form = { blastAddress, onArrived, onSignIn, sdk, signedIn, wallets };
+  return outgoing && onFlip
+    ? <BridgeOutForm {...form} onFlip={onFlip} />
+    : <BridgeForm {...form} onFlip={onFlip} />;
 }

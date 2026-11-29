@@ -379,6 +379,25 @@ test("a finished transfer with no received amount drops the pending estimate", a
   }
 });
 
+test("an old outbound transfer settles when opened without celebrating an earlier arrival", async () => {
+  const calls = newCalls();
+  const listed: BridgeRow = {
+    hash: "outbound-past", chain: "ethereum", fromAmount: "20", fromSymbol: "USDC",
+    toAmount: null, toSymbol: "ETH", state: "pending", outbound: true,
+    at: new Date(BEFORE_EXPIRY - 60 * 60_000).toISOString(),
+  };
+  const form = await mount(fakeSdk(calls, [], {
+    history: async () => [listed],
+    status: async () => ({ state: "done", toAmount: "0.01" }),
+  }), calls);
+  try {
+    await waitFor(() => form.container.querySelector("[data-state=done]"), "the old transfer resolves");
+    assert.equal(calls.arrived, 0);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test("an in-flight arrival is reported once after closing and reopening Bridge", async () => {
   const calls = newCalls();
   const listed: BridgeRow = { hash: "0xhash", chain: "base", fromAmount: "20", fromSymbol: "USDC", toAmount: "29.81", toSymbol: "SUI", state: "pending", at: new Date(BEFORE_EXPIRY).toISOString() };
