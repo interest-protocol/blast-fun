@@ -33,7 +33,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 
-import { NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
+import { NO_VALUE, NOT_OPEN_YET, ago, atomsValue, bpsShare, dollarsText, opensAt, ppmPct, px, qm, qp, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -50,7 +50,7 @@ import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGat
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
-import { HOME_DEFAULT_FEED, HOME_TABS, viewSearchOf, withTab } from "#web/components/social/coin-home/home-state.ts";
+import { BACK_PLACES } from "#web/components/social/bonding/coin-back-place.ts";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
@@ -66,7 +66,7 @@ import { cx } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import { heldTargetOfSale } from "./held-target";
 import { BellIcon, ChevIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./icons";
-import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket } from "./SaleMarket";
@@ -112,7 +112,7 @@ function subscribeNavigationUrl(onChange: () => void) {
 
 const PRESALES_BACK: Readonly<{ label: string; href: string; history: boolean }> = { label: "Presales", href: PRESALES_PATH, history: false };
 /** A listed (migrated) sale's coin sits in Home's Graduated tab. */
-const GRADUATED_BACK = { label: HOME_TABS.graduated.label, href: `/${viewSearchOf(withTab(HOME_DEFAULT_FEED, "graduated"))}`, history: false };
+const GRADUATED_BACK = { ...BACK_PLACES.graduated, history: false };
 
 function contextualBack(url: string, origin: string | null, fallback: typeof PRESALES_BACK) {
   if (!url) return fallback;
@@ -130,7 +130,7 @@ function contextualBack(url: string, origin: string | null, fallback: typeof PRE
   }
 }
 
-function BackBar({ listed }: Readonly<{ listed: boolean }>) {
+export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   // Next can render the detail before history commits; read again when it does.
   const route = usePathname();
   const search = useSearchParams();
@@ -449,7 +449,8 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
   const sale = detail.presale;
   const funding = fundingState(detail, now);
   const quote = quoteOf(sale);
-  const target = qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? "Unavailable";
+  const tiny = tinySaleFunding(sale);
+  const target = tiny?.target ?? qm(quote, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? "Unavailable";
   const currency = coreCoin(sale.quote_type);
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const pending = sale.phase === "pending";
@@ -459,7 +460,7 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
       <span className={cx("sale-raised")}>
         <CoinMark coin={coin} size={28} />
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
-        <b className="num">{pending ? target : <RaisedTween sale={sale} />}</b>{" "}
+        <b className="num">{pending ? target : tiny?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
         <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
       </span>
       {pending ? null : (
@@ -611,7 +612,7 @@ function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       <div className={cx("mtiles")}>
         <div><span>Commits</span><b className={cx("num")}>{m.commits}</b><em>{m.commits ? `${money(m.total_usd, m.total_atoms)} in` : "None yet"}</em></div>
         <div><span>New backers</span><b className={cx("num")}>{m.backers}</b><em>of {detail.presale.participants.toLocaleString("en-US")} in all</em></div>
-        <div><span>Average commit</span><b className={cx("num")}>{m.commits ? money(m.average_usd, m.average_atoms) : "–"}</b><em>{m.commits ? `Median ${money(m.median_usd, m.median_atoms)}` : "No commits yet"}</em></div>
+        <div><span>Average commit</span><b className={cx("num")}>{m.commits ? money(m.average_usd, m.average_atoms) : NO_VALUE}</b><em>{m.commits ? `Median ${money(m.median_usd, m.median_atoms)}` : "No commits yet"}</em></div>
         <div>
           <span>Big vs small</span>
           {usdAvailable ? <><span className={cx("bs")}><i {...dyn({ width: `${m.big_bps / 100}%` })} /></span><em>{Math.round(m.big_bps / 100)}% from $1K+ commits</em></> : <em>USD breakdown unavailable</em>}
@@ -734,7 +735,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
   const quote = quoteOf(sale);
   const committed = qm(quote, { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quote) ? 2 : 0) ?? "Unavailable";
   const share = `${(row.share_bps / 100).toFixed(2)}%`;
-  const time = row.last_commit_ms === null ? "–" : ago(row.last_commit_ms, now);
+  const time = row.last_commit_ms === null ? NO_VALUE : ago(row.last_commit_ms, now);
   return <>
     <tr>
       <td className={cx("num muted backer-desktop")}>{rank}</td>
@@ -748,7 +749,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
       <td className={cx("num r")}>{committed}</td>
       <td className={cx("num r muted backer-desktop")}>{share}</td>
       <td className={cx("num muted backer-desktop")}>{time}</td>
-      <td className={cx("th backer-desktop")}>{row.why ?? <span className={cx("muted")}>–</span>}</td>
+      <td className={cx("th backer-desktop")}>{row.why ?? <span className={cx("muted")}>{NO_VALUE}</span>}</td>
       <td className={cx("backer-expand")}>
         <DisclosureButton aria-controls={expanded ? id : undefined} aria-expanded={expanded} aria-label={`Details for ${name}`} iconOnly onClick={() => setExpanded((open) => !open)} variant="ghost" />
       </td>
@@ -955,7 +956,7 @@ function RulesCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       <dl className={cx("kv")}>
         {terms?.eligibility.kind === "allowlisted" ? <Row label="Allowlist">{terms.eligibility.wallets.toLocaleString("en-US")} wallets, {perWallet}</Row>
           : sale.allowlisted ? <Row label="Allowlist">Any amount, {perWallet}</Row>
-            : perWallet === "–" ? null : <Row label="Per wallet">{perWallet}</Row>}
+            : perWallet === NO_VALUE ? null : <Row label="Per wallet">{perWallet}</Row>}
         <FundingRuleRows detail={detail} />
         <Row label="Under target">Full refund</Row>
         <Row label="Withdrawals">Not allowed</Row>
@@ -1495,7 +1496,7 @@ export function SaleView({
       if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
     }}>
       <div className={cx("sale-head")}>
-        <BackBar listed={trading} />
+        <SaleBackBar listed={trading} />
         {trading ? <CoinHead detail={detail} watch={watch} /> : <SaleHead detail={detail} now={now} watch={watch} />}
       </div>
       <div className={cx("sale-body")} data-sale-content="">
