@@ -136,10 +136,9 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
 
   const sponsorship = prepared.body.sponsorship;
   const expiredQuote = { status: "notice", text: diagnosticMessage("That quote expired. Try again.", { code: "bridge_quote_expired" }) } as const;
-  if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   const transaction = sponsoredBridgeOutBytes(sponsorship, terms.sender);
-  if (!transaction) throw new Error("Bridge signing data changed");
   if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
+  if (!transaction) throw new Error("Bridge signing data changed");
   onStep("Sign in Sui wallet");
   const signed = await signExactly(signer, transaction.bytes, signal);
   if (!current()) return null;

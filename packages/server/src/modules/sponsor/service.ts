@@ -850,11 +850,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     // Nothing is reserved elsewhere: the sponsor address balance pays at execute.
     const transactionBytes = build(budget);
     const claimedAt = clock();
-    if (!hasBridgeOutSigningTime(body.validBeforeMs, claimedAt)) {
-      // The budgets were counted, but the wallet no longer has time to sign.
-      if (request.reservationId !== undefined) await refuseKeyedAttempt(dependencies, request.reservationId, "claim_busy", claimedAt);
-      throw new PresaleRouteError("service_unavailable");
-    }
+    await requireClaimSigningTime(dependencies, request, claimedAt);
     const normalExpiry = claimedAt.getTime() + SPONSOR_RESERVATION_SECONDS * 1_000 - SPONSOR_EXPIRY_MARGIN_MS;
     const expiresAt = new Date(Math.min(normalExpiry, body.validBeforeMs ?? normalExpiry));
     const completion = { txBytes: transactionBytes, digest: TransactionDataBuilder.getDigestFromBytes(transactionBytes), expiresAt };
@@ -895,6 +891,17 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
 function hasBridgeOutSigningTime(validBeforeMs: number | undefined, now: Date) {
   return validBeforeMs === undefined || validBeforeMs > now.getTime() + 10_000;
+}
+
+async function requireClaimSigningTime(
+  dependencies: PresaleSponsorServiceDependencies,
+  request: SponsorKindRequest,
+  now: Date,
+): Promise<void> {
+  if (hasBridgeOutSigningTime(request.validBeforeMs, now)) return;
+  // The budgets were counted, but the wallet no longer has time to sign.
+  if (request.reservationId !== undefined) await refuseKeyedAttempt(dependencies, request.reservationId, "claim_busy", now);
+  throw new PresaleRouteError("service_unavailable");
 }
 
 /**
