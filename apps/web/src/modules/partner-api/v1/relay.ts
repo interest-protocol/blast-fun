@@ -1,3 +1,5 @@
+import { bondingSnapshotFill } from "#web/lib/backend-api/bonding-snapshot-cache.ts";
+import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
@@ -40,10 +42,12 @@ export function createBackendRelay(
   options: {
     namespace: string;
     firstParty?: boolean;
+    bondingAuditScope?: string;
     clientAddress: (request: Request) => string | null;
     fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   },
 ): ReadHandler {
+  const bondingAuditScope = options.firstParty ? options.bondingAuditScope : undefined;
   return async (request) => {
     let unavailableRoute = "partner.relay_ingress";
     try {
@@ -80,6 +84,7 @@ export function createBackendRelay(
         origin,
       );
       unavailableRoute = "partner.relay_upstream";
+      const fillSnapshot = bondingSnapshotFill(request, bondingAuditScope);
       const relayed = await callBackend({
         url: target,
         method: request.method,
@@ -88,8 +93,9 @@ export function createBackendRelay(
         signal: request.signal,
         timeoutMs: 5_000,
         redirect: "error",
-        fetch: options.fetch,
+        fetch: bondingOriginAudit(request, options.fetch, bondingAuditScope !== undefined),
       });
+      fillSnapshot?.(relayed);
       // Partners get the published v1 shape whatever the backend's version; first-party reads
       // keep every field (blast-v2#566).
       unavailableRoute = "partner.relay_projection";
@@ -125,6 +131,7 @@ function configuredRelay(config: RelayConfig, firstParty: boolean): ReadHandler 
   if (config.apiOrigin === null || config.gatewaySecret === null || config.quotaNamespace === null) return null;
   return createBackendRelay(config.apiOrigin, config.gatewaySecret, {
     firstParty,
+    bondingAuditScope: config.bondingAuditScope,
     namespace: config.quotaNamespace,
     clientAddress: (request) => frontendClientAddress(request, config.ingress),
   });
