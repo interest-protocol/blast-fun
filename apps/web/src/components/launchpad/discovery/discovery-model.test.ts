@@ -143,8 +143,19 @@ test("loaded rows turn Stale once they are more than a minute old, without losin
   assert.equal(railDisplayState(shown, 0).status, "ready");
 });
 
-// Fails if a floored quote amount reads a raise as a round figure it has not reached.
-test("a compact quote amount rounds to nearest by default and down on request", () => {
-  assert.deepEqual([compactQuoteAmount("999999000", 6), compactQuoteAmount("999999000", 6, undefined, "floor")], ["1,000", "999.99"]);
-  assert.equal(compactQuoteAmount("19999990000", 6, undefined, "floor"), "19,999");
+// Fails if a floored quote amount reads a raise as a figure it has not reached at any size, if a small amount loses
+// its significant digits, or if the default rounding changes.
+test("a compact quote amount rounds to nearest by default and down on request, at every size", () => {
+  const both = (atomic: string, decimals: number | null, quoteType?: string) =>
+    [compactQuoteAmount(atomic, decimals, quoteType), compactQuoteAmount(atomic, decimals, quoteType, "floor")];
+  assert.deepEqual(both("1999999999999999", 6), ["2B", "1.99B"], "billions");
+  assert.deepEqual(both("999999999999999", 6), ["1B", "999.99M"], "millions, carrying into a billion only half up");
+  assert.deepEqual(both("19999990000", 6), ["20,000", "19,999"], "whole from 10,000");
+  assert.deepEqual(both("999999000", 6), ["1,000", "999.99"], "two places from 1");
+  assert.deepEqual(both("999999", 6), ["1", "0.999"], "below 1: three significant digits");
+  assert.deepEqual(both("9996", 9), ["0.00001", "0.00000999"], "a sliver keeps its first digits");
+  assert.deepEqual(both("2565136", 9), ["0.00257", "0.00256"]);
+  assert.deepEqual(both("0", 9), ["0", "0"], "nothing");
+  assert.deepEqual(both("5", null), ["—", "—"], "unknown scale");
+  assert.deepEqual(both("2500000000", null, "0x2::sui::SUI"), ["2.5", "2.5"], "scale from the quote registry");
 });

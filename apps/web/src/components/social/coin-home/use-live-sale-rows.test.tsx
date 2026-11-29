@@ -16,8 +16,9 @@ test("a personal list's open sale takes its raise, backers and status from its s
   const { useLiveSaleRows } = await import("./use-live-sale-rows");
   const listed = fixtureMarket(0);
   const sale = (raised: string, participants: number) => ({ start_ms: 0, end_ms: 1, raise_target: "20000000000", raised, participants });
-  const open: HomeCoin = { ...listed, lifecycle: "open", sale: sale("1000000000", 3) };
-  let raised = "2000000000";
+  const open: HomeCoin = { ...listed, lifecycle: "open", sale: sale("1000000000", 3) }; // the list reads 1
+  const B = 1_000_000_000n;
+  let raised = 3n * B;
   let backers = 5;
   let lifecycle = "open";
   const reads: string[] = [];
@@ -26,7 +27,7 @@ test("a personal list's open sale takes its raise, backers and status from its s
     if (url.pathname !== "/api/social/home/coins") return Response.json({}, { status: 404 });
     reads.push(url.searchParams.getAll("presale").join(","));
     return Response.json({
-      coins: [{ ...open, lifecycle, sale: sale(raised, backers) }], missing: [], clock_ms: 1, window: "24h",
+      coins: [{ ...open, lifecycle, sale: sale(String(raised), backers) }], missing: [], clock_ms: 1, window: "24h",
       as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, pool_volumes: {},
     });
   });
@@ -40,30 +41,43 @@ test("a personal list's open sale takes its raise, backers and status from its s
   const root = createRoot(document.createElement("div"));
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
 
+  const hint = () => act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
+  const at = (units: bigint, count: number, stage = "open") => `${stage}:${units * B}:${count} migrated:-:-`;
+
+  // The list reads 1; the edge then answers 3.
   await act(async () => root.render(withQueryClient(client, <Rows coins={[open, listed]} />)));
   await act(async () => settleQueries(client));
   assert.deepEqual(reads, [open.presale_id], "one read, for the open sale only");
-  assert.equal(shown.at(-1), "open:2000000000:5 migrated:-:-");
+  assert.equal(shown.at(-1), at(3n, 5));
 
-  raised = "3000000000";
-  // What the hint bridge invalidates on a plain activity hint (a commit names no sale).
-  await act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
+  // An older edge answer (2, and fewer backers) never steps back below what was already shown.
+  raised = 2n * B; backers = 4;
+  await hint();
   assert.equal(reads.length, 2);
-  assert.equal(shown.at(-1), "open:3000000000:5 migrated:-:-");
+  assert.equal(shown.at(-1), at(3n, 5));
 
-  // A new backer who joins with the raise unchanged still counts.
-  backers = 6;
-  await act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
-  assert.equal(shown.at(-1), "open:3000000000:6 migrated:-:-");
+  // A new backer who joins with the raise unchanged still counts; each figure is kept on its own.
+  raised = 3n * B; backers = 6;
+  await hint();
+  assert.equal(shown.at(-1), at(3n, 6));
 
-  // An older answer never rolls either figure back below the list's own read, each compared on its own.
-  await act(async () => root.render(withQueryClient(client, <Rows coins={[{ ...open, sale: sale("4000000000", 4) }, listed]} />)));
-  assert.equal(shown.at(-1), "open:4000000000:6 migrated:-:-");
+  // The list's own read moves past the edge: 4 shows, backers stay at the highest seen.
+  await act(async () => root.render(withQueryClient(client, <Rows coins={[{ ...open, sale: sale(String(4n * B), 4) }, listed]} />)));
+  assert.equal(shown.at(-1), at(4n, 6));
 
   // The sale fills: its status flips with the number, from the same read, while the list still says open.
-  lifecycle = "funded";
-  raised = "20000000000";
-  await act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
+  lifecycle = "funded"; raised = 20n * B;
+  await hint();
   assert.equal(reads.length, 4, "no extra request for the status");
-  assert.equal(shown.at(-1), "funded:20000000000:6 migrated:-:-");
+  assert.equal(shown.at(-1), at(20n, 6, "funded"));
+
+  // An older answer from while it was open never takes the status back.
+  lifecycle = "open"; raised = 3n * B;
+  await hint();
+  assert.equal(shown.at(-1), at(20n, 6, "funded"));
+
+  // After the sale has ended its figures stand as read: refunds and claims may truly lower them.
+  lifecycle = "funded"; raised = 19n * B; backers = 5;
+  await hint();
+  assert.equal(shown.at(-1), at(19n, 5, "funded"));
 });

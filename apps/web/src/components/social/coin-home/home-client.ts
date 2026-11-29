@@ -28,7 +28,7 @@ import {
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { marketReadPolicy, retainMarketValues } from "./market-refresh";
+import { keepSaleProgress, marketReadPolicy, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -137,7 +137,9 @@ export function homeSaleRowQuery(presaleId: string) {
   return queryOptions({
     queryKey: [...queryKeys.presales.detail(presaleId), "home-row"],
     queryFn: ({ signal }) => fetchHomeCoins([presaleId], "24h", signal),
-    select: (page) => page.coins.find((coin) => coin.presale_id === presaleId) ?? null,
+    // Each refresh keeps the furthest the sale has been seen, so an older edge answer never steps the row back.
+    // No `select`: TanStack runs a function `structuralSharing` on selected data too, and this one reads the page.
+    structuralSharing: (old, next) => keepSaleProgress(old, next as HomeCoinsByIds),
     staleTime: PUBLIC_STALE_MS,
   });
 }

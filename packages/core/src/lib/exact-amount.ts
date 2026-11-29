@@ -292,13 +292,16 @@ export function bxPxExact(value: Exact): string {
 /**
  * The gate's `amtFmt` (a traded amount, a fee): whole and grouped from
  * 10,000, rounded down; from 1 at most two places, rounded down; below 1
- * three significant digits; `0` for nothing: `47,619`, `341.99`, `0.292`.
+ * three significant digits, half up unless `floor` asks for down too; `0` for
+ * nothing: `47,619`, `341.99`, `0.292`.
  */
-export function amtExact(value: Exact): string {
+export function amtExact(value: Exact, below1: "half-up" | "floor" = "half-up"): string {
   if (atLeastPow10(value, 4)) return groupedExact(value, 0, "floor");
   if (atLeastPow10(value, 0)) return groupedExact(value, 2, "floor");
   if (value.n === 0n) return "0";
-  return trimZeros(fixedExact(value, significantPlaces(value, 3)));
+  // Rounding down never carries into a new leading digit, so the places are the leading zeros plus three.
+  const places = below1 === "floor" ? leadingZeros(value) + 3 : significantPlaces(value, 3);
+  return trimZeros(fixedExact(value, places, below1));
 }
 
 /**
