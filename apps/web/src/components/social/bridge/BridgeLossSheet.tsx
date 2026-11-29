@@ -14,7 +14,7 @@ function lossCopy(loss: Loss): Readonly<{ title: string; lead: string; className
   if (loss.kind === "unknown") {
     return {
       title: "Loss unknown",
-      lead: loss.reason === "fee" ? "The final bridge fee can change. Send anyway?" : "Blast can’t price this coin, so we can’t work out the loss. Go for it?",
+      lead: "The final bridge fee can change. Send anyway?",
     };
   }
   return {
@@ -24,7 +24,7 @@ function lossCopy(loss: Loss): Readonly<{ title: string; lead: string; className
   };
 }
 
-/** The second press for a send that loses more than 3% at worst, or whose loss Blast can't work out. */
+/** The second press for a send that loses more than 3% at worst, or whose final bridge fee can change. */
 export function BridgeLossSheet({ loss, open, onBack, onSend, onClosed }: Readonly<{
   loss: Loss;
   open: boolean;

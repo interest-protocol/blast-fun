@@ -1459,7 +1459,7 @@ for (const [name, prices, status] of [
   ["a stale", { ETH: { usd: "2600" }, SUI: { usd: "1.05", ageMs: 121_000 } }, 200],
   ["a failed", {}, 503],
 ] as const) {
-  test(`${name} price leaves the button and asks before sending`, async (t) => {
+  test(`${name} USD price does not add a step when a minimum is quoted`, async (t) => {
     stubPrices(t, prices, status);
     const calls = newCalls();
     const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
@@ -1467,10 +1467,8 @@ for (const [name, prices, status] of [
       await form.type("0.01");
       assert.equal(form.button().textContent, "Bridge");
       await form.press();
-      assert.match(sheet()!.textContent!, /Loss unknown/);
-      assert.equal(calls.sends, 0);
-      await act(async () => sheetButton("Send").click());
-      await waitFor(() => calls.sends === 1, "the accepted send");
+      assert.equal(sheet(), null);
+      await waitFor(() => calls.sends === 1, "the quoted send");
     } finally {
       await form.unmount();
     }
@@ -1524,7 +1522,7 @@ test("a worse price with the same minimum asks for another loss confirmation", a
 });
 
 test("a wallet rejection after accepting the loss returns to the button without an error", async (t) => {
-  stubPrices(t, {});
+  stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1" } });
   const sheetClosed = sheetMotion();
   const calls = newCalls();
   const form = await liveCard(funded(calls, [ETH_TO_SUI], { send: async () => { calls.sends += 1; throw coded(4001); } }), calls);

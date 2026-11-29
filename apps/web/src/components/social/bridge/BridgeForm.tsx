@@ -449,7 +449,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       read: (coin) => priceClient.fetchQuery(priceQuery({ kind: "coin", id: coin, window: "24h" })),
     });
     if (press.aborted) return true;
-    if (!lossNeedsReview(loss, accepted)) return false;
+    if (loss === null || !lossNeedsReview(loss, accepted)) return false;
     setLossAsk({ inputs, agreed: quote, ask, source, amount, loss });
     setLossOpen(true);
     return true;

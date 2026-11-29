@@ -6,7 +6,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
 import { exactText } from "@blast/core/lib/exact-amount.ts";
-import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   estimatesBridgeOutReceipt,
   MAYAN_BRIDGE_OUT_APPROVAL_MS,
@@ -27,7 +27,7 @@ import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
-import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
@@ -54,7 +54,7 @@ import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { bridgeOutLoss, lossNeedsReview, type Loss } from "./bridge-safety.ts";
-import { explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
+import { explorerLink, mergeRows, type BridgeRow, type Eip1193, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
 import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
@@ -103,21 +103,39 @@ type BridgeOutSession = Readonly<{
   onSubmit: (receipt: string) => void;
 }>;
 
-async function confirmRecipient(wallet: SourceWallet, message: string, current: () => boolean): Promise<string | null> {
-  const bytes = toUtf8Bytes(message);
+async function recipientChainMatches(provider: Eip1193, chainId: number): Promise<boolean> {
+  const active = await provider.request({ method: "eth_chainId" });
+  return typeof active === "string" && /^0x[0-9a-f]+$/i.test(active) && Number(active) === chainId;
+}
+
+async function confirmRecipient({ wallet, terms, current, onStep }: Pick<BridgeOutSession, "wallet" | "terms" | "current" | "onStep">): Promise<string | null> {
+  const { chainId, label } = MAYAN_BRIDGE_NETWORKS[terms.ask.chain];
+  const bytes = toUtf8Bytes(mayanBridgeOutMessage(terms));
   if (wallet.kind === "solana") {
+    onStep("Confirm Solana wallet");
     return current() && wallet.signMessage ? hexlify(await wallet.signMessage(bytes)) : null;
   }
-  const provider = await wallet.provider();
+
+  let provider = await wallet.provider();
+  const matches = await recipientChainMatches(provider, chainId);
   if (!current()) return null;
+  if (!matches) {
+    onStep(`Switch to ${label}`);
+    const switchError = new PublicError(`Switch your wallet to ${label}, then try Bridge again.`, { code: "bridge_wallet_wrong_chain" });
+    await wallet.switchChain(chainId).catch(() => { throw switchError; });
+    if (!current()) return null;
+    provider = await wallet.provider();
+    if (!await recipientChainMatches(provider, chainId)) throw switchError;
+  }
+
+  if (!current()) return null;
+  onStep(`Confirm ${label} wallet`);
   const proof = await provider.request({ method: "personal_sign", params: [hexlify(bytes), wallet.address] });
   return typeof proof === "string" ? proof : null;
 }
 
 async function executeBridgeOut({ wallet, signer, current, signal, getAccessToken, terms, onStep, onSubmit }: BridgeOutSession) {
-  const { label } = CHAINS[terms.ask.chain];
-  onStep(`Confirm ${label} wallet`);
-  const proof = await confirmRecipient(wallet, mayanBridgeOutMessage(terms), current);
+  const proof = await confirmRecipient({ wallet, terms, current, onStep });
   if (!current()) return null;
   if (proof === null) return { status: "notice", text: "Wallet confirmation cancelled. Try again." } as const;
 
@@ -176,7 +194,7 @@ type BridgeOutFlow = Omit<BridgeOutSession, "signer" | "terms"> & Readonly<{
   terms: Omit<MayanBridgeOutTerms, "idempotencyKey" | "expiresAtMs">;
   accountKey: string;
   getSigner: () => ReturnType<typeof blastWalletSigner>;
-  checkLoss: () => Promise<Loss>;
+  checkLoss: () => Promise<Loss | null>;
   acceptedLoss?: Loss;
   onLoss: (loss: Loss) => void;
 }>;
@@ -185,7 +203,7 @@ async function runBridgeOut({ checkLoss, acceptedLoss, onLoss, accountKey, getSi
   session.onStep("Checking rate");
   const loss = await checkLoss();
   if (!session.current()) return null;
-  if (lossNeedsReview(loss, acceptedLoss)) {
+  if (loss !== null && lossNeedsReview(loss, acceptedLoss)) {
     onLoss(loss);
     return null;
   }

@@ -150,7 +150,7 @@ make the card taller.
    explorer has yet to list
    ([Pending state](#pending-state-across-reloads)).
 
-Bridge opens with Sui as the destination. On dev, the direction button keeps the selected chain and makes Sui the source. Every transfer pairs Sui with one other chain. The reverse direction uses Blast gas sponsorship and asks the destination wallet to sign the transfer terms before the Sui wallet signs the transaction.
+Bridge opens with Sui as the destination. On dev, the direction button keeps the selected chain and makes Sui the source. Every transfer pairs Sui with one other chain. The reverse direction uses Blast gas sponsorship. Bridge switches a connected EVM wallet to the selected destination network before asking it to sign the recipient proof. The Sui wallet then signs the transaction.
 
 | State | Shown |
 | --- | --- |
@@ -519,13 +519,12 @@ wherever Bridge is on.
   dollars sent with the minimum received, in Blast's own prices. Up to 3%: one
   press. Above 3%: a pop-up names the loss and a second press sends. Nothing is
   blocked. When only the fixed fee puts it above 3%, it says "Send more". A
-  price that is missing or more than 120 seconds old also opens the pop-up
-  ("Loss unknown"). A receipt estimate with a variable protocol fee also needs
-  a second press. Blast has no price for POL or most tokens, so those always
-  ask. So does a price read with no answer after 5 seconds (our limit, so a
-  press never hangs). Known limit: ETH and SOL are priced from their wrapped
-  coins on Sui, so a wrapped coin trading away from the real one skews the
-  figure.
+  receipt estimate with a variable protocol fee also needs a second press.
+  An unavailable USD price skips the loss check. The quote still shows and
+  checks the token minimum for routes with an enforceable minimum. Blast has
+  no USD price for POL or most tokens. A stale price or one that takes more
+  than 5 seconds to load also counts as unavailable. ETH and SOL use wrapped
+  coin prices on Sui.
 - **Requests.** Mayan: one POST per settled amount, at most 2.5 per second for
   a card being typed in; at 10,000 visible tabs with 1% typing, 250 per second
   (calculated). Each POST asks three routes; how Mayan counts that is

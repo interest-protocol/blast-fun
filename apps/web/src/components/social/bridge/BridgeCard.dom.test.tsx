@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { addresses } from "@mayanfinance/swap-sdk";
 import { normalizeStructTag } from "@mysten/sui/utils";
+
+import { MAYAN_BRIDGE_NETWORKS, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+import type { Eip1193, EvmWallet } from "./bridge-sdk.ts";
+
 const dom = installTestDom();
+Object.defineProperty(navigator, "locks", { configurable: true, value: {
+  request: async (_name: string, _options: LockOptions, work: (lock: object) => unknown) => work({}),
+} });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { priceQuery } = await import("../prices/price-client.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
@@ -27,6 +36,7 @@ type Connects = Array<Parameters<PrivySourceWallets["connectWallet"]>[0]>;
 
 /** One of Privy's connected EVM wallets, on Base. `left` records the wallets Privy was asked to disconnect. */
 function evmWallet(name: string, address: string, connectedAt: number, left: string[] = [], walletClientType = name.toLowerCase()) {
+  const switchChain: EvmWallet["switchChain"] = async () => undefined;
   return {
     address,
     chainId: "eip155:8453",
@@ -34,8 +44,8 @@ function evmWallet(name: string, address: string, connectedAt: number, left: str
     connectedAt,
     meta: { name },
     disconnect: () => void left.push(name),
-    switchChain: async () => undefined,
-    getEthereumProvider: async () => ({ request: async () => null }),
+    switchChain,
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async () => null }),
   };
 }
 
@@ -72,12 +82,13 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
   await act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        {getAccessToken ? <SocialViewerProvider signedIn={signedIn} getAccessToken={getAccessToken}>{screen}</SocialViewerProvider> : screen}
+        {getAccessToken ? <SocialViewerProvider signedIn={signedIn} getAccessToken={getAccessToken} sessionIdentity="wallet">{screen}</SocialViewerProvider> : screen}
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
   return {
     store,
+    client,
     text: () => container.textContent ?? "",
     amountInput: () => container.querySelector<HTMLInputElement>("input[inputmode=decimal]"),
     primary: () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]"),
@@ -170,7 +181,8 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
   }
 });
 
-test("Sui to Base shows a quote before connecting and above the Sui balance, while send stays blocked", async (t) => {
+function mockBridgeOutQuote(t: TestContext, chain: MayanBridgeNetwork = "base") {
+  const network = MAYAN_BRIDGE_NETWORKS[chain];
   const sui = normalizeStructTag("0x2::sui::SUI");
   const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
   const pool = `0x${"1".repeat(64)}`;
@@ -185,9 +197,9 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
       const quote = JSON.parse(body) as (typeof quotes)[number];
       quotes.push(quote);
       return Response.json({ minimumSdkVersion: [1, 0, 0], quotes: [{
-        type: "FAST_MCTP", fromChain: "sui", toChain: "base",
+        type: "FAST_MCTP", fromChain: "sui", toChain: chain,
         fromToken: { contract: usdc, chainId: 1999, wChainId: 21, decimals: 6 },
-        toToken: { contract: `0x${"0".repeat(40)}`, chainId: 8453, wChainId: 30, decimals: 18 },
+        toToken: { contract: `0x${"0".repeat(40)}`, chainId: network.chainId, wChainId: network.wormhole, decimals: network.decimals },
         effectiveAmountIn64: quote.amountIn64, hasAuction: true, deadline64: String(Math.floor(Date.now() / 1000) + 600),
         gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
         fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
@@ -209,7 +221,11 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     }
     return Response.json({}, { status: 401 });
   });
+  return { quotes, requests };
+}
 
+test("Sui to Base shows a quote before connecting and above the Sui balance, while send stays blocked", async (t) => {
+  const { quotes, requests } = mockBridgeOutQuote(t);
   const card = await mount(() => new Promise(() => undefined), true, true, async () => "test-token");
   try {
     await act(async () => card.store.publish(sourceWallets([], false)));
@@ -256,9 +272,26 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const motion = recordAnimations();
     await card.enterAmount("1");
     await waitFor(() => card.primary()?.getAttribute("aria-disabled") !== "true", "the funded amount can proceed");
+    const sui = normalizeStructTag("0x2::sui::SUI");
+    const eth = "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH";
+    for (const [id, price_usd] of [[sui, "10"], [eth, "1"]]) {
+      card.client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id, window: "24h" }).queryKey, {
+        presale_id: null,
+        coin_type: id,
+        tier: "5m",
+        from_ms: 0,
+        points: [],
+        price_usd,
+        price_24h_usd: null,
+        change_24h_bps: null,
+        day_open_usd: null,
+        day_open_ms: null,
+        price_as_of_ms: Date.now(),
+      });
+    }
     await act(async () => card.primary()?.click());
-    const lossDialog = () => [...dom.document.querySelectorAll("[role=dialog]")].find((dialog) => dialog.textContent?.includes("Loss unknown"));
-    await waitFor(lossDialog, "the loss confirmation opens before preparation");
+    const lossDialog = () => [...dom.document.querySelectorAll("[role=dialog]")].find((dialog) => dialog.textContent?.includes("You might lose"));
+    await waitFor(lossDialog, "the loss confirmation opens before preparation", 3_000);
     await act(async () => card.store.publish(sourceWallets([], false)));
     await act(async () => motion.finishAll());
     assert.equal(lossDialog(), undefined);
@@ -270,6 +303,68 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     await card.unmount();
   }
 });
+
+
+for (const [chain, outcome] of [
+  ["base", "switch"], ["ethereum", "switch"], ["polygon", "switch"],
+  ["optimism", "already"], ["base", "stay"], ["base", "disconnect"],
+] as const) {
+  test(`outbound ${chain} wallet confirmation uses the destination network (${outcome})`, async (t) => {
+    const { requests } = mockBridgeOutQuote(t, chain);
+    const { chainId, label, native } = MAYAN_BRIDGE_NETWORKS[chain];
+    let activeChain: number = MAYAN_BRIDGE_NETWORKS.optimism.chainId;
+    const order: string[] = [];
+    let finishSwitch = () => {};
+    const switchPending = new Promise<void>((resolve) => { finishSwitch = resolve; });
+    const wallet = {
+      ...evmWallet("MetaMask", SOURCE, 1),
+      // The connector's cached chain can lag the provider.
+      switchChain: async (next: number) => {
+        order.push(`switch:${next}`);
+        if (outcome === "disconnect") await switchPending;
+        if (outcome !== "stay") activeChain = next;
+      },
+      getEthereumProvider: async () => ({ request: async ({ method }: { method: string }) => {
+        order.push(method === "personal_sign" ? `sign:${activeChain}` : method);
+        return method === "eth_chainId" ? `0x${activeChain.toString(16)}` : null;
+      } }),
+    };
+    const card = await mount(() => new Promise(() => undefined), true, true, async () => "test-token");
+    try {
+      await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
+      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
+      await act(async () => flip.click());
+      if (chain !== "base") {
+        await act(async () => card.button("To Base. Change chain")!.click());
+        const option = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === label), label);
+        await act(async () => option.click());
+      }
+      await card.enterAmount("1");
+      await waitFor(() => card.text().includes(`Minimum receive0.97025053 ${native}On ${label}`) &&
+        card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
+      await act(async () => card.primary()?.click());
+      if (outcome === "disconnect") {
+        await waitFor(() => order.includes(`switch:${chainId}`), "the switch is pending", 2_500);
+        await act(async () => card.store.publish(sourceWallets([], false)));
+        await act(async () => finishSwitch());
+        await waitFor(() => card.primary()?.textContent === "Connect Base wallet" && !card.primary()?.hasAttribute("aria-busy"), "the disconnected wallet is released");
+      } else {
+        await waitFor(() => /Wallet confirmation cancelled|Switch your wallet to/.test(card.text()), "the wallet prompt finishes", 2_500);
+      }
+      assert.doesNotMatch(card.text(), /Blast can’t price|Loss unknown/);
+      assert.deepEqual(order, {
+        already: ["eth_chainId", `sign:${chainId}`],
+        switch: ["eth_chainId", `switch:${chainId}`, "eth_chainId", `sign:${chainId}`],
+        stay: ["eth_chainId", `switch:${chainId}`, "eth_chainId"],
+        disconnect: ["eth_chainId", `switch:${chainId}`],
+      }[outcome]);
+      assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
+    } finally {
+      finishSwitch();
+      await card.unmount();
+    }
+  });
+}
 
 test("a transaction-only Solana account gets an explanation before the Bridge button", async () => {
   const card = await mount(() => new Promise(() => undefined), true, true);
