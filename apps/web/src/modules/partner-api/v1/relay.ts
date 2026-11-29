@@ -1,5 +1,7 @@
-import { bondingSnapshotFill } from "#web/lib/backend-api/bonding-snapshot-cache.ts";
-import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
+import {
+  bondingBrowserAuditRun,
+  bondingOriginAudit,
+} from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
@@ -34,6 +36,13 @@ function partnerUnavailable(request: Request, route: string): Response {
     unavailable("partner_api_unavailable", route),
     partnerResponseHeaders(request.headers.get("origin")),
   );
+}
+
+async function prepareBondingSnapshotFill(request: Request, scope?: string) {
+  if (!scope || !bondingBrowserAuditRun(request)?.startsWith("bcache-candidate-")) return;
+  // The shared relay also runs outside Next, where the cache module cannot load.
+  const { bondingSnapshotFill } = await import("#web/lib/backend-api/bonding-snapshot-cache.ts");
+  return bondingSnapshotFill(request, scope);
 }
 
 export function createBackendRelay(
@@ -84,7 +93,7 @@ export function createBackendRelay(
         origin,
       );
       unavailableRoute = "partner.relay_upstream";
-      const fillSnapshot = bondingSnapshotFill(request, bondingAuditScope);
+      const fillSnapshot = await prepareBondingSnapshotFill(request, bondingAuditScope);
       const relayed = await callBackend({
         url: target,
         method: request.method,
