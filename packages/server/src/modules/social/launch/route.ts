@@ -87,7 +87,7 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** The launch's Meme type, read from the chain, or null when no such launch exists. */
   launchMemeType: (launchId: string) => Promise<string | null>;
   readPublishedLaunch: ReadPublishedLaunch;
-  resolveCreatorX: (handle: string) => Promise<string | null>;
+  resolveCreatorX: (handle: string, signal: AbortSignal) => Promise<string | null>;
   canAssignCreatorX: (signal: AbortSignal) => Promise<boolean>;
   /** Pins all wallet gas references before any publication plan is returned. */
   preparePublication: (transaction: Transaction) => Promise<Readonly<{ transaction: string; digest: string }>>;
@@ -313,7 +313,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       return { creatorX: null, commitment: toHex(commitment) };
     }
     if (!(await dependencies.canAssignCreatorX(context.request.signal))) throw new SocialRouteError("creator_x_unavailable");
-    const subject = await dependencies.resolveCreatorX(handle);
+    const subject = await dependencies.resolveCreatorX(handle, context.request.signal);
     if (subject === null) throw new SocialRouteError("creator_x_not_found");
     const creatorX: LaunchCreatorX = { subject, commitment: randomBytes(ACCOUNT_COMMITMENT_BYTES) };
     return { creatorX, commitment: toHex(creatorX.commitment) };

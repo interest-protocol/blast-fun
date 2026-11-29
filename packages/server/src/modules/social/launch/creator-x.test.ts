@@ -18,3 +18,21 @@ test("a lookup by numeric handle refuses a profile with a different handle", asy
 
   await assert.rejects(resolve("12345678"), { code: "creator_x_unavailable" });
 });
+
+test("a cancelled publisher leaves the shared lookup running for another publisher", async () => {
+  const profile = Promise.withResolvers<Response>();
+  const first = new AbortController();
+  const second = new AbortController();
+  const resolve = creatorXLookup("fixture-key", 1, async (_url, init) => {
+    init?.signal?.addEventListener("abort", () => profile.reject(init.signal?.reason), { once: true });
+    return profile.promise;
+  });
+
+  const cancelled = resolve("Mira", first.signal);
+  const waiting = resolve("mira", second.signal);
+  first.abort();
+  await assert.rejects(cancelled, { name: "AbortError" });
+
+  profile.resolve(Response.json({ id_str: "1893456789012345679", screen_name: "Mira" }));
+  assert.equal(await waiting, "1893456789012345679");
+});

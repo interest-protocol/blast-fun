@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
-import { encodeCreatorClaimMessage, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
+import { encodeCreatorClaimMessage, launchpadEventBcs, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
@@ -388,6 +388,38 @@ test("a published X assignment recovers after a closed tab and only the assigned
     assert.equal((await admin.query("SELECT published_launch_id FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].published_launch_id, null);
 
     assert.equal(await readLaunchDetails(launchId, database()), null);
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      VALUES ($1, 'blast_curve', $3, $4, 'live', 1, 1000), ($2, 'blast_curve', $3, $4, 'live', 1, 1000)`,
+    [`blast_curve:${launchId}`, `blast_curve:${unrelatedId}`, COIN, CREATE_SUI_QUOTE_TYPE]);
+    assert.equal(await readLaunchDetails(launchId, database()), null);
+    await admin.query("INSERT INTO checkpoint_journal VALUES(1,'mainnet','creation',NULL,0,1000,1,1,'x',decode(repeat('00',32),'hex'))");
+    const creation = launchpadEventBcs.LaunchCreated.serialize({
+      launch_id: launchId,
+      ticket_id: OBJECT("7c"),
+      venue: `${launchpad}::venue::Venue`,
+      lp_fee_split: { routes: [] },
+      virtual_quote: 1n,
+      graduation_target: 1n,
+      quote_fee_bps: 100n,
+      meme_fee_bps: 50n,
+      allocation_plan: {
+        curveMemeBps: 8000n, lpMemeBps: 1900n, lpQuoteBps: 9800n,
+        protocolMemeBps: 100n, protocolQuoteBps: 200n, recipients: [],
+      },
+      opening_round_ms: 0n,
+      creation_fee: 0n,
+      partner_id: null,
+    });
+    await admin.query(`INSERT INTO blast_infra_fixture.transaction_evidence
+      (digest, checkpoint, timestamp_ms, sender, success, events) VALUES ($1, 1, 1000, $2, true, $3)`,
+    [createDigest, KAI.wallet, JSON.stringify([{
+      eventType: `${launchpad}::events::LaunchCreated<${COIN},${CREATE_SUI_QUOTE_TYPE}>`,
+      bcs: creation.toBase64(),
+    }])]);
+    const recoveredDetails = await readLaunchDetails(launchId, database());
+    assert.deepEqual(recoveredDetails?.creatorFeeAssignment, { provider: "x", handleAtAssignment: "Mira" });
+    assert.doesNotMatch(JSON.stringify(recoveredDetails), new RegExp(subject));
+    assert.equal(await readLaunchDetails(unrelatedId, database()), null);
     const signer = creatorClaimSigner(Ed25519Keypair.generate());
     const built: string[] = [];
     const sponsored: string[] = [];
@@ -429,7 +461,7 @@ test("a published X assignment recovers after a closed tab and only the assigned
     assert.deepEqual(await ok<CreatorCapsEligibility>(await eligibility(MIRA.did)), {
       launch_id: launchId, claimant: MIRA.wallet,
     });
-    assert.equal(await readLaunchDetails(launchId, database()), null);
+    assert.deepEqual(await readLaunchDetails(launchId, database()), recoveredDetails);
     assert.deepEqual(built, []);
     assert.deepEqual(sponsored, []);
 

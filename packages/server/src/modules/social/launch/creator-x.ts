@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 
 const socialDataProfile = z.object({
@@ -9,9 +8,16 @@ const socialDataProfile = z.object({
   screen_name: z.string().regex(/^[A-Za-z0-9_]{1,15}$/),
 });
 
-/** Coalesce simultaneous submissions for the same spelling without keeping a stale handle-to-ID cache. */
-export function creatorXLookup(apiKey: string | null, concurrency: number, transport?: typeof fetch) {
-  const fetchProfile = boundedFetch(4_000, transport);
+function waitForLookup(result: Promise<string | null>, signal: AbortSignal): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    result.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+/** Share pending lookups without tying the provider request to any publisher. */
+export function creatorXLookup(apiKey: string | null, concurrency: number, fetchProfile = globalThis.fetch) {
   const slots = createSemaphore(concurrency);
   const pending = new Map<string, Promise<string | null>>();
 
@@ -22,6 +28,7 @@ export function creatorXLookup(apiKey: string | null, concurrency: number, trans
       const response = await fetchProfile(`https://api.socialdata.tools/twitter/user/${encodeURIComponent(handle)}`, {
         headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
         redirect: "error",
+        signal: AbortSignal.timeout(4_000),
       });
       if (response.status === 404) return null;
       if (!response.ok) throw new SocialRouteError("creator_x_unavailable");
@@ -36,14 +43,16 @@ export function creatorXLookup(apiKey: string | null, concurrency: number, trans
     }
   }
 
-  return function resolve(handle: string): Promise<string | null> {
+  return async function resolve(handle: string, signal?: AbortSignal): Promise<string | null> {
+    signal?.throwIfAborted();
     const key = handle.toLowerCase();
-    const existing = pending.get(key);
-    if (existing) return existing;
-    const result = lookup(key)
-      .catch(() => { throw new SocialRouteError("creator_x_unavailable"); })
-      .finally(() => pending.delete(key));
-    pending.set(key, result);
-    return result;
+    let result = pending.get(key);
+    if (!result) {
+      result = lookup(key)
+        .catch(() => { throw new SocialRouteError("creator_x_unavailable"); })
+        .finally(() => pending.delete(key));
+      pending.set(key, result);
+    }
+    return signal ? waitForLookup(result, signal) : result;
   };
 }

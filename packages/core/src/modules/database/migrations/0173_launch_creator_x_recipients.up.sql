@@ -9,3 +9,8 @@ ALTER TABLE social_launch_drafts
 
 CREATE UNIQUE INDEX social_launch_drafts_creator_x_commitment_idx
   ON social_launch_drafts (creator_x_commitment) WHERE creator_x_commitment IS NOT NULL;
+
+-- Public details recover from the indexed creation receipt when the final save is interrupted.
+CREATE INDEX social_launch_drafts_pending_creator_x_coin_idx
+  ON social_launch_drafts (coin_type)
+  WHERE published_launch_id IS NULL AND creator_x_commitment IS NOT NULL;
