@@ -1294,7 +1294,13 @@ function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
  * tiles) and Activity (trades, holders, posts), then the team's and buyers'
  * vesting and, folded away, the presale's own history.
  */
-function TradingSale({ detail, claims, children, nowMs: pageNowMs }: Readonly<{ detail: SocialPresaleDetail; claims?: ReactNode; children: ReactNode; nowMs: number }>) {
+function TradingSale({ detail, claims, position, children, nowMs: pageNowMs }: Readonly<{
+  detail: SocialPresaleDetail;
+  claims?: ReactNode;
+  position?: ReactNode;
+  children: ReactNode;
+  nowMs: number;
+}>) {
   const phone = usePhoneLayout();
   // The market's "delayed" note judges a minute's lag, so a 30 s step is enough.
   const nowMs = useAgoClock(pageNowMs);
@@ -1302,7 +1308,7 @@ function TradingSale({ detail, claims, children, nowMs: pageNowMs }: Readonly<{ 
   return <>
     <SaleTradeFeed key={detail.presale.presale_id} sale={detail.presale}>
       <SaleMarket sale={detail.presale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS} activity={(holders) => <CoinActivity detail={detail} holders={holders} nowMs={nowMs} />}
-        afterChart={phone ? claimCard : null}>
+        afterChart={<>{position}{phone ? claimCard : null}</>}>
         {phone ? null : claimCard}
       </SaleMarket>
     </SaleTradeFeed>
@@ -1500,8 +1506,9 @@ export function SaleView({
         {trading ? <CoinHead detail={detail} watch={watch} /> : <SaleHead detail={detail} now={now} watch={watch} />}
       </div>
       <div className={cx("sale-body")} data-sale-content="">
-        {position}
-        {trading ? <TradingSale detail={detail} claims={tradingClaims} nowMs={now}>{board}</TradingSale> : board}
+        {trading
+          ? <TradingSale detail={detail} claims={tradingClaims} position={position} nowMs={now}>{board}</TradingSale>
+          : <>{position}{board}</>}
         {detail.presale.phase === "pending" ? <SaleAccessCard detail={detail} /> : null}
         <CommitBar commit={commit} detail={detail} now={now} />
       </div>

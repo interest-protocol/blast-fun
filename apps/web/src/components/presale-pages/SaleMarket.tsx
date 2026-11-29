@@ -418,7 +418,7 @@ export function SaleMarket({
   /** The range switch's windows, as the page names them. */
   windows?: readonly (readonly [PriceWindow, string])[];
   activity?: (holders: ReactNode) => ReactNode;
-  /** Right under the chart (a phone's claim card), before the tiles and Activity. */
+  /** Position feedback and the phone's claim card sit below the plot, before the tiles and Activity. */
   afterChart?: ReactNode;
   children?: ReactNode;
 }>) {
