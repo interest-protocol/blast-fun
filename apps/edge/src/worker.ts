@@ -80,6 +80,13 @@ function refused(reason: string, path: string): Response {
   return new Response("Bad gateway", { status: 502, headers: { "cache-control": "no-store", "content-type": "text/plain" } });
 }
 
+/** Why a policy's nonces cannot be stamped, or null when they can. A page must carry one. */
+function policyProblem(nonces: readonly string[], page: boolean): string | null {
+  if (nonces.length > 1) return "several nonces";
+  if (nonces.length === 0) return page ? "no nonce" : null;
+  return nonces[0]!.length < MINIMUM_NONCE_LENGTH ? "short nonce" : null;
+}
+
 export async function handle(request: Request, env: Env, origin: Origin = fetch): Promise<Response> {
   const headers = new Headers(request.headers);
   // Only this Worker may present the key, and only on the requests it stamps.
@@ -105,9 +112,8 @@ export async function handle(request: Request, env: Env, origin: Origin = fetch)
 
   const nonces = policyNonces(answer.headers.get("content-security-policy"));
   const html = TEXT_HTML.test(answer.headers.get("content-type") ?? "");
-  if (nonces.length > 1) return refused("several nonces", path);
-  if (nonces.length === 0 && html && answer.ok) return refused("no nonce", path);
-  if (nonces.length === 1 && nonces[0]!.length < MINIMUM_NONCE_LENGTH) return refused("short nonce", path);
+  const problem = policyProblem(nonces, html && answer.ok);
+  if (problem !== null) return refused(problem, path);
 
   const tally: Tally = { copies: 0 };
   const swap = nonces.length === 0 ? null : { from: nonces[0]!, to: freshNonce(nonces[0]!), tally };
