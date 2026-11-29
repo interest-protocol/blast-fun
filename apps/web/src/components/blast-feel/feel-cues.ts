@@ -32,7 +32,7 @@ export type FeelVoice = Readonly<{
  * `follow` answer in two directions.
  */
 export type FeelSignal =
-  | Readonly<{ kind: "curve-buy" | "curve-sell" | "buy" | "sell" | "tap" | "navigate" | "notification" | "fire" | "land" | "claim" | "chord" | "error" | "open" | "close" | "expand" | "collapse" }>
+  | Readonly<{ kind: "curve-buy" | "curve-sell" | "curve-big-buy" | "buy" | "sell" | "tap" | "navigate" | "notification" | "fire" | "land" | "claim" | "chord" | "error" | "open" | "close" | "expand" | "collapse" }>
   | Readonly<{ kind: "tick"; level: number }>
   | Readonly<{ kind: "toggle"; on: boolean }>
   | Readonly<{ kind: "follow"; on: boolean }>;
@@ -55,6 +55,7 @@ const ONE = (hz: number, gain: number, durationMs: number, wave: OscillatorType 
 const FIXED: Readonly<Record<Exclude<FeelSignalKind, "tick" | "toggle" | "follow">, readonly FeelVoice[]>> = {
   // Background ticks when the current market paints a new trade.
   "curve-buy": ONE(590, 0.065, 105, "sine", 1.32),
+  "curve-big-buy": ONE(660, 0.12, 150, "sine", 1.5),
   "curve-sell": ONE(590, 0.065, 105, "sine", 0.72),
   // Confirmed buys climb; confirmed sells resolve down.
   buy: [

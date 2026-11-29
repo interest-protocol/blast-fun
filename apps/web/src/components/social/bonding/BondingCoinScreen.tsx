@@ -45,6 +45,7 @@ import { CoinLegacyMark, CoinVerifiedMark, PreviousIcon, TelegramIcon } from "#w
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
 import { ChartPriceLaunch, useChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
@@ -476,9 +477,10 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const price = useChartPrice(poolKey, null, page.launchId);
+  const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
-  const recent = context && <ChartLastTrade placement="headline" />;
+  const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market}>
       <Reconnecting live={live} />
