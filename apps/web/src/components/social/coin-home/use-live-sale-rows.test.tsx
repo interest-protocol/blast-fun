@@ -85,3 +85,68 @@ test("a personal list's open sale takes its raise, backers and status from its s
   await hint();
   assert.equal(shown.at(-1), at(19n, 5, "funded"));
 });
+
+// This fails if a sale that lists on a personal list leaves its market cap on a dash with no re-read, asks every tab
+// at the same instant, asks again on re-renders, hints or polls, or stays loading after its one re-read fails.
+test("a sale that lists asks its list to read once, spread, and shows loading only until that read settles", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useListedRefresh, useLiveSaleRows } = await import("./use-live-sale-rows");
+  const { VIEWER_SPREAD_MS } = await import("../live-queries");
+  const listed = fixtureMarket(0);
+  const sale = { start_ms: 0, end_ms: 1, raise_target: "20000000000", raised: "1000000000", participants: 3 };
+  const open: HomeCoin = { ...listed, lifecycle: "open", sale };
+  let lifecycle = "open";
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    coins: [{ ...open, lifecycle, sale }], missing: [], clock_ms: 1, window: "24h",
+    as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, pool_volumes: {},
+  }));
+  // The spread: half of VIEWER_SPREAD_MS here, run at once so the test does not wait.
+  t.mock.method(Math, "random", () => 0.5);
+  const spread: number[] = [];
+  const realTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", ((run: () => void, ms?: number) => {
+    if (ms === VIEWER_SPREAD_MS / 2) { spread.push(ms); return realTimeout(run, 0); }
+    return realTimeout(run, ms);
+  }) as typeof setTimeout);
+  let asks = 0;
+  let fail: (error: Error) => void = () => undefined;
+  const loading: string[] = [];
+  function Rows({ coins }: Readonly<{ coins: readonly HomeCoin[] }>) {
+    const live = useLiveSaleRows(coins);
+    // A new callback on every render, as the lists pass it.
+    const waiting = useListedRefresh(coins, live, () => { asks += 1; return new Promise((_, reject) => { fail = reject; }); });
+    loading.push(`${live[0]?.lifecycle}:${waiting.has(open.presale_id ?? "") ? "loading" : "-"}`);
+    return null;
+  }
+  const client = createTestQueryClient();
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const hint = () => act(async () => { await client.invalidateQueries(saleDetailsHinted(new Set(), false)); await settleQueries(client); });
+  const tick = () => act(async () => { await new Promise((done) => realTimeout(done, 5)); });
+
+  await act(async () => root.render(withQueryClient(client, <Rows coins={[open]} />)));
+  await act(async () => settleQueries(client));
+  assert.equal(asks, 0, "an open sale asks for nothing");
+  assert.equal(loading.at(-1), "open:-");
+
+  lifecycle = "migrated";
+  await hint();
+  await tick();
+  assert.deepEqual(spread, [VIEWER_SPREAD_MS / 2], "the ask waits a random part of the viewer spread");
+  assert.equal(asks, 1, "the listing asks the list to read once");
+  assert.equal(loading.at(-1), "migrated:loading", "the market cap loads while that read runs");
+
+  // More hints and re-renders while it runs: no new ask.
+  await hint();
+  await act(async () => root.render(withQueryClient(client, <Rows coins={[{ ...open }]} />)));
+  assert.equal(asks, 1);
+
+  // The read fails (or answers with the sale still open): loading ends, the dash shows, and nothing asks again.
+  await act(async () => { fail(new Error("read failed")); await new Promise((done) => realTimeout(done, 5)); });
+  assert.equal(loading.at(-1), "migrated:-");
+  await hint();
+  await tick();
+  assert.equal(asks, 1);
+});

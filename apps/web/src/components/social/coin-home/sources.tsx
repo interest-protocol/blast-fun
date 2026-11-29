@@ -32,7 +32,7 @@ import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
 import { homeTrade, newerHomePrice, useHomePrices } from "./use-home-prices";
 import { useLiveCoins, type RankedCoin } from "./use-live-coins";
-import { useLiveSaleRows } from "./use-live-sale-rows";
+import { useListedRefresh, useLiveSaleRows } from "./use-live-sale-rows";
 import { useRankMotion } from "./use-rank-motion";
 import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
@@ -49,6 +49,8 @@ export type ListProps = Readonly<{
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
+  /** Sales whose market cap is loading on this list: listed since its last read, until its one re-read settles (`useListedRefresh`). */
+  loadingMarkets?: ReadonlySet<string>;
   /** Discover's tab (its stage and order) and how a header changes the order; the other sources keep their own order. */
   stage?: HomeStage;
   sort?: HomeSort;
@@ -171,6 +173,7 @@ function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swap
       livePrice={props.streamPrices ? newerHomePrice(latest, coin, coin.readCheckpoint ?? checkpoint) : undefined}
       nowMs={props.nowMs}
       trade={props.streamPrices ? homeTrade(latest, coin) : null}
+      marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
       window={props.window}
@@ -419,7 +422,9 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
   const rankings = useRankings(settled?.coins, JSON.stringify(["following", props.window, viewer.callsign, props.page, props.rows]), { checkpoint: settled?.as_of?.checkpoint });
   const liveCoins = rankings.coins;
   const data = settled ?? read.data;
-  const coins = useLiveSaleRows(read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins);
+  const listCoins = read.isPlaceholderData ? read.data?.coins ?? liveCoins : liveCoins;
+  const coins = useLiveSaleRows(listCoins);
+  const loadingMarkets = useListedRefresh(listCoins, coins, () => read.refetch({ cancelRefetch: false }));
   useLastPage(props.page, settled?.pages, props.onPage);
   const accountState = followingAccountState(viewer);
   if (accountState) return accountState;
@@ -439,7 +444,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         swapping={read.isPlaceholderData}
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: read.isFetching }}
+        props={{ ...props, marketLoading: read.isFetching, loadingMarkets }}
         result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
         empty
       />
@@ -483,7 +488,9 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   // The saved sales are one read; the pages are cut here, at the device's rows per page.
   const pages = Math.max(1, Math.ceil(liveCoins.length / props.rows));
   const page = Math.min(props.page, pages);
-  const shown = useLiveSaleRows(useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]));
+  const pageCoins = useMemo(() => liveCoins.slice((page - 1) * props.rows, page * props.rows), [liveCoins, page, props.rows]);
+  const shown = useLiveSaleRows(pageCoins);
+  const loadingMarkets = useListedRefresh(pageCoins, shown, () => query.refetch({ cancelRefetch: false }));
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
   if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
   if (!viewer.signedIn) return <SignInState what="your watchlist" />;
@@ -502,7 +509,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
     <>
       <ResultsAnnouncement props={props} count={liveCoins.length} pages={pages} />
       <FreshnessNote asOf={query.data.as_of} />
-      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
+      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, loadingMarkets }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
       {error}
       {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved sales are on the presales page’s Watchlist.</p> : null}
     </>
