@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PRICE_DEFAULT_POINTS, socialPricesPath, socialPricesResponseSchema } from "@blast/core/web/contracts/prices.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -29,14 +30,6 @@ export function wantsInitialMarket(headers: Headers, coinPath: string): boolean 
   }
 }
 
-/** The forwarded address the backend's ingress limits by, and nothing else of the viewer's request. */
-function ingressOf(requestHeaders: Headers): Headers {
-  const ingress = new Headers();
-  const address = requestHeaders.get("x-vercel-forwarded-for");
-  if (address) ingress.set("x-vercel-forwarded-for", address);
-  return ingress;
-}
-
 /** One public read's body, shared across viewers by path for 5 s. */
 async function sharedRead(path: string, ingress: Headers): Promise<string> {
   const cached = unstable_cache(async () => {
@@ -51,7 +44,7 @@ async function sharedRead(path: string, ingress: Headers): Promise<string> {
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */
 export function initialMarketDependencies(expected: ExpectedDeployment | null, requestHeaders: Headers) {
-  const ingress = ingressOf(requestHeaders);
+  const ingress = ingressHeaders(requestHeaders);
   const fetcher: typeof fetch = async (input) => new Response(await sharedRead(String(input), ingress), { headers: { "content-type": "application/json" } });
   return { ...browserMarketDependencies(expected, fetcher), timeoutMs: INITIAL_MARKET_TIMEOUT_MS };
 }
@@ -76,7 +69,7 @@ export async function initialQuoteRate(quoteType: string | null, requestHeaders:
   if (!quoteType) return null;
   const path = socialPricesPath({ coins: [quotePriceType(quoteType)], window: "1h", points: PRICE_DEFAULT_POINTS });
   try {
-    return quoteRateSeed(quoteType, JSON.parse(await sharedRead(path, ingressOf(requestHeaders))), Date.now());
+    return quoteRateSeed(quoteType, JSON.parse(await sharedRead(path, ingressHeaders(requestHeaders))), Date.now());
   } catch {
     return null;
   }

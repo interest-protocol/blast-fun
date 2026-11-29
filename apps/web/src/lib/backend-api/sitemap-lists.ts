@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
+import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { PRESALE_LIST_MAX_LIMIT, PRESALE_LIST_STATUSES } from "@blast/core/modules/social/contracts/presales.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, HOME_TRADERS_DEFAULT_QUERY, socialHomePath, socialHomeTradersPath, type HomeCoinsPage, type HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
@@ -28,9 +29,8 @@ async function hourly<Value>(name: string, read: () => Promise<readonly Value[]>
  * 5 backend reads per hour, whatever the crawl rate. A sale's coin is listed by its sale page.
  * The relays sign the caller's platform address, as the coin page's initial market read does.
  */
-export async function readSitemapLists(clientAddress: string | null): Promise<SitemapLists> {
-  const ingress = new Headers();
-  if (clientAddress) ingress.set("x-vercel-forwarded-for", clientAddress);
+export async function readSitemapLists(requestHeaders: Pick<Headers, "get">): Promise<SitemapLists> {
+  const ingress = ingressHeaders(requestHeaders);
   const headers = async () => new Headers(ingress);
   const json = async <Result,>(path: string): Promise<Result> => {
     const response = await readPrivateBackendPage(path, { origin: SITE_ORIGIN, headers, relay: backendPrivateServerRead });

@@ -24,6 +24,13 @@ export type GateConfig = Readonly<{
 }>;
 
 /**
+ * `BLAST_EDGE_SECRET`, shared with the page Worker (`apps/edge`): a page
+ * request carrying it is answered for the Worker to cache and stamp
+ * (`@blast/core/lib/web-security/edge-page.ts`).
+ */
+export type EdgeConfig = Readonly<{ secret: string }>;
+
+/**
  * The web process's server settings, parsed once (`server-config.ts`
  * `webConfig()`). Production requires the relay values, `BLAST_GATE_SECRET`
  * and `NEXT_PUBLIC_SITE_URL`; everything else is optional and turns its
@@ -36,6 +43,8 @@ export type GateConfig = Readonly<{
 export type WebConfig = Readonly<{
   relay: RelayConfig;
   gate: GateConfig;
+  /** Null until `BLAST_EDGE_SECRET` is set: every page then gets its own random nonce at the origin. */
+  edge: EdgeConfig | null;
   coinShareImageConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
@@ -67,6 +76,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
   return {
     relay,
     gate: gateConfig(environment, production),
+    edge: edgeConfig(environment),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),
@@ -89,6 +99,11 @@ function liveSocketConfig(environment: Environment, relay: RelayConfig): LiveSoc
   }
   if (relay.hints === null) throw new Error("BLAST_LIVE_SOCKET_URL needs BLAST_BACKEND_HINTS_ORIGIN and its gateway secret.");
   return { url: url.href, origin: url.origin };
+}
+
+function edgeConfig(environment: Environment): EdgeConfig | null {
+  const secret = optionalSecret(environment, "BLAST_EDGE_SECRET");
+  return secret === null ? null : { secret };
 }
 
 function gateConfig(environment: Environment, production: boolean): GateConfig {
