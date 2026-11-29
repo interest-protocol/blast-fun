@@ -15,7 +15,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
@@ -580,12 +580,11 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const allVenues = useContext(ChartPeopleTrades) !== null;
   const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  return <div className={styles.chart} data-compact-chart="">
-    <div className={styles.compactHead}>
+  return <CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <StreamNotice view={view} />
       <div className={styles.compactTools}>
-        {view.controls.range !== "live" && <IntervalButtons view={view} />}
+        {view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
         <ChartFilters view={view} />
         {unitChoice && <Segmented
           label="Chart unit"
@@ -601,23 +600,43 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
-    </div>
+    </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    <CompactChartBody view={view} traders={traders} />
+    <CompactStatus view={view} />
+  </CompactChartFrame>;
+}
+
+function CompactChartFrame({ head, notices, timing, children }: Readonly<{
+  head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
+}>) {
+  return <div className={styles.chart} data-compact-chart="">
+    <div className={styles.compactHead}>{head}</div>
     <ChartLastTrade />
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage} {...view.timing}>
-        <CompactChartBody view={view} traders={traders} />
-        <CompactStatus view={view} />
-      </div>
-      {view.geometry && <CompactSourceNotices view={view} />}
+      <div className={styles.plotStage} {...timing}>{children}</div>
+      {notices}
     </div>
   </div>;
 }
 
+/** Hold the compact plot's space before its pool is known. */
+export function CompactChartLoading({ controls }: Readonly<{ controls: ChartControls }>) {
+  const head = <div className={styles.compactTools} aria-hidden="true">
+    <IntervalButtons controls={controls} />
+  </div>;
+  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}><CompactPlotLoading /></CompactChartFrame>;
+}
+
+function CompactPlotLoading() {
+  return <SkeletonRegion label="Loading price history">
+    <SkeletonBox className={`${klineStyles.loading} ${styles.chartSkeleton}`} />
+  </SkeletonRegion>;
+}
+
 /** On a chart wider than about 640 px, the range's intervals as one row of buttons: one tap changes the candles. Narrower charts keep them in the range picker. */
-function IntervalButtons({ view }: Readonly<{ view: ChartViewControls }>) {
-  const { controls, onControls } = view;
+function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls) => void }>) {
   return <span className={styles.intervalPicker}>
-    <Segmented label="Candle interval" size="touch" variant="outline" options={rangeIntervals(controls.range).map((interval) => [interval, interval] as const)} value={controls.interval} onChange={(interval) => onControls({ ...controls, interval })} />
+    <Segmented label="Candle interval" size="touch" variant="outline" options={rangeIntervals(controls.range).map((interval) => [interval, interval] as const)} value={controls.interval} onChange={(interval) => onControls?.({ ...controls, interval })} disabled={!onControls} />
   </span>;
 }
 
@@ -681,11 +700,7 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (opening) return <EmptyState className={state} title={openingTitle(view, opening, amountsHidden)}>The chart starts with the first trade.</EmptyState>;
   if (view.missingPriceUnits) return <EmptyState className={state} role="alert" title="Price units couldn’t load.">Reload the page to try again.</EmptyState>;
   if (!visible.length) return <EmptyState className={state} title="No chart series selected.">Open chart filters to show a series.</EmptyState>;
-  if (loadingBars(view)) return (
-    <SkeletonRegion label="Loading price history">
-      <SkeletonBox className={`${klineStyles.loading} ${styles.chartSkeleton}`} />
-    </SkeletonRegion>
-  );
+  if (loadingBars(view)) return <CompactPlotLoading />;
   const delayed = visible.some(({ section }) => section?.state === "stale");
   if (delayed || visible.some(({ section }) => section?.state === "unavailable" || section === null)) return (
     <EmptyState className={state} role="alert" title={delayed ? "Price history is delayed." : PRICE_HISTORY_UNAVAILABLE} action={

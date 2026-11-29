@@ -23,7 +23,7 @@ import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { isMigratorVenue, MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
 import {
   HOME_MAX_HOLDERS,
@@ -41,6 +41,7 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
@@ -488,6 +489,12 @@ export function SaleMarket({
       listening={listening}
       chart={(extras) => <>{market?.pool ? (
         <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market} pool={market.pool} extras={extras} activity={lastTrade} />
+      ) : marketQuery.isPending && isMigratorVenue(sale.venue) ? (
+        <div className={coinStyles.market} data-sale-market="">
+          <ChartCard head={<MarketPriceRow price={NO_VALUE} cap={null} reserveCurrency={sale.quote_symbol} activity={lastTrade} timing={{ pending: true }} />}>
+            <CompactChartLoading controls={POOL_CHART_CONTROLS} />
+          </ChartCard>
+        </div>
       ) : <SalePriceChart sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />}{afterChart}</>}
     >
       {children}
@@ -591,12 +598,11 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
     asOf: shown?.provenance.timestampMs,
     maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs,
   };
-  let cap: CapFigure | null | undefined = caps && {
+  // While the rate is read on a page with a supply, the market cap leads as a dash.
+  const cap: CapFigure | null = caps ? {
     figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={shown.cursor} /> : NO_VALUE,
     reserve: held ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
-  };
-  // While the rate is read on a page with a supply, the market cap leads as a dash, so its label never changes.
-  if (!caps && leads) cap = { figure: NO_VALUE, reserve: null };
+  } : leads ? { figure: NO_VALUE, reserve: null } : null;
   return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
     timing={timing}

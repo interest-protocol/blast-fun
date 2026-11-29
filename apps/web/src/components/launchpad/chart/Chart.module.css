@@ -266,6 +266,7 @@
   scrollbar-width: none;
 }
 .compactTools > * { flex: none; scroll-snap-align: start; }
+.compactTools[aria-hidden="true"] { visibility: hidden; }
 .compactTools .unitChoice { padding-block: 0; }
 /* On the smallest phones, the range picker still shows the interval when opened. */
 @container (width < 23rem) {
