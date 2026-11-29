@@ -9,6 +9,7 @@
     "deploy": "npx --yes wrangler@4.169.0 deploy"
   },
   "dependencies": {
-    "@blast/core": "*"
+    "@blast/core": "*",
+    "next": "16.4.6"
   }
 }

@@ -9,17 +9,20 @@ from the origin to a Cloudflare Worker.
 
 1. A visitor's browser asks `https://www.blast.fun/coin/0x…` for HTML. The
    page Worker (`apps/edge`, routes in `apps/edge/wrangler.jsonc`) checks it
-   is a **shared page load**: GET or HEAD, `Accept: text/html`, no RSC router
-   headers or `_rsc` parameter, no `Authorization`, and no cookies other than
-   the gate cookie and Cloudflare's bot cookies.
+   is a **shared page load**: an `https:` GET or HEAD, `Accept: text/html`,
+   no RSC router headers or `_rsc` parameter, no `Authorization`, no cookies
+   other than the gate cookie and Cloudflare's bot cookies, and not a
+   link-preview or search bot that Next renders differently (Next's own
+   `shouldServeStreamingMetadata` test).
 2. It asks the origin for the page through Cloudflare's cache with
    `x-blast-edge-key: BLAST_EDGE_SECRET` and only two of the visitor's
-   headers, `Accept` and `User-Agent` (no page renders by either; the
-   Firewall wants a browser's `User-Agent`). No other request header is in the
+   headers, `Accept` and `User-Agent` (the Firewall wants a browser's
+   `User-Agent`; the bots Next renders differently by it never get here). No other request header is in the
    cache key, so any other one the render read (cookies, `Authorization`,
    validators, a `Sec-Purpose: prefetch` hint, an internal rewrite marker)
    could shape the copy everyone gets. Paths that look like files (a dot in
-   the last segment) are not shared: the proxy does not run on them.
+   the last segment) are not shared: the proxy skips most of them and none is
+   a page.
 3. The web proxy (`apps/web/src/proxy.ts`) checks the key. With the right key
    it renders the page as always, with a **random nonce of its own**, but sets
    **no** gate cookie, adds `x-blast-edge-page: 1` and, for a 200 page with

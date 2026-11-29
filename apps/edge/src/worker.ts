@@ -1,6 +1,7 @@
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 import { EDGE_CACHE_HEADER, EDGE_KEY_HEADER, EDGE_PAGE_HEADER } from "@blast/core/lib/web-security/edge-page.ts";
+import { shouldServeStreamingMetadata } from "next/dist/server/lib/streaming-metadata.js";
 import { pageGateSetCookie, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 import { freshNonce, fromFirstCopy, policyNonces, stamped, type Tally } from "./stamp.ts";
 
@@ -38,8 +39,10 @@ const ROUTER_HEADERS = ["rsc", "next-router-prefetch", "next-router-state-tree",
  * copy everyone gets.
  */
 const SHARED_REQUEST_HEADERS = ["accept", "user-agent"];
-/** Asset-like paths: the proxy does not run on them (its matcher), so they never get the key. */
+/** Asset-like paths: the proxy skips most of them (its matcher), and none is a page worth sharing. */
 const ASSET_PATH = /\.[A-Za-z0-9]+$/;
+/** The shortest rendered nonce we will copy the length of: 22 base64url characters carry 128 bits. */
+const MINIMUM_NONCE_LENGTH = 22;
 /** Cache what the origin marks cacheable (`Cloudflare-CDN-Cache-Control`); never a redirect or an error. */
 const SHARED_CACHE = { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } as const;
 const TEXT_HTML = /^text\/html\b/i;
@@ -65,6 +68,10 @@ export function isSharedPageLoad(request: Request): boolean {
   if (ROUTER_HEADERS.some((name) => request.headers.has(name))) return false;
   if (url.searchParams.has("_rsc") || ASSET_PATH.test(url.pathname)) return false;
   if (request.headers.has("authorization")) return false;
+  // Next renders link-preview bots a different page (metadata held in <head>,
+  // not streamed) by User-Agent, which is not in the cache key. Using Next's
+  // own test keeps both sides in step; the web app sets no `htmlLimitedBots`.
+  if (!shouldServeStreamingMetadata(request.headers.get("user-agent") ?? "", undefined)) return false;
   return cookieNames(request.headers.get("cookie")).every((name) => NEUTRAL_COOKIES.has(name));
 }
 
@@ -100,6 +107,7 @@ export async function handle(request: Request, env: Env, origin: Origin = fetch)
   const html = TEXT_HTML.test(answer.headers.get("content-type") ?? "");
   if (nonces.length > 1) return refused("several nonces", path);
   if (nonces.length === 0 && html && answer.ok) return refused("no nonce", path);
+  if (nonces.length === 1 && nonces[0]!.length < MINIMUM_NONCE_LENGTH) return refused("short nonce", path);
 
   const tally: Tally = { copies: 0 };
   const swap = nonces.length === 0 ? null : { from: nonces[0]!, to: freshNonce(nonces[0]!), tally };

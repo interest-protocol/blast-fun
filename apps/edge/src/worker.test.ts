@@ -128,6 +128,8 @@ test("visitors with their own cookies, router requests and API calls go to the o
     visit({}, `${URL_PAGE}?_rsc=1`),
     visit({}, "https://www.blast.fun/p/robots.txt"),
     visit({}, "http://www.blast.fun/coin/0xabc"),
+    visit({ "user-agent": "Twitterbot/1.0" }),
+    visit({ "user-agent": "WhatsApp/2.23.20.0 A" }),
     visit({ accept: "application/json" }),
     new Request(URL_PAGE, { method: "POST", headers: { accept: "text/html" }, body: "x" }),
   ];
@@ -151,10 +153,11 @@ test("without both secrets the Worker only forwards", async () => {
   }
 });
 
-test("an edge page with no nonce or several nonces fails closed", async () => {
+test("an edge page with no nonce, several nonces or a short nonce fails closed", async () => {
   const noNonce = edgePage("<p>hi</p>", { "content-security-policy": "default-src 'self'" });
   const several = edgePage(HTML, { "content-security-policy": `${CSP}; style-src 'nonce-${"Q".repeat(43)}'` });
-  for (const answer of [noNonce, several]) {
+  const short = edgePage("<script nonce=\"abc\"></script>", { "content-security-policy": "script-src 'nonce-abc'" });
+  for (const answer of [noNonce, several, short]) {
     const response = await handle(visit(), ENV, origin(() => answer).fetch);
     assert.equal(response.status, 502);
     assert.equal(response.headers.get("cache-control"), "no-store");

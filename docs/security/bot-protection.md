@@ -301,7 +301,9 @@ current value and `BLAST_GATE_SECRET` to a new one, redeploy, and remove
 page Worker is live, update it second: first deploy Vercel with both values,
 then `wrangler secret put` the same two on the Worker (apps/edge/README.md).
 A Worker secret takes effect at once, so a Worker ahead of Vercel would mint
-cookies the API refuses until the redeploy finishes. Without
+cookies the API refuses until the redeploy finishes. The Worker signs with
+the old secret until its own update, so count the two hours from the Worker
+update, then remove `BLAST_GATE_SECRET_PREVIOUS` from both. Without
 the previous value a rotation is still safe: open tabs get one 401, refresh
 through `/api/gate` and retry. To revoke every cookie at once (a leaked
 secret), rotate without `BLAST_GATE_SECRET_PREVIOUS`.

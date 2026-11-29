@@ -48,11 +48,14 @@ says go.
    limits read `x-vercel-forwarded-for`, which becomes a Cloudflare address),
    and give the Worker's routes Cloudflare bot and rate rules, because a cache
    hit never reaches the Vercel Firewall.
-5. Orange-cloud `www.blast.fun`. Check: an anonymous `curl -sI -H 'accept:
+5. Check the zone's SSL/TLS mode is **Full (strict)**: under Flexible the
+   Worker's request to Vercel, and the edge key on it, travel as plain HTTP.
+   Then orange-cloud `www.blast.fun`. Check: an anonymous `curl -sI -H 'accept:
    text/html' https://www.blast.fun/` shows `cf-cache-status` (MISS, then
    HIT), a different `'nonce-…'` on every request, and a `__Host-blast_gate`
    cookie; the page loads with no CSP errors; a signed-in visit shows
-   `cf-cache-status: DYNAMIC`. Worker logs should show no `edge.page.*`.
+   `cf-cache-status: DYNAMIC`. Worker logs should show no `edge.page.*`. A preview of a coin link in a
+   chat app still shows its title and image.
 6. To back out at once: grey-cloud www, or remove the Worker routes. Unsetting
    `BLAST_EDGE_SECRET` on Vercel also works, but only after a redeploy: the
    running deployment keeps the value it started with. Each alone restores
