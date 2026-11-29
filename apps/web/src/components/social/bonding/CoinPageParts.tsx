@@ -127,7 +127,8 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
 /**
  * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
  * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
- * a page with no supply: the price alone.
+ * a page with no supply, or none in circulation: the price alone.
+ * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
  * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder }: Readonly<{
@@ -163,8 +164,8 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
   const leadReserve = cap ? cap.reserve : reserve;
   return <>
     <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
-    {/* Beside a market cap, the move keeps its space until it arrives, so the line does not wrap late. */}
-    {(change || cap) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
+    {/* Beside a market cap, a move still on its way (undefined) keeps its space unseen, so the line does not wrap late; a known-absent one (null) holds none. */}
+    {(change || (cap && change === undefined)) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
     {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
       {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
     </span>}

@@ -1,4 +1,5 @@
 "use client";
+import { personName } from "@blast/core/web/format.ts";
 import { RefreshButton } from "./CoinsRows";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 
@@ -100,7 +101,7 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
   const priced = pricedFigures(data);
   const total = totalParts(figures.total ?? priced?.total ?? null, hidden);
   const account = accountState?.account ?? null;
-  const name = account ? (account.display_name ?? "").trim() || account.callsign : null;
+  const name = account ? personName(account) : null;
   return <section aria-label="Portfolio summary" className={portfolioStyles.summary}>
     <div className={portfolioStyles.card}>
       <HelmetMark className={portfolioStyles.watermark} />

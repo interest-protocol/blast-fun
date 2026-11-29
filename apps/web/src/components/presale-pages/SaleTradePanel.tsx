@@ -14,7 +14,7 @@ const InlineCoinsHost = dynamic(() => import("#web/components/social/coins/Coins
   loading: () => <SwapLoading />,
 });
 
-/** The shell keeps the mobile sheet; this panel retains its draft when the rail is hidden. */
+/** The trading-phase rail retains its draft when hidden. Open sales use the purchase box in SaleAside. */
 export function SaleTradePanel({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const [tabVisible, setTabVisible] = useState(true);
   const [desktop, setDesktop] = useState(false);

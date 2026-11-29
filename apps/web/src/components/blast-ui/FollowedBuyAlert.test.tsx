@@ -28,6 +28,8 @@ test("the line reads who, how much, which coin and the cap; missing parts drop o
   assert.deepEqual(buyAlertText(alert()), { name: "Maya", amount: "$120", symbol: "ORBIT", cap: "$45K" });
   const bare = buyAlertText(alert({ usd: null, market_cap_usd: null, actor: { ...alert().actor, display_name: null } }));
   assert.deepEqual(bare, { name: "maya", amount: null, symbol: "ORBIT", cap: null });
+  // A followed buyer whose name is their wallet address reads as a short address, not 66 characters.
+  assert.equal(buyAlertText(alert({ actor: { ...alert().actor, display_name: `0x1a2b${"0".repeat(56)}9f0e` } })).name, "0x1a2b…9f0e");
 });
 
 async function mount(t: test.TestContext, value: SocialBuyAlert) {

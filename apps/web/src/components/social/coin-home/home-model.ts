@@ -1,5 +1,5 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, personName, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -399,7 +399,7 @@ export function shareText(bps: number | null): string | null {
 
 /** The person's name as a row shows it: the display name, else the callsign; a wallet by its short address. */
 export function actorName(actor: FeedItemActor): string {
-  return actor.type === "account" ? ((actor.display_name ?? "").trim() || actor.callsign) : actor.short;
+  return actor.type === "account" ? personName(actor) : actor.short;
 }
 
 /** The first name: `Maya` for Maya Park; the callsign without a display name; a wallet's short address. */

@@ -119,9 +119,16 @@ test("the calendar renders seeded live, upcoming, and ended events independently
 
 test("Owner 2026-10-28: a trading coin's right column is the ticket, then Tokenomics; no followed-holders line (less text)", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("kstl")} kit={null} nowMs={FIXTURE_NOW} />));
+  assert.match(html, /aria-label="Loading trading form"/);
   assert.match(text(html), /Tokenomics/);
   assert.doesNotMatch(html, /coin-followed|coin-faces/);
   assert.doesNotMatch(text(html), /you follow,? holds?/);
+});
+
+test("an open sale renders its purchase box without the trading form placeholder", () => {
+  const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
+  assert.match(text(html), /Commit USDC/);
+  assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
 test("UI-10: the sale page shows the design's figures, backers and terms; a visitor signs in to blast in", () => {
