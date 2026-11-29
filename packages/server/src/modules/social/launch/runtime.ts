@@ -78,10 +78,10 @@ export const confirmedLaunchPublication: ReadPublishedLaunch = (saved, signal) =
   return readPublishedLaunch(client, saved, signal);
 };
 
-async function missingPublicationStatus(client: ClientWithCoreApi, saved: LaunchStepPlan, creator: string, accountKey: string | null): Promise<"failed" | "pending"> {
+async function missingPublicationStatus(client: ClientWithCoreApi, saved: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted: boolean): Promise<"failed" | "pending"> {
   const sponsorship = saved.plan.steps[0].sponsorship;
   if (sponsorship && accountKey) {
-    const expired = await withTransaction(primaryPool(), (transaction) => expireUnsubmittedCreation(transaction.forModule("presale-sponsor"), { reservationId: sponsorship.reservation_id, privyDid: accountKey, sender: creator }, new Date()), { label: "social.launch_expire" });
+    const expired = await withTransaction(primaryPool(), (transaction) => expireUnsubmittedCreation(transaction.forModule("presale-sponsor"), { reservationId: sponsorship.reservation_id, privyDid: accountKey, sender: creator }, revokeUnsubmitted ? null : new Date()), { label: "social.launch_expire" });
     if (expired) return "failed";
   }
   if (!sponsorship && await replacedWalletGas(client, saved)) return "failed";
@@ -145,7 +145,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         const bytes = await transaction.build({ client });
         return { transaction: await Transaction.from(bytes).toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
       },
-      async publicationStatus(saved, creator, accountKey) {
+      async publicationStatus(saved, creator, accountKey, revokeUnsubmitted = false) {
         const client = createNode();
         if (!client) throw new Error("The creation node is not configured.");
         try {
@@ -153,7 +153,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
           return result.$kind === "FailedTransaction" ? "failed" : "confirmed";
         } catch (error) {
           if (!(error instanceof TransactionError && error.reason === "notFound")) throw error;
-          return missingPublicationStatus(client, saved, creator, accountKey);
+          return missingPublicationStatus(client, saved, creator, accountKey, revokeUnsubmitted);
         }
       },
       async publicationCoin(publication) {

@@ -134,14 +134,13 @@ export class KeyedSponsorRefusal extends Error {
   }
 }
 
-/** Only a never-published withdrawal may call this inside its fenced ledger transaction.
- * Locking the reservation serializes with execute's reserved -> submitted CAS;
+/** Locking the reservation serializes with execute's reserved -> submitted CAS;
  * a submitted or settled reservation always keeps its chain reconciliation path.
  */
 async function expireUnsubmittedReservation(
   sponsor: ModuleTransaction<"presale-sponsor">,
   request: Readonly<{ reservationId: string; privyDid: string; sender: string }>,
-  at: Date,
+  at: Date | null,
   intent: ReplaceableSponsorIntent,
 ): Promise<boolean> {
   const result = await sponsor.read<{ state: SponsorReservationState; submitted_at: Date | null; expires_at: Date }>(
@@ -149,13 +148,13 @@ async function expireUnsubmittedReservation(
      WHERE id = $1::uuid AND privy_did = $2 AND sender = $3 AND presale_id IS NULL AND intent = $4 FOR UPDATE`,
     [request.reservationId, request.privyDid, request.sender, intent]);
   const row = result.rows[0];
-  if (!row || row.submitted_at !== null || row.expires_at > at) return false;
+  if (!row || row.submitted_at !== null || (at !== null && row.expires_at > at)) return false;
   if (row.state === "expired") return true;
   if (row.state !== "reserved") return false;
   const expired = await sponsor.write("presale_sponsor_reservations",
     `UPDATE presale_sponsor_reservations SET state = 'expired', updated_at = now()
-     WHERE id = $1::uuid AND state = 'reserved' AND submitted_at IS NULL AND expires_at <= $2`,
-    [request.reservationId, at]);
+     WHERE id = $1::uuid AND state = 'reserved' AND submitted_at IS NULL${at === null ? "" : " AND expires_at <= $2"}`,
+    at === null ? [request.reservationId] : [request.reservationId, at]);
   return expired.rowCount === 1;
 }
 
@@ -164,7 +163,7 @@ export function expireUnsubmittedBridgeWithdrawal(sponsor: ModuleTransaction<"pr
 }
 
 /** A retained create plan may be replaced only after execute has lost the ability to submit it. */
-export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sponsor">, request: Readonly<{ reservationId: string; privyDid: string; sender: string }>, at: Date): Promise<boolean> {
+export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sponsor">, request: Readonly<{ reservationId: string; privyDid: string; sender: string }>, at: Date | null): Promise<boolean> {
   return expireUnsubmittedReservation(sponsor, request, at, "create");
 }
 
