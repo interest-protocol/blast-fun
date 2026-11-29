@@ -1,5 +1,5 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -459,6 +459,7 @@ export function poolSummaryParts(activity: HomeActivity): Readonly<{ counts: rea
 export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{ raised: string | null; target: string | null }> {
   if (coin.sale === null) return { raised: null, target: null };
   const quote = { symbol: coin.quote.symbol, decimals: coin.quote.decimals };
+  const tiny = tinyTargetFigures(quote, coin.sale.raised, coin.sale.raise_target);
   if (quote.symbol.toUpperCase() === "USDC") {
     const raised = exactAtoms(coin.sale.raised, quote.decimals);
     const target = exactAtoms(coin.sale.raise_target, quote.decimals);
@@ -466,14 +467,16 @@ export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{
     const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(exactText(value)));
     const raisedUsd = dollars(raised);
     const targetUsd = dollars(target);
+    const compactRaised = raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd);
+    const compactTarget = targetUsd === null ? null : shortDollars(targetUsd);
     return {
-      raised: raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd),
-      target: targetUsd === null ? null : shortDollars(targetUsd),
+      raised: tiny?.raised != null ? `$${tiny.raised}` : compactRaised,
+      target: tiny ? `$${tiny.target}` : compactTarget,
     };
   }
   return {
-    raised: qsRaised(quote, { usd: null, atoms: coin.sale.raised }, { usd: null, atoms: coin.sale.raise_target }),
-    target: qs(quote, { usd: null, atoms: coin.sale.raise_target }),
+    raised: tiny?.raised != null ? `${tiny.raised} ${quote.symbol}` : qsRaised(quote, { usd: null, atoms: coin.sale.raised }, { usd: null, atoms: coin.sale.raise_target }),
+    target: tiny ? `${tiny.target} ${quote.symbol}` : qs(quote, { usd: null, atoms: coin.sale.raise_target }),
   };
 }
 

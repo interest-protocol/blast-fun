@@ -56,8 +56,8 @@ const coin: HomeCoin = {
   sale: {
     start_ms: 0,
     end_ms: Date.now() + 3_600_000,
-    raised: "1000000000",
-    raise_target: "10000000000",
+    raised: "619000000",
+    raise_target: "6000000000",
     participants: 2,
   },
   price_usd: "0.00000000000000000012345",
@@ -239,6 +239,7 @@ test("public Presales discovery adds one canonical panel and preserves its draft
       page.requests.some((url) => url.startsWith("/api/social/home/coins")),
     );
     assert.ok(!page.requests.some((url) => url.includes("following")));
+    assert.match(document.body.textContent!, /0\.61 SUIof 6 SUI/, "a raise under one keeps its cents beside a whole-coin target");
     assert.equal(page.store.getSnapshot().visible_order.length, 0);
     await page.click("Open KSTL in Focus");
     const first = page.store.getSnapshot().visible_order[0]!;

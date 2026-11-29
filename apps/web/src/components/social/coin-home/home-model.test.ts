@@ -287,6 +287,8 @@ test("the card's marks follow the words: each count and each line carries its di
   assert.deepEqual(raiseFigures(usdc), { raised: "$175", target: "$100K" });
   const suiSale = { quote: { type: SUI, symbol: "SUI", decimals: 9 }, sale: { start_ms: 0, end_ms: 0, raise_target: "400000000000000", raised: "399000000000000", participants: 40 } };
   assert.deepEqual(raiseFigures(suiSale), { raised: "399K SUI", target: "400K SUI" });
+  const over = { ...suiSale, sale: { ...suiSale.sale!, raised: "10000000123456000", raise_target: "4000000" } };
+  assert.deepEqual(raiseFigures(over), { raised: "10M SUI", target: "0.004 SUI" });
 });
 
 test("the row's line: counts by direction (a sell never dropped), the tape's line and the window's volume", () => {
