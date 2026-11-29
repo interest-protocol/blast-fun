@@ -55,7 +55,7 @@ export function BridgeQuoteSummary({ quote, notice, refreshing }: Readonly<{
 
 export function BridgeQuoteLoading() {
   return (
-    <SkeletonRegion className={styles.quoteSummary} label="Getting rate">
+    <SkeletonRegion className={`${styles.quoteSummary} ${styles.loadingWait}`} label="Getting rate">
       <div aria-hidden="true" className={styles.quoteRoute}>
         <div><SkeletonText>You send</SkeletonText><div className={styles.quoteAmount}><SkeletonText>0.0000</SkeletonText></div></div>
         <span className={styles.quoteArrow}>→</span>

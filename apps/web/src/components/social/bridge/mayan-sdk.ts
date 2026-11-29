@@ -14,7 +14,7 @@ import { BrowserProvider, Contract, JsonRpcProvider, type TransactionRequest } f
 
 import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
-import { assertSendTarget, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
+import { assertSendTarget, guardQuote, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
 import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
@@ -106,12 +106,16 @@ export function mayanSdk(): BridgeSdk {
     },
     async send(quote, request, wallet, onSigned, signal) {
       signal.throwIfAborted();
+      const checkQuote = () => {
+        const result = guardQuote(quote, request, Date.now());
+        if (!result.ok) throw new Error(`Bridge quote refused before signing: ${result.reason}`);
+      };
       if (wallet.kind === "evm") {
         if (readEvmSubmission(wallet.address)) throw new Error("An earlier transfer from this wallet has no clear answer");
         const payload = await evmPayload(quote, request, wallet);
         assertSendTarget(quote, payload.to);
         const hash = await sendEvm(wallet, request.chain, { to: payload.to, data: payload.data, value: payload.value }, signal,
-          (provider) => recordingProvider(provider, wallet.address, request.chain));
+          (provider) => recordingProvider(provider, wallet.address, request.chain, checkQuote));
         onSigned(hash);
         return hash;
       }
@@ -125,7 +129,7 @@ export function mayanSdk(): BridgeSdk {
         // Mayan can broadcast as soon as its signer resolves. Record the exact signed transaction first.
         rememberSolanaSubmission(wallet.address, signature, expiry);
         onSigned(signature);
-      });
+      }, checkQuote);
       const { signature } = await swapFromSolana(quote, wallet.address, request.blastAddress, null, sign, connection, []);
       return signature;
     },
@@ -176,11 +180,12 @@ class BridgeSolanaConnection extends Connection {
 }
 
 /** Privy signs bytes; the SDK hands over web3.js transactions. */
-function solanaSigner(wallet: SolanaWallet, signal: AbortSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void) {
+function solanaSigner(wallet: SolanaWallet, signal: AbortSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void) {
   async function sign(transaction: Transaction): Promise<Transaction>;
   async function sign(transaction: VersionedTransaction): Promise<VersionedTransaction>;
   async function sign(transaction: Transaction | VersionedTransaction): Promise<Transaction | VersionedTransaction> {
     signal.throwIfAborted();
+    checkQuote();
     const signed = transaction instanceof VersionedTransaction
       ? VersionedTransaction.deserialize(await wallet.signTransaction(transaction.serialize()))
       : Transaction.from(await wallet.signTransaction(transaction.serialize({ requireAllSignatures: false, verifySignatures: false })));

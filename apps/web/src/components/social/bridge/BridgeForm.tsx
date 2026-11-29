@@ -570,7 +570,7 @@ function useBridgeInputs(choice?: BridgeChainChoice) {
   const chooseToken = (next: SourceToken) => {
     if (next.mayan === token.mayan) return;
     setToken(next);
-    setToIndex(next === info.tokens[1] ? 1 : 0);
+    setToIndex(next.mayan === info.tokens[1].mayan ? 1 : 0);
     setAmount("");
   };
   return { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken };
@@ -632,7 +632,7 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, atoms), pending };
+  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, atoms, action.kind === "wait"), pending };
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -647,8 +647,8 @@ function solanaLine(notice: string | null | undefined, signature: string | null)
   return text ? { tone: "note", text } : null;
 }
 
-function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null) {
-  const quote = !line ? inboundQuoteDetails(reads, selection, atoms) : null;
+function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null, waitingForWallet: boolean) {
+  const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection, atoms) : null;
   const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
   return { hasDescription, line, quote };
 }
@@ -936,7 +936,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
         <SourceTokenPicker chain={chain} disabled={busy} key={chain} onChange={onToken} sdk={sdk} token={token} />
       </div>
       <div className={clsx(coinStyles.amtFoot, styles.amountBalance)}>
-        {amountNote ? <span className={styles.amountError} id={`${id}-amount-note`} role={amountError ? "alert" : "status"}>{amountNote}</span> : null}
+        {amountNote ? <span className={styles.amountError} id={`${id}-amount-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
         {!amountError ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : `Balance ${balanceText}`}</span> : null}
       </div>
       <div className={styles.amountPresets}>

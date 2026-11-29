@@ -8,7 +8,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
-import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -258,6 +258,19 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     }
     await act(async () => card.primary()?.click());
     assert.equal(quotes.length, quoteCount);
+
+    const motion = recordAnimations();
+    await card.enterAmount("1");
+    await waitFor(() => card.primary()?.getAttribute("aria-disabled") !== "true", "the funded amount can proceed");
+    await act(async () => card.primary()?.click());
+    const lossDialog = () => [...dom.document.querySelectorAll("[role=dialog]")].find((dialog) => dialog.textContent?.includes("Loss unknown"));
+    await waitFor(lossDialog, "the loss confirmation opens before preparation");
+    await act(async () => card.store.publish(sourceWallets([], false)));
+    await act(async () => motion.finishAll());
+    assert.equal(lossDialog(), undefined);
+    assert.equal(card.amountInput()?.disabled, false);
+    assert.equal(card.primary()?.textContent, "Connect Base wallet");
+    assert.notEqual(card.primary()?.getAttribute("aria-disabled"), "true");
     assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
   } finally {
     await card.unmount();

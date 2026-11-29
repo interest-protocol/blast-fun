@@ -5,6 +5,8 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { atomsToField, parseAtoms, sellPresetAtoms, type SellPreset } from "../trade/trade-ticket.ts";
 
+import { diagnosticMessage } from "#web/lib/errors.ts";
+
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 
 /** A token people can send from a source chain. `mayan` is the address Mayan quotes it by. */
@@ -112,10 +114,10 @@ export function parseBridgeAmount(text: string, decimals: number): { atoms: bigi
   const value = text.trim();
   if (value === "" || value === ".") return { atoms: null };
   if (value.length > 128 || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
-    return { atoms: null, error: "Enter a positive number like 0.01." };
+    return { atoms: null, error: diagnosticMessage("Enter a positive number like 0.01.", { code: "bridge_amount_invalid" }) };
   }
   if ((value.split(".")[1]?.length ?? 0) > decimals) {
-    return { atoms: null, error: decimals === 0 ? "Enter a whole number." : `Use up to ${decimals} decimal places.` };
+    return { atoms: null, error: diagnosticMessage(decimals === 0 ? "Enter a whole number." : `Use up to ${decimals} decimal places.`, { code: "bridge_amount_precision" }) };
   }
   const atoms = parseAtoms(value, decimals);
   return { atoms: atoms === 0n ? null : atoms };
@@ -376,6 +378,8 @@ export function actionLabel(action: BridgeAction, chain: ChainInfo, token: Sourc
 /** Why the button is off, in one short line; null when something else on the card says it. */
 export function actionReason(action: BridgeAction, token: SourceToken): CardLine | null {
   switch (action.kind) {
+    case "wait":
+      return { tone: "note", text: "Getting your Blast wallet ready…" };
     case "enter":
       return { tone: "note", text: "Enter an amount." };
     case "short":

@@ -304,7 +304,8 @@ test("a search picks a catalog token by its contract and quotes its own decimals
   const form = await mount(fakeSdk(calls, [QUOTE], {
     tokens: async (chain) => {
       assert.equal(chain, "base");
-      return [...CHAINS[chain].tokens, token];
+      const [native, stable] = CHAINS[chain].tokens;
+      return [native, { ...stable, variant: "native" }, token];
     },
     quote: async (input) => {
       requests.push(input);
@@ -315,15 +316,24 @@ test("a search picks a catalog token by its contract and quotes its own decimals
   try {
     const trigger = form.container.querySelector<HTMLButtonElement>("[aria-label^='Coin to send:']")!;
     await act(async () => trigger.click());
+    const stable = await waitFor(() => [...dom.document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent?.includes("USDCNative on Base")), "the USDC catalog entry");
+    await act(async () => stable.click());
+    await act(async () => motion.finishAll());
+    assert.equal(form.container.querySelector("[aria-label='Coin to receive'] [aria-pressed='true']")?.textContent, "USDC");
+    await act(async () => trigger.click());
     const search = await waitFor(() => dom.document.querySelector<HTMLInputElement>("[aria-label='Search tokens']"), "the token search");
     assert.equal(search.closest("[role=dialog]")?.getAttribute("aria-modal"), "true");
     await waitFor(() => dom.document.activeElement === search, "the token search takes focus");
+    const dialog = search.closest("[role=dialog]")!;
+    const native = () => [...dialog.querySelectorAll("button")].some((button) => button.textContent?.includes("ETHNative on Base"));
+    assert.ok(native());
     await act(async () => {
       setInputValue(search, token.mayan);
       search.dispatchEvent(testEvent("input"));
     });
     const match = () => [...dom.document.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.includes("Coinbase Wrapped BTC"));
     await waitFor(() => !!match(), "the matching catalog token");
+    assert.ok(!native());
     await act(async () => match()!.click());
     await act(async () => motion.finishAll());
     assert.equal(trigger.getAttribute("aria-label"), "Coin to send: CBBTC");
@@ -597,17 +607,21 @@ test("closing Bridge while the fresh quote is on its way opens no wallet", async
   let release: (quote: Quote) => void = () => undefined;
   const sdk = fakeSdk(calls, [QUOTE]);
   const form = await mount({ ...sdk, quote: (input) => hold ? new Promise<Quote>((resolve) => { calls.quotes.push(input.swapper); release = resolve; }) : sdk.quote(input) }, calls);
-  await form.pickUsdc();
-  await form.type("20");
-  hold = true;
-  const asked = calls.quotes.length;
-  await act(async () => form.button().click());
-  await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
-  await form.hide();
-  await act(async () => release(QUOTE));
-  await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
-  assert.equal(calls.sends, 0);
-  await form.unmount();
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    hold = true;
+    const asked = calls.quotes.length;
+    await act(async () => form.button().click());
+    await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
+    await form.hide();
+    await act(async () => release(QUOTE));
+    await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
+    assert.equal(calls.sends, 0);
+  } finally {
+    release(QUOTE);
+    await form.unmount();
+  }
 });
 
 test("a press made before the sheet started closing opens no wallet, even after a reopen, and the next press sends", async () => {
@@ -635,6 +649,7 @@ test("a press made before the sheet started closing opens no wallet, even after 
     await form.press();
     assert.equal(calls.sends, 1);
   } finally {
+    release(QUOTE);
     await form.unmount();
   }
 });
@@ -836,13 +851,18 @@ test("history can confirm a watched bridge before the status read does", async (
 test("closing Bridge while the SDK prepares the send aborts it before the wallet", async () => {
   const calls = newCalls();
   let seen: AbortSignal | null = null;
-  const form = await mount(fakeSdk(calls, [QUOTE], { send: (_quote, _request, _wallet, _onSigned, signal) => { seen = signal; return new Promise<string>(() => undefined); } }), calls);
-  await form.pickUsdc();
-  await form.type("20");
-  await act(async () => form.button().click());
-  await waitFor(() => seen !== null, "the SDK has the send");
-  assert.equal(seen!.aborted, false);
-  await form.unmount();
+  const sending = Promise.withResolvers<string>();
+  const form = await mount(fakeSdk(calls, [QUOTE], { send: (_quote, _request, _wallet, _onSigned, signal) => { seen = signal; return sending.promise; } }), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await act(async () => form.button().click());
+    await waitFor(() => seen !== null, "the SDK has the send");
+    assert.equal(seen!.aborted, false);
+  } finally {
+    await form.unmount();
+    if (seen) await act(async () => sending.reject(new Error("The sheet closed")));
+  }
   assert.equal(seen!.aborted, true);
 });
 

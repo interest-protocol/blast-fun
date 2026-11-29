@@ -383,7 +383,7 @@ function useBridgeOut({ wallets, blastAddress, signedIn, chainChoice }: BridgeOu
   });
   const busy = step !== null;
   const source = wallets.sources[info.kind];
-  const locked = busy || lossOpen;
+  const locked = busy || (lossOpen && check !== null);
 
   function edit(work: () => void) {
     setChanged(null);
@@ -541,7 +541,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
         />
       </div>
       <div className={`${coinStyles.amtFoot} ${styles.amountBalance}`}>
-        {amountNote ? <span className={styles.amountError} id={`${id}-note`} role={amountError ? "alert" : "status"}>{amountNote}</span> : null}
+        {amountNote ? <span className={styles.amountError} id={`${id}-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
         {!amountError ? <span>{balanceLabel}</span> : null}
       </div>
       <div className={styles.amountPresets}>
@@ -668,9 +668,13 @@ function BridgeOutMoney({ form, minimum, sendAmount }: {
 function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pending: NonNullable<BridgeOutView["pending"]> }) {
   const { acknowledge, notice, resolution, settlement } = form;
   const canStartAgain = resolution?.canAcknowledge && resolution.digest === pending.digest;
+  const status = canStartAgain ? "Check your last send before starting another." : "Checking your last send.";
+  const line = settlement.isError
+    ? publicErrorMessage(settlement.error, "Couldn’t check your last send. Try again.", "bridge_settlement_failed")
+    : status;
   return (
     <div className={styles.message} role="status">
-      {canStartAgain ? "Check your last send before starting another." : "Checking your last send."}
+      <DiagnosticText message={line} />
       {" "}<TransactionLink href={explorerLink(pending.digest)} label="View on Mayan" />
       <Button disabled={settlement.isFetching} onClick={() => { void settlement.refetch(); }} size="xs" variant="ghost">Check send</Button>
       {canStartAgain ? <Button onClick={acknowledge} size="xs" variant="ghost">I checked. Start a new bridge.</Button> : null}

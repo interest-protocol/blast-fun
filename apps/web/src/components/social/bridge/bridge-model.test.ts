@@ -30,10 +30,10 @@ const [POL] = CHAINS.polygon.tokens;
 test("typed amounts become atoms; presets and the balance check keep gas back for native tokens", () => {
   assert.equal(parseBridgeAmount("20", USDC.decimals).atoms, 20_000_000n);
   assert.equal(parseBridgeAmount("1,000.5", USDC.decimals).atoms, 1_000_500_000n);
-  assert.deepEqual(parseBridgeAmount("0.0000001", USDC.decimals), { atoms: null, error: "Use up to 6 decimal places." });
+  assert.deepEqual(parseBridgeAmount("0.0000001", USDC.decimals), { atoms: null, error: "Use up to 6 decimal places. Code: bridge_amount_precision." });
   assert.equal(parseBridgeAmount("", ETH.decimals).atoms, null);
   for (const input of ["1e-3", "-0.01", "+0.01", "1,2", "0.00.1", "abc"]) {
-    assert.deepEqual(parseBridgeAmount(input, ETH.decimals), { atoms: null, error: "Enter a positive number like 0.01." }, input);
+    assert.deepEqual(parseBridgeAmount(input, ETH.decimals), { atoms: null, error: "Enter a positive number like 0.01. Code: bridge_amount_invalid." }, input);
   }
   assert.equal(parseBridgeAmount("0.01", ETH.decimals).atoms, 10_000_000_000_000_000n);
 
@@ -115,7 +115,7 @@ test("the one button names the next step, in order", () => {
   const cases: [Partial<ActionInput>, string, string | null, boolean][] = [
     [{ paused: true, signedIn: false }, "Bridge", null, true],
     [{ signedIn: false, sourceConnected: false }, "Sign in", null, false],
-    [{ blastAddress: null }, "Bridge", null, true],
+    [{ blastAddress: null }, "Bridge", "Getting your Blast wallet ready…", true],
     [{ sourceConnected: false, atoms: null }, "Connect Base wallet", null, false],
     [{ wrongChain: true }, "Switch to Base", null, false],
     [{ evmUnconfirmed: true, atoms: null }, "I checked, start over", null, false],
