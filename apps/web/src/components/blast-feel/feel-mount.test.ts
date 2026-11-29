@@ -123,14 +123,14 @@ test("an event target is only asked the press rule's questions when it can answe
   assert.equal(isFeelNode({}), false);
 });
 
-test("the layer installs three delegated capture listeners, and no more", () => {
+test("the layer installs four delegated capture listeners, and no more", () => {
   const harness = fakeHost();
   const listening = fakeTarget();
   const scope = new FeelScope(harness.host);
   mountFeelCues({ target: listening.target, scope, play: () => undefined });
-  assert.equal(listening.count(), 3, "pointerdown, keydown, click — not 134 opt-ins");
+  assert.equal(listening.count(), 4, "pointerdown, pointerup, keydown, click — not 134 opt-ins");
   assert.equal(listening.captureOnly(), true, "the layer answers before the page's own handler");
-  assert.equal(scope.active().listeners, 3);
+  assert.equal(scope.active().listeners, 4);
   scope.stop();
   assert.equal(listening.count(), 0);
 });
@@ -310,7 +310,7 @@ test("the gate's own leak check: 20 mounts and unmounts leave 0 timers, 0 frames
     listening.emit("click", { target: node(["button"]) });
 
     assert.equal(scope.active().timers, 3, `cycle ${cycle}: three timers outstanding`);
-    assert.equal(scope.active().listeners, 7, `cycle ${cycle}: three delegated plus four for the hold`);
+    assert.equal(scope.active().listeners, 8, `cycle ${cycle}: four delegated plus four for the hold`);
 
     // The unmount.
     scope.stop();

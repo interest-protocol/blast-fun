@@ -98,8 +98,23 @@ export function homeSpan(window: HomeWindow, bounds: HomeBounds): HomeSpan {
  * the presales not trading yet, bounded at the chain clock (`presaleScopeSql`),
  * and its `curves` the live curves traded in the window (`tradedCurveSql`).
  */
+type SelectedSale = Readonly<{
+  source_id: string;
+  presale_id: string | null;
+  sale_token: string;
+  quote_type: string;
+  quote_symbol: string;
+  quote_decimals: number;
+  sale_decimals: number;
+  sale_symbol: string;
+  sale_name: string;
+  sale_icon_url: string | null;
+  lifecycle: string;
+}>;
+
 export type SaleScope =
   | Readonly<{ kind: "discover"; almost?: TradedCurves; launched?: Readonly<{ fromMs: number }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
+  | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
 
@@ -177,6 +192,12 @@ export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
     return `(SELECT p.* FROM ${discoverSourcesSql(scope, params)} p
       WHERE ${listed} AND p.quote_type IS DISTINCT FROM ${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text)`;
   }
+  if (scope.kind === "selected") {
+    // Activity uses the same sources and quote metadata as the cached facts.
+    return `(SELECT selected.* FROM jsonb_to_recordset(${params.add(JSON.stringify(scope.coins))}::jsonb) AS selected(
+      source_id text, presale_id text, sale_token text, quote_type text, quote_symbol text,
+      quote_decimals int, sale_decimals int, sale_symbol text, sale_name text, sale_icon_url text, lifecycle text))`;
+  }
   const sales = `(SELECT p.presale_id AS source_id,p.*,FALSE AS tracked_pool_only FROM ${SHOWN_PRESALES} p)`;
   if (scope.kind === "all") return scope.includeStandalone ? HOME_LIST_COIN_SOURCES : sales;
   const source = scope.includeStandalone ? HOME_LIST_COIN_SOURCES : sales;
@@ -212,11 +233,12 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   const source = scopedHomeCoinsSql(sales, params);
   // A few coins: their own rows through the coin and sale indexes, not the whole window
   // (Graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
-  const fewCoins = sales.kind !== "discover" ? ""
-    : sales.almost ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
-    : sales.launched ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)
-        OR a.presale_id IN (SELECT hs.presale_id FROM home_sales hs WHERE hs.presale_id IS NOT NULL))`
-    : "";
+  const fewCoins = (sales.kind === "discover" && sales.almost)
+    ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
+    : ((sales.kind === "discover" && sales.launched) || (sales.kind === "selected" && sales.restrictActivity))
+      ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)
+          OR a.presale_id IN (SELECT hs.presale_id FROM home_sales hs WHERE hs.presale_id IS NOT NULL))`
+      : "";
   const tradeFloor = minTradeUsd === undefined ? "" : minTradeSql(minTradeUsd, params);
   const tinyFloor = keepTiny ? "" : `AND NOT ${tinyTradeSql("a")}`;
   return `WITH home_sales AS (

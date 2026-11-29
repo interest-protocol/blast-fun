@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
-import { optionalSecret } from "@blast/core/lib/config/secret.ts";
+import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 import { canonicalAddress } from "@blast/core/lib/web-security/ingress.ts";
 import { isLoopbackHostname } from "@blast/core/lib/loopback.ts";
 
@@ -9,7 +9,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 /** The visitor address Vercel writes from the connection it received; a proxy in front makes it the proxy's. */
 const VERCEL_ADDRESS_HEADER = "x-vercel-forwarded-for";
 /** The visitor address Cloudflare writes on requests it proxies (developers.cloudflare.com/fundamentals/reference/http-headers/). */
-const CLOUDFLARE_ADDRESS_HEADER = "cf-connecting-ip";
+export const CLOUDFLARE_ADDRESS_HEADER = "cf-connecting-ip";
 /**
  * Ours: the secret a Cloudflare request header rule (and the page Worker) sets
  * on every request Cloudflare proxies to Vercel. Cloudflare's IP ranges are
@@ -27,17 +27,21 @@ const INGRESS_HEADERS = [VERCEL_ADDRESS_HEADER, CLOUDFLARE_ADDRESS_HEADER, CLOUD
  */
 export type FrontendIngress = Readonly<{ vercel: boolean; localRun: boolean; cloudflareKey: Buffer | null }>;
 
+export function isCloudflareSecret(value: string | undefined): value is string {
+  // Outer whitespace is stripped from header values in transit.
+  return value !== undefined && value.length >= MINIMUM_SECRET_LENGTH && /^[\x21-\x7e]+$/.test(value);
+}
+
 /** `BLAST_CLOUDFLARE_SECRET` (32+ printable characters, no spaces), unset while Cloudflare does not proxy the site. */
 export function frontendIngress(environment: Environment): FrontendIngress {
-  const secret = optionalSecret(environment, "BLAST_CLOUDFLARE_SECRET");
-  // Header values lose outer whitespace in transit, so a padded secret would never match.
-  if (secret !== null && !/^[\x21-\x7e]+$/.test(secret)) {
-    throw new Error("BLAST_CLOUDFLARE_SECRET must be printable ASCII with no spaces.");
+  const secret = environment.BLAST_CLOUDFLARE_SECRET || undefined;
+  if (secret !== undefined && !isCloudflareSecret(secret)) {
+    throw new Error(`BLAST_CLOUDFLARE_SECRET must be at least ${MINIMUM_SECRET_LENGTH} printable ASCII characters with no spaces.`);
   }
   return {
     vercel: environment.VERCEL === "1",
     localRun: deploymentIdentity(environment).localRun,
-    cloudflareKey: secret === null ? null : sha256(secret),
+    cloudflareKey: secret === undefined ? null : sha256(secret),
   };
 }
 

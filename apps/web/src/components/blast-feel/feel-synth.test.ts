@@ -185,8 +185,8 @@ test("a glide bends the pitch over the note, and a phrase keeps its offsets", ()
 test("a suspended context is resumed, because the first cue follows a real gesture", () => {
   const fake = fakeContext({ state: "suspended" });
   const synth = new FeelSynth(() => fake.context, true);
-  synth.play({ kind: "tap" });
-  synth.play({ kind: "tap" });
+  synth.wake();
+  assert.equal(fake.oscillators.length, 0);
   assert.ok(fake.resumed >= 1, "resume was asked for");
   synth.dispose();
 });

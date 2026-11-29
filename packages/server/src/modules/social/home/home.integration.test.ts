@@ -1,10 +1,12 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test from "node:test";
 
 import type { Pool } from "pg";
 
+import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
+import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
@@ -141,6 +143,7 @@ type Fixture = Readonly<{
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   following(callsign: string | null, body: unknown, query?: string): Promise<Response>;
   ids: Readonly<{ mayaBuy1: string; leoSell: string; cyQuietBuy: string }>;
+  discoverInstance(overrides: Partial<SocialHomeRouteDependencies>): Fixture["discover"];
   /** Empties this process's caches, as another API process starts: the fleet-wide tier stays. */
   forget(): void;
 }>;
@@ -310,11 +313,17 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
+    const discoverWith = (visible: typeof all, tradeHidden: typeof hidden): Fixture["discover"] => (query = "", options = {}) =>
+      (options.trades === false ? tradeHidden : visible).DISCOVER(get(`/api/social/home${query}`, options.headers), testClient());
     await run({
       admin,
       now,
       replica,
-      discover: (query = "", options = {}) => (options.trades === false ? hidden : all).DISCOVER(get(`/api/social/home${query}`, options.headers), testClient()),
+      discover: discoverWith(all, hidden),
+      discoverInstance: (overrides) => discoverWith(
+        createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
+        createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(false) }),
+      ),
       coins: (query, options = {}) => (options.trades === false ? hidden : all).COINS(get(`/api/social/home/coins${query}`), testClient()),
       thread: (query) => all.ACTIVITY(get(`/api/social/home/activity${query}`), testClient()),
       market: (query) => all.MARKET(get(`/api/social/home/market${query}`), testClient()),
@@ -365,7 +374,7 @@ test("Home origin cache spends the edge freshness budget, is one read for every 
     assert.notDeepEqual(hidden.coins, first.coins, "Trade-hidden requests must not reuse visible trade results");
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_symbol = 'REFRESHED' WHERE presale_id = $1", [P.orbit]);
     // Another sort of the same window reuses the window read: same coins, no new read.
-    const volume = await ok<HomeCoinsPage>(await discover("?sort=trending"), "home-coins-page");
+    const volume = await ok<HomeCoinsPage>(await discover("?sort=trending"), "home-coins-page", "public, s-maxage=7, stale-while-revalidate=20");
     assert.equal(volume.coins.find((coin) => coin.presale_id === P.orbit)?.symbol, first.coins.find((coin) => coin.presale_id === P.orbit)?.symbol);
     // Another process sends the same read with the same remaining freshness, without reading the window again.
     forget();
@@ -374,6 +383,90 @@ test("Home origin cache spends the edge freshness budget, is one read for every 
     const refreshed = await ok<HomeCoinsPage>(await discover(), "home-coins-page");
     assert.equal(refreshed.coins.find((coin) => coin.presale_id === P.orbit)?.symbol, "REFRESHED");
   }, { cached: true, elapsedMs: () => elapsed });
+});
+
+test("Discover reuses one facts read across API instances and preserves the full page, its scope and its age", { skip }, async (t) => {
+  const url = process.env.BLAST_TEST_REDIS_URL;
+  assert.ok(url);
+  assert.equal(new URL(url).hostname, "127.0.0.1");
+  const connections = [createRedisConnection(url, "cache"), createRedisConnection(url, "cache")];
+  t.after(() => { for (const connection of connections) connection.close(); });
+  for (const connection of connections) {
+    await connection.warm();
+    assert.equal(await connection.execute(["PING"]), "PONG");
+  }
+  const namespace = `home-facts:${randomUUID()}`;
+  await withFixture(async ({ now, replica, discoverInstance }) => {
+    let reads = 0;
+    let pageBuilds = 0;
+    let proveOverlap = false;
+    const sharedActivity = Promise.withResolvers<void>();
+    let elapsed = 0;
+    const readNow = () => now + elapsed;
+    t.mock.method(Date, "now", readNow);
+    const db: ReadableDatabase = {
+      async read(text, values, rowMode) {
+        if (text.includes("AS holders_at_start")) reads++;
+        if (text.includes("AS events_total")) pageBuilds++;
+        if (proveOverlap && text.includes("AS atoms") && text.includes("home_who")) {
+          if (text.includes("jsonb_to_recordset")) sharedActivity.resolve();
+          else await sharedActivity.promise;
+        }
+        // Give each request the same observed watermark for full JSON comparisons.
+        return replica.read(text.replace("presale_timestamp_ms, observed_ms", `presale_timestamp_ms, ${now}::text AS observed_ms`), values, rowMode);
+      },
+    };
+    const api = (connection: typeof connections[number]) => discoverInstance({
+      database: () => db,
+      now: readNow,
+      shared: createPublicReadCache(connection, namespace, PEPPER, { expireFromReadStart: true }),
+      caches: {
+        discover: createReadCache(10_000, 64, readNow),
+        discoverBase: createReadCache(10_000, 12, readNow),
+      },
+    });
+    const [first, second] = connections.map(api);
+    const uncached = discoverInstance({ database: () => db, now: readNow });
+    const flags = "mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&recent_buys=2&ranked=1";
+    const cases = [
+      ["stage=all&sort=relevant&presales=1", true],
+      ["stage=almost&sort=progress", true],
+      ["stage=new&sort=newest", true],
+      ["stage=all&sort=held", false],
+    ] as const;
+    for (const window of ["1h", "24h"]) {
+      for (const [query, trades] of cases) {
+        const path = `?window=${window}&${query}&${flags}&limit=2`;
+        const expected = await ok<HomeCoinsPage>(await uncached(path, { trades }), "home-coins-page");
+        const nextPage = expected.next_cursor ? `&cursor=${encodeURIComponent(expected.next_cursor)}` : "&page=2";
+        const nextPath = path + nextPage;
+        const expectedNext = await ok<HomeCoinsPage>(await uncached(nextPath, { trades }), "home-coins-page");
+        const before = reads;
+        // Different pages contend for the same facts. On the first pair, hold the
+        // owner's activity read until the peer reads activity from the shared facts.
+        proveOverlap = window === "1h" && query === cases[0][0];
+        const deadline = setTimeout(() => sharedActivity.reject(new Error("Facts must publish while activity is pending")), 5_000);
+        const [page, next] = await Promise.all([first(path, { trades }), second(nextPath, { trades })])
+          .finally(() => clearTimeout(deadline));
+        proveOverlap = false;
+        assert.deepEqual(await ok<HomeCoinsPage>(page, "home-coins-page"), expected);
+        assert.deepEqual(await ok<HomeCoinsPage>(next, "home-coins-page"), expectedNext);
+        assert.equal(reads - before, 1, `exactly one facts query across both instances for ${path}`);
+      }
+    }
+    const query = "?window=24h&stage=all&sort=relevant&presales=1&" + flags;
+    elapsed = 2_500;
+    const later = await ok<HomeCoinsPage>(await second(query + "&limit=3"), "home-coins-page", "public, s-maxage=7, stale-while-revalidate=20");
+    assert.equal(later.as_of.lag_ms, 0);
+    const before = reads;
+    const pagesBefore = pageBuilds;
+    elapsed = 10_000;
+    const refreshed = await Promise.all(connections.map((connection) => api(connection)(query + "&limit=3")));
+    const [pageA, pageB] = await Promise.all(refreshed.map((response) => ok<HomeCoinsPage>(response, "home-coins-page")));
+    assert.deepEqual(pageA, pageB);
+    assert.equal(reads - before, 1, "a page added later cannot outlive its facts");
+    assert.equal(pageBuilds - pagesBefore, 1, "the refreshed page is shared across instances");
+  });
 });
 
 test("Discover exposes only the latest confirmed buy per coin in its opt-in response", { skip }, () =>
@@ -1332,7 +1425,7 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
 });
 
 test("Standalone Cetus and Bluefin coins use Discover, without a presale or duplicate coin rows", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, thread, market, holders, now }) => {
+  withFixture(async ({ admin, discoverInstance, discover, coins, thread, market, holders, now }) => {
     const native = coinOf(hex("ca7"), "NATIVE");
     const blue = coinOf(hex("b1"), "BLUE");
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
@@ -1497,6 +1590,15 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual(nativeHolders.holders.map((holder) => holder.share_bps), [2500, 500]);
     // Only a coin Home does not know is missing, and a hidden sale's coin stays unknown.
     for (const coinType of [unknownType, coinOf(P.incomplete, "INC")]) assert.equal((await holders(`?coin=${encodeURIComponent(coinType)}&limit=10`)).status, 404, coinType);
+
+    const shared = createPublicPresaleReader(() => now);
+    const fromInstance = () => discoverInstance({ shared });
+    const cached = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
+    await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE coin_type = $1 AND venue = 'blast_curve'", [seventy]);
+    const fresh = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
+    assert.ok(fresh.coins.every((coin) => coin.coin_type !== seventy));
+    const fromFacts = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=49"), "home-coins-page");
+    assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
 
 test("Trending with presales: upcoming, live and ended sales in their bounds, savers counted from verified accounts only", { skip }, () =>

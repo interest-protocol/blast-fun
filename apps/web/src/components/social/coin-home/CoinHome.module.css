@@ -184,7 +184,9 @@
 @media (pointer: coarse) { .rowActions button { min-width: 44px; min-height: 44px; } }
 .up { color: var(--up); }
 .down { color: var(--down); }
-.metricLoading { display: inline-block; width: 2rem; height: 0.5rem; border-radius: var(--r-inner); background: var(--hair); animation: coin-pulse 1.2s ease-in-out infinite; }
+/* MA-8: reserve the space immediately and wait 300 ms before showing the placeholder. */
+.metricLoading { display: inline-block; width: 2rem; height: 0.5rem; border-radius: var(--r-inner); background: var(--hair); animation: coin-pulse 1.2s ease-in-out 300ms infinite, metricWait 300ms step-end; }
+@keyframes metricWait { from { opacity: 0; } }
 /* Leave room for the empty action or initial retry while the result is pending. */
 .coinResult { display: grid; min-height: 9.5rem; }
 .coinResult > * { justify-content: center; }
@@ -523,7 +525,8 @@ a.name:active { opacity: .6; }
 }
 @media (prefers-reduced-motion: reduce) {
   .item, .row, .card, .rowActions { transition: none; }
-  .tapeLive i, .metricLoading, .skLine { animation: none; }
+  .tapeLive i, .skLine { animation: none; }
+  .metricLoading { animation: metricWait 300ms step-end !important; }
   .sectionsMenu, .metricTip { transition: opacity var(--t1) linear; }
   .sectionsMenu[data-starting-style], .sectionsMenu[data-ending-style], .metricTip[data-starting-style], .metricTip[data-ending-style] { transform: none; }
 }

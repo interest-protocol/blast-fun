@@ -256,19 +256,27 @@ Why each part:
   a daemon on it, which Vercel does not give us. A request header rule on
   the zone ("Set static", which overwrites any value a client sent;
   [request header rules](https://developers.cloudflare.com/rules/transform/request-header-modification/))
-  sets the key on every proxied request. Cloudflare does not say whether a
-  Worker's own `fetch()` to the origin gets the rule again. Before enabling
-  the page Worker, its origin requests must set the key from its own secret
-  binding. The origin compares the key in constant time.
+  sets the key on HTTPS requests to the Vercel hostnames. The page Worker
+  writes the key from its own binding for both shared and pass-through
+  requests to the HTTPS page origin. It copies Cloudflare's validated visitor
+  address into `CF-Connecting-IP` and `x-real-ip` because Cloudflare derives
+  the former from the latter on same-zone subrequests. The origin compares the
+  key in constant time.
+- **Ours: block foreign Workers before granting the key.** On those Vercel
+  hostnames, use a Cloudflare WAF custom rule to block requests whose
+  [`cf.worker.upstream_zone`](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/cf.worker.upstream_zone/)
+  is neither empty nor `blast.fun`. Cloudflare uses a shared address for
+  cross-zone subrequests. Ordinary visitors have an empty upstream zone.
 - **Ours: no fallback once the key matches.** A request that proves it came
   through Cloudflare but has no usable `CF-Connecting-IP` would otherwise be
   counted under a Cloudflare address shared with many visitors.
 - Leave Cloudflare's **Pseudo IPv4** setting off (the default) or on "Add
   header". "Overwrite headers" replaces `CF-Connecting-IP` with a made-up
-  IPv4 address for IPv6 visitors.
+  IPv4 address for IPv6 visitors. Keep the "Remove visitor IP headers"
+  Managed Transform disabled on this path.
 
-The rule must cover every proxied hostname that reaches this Vercel project,
-not only www, or that hostname's visitors share Cloudflare addresses.
+Apply the rules to every proxied hostname that reaches this Vercel project.
+Keep the key off HTTP and use Full (strict) TLS to the origin.
 `BLAST_CLOUDFLARE_SECRET` must be 32+ printable characters with no spaces
 (`openssl rand -base64 48`); a short or padded value stops every relay from
 starting, like the other relay secrets.

@@ -1,10 +1,13 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { skipToken, useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useMemo } from "react";
 
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+
+import { viewerSpreadDelay } from "../live-queries";
 
 import { homeSaleRowQuery } from "./home-client";
 import { stepsBack } from "./market-refresh";
@@ -42,7 +45,7 @@ export function useLiveSaleRows<Coin extends HomeCoin>(coins: readonly Coin[]): 
   return useMemo(() => {
     const fresh = new Map(rows.flatMap((read) => read?.coins.flatMap((row) => (row.presale_id === null ? [] : [[row.presale_id, row] as const])) ?? []));
     if (fresh.size === 0) return coins;
-    return coins.map((coin) => {
+    const live = coins.map((coin) => {
       const row = coin.presale_id === null ? undefined : fresh.get(coin.presale_id);
       if (!row || !coin.sale || stepsBack(row.lifecycle, coin.lifecycle)) return coin;
       // Only the sale's own facts: the public row is the 24 h read, and the list keeps its window's market figures.
@@ -57,5 +60,43 @@ export function useLiveSaleRows<Coin extends HomeCoin>(coins: readonly Coin[]): 
         participants: backers ? row.sale.participants : coin.sale.participants,
       } };
     });
+    // No row moved: the list's own array, so its rows keep their identity.
+    return live.every((coin, index) => coin === coins[index]) ? coins : live;
   }, [coins, rows]);
+}
+
+type ListingRead = Pick<UseQueryResult, "isEnabled" | "isPlaceholderData" | "isPaused"> & {
+  refetch: (options: { cancelRefetch: true }) => Promise<unknown>;
+};
+
+function newlyListedIds(coins: readonly HomeCoin[], live: readonly HomeCoin[], read: ListingRead): string[] {
+  if (!read.isEnabled || read.isPlaceholderData || read.isPaused) return [];
+  return live.flatMap((coin, index) =>
+    coin.presale_id !== null && coin.lifecycle === "migrated" && coins[index]?.lifecycle !== "migrated" ? [coin.presale_id] : []);
+}
+
+/** Read the selected list once per newly listed sale in this tab. Its own answer supplies the market cap. */
+export function useListedRefresh(coins: readonly HomeCoin[], live: readonly HomeCoin[], read: ListingRead): ReadonlySet<string> {
+  const client = useAppQueryClient();
+  const ids = newlyListedIds(coins, live, read);
+  // Local markers share the tab's query client across Following, Watchlist and remounts. They never fetch.
+  const markers = useQueries({
+    queries: ids.map((id) => ({ queryKey: queryKeys.home.listedRefresh(id), queryFn: skipToken, gcTime: Infinity })),
+  }, client);
+  const unclaimed = ids.filter((_, index) => markers[index]?.data === undefined).sort().join(",");
+  // A list request started before the sale listed can still return the old row.
+  const readList = useEffectEvent(() => read.refetch({ cancelRefetch: true }));
+  useEffect(() => {
+    if (!unclaimed) return;
+    const timer = setTimeout(() => {
+      const keys = unclaimed.split(",").map(queryKeys.home.listedRefresh).filter((key) => client.getQueryData(key) === undefined);
+      if (!keys.length) return;
+      for (const key of keys) client.setQueryData(key, "reading");
+      void readList().catch(() => undefined).finally(() => {
+        for (const key of keys) client.setQueryData(key, "done");
+      });
+    }, viewerSpreadDelay());
+    return () => clearTimeout(timer);
+  }, [client, unclaimed]);
+  return new Set(ids.filter((_, index) => markers[index]?.data !== "done"));
 }

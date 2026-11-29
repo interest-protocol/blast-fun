@@ -89,6 +89,32 @@ test("a delayed cache miss does not start another lease command after the wait d
   assert.deepEqual(leaseAttempts, [0], "A GET that used the remaining budget must go straight to the source");
 });
 
+test("a writer that publishes between another reader's miss and lease is still reused", async () => {
+  const { read, redis, values } = fixture();
+  const sawMiss = Promise.withResolvers<void>();
+  const releaseMiss = Promise.withResolvers<void>();
+  let delayed = false;
+  const other = createPublicReadCache({ async execute(args) {
+    const result = await redis.execute(args);
+    if (args[0] === "GET" && !delayed) {
+      delayed = true;
+      assert.equal(result, null);
+      sawMiss.resolve();
+      await releaseMiss.promise;
+    }
+    return result;
+  } }, "test", "s".repeat(32));
+  const raced = other("list", async () => assert.fail("Recheck the cache after taking the lease"), 10_000);
+  await sawMiss.promise;
+  try {
+    assert.equal(await read("list", async () => "published", 10_000), "published");
+  } finally {
+    releaseMiss.resolve();
+  }
+  assert.equal(await raced, "published");
+  assert.equal(values.size, 1, "release the redundant lease");
+});
+
 test("completed public hits avoid Redis without retaining earlier consumer mutations", async () => {
   const { read, gets } = fixture();
   let loads = 0;

@@ -1,15 +1,20 @@
 "use client";
 
+import { Switch as DeviceSwitch } from "#web/components/blast-ui/Checkbox.tsx";
+import { backgroundMusic, backgroundMusicStatus, setBackgroundMusic } from "#web/components/blast-ui/background-music.ts";
+import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { Switch } from "./Switch";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import clsx from "clsx";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
@@ -59,6 +64,7 @@ export type SettingsViewProps = Readonly<{
   /** Null is each sale's own coin. */
   onHoldCoin?(coinType: string | null): void;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
+  onSoundToggle?(on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onBlastConfirmation(on: boolean): void;
@@ -223,8 +229,25 @@ function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; b
   );
 }
 
+function PhoneSoundSettings({ onToggle }: Readonly<{ onToggle?: (on: boolean) => void }>) {
+  const { soundEnabled, setSoundEnabled } = useFeelSound();
+  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
+  const musicStatus = backgroundMusicStatus(music);
+  return <Group id="settings-feel" title="Feel">
+    <label className={styles.row}>
+      <Text title="Sound" sub={<span id="settings-sound-hint">Trade ticks on coin pages</span>} />
+      <DeviceSwitch aria-label="Sound" aria-describedby="settings-sound-hint" data-feel-sound="" checked={soundEnabled} onCheckedChange={onToggle ?? setSoundEnabled} />
+    </label>
+    <div className={styles.row}>
+      <Text title="Background music" sub={musicStatus && <span id="settings-music-status"><DiagnosticText message={musicStatus} /></span>} />
+      <DeviceSwitch aria-label="Background music" aria-describedby={musicStatus ? "settings-music-status" : undefined} data-background-music-toggle="" data-feel-sound="" checked={music !== "off"} onCheckedChange={setBackgroundMusic} />
+    </div>
+  </Group>;
+}
+
 export function SettingsView(input: SettingsViewProps) {
   let props = input;
+  const touchAudio = useTouchAudioDevice();
   const { mode } = props;
   const unavailable = mode === "visitor" || mode === "no-account";
   const settings = unavailable ? null : props.settings;
@@ -249,6 +272,8 @@ export function SettingsView(input: SettingsViewProps) {
           <ThemeControl />
         </div>
       </Group>
+
+      {touchAudio && <PhoneSoundSettings onToggle={props.onSoundToggle} />}
 
       <Group id="settings-notifications" title="Notifications">
         {NOTIFICATION_ROWS.map((row) => (

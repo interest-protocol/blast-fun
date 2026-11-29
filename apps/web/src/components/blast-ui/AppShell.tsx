@@ -286,7 +286,7 @@ function ShellFrame({
             <IconButton aria-keyshortcuts="/" aria-label="Search" className={styles.topbarTool} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
-            <AudioMenu className={styles.topbarTool} onToggle={onSoundToggle} />
+            <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />
           </span>
           {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
           <NotificationsIconLink

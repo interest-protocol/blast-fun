@@ -46,7 +46,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
-  const { quoteUsd, tradeUsd, marketCap, holding } = useChartUnits();
+  const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
@@ -153,6 +153,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
     marketCap={marketCap}
+    unitChoice={unitChoice}
     hidden={[]}
     pending={query.isFetching}
     updates={live ? streamNotice(status) : null}
