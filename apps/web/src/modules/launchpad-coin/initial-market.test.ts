@@ -4,7 +4,7 @@ import test from "node:test";
 import { hydrate, QueryClient } from "@tanstack/react-query";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
-import { quoteRateSeed, wantsInitialMarket } from "./initial-market.ts";
+import { initialMarketDependencies, quoteRateSeed, wantsInitialMarket } from "./initial-market.ts";
 
 test("initial markup and coin navigation seed the market, while refreshes and prefetches skip it", () => {
   const coin = "/coin/0x2::example::TOKEN";
@@ -34,4 +34,11 @@ test("the server's quote rate seeds the coin page's own rate read", () => {
   // No entry, or an answer that is not a prices page, seeds nothing: the page reads the rate itself, as before.
   assert.equal(quoteRateSeed(SUI_COIN_TYPE, { ...body, prices: [] }, now), null);
   assert.equal(quoteRateSeed(SUI_COIN_TYPE, { error: "unavailable" }, now), null);
+});
+
+test("a wider server read cannot start a second entry timeout", async t => {
+  const clock = t.mock.method(performance, "now", () => 0);
+  const market = initialMarketDependencies(null, new Headers());
+  clock.mock.mockImplementation(() => 1200);
+  await assert.rejects(market.fetch(new URL("/v1/status", market.origin)), /Initial market read timed out/);
 });

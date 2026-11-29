@@ -44,8 +44,23 @@ async function sharedRead(path: string, ingress: Headers): Promise<string> {
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */
 export function initialMarketDependencies(expected: ExpectedDeployment | null, requestHeaders: Headers) {
+  const deadline = performance.now() + INITIAL_MARKET_TIMEOUT_MS;
   const ingress = ingressHeaders(requestHeaders);
-  const fetcher: typeof fetch = async (input) => new Response(await sharedRead(String(input), ingress), { headers: { "content-type": "application/json" } });
+  const fetcher: typeof fetch = async (input) => {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error("Initial market read timed out");
+    // Each visit spends one budget across both ranges. Other visits may still need the shared read.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Initial market read timed out")), remaining);
+      });
+      const body = await Promise.race([sharedRead(String(input), ingress), timeout]);
+      return new Response(body, { headers: { "content-type": "application/json" } });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   return { ...browserMarketDependencies(expected, fetcher), timeoutMs: INITIAL_MARKET_TIMEOUT_MS };
 }
 
