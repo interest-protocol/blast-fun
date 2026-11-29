@@ -259,8 +259,11 @@ function validateLaunchVenue(draft: LaunchDraft, rules: LaunchRules, add: AddLau
 }
 
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
-  if (draft.creator_x_handle && !normalizeXHandle(draft.creator_x_handle).ok) {
-    add("fees", "creator_x_handle", "Enter a valid X handle");
+  if (draft.creator_x_handle?.trim()) {
+    const handle = normalizeXHandle(draft.creator_x_handle);
+    if (!handle.ok || handle.value === null) {
+      add("fees", "creator_x_handle", "Enter a valid X handle");
+    }
   }
   const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
   if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
@@ -356,9 +359,12 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
   const raw = field(z.record(z.string(), z.unknown()), value, "draft");
   const keys = Object.keys(raw).filter((key) => key !== "creator_x_handle");
   if (keys.length !== KEYS.length || !KEYS.every((key) => Object.hasOwn(raw, key))) throw new LaunchDraftShapeError("draft");
-  const creatorXHandle = Object.hasOwn(raw, "creator_x_handle")
-    ? bareXHandle(text(raw.creator_x_handle, LAUNCH_HANDLE_MAX, "creator_x_handle"))
+  const creatorXInput = Object.hasOwn(raw, "creator_x_handle")
+    ? text(raw.creator_x_handle, LAUNCH_HANDLE_MAX, "creator_x_handle").trim()
     : "";
+  const normalizedCreatorX = normalizeXHandle(creatorXInput);
+  // Keep invalid input in the draft so publishing can ask the launcher to fix it.
+  const creatorXHandle = normalizedCreatorX.ok ? normalizedCreatorX.value ?? creatorXInput : creatorXInput;
   const symbol = text(raw.symbol, LAUNCH_SYMBOL_MAX, "symbol");
   field(z.string().regex(/^[A-Z0-9_]*$/), symbol, "symbol");
   return {
