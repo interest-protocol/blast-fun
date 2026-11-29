@@ -348,7 +348,7 @@
   .chart[data-compact-chart] {
     --coin-chart-chrome: 23rem;
     /* Leave a gap above the dock. A very short screen can still scroll to the controls. */
-    --coin-chart-dock-grow: calc(clamp(min(10rem, 35svh), 100svh - var(--coin-chart-dock-chrome) - .5rem, 520px) - 428px);
+    --coin-chart-dock-grow: calc(clamp(min(10rem, 35svh), 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
   .chart[data-compact-chart] > .compactHead { order: 1; }
