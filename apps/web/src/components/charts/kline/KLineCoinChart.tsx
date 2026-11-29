@@ -109,6 +109,14 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const next = priceMarks(visible, tag.current, y);
     setMarks((shown) => shown.high === next.high && shown.low === next.low ? shown : next);
   });
+  // The library lays out in microtasks after a change; the next frame is after all of them.
+  const marksFrame = useRef(0);
+  const readMarksAfterLayout = useEffectEvent(() => {
+    cancelAnimationFrame(marksFrame.current);
+    marksFrame.current = requestAnimationFrame(() => readMarks());
+  });
+  // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
+  const moved = useRef(false);
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- The lift handler's timer is cleared by this effect's cleanup (window.clearTimeout(lifted)).
   useEffect(() => {
     const element = host.current;
@@ -191,14 +199,16 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         ? created.getSize("candle_pane", "yAxis")?.width ?? 0
         : null);
       // The axis follows the bars in view: read the marks after it lays out.
-      queueMicrotask(() => readMarks());
+      readMarksAfterLayout();
     });
+    created.subscribeAction("onZoom", () => { moved.current = true; });
+    created.subscribeAction("onScroll", () => { moved.current = true; });
     const retheme = () => setTheme((count) => count + 1);
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", retheme);
     const themeObserver = new MutationObserver(retheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
-    // A new width (a rotated phone, a resized window) fits the bars to it again, as a new range does.
+    // A new width (a rotated phone, a resized window) fits the bars to it again, as a new range does, unless the viewer zoomed or scrolled.
     let width = element.clientWidth;
     const resize = new ResizeObserver(() => {
       created.resize();
@@ -207,7 +217,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
         setPricePane(created.getSize("candle_pane")?.height ?? null);
-        if (widened && chart.current === created) fitBars(created, element, created.getDataList().length);
+        if (widened && !moved.current && chart.current === created) fitBars(created, element, created.getDataList().length);
       });
     });
     resize.observe(element);
@@ -221,6 +231,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       window.clearTimeout(lifted);
       themeObserver.disconnect();
       resize.disconnect();
+      cancelAnimationFrame(marksFrame.current);
       chart.current = null;
       push.current = null;
       dispose(element);
@@ -251,12 +262,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitBars(current, host.current, bars.length);
     // KLineCharts lays out in a microtask (ChartImp.layout), so the new price labels' axis width is known only then: fit again after it.
     queueMicrotask(() => { if (chart.current === current) fitBars(current, host.current, bars.length); });
+    moved.current = false;
     view.away.set(null);
   }, [bars, precision, interval, view]);
 
   useEffect(() => {
     tag.current = tagAt;
-    queueMicrotask(() => readMarks());
+    readMarksAfterLayout();
   }, [tagAt, bars, priceHeight]);
   useEffect(() => {
     chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });

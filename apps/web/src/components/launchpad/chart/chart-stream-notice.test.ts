@@ -41,3 +41,17 @@ test("a failed socket shows at once, and a stopped start never fires", (t) => {
   t.mock.timers.tick(STREAM_START_GRACE_MS);
   assert.equal(shown.length, 1);
 });
+
+test("a stream that resumes after a hidden tab starts again, silent through its grace", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const shown: ChartNoticeStatus[] = [];
+  const start = streamStart((status) => shown.push(status));
+  start.status("streaming");
+  start.status("paused");
+  start.status("connecting");
+  start.status("recovering");
+  assert.deepEqual(shown.slice(2).map(streamNotice), [null, null], "the return to the tab is a start, not a delay");
+  t.mock.timers.tick(STREAM_START_GRACE_MS);
+  assert.equal(streamNotice(shown.at(-1)!), "Updating price history…", "a resume that never streams still says so");
+  start.stop();
+});

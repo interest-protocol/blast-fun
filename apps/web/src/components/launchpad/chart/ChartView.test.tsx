@@ -274,11 +274,12 @@ test("one trade in a bounded range offers all history on the plot's card, only w
   const curve = (candles: Candle[]) => ({ ...page(CURVE_KEY, candles), migration: null });
   const bonding = { ...SOURCE, venuePoolKey: null, migration: null };
   const state = (candles: Candle[]): ChartState => ({ key: chartKey(hour), curve: ready(curve(candles)), venue: null, migration: null });
-  const older = render(state([one]), [], { ...bonding, launchAt: T0 - 600 * MINUTE }, hour, true);
+  const aged = { ...candle(-100, "0.002", "0.003"), trades: 1 };
+  const older = render(state([aged, one]), [], bonding, hour, true);
   assert.match(older, /data-chart-hint=""/, "the hint rides the card over the plot, never a loose line under it");
-  assert.match(text(older), /Show all every trade since launch/);
-  assert.doesNotMatch(text(render(state([one]), [], { ...bonding, launchAt: T0 - 5 * MINUTE }, hour, true)), /Show all/, "nothing older to show");
-  assert.doesNotMatch(text(render(state([candle(8, "0.002", "0.003"), one]), [], { ...bonding, launchAt: T0 - 600 * MINUTE }, hour, true)), /every trade since launch/, "three trades need no hint");
+  assert.match(text(older), /Show all trades/, "an older trade before the range, with no launch time, still offers all history");
+  assert.doesNotMatch(text(render(state([one]), [], { ...bonding, launchAt: T0 - 600 * MINUTE }, hour, true)), /Show all/, "the only trade ever is in range, so nothing older to show");
+  assert.doesNotMatch(text(render(state([aged, candle(8, "0.002", "0.003"), one]), [], bonding, hour, true)), /Show all/, "three trades need no hint");
 });
 
 test("before the first trade the price heading has no dangling unit and the opening price is visible", () => {

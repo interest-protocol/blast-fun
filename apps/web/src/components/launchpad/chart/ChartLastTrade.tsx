@@ -79,7 +79,7 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
     timestampMs: history.timestampMs,
     side: history.kind === "curve_buy" || history.kind === "venue_buy" ? "buy" : "sell",
     quoteAmount: history.amounts.quote!,
-    usd: history.volumeUsd ?? null,
+    usd: recordedTradeUsd(history.volumeUsd),
   };
 }
 

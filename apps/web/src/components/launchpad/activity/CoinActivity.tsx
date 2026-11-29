@@ -17,6 +17,7 @@ import { followLiveTrades } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
 import { usePublishWalletTrades } from "./wallet-trades";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "./small-trades";
+import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
 import { createTradeTape } from "./trade-tape";
 import { ActivityView, type ActivityUnits, type TransactionExplorer } from "./ActivityView";
@@ -96,7 +97,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   // The Last-trade pill names the newest trade the chart draws: only tiny trades are skipped, whatever
   // "Hide trades under $1" says, so the pill and the last candle agree.
   const quoteUsd = dustQuoteUsd(source.units.quoteType, useCoinPriceCurrency(), source.units.quoteUsd);
-  const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: row.volumeUsd, quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
+  const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
   const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
   const lastTrade = start === null
     ? activity.newer?.rows.find(shownTrade) ?? activity.view?.rows.find(shownTrade)
