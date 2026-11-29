@@ -5,8 +5,7 @@ import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, use, useState, type ReactNode } from "react";
 
 import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -62,10 +61,11 @@ import type {
 
 import { FeaturedCarousel } from "#web/components/presale-pages/FeaturedCarousel.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
+import type { BondingCatalogSeed, BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 import styles from "./bonding.module.css";
 import { FeaturedCurve, MarketMetrics } from "./FeaturedCurve.tsx";
 
+type CatalogSeed = Promise<BondingCatalogSeed | null>;
 type Tab = "bonding" | "graduated" | "mine";
 type CatalogPosition = Readonly<{ scope: string; cursors: readonly (string | null)[]; page: number }>;
 type CatalogView = Readonly<{
@@ -127,7 +127,10 @@ function deferredSearch(searching: boolean) {
 }
 
 /** Use the server's featured curves in the first paint when available. */
-export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null }> = {}) {
+export function BondingScreen({ hero, catalogSeed }: Readonly<{
+  hero?: BondingHeroSeed | null;
+  catalogSeed?: CatalogSeed;
+}> = {}) {
   const { view, normalized, settled, addresses, address, listRoot, changeView } = useBondingCatalogView();
   const { tab, sort, search, position } = view;
   const phone = usePhoneLayout();
@@ -142,16 +145,6 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
     client,
   );
   const heroes = pageOf(featured.data)?.rows ?? [];
-  // The Live list's first page ids, shared with CatalogResults through the cache: an empty or failed
-  // list drops its sort, while a pending one keeps it so it never pops in.
-  const liveHasRows = useQuery(
-    {
-      ...bondingCatalogQuery("bonding", sort, settled, null),
-      enabled: tab === "bonding" && normalized !== null,
-      select: (answer) => pageOf(answer)?.rows.map((row) => row.launchId) ?? [],
-    },
-    client,
-  );
   function viewBonding() {
     changeView({ search: "", tab: "bonding" });
   }
@@ -159,18 +152,22 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
   const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
-  // A list left with only carousel coins has nothing to arrange.
-  const showSort = tab === "bonding" && normalized !== null && (liveHasRows.data ? liveHasRows.data.some((id) => !shownAbove?.has(id)) : liveHasRows.isFetching);
+  const defaultSeed = tab === "bonding" && sort === "progress" && normalized === "" && settled === "" ? catalogSeed : undefined;
+  const setSort = (next: BondingSort) => changeView({ sort: next });
+  const sortControl = tab === "bonding" && normalized !== null ? (
+    <Suspense fallback={<CurveSort sort={sort} onSort={setSort} />}>
+      <LiveCurveSort sort={sort} search={settled} featured={shownAbove} catalogSeed={defaultSeed} onSort={setSort} />
+    </Suspense>
+  ) : null;
   const controls = <BondingControls
     key="catalog-controls"
     tab={tab}
     search={search}
-    sort={showSort ? sort : undefined}
+    sort={sortControl}
     wallet={address}
     addresses={addresses}
     setTab={(next) => changeView({ tab: next })}
     setSearch={(next) => changeView({ search: next })}
-    setSort={(next) => changeView({ sort: next })}
     setWallet={(next) => { if (next !== address) changeView({ wallet: next }); }}
   />;
   return (
@@ -178,23 +175,27 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
       <PageHeader title="Bonding" />
       {phone ? [controls, feature] : [feature, controls]}
       <div {...deferredSearch(normalized !== null && settled !== normalized)}>
-        <BondingViewResults
-          address={address}
-          featured={shownAbove}
-          search={settled}
-          searchValid={normalized !== null}
-          onViewBonding={heroes.length > 0 ? viewBonding : undefined}
-          pagination={{ position, setPosition: (next) => changeView({ position: next }) }}
-          sort={sort}
-          tab={tab}
-        />
+        <Suspense fallback={<div data-timing-state="pending"><CardsSkeleton /></div>}>
+          <BondingViewResults
+            address={address}
+            catalogSeed={defaultSeed}
+            featured={shownAbove}
+            search={settled}
+            searchValid={normalized !== null}
+            onViewBonding={heroes.length > 0 ? viewBonding : undefined}
+            pagination={{ position, setPosition: (next) => changeView({ position: next }) }}
+            sort={sort}
+            tab={tab}
+          />
+        </Suspense>
       </div>
     </div>
   );
 }
 
-function BondingViewResults({ address, featured, search, searchValid, onViewBonding, pagination, sort, tab }: Readonly<{
+function BondingViewResults({ address, catalogSeed, featured, search, searchValid, onViewBonding, pagination, sort, tab }: Readonly<{
   address: string;
+  catalogSeed?: CatalogSeed;
   featured?: ReadonlySet<string>;
   search: string;
   searchValid: boolean;
@@ -207,6 +208,7 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   if (tab === "mine") return <MyLaunches address={address} pagination={pagination} search={search} />;
   const activeSort = tab === "bonding" ? sort : "newest";
   return <CatalogResults
+    catalogSeed={catalogSeed}
     featured={tab === "bonding" ? featured : undefined}
     pagination={pagination}
     search={search}
@@ -247,6 +249,22 @@ function CurveSort({ sort, onSort }: Readonly<{ sort: BondingSort; onSort: (sort
   </Popover.Root>;
 }
 
+function LiveCurveSort({ sort, search, featured, catalogSeed, onSort }: Readonly<{
+  sort: BondingSort;
+  search: string;
+  featured?: ReadonlySet<string>;
+  catalogSeed?: CatalogSeed;
+  onSort: (sort: BondingSort) => void;
+}>) {
+  const client = useAppQueryClient();
+  const seed = catalogSeed ? use(catalogSeed) : null;
+  const read = useSeededQuery(bondingCatalogQuery("bonding", sort, search, null), seed?.answer, seed?.nowMs ?? 0, client);
+  const rows = pageOf(read.data)?.rows ?? [];
+  // Show the sort while loading, then hide it if only the carousel's coins remain.
+  const showSort = read.data ? rows.some((row) => !featured?.has(row.launchId)) : read.isFetching;
+  return showSort ? <CurveSort sort={sort} onSort={onSort} /> : null;
+}
+
 function BondingControls({
   tab,
   search,
@@ -255,18 +273,15 @@ function BondingControls({
   addresses,
   setTab,
   setSearch,
-  setSort,
   setWallet,
 }: Readonly<{
   tab: Tab;
   search: string;
-  /** Live's order; left out on other tabs and when the Live list has no rows. */
-  sort?: BondingSort;
+  sort: ReactNode;
   wallet: string;
   addresses: readonly string[];
   setTab: (tab: Tab) => void;
   setSearch: (search: string) => void;
-  setSort: (sort: BondingSort) => void;
   setWallet: (wallet: string) => void;
 }>) {
   return (
@@ -287,7 +302,7 @@ function BondingControls({
           onChange={(event) => setSearch(event.target.value)}
         />
       </FieldGroup>
-      {sort ? <CurveSort sort={sort} onSort={setSort} /> : null}
+      {sort}
       {tab === "mine" && addresses.length > 1 ? (
         <SelectField
           aria-label="Launch wallet"
@@ -383,6 +398,7 @@ function MyLaunches({
 
 function CatalogResults({
   address,
+  catalogSeed,
   featured,
   ownerScope,
   onViewBonding,
@@ -392,6 +408,7 @@ function CatalogResults({
   tab,
 }: Readonly<{
   address?: string;
+  catalogSeed?: CatalogSeed;
   /** Launch ids already shown in the carousel above, left out of this list. */
   featured?: ReadonlySet<string>;
   ownerScope?: string;
@@ -406,7 +423,8 @@ function CatalogResults({
   const viewer = useSocialViewer();
   const cursor = paging.cursors[paging.page - 1] ?? null;
   const client = useAppQueryClient();
-  const read = useQuery(
+  const seed = catalogSeed && cursor === null ? use(catalogSeed) : null;
+  const read = useSeededQuery(
     address
       ? {
           queryKey: ["blast", "me", "bonding-wallet", ownerScope, address, search, cursor],
@@ -416,6 +434,8 @@ function CatalogResults({
           staleTime: 15_000,
         }
       : bondingCatalogQuery(tab === "graduated" ? "graduated" : "bonding", sort, search, cursor),
+    seed?.answer,
+    seed?.nowMs ?? 0,
     client,
   );
   const nextCursor = pageOf(read.data)?.nextCursor ?? null;

@@ -1,6 +1,11 @@
 import "server-only";
 import { headers } from "next/headers";
+import { ingressHeaders } from "@blast/core/modules/backend-api/frontend-ingress.ts";
+import { bondingCatalogPath } from "#web/lib/bonding-catalog.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { webConfig } from "#web/lib/server-config.ts";
+import { apiGateVerdict } from "#web/lib/web-security/api-gate.ts";
+import type { GateConfig } from "#web/lib/web-config.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
 import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
 import { boundedPageText } from "#web/lib/backend-api/private-page-read.ts";
@@ -13,7 +18,7 @@ import {
   parseLaunchDetails,
   type LaunchPageDetails,
 } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { withoutTestLaunches } from "#web/lib/test-launches.ts";
+import { discoveryNext, discoveryRows, withoutTestLaunches } from "#web/lib/test-launches.ts";
 
 /** The Bonding hero as the server read it: the featured answer, and the details of each slide that answered. */
 export type BondingHeroSeed = Readonly<{
@@ -22,6 +27,8 @@ export type BondingHeroSeed = Readonly<{
   details: Readonly<Record<string, LaunchPageDetails | null>>;
   nowMs: number;
 }>;
+
+export type BondingCatalogSeed = Readonly<{ answer: DiscoveryResponse; nowMs: number }>;
 
 type Relay = (request: Request) => Promise<Response>;
 
@@ -34,8 +41,8 @@ type Dependencies = Readonly<{
   deadlineMs: number;
 }>;
 
-/** Featured answers and launch details are small; anything larger is not a hero. */
-const HERO_READ_MAX_BYTES = 1024 * 1024;
+/** Bounds the transferred discovery page and launch presentation details. */
+const DISCOVERY_READ_MAX_BYTES = 1024 * 1024;
 /** Details reads in flight at once, as the backend bounds its reads of the featured list. */
 const DETAILS_AT_ONCE = 4;
 
@@ -46,7 +53,7 @@ export function bondingHeroRead(dependencies: Dependencies) {
       const response = await relay(
         new Request(dependencies.origin + path, { headers: await dependencies.headers(), signal }),
       );
-      return boundedPageText(response, HERO_READ_MAX_BYTES, "Bonding hero read unavailable");
+      return boundedPageText(response, DISCOVERY_READ_MAX_BYTES, "Bonding hero read unavailable");
     })();
     return JSON.parse(await beforeDeadline(read, signal));
   }
@@ -96,6 +103,40 @@ function beforeDeadline<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener("abort", abort, { once: true });
     read.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
+}
+
+/** Seed returning document visits that already pass the catalog's first-party gate. */
+export async function readBondingCatalogSeed(
+  requestHeaders: Headers,
+  {
+    relay = backendFirstPartyRead,
+    deadlineMs = 1_200,
+    gate = webConfig().gate,
+  }: Readonly<{ relay?: Relay; deadlineMs?: number; gate?: GateConfig }> = {},
+): Promise<BondingCatalogSeed | null> {
+  if (requestHeaders.get("sec-fetch-dest") !== "document" ||
+    requestHeaders.has("rsc") ||
+    requestHeaders.has("next-router-prefetch") ||
+    requestHeaders.has("next-router-segment-prefetch") ||
+    /\bprefetch\b/i.test(requestHeaders.get("sec-purpose") ?? requestHeaders.get("purpose") ?? "")) return null;
+
+  const url = new URL(bondingCatalogPath("bonding", "progress", "", null), SITE_ORIGIN);
+  const cookie = requestHeaders.get("cookie");
+  if (cookie === null || apiGateVerdict(new Request(url, { headers: { cookie } }), { gate }).kind !== "pass") return null;
+
+  const nowMs = Date.now();
+  const signal = AbortSignal.timeout(deadlineMs);
+  try {
+    const read = relay(new Request(url, { headers: ingressHeaders(requestHeaders), signal }))
+      .then((response) => boundedPageText(response, DISCOVERY_READ_MAX_BYTES, "Bonding catalog read unavailable"));
+    const answer = withoutTestLaunches(parseDiscoveryResponse(JSON.parse(await beforeDeadline(read, signal))));
+    if (answer.section.state !== "available" && answer.section.state !== "empty") return null;
+    // Leave multi-page visibility recovery to the browser.
+    if (discoveryRows(answer) === 0 && discoveryNext(answer) !== null) return null;
+    return { answer, nowMs };
+  } catch {
+    return null;
+  }
 }
 
 export const readBondingHeroFromBackend = bondingHeroRead({
