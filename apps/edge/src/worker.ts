@@ -1,8 +1,8 @@
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 import { EDGE_CACHE_HEADER, EDGE_KEY_HEADER, EDGE_PAGE_HEADER } from "@blast/core/lib/web-security/edge-page.ts";
-import { shouldServeStreamingMetadata } from "next/dist/server/lib/streaming-metadata.js";
 import { pageGateSetCookie, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
+import { shouldServeStreamingMetadata } from "next/dist/server/lib/streaming-metadata.js";
 import { freshNonce, fromFirstCopy, policyNonces, stamped, type Tally } from "./stamp.ts";
 
 /**
