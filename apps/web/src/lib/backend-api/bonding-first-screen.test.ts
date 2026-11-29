@@ -6,10 +6,10 @@ import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
-    return next(specifier === "next/cache" ? "next/cache.js" : specifier, context);
+    return next(specifier, context);
   },
 });
-const { canSeedBondingSnapshot } = await import("./bonding-first-screen.ts");
+const { bondingSnapshotFill, canSeedBondingSnapshot, readCachedBondingSnapshot } = await import("./bonding-snapshot-cache.ts");
 const { handleDiscoveryRequest } = await import("@blast/server/modules/launchpad-discovery/resource.ts");
 const { parseDiscoveryResponse } = await import("@blast/core/modules/launchpad-discovery/rows.ts");
 const { discoveryFixtureEngine } = await import("../../../../../packages/server/test/fixtures/modules/launchpad-discovery/fixture-engine.ts");
@@ -36,4 +36,30 @@ test("the first-screen cache retains the source clock and admits only fresh, usa
   assert.equal(canSeedBondingSnapshot({ ...seed, answer: filtered }, "catalog", now), false);
   assert.equal(canSeedBondingSnapshot({ ...seed, answer: { ...answer, section: { ...answer.section, state: "stale", reason: "stale checkpoint" } } }, "featured", now), false);
   assert.equal(seed.answer.section.provenance?.timestampMs, checkpointTime);
+});
+
+test("only the candidate browser route fills a missing snapshot from its existing response", async () => {
+  const scope = "bonding-single-owner-test";
+  const run = "bcache-candidate-01-scope1";
+  const url = "https://dev.blast.fun/api/launchpad/discovery?catalog=bonding&sort=progress&q=&limit=12";
+  const browserRequest = new Request(url, { headers: { referer: `https://dev.blast.fun/bonding?bonding_cache_probe=${run}` } });
+  assert.equal(bondingSnapshotFill(browserRequest, undefined), undefined);
+  assert.equal(bondingSnapshotFill(new Request(url, { headers: { "x-blast-internal-bonding-run": run } }), scope), undefined);
+  assert.equal(bondingSnapshotFill(new Request(url + "&cursor=next", { headers: browserRequest.headers }), scope), undefined);
+  assert.equal(await readCachedBondingSnapshot(scope, "catalog"), null);
+
+  const checkpointTime = Date.now();
+  const engine = discoveryFixtureEngine({ state: () => "serving", now: () => checkpointTime });
+  const response = await handleDiscoveryRequest(browserRequest, engine);
+  const source = parseDiscoveryResponse(await response.clone().json()).section.provenance?.timestampMs;
+  assert.ok(source);
+  const fill = bondingSnapshotFill(browserRequest, scope);
+  assert.ok(fill);
+  await fill(response);
+  assert.equal(response.bodyUsed, false);
+
+  const seed = await readCachedBondingSnapshot(scope, "catalog");
+  assert.ok(seed);
+  assert.equal(seed.answer.section.provenance?.timestampMs, source);
+  assert.equal(await readCachedBondingSnapshot(scope, "featured"), null);
 });

@@ -18,6 +18,12 @@ export function bondingAuditHeaders(headers: Headers, run: string): Headers {
   return outgoing;
 }
 
+export function bondingBrowserAuditRun(request: Request): string | undefined {
+  if (request.headers.has(auditHeader)) return;
+  const referer = request.headers.get("referer");
+  return bondingAuditRun(referer?.startsWith(auditReferer) ? referer.slice(auditReferer.length) : undefined);
+}
+
 export function bondingOriginAudit(
   request: Request,
   fetcher: typeof fetch | undefined,
@@ -25,8 +31,7 @@ export function bondingOriginAudit(
 ): typeof fetch | undefined {
   if (!enabled || request.method !== "GET") return fetcher;
   const serverRun = bondingAuditRun(request.headers.get(auditHeader));
-  const referer = request.headers.get("referer");
-  const run = serverRun ?? bondingAuditRun(referer?.startsWith(auditReferer) ? referer.slice(auditReferer.length) : undefined);
+  const run = serverRun ?? bondingBrowserAuditRun(request);
   if (!run) return fetcher;
   const url = new URL(request.url);
   const read = url.pathname.startsWith("/api/launchpad/launch-details/") ? "details"
