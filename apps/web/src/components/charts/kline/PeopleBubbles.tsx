@@ -56,13 +56,14 @@ export function BubbleStage({ children }: Readonly<{ children: ReactNode }>) {
  * own account. It makes no requests of its own, so the viewer's own trades show
  * when the account is loaded and the trade is among the activity rows.
  */
-export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   bars: readonly Bar[];
   interval: CandleInterval;
   coinTrades: readonly PersonTrade[] | null;
   quoteDecimals: number | null;
   quoteUsd: string | null;
+  subscribePriceRange: (listener: () => void) => () => void;
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
 }>) {
@@ -77,7 +78,7 @@ export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals
   const people = useMemo(() => barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, coinTrades ? interval : undefined), [coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
-  const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset);
+  const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange);
 
   const profile = useCallback((person: Person) => {
     if (person.address === null) return person.profile;
@@ -115,7 +116,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
  * resizes, gets new bars, or has its price axis dragged (KLineCharts reports no
  * action for that, so a drag over the plot counts).
  */
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number): Readonly<{ bubbles: readonly Bubble[]; size: number }> {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void): Readonly<{ bubbles: readonly Bubble[]; size: number }> {
   const [layout, setLayout] = useState<Readonly<{ bubbles: readonly Bubble[]; size: number }>>({ bubbles: [], size: 20 });
   const latest = useRef({ people, topInset });
   const schedule = useRef<() => void>(() => {});
@@ -149,6 +150,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       document.addEventListener("pointercancel", release);
     };
     schedule.current = request;
+    const unsubscribePriceRange = subscribePriceRange(request);
     const actions = ["onVisibleRangeChange", "onZoom", "onScroll", "onPaneDrag"] as const;
     const resize = new ResizeObserver(request);
     const stage = layer.current?.parentElement;
@@ -171,13 +173,14 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       cancelAnimationFrame(attach);
       cancelAnimationFrame(frame);
       resize.disconnect();
+      unsubscribePriceRange();
       stage?.removeEventListener("pointerdown", press);
       stage?.removeEventListener("dblclick", request);
       release();
       for (const action of actions) current?.unsubscribeAction(action, request);
       schedule.current = () => {};
     };
-  }, [chart, layer]);
+  }, [chart, layer, subscribePriceRange]);
   useEffect(() => {
     latest.current = { people, topInset };
     // Wait a frame so the chart has drawn the new bars and axis first.
