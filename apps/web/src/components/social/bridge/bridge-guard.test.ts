@@ -92,7 +92,7 @@ test("quote facts feed the rows: amount out, floor, fee, time", () => {
   const usdc = CHAINS.base.tokens[1];
   assert.deepEqual(quoteRows(quoteFacts(QUOTES.baseUsdcToSui, usdc), usdc, DESTINATIONS[0]!), {
     amount: "29.8142",
-    minimum: "29.3968\u00a0SUI",
+    minimum: "29.3968",
     fee: "$0.03",
     eta: "About 10\u00a0s",
   });

@@ -45,12 +45,10 @@
 .facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); transition: color var(--t2) var(--ease-std); }
 .facts[data-empty] { visibility: hidden; }
 
-/* The one message above the button. Its two lines of room are always held: a short message fits one, the money sentence may take both on a phone. */
+/* Keep room above the button for the shortest status and error messages. */
 .messageSlot { display: flex; align-items: center; justify-content: center; min-block-size: 2.5rem; margin-block-end: -0.5rem; }
 .message { margin: 0; padding: 0 0.125rem; font-size: 0.875rem; line-height: 1.25rem; text-align: center; text-wrap: balance; color: var(--muted); }
 .message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
-/* The sentence read before pressing: body size, where the short messages are smaller. */
-.message[data-tone="money"] { font-size: 1rem; color: var(--ink); transition: color var(--t2) var(--ease-std); }
 .quoteMessage { display: grid; gap: 0.5rem; inline-size: 100%; }
 .quoteSummary { display: grid; gap: 1rem; padding-inline: 0.75rem; }
 .quoteRoute { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 0.5rem; }
@@ -66,12 +64,7 @@
 .refundTitle { color: var(--ink); font-weight: 600; line-height: 1.25rem; }
 .sendNote { margin: 0; text-align: center; font-size: 0.875rem; color: var(--muted); }
 .sendNote[data-short] { color: var(--down); }
-/*
- * A new quote replaces the numbers in place: they stay, turn muted while the
- * next one loads, and come back to ink. Nothing blanks, nothing moves. These
- * come after the tones, so the money sentence greys with the numbers.
- */
-.facts.stale dd, .message.stale { color: var(--muted); }
+.facts.stale dd, .quoteSummary[data-refreshing] .quoteAmount { color: var(--muted); }
 .message a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.125em; }
 
 /* The loss pop-up takes the warning colour above 3% and the stronger one above 10%. */

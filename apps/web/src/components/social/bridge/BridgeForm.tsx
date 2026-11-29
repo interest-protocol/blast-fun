@@ -7,6 +7,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalS
 
 import type { Quote } from "@mayanfinance/swap-sdk";
 
+import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
@@ -66,6 +67,7 @@ import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
+import { BridgeQuoteSummary, type BridgeQuoteDetails } from "./BridgeQuoteSummary.tsx";
 import { clearEvmSubmission, evmSubmission, readEvmSubmission, withEvmSubmissionLock } from "./evm-submission.ts";
 import { BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
 import { isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
@@ -582,7 +584,6 @@ type ActionInputs = Readonly<{
   selection: Selection;
   wallet: SourceWallet | null;
   atoms: bigint | null;
-  amount: string;
   paused: boolean;
   /** The signature of a Solana send not settled yet. */
   solanaSignature: string | null;
@@ -592,7 +593,7 @@ type ActionInputs = Readonly<{
 }>;
 
 /** The button's step, what it waits on, and the one line above it. */
-function formAction({ reads, send, selection, wallet, atoms, amount, paused, signedIn, blastAddress, solanaSignature, unconfirmed }: ActionInputs) {
+function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature, unconfirmed }: ActionInputs) {
   const { info, token } = selection;
   const quoteSettled = reads.quote.isError && !reads.quote.isFetching && atoms !== null && !reads.typing && !paused;
   const quoteError = quoteSettled ? quoteErrorText(reads.quote.error, info, token) : null;
@@ -617,7 +618,7 @@ function formAction({ reads, send, selection, wallet, atoms, amount, paused, sig
     needsApproval: reads.allowance.data === false,
     rateChanged: send.rateChanged,
   });
-  // A failure takes the money sentence's line, so the next press only clears it. A press that sends has the sentence above it.
+  // A failure takes the quote’s place, so the next press only clears it. A press that sends shows the quote above it.
   const action: BridgeAction = send.failed !== null && (next.kind === "bridge" || next.kind === "requote") ? { kind: "retry" } : next;
   const balanceFailed = wallet !== null && reads.balance.isError && !reads.balance.isFetching;
   // A held send's warning leads: a failed price or balance read must not take its line.
@@ -629,12 +630,11 @@ function formAction({ reads, send, selection, wallet, atoms, amount, paused, sig
     // The record exists while its own wallet prompt is open too, where the busy line leads.
     held: heldLine(unconfirmed),
     note: solanaLine(send.solanaNotice, solanaSignature) ?? actionReason(insufficient ? { kind: "short" } : action, token),
-    money: moneySentence(reads, selection, amount),
   });
   const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, line, pending };
+  return { action, balance, balanceFailed, balanceLoading, error, message: formMessage(line, reads, selection, atoms), pending };
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -649,20 +649,26 @@ function solanaLine(notice: string | null | undefined, signature: string | null)
   return text ? { tone: "note", text } : null;
 }
 
-/** The money sentence above the button, once the quote on screen matches the amount. */
-function moneySentence(reads: ReturnType<typeof useBridgeReads>, { info }: Selection, amount: string): string | null {
-  const { current, facts, shown } = reads;
-  return current && facts && shown && amount ? moneyText(shown, facts.minimum, info.label) : null;
+function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null) {
+  const quote = !line || line.tone === "short" ? inboundQuoteDetails(reads, selection, atoms) : null;
+  const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
+  return { hasDescription, line, quote };
 }
 
-/** What arrives, and where a refund goes when the order has one. */
-function moneyText(quote: Quote, minimum: string, source: string): string {
-  if (quote.type === "BLINK") return `At least ${minimum}. Refund: ${source} wallet.`;
-  const amount = estimatesBridgeInReceipt(quote) ? `About ${minimum}.` : `At least ${minimum}.`;
-  if (quote.hasAuction) {
-    return `${amount} Refund: USDC to Blast, minus fee.`;
-  }
-  return amount;
+/** The same summary in both directions, with refunds described by each quote. */
+function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, token, to }: Selection, atoms: bigint | null): BridgeQuoteDetails | null {
+  const { current, facts, shown } = reads;
+  if (!current || !facts || !shown || atoms === null) return null;
+  const refund = shown.type === "BLINK"
+    ? { asset: { logo: info.logo, symbol: `${info.label} wallet` } }
+    : shown.hasAuction
+      ? { asset: DESTINATIONS[1], label: "To your Blast wallet", afterFees: true as const }
+      : undefined;
+  return {
+    send: { amount: exactText({ n: atoms, scale: token.decimals }), asset: token },
+    receive: { amount: facts.minimum, asset: to, chain: "Sui", estimate: estimatesBridgeInReceipt(shown) },
+    refund,
+  };
 }
 
 /** The pop-up for the second press; it stays mounted while it closes. */
@@ -689,7 +695,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   const atoms = amountAtoms(amount, token);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
   const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, evmAddress: wallets.evm?.address ?? null });
-  const { action, balance, balanceFailed, balanceLoading, error, line, pending } = formAction({ reads, send, selection, wallet, atoms, amount, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed });
+  const { action, balance, balanceFailed, balanceLoading, error, message, pending } = formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed });
 
   const request = (): BridgeRequest => ({ chain, token, to: selection.to, amountIn64: atoms!.toString(), blastAddress: blastAddress!, sourceAddress: wallet!.address });
   const press = () => pressAction(action.kind, {
@@ -760,10 +766,10 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
       </div>
       {/* The button's "Bridge at new rate" says it on screen. */}
       {send.rateChanged ? <p className="sr-only" role="status">The quote changed. Review it before continuing.</p> : null}
-      <MessageLine busy={pending !== null && !send.busy} line={line} noteId={noteId} refreshing={reads.refreshing} signature={signature} />
+      <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} />
       <ActionButton
         busyText={send.busyText}
-        describedBy={line && line.tone !== "busy" ? noteId : undefined}
+        describedBy={message.hasDescription ? noteId : undefined}
         disabled={actionDisabled(action)}
         label={actionLabel(action, info, token)}
         onPress={press}
@@ -804,26 +810,25 @@ function ActionButton({ label, pending, disabled, describedBy, onPress, busyText
   );
 }
 
-/**
- * The card's one message: its room is always there, so nothing moves when words
- * arrive. The shared diagnostic adds a quiet line beneath any error.
- */
-function MessageLine({ line, noteId, signature, refreshing, busy }: Readonly<{
+/** The quote and any action note above the button. */
+function MessageLine({ line, noteId, quote, signature, refreshing }: Readonly<{
   line: CardLine | null;
   noteId: string;
-  signature: string | null;
+  quote: BridgeQuoteDetails | null;
   refreshing: boolean;
-  /** The button is waiting on a read: no line is needed to say so. */
-  busy: boolean;
+  signature: string | null;
 }>) {
   return (
-    <div className={styles.messageSlot}>
-      {line ? <MessageText line={line} noteId={noteId} signature={line.tone === "error" || line.tone === "note" ? signature : null} stale={refreshing || busy} /> : null}
+    <div className={styles.messageSlot} id={noteId}>
+      <div className={styles.quoteMessage}>
+        {quote ? <BridgeQuoteSummary quote={quote} refreshing={refreshing} /> : null}
+        {line ? <MessageText line={line} signature={line.tone === "error" || line.tone === "note" ? signature : null} /> : null}
+      </div>
     </div>
   );
 }
 
-function MessageText({ line, noteId, signature, stale }: Readonly<{ line: CardLine; noteId: string; signature: string | null; stale: boolean }>) {
+function MessageText({ line, signature }: Readonly<{ line: CardLine; signature: string | null }>) {
   let role: "alert" | "status" | undefined;
   if (line.tone === "error") role = "alert";
   else if (line.tone === "note" || line.tone === "short") role = "status";
@@ -831,9 +836,8 @@ function MessageText({ line, noteId, signature, stale }: Readonly<{ line: CardLi
     <p
       // The button's own spinner names this wait to a screen reader.
       aria-hidden={line.tone === "busy" || undefined}
-      className={clsx(styles.message, line.tone === "money" && stale && styles.stale)}
+      className={styles.message}
       data-tone={line.tone}
-      id={noteId}
       role={role}
     >
       <DiagnosticText message={line.text} />

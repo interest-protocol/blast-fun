@@ -209,12 +209,12 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     await card.enterAmount("2500");
-    const terms = /You send2,500 SUI→Minimum on Base0\.97025053 ETH/;
+    const terms = /You send2,500\sSUI→Minimum on Base0\.97025053\sETH/;
     await waitFor(() => terms.test(card.text()), "the Base quote without a wallet");
     const description = card.primary()?.getAttribute("aria-describedby");
     const quote = description ? dom.document.getElementById(description)?.querySelector("[role=status]") : null;
     assert.ok(quote);
-    assert.match(quote.textContent ?? "", /RefundAfter feesMinimum on Base1,611\.342662 USDC/);
+    assert.match(quote.textContent ?? "", /RefundAfter feesMinimum on Base1,611\.342662\sUSDC/);
     assert.deepEqual(Array.from(quote.querySelectorAll("img"), (img) => img.getAttribute("src")), [
       "/blast-ui/coins/sui.svg", "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/usdc.svg",
     ]);
