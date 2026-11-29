@@ -220,20 +220,23 @@ test("a coin with no trades in any window shows one compact Flow line", async ()
   }
 });
 
-// Fails if a side's dollars under one read `$0`, or a side with unpriced trades rounds up under its `+`.
+// Fails if a side's dollars under one read `$0` (served `0.00` with units behind it included, in the row or the inspector), or a side with unpriced trades rounds up under its `+`.
 test("Flow writes a side under a dollar in cents, and a partial side rounded down", async () => {
   const dom = mountDom();
   const coinType = fixtureCoinType("WL20");
   const now = Date.now();
   const window = { from_ms: now - 3_600_000, to_ms: now, open_usd: null, open_as_of_ms: null, change_bps: null, change_usd: null, buys: 1, sells: 2, bought_atoms: "1", sold_atoms: "2", bought_usd: "0.40", sold_usd: "1999.99", unpriced_buys: 0, unpriced_sells: 1, buyers: 1, sellers: 1 };
   const original = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ coin_type: coinType, presale_id: null, decimals: 9, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, clock_ms: now, price_usd: null, price_as_of_ms: null, windows: { "5m": window, "1h": window, "4h": window, "24h": window }, supply: null, fdv_usd: null, market_cap_usd: null, pool: null, liquidity_usd: null, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } });
+  globalThis.fetch = async () => Response.json({ coin_type: coinType, presale_id: null, decimals: 9, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, clock_ms: now, price_usd: null, price_as_of_ms: null, windows: { "5m": { ...window, bought_usd: "0.00" }, "1h": window, "4h": window, "24h": window }, supply: null, fdv_usd: null, market_cap_usd: null, pool: null, liquidity_usd: null, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } });
   const root = createRoot(document.getElementById("mount")!);
   try {
     await act(async () => root.render(<FlowCard asset={{ chain: "sui", network: "mainnet", coin_type: coinType, presale_id: null }} coin={null} visible />));
     await settle();
     await settle();
     assert.match(text('[aria-label="Flow"]'), /\$0\.4 bought\$1\.9K\+ sold/);
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Window"] button')].find((button) => button.textContent!.startsWith("5M"))!.click());
+    assert.match(text('[aria-label="Flow"]'), /<\$0\.01 bought\$1\.9K\+ sold/);
+    assert.ok(document.querySelector('[aria-label="Inspect full USD bought: <$0.01"]'), "the inspector never says $0.00 either");
   } finally {
     globalThis.fetch = original;
     await act(async () => root.unmount());
@@ -246,8 +249,8 @@ test("Flow drops a partial side that has no dollars to show, with its word", asy
   const dom = mountDom();
   const coinType = fixtureCoinType("WL20");
   const now = Date.now();
-  const side = (bought_usd: string, unpriced_buys: number, sold_usd: string, unpriced_sells: number) => ({ from_ms: now - 3_600_000, to_ms: now, open_usd: null, open_as_of_ms: null, change_bps: null, change_usd: null, buys: 2, sells: 3, bought_atoms: "1", sold_atoms: "2", bought_usd, sold_usd, unpriced_buys, unpriced_sells, buyers: 1, sellers: 1 });
-  const windows = { "5m": side("0.00", 0, "12.00", 1), "1h": side("0.00", 1, "5.00", 0), "4h": side("0.00", 1, "0.00", 2), "24h": side("7.00", 0, "0.00", 1) };
+  const side = (bought_usd: string, unpriced_buys: number, sold_usd: string, unpriced_sells: number, bought_atoms = "1") => ({ from_ms: now - 3_600_000, to_ms: now, open_usd: null, open_as_of_ms: null, change_bps: null, change_usd: null, buys: 2, sells: 3, bought_atoms, sold_atoms: "2", bought_usd, sold_usd, unpriced_buys, unpriced_sells, buyers: 1, sellers: 1 });
+  const windows = { "5m": side("0.00", 0, "12.00", 1, "0"), "1h": side("0.00", 1, "5.00", 0), "4h": side("0.00", 1, "0.00", 2), "24h": side("7.00", 0, "0.00", 1) };
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ coin_type: coinType, presale_id: null, decimals: 9, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, clock_ms: now, price_usd: null, price_as_of_ms: null, windows, supply: null, fdv_usd: null, market_cap_usd: null, pool: null, liquidity_usd: null, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } });
   const root = createRoot(document.getElementById("mount")!);

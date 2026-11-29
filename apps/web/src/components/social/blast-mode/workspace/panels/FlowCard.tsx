@@ -2,7 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE, servedText, servedUsd } from "@blast/core/web/format.ts";
 import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { HOME_MARKET_WINDOWS, type HomeCoinMarket, type HomeMarketWindow, type HomeMarketWindowName } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -87,8 +87,8 @@ function WindowMove({ window, loading }: Readonly<{ window: HomeMarketWindow | n
 function Pressure({ window, symbol }: Readonly<{ window: HomeMarketWindow; symbol: string | null }>) {
   const hidden = useShellPrefs().amountsHidden;
   const count = (value: number) => value.toLocaleString("en-US");
-  const bought = sideDollars(window.bought_usd, window.unpriced_buys, `USD bought${symbol ? ` of ${symbol}` : ""}`);
-  const sold = sideDollars(window.sold_usd, window.unpriced_sells, `USD sold${symbol ? ` of ${symbol}` : ""}`);
+  const bought = sideDollars(window.bought_usd, window.bought_atoms, window.unpriced_buys, `USD bought${symbol ? ` of ${symbol}` : ""}`);
+  const sold = sideDollars(window.sold_usd, window.sold_atoms, window.unpriced_sells, `USD sold${symbol ? ` of ${symbol}` : ""}`);
   const priced = (window.bought_usd !== null || window.sold_usd !== null) && (bought !== null || sold !== null);
   const masked = (figure: ReactNode) => (hidden && figure !== null ? "••••" : figure);
   return (
@@ -119,10 +119,10 @@ function Figure({ value, label }: Readonly<{ value: ReactNode; label: string }>)
  * A side's priced dollars (a + when some trades had no price), exact amounts in the inspector. Null when a partial sum
  * has no figure to show: that side then drops its figure and its word.
  */
-function sideDollars(usd: string | null, unpriced: number, label: string): ReactNode {
+function sideDollars(usd: string | null, atoms: string, unpriced: number, label: string): ReactNode {
   if (usd === null) return NO_VALUE;
-  const text = usdVolumeText({ usd, usd_complete: unpriced === 0 });
-  return text === null ? null : <InspectValue label={label} value={`$${usd}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{text}</InspectValue>;
+  const text = usdVolumeText({ usd: String(servedUsd(usd, atoms)), usd_complete: unpriced === 0 });
+  return text === null ? null : <InspectValue label={label} value={`${servedText(usd, atoms, `$${usd}`)}${unpriced ? ` · ${unpriced} ${unpriced === 1 ? "trade had" : "trades had"} no USD price` : ""}`}>{text}</InspectValue>;
 }
 
 function PressureRow({ a, aLabel, b, bLabel, share }: Readonly<{ a: ReactNode; aLabel: string; b: ReactNode; bLabel: string; share: readonly [number, number] }>) {

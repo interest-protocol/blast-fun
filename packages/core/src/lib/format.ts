@@ -57,6 +57,11 @@ export function servedUsd(dollars: string, atoms: string | bigint | null | undef
   return value === 0 && /[1-9]/.test(String(atoms ?? "")) ? Number.MIN_VALUE : value;
 }
 
+/** `text`, or `<$0.01` when `servedUsd`'s rule applies: for a writer that reads the decimal itself, as an inspector does. */
+export function servedText(dollars: string, atoms: Parameters<typeof servedUsd>[1], text: string): string {
+  return servedUsd(dollars, atoms) === Number(dollars) ? text : "<$0.01";
+}
+
 /** The amount a rounded figure reads as (`$1.2K` is 1,200); 0 for a `<` figure, which has nothing under it. */
 function readsAs(figure: string): number {
   if (figure.startsWith("<")) return 0;

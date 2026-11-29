@@ -111,9 +111,12 @@ test("expanded holdings omit unknown metrics and keep known zero", async t => {
   assert.equal(row.children[2]!.textContent, "");
   assert.equal(row.children[3]!.textContent, "");
   assert.doesNotMatch(container.textContent!, /unavailable|Unrealized PnL|Holdings share|Value · USD/);
-  await render({ ...holding, value_usd: "0.00", share_bps: 0, pnl_usd: "0.00" });
+  await render({ ...holding, balance: "0", value_usd: "0.00", share_bps: 0, pnl_usd: "0.00" });
   row = container.querySelector(".holdingRow")!;
   assert.equal(row.children[1]!.textContent, "$0");
   assert.equal(row.children[2]!.textContent, "0%");
   assert.equal(row.children[3]!.textContent, "$0");
+  // With units behind it, the served `0.00` is a real amount under half a cent.
+  await render({ ...holding, value_usd: "0.00" });
+  assert.equal(container.querySelector(".holdingRow")!.children[1]!.textContent, "<$0.01");
 });

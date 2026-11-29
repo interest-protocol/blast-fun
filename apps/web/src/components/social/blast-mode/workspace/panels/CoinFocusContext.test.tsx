@@ -66,6 +66,13 @@ async function mount(t: TestContext, holders: readonly HomeHolderPosition[], wit
   return { container, cells };
 }
 
+// Fails if a holder worth under half a cent, served as `0.00`, reads `$0`.
+test("a holder's dust position reads <$0.01", async (t) => {
+  const { cells, container } = await mount(t, [{ ...ana, balance: "1", value_usd: "0.00" }], false);
+  assert.equal(cells("cell").length, 2);
+  assert.match(container.querySelector(".holderPosition b")!.textContent!, /^<\$0\.01$/);
+});
+
 test("the Thesis column: a fifth column after Avg entry, the holder's why, an empty cell without one", async (t) => {
   const { container, cells } = await mount(t, [kenji, ana, wallet], false);
   const head = [...container.querySelectorAll("th")].map((cell) => cell.textContent);

@@ -238,9 +238,14 @@ export function walletCoins(portfolio: SocialPortfolio | null): HoldingCoin[] {
     coinType: coin.coin_type, compactQuantityText: compactFigure(coin.balance, coin.decimals ?? null) ?? undefined,
     key: coin.presale_id ?? coin.coin_type, presaleId: coin.presale_id ?? null,
     ...curatedDisplay(coin), icon: coin.icon_url ?? "", round: !coin.presale_id,
-    usd: coin.value_usd === null ? null : Number(coin.value_usd), quantity: null,
+    usd: holdingUsd(coin), quantity: null,
     quantityText: walletAmount(coin.balance, coin.decimals), verifiedTeam: coin.verified_team === true,
   }))];
+}
+
+/** A holding's dollars. Under half a cent is served as `0.00`, so its exact value stands in for the row. */
+function holdingUsd(coin: Readonly<{ value_usd: string | null; value_usd_exact?: string | null }>): number | null {
+  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 
 function curatedDisplay(coin: Readonly<{ coin_type: string; symbol: string; name?: string | null }>) {
@@ -270,7 +275,7 @@ export function pageCoins(page: PortfolioCoinPage | undefined): HoldingCoin[] {
       coinType: coin.coin_type, compactQuantityText: compactFigure(coin.balance, coin.decimals ?? null) ?? undefined,
       key, category: coreCoin(coin.coin_type)?.category, presaleId: coin.presale_id ?? null, launchId: coin.launch_id ?? null, ...curatedDisplay(coin),
       icon: coin.icon_url ?? (key === "sui" || key === "usdc" ? `/blast-ui/coins/${key}.svg` : ""), round: !coin.presale_id,
-      usd: coin.value_usd === null ? null : Number(coin.value_usd), quantity: null, quantityText: walletAmount(coin.balance, coin.decimals),
+      usd: holdingUsd(coin), quantity: null, quantityText: walletAmount(coin.balance, coin.decimals),
       verifiedTeam: coin.verified_team === true,
     };
   });

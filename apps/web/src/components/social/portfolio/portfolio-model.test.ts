@@ -229,6 +229,13 @@ test("an explicit zero price on a holding is enough to report a priced subtotal"
   assert.deepEqual(portfolioCoverage({ ...portfolio, coins: [], coin_summary: { value_usd: null, known_value_usd: "0.00", has_priced_holdings: true, today: null } }), { knownUsd: 0 });
 });
 
+// Fails if a holding served as `0.00` with an exact value behind it writes `$0.00` on its row, or an exact zero stops being one.
+test("a Coins row under half a cent reads <$0.01, and a true zero stays $0.00", () => {
+  const row = (value_usd_exact: string) => ({ coin_type: "0x9::meme::MEME", symbol: "MEME", name: null, decimals: 9, balance: "1", value_usd: "0.00", value_usd_exact, icon_url: null, presale_id: null });
+  const values = pageCoins({ total: 2, page: 1, page_size: 20, coins: [row("0.0004"), row("0")] }).map((coin) => coinRow(coin, null, false).value);
+  assert.deepEqual(values, ["<$0.01", "$0.00"]);
+});
+
 test("each Coins row opens by its kind: presale page, coin page, coin sheet, or nothing for spam", () => {
   const presale = `0x${"1".repeat(64)}`;
   const launch = `0x${"2".repeat(64)}`;

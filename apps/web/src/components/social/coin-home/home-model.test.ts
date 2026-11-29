@@ -52,6 +52,7 @@ import {
   usdText,
   pnlText,
   portfolioText,
+  heldBehind,
   shareText,
 } from "./home-model";
 
@@ -303,8 +304,11 @@ test("the row's line: counts by direction (a sell never dropped), the tape's lin
 });
 
 test("a trader's portfolio, P&L and a holder's share as the row writes them", () => {
-  assert.equal(portfolioText("1234.50"), "$1.2K");
-  assert.equal(portfolioText(null), null);
+  assert.equal(portfolioText("1234.50", "1"), "$1.2K");
+  assert.equal(portfolioText(null, "1"), null);
+  // A served `0.00` is a zero only with nothing behind it; a total takes that from its priced holdings.
+  assert.deepEqual([portfolioText("0.00", "7"), portfolioText("0.00", "0")], ["<$0.01", "$0"]);
+  assert.deepEqual([heldBehind([{ balance: "7", value_usd: "0.00" }]), heldBehind([{ balance: "0", value_usd: "0.00" }]), heldBehind(undefined)], ["1", "0", "0"]);
   assert.deepEqual(pnlText("120.00"), { text: "+$120", tone: "up" });
   assert.deepEqual(pnlText("-45.10"), { text: "−$45", tone: "down" });
   assert.deepEqual(pnlText("0.00"), { text: "$0", tone: "flat" });
@@ -335,7 +339,7 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   assert.equal(only([priced("0.9999")]), "$0.9999");
   assert.equal(only([priced("0.005")]), "$0.01");
   // The same rule holds for a trader's portfolio and P&L; a P&L under half a cent stays flat.
-  assert.equal(portfolioText("0.30"), "$0.3");
+  assert.equal(portfolioText("0.30", "1"), "$0.3");
   assert.deepEqual(pnlText("0.30"), { text: "+$0.3", tone: "up" });
   assert.deepEqual(pnlText("-0.05"), { text: "−$0.05", tone: "down" });
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });

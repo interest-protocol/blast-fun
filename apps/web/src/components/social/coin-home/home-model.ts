@@ -365,9 +365,14 @@ export function dayVolumeText(
   return coin ? marketVolume(coin).text : null;
 }
 
-/** A portfolio's value for a tight row: `$1.2K`; null when it is not shown. */
-export function portfolioText(value: string | null): string | null {
-  return value === null ? null : dollars(Number(value));
+/** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
+export function portfolioText(value: string | null, atoms: string | null | undefined): string | null {
+  return value === null ? null : dollars(servedUsd(value, atoms));
+}
+
+/** A trader's total has no units of its own: a priced holding behind it makes a `0.00` total a real amount. */
+export function heldBehind(holdings: readonly Readonly<{ balance: string; value_usd: string | null }>[] | undefined): "1" | "0" {
+  return holdings?.some((holding) => holding.value_usd !== null && holding.balance !== "0") ? "1" : "0";
 }
 
 /**
