@@ -244,6 +244,15 @@ test("a pending server catalog leaves the hero visible, then seeds both observer
   await editSearch(container, "bl");
   await act(async () => settleQueries(client));
   assert.ok(requests.some((path) => new URL(path, "https://blast.test").searchParams.get("q") === "bl"));
+
+  client.removeQueries({ queryKey: bondingCatalogQuery("bonding", "progress", "", null).queryKey, exact: true });
+  await editSearch(container, "");
+  await act(async () => settleQueries(client));
+  const defaultCatalogReads = requests.filter((path) => {
+    const params = new URL(path, "https://blast.test").searchParams;
+    return params.get("catalog") === "bonding" && params.get("q") === "";
+  });
+  assert.equal(defaultCatalogReads.length, 1, "returning after eviction reads the catalog again");
 });
 
 test("an unavailable server seed falls back to the shared browser catalog request", async (t) => {

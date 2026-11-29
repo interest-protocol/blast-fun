@@ -5,6 +5,7 @@ import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { Suspense, use, useState, type ReactNode } from "react";
 
 import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -66,6 +67,23 @@ import styles from "./bonding.module.css";
 import { FeaturedCurve, MarketMetrics } from "./FeaturedCurve.tsx";
 
 type CatalogSeed = Promise<BondingCatalogSeed | null>;
+
+const consumedCatalogSeeds = new WeakMap<QueryClient, WeakSet<BondingCatalogSeed>>();
+
+function catalogSeedOptions(seed: BondingCatalogSeed | null, client: QueryClient) {
+  if (!seed) return {};
+  return {
+    initialData: () => {
+      // Both observers share this query. An evicted query must fetch instead of replaying the document seed.
+      const consumed = consumedCatalogSeeds.get(client) ?? new WeakSet<BondingCatalogSeed>();
+      if (consumed.has(seed)) return undefined;
+      consumed.add(seed);
+      consumedCatalogSeeds.set(client, consumed);
+      return seed.answer;
+    },
+    initialDataUpdatedAt: seed.nowMs,
+  };
+}
 type Tab = "bonding" | "graduated" | "mine";
 type CatalogPosition = Readonly<{ scope: string; cursors: readonly (string | null)[]; page: number }>;
 type CatalogView = Readonly<{
@@ -177,7 +195,7 @@ export function BondingScreen({ hero, catalogSeed }: Readonly<{
       <PageHeader title="Bonding" />
       {phone ? [controls, feature] : [feature, controls]}
       <div {...deferredSearch(normalized !== null && settled !== normalized)}>
-        <Suspense fallback={<div data-timing-state="pending"><CardsSkeleton /></div>}>
+        <Suspense fallback={<div className={styles.loadingBody} data-timing-state="pending"><CardsSkeleton /></div>}>
           <BondingViewResults
             address={address}
             catalogSeed={defaultSeed}
@@ -260,7 +278,7 @@ function LiveCurveSort({ sort, search, featured, catalogSeed, onSort }: Readonly
 }>) {
   const client = useAppQueryClient();
   const seed = catalogSeed ? use(catalogSeed) : null;
-  const read = useSeededQuery(bondingCatalogQuery("bonding", sort, search, null), seed?.answer, seed?.nowMs ?? 0, client);
+  const read = useQuery({ ...bondingCatalogQuery("bonding", sort, search, null), ...catalogSeedOptions(seed, client) }, client);
   const rows = pageOf(read.data)?.rows ?? [];
   // Show the sort while loading, then hide it if only the carousel's coins remain.
   const showSort = read.data ? rows.some((row) => !featured?.has(row.launchId)) : read.isFetching;
@@ -426,20 +444,18 @@ function CatalogResults({
   const cursor = paging.cursors[paging.page - 1] ?? null;
   const client = useAppQueryClient();
   const seed = catalogSeed && cursor === null ? use(catalogSeed) : null;
-  const read = useSeededQuery(
-    address
+  const read = useQuery({
+    ...(address
       ? {
           queryKey: ["blast", "me", "bonding-wallet", ownerScope, address, search, cursor],
-          queryFn: ({ signal }) =>
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
             readMyBondingLaunches(address, search, cursor, viewer.getAccessToken, signal),
           retry: false,
           staleTime: 15_000,
         }
-      : bondingCatalogQuery(tab === "graduated" ? "graduated" : "bonding", sort, search, cursor),
-    seed?.answer,
-    seed?.nowMs ?? 0,
-    client,
-  );
+      : bondingCatalogQuery(tab === "graduated" ? "graduated" : "bonding", sort, search, cursor)),
+    ...catalogSeedOptions(seed, client),
+  }, client);
   const nextCursor = pageOf(read.data)?.nextCursor ?? null;
   const selectPage = (next: number) => {
     if (
