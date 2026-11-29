@@ -40,6 +40,7 @@ import {
 import {
   bondingCatalogQuery,
   bondingFeaturedQuery,
+  discoveryTimingPending,
   pageOf,
   readMyBondingLaunches,
 } from "./bonding-client.ts";
@@ -121,6 +122,10 @@ function useBondingCatalogView() {
   return { view, normalized, settled, addresses, address, listRoot, changeView };
 }
 
+function deferredSearch(searching: boolean) {
+  return searching ? { "aria-busy": true, "data-timing-state": "pending" } as const : {};
+}
+
 /** Use the server's featured curves in the first paint when available. */
 export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null }> = {}) {
   const { view, normalized, settled, addresses, address, listRoot, changeView } = useBondingCatalogView();
@@ -150,7 +155,8 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
   function viewBonding() {
     changeView({ search: "", tab: "bonding" });
   }
-  const feature = tab === "bonding" && !search.trim() ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} details={hero?.details} nowMs={hero?.nowMs} /> : null;
+  const showFeatured = tab === "bonding" && !search.trim();
+  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
   // A list left with only carousel coins has nothing to arrange.
@@ -168,10 +174,10 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
     setWallet={(next) => { if (next !== address) changeView({ wallet: next }); }}
   />;
   return (
-    <div className={styles.page} ref={listRoot}>
+    <div className={styles.page} data-timed-page="bonding" ref={listRoot}>
       <PageHeader title="Bonding" />
       {phone ? [controls, feature] : [feature, controls]}
-      <div aria-busy={settled !== normalized || undefined}>
+      <div {...deferredSearch(normalized !== null && settled !== normalized)}>
         <BondingViewResults
           address={address}
           featured={shownAbove}
@@ -197,7 +203,7 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   sort: BondingSort;
   tab: Tab;
 }>) {
-  if (!searchValid) return <EmptyState framed title="Search is too long">Use up to 128 bytes for a name, ticker or address.</EmptyState>;
+  if (!searchValid) return <EmptyState framed timing="settled" title="Search is too long">Use up to 128 bytes for a name, ticker or address.</EmptyState>;
   if (tab === "mine") return <MyLaunches address={address} pagination={pagination} search={search} />;
   const activeSort = tab === "bonding" ? sort : "newest";
   return <CatalogResults
@@ -210,14 +216,15 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   />;
 }
 
-function FeaturedCurves({ heroes, answer, details, nowMs }: Readonly<{
+function FeaturedCurves({ heroes, answer, details, nowMs, pending }: Readonly<{
   heroes: readonly DiscoveryRow[];
   answer: DiscoveryResponse | undefined;
+  pending: boolean;
   details?: BondingHeroSeed["details"];
   nowMs?: number;
 }>) {
-  if (heroes.length === 0) return null;
-  return <section aria-label="Selected bonding curves">
+  if (heroes.length === 0) return pending ? <template data-timing-state="pending" /> : null;
+  return <section aria-label="Selected bonding curves" data-timing-state={pending ? "pending" : "settled"} data-timing-as-of={answer?.section.provenance?.timestampMs ?? undefined}>
     <FeaturedCarousel kind="bonding curves">
       {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} nowMs={nowMs} openingRound={answer?.openingRounds?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
     </FeaturedCarousel>
@@ -310,12 +317,12 @@ function MyLaunches({
     viewer.sessionPending ||
     (viewer.signedIn && account.status === "loading")
   )
-    return <CardsSkeleton />;
+    return <div data-timing-state="pending"><CardsSkeleton /></div>;
   if (!viewer.signedIn || account.status === "signed_out")
     return (
       <EmptyState
         framed
-        title="Sign in to see your launches"
+        timing="settled" title="Sign in to see your launches"
         action={
           <ButtonLink
             href={gate.signInHref}
@@ -335,7 +342,7 @@ function MyLaunches({
       <EmptyState
         framed
         role="alert"
-        title="Your wallets couldn’t load"
+        timing="pending" title="Your wallets couldn’t load"
         action={
           <Button onClick={account.refresh} size="sm">
             Try again
@@ -349,7 +356,7 @@ function MyLaunches({
     return (
       <EmptyState
         framed
-        title="No wallet linked"
+        timing="settled" title="No wallet linked"
         action={
           <ButtonLink href="/settings" size="sm">
             Link a wallet
@@ -426,17 +433,19 @@ function CatalogResults({
   };
   return (
     <>
-      <BondingResults
-        answer={read.data}
-        error={read.isError}
-        featured={featured}
-        nowMs={read.dataUpdatedAt}
-        onRetry={() => void read.refetch()}
-        onViewBonding={onViewBonding}
-        pending={read.isFetching}
-        tab={tab}
-        search={search}
-      />
+      <div data-timing-state={discoveryTimingPending(read) ? "pending" : "settled"} data-timing-as-of={read.data?.section.provenance?.timestampMs ?? undefined}>
+        <BondingResults
+          answer={read.data}
+          error={read.isError}
+          featured={featured}
+          nowMs={read.dataUpdatedAt}
+          onRetry={() => void read.refetch()}
+          onViewBonding={onViewBonding}
+          pending={read.isFetching}
+          tab={tab}
+          search={search}
+        />
+      </div>
       {read.data ? (
         <Pager
           hasMore={nextCursor !== null}

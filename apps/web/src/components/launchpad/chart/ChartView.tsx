@@ -46,7 +46,7 @@ export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 /** The coin page's chart library loads only when a chart is on screen. */
 const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineCoinChart.tsx"), {
   ssr: false,
-  loading: () => <span className={klineStyles.loadingFrame}><SkeletonBox className={klineStyles.loading} /></span>,
+  loading: () => <span className={klineStyles.loadingFrame} data-timing-state="pending"><SkeletonBox className={klineStyles.loading} /></span>,
 });
 
 export type ChartSourceName = "curve" | "venue";
@@ -234,7 +234,14 @@ function useChartViewControls({
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
-  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, ...drawing };
+  const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
+  const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
+  const timing = {
+    "data-timing-state": visible.length > 0 && visible.every(({ section }) => section?.state === "available" || section?.state === "empty") && !drawing.missingPriceUnits
+      ? "settled" : "pending",
+    "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
+  };
+  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -323,7 +330,7 @@ export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Re
   const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, updates, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
   if (props.compact) return <CompactChart view={view} />;
   return (
-    <div className={styles.chart}>
+    <div className={styles.chart} {...view.timing}>
       <ChartControlsPanel view={view} />
 
       <ChartLegend view={view} />
@@ -593,14 +600,14 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
-    </>} notices={view.geometry && <CompactSourceNotices view={view} />}>
+    </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>;
 }
 
-function CompactChartFrame({ head, notices, children }: Readonly<{
-  head?: ReactNode; notices?: ReactNode; children: ReactNode;
+function CompactChartFrame({ head, notices, timing, children }: Readonly<{
+  head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
 }>) {
   const chart = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -610,7 +617,7 @@ function CompactChartFrame({ head, notices, children }: Readonly<{
     <div className={styles.compactHead} ref={controls}>{head}</div>
     <ChartLastTrade />
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage} ref={plot}>{children}</div>
+      <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
       <div className={styles.plotNotices}>{notices}</div>
     </div>
   </div>;
@@ -661,7 +668,7 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
   const head = <div className={styles.compactTools} aria-hidden="true">
     <IntervalButtons controls={controls} />
   </div>;
-  return <CompactChartFrame head={head}><CompactPlotLoading /></CompactChartFrame>;
+  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}><CompactPlotLoading /></CompactChartFrame>;
 }
 
 function CompactPlotLoading() {

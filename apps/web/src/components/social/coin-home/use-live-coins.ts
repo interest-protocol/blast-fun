@@ -8,12 +8,18 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { homeCoinKey } from "./home-model";
 
 /** A held row can outlive the HTTP page that provided it. */
-export type RankedCoin = HomeCoin & Readonly<{ readCheckpoint?: number }>;
-type RankingOptions = Readonly<{ paused?: boolean; revision?: number; holdIncoming?: boolean; checkpoint?: number }>;
+export type RankedCoin = HomeCoin & Readonly<{ readCheckpoint?: number; readAsOf?: number; retainedMarketAsOf?: number | null }>;
+type RankingOptions = Readonly<{ paused?: boolean; revision?: number; holdIncoming?: boolean; checkpoint?: number; asOf?: number }>;
 
 function freshValues(coins: readonly RankedCoin[], latest: readonly RankedCoin[] | undefined): readonly RankedCoin[] {
   const fresh = new Map((latest ?? []).map(coin => [homeCoinKey(coin), coin]));
-  return coins.map(coin => fresh.get(homeCoinKey(coin)) ?? coin);
+  return coins.map(coin =>
+    fresh.get(homeCoinKey(coin)) ?? keepHeldCoin(coin));
+}
+
+function keepHeldCoin(coin: RankedCoin): RankedCoin {
+  if ("retainedMarketAsOf" in coin) return coin;
+  return { ...coin, retainedMarketAsOf: coin.readAsOf ?? null };
 }
 
 /** Membership of this page, independent of changes to rank or to a coin's figures. */
@@ -37,8 +43,10 @@ function shouldAdopt(shown: RankingState, latest: readonly RankedCoin[] | undefi
 }
 
 /** Hold positions when paused, but keep the last observed values. View changes and explicit updates adopt the whole result. */
-export function useLiveCoins(read: readonly HomeCoin[] | undefined, key: string, { paused = false, revision = 0, holdIncoming = false, checkpoint }: RankingOptions = {}): readonly RankedCoin[] {
-  const latest = useMemo(() => checkpoint === undefined ? read : read?.map(coin => ({ ...coin, readCheckpoint: checkpoint })), [read, checkpoint]);
+export function useLiveCoins(read: readonly HomeCoin[] | undefined, key: string, { paused = false, revision = 0, holdIncoming = false, checkpoint, asOf }: RankingOptions = {}): readonly RankedCoin[] {
+  const latest = useMemo(() => checkpoint === undefined && asOf === undefined
+    ? read
+    : read?.map(coin => ({ ...coin, readCheckpoint: checkpoint, readAsOf: asOf })), [read, checkpoint, asOf]);
   const [shown, setShown] = useState(() => ({
     key, revision, from: latest, seen: latest,
     coins: freshValues(savedListContent<readonly RankedCoin[]>(key) ?? latest ?? [], latest),

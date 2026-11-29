@@ -139,7 +139,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   if (!poolCoin) {
     return (
       <>
-        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />} />
+        <PageHeader title={<span className="ticker">{coin.name}</span>} sub={<Ticker symbol={coin.symbol} />}
+          timing={{ "data-timed-page": "coin", "data-timing-state": "settled" }} />
         <CoinTypeTag coinType={coin.coinType} />
       </>
     );

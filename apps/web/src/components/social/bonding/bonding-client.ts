@@ -18,6 +18,13 @@ export function pageOf(answer: DiscoveryResponse | undefined) {
     : null;
 }
 
+export function discoveryTimingPending(read: Readonly<{
+  data?: DiscoveryResponse; isError: boolean; isStale: boolean; isPlaceholderData: boolean;
+}>) {
+  const state = read.data?.section.state;
+  return read.isError || read.isStale || read.isPlaceholderData || (state !== "available" && state !== "empty");
+}
+
 /** Home's highlighted curve: the closest live one, never a slur or a coin about the founder. */
 export function closestLiveCurve(answer: DiscoveryResponse | undefined) {
   return pageOf(answer)?.rows.find((row) => row.lifecycle === "live" && row.progressBps !== null && isHighlightable(row));

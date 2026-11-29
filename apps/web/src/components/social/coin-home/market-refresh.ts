@@ -21,7 +21,9 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     if (coin.lifecycle !== "migrated" || coin.price_usd !== null || !before || before.coin_type !== coin.coin_type || before.price_as_of_ms === null) return coin;
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
-    const retained = { ...coin, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
+    const priorPage = old as { as_of?: { timestamp_ms?: number } };
+    const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : priorPage.as_of?.timestamp_ms;
+    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
           total_supply: coin.live_inputs.total_supply,

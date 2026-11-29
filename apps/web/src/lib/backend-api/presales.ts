@@ -2,8 +2,10 @@ import "server-only";
 import { headers } from "next/headers";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import {
+  featuredPresalesAsOf,
   socialPresaleListPath,
   socialPresalePath,
+  type FeaturedPresalesRead,
   type SocialPresaleDetail,
   type SocialPresaleListPage,
   type SocialPresaleSummary,
@@ -41,14 +43,11 @@ export function presaleBackendPageReads(dependencies: Dependencies) {
         (page) => page.presales.length,
         (page) => page.next_cursor,
       ),
-    featured: async (): Promise<SocialPresaleSummary[]> =>
-      withoutTestPresales(
-        (
-          await json<{ presales: SocialPresaleSummary[] }>(
-            await read("/api/social/presales/featured"),
-          )
-        ).presales,
-      ),
+    featured: async (): Promise<FeaturedPresalesRead> => {
+      const response = await read("/api/social/presales/featured");
+      const { presales } = await json<{ presales: SocialPresaleSummary[] }>(response);
+      return { presales: withoutTestPresales(presales), asOfMs: featuredPresalesAsOf(response.headers) };
+    },
     detail: async (id: string): Promise<SocialPresaleDetail | null> => {
       const response = await read(socialPresalePath(id));
       return response.status === 404

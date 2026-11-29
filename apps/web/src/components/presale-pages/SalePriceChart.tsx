@@ -68,7 +68,7 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   const hasLine = points.length >= 2;
   const liveActivity = useContext(ChartTradeContext)?.placement === "headline";
   return (
-    <div className={coinStyles.market} data-sale-market="">
+    <div className={coinStyles.market} data-sale-market="" data-timing-state={loading || failed ? "pending" : "settled"}>
       <ChartCard head={<MarketPriceRow price={NO_VALUE} activity={liveActivity && <ChartLastTrade placement="headline" playSound />} />}>
         <div className={cx("trading-market-actions")}>
           {trade}

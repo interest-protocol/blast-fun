@@ -16,9 +16,13 @@ export function PageHeader({
   sub,
   actions,
   titleId,
-}: Readonly<{ title: ReactNode; sub?: ReactNode; actions?: ReactNode; titleId?: string }>) {
+  timing,
+}: Readonly<{ title: ReactNode; sub?: ReactNode; actions?: ReactNode; titleId?: string; timing?: Readonly<{
+  "data-timed-page": "coin";
+  "data-timing-state": "settled";
+}> }>) {
   return (
-    <header className={styles.phead} data-page-head="">
+    <header className={styles.phead} data-page-head="" {...timing}>
       <div>
         <h1 id={titleId}>{title}</h1>
         {sub ? <div className={styles.sub}>{sub}</div> : null}

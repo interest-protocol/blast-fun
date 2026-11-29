@@ -38,6 +38,18 @@ import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
 
+function listTiming({ data, isError, isPlaceholderData }: Readonly<{
+  data?: Readonly<{ as_of?: AsOf }>;
+  isError: boolean;
+  isPlaceholderData: boolean;
+}>) {
+  const stamp = data?.as_of;
+  return {
+    timingAsOf: stamp?.timestamp_ms,
+    timingPending: !data || isError || isPlaceholderData || (stamp?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS,
+  };
+}
+
 /** What every source list shares: the view and the clock. */
 export type ListProps = Readonly<{
   source: HomeSource;
@@ -51,6 +63,8 @@ export type ListProps = Readonly<{
   marketLoading?: boolean;
   /** Sales whose market cap is loading on this list: listed since its last read, until its one re-read settles (`useListedRefresh`). */
   loadingMarkets?: ReadonlySet<string>;
+  timingAsOf?: number;
+  timingPending?: boolean;
   /** Discover's tab (its stage and order) and how a header changes the order; the other sources keep their own order. */
   stage?: HomeStage;
   sort?: HomeSort;
@@ -146,13 +160,13 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   if (result) return <>
     {controls}
     {empty ? null : <ListHead {...head} table={false} />}
-    <div aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
+    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
   </>;
   return (
     <>
       {controls}
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Rows are grid list items that restack on a phone and slide when ranks move; a native table cannot take that layout, so ARIA table roles give the sorted headers their columns. */}
-      <div aria-label="Coins" data-source={props.source} role="table">
+      <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} data-source={props.source} role="table">
         <ListHead {...head} />
         <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
@@ -312,6 +326,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const rankings = useRankings(settled?.coins, JSON.stringify(query), {
     holdIncoming: holdNewCoins(query),
     checkpoint: settled?.as_of?.checkpoint,
+    asOf: settled?.as_of?.timestamp_ms,
   });
   const coins = previous?.coins ?? rankings.coins;
   const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);
@@ -336,7 +351,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: data !== undefined && read.isFetching }}
+        props={{ ...props, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
         result={result}
         empty={data === undefined ? error !== null : coins.length === 0}
         swapping={previous !== undefined}
@@ -427,11 +442,11 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
   const loadingMarkets = useListedRefresh(listCoins, coins, read);
   useLastPage(props.page, settled?.pages, props.onPage);
   const accountState = followingAccountState(viewer);
-  if (accountState) return accountState;
+  if (accountState) return <div data-timing-state={!viewer.sessionPending && !viewer.signedIn ? "settled" : "pending"}>{accountState}</div>;
   const refresh = () => void read.refetch({ cancelRefetch: false });
   const error = listReadError(read, data !== undefined, refresh);
   if (data === undefined || (read.isPlaceholderData && coins.length === 0)) {
-    return error ?? <PendingPanel label="Loading coins" />;
+    return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   }
   return (
     <>
@@ -444,7 +459,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         swapping={read.isPlaceholderData}
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: read.isFetching, loadingMarkets }}
+        props={{ ...props, marketLoading: read.isFetching, loadingMarkets, ...listTiming(read) }}
         result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
         empty
       />
@@ -492,24 +507,24 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   const shown = useLiveSaleRows(pageCoins);
   const loadingMarkets = useListedRefresh(pageCoins, shown, query);
   useLastPage(props.page, query.data === undefined ? undefined : pages, props.onPage);
-  if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
-  if (!viewer.signedIn) return <SignInState what="your watchlist" />;
-  if (snapshot.status === "loading" || snapshot.status === "idle") return <PendingPanel label="Loading your watchlist" />;
+  if (viewer.sessionPending) return <div data-timing-state="pending"><PendingPanel label="Restoring your session" /></div>;
+  if (!viewer.signedIn) return <div data-timing-state="settled"><SignInState what="your watchlist" /></div>;
+  if (snapshot.status === "loading" || snapshot.status === "idle") return <div data-timing-state="pending"><PendingPanel label="Loading your watchlist" /></div>;
   if (snapshot.status === "error") {
-    return <EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" />;
+    return <div data-timing-state="pending"><EmptyState action={<Button onClick={retryWatchlist} size="sm">Retry</Button>} listEmpty role="alert" title="Your watchlist couldn’t load" /></div>;
   }
   if (ids.length === 0) {
-    return <EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState>;
+    return <div data-timing-state="settled"><EmptyState action={<ButtonLink href="/presale" size="sm">Browse presales</ButtonLink>} title="No saved coins">Save a coin to follow it here.</EmptyState></div>;
   }
   const refresh = () => void query.refetch({ cancelRefetch: false });
   const error = listReadError(query, query.data !== undefined, refresh);
-  if (query.data === undefined) return error ?? <PendingPanel label="Loading coins" />;
+  if (query.data === undefined) return <div data-timing-state="pending">{error ?? <PendingPanel label="Loading coins" />}</div>;
   const missing = query.data.missing;
   return (
     <>
       <ResultsAnnouncement props={props} count={liveCoins.length} pages={pages} />
       <FreshnessNote asOf={query.data.as_of} />
-      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, loadingMarkets }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
+      <CoinList coins={shown} props={{ ...props, page, marketLoading: query.isFetching, loadingMarkets, ...listTiming(query) }} end={<>{missing.length > 0 ? <ul className={styles.list}>{missing.map((id) => <UnavailableRow key={id} presaleId={id} />)}</ul> : null}{listPager(props, page, pages, liveCoins.length)}</>} />
       {error}
       {snapshot.ids.size > HOME_COINS_MAX_IDS ? <p className={styles.caughtUp}>Showing your {HOME_COINS_MAX_IDS} most recently saved. Older saved sales are on the presales page’s Watchlist.</p> : null}
     </>

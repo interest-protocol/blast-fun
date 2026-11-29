@@ -6,7 +6,7 @@ import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState
 
 import { HOME_SOURCES, HOME_TRADERS_LIMIT, type HomeCoinsPage, type HomeQuery, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
-import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
+import type { FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts";
 import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 
 import { blastModeCovering, onUncover } from "../blast-mode/live/mode-cover";
@@ -96,7 +96,7 @@ export type CoinHomeProps = Readonly<{
   initial: HomeCoinsPage | null;
   initialState: HomeViewState;
   /** The server's reads of Blast's pins (presales, bonding curves); null when a read failed, and the browser then asks. */
-  pinned?: Readonly<{ presales: readonly SocialPresaleSummary[] | null; curves: BondingHeroSeed | null; seed: string }>;
+  pinned?: Readonly<{ presales: FeaturedPresalesRead | null; curves: BondingHeroSeed | null; seed: string }>;
   /** The server's traders read; null when hidden or failed. */
   traders: HomeTradersPage | null;
   posts?: SocialFeedPage | null;
@@ -256,7 +256,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   return (
 
     // While lists are late, one line stands in for every section whose list came back empty (CoinHome.module.css).
-    <div ref={listRoot} className={styles.home} data-late={late || undefined}>
+    <div ref={listRoot} className={styles.home} data-timed-page="home" data-timing-state={late ? "pending" : undefined} data-late={late || undefined}>
       <PageHeader actions={phone ? undefined : customize} title="Home" />
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
@@ -286,14 +286,14 @@ function DiscoverTabs({ state, query, onChange, panelId, children }: Readonly<{ 
 
 function DiscoverSource({ read, props, query }: DiscoverProps) {
   return (
-    <Suspense fallback={<div className={styles.pending}><DiscoverPending props={props} /></div>}>
+    <Suspense fallback={<div className={styles.pending} data-timing-state="pending"><DiscoverPending props={props} /></div>}>
       <HomeRead read={read}>{(data) => <DiscoverList initial={data} props={props} query={query} />}</HomeRead>
     </Suspense>
   );
 }
 
 function HomePending({ rows }: Readonly<{ rows: number }>) {
-  return <div className={styles.pending}><TableCard><ListSkeleton rows={rows} /></TableCard></div>;
+  return <div className={styles.pending} data-timing-state="pending"><TableCard><ListSkeleton rows={rows} /></TableCard></div>;
 }
 
 function HomeRead<Data>({ read, children }: Readonly<{ read: SectionSeed<Data>; children: (data: Data | null) => ReactNode }>) {

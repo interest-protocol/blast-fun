@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
+import type { FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts";
 
 import { CspStyles } from "#web/components/presale-pages/csp-style.tsx";
 import { eligibleFeatured, shuffleFeaturedBy } from "#web/components/presale-pages/featured-model.ts";
@@ -16,14 +16,14 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSeededQuery } from "#web/lib/query/seed.ts";
 
-import { bondingCatalogQuery, bondingFeaturedQuery, closestLiveCurve, closestLiveCurveQuery, pageOf } from "../bonding/bonding-client.ts";
+import { bondingCatalogQuery, bondingFeaturedQuery, closestLiveCurve, closestLiveCurveQuery, discoveryTimingPending, pageOf } from "../bonding/bonding-client.ts";
 import { FeaturedCurve } from "../bonding/FeaturedCurve.tsx";
 import { featuredPresalesQuery } from "../queries.ts";
 
 /** Pins are editorial and change rarely, so Home asks once a minute (the Bonding board asks every 15 s). */
 const PIN_POLL_MS = 60_000;
 
-function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: QueryClient) {
+function useClosestLiveCurve(featured: DiscoveryResponse | undefined, featuredPending: boolean, client: QueryClient) {
   // With no pins, reuse the Bonding hero's already ranked live curve and its refresh.
   const heroCurve = featured?.featured === false ? closestLiveCurve(featured) : undefined;
   const ranking = useQuery({
@@ -37,9 +37,13 @@ function useClosestLiveCurve(featured: DiscoveryResponse | undefined, client: Qu
     ...closestLiveCurveQuery(cursor),
     refetchInterval: (query) => pollInterval(PIN_POLL_MS, query),
   }, client);
-  if (heroCurve) return { row: heroCurve, metrics: featured?.metrics };
-  if (rankedCurve) return { row: rankedCurve, metrics: ranking.data?.metrics };
-  return { row: closestLiveCurve(laterPages.data), metrics: laterPages.data?.metrics };
+  if (heroCurve) return { row: heroCurve, answer: featured, pending: featuredPending };
+  if (rankedCurve) return { row: rankedCurve, answer: ranking.data, pending: discoveryTimingPending(ranking) };
+  return {
+    row: closestLiveCurve(laterPages.data),
+    answer: laterPages.data,
+    pending: discoveryTimingPending(ranking) || (cursor !== null && discoveryTimingPending(laterPages)),
+  };
 }
 
 export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPresales = null, curves: seededCurves = null }: Readonly<{
@@ -48,38 +52,46 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
   nowMs: number;
   initialPinSeed: string;
   /** The server's reads of the two pin lists, so the bar is in the first paint; null when a read failed (the browser then asks). */
-  presales?: readonly SocialPresaleSummary[] | null;
+  presales?: FeaturedPresalesRead | null;
   curves?: BondingHeroSeed | null;
 }>) {
   const client = useAppQueryClient();
   const presales = useSeededQuery({ ...featuredPresalesQuery(), refetchInterval: (query) => pollInterval(PIN_POLL_MS, query) }, seededPresales, nowMs, client);
   const curves = useSeededQuery({ ...bondingFeaturedQuery(), refetchInterval: (query) => pollInterval(PIN_POLL_MS, query) }, seededCurves?.answer, seededCurves?.nowMs ?? nowMs, client);
   const [seed] = useState(() => initialPinSeed);
-  const sales = eligibleFeatured(presales.data ?? [], now);
+  const sales = eligibleFeatured(presales.data?.presales ?? [], now);
   const pinnedCurves = curves.data?.featured === true ? (pageOf(curves.data)?.rows ?? []) : [];
-  const { row: nearest, metrics } = useClosestLiveCurve(curves.data, client);
+  const curvesPending = discoveryTimingPending(curves);
+  const { row: nearest, answer: closestRead, pending: closestPending } = useClosestLiveCurve(curves.data, curvesPending, client);
   const closestCurve = nearest && !pinnedCurves.some((row) => row.coinType === nearest.coinType) ? nearest : undefined;
   const curveRows = closestCurve ? [...pinnedCurves, closestCurve] : pinnedCurves;
   const slides = shuffleFeaturedBy([
     ...sales.map((sale) => ({ id: `presale:${sale.presale_id}`, sale })),
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
-  if (slides.length === 0) return null;
+  const presalesPending = !presales.data || presales.isError || presales.isStale;
+  const fundingAsOf = presales.data?.asOfMs;
+  const fundingTiming = { pending: presalesPending || fundingAsOf === undefined, asOf: fundingAsOf };
+  const waiting = closestPending || presalesPending || curvesPending;
+  if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
     <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} timing={fundingTiming} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;
+          const answer = featured ? curves.data : closestRead;
           return (
             <FeaturedCurve
               className={`card ${styles.curve}`}
               featured={featured}
               key={slide.id}
-              metrics={(featured ? curves.data?.metrics : metrics)?.[row.launchId]}
+              metrics={answer?.metrics?.[row.launchId]}
+              timingPending={featured ? curvesPending : closestPending}
+              timingAsOf={answer?.section.provenance?.timestampMs ?? undefined}
               nowMs={now}
               // Only a pin can be in its opening round; the closest curve is live.
               openingRound={curves.data?.openingRounds?.[row.launchId]}

@@ -92,9 +92,9 @@ export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedP
     }
     pagination.onPage(page);
   };
-  if (!query.data || (items.length === 0 && query.isError)) return <TableCard>{query.isError ? <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Posts couldn’t load" /> : <ListSkeleton rows={3} />}</TableCard>;
+  if (!query.data || (items.length === 0 && query.isError)) return <TableCard timing="pending">{query.isError ? <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Posts couldn’t load" /> : <ListSkeleton rows={3} />}</TableCard>;
   const delayed = (query.data.asOf?.lag_ms ?? 0) > SOCIAL_FEED_DELAYED_LAG_MS;
-  return <TableCard>
+  return <TableCard timing={delayed || query.isError || query.isPlaceholderData ? "pending" : "settled"} asOf={query.data.asOf?.timestamp_ms} maxAgeMs={SOCIAL_FEED_DELAYED_LAG_MS}>
     {delayed ? <p className={styles.marketNotice} role="status">Activity is delayed.</p> : null}
     {query.isError ? <p className={styles.marketNotice} role="alert">Posts couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
     {items.length === 0 ? <EmptyState listEmpty title="No posts yet" /> : <>

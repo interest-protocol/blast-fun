@@ -29,11 +29,13 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
   return { ...read, readAt };
 }
 
+const unframed = (chart: ReactNode) => chart;
+
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
  */
-export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered }: Readonly<{
+export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
   quote?: Readonly<{ symbol: string; decimals: number }>;
   initialControls: ChartControls;
@@ -42,6 +44,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   price?: ChartPriceUpdate | null;
   /** Shown instead while the market read does not know this pool. */
   uncovered?: ReactNode;
+  /** Wrap the chart and its fallback in the page's card. */
+  frame?: (chart: ReactNode) => ReactNode;
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
@@ -141,7 +145,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
 
-  if (unknown) return uncovered;
+  if (unknown) return frame(uncovered);
   const view = <ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
@@ -163,5 +167,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     onRefresh={() => void stream.current?.refresh()}
   />;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
-  return live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
+  const content = live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
+  return frame(content);
 }

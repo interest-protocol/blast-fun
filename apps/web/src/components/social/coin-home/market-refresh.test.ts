@@ -16,7 +16,9 @@ test("Home retains quiet-pool observations and real zero, with their actual time
 test("partial market failures keep observed values without giving them a fresh timestamp", () => {
   const before = { presale_id: "a", coin_type: "type-a", lifecycle: "migrated", price_usd: "0", price_as_of_ms: 1000, fdv_usd: "0", change_24h_bps: 0, change_24h_from_ms: 900 } as HomeCoin;
   const missing = { ...before, price_usd: null, price_as_of_ms: null, fdv_usd: null, change_24h_bps: null, change_24h_from_ms: undefined };
-  assert.deepEqual(retainMarketValues({ coins: [before] }, { coins: [missing] }).coins, [before]);
+  const held = retainMarketValues({ coins: [before], as_of: { timestamp_ms: 1500 } }, { coins: [missing], as_of: { timestamp_ms: 1600 } });
+  assert.deepEqual(held.coins, [{ ...before, retainedMarketAsOf: 1500 }]);
+  assert.deepEqual(retainMarketValues(held, { coins: [missing], as_of: { timestamp_ms: 1700 } }).coins, held.coins);
   const inputs = { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, baselines_until_ms: 2000 };
   const fullDay = { ...before, change_24h_from_ms: undefined, live_inputs: { ...inputs, open_24h_usd: "1", open_24h_until_ms: 1800, price_checkpoint: 4 } };
   const next = { ...missing, change_24h_from_ms: 1200, live_inputs: { ...inputs, open_24h_usd: "2", open_24h_until_ms: 1900, baselines_until_ms: 2100 } };
@@ -34,7 +36,7 @@ test("partial market failures retain each standalone coin's own observed price",
   }) as HomeCoin;
   const before = [native("type-cetus", "0.25", 1000), native("type-bluefin", "0.75", 2000)];
   const missing = before.map(coin => ({ ...coin, price_usd: null, price_as_of_ms: null }));
-  assert.deepEqual(retainMarketValues({ coins: before }, { coins: missing }).coins, before);
+  assert.deepEqual(retainMarketValues({ coins: before }, { coins: missing }).coins, before.map(coin => ({ ...coin, retainedMarketAsOf: null })));
 });
 
 test("market retries are bounded, respect Retry-After and refuse auth retries", () => {

@@ -147,7 +147,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     created.overrideXAxis({ createTicks: ({ bounding, defaultTicks }) => ticksInside(defaultTicks, bounding.width) });
     chart.current = created;
     created.setDataLoader({
-      getBars: ({ callback }) => callback([...shown.current], false),
+      getBars: ({ callback }) => {
+        callback([...shown.current], false);
+        if (shown.current.length > 0) element.dataset.timingState = "settled";
+      },
       subscribeBar: ({ callback }) => { push.current = callback; },
       unsubscribeBar: () => { push.current = null; },
     });
@@ -197,6 +200,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       cancelAnimationFrame(marksFrame.current);
       chart.current = null;
       push.current = null;
+      element.dataset.timingState = "pending";
       dispose(element);
     };
   }, [view]);
@@ -325,7 +329,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       <BubbleStage>
         <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <Floats hovered={view.hovered} />
-        <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot=""
+        <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
         {traders && <PeopleBubbles chart={chart} bars={bars} interval={interval} coinTrades={coinTrades} quoteDecimals={quoteDecimals} quoteUsd={tradeUsd} topInset={8} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />

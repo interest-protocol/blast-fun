@@ -22,6 +22,16 @@ export async function publicJson<Body>(
   contract: SocialResponseBody<Body>,
   options: PublicJsonOptions = {},
 ): Promise<Body> {
+  const { data } = await publicJsonResponse(path, what, contract, options);
+  return data;
+}
+
+export async function publicJsonResponse<Body>(
+  path: string,
+  what: string,
+  contract: SocialResponseBody<Body>,
+  options: PublicJsonOptions = {},
+): Promise<Readonly<{ data: Body; headers: Headers }>> {
   let response: Response;
   try {
     response = await gatedFetch(path, {
@@ -38,7 +48,7 @@ export async function publicJson<Body>(
   if (!response.ok) throw responseError(body, response, `${what} could not load. Try again.`);
 
   const parsed = parseSocialResponse(contract, body);
-  if (parsed) return parsed.data;
+  if (parsed) return { data: parsed.data, headers: response.headers };
   throw options.invalidResponse?.() ?? new QueryTransientError(
     `${what} returned an unreadable response. Try again.`,
     response.status,
