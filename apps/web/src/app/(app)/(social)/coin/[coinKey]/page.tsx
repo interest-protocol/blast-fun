@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
@@ -16,7 +17,7 @@ import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
-import { initialMarketDependencies, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
+import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
@@ -179,9 +180,11 @@ async function renderLaunchCoin(
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
   const chart = chartWithAllInterval(coinChartOptions(page, browserMarket, requestedControls), chartQuery, savedControls);
-  const [initialChart, initialActivity] = await Promise.all([
+  // The quote's dollar rate rides with the first HTML (TanStack's server hydration), so the market cap paints with it.
+  const [initialChart, initialActivity, quoteRate] = await Promise.all([
     market && typeof chart !== "string" ? readChartSnapshot(chart.source, chart.initialControls, market, Date.now()) : undefined,
     market ? readActivityPage(launchId, listStart(launchId, anchor), market) : undefined,
+    market ? initialQuoteRate(identity.quoteType, new Headers(requestHeaders)) : null,
   ]);
   const slots = coinTerminalSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
@@ -192,7 +195,9 @@ async function renderLaunchCoin(
   const healthy = refreshMs === HEALTHY_REFRESH_MS && page.confirmed && browserMarket !== null;
   return (
     <LiveScreen enabled={flags.liveScreen}>
-      <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      <HydrationBoundary state={quoteRate ?? undefined}>
+        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+      </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>
   );

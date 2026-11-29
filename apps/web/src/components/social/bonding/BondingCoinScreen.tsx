@@ -5,6 +5,7 @@ import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-am
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
+import { changeBps as moveBps } from "@blast/core/modules/social/prices/change.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
@@ -463,13 +464,13 @@ function CoinMarket({ snapshot, page, chart, activity, poolKey, checkpoint, expe
   const liveOn = useLiveScreen() && expected !== null && page.confirmed;
   const live = useLiveCoin({ coin: snapshot.identity.coinType, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
   const stats = statsAfterRead(live.stats, checkpoint);
-  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats);
   useReportListening(live.live);
   const graduated = snapshot.lifecycle === "migrated";
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
   const price = useChartPrice(poolKey, null, page.launchId);
+  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, { units: priceUnits(view), price: price?.price ?? null, receivedAt });
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   // A phone reads the last trade under the chart (CSS shows one of the two), so the candles sit right under the price.
   const recent = context && <ChartLastTrade placement="headline" />;
@@ -520,7 +521,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   }, useAppQueryClient());
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
-  return { coin, fresh: statsAfterRead(streamed, data?.as_of.checkpoint ?? null), isLoading };
+  return { coin, clockMs: data?.clock_ms ?? null, fresh: statsAfterRead(streamed, data?.as_of.checkpoint ?? null), isLoading };
 }
 
 /**
@@ -534,12 +535,22 @@ function useHomeDayVolume(coinType: string | null, streamed: LiveCoinStats | nul
 }
 
 /**
- * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read; a quiet coin's
- * stream has no trade a day back to measure from, so Home's move (or an older streamed one) stands.
+ * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
+ * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
+ * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current.
  */
-function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null): number | null {
-  const { coin, fresh } = useHomeCoin(coinType, streamed);
-  return fresh?.changeBps ?? coin?.change_24h_bps ?? streamed?.changeBps ?? null;
+function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, live: Readonly<{
+  units: PriceUnits | null; price: string | null; receivedAt: number | null;
+}>): number | null {
+  const { coin, clockMs, fresh } = useHomeCoin(coinType, streamed);
+  const rate = useCoinPriceCurrency()?.rate ?? null;
+  if (fresh?.changeBps != null) return fresh.changeBps;
+  if (!coin) return null;
+  const inputs = coin.live_inputs;
+  const observedAt = Math.max(live.receivedAt ?? 0, clockMs ?? 0);
+  if (!inputs || !live.units || live.price === null || observedAt >= (inputs.open_24h_until_ms ?? inputs.baselines_until_ms)) return coin.change_24h_bps;
+  const prices = poolPrices(live.units.memeDecimals, live.units.quoteDecimals, rate);
+  return prices.usd ? moveBps(prices.price(live.price), inputs.open_24h_usd) ?? coin.change_24h_bps : coin.change_24h_bps;
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{

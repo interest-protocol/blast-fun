@@ -826,5 +826,6 @@ test("after a long hide a failed or older read on return marks the chart delayed
   older.loads.shift()!.resolve(answer(5));
   await settle();
   assert.equal(older.prices.at(-1), null, "a read behind the shown history proves nothing");
+  assert.equal(older.sections.at(-1)?.state, "stale", "the history stays, marked delayed");
   assert.equal(older.statuses.at(-1), "recovering");
 });

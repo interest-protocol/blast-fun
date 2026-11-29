@@ -284,5 +284,6 @@ test("a raw address used as a name is shortened; real names and callsigns stay w
   assert.equal(personName({ display_name: " Ana Lee ", callsign: "ana" }), "Ana Lee");
   assert.equal(personName({ display_name: "  ", callsign: "ana" }, "@"), "@ana");
   assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }), "0x1a2b…8b9c");
+  assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }, "@"), "0x1a2b…8b9c");
   assert.equal(personName({ display_name: "0xdeadbeef", callsign: "ana" }), "0xdeadbeef");
 });

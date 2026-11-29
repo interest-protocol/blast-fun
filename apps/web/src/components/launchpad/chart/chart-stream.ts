@@ -277,10 +277,15 @@ export class ChartStream {
     const pool = this.pools.get(key)!;
     this.voidReads(pool);
     this.invalidatePrice(key);
-    if (pool.section?.state === "available") {
-      pool.section = { ...pool.section, state: "stale", reason: "stream-reconnecting" };
-      this.options.onSection(key, pool.section, pool.page?.migration ?? null);
-    }
+    this.markStale(key);
+  }
+
+  /** The shown history is no longer proven current: it stays on screen, marked delayed. */
+  private markStale(key: string): void {
+    const pool = this.pools.get(key)!;
+    if (pool.section?.state !== "available") return;
+    pool.section = { ...pool.section, state: "stale", reason: "stream-reconnecting" };
+    this.options.onSection(key, pool.section, pool.page?.migration ?? null);
   }
 
   /** The pool loses its fence and every read in flight or waiting to retry. */
@@ -347,8 +352,12 @@ export class ChartStream {
       const parked = pool.parked;
       pool.parked = false;
       this.adoptRead(key, answer, Math.max(required, pool.reach ?? 0));
-      // A price kept past its proof while the tab was hidden ends unless this read brought a newer one.
-      if (parked && pool.priceHeld) this.invalidatePrice(key);
+      // A price kept past its proof while the tab was hidden ends unless this read brought a newer one,
+      // and the history it sat on is no longer proven current either.
+      if (parked && pool.priceHeld) {
+        this.invalidatePrice(key);
+        this.markStale(key);
+      }
     } catch {
       if (!current()) return;
       pool.parked = false;
