@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { socialRequestAuth, type AccessTokenSource } from "../social-fetch.ts";
+import { BONDING_CATALOG_PAGE_SIZE, bondingCatalogPath } from "#web/lib/bonding-catalog.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { parseDiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { BondingSort } from "@blast/core/modules/launchpad-discovery/bonding.ts";
@@ -51,9 +52,7 @@ function fetchBondingPage(
   limit: number,
   signal?: AbortSignal,
 ) {
-  const query = new URLSearchParams({ catalog: stage, sort, q: search, limit: String(limit) });
-  if (cursor) query.set("cursor", cursor);
-  return fetchBondingCatalog(`${DISCOVERY_PATH}?${query}`, signal);
+  return fetchBondingCatalog(bondingCatalogPath(stage, sort, search, cursor, limit), signal);
 }
 
 export async function readBondingCatalog(
@@ -61,7 +60,7 @@ export async function readBondingCatalog(
   sort: BondingSort,
   search: string,
   cursor: string | null,
-  limit = 12,
+  limit = BONDING_CATALOG_PAGE_SIZE,
   signal?: AbortSignal,
 ) {
   const read = (next: string | null) => fetchBondingPage(stage, sort, search, next, limit, signal);
@@ -90,8 +89,7 @@ export function legacyCoinMarketQuery() {
   return queryOptions({
     queryKey: ["blast", "public", "legacy-coin-market"],
     queryFn: async ({ signal }) => {
-      const query = new URLSearchParams({ catalog: "graduated", sort: "newest", q: "", limit: "12" });
-      const { legacyMarket, legacyFdvUsd } = await fetchBondingCatalog(`${DISCOVERY_PATH}?${query}`, signal);
+      const { legacyMarket, legacyFdvUsd } = await fetchBondingCatalog(bondingCatalogPath("graduated", "newest", "", null), signal);
       return { legacyMarket, legacyFdvUsd };
     },
     retry: false,
@@ -112,7 +110,7 @@ export function bondingCatalogQuery(
   return {
     queryKey: ["blast", "public", "bonding-catalog", stage, sort, search, cursor],
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<DiscoveryResponse> =>
-      readBondingCatalog(stage, sort, search, cursor, 12, signal),
+      readBondingCatalog(stage, sort, search, cursor, BONDING_CATALOG_PAGE_SIZE, signal),
     retry: false,
     staleTime: 15_000,
   };
