@@ -258,7 +258,10 @@ available for the next check.
 Solana has its own guard, because a signed transaction can be checked on chain
 until its blockhash expires.
 
-- **EVM:** the SDK builds the request with `getSwapFromEvmTxPayload(..., {
+- **EVM:** the card reads the chosen wallet’s active network from its provider.
+  Picking another EVM chain switches the same wallet when needed. The card
+  listens for network changes made in the wallet and verifies the network again
+  before opening a wallet prompt. The SDK builds the request with `getSwapFromEvmTxPayload(..., {
   evmProvider })` on Mayan's RPC for that chain; the wallet sends it through its
   EIP-1193 provider (viem wallet client). Approvals use `getEvmSwapApproveTxs`
   only. No permits in v1: `Erc20Permit` is `{v, r, s}`, which smart-contract
@@ -465,7 +468,7 @@ wherever Bridge is on.
   - on EVM, the SDK's transaction goes to Mayan's Forwarder contract.
 
   The check runs on a fresh quote at each press, and again after the allowance
-  and price reads, right before the send. Before an approval or a send, the card
+  read, right before the send. Before an approval or a send, the card
   also stops if it has closed or another wallet is now connected. "Closed" starts
   when the sheet starts closing, not when its close motion ends: no new wallet
   request goes out for that press, even if the sheet is opened again.
@@ -515,21 +518,14 @@ wherever Bridge is on.
   HTTP status, so this reads its error shapes in 16.1.0: every refusal has a
   `data` key and Mayan's own 5xx answer has none. Check it again on each SDK
   upgrade; the card tests run the real SDK against a local price API.
-- **Loss check (Jose, 2026-11-28).** At the send press the card compares the
-  dollars sent with the minimum received, in Blast's own prices. Up to 3%: one
-  press. Above 3%: a pop-up names the loss and a second press sends. Nothing is
-  blocked. When only the fixed fee puts it above 3%, it says "Send more". A
-  receipt estimate with a variable protocol fee also needs a second press.
-  An unavailable USD price skips the loss check. The quote still shows and
-  checks the token minimum for routes with an enforceable minimum. Blast has
-  no USD price for POL or most tokens. A stale price or one that takes more
-  than 5 seconds to load also counts as unavailable. ETH and SOL use wrapped
-  coin prices on Sui.
+- **Receipt review (Jose, 2026-11-29).** The card uses Mayan’s quoted token
+  amounts and slippage. A refreshed quote with a lower minimum or different
+  receipt terms is shown for review. A variable protocol fee still needs a
+  second press. Bridge does not compare the quote to Blast’s USD price feeds.
 - **Requests.** Mayan: one POST per settled amount, at most 2.5 per second for
   a card being typed in; at 10,000 visible tabs with 1% typing, 250 per second
   (calculated). Each POST asks three routes; how Mayan counts that is
-  unmeasured. Blast: at most one batched price read per send press, reused for
-  10 seconds, with no polling. Per send, only the SDK's chain reads
+  unmeasured. Per send, the SDK reads the wallet network and calls its chain RPCs
   (unmeasured). Status polling follows Mayan's docs: every 2 s per pending
   bridge, so 0.5 rps (calculated). We send no API key: Mayan recommends
   starting without one and asking when rate limits are hit.

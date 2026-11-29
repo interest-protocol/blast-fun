@@ -16,7 +16,7 @@ import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
 import { assertSendTarget, guardQuote, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
-import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
+import { abortableProvider, alignEvmChain, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
 import { verifySolanaExpiry, type SolanaExpiry } from "./solana-expiry.ts";
 import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -52,18 +52,31 @@ export function mayanSdk(): BridgeSdk {
   const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal, walletStep: WalletStep, record = (provider: Eip1193) => provider): Promise<string> => {
     signal.throwIfAborted();
     const chainId = CHAINS[chain].chainId!;
-    const provider = await wallet.provider();
+    const provider = await alignEvmChain(
+      { ...wallet, switchChain: (next) => walletStep(() => wallet.switchChain(next)) },
+      chain,
+      () => !signal.aborted,
+    );
+    signal.throwIfAborted();
+    if (!provider) throw wrongEvmChain(chain);
     const withPrompt: Eip1193 = {
       request: (args) => args.method === "eth_requestAccounts" || args.method === "eth_sendTransaction"
         ? walletStep(() => provider.request(args))
         : provider.request(args),
     };
-    // After a close, no request reaches the wallet, so no prompt opens. The network is
-    // given, not detected: ethers retries a failed detection every second, forever.
-    signal.throwIfAborted();
-    const signer = await new BrowserProvider(abortableProvider(record(withPrompt), signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
-    const walletChainId = Number(await signer.provider.send("eth_chainId", []));
-    if (walletChainId !== chainId) throw new Error(`Wallet is on chain ${walletChainId}, not ${chain}`);
+    // Verify before any prompt, including an unlock or an approval. Do this before
+    // the send record, so a wrong network never leaves an uncertain submission.
+    const recording = record(withPrompt);
+    const guarded: Eip1193 = {
+      async request(args) {
+        if (args.method === "eth_requestAccounts" || args.method === "eth_sendTransaction") {
+          if (await readEvmChain(provider) !== chainId) throw wrongEvmChain(chain);
+          signal.throwIfAborted();
+        }
+        return recording.request(args);
+      },
+    };
+    const signer = await new BrowserProvider(abortableProvider(guarded, signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
     return signer.sendUncheckedTransaction({ ...transaction, chainId });
   };
 

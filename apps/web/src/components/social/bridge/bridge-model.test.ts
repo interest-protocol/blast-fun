@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
-import { asksFirst, bridgeOutLoss } from "./bridge-safety.ts";
 import {
   actionDisabled,
   actionLabel,
@@ -170,13 +169,4 @@ test("the balance line cuts to six places, never rounds up, and never shows a he
   assert.equal(bridgeBalanceText(1_000_000_000n, 6), "1,000", "grouping starts at one thousand exactly");
   assert.equal(bridgeBalanceText(500_000_000n, 18), "0.0000000005");
   assert.equal(bridgeBalanceText(0n, 18), "0");
-});
-
-test("a direct Solana USDC estimate needs a second press even if the estimated loss is below 3%", async () => {
-  const loss = await bridgeOutLoss({
-    sent: 20, minimum: 19.8, from: "USDC", chain: "solana", to: "USDC",
-    read: async () => { throw new Error("USDC needs no price"); },
-  });
-  assert.deepEqual(loss, { kind: "unknown", reason: "fee" });
-  assert.equal(asksFirst(loss), true);
 });

@@ -157,6 +157,54 @@ for (const only of [FAST, MCTP]) {
   });
 }
 
+test("inbound send switches the source connector before asking it to sign", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const base = recordingWallet(sent);
+  const order: string[] = [];
+  let active = 10;
+  const wallet: EvmWallet = {
+    ...base,
+    switchChain: async (next) => { order.push(`switch:${next}`); active = next; },
+    provider: async () => {
+      const provider = await base.provider();
+      return { request: async (args) => {
+        if (args.method === "eth_chainId") return `0x${active.toString(16)}`;
+        if (args.method === "eth_sendTransaction") order.push(`sign:${active}`);
+        return provider.request(args);
+      } };
+    },
+  };
+  const hash = await sdk.send(quote, REQUEST, wallet, () => undefined, new AbortController().signal);
+  assert.equal(hash, HASH);
+  assert.deepEqual(order, ["switch:8453", "sign:8453"]);
+});
+
+test("an inbound network change during gas estimation prevents signing and never holds the next send", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const base = recordingWallet(sent);
+  let active = 8453;
+  const wallet: EvmWallet = {
+    ...base,
+    provider: async () => {
+      const provider = await base.provider();
+      return { request: async (args) => {
+        if (args.method === "eth_chainId") return `0x${active.toString(16)}`;
+        if (args.method === "eth_estimateGas") active = 10;
+        return provider.request(args);
+      } };
+    },
+  };
+  await assert.rejects(sdk.send(quote, REQUEST, wallet, () => assert.fail("no signature"), new AbortController().signal));
+  assert.deepEqual(sent, []);
+  assert.equal(readEvmSubmission(SOURCE), null);
+});
+
 test("a quote expiring during wallet setup never opens a signing prompt or saves a send record", async (t) => {
   const start = Date.now();
   const quote = fresh(FAST);

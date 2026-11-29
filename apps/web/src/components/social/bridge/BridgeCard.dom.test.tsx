@@ -4,8 +4,7 @@ import test, { type TestContext } from "node:test";
 import { addresses } from "@mayanfinance/swap-sdk";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { MAYAN_BRIDGE_NETWORKS, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
-import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
@@ -19,7 +18,7 @@ Object.defineProperty(navigator, "locks", { configurable: true, value: {
 } });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { priceQuery } = await import("../prices/price-client.ts");
+const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
@@ -45,7 +44,7 @@ function evmWallet(name: string, address: string, connectedAt: number, left: str
     meta: { name },
     disconnect: () => void left.push(name),
     switchChain,
-    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async () => null }),
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => method === "eth_chainId" ? "0x2105" : null }),
   };
 }
 
@@ -69,7 +68,7 @@ function sourceWallets(connects: Connects, evm: boolean): PrivySourceWallets {
  * Privy provider anywhere above the card, which is the real `BridgeCard`
  * behind `BridgeScreen`'s lazy import.
  */
-async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, signedIn = !reverseEnabled, getAccessToken?: () => Promise<string>) {
+async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, signedIn = !reverseEnabled, getAccessToken?: () => Promise<string>, inSheet = false) {
   const container = dom.document.createElement("div");
   // Menus draw into the Blast UI root.
   container.setAttribute("data-blast-ui", "");
@@ -79,16 +78,19 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
   const session: PrivySession = privySessionValue(null, false, load, () => () => undefined);
   const client = createTestQueryClient();
   const screen = <BridgeScreen blastAddress={BLAST} onSignIn={() => undefined} reverseEnabled={reverseEnabled} signedIn={signedIn} />;
-  await act(async () => root.render(withQueryClient(client,
+  const render = (open: boolean) => act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
-        {getAccessToken ? <SocialViewerProvider signedIn={signedIn} getAccessToken={getAccessToken} sessionIdentity="wallet">{screen}</SocialViewerProvider> : screen}
+        {inSheet
+          ? <Sheet labelledBy="bridge-title" onRequestClose={() => undefined} open={open}>{screen}</Sheet>
+          : getAccessToken ? <SocialViewerProvider signedIn={signedIn} getAccessToken={getAccessToken} sessionIdentity="wallet">{screen}</SocialViewerProvider> : screen}
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
+  await render(true);
   return {
     store,
-    client,
+    sheet: render,
     text: () => container.textContent ?? "",
     amountInput: () => container.querySelector<HTMLInputElement>("input[inputmode=decimal]"),
     primary: () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]"),
@@ -181,7 +183,7 @@ test("dev Bridge flips its selected chain and keeps the right wallet type", asyn
   }
 });
 
-function mockBridgeOutQuote(t: TestContext, chain: MayanBridgeNetwork = "base") {
+function mockBridgeOutQuote(t: TestContext, chain: MayanBridgeNetwork = "base", onPrepare?: () => void) {
   const network = MAYAN_BRIDGE_NETWORKS[chain];
   const sui = normalizeStructTag("0x2::sui::SUI");
   const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
@@ -216,6 +218,10 @@ function mockBridgeOutQuote(t: TestContext, chain: MayanBridgeNetwork = "base") 
       } });
     }
     requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
+    if (init?.method === "POST" && url.pathname.endsWith("/mayan-bridge-out")) {
+      onPrepare?.();
+      return Response.json({ status: "no_route" });
+    }
     if (url.searchParams.has("balance_coin")) {
       return Response.json({ address: BLAST, coin_type: sui, atoms: "1000000000", as_of_ms: Date.now() });
     }
@@ -269,35 +275,9 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     await act(async () => card.primary()?.click());
     assert.equal(quotes.length, quoteCount);
 
-    const motion = recordAnimations();
-    await card.enterAmount("1");
-    await waitFor(() => card.primary()?.getAttribute("aria-disabled") !== "true", "the funded amount can proceed");
-    const sui = normalizeStructTag("0x2::sui::SUI");
-    const eth = "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH";
-    for (const [id, price_usd] of [[sui, "10"], [eth, "1"]]) {
-      card.client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id, window: "24h" }).queryKey, {
-        presale_id: null,
-        coin_type: id,
-        tier: "5m",
-        from_ms: 0,
-        points: [],
-        price_usd,
-        price_24h_usd: null,
-        change_24h_bps: null,
-        day_open_usd: null,
-        day_open_ms: null,
-        price_as_of_ms: Date.now(),
-      });
-    }
-    await act(async () => card.primary()?.click());
-    const lossDialog = () => [...dom.document.querySelectorAll("[role=dialog]")].find((dialog) => dialog.textContent?.includes("You might lose"));
-    await waitFor(lossDialog, "the loss confirmation opens before preparation", 3_000);
     await act(async () => card.store.publish(sourceWallets([], false)));
-    await act(async () => motion.finishAll());
-    assert.equal(lossDialog(), undefined);
-    assert.equal(card.amountInput()?.disabled, false);
     assert.equal(card.primary()?.textContent, "Connect Base wallet");
-    assert.notEqual(card.primary()?.getAttribute("aria-disabled"), "true");
+    assert.equal(card.amountInput()?.disabled, false);
     assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
   } finally {
     await card.unmount();
@@ -305,66 +285,209 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
 });
 
 
-for (const [chain, outcome] of [
-  ["base", "switch"], ["ethereum", "switch"], ["polygon", "switch"],
-  ["optimism", "already"], ["base", "stay"], ["base", "disconnect"],
-] as const) {
-  test(`outbound ${chain} wallet confirmation uses the destination network (${outcome})`, async (t) => {
-    const { requests } = mockBridgeOutQuote(t, chain);
-    const { chainId, label, native } = MAYAN_BRIDGE_NETWORKS[chain];
-    let activeChain: number = MAYAN_BRIDGE_NETWORKS.optimism.chainId;
-    const order: string[] = [];
-    let finishSwitch = () => {};
-    const switchPending = new Promise<void>((resolve) => { finishSwitch = resolve; });
-    const wallet = {
-      ...evmWallet("MetaMask", SOURCE, 1),
-      // The connector's cached chain can lag the provider.
-      switchChain: async (next: number) => {
-        order.push(`switch:${next}`);
-        if (outcome === "disconnect") await switchPending;
-        if (outcome !== "stay") activeChain = next;
+type Card = Awaited<ReturnType<typeof mount>>;
+
+async function selectChain(card: Card, side: "From" | "To", before: string, after: string) {
+  await act(async () => card.button(`${side} ${before}. Change chain`)!.click());
+  const option = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === after), after);
+  await act(async () => option.click());
+}
+
+type NetworkWalletOptions = Readonly<{
+  name?: string;
+  beforeSwitch?: () => Promise<void>;
+  replaceProvider?: boolean;
+  sign?: string;
+}>;
+
+function networkWallet(initial: number, options: NetworkWalletOptions = {}) {
+  const left: string[] = [];
+  const steps: string[] = [];
+  let active = initial;
+  const subscriptions = new Set<(chainId: unknown) => void>();
+  function provider(): Eip1193 {
+    const listeners = new Set<(chainId: unknown) => void>();
+    return {
+      on: (_event, listener) => { listeners.add(listener); subscriptions.add(listener); },
+      removeListener: (_event, listener) => { listeners.delete(listener); subscriptions.delete(listener); },
+      request: async ({ method }) => {
+        if (method === "eth_chainId") return `0x${active.toString(16)}`;
+        if (method === "personal_sign") {
+          steps.push(`sign:${active}`);
+          return options.sign ?? null;
+        }
+        throw new Error(`Unexpected wallet request ${method}`);
       },
-      getEthereumProvider: async () => ({ request: async ({ method }: { method: string }) => {
-        order.push(method === "personal_sign" ? `sign:${activeChain}` : method);
-        return method === "eth_chainId" ? `0x${activeChain.toString(16)}` : null;
-      } }),
     };
-    const card = await mount(() => new Promise(() => undefined), true, true, async () => "test-token");
+  }
+  let currentProvider = provider();
+  const wallet = {
+    ...evmWallet(options.name ?? "MetaMask", SOURCE, 1, left),
+    chainId: `eip155:${initial}`, // Privy's cached value deliberately never updates.
+    switchChain: async (next: number) => {
+      steps.push(`switch:${next}`);
+      await options.beforeSwitch?.();
+      active = next;
+      if (options.replaceProvider) currentProvider = provider();
+    },
+    getEthereumProvider: async () => currentProvider,
+  };
+  return {
+    wallet, left, steps, subscriptions,
+    setNetwork: (next: number) => {
+      active = next;
+      for (const changed of subscriptions) changed(`0x${next.toString(16)}`);
+    },
+  };
+}
+
+for (const side of ["From", "To"] as const) {
+  test(`${side} chain selection switches the connected wallet across every supported EVM network`, async () => {
+    dom.window.localStorage.clear();
+    const source = networkWallet(MAYAN_BRIDGE_NETWORKS.base.chainId);
+    const card = await mount(() => new Promise(() => undefined), true, true);
     try {
-      await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
-      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
-      await act(async () => flip.click());
-      if (chain !== "base") {
-        await act(async () => card.button("To Base. Change chain")!.click());
-        const option = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((item) => item.textContent === label), label);
-        await act(async () => option.click());
+      await act(async () => card.store.publish(privyWallets([source.wallet], () => undefined)));
+      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "direction switch");
+      if (side === "To") await act(async () => flip.click());
+      let before = "Base";
+      const expected = [];
+      const networks = MAYAN_BRIDGE_NETWORK_IDS.filter((id) => id !== "base" && id !== "solana");
+      for (const id of [...networks, "base"] as const) {
+        const { label, chainId } = MAYAN_BRIDGE_NETWORKS[id];
+        await selectChain(card, side, before, label);
+        expected.push(`switch:${chainId}`);
+        await waitFor(() => card.primary()?.textContent === "Bridge" && !card.primary()?.hasAttribute("aria-busy"), `wallet ready on ${label}`);
+        assert.deepEqual(source.steps, expected, `only a network switch was requested for ${label}`);
+        assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
+        before = label;
       }
-      await card.enterAmount("1");
-      await waitFor(() => card.text().includes(`Minimum receive0.97025053 ${native}On ${label}`) &&
-        card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
-      await act(async () => card.primary()?.click());
-      if (outcome === "disconnect") {
-        await waitFor(() => order.includes(`switch:${chainId}`), "the switch is pending", 2_500);
-        await act(async () => card.store.publish(sourceWallets([], false)));
-        await act(async () => finishSwitch());
-        await waitFor(() => card.primary()?.textContent === "Connect Base wallet" && !card.primary()?.hasAttribute("aria-busy"), "the disconnected wallet is released");
-      } else {
-        await waitFor(() => /Wallet confirmation cancelled|Switch your wallet to/.test(card.text()), "the wallet prompt finishes", 2_500);
-      }
-      assert.doesNotMatch(card.text(), /Blast can’t price|Loss unknown/);
-      assert.deepEqual(order, {
-        already: ["eth_chainId", `sign:${chainId}`],
-        switch: ["eth_chainId", `switch:${chainId}`, "eth_chainId", `sign:${chainId}`],
-        stay: ["eth_chainId", `switch:${chainId}`, "eth_chainId"],
-        disconnect: ["eth_chainId", `switch:${chainId}`],
-      }[outcome]);
-      assert.equal(requests.some((request) => request.startsWith("POST ") && request.includes("mayan-bridge-out")), false);
+      await selectChain(card, side, "Base", "Solana");
+      assert.equal(card.primary()?.textContent, "Connect Solana wallet");
+      assert.deepEqual(source.steps, expected);
+      assert.deepEqual(source.left, [], "chain changes preserve the connection");
     } finally {
-      finishSwitch();
       await card.unmount();
     }
   });
 }
+
+for (const chain of ["base", "ethereum", "polygon", "avalanche"] as const) {
+  test(`outbound ${chain} signs on the selected network before requesting a bridge`, async (t) => {
+    dom.window.localStorage.clear();
+    const { chainId, label, native } = MAYAN_BRIDGE_NETWORKS[chain];
+    const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId, { sign: `0x${"ff".repeat(65)}` });
+    const { requests } = mockBridgeOutQuote(t, chain, () => source.steps.push("prepare"));
+    const card = await mount(() => new Promise(() => undefined), true, true, async () => "test-token");
+    try {
+      await act(async () => card.store.publish(privyWallets([source.wallet], () => undefined)));
+      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "direction switch");
+      await act(async () => flip.click());
+      if (chain === "base") {
+        assert.equal(card.primary()?.textContent, "Switch to Base");
+        await selectChain(card, "To", "Base", "Base");
+      } else {
+        await selectChain(card, "To", "Base", label);
+      }
+      await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is on the selected network");
+      assert.deepEqual(source.steps, [`switch:${chainId}`]);
+      await card.enterAmount("1");
+      await waitFor(() => card.text().includes(`Minimum receive0.97025053 ${native}On ${label}`) &&
+        card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
+      await act(async () => card.primary()?.click());
+      await waitFor(() => source.steps.includes("prepare"), "the signed bridge request", 3_000);
+      assert.deepEqual(source.steps, [`switch:${chainId}`, `sign:${chainId}`, "prepare"]);
+      assert.ok(!requests.some((request) => request.endsWith("/prices")));
+      assert.doesNotMatch(dom.document.body.textContent ?? "", /You might lose|Loss unknown/);
+      assert.deepEqual(source.left, []);
+    } finally {
+      await card.unmount();
+    }
+  });
+}
+
+test("a rejected switch leaves the wallet connected, and a replacement provider reports changes", async () => {
+  dom.window.localStorage.clear();
+  let reject = true;
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.arbitrum.chainId, { replaceProvider: true, beforeSwitch: async () => {
+    if (reject) throw Object.assign(new Error("User rejected the request"), { code: 4001 });
+  } });
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([source.wallet], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => /Switch your wallet to Ethereum/.test(card.text()), "the declined switch is explained");
+    assert.equal(card.primary()?.textContent, "Switch to Ethereum");
+    assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
+    reject = false;
+    await act(async () => card.primary()?.click());
+    await waitFor(() => card.primary()?.textContent === "Bridge", "the retry switches without reconnecting");
+    assert.equal(source.subscriptions.size, 1, "the old provider listener was removed");
+    await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+    assert.equal(card.primary()?.textContent, "Switch to Ethereum", "an external change immediately blocks Bridge");
+    await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.avalanche.chainId));
+    await selectChain(card, "From", "Ethereum", "Avalanche");
+    await waitFor(() => card.primary()?.textContent === "Bridge", "already on the selected chain");
+    assert.deepEqual(source.steps, ["switch:1", "switch:1"], "selecting the wallet's current chain does not request a switch");
+    assert.deepEqual(source.left, []);
+  } finally {
+    await card.unmount();
+    assert.equal(source.subscriptions.size, 0);
+  }
+});
+
+test("a pending switch cannot block a replacement connector or open a signature", async () => {
+  dom.window.localStorage.clear();
+  const previous = Promise.withResolvers<void>();
+  const old = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId, { beforeSwitch: () => previous.promise });
+  const replacement = networkWallet(MAYAN_BRIDGE_NETWORKS.polygon.chainId, { name: "Rabby" });
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([old.wallet], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => old.steps.length === 1 && card.primary()?.hasAttribute("aria-busy"), "the old switch is pending");
+    await act(async () => card.store.publish(privyWallets([replacement.wallet], () => undefined)));
+    await waitFor(() => card.primary()?.textContent === "Switch to Ethereum" && !card.primary()?.hasAttribute("aria-busy"), "replacement wallet can switch");
+    await act(async () => card.primary()?.click());
+    await waitFor(() => card.primary()?.textContent === "Bridge", "replacement wallet switched");
+    await act(async () => previous.resolve());
+    assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /Rabby/);
+    assert.deepEqual(old.steps, ["switch:1"]);
+    assert.deepEqual(replacement.steps, ["switch:1"]);
+  } finally {
+    previous.resolve();
+    await card.unmount();
+  }
+});
+
+test("closing Bridge during the wallet network read prevents a delayed switch prompt", async () => {
+  dom.window.localStorage.clear();
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.base.chainId);
+  const held = Promise.withResolvers<Eip1193>();
+  let reads = 0;
+  const wallet = {
+    ...source.wallet,
+    getEthereumProvider: () => ++reads === 1 ? source.wallet.getEthereumProvider() : held.promise,
+  };
+  const motion = recordAnimations();
+  const card = await mount(() => new Promise(() => undefined), true, true, undefined, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
+    await waitFor(() => card.primary()?.textContent === "Bridge", "the initial network was read");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => reads === 2, "the network read is pending");
+    await card.sheet(false);
+    assert.ok(card.button("From Ethereum. Change chain"), "the closing card is still mounted");
+    await act(async () => held.resolve(await source.wallet.getEthereumProvider()));
+    assert.deepEqual(source.steps, [], "closing prevents a late wallet prompt");
+  } finally {
+    held.resolve(await source.wallet.getEthereumProvider());
+    motion.finishAll();
+    await card.unmount();
+  }
+});
 
 test("a transaction-only Solana account gets an explanation before the Bridge button", async () => {
   const card = await mount(() => new Promise(() => undefined), true, true);

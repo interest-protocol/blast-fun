@@ -25,7 +25,7 @@ export function ChainChoice({ chain, disabled, onChange, side }: Readonly<{ chai
     >
       <BlastMenuRadioGroup onValueChange={(next: string) => onChange(next as BridgeChain)} value={chain}>
         {BRIDGE_CHAINS.map((key) => (
-          <BlastMenuRadioItem closeOnClick className={styles.chainOption} key={key} label={CHAINS[key].label} value={key}>
+          <BlastMenuRadioItem closeOnClick className={styles.chainOption} key={key} label={CHAINS[key].label} onClick={key === chain ? () => onChange(key) : undefined} value={key}>
             <BridgeLogo size={24} src={CHAINS[key].logo} />
             <b>{CHAINS[key].label}</b>
             {key === chain ? <CheckIcon strong /> : null}

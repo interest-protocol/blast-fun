@@ -1,12 +1,55 @@
 import type { Quote } from "@mayanfinance/swap-sdk";
 
+import { PublicError } from "#web/lib/errors.ts";
+
 import type { BridgeChain } from "./bridge-config.ts";
 import type { BridgeRequest } from "./bridge-guard.ts";
-import { transferState, type DestinationToken, type SourceToken, type TransferState } from "./bridge-model.ts";
+import { CHAINS, transferState, type DestinationToken, type SourceToken, type TransferState } from "./bridge-model.ts";
 import type { SolanaSubmissionState } from "./solana-expiry.ts";
 
 /** An EIP-1193 provider, as Privy's `getEthereumProvider()` returns it. */
-export type Eip1193 = Readonly<{ request(args: { method: string; params?: unknown[] | object }): Promise<unknown> }>;
+type ChainListener = (chainId: unknown) => void;
+
+export type Eip1193 = Readonly<{
+  request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
+  on?(event: "chainChanged", listener: ChainListener): unknown;
+  removeListener?(event: "chainChanged", listener: ChainListener): unknown;
+}>;
+
+export function evmChainId(value: unknown): number | null {
+  if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export async function readEvmChain(provider: Eip1193): Promise<number | null> {
+  return evmChainId(await provider.request({ method: "eth_chainId" }));
+}
+
+export function wrongEvmChain(chain: BridgeChain): PublicError {
+  return new PublicError(`Switch your wallet to ${CHAINS[chain].label}, then try Bridge again.`, { code: "bridge_wallet_wrong_chain" });
+}
+
+/** Read the selected connector, then confirm its actual network after any switch. */
+export async function alignEvmChain(
+  wallet: EvmWallet, chain: BridgeChain, current: () => boolean, onSwitch?: () => void,
+): Promise<Eip1193 | null> {
+  const expected = CHAINS[chain].chainId;
+  if (expected === null || !current()) return null;
+  let provider = await wallet.provider();
+  if (!current()) return null;
+  const active = await readEvmChain(provider);
+  if (!current()) return null;
+  if (active !== expected) {
+    onSwitch?.();
+    await wallet.switchChain(expected).catch(() => { throw wrongEvmChain(chain); });
+    if (!current()) return null;
+    provider = await wallet.provider();
+    if (!current()) return null;
+    if (await readEvmChain(provider) !== expected) throw wrongEvmChain(chain);
+  }
+  return current() ? provider : null;
+}
 
 /**
  * The wallet's provider, refusing every new request once `signal` aborts:

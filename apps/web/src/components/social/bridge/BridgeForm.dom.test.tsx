@@ -26,7 +26,6 @@ const { GC_MS } = await import("#web/lib/query/client.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { BridgeForm } = await import("./BridgeForm.tsx");
 const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
-const { SUI_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
 const { mayanSdk } = await import("./mayan-sdk.ts");
 
 // Live Mayan quotes captured 2026-11-26 with placeholder addresses (the guard tests use the same file).
@@ -176,9 +175,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
 
 const newCalls = (): Calls => ({ quotes: [], sends: 0, approves: 0, arrived: 0 });
 
-// At these prices the recorded Blink quotes lose under 3%, so a press sends. A test of the loss check sets its own prices.
-beforeEach((t) => {
-  stubPrices(t as TestContext, { SOL: { usd: "70" }, SUI: { usd: "0.67" } });
+beforeEach(() => {
   dom.window.localStorage.clear();
 });
 
@@ -963,6 +960,37 @@ test("an accepted new rate drops its note even when the wallet then says no", as
   }
 });
 
+test("replacing an EVM connector during SDK preparation aborts before the wallet prompt", async () => {
+  const calls = newCalls();
+  const entered = Promise.withResolvers<void>();
+  const proceed = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  const sdk = fakeSdk(calls, [QUOTE]);
+  const form = await mount({
+    ...sdk,
+    send: async (_quote, _request, _wallet, _afterSign, signal) => {
+      signals.push(signal);
+      entered.resolve();
+      await proceed.promise;
+      signal.throwIfAborted();
+      assert.fail("the replaced connector must not see a signing prompt");
+    },
+  }, calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await act(async () => form.button().click());
+    await entered.promise;
+    await form.rerender(evm());
+    assert.equal(signals[0]?.aborted, true, "the same address on another connector invalidates the old press");
+    await act(async () => proceed.resolve());
+    await waitFor(() => !form.button().hasAttribute("aria-busy"), "the old press is released");
+  } finally {
+    proceed.resolve();
+    await form.unmount();
+  }
+});
+
 test("a busy Bridge button stays focusable, so focus has somewhere to come back to", async () => {
   const calls = newCalls();
   const freshQuote = Promise.withResolvers<Quote>();
@@ -984,7 +1012,7 @@ test("a busy Bridge button stays focusable, so focus has somewhere to come back 
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(form.button().getAttribute("aria-busy"), "true");
     // The line above the button says what the wait is for; the spinner already names it to a screen reader.
-    assert.equal(form.container.querySelector("p[aria-hidden=true]")?.textContent, "Confirm in your wallet.");
+    await waitFor(() => form.container.querySelector("p[aria-hidden=true]")?.textContent === "Confirm in your wallet.", "the wallet prompt renders");
     // Chrome drops focus to the page when a focused button turns natively disabled.
     assert.equal(form.button().hasAttribute("disabled"), false);
     const quotes = calls.quotes.length;
@@ -1269,7 +1297,7 @@ test("a different source wallet asks for a quote bound to it", async () => {
   }
 });
 
-// Mayan's live quotes: the summary above the button and the loss check.
+// Recorded Mayan quotes for the receipt summary and rate review.
 
 /** Mayan's price API on this machine: the real SDK talks to it, so errors and request bodies are the SDK's own. */
 async function fakeMayan(t: TestContext, reply: (asked: number) => Readonly<{ status: number; body: string }>) {
@@ -1308,48 +1336,19 @@ function realQuotes(calls: Calls): BridgeSdk {
 /** `deadline64` moved past the real clock, which the adapter reads. */
 const answering = (quote: Quote) => JSON.stringify({ quotes: [{ ...quote, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] });
 
-type Priced = Readonly<{ usd: string; ageMs?: number }>;
-
-/** The coins the loss check reads: SUI, and the wrapped coins on Sui that price ETH and SOL. */
-const PRICED = new Map([
-  [SUI_COIN_TYPE, "SUI"],
-  ["0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH", "ETH"],
-  ["0xb7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN", "SOL"],
-] as const);
-
-/** Blast's price route: each coin asked answers with its price here, or has no entry. */
-function stubPrices(t: TestContext, prices: Readonly<{ ETH?: Priced; SOL?: Priced; SUI?: Priced }>, status = 200) {
-  const asked: string[][] = [];
-  const real = globalThis.fetch;
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    const coins = new URL(String(input), "http://127.0.0.1").searchParams.getAll("coin");
-    // Anything else is the real SDK talking to the fake Mayan.
-    if (coins.length === 0) return real(input, init);
-    asked.push(coins);
-    const listed = coins.flatMap((coin) => {
-      const name = PRICED.get(coin);
-      const price = name && prices[name];
-      return price ? [{ presale_id: null, coin_type: coin, tier: "5m", from_ms: 0, points: [], price_usd: price.usd, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, price_as_of_ms: LIVE_NOW - (price.ageMs ?? 1_000) }] : [];
-    });
-    return Response.json({ window: "24h", clock_ms: LIVE_NOW, prices: listed, as_of: { checkpoint: 1, timestamp_ms: LIVE_NOW, lag_ms: 0 } }, { status });
-  });
-  return asked;
-}
-
 /** A card on the clock of the 2026-11-28 quotes. */
 const liveCard = (sdk: BridgeSdk, calls: Calls) => mount(sdk, calls, evm(), {}, { at: LIVE_NOW });
 
-/** The loss sheet only: the token picker is a dialog too. */
-const sheet = () => [...dom.document.querySelectorAll<HTMLElement>("[role='dialog']")].find((dialog) => /Loss unknown|You might lose/.test(dialog.textContent ?? "")) ?? null;
+/** The fee sheet only: the token picker is a dialog too. */
+const sheet = () => [...dom.document.querySelectorAll<HTMLElement>("[role='dialog']")].find((dialog) => /Final fee may change/.test(dialog.textContent ?? "")) ?? null;
 const sheetButton = (name: "Back" | "Send") => [...sheet()!.querySelectorAll("button")].find((button) => button.textContent === name)!;
 /** Call before the sheet opens: it leaves only when its closing motion ends. */
 function sheetMotion() {
   const motion = recordAnimations();
-  return () => waitFor(() => { motion.finishAll(); return sheet() === null; }, "the loss sheet closes");
+  return () => waitFor(() => { motion.finishAll(); return sheet() === null; }, "the fee sheet closes");
 }
 
-test("direct Fast MCTP explains the estimate and fee change before sending", async (t) => {
-  const prices = stubPrices(t, {});
+test("direct Fast MCTP explains the estimate and fee change before sending", async () => {
   const calls = newCalls();
   const form = await liveCard(fakeSdk(calls, [USDC_TO_USDC]), calls);
   const closeSheet = sheetMotion();
@@ -1365,27 +1364,22 @@ test("direct Fast MCTP explains the estimate and fee change before sending", asy
     await act(async () => { sheetButton("Send").click(); });
     await closeSheet();
     await waitFor(() => calls.sends === 1, "the confirmed send");
-    assert.equal(prices.length, 0, "USDC on both sides is dollars already");
   } finally {
     await form.unmount();
   }
 });
 
-test("a second press cannot replace an auction minimum with a direct estimate", async (t) => {
-  stubPrices(t, {});
+test("a higher direct estimate cannot replace an auction minimum on the same press", async () => {
   const calls = newCalls();
   const auction = { ...USDC_TO_USDC, hasAuction: true, minReceived: 19, minAmountOut: 19 };
-  const form = await liveCard(fakeSdk(calls, [auction, auction, USDC_TO_USDC]), calls);
-  const closeSheet = sheetMotion();
+  const form = await liveCard(fakeSdk(calls, [auction, USDC_TO_USDC]), calls);
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
     assert.match(form.quoteText(), /Minimum receive19 USDCOn SuiRefund if the transfer failsAfter feesTo your Blast walletUSDC/);
     await form.press();
-    await waitFor(() => Boolean(sheet()), "loss confirmation for the auction quote");
-    await act(async () => sheetButton("Send").click());
-    await closeSheet();
     await waitFor(() => /Estimated receive19\.9803 USDCOn Sui/.test(form.quoteText()), "replacement estimate");
+    assert.equal(form.button().textContent, "Bridge at new rate");
     assert.equal(calls.sends, 0);
     assert.doesNotMatch(form.quoteText(), /Refund/);
   } finally {
@@ -1393,141 +1387,62 @@ test("a second press cannot replace an auction minimum with a direct estimate", 
   }
 });
 
-test("a worst case under 3% reads both prices once and sends on one press", async (t) => {
-  const prices = stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1.05" } });
+test("an ETH to SUI quote uses the token minimum even with a 50% gap in USD prices", async (t) => {
+  let priceReads = 0;
+  const real = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    if (!url.pathname.endsWith("/prices")) return real(input, init);
+    priceReads += 1;
+    const prices = url.searchParams.getAll("coin").map((coin_type) => ({
+      presale_id: null, coin_type, tier: "5m", from_ms: 0, points: [],
+      price_usd: coin_type.endsWith("::eth::ETH") ? "4800" : "0.98276", price_24h_usd: null,
+      change_24h_bps: null, day_open_usd: null, day_open_ms: null, price_as_of_ms: LIVE_NOW - 1_000,
+    }));
+    return Response.json({ window: "24h", clock_ms: LIVE_NOW, prices, as_of: { checkpoint: 1, timestamp_ms: LIVE_NOW, lag_ms: 0 } });
+  });
   const calls = newCalls();
   const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
   try {
     await form.type("0.01");
-    assert.equal(prices.length, 0, "typing reads no price");
     assert.equal(form.text().split("24.4211").length - 1, 1, "the minimum appears once");
-    assert.match(form.quoteText(), /Refund if the transfer failsAfter feesTo your Blast walletUSDC/, "an auction order says what comes back");
+    assert.match(form.quoteText(), /Refund if the transfer failsAfter feesTo your Blast walletUSDC/);
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/sui.svg", "/blast-ui/coins/usdc.svg",
     ]);
     await form.press();
-    assert.equal(calls.sends, 1);
-    assert.ok(!sheet(), "no loss sheet");
-    const asked = [...PRICED].filter(([, name]) => name !== "SOL").map(([coin]) => coin);
-    assert.deepEqual(prices.map((coins) => coins.toSorted()), [asked.toSorted()], "one request names both coins");
+    await waitFor(() => calls.sends === 1, "the quoted send");
+    assert.equal(priceReads, 0);
+    assert.equal(sheet(), null);
+    assert.doesNotMatch(dom.document.body.textContent ?? "", /You might lose/);
   } finally {
     await form.unmount();
   }
 });
 
-test("above 3% the sheet names the loss: Back sends nothing, Send sends", async (t) => {
-  stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1" } });
-  const sheetClosed = sheetMotion();
+test("a lower fresh minimum still asks for review before sending", async () => {
   const calls = newCalls();
-  const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
-  try {
-    await form.type("0.01");
-    await form.press();
-    assert.equal(calls.sends, 0);
-    assert.match(sheet()!.textContent!, /You might lose 6\.1%/);
-    assert.doesNotMatch(sheet()!.textContent!, /Send more/);
-    await act(async () => sheetButton("Back").click());
-    await sheetClosed();
-    assert.equal(calls.sends, 0);
-    await form.press();
-    await act(async () => sheetButton("Send").click());
-    await waitFor(() => calls.sends === 1, "the accepted send");
-    await sheetClosed();
-    assert.equal(calls.quotes.length, 4, "typing, two presses and the accepted send each ask Mayan");
-  } finally {
-    await form.unmount();
-  }
-});
-
-test("a loss only the fixed fee puts above 3% says to send more", async (t) => {
-  stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1.02" } });
-  const calls = newCalls();
-  const form = await liveCard(funded(calls, [{ ...ETH_TO_SUI, clientRelayerFeeSuccess: 1 }]), calls);
-  try {
-    await form.type("0.01");
-    await form.press();
-    assert.match(sheet()!.textContent!, /You might lose 4\.2%/);
-    assert.match(sheet()!.textContent!, /Send more to lose less\./);
-    assert.equal(calls.sends, 0);
-  } finally {
-    await form.unmount();
-  }
-});
-
-for (const [name, prices, status] of [
-  ["a missing", { ETH: { usd: "2600" } }, 200],
-  ["a stale", { ETH: { usd: "2600" }, SUI: { usd: "1.05", ageMs: 121_000 } }, 200],
-  ["a failed", {}, 503],
-] as const) {
-  test(`${name} USD price does not add a step when a minimum is quoted`, async (t) => {
-    stubPrices(t, prices, status);
-    const calls = newCalls();
-    const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
-    try {
-      await form.type("0.01");
-      assert.equal(form.button().textContent, "Bridge");
-      await form.press();
-      assert.equal(sheet(), null);
-      await waitFor(() => calls.sends === 1, "the quoted send");
-    } finally {
-      await form.unmount();
-    }
-  });
-}
-
-test("a lower fresh minimum asks again, also after the loss was accepted", async (t) => {
-  stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1" } });
-  const sheetClosed = sheetMotion();
-  const calls = newCalls();
-  // Only the minimum falls; the estimate on screen stays the same.
   const lower = { ...ETH_TO_SUI, minReceived: ETH_TO_SUI.minReceived - 0.1 };
-  const form = await liveCard(funded(calls, [ETH_TO_SUI, ETH_TO_SUI, lower]), calls);
+  const form = await liveCard(funded(calls, [ETH_TO_SUI, lower, lower]), calls);
   try {
     await form.type("0.01");
     await form.press();
-    await act(async () => sheetButton("Send").click());
     await waitFor(() => form.button().textContent === "Bridge at new rate", "the new rate");
-    await sheetClosed();
     assert.equal(calls.sends, 0);
     await form.press();
-    assert.equal(calls.sends, 0, "the lower minimum loses more, so it asks too");
-    await act(async () => sheetButton("Send").click());
     await waitFor(() => calls.sends === 1, "the accepted send");
   } finally {
     await form.unmount();
   }
 });
 
-test("a worse price with the same minimum asks for another loss confirmation", async (t) => {
-  const prices = { ETH: { usd: "2600" }, SUI: { usd: "1" } };
-  stubPrices(t, prices);
-  const closeSheet = sheetMotion();
-  const calls = newCalls();
-  const form = await liveCard(funded(calls, [ETH_TO_SUI]), calls);
-  try {
-    await form.type("0.01");
-    await form.press();
-    assert.match(sheet()!.textContent!, /You might lose 6\.1%/);
-    prices.SUI.usd = "0.9";
-    await form.client.invalidateQueries({ refetchType: "none" });
-    await act(async () => sheetButton("Send").click());
-    await waitFor(() => sheet()?.textContent?.includes("You might lose 15.5%"), "the worse loss is shown");
-    assert.equal(calls.sends, 0);
-    await act(async () => sheetButton("Send").click());
-    await waitFor(() => calls.sends === 1, "the accepted send");
-    await closeSheet();
-  } finally {
-    await form.unmount();
-  }
-});
-
-test("a wallet rejection after accepting the loss returns to the button without an error", async (t) => {
-  stubPrices(t, { ETH: { usd: "2600" }, SUI: { usd: "1" } });
+test("a wallet rejection after accepting a variable fee returns to the button without an error", async () => {
   const sheetClosed = sheetMotion();
   const calls = newCalls();
-  const form = await liveCard(funded(calls, [ETH_TO_SUI], { send: async () => { calls.sends += 1; throw coded(4001); } }), calls);
+  const form = await liveCard(funded(calls, [USDC_TO_USDC], { send: async () => { calls.sends += 1; throw coded(4001); } }), calls);
   try {
-    await form.type("0.01");
+    await form.pickUsdc("USDC");
+    await form.type("20");
     await form.press();
     await act(async () => sheetButton("Send").click());
     await waitFor(() => calls.sends === 1 && !form.button().hasAttribute("aria-busy"), "the rejected signature");

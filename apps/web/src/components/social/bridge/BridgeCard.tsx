@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 
 import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 
 import { useBalancesContext } from "../coins/balances.tsx";
 
@@ -13,7 +14,7 @@ import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contract
 import { CHAINS, displayAmount } from "./bridge-model.ts";
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { useBridgeOutEnabled } from "./bridge-context.tsx";
-import { explorerLink, type BridgeRow, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
+import { alignEvmChain, evmChainId, explorerLink, readEvmChain, wrongEvmChain, type BridgeRow, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
 import { BridgeForm, type BridgeWallets } from "./BridgeForm.tsx";
 import { BridgeOutForm } from "./BridgeOutForm.tsx";
 import { BridgeLoading } from "./BridgeLoading.tsx";
@@ -28,10 +29,97 @@ export type BridgeCardProps = Readonly<{
   reverseEnabled?: boolean;
 }>;
 
-/** `eip155:8453` → 8453. */
-function evmChainId(chainId: string): number | null {
-  const id = Number(chainId.split(":")[1]);
-  return Number.isSafeInteger(id) ? id : null;
+/** Privy's chain can lag the connector. Observe the provider that will actually sign. */
+function useEvmNetwork(wallet: EvmWallet | null, connectorChain: string | undefined) {
+  const [observed, setObserved] = useState<Readonly<{ wallet: EvmWallet; id: number | null }> | null>(null);
+  const revision = useRef(0);
+  const binding = useRef<Readonly<{ provider: Eip1193; unsubscribe: () => void }> | null>(null);
+  const observe = useCallback((source: EvmWallet, id: number | null) => {
+    revision.current += 1;
+    setObserved({ wallet: source, id });
+  }, []);
+  const listen = useCallback((source: EvmWallet, provider: Eip1193) => {
+    if (binding.current?.provider === provider) return;
+    binding.current?.unsubscribe();
+    const changed = (id: unknown) => observe(source, evmChainId(id));
+    binding.current = { provider, unsubscribe: () => provider.removeListener?.("chainChanged", changed) };
+    if (provider.removeListener) provider.on?.("chainChanged", changed);
+  }, [observe]);
+
+  useEffect(() => {
+    if (!wallet) return;
+    let cancelled = false;
+    const beforeRead = revision.current;
+    void wallet.provider().then(async (provider) => {
+      if (cancelled || revision.current !== beforeRead) return;
+      listen(wallet, provider);
+      const id = await readEvmChain(provider);
+      if (!cancelled && revision.current === beforeRead) observe(wallet, id);
+    }).catch(() => {
+      if (!cancelled && revision.current === beforeRead) observe(wallet, null);
+    });
+    return () => {
+      cancelled = true;
+      binding.current?.unsubscribe();
+      binding.current = null;
+    };
+  }, [connectorChain, listen, observe, wallet]);
+
+  return { chainId: observed?.wallet === wallet ? observed?.id ?? null : null, listen, observe };
+}
+
+type NetworkSwitch = Readonly<{ wallet: EvmWallet; chain: BridgeChain; signal: AbortSignal }>;
+
+function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | undefined, chain: BridgeChain) {
+  const { chainId, listen, observe } = useEvmNetwork(wallet, connectorChain);
+  const sheetOpen = useSheetOpen();
+  const [switching, setSwitching] = useState<NetworkSwitch | null>(null);
+  const [failed, setFailed] = useState<NetworkSwitch | null>(null);
+  const attempt = useRef<NetworkSwitch | null>(null);
+  const life = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    if (!sheetOpen) return;
+    const controller = new AbortController();
+    life.current = controller;
+    return () => {
+      controller.abort();
+      attempt.current = null;
+    };
+  }, [sheetOpen, wallet]);
+
+  async function switchNetwork(next: BridgeChain) {
+    const target = CHAINS[next].chainId;
+    const signal = life.current?.signal;
+    if (target === null || !wallet || !signal || signal.aborted || attempt.current) return;
+    const change = { wallet, chain: next, signal };
+    const current = () => !signal.aborted && attempt.current === change;
+    attempt.current = change;
+    setSwitching(change);
+    setFailed(null);
+    try {
+      const provider = await alignEvmChain(wallet, next, current);
+      if (provider && current()) {
+        listen(wallet, provider);
+        observe(wallet, target);
+      }
+    } catch {
+      if (current()) setFailed(change);
+    } finally {
+      if (current()) {
+        attempt.current = null;
+        setSwitching(null);
+      }
+    }
+  }
+
+  return {
+    chainId,
+    switchNetwork,
+    switching: sheetOpen && switching !== null && !switching.signal.aborted && switching.wallet === wallet && switching.chain === chain,
+    error: failed !== null && !failed.signal.aborted && failed.wallet === wallet && failed.chain === chain && chainId !== CHAINS[chain].chainId
+      ? wrongEvmChain(chain).message
+      : null,
+  };
 }
 
 /** A connected wallet as Privy reports it, with what Bridge shows of it. */
@@ -138,13 +226,15 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
   const evmSource = evmChoice.wallet;
   const solanaSource = solanaChoice.wallet;
 
-  const evm = useMemo<EvmWallet | null>(() => evmSource && {
+  const evmConnector = useMemo<EvmWallet | null>(() => evmSource && {
     kind: "evm",
     address: evmSource.address,
-    chainId: evmChainId(evmSource.chainId),
+    chainId: null,
     switchChain: (chainId) => evmSource.switchChain(chainId),
     provider: () => evmSource.getEthereumProvider(),
   }, [evmSource]);
+  const network = useBridgeNetwork(evmConnector, evmSource?.chainId, chain);
+  const evm = evmConnector && { ...evmConnector, chainId: network.chainId };
 
   const solana = useMemo<SolanaWallet | null>(() => solanaSource && {
     kind: "solana",
@@ -191,7 +281,17 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
     });
   }, [balances, toast]);
 
-  const form = { blastAddress, chainChoice: { chain, choose: chooseChain }, flipRef, onArrived, onSignIn, sdk, signedIn, wallets };
+  const chainChoice = {
+    chain,
+    choose: (next: BridgeChain) => {
+      chooseChain(next);
+      void network.switchNetwork(next);
+    },
+    switchNetwork: () => { void network.switchNetwork(chain); },
+    switching: network.switching,
+    networkError: network.error,
+  };
+  const form = { blastAddress, chainChoice, flipRef, onArrived, onSignIn, sdk, signedIn, wallets };
   return outgoing && reverse
     ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
     : <BridgeForm {...form} onFlip={reverse ? onFlip : undefined} />;
