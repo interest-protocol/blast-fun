@@ -208,13 +208,15 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     await card.enterAmount("200");
-    await waitFor(() => card.text().includes("At least 0.048 ETH."), "the Base quote without a wallet");
+    const terms = "200 SUI → at least 0.048 ETH on Base.";
+    await waitFor(() => card.text().includes(terms), "the Base quote without a wallet");
+    assert.match(card.text(), /Refund: at least [\d.]+ USDC on Base after fees\./);
     assert.match(card.text(), /Balance 1 SUI/);
     assert.equal(card.primary()?.textContent, "Connect Base wallet");
     assert.equal(quotes[0]?.destinationAddress, undefined);
 
     await act(async () => card.store.publish(sourceWallets([], true)));
-    await waitFor(() => card.text().includes("Not enough SUI to send.") && card.text().includes("At least 0.048 ETH."), "the quote and the send-only balance warning");
+    await waitFor(() => card.text().includes(terms) && card.text().includes("Not enough SUI to send."), "the quote and the send-only balance warning");
     assert.equal(quotes.at(-1)?.destinationAddress, SOURCE);
     assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
     await act(async () => card.primary()?.click());

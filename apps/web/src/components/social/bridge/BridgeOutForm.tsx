@@ -611,7 +611,9 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
   const readyLine = signedIn && wallet ? bridgeOutReadyLine(form) : null;
-  if (minimum) return <BridgeOutMoney form={form} minimum={minimum} sendNote={readyLine} />;
+  if (ask && minimum) return (
+    <BridgeOutMoney form={form} minimum={minimum} sendAmount={decimal(ask.amountIn64, form.input.decimals)} sendNote={readyLine} />
+  );
   if (notice || !ask) return <p className={styles.message} role="status">{notice ?? readyLine}</p>;
   if (waitingForAmount) return <p className={styles.message} role="status">Getting rate…</p>;
   if (quote.isError) return (
@@ -623,12 +625,17 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
   return <p className={styles.message} role="status"><DiagnosticText message={text} /></p>;
 }
 
-function BridgeOutMoney({ form, minimum, sendNote }: { form: BridgeOutView; minimum: string; sendNote: string | null }) {
-  const { chain, info, notice, output, refund, to } = form;
-  const amount = estimatesBridgeOutReceipt({ chain, to }) ? "About" : "At least";
+function BridgeOutMoney({ form, minimum, sendAmount, sendNote }: {
+  form: BridgeOutView;
+  minimum: string;
+  sendAmount: string;
+  sendNote: string | null;
+}) {
+  const { chain, from, info, notice, output, refund, to } = form;
+  const receive = estimatesBridgeOutReceipt({ chain, to }) ? "about" : "at least";
   return (
     <p className={styles.message} data-tone="money" role="status">
-      {notice ? `${notice} ` : ""}{amount} {minimum} {output.symbol}.
+      {notice ? `${notice} ` : ""}{sendAmount} {from} → {receive} {minimum} {output.symbol} on {info.label}.
       {refund !== null ? ` Refund: at least ${refund} USDC on ${info.label} after fees.` : null}
       {sendNote ? <span className={styles.sendNote} data-short={form.short || undefined}><DiagnosticText message={sendNote} /></span> : null}
     </p>
