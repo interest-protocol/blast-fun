@@ -99,7 +99,7 @@ function updateCatalogView(view: CatalogView, changes: Partial<CatalogView>): Ca
 }
 
 /** Restored cursors belong only to the search, order, stage and wallet that produced them. */
-function useBondingCatalogView() {
+function useBondingCatalogView(catalogSeed?: CatalogSeed) {
   const [view, setView] = useState<CatalogView>({
     tab: "bonding", sort: "progress", search: "", wallet: "", position: null,
   });
@@ -119,7 +119,10 @@ function useBondingCatalogView() {
     updateSavedList(listIdentity, next, listRoot.current);
     setView(next);
   }
-  return { view, normalized, settled, addresses, address, listRoot, changeView };
+  const defaultSeed = view.tab === "bonding" && view.sort === "progress" && normalized === "" && settled === ""
+    ? catalogSeed
+    : undefined;
+  return { view, normalized, settled, addresses, address, listRoot, changeView, defaultSeed };
 }
 
 function deferredSearch(searching: boolean) {
@@ -131,7 +134,7 @@ export function BondingScreen({ hero, catalogSeed }: Readonly<{
   hero?: BondingHeroSeed | null;
   catalogSeed?: CatalogSeed;
 }> = {}) {
-  const { view, normalized, settled, addresses, address, listRoot, changeView } = useBondingCatalogView();
+  const { view, normalized, settled, addresses, address, listRoot, changeView, defaultSeed } = useBondingCatalogView(catalogSeed);
   const { tab, sort, search, position } = view;
   const phone = usePhoneLayout();
   const client = useAppQueryClient();
@@ -152,7 +155,6 @@ export function BondingScreen({ hero, catalogSeed }: Readonly<{
   const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
-  const defaultSeed = tab === "bonding" && sort === "progress" && normalized === "" && settled === "" ? catalogSeed : undefined;
   const setSort = (next: BondingSort) => changeView({ sort: next });
   const sortControl = tab === "bonding" && normalized !== null ? (
     <Suspense fallback={<CurveSort sort={sort} onSort={setSort} />}>
