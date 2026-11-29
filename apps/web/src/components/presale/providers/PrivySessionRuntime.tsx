@@ -4,9 +4,9 @@ import { useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useWallets, ty
 import { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
 import { toSolanaWalletConnectors, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { getWallets, type Wallets } from "@wallet-standard/app";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PrivyAuthProvider } from "#web/components/auth/PrivyAuthProvider.tsx";
-import type { PrivyLoginListener, PrivyRuntime } from "#web/components/auth/privy-session.ts";
+import type { PrivyLoginListener, PrivyRuntime, PrivySourceWallets as SourceWallets } from "#web/components/auth/privy-session.ts";
 import { EnableWallets } from "#web/components/auth/privy-wallet-picker.ts";
 import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { PrivySourceWalletsStore, PrivyStart } from "./privy-start.ts";
@@ -48,7 +48,12 @@ function PrivySourceWallets({ wallets }: Pick<PrivySessionRuntimeProps, "wallets
 /** Publishes Privy's connected EVM and Solana wallets to the page, which renders outside Privy's provider. */
 function PrivySourceWalletsBridge({ wallets }: Pick<PrivySessionRuntimeProps, "wallets">) {
   const { ready } = usePrivy();
-  const { connectWallet } = useConnectWallet();
+  const connected = useRef<Parameters<SourceWallets["connectWallet"]>[1] | null>(null);
+  const { connectWallet: openPicker } = useConnectWallet({ onSuccess: ({ wallet }) => connected.current?.(wallet) });
+  const connectWallet = useCallback<SourceWallets["connectWallet"]>((options, onConnected) => {
+    connected.current = onConnected;
+    openPicker(options);
+  }, [openPicker]);
   const { wallets: evm } = useWallets();
   const { wallets: solana } = useSolanaWallets();
   const { signTransaction } = useSignTransaction();

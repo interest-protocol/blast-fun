@@ -104,7 +104,7 @@ function guaranteedUsdc(quote: Quote): bigint | null {
   // The SDK swaps to USDC first unless the source coin is the route's own input coin.
   const input = quote.type === "MCTP" ? quote.mctpInputContract : quote.fastMctpInputContract;
   const bridged = quote.fromToken.contract === input ? usdcAtoms(quote.effectiveAmountIn64) : sdkAtoms(quote.minMiddleAmount, 6);
-  // The EVM builder signs `redeemRelayerFee`, the Solana one `redeemRelayerFee64`.
+  // SDK 16.1.0: only the Solana Fast MCTP builder signs `redeemRelayerFee64`, the others `redeemRelayerFee`. Take the larger.
   const evmRedeem = sdkAtoms(quote.redeemRelayerFee, 6);
   const solanaRedeem = usdcAtoms(quote.redeemRelayerFee64 ?? "0");
   const circle = usdcAtoms(quote.circleMaxFee64 ?? "0");

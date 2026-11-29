@@ -111,45 +111,69 @@ SDK chooses the approval spender.
 
 ## Card layout and states
 
-From the top, only what a deposit needs:
+From the top, only what a deposit needs (redesigned 2026-11-28). Loading,
+errors and wallet changes use places that are already there, so nothing is added
+or moved as they come and go. A narrow phone or a long recent-bridge list can
+make the card taller.
 
-1. **From**: a chain menu, then the chain-specific Connect or Switch action
-   when needed. The send field holds the token picker and amount. A loaded
-   source balance reveals 25%, 50%, 75% and Max below the amount. The shortcuts
-   keep gas back for native tokens.
-2. **To**: SUI or USDC, "Your Blast wallet" with the shortened address through
-   `CopyAddress`. Never an input.
-3. **Quote rows** (once a quote exists): Fee in dollars and Arrives (Mayan's
-   `etaSeconds`, "About 35 s"). Slippage is Mayan's auto value, folded into "at
-   least", not a row. One sentence directly above the button carries the money
-   ("Send 20 USDC from Base. You get at least 19.98 USDC."). "Powered by
-   Mayan" footer.
-4. **One primary button**. Connect and Switch sit under the source chain.
-   Sign in, Approve, and Bridge sit below the transfer details.
-5. **Recent bridges** below the card: last 5 from the explorer by the Blast
-   address, the pending one first. Read on open and retry briefly for transfers
-   this tab submitted that the explorer has yet to list.
+1. **From**: the box header holds the chain menu and, once a source wallet is
+   connected, the [wallet menu](#wallet-flow-privy). The wallet chip shows the
+   short address, or its last four on a narrow phone. Then the amount with the
+   token picker, the balance, and 25%, 50%, 75% and Max. The shortcuts are
+   always shown, disabled until there is a balance, and keep gas back for native
+   tokens. The balance is short and never rounded up ("9.3M", "25,416.1"); Max
+   fills the exact amount. If the balance read fails, "Try again" takes the
+   shortcuts' place.
+2. **To**: "You get on Sui", the amount, SUI or USDC, and "Your Blast wallet"
+   with the shortened address through `CopyAddress`. Never an input.
+3. **Fee and Arrives**: both rows are always laid out, with "—" until there is a
+   quote. Arrives is Mayan's `etaSeconds` ("About 35 s"). Slippage is Mayan's
+   auto value, folded into "at least", not a row.
+4. **One message line**, in a space kept for it. It shows one thing at a time,
+   in this order: an error, the wallet step, a send that may have gone out, a
+   note, then the money sentence ("You get at least 19.98 USDC."). Errors and
+   "Not enough …" are red; "Not enough …" is announced politely, because it comes
+   and goes while the person types. A held send's warning keeps the line when a
+   price or balance read fails too. Error codes stay off the screen: they are in
+   the element's `data-code` and, for most failures, in the console.
+5. **One button**, always in the same place: Sign in, Connect wallet, Switch to
+   a chain, Approve and Bridge are its main labels. When it cannot act it stays,
+   disabled but focusable. While something is loading, it shows the spinner.
+   After a failed send it reads "Try again": that press only clears the error, so
+   the press that sends has the money sentence above it. A new amount, coin or
+   wallet clears the error too. A chain the wallet reports in the middle of a
+   step changes the button only when the step ends.
+6. **Last line**: "Powered by Mayan" until there is a recent bridge. Then the
+   newest of the last 5 from the explorer for the Blast address, with the rest
+   behind "+N more". Each bridge line stays one line, cut at its end if too long;
+   a narrow phone drops the row's logo and shows "+N". Read on open, and again for a short time after a send the
+   explorer has yet to list
+   ([Pending state](#pending-state-across-reloads)).
 
 One direction only: other chains → Sui. No flip, no Sui → other chain, no swap icon that suggests two ways. Title "Bridge to Sui"; the Bridge button icon is an arrow into the wallet.
 
 | State | Shown |
 | --- | --- |
 | Signed out | Inputs live (unbound quotes are public); button "Sign in" |
-| No source wallet | Unbound preview quote; "Connect {chain} wallet" under From |
-| Wrong network (EVM) | "Switch to {chain}" under From (`switchChain`) |
-| Quoting | Skeleton rows; previous numbers dimmed, never blank |
-| Quote error | `ROUTE_NOT_FOUND` → "No price for ARB. Bridge USDC." (for USDC, "Try another chain."); limits → Mayan's min/max in plain words; network or server errors → "Couldn't get a price" after backoff; a 429 → the same line at once; the button becomes "Try again" |
-| Too large | `AMOUNT_TOO_LARGE` → "The largest amount is 300 USDC" (Mayan's `maxAmountIn`); `BRIDGE_LIMIT_EXCEEDED` or `ALLOWANCE_TOO_LOW` → "Largest right now: 75.94 ETH" when Mayan's message gives a number, else "Try a smaller amount"; the button stays disabled |
-| SDK outdated | `fetchQuote` code 9999 "Swap SDK is outdated!" or `SDK_VERSION_TOO_OLD` → card says "Bridging is paused. You can still deposit on Sui"; the inputs lock; logs an error so we upgrade |
-| Insufficient balance | "Not enough {symbol}" (native includes source gas) |
+| No source wallet | Unbound preview quote; button "Connect wallet" |
+| Wrong network (EVM) | Button "Switch to {chain}" (`switchChain`) |
+| Quoting | Skeleton amount, spinner in the button ("Getting a price"); previous numbers dimmed |
+| Quote error | `ROUTE_NOT_FOUND` → "No route for ARB. Try USDC." (for USDC, "Try another chain."); network or server errors → "Couldn’t get a price." after backoff; a 429 → the same line at once, and the button becomes "Try again". After a refusal Bridge stays disabled, with no spinner |
+| Too large or small | `AMOUNT_TOO_LARGE` → "Maximum is 300 USDC." (Mayan's `maxAmountIn`); `AMOUNT_TOO_SMALL` → "Minimum is …"; `BRIDGE_LIMIT_EXCEEDED` or `ALLOWANCE_TOO_LOW` → "Max right now: 75.94 ETH." when Mayan's message gives a number, else "Try a smaller amount."; the button stays disabled |
+| SDK outdated | `fetchQuote` code 9999 "Swap SDK is outdated!" or `SDK_VERSION_TOO_OLD` → "Paused. You can still deposit on Sui."; the inputs lock, the wallet menu stays open so a wallet can be disconnected; logs an error so we upgrade |
+| Insufficient balance | "Not enough {symbol}." (native includes source gas) |
 | Approval needed | "Approve {symbol}" (approve tx), then "Bridge" |
-| Signing | `LoadingIndicator` "Confirm in your wallet" |
+| Signing | Spinner in the button; the line says "Confirm in your wallet." |
 | Rate changed | The fresh quote at click is below the shown minimum: show new numbers, button "Bridge at new rate" |
 | Wallet or chain changed | Source account or chain changes after binding: drop the bound quote, re-quote |
 | Blast session changed | Sign-out or account switch: close the card's quote and pending state, return to Deposit |
-| On the way | Pending row: amounts, Mayan's ETA, "View on Mayan" |
+| Send with no clear answer (EVM) | "Maybe sent. Check {chain}, cancel what’s pending." with the button "I checked, start over" ([send guard](#wallet-flow-privy)). No new price is asked while it holds |
+| Send failed | "Didn’t start. Check your wallet first." with the button "Try again" |
+| Pending Solana send | "Last Solana send is pending." with "View on Solana"; button "Check Solana transfer" |
+| On the way | Row "On the way · ≈ {amount}", "View on Mayan" |
 | Arrived | Row turns "Arrived · 25.2 SUI"; balances refresh; one quiet toast |
-| Refunded | MCTP and Fast MCTP: "Refunded in USDC to your Blast wallet on Sui". Blink: "Refunded to your {chain} wallet". Both with the explorer link |
+| Refunded | MCTP and Fast MCTP: "Refunded as USDC to Blast". Blink: "Refunded to your wallet" (the row's title names the chain). Both with the explorer link |
+| History read failed | "Try again" on the last line |
 | Wallet rejected | Back to the Bridge button, no error banner |
 
 ## Wallet flow (Privy)
@@ -194,6 +218,40 @@ The wallet list: `PrivyAuthProvider` with `deferWalletPicker` lists only
 detected wallets until `usePreparePrivyWalletPicker(true)` runs, which today
 happens only for signed-out people (`SignIn.tsx:271, 325`). The bridge screen
 calls it while open so WalletConnect QR and Coinbase show.
+
+**Changing the source wallet (2026-11-28).** Only the non-Sui wallet changes;
+the Blast wallet that receives never does. EVM and Solana are picked apart. The
+wallet menu switches between connected wallets, connects another, or
+disconnects the current one. Privy's embedded wallets are never listed. On EVM
+the newest connection pays until the person picks one, and the pick is kept in
+this browser (`blast:bridge-wallet:<kind>`). The wallet chosen in Privy's picker
+is the one that pays (`useConnectWallet`'s `onSuccess`). A pick or a disconnect made in
+another tab applies to an open card too. Privy marks
+`disconnect()` experimental and says some wallets, MetaMask and Phantom among
+them, ignore it
+([connecting external wallets](https://docs.privy.io/wallets/connectors/usage/connecting-external-wallets.md),
+and its type docs). So Bridge itself stops using a disconnected wallet until the
+person connects it again.
+
+**EVM send guard (our check; Mayan's docs and SDK say nothing on this).** An EVM
+wallet signs and sends in one step, and can send a transaction yet answer with
+an error, or never answer. A second press could then bridge twice. So:
+
+- the card records the send in this browser before it asks the wallet
+  (`eth_sendTransaction`);
+- a transaction hash, or the person's "no" in the wallet (EIP-1193 code 4001, or
+  "user rejected" and the like), clears the record;
+- anything else keeps it, across reopens and tabs, until the person presses "I
+  checked, start over". That clears the record and the amount, so the next send
+  starts from a new amount. The warning says to cancel what is pending, because
+  no read can show that a wallet will never send a request it already has;
+- one browser lock per wallet (Web Locks) stops two tabs asking at once. If the
+  browser cannot lock or store, the card says "Close any other Bridge tabs, then
+  reload." and does not ask the wallet;
+- approvals are not held: a second approval moves no coins and costs only gas.
+
+Solana has its own guard, because a signed transaction can be checked on chain
+until its blockhash expires.
 
 - **EVM:** the SDK builds the request with `getSwapFromEvmTxPayload(..., {
   evmProvider })` on Mayan's RPC for that chain; the wallet sends it through its
@@ -247,7 +305,8 @@ boolean:
 - `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` shows the Bridge buttons off production
   (ship dark). Production keeps them off ([Routes](#routes)).
 - RPCs: Mayan's own, `https://front-rpc.mayan.finance/<chain>`, the one its
-  widget uses (open CORS, no key). Jose's ruling 2026-11-26: no custom RPCs and
+  widget uses when `rpcs` is not set (read in the widget 1.8.0 bundle on
+  2026-11-26; open CORS, no key). Jose's ruling 2026-11-26: no custom RPCs and
   no RPC variables, so every chain is always shown. Mayan's docs differ: they
   ask for `options.evmProvider` on your own RPC and never mention this one
   ([Where we differ](#where-we-differ-from-mayans-docs)).
@@ -295,8 +354,8 @@ Test both builders, flag on and off, in `web-security.test.ts`.
 - Source balance: one RPC read per (wallet, chain, token) change and after a
   submit. Not polled.
 - Status: poll `swap/trx/{hash}` every 2 s (Mayan's docs) while pending and visible; stop on
-  `COMPLETED` or `REFUNDED`; after 30 min stop and show "Still on the way —
-  check on Mayan".
+  `COMPLETED` or `REFUNDED`; after 30 min stop and show "Still going. Check
+  Mayan."
 - On `COMPLETED`: `useBalancesContext().changed()` (`coins/balances.tsx`),
   which invalidates the wallet, portfolio, presales and transactions reads
   through `invalidateAfter`. These four reads are the only Blast-origin
@@ -308,7 +367,7 @@ PR line (to be filled with measured values):
 | --- | --- | --- | --- |
 | Blast origin | 0; 4 reads per completed bridge | ~0 rps | ~0 rps |
 | price-api.mayan.finance | ≤ 2.5 rps while typing (debounced), 0 at rest | ≤ 250 rps bursts, ~0 at rest | unmeasured |
-| explorer-api (status and history) | 0.5 rps per pending bridge, plus 0.2 rps while this tab waits for a recently submitted hash to be indexed (calculated) | bridges in flight × 0.5, plus 0.2 per tab waiting for the index | one pending bridge per tab: ≤ 5,000 rps of status and 2,000 rps of history, from the users' own IPs |
+| explorer-api (status and history) | 0.5 rps per pending bridge, plus 0.2 rps for up to a minute while this tab waits for a recently submitted hash to be indexed, or after an EVM send with no clear answer (calculated) | bridges in flight × 0.5, plus 0.2 per tab waiting for the index | one pending bridge per tab: ≤ 5,000 rps of status and 2,000 rps of history, from the users' own IPs |
 | Source RPC (Mayan's `front-rpc`) | balance reads per input change; Solana send + SDK retries (`submitTransactionWithRetry`) per bridge | per committed action | — |
 
 Mayan's rate limits are per IP and their size is unmeasured. Their docs
@@ -324,6 +383,10 @@ tab keeps only submitted hashes and timestamps in account-scoped session
 storage. While the tab is visible it checks history every five seconds until
 Mayan lists those hashes or one minute has passed since submission. Mayan
 supplies all amounts and status.
+
+A held EVM send has no hash to wait for. The card then reads history every five
+seconds for one minute after the wallet was asked: at most 12 reads, 0.2 per
+second per such tab (calculated).
 
 This rule holds for Mayan because the explorer finds every order by its Sui
 destination address, which is always the Blast address: an EVM hash lost to a
@@ -388,16 +451,18 @@ wherever Bridge is on.
   - what the SDK signs covers the quote's minimum and the minimum on screen,
     counted in whole atoms and cut as the SDK cuts them. An auction order signs
     `minAmountOut` to at most eight places, so a SUI minimum loses its ninth.
-    The quote's decimals for the coin must be the coin's own. Without an auction
-    no minimum is signed, so the coin on Sui must be USDC, and the amount bridged
-    (or the signed floor of the source-chain swap) less the signed fees must
-    cover it. That is an upper bound: the contract also takes Mayan's protocol fee, which is not signed.
+    For an auction order, the quote's decimals for the coin must also be the
+    coin's own. Without an auction no minimum is signed, so the coin on Sui must
+    be USDC, and the amount bridged (or the signed floor of the source-chain
+    swap) less the signed fees must cover it. That is an upper bound: the contract also takes Mayan's protocol fee, which is not signed.
     This follows SDK 16.1.0's code; check it again on each upgrade;
   - on EVM, the SDK's transaction goes to Mayan's Forwarder contract.
 
   The check runs on a fresh quote at each press, and again after the allowance
   and price reads, right before the send. Before an approval or a send, the card
-  also stops if it has closed or another wallet is now connected.
+  also stops if it has closed or another wallet is now connected. "Closed" starts
+  when the sheet starts closing, not when its close motion ends: no new wallet
+  request goes out for that press, even if the sheet is opened again.
 
   Known limit: this refuses the MCTP backup for a native coin into USDC on the
   five EVM chains. In two samples its shown minimum was about 0.001 USDC above
@@ -416,25 +481,32 @@ wherever Bridge is on.
     sends the SDK's transaction unread, with one exception. On EVM it must go to
     Mayan's Forwarder.
   - Blink: the card reads the whole order, but not the transaction the SDK builds
-    from it, and does not check where that transaction goes. On an EVM swap, the
-    swap data, the coin locked and the least amount locked come from a second
-    Mayan reply. The SDK checks the swap router against Mayan's contract list;
-    the card checks none of these (SDK 16.1.0).
+    from it, and does not check where that transaction goes. The SDK does. The
+    "Blink" section of its 16.1.0 README says it checks the order hash, the
+    amounts, the recipient, the refund address and the referrers against the
+    quote and the swap inputs, and every contract it touches against a
+    guardian-signed Blink contract manifest, before it builds the deposit. EVM
+    Blink deposits do not go through the Forwarder. On an EVM swap, the swap
+    data, the coin locked and the least amount locked come from a second Mayan
+    reply; in 16.1.0's code the SDK checks the swap router against that contract
+    list. The card checks none of these itself.
   - Solana, every route: the card reads only the blockhash and the signature, to
     track a pending send.
 - **Refunds.** Blink refunds the source wallet. An auction order pays a USDC
   refund to the Blast wallet on Sui, minus a refund fee. A transfer without an
   auction has no order to refund, so the sentence promises none. Recent bridges
   names the right wallet for each.
-- **The card.** One sentence above the button says what leaves, the least that
-  arrives and, when there is one, where a refund goes. Fee adds Mayan's relayer
-  fee, protocol fee and Circle fee, and shows "—" if one is missing (a Blink
-  order states one fee). There is no Route row.
+- **The card.** One sentence above the button gives the least that arrives and,
+  when an order can refund, where the refund goes: Blink, "At least {min}; if it
+  fails, a refund on {chain}."; an auction order, "At least {min}; if it fails,
+  USDC to Blast less a fee."; otherwise "You get at least {min}." Fee adds Mayan's relayer fee,
+  protocol fee and Circle fee, and shows "—" if one is missing (a Blink order
+  states one fee). There is no Route row.
   A quote with no ETA shows "—". A history reply with no list is an error with
-  Retry; only an empty list means no bridges.
-- **Errors.** No route: "No price for ARB. Bridge USDC." (for USDC, "Try
-  another chain."). Too large (`ALLOWANCE_TOO_LOW` too): "Largest right now:
-  75.94 ETH." when Mayan's message gives a number, else "Try a smaller amount."
+  "Try again"; only an empty list means no bridges.
+- **Errors.** No route: "No route for ARB. Try USDC." (for USDC, "Try another
+  chain."). Too large (`ALLOWANCE_TOO_LOW` too): "Max right now: 75.94 ETH."
+  when Mayan's message gives a number, else "Try a smaller amount."
 - **Retries.** Only network and server errors, never a 429. The SDK drops the
   HTTP status, so this reads its error shapes in 16.1.0: every refusal has a
   `data` key and Mayan's own 5xx answer has none. Check it again on each SDK
@@ -460,19 +532,25 @@ wherever Bridge is on.
 - **Production is off (our hold).** `lib/web-config.ts` keeps Bridge off when
   the deployment is production, even with the flag set. Before it goes on: one
   small real bridge per call shape, signed by Jose, then a code change that
-  lifts the hold.
+  lifts the hold. Jose kept Blink on 2026-11-28. It gave no quote that day, so
+  whether production can open without a real Blink send is still to be decided.
 
 ### Where we differ from Mayan's docs
 
 Checked against all of `docs.mayan.finance/llms-full.txt` on 2026-11-28. Each
 item here is our choice, not Mayan's rule.
 
-- **RPC.** Their docs ask for your own RPC for `options.evmProvider` and do not
-  mention `front-rpc.mayan.finance`, so it has no documented limit or promise.
-  We use it under Jose's 2026-11-26 ruling. Settle this before production: our
-  own RPC per chain, or Mayan's written OK.
-- **Blink.** Their docs never mention it. What this page says about Blink comes
-  from SDK 16.1.0's code and from live quotes.
+- **RPC.** The SDK's pages ask for your own RPC for `options.evmProvider`, and
+  none mentions `front-rpc.mayan.finance`, so it has no documented limit or
+  promise. We use it under Jose's rulings: 2026-11-26, and again on 2026-11-28
+  with this gap named. Integrating itself needs no approval or API key: Mayan's technical
+  FAQ says there is no whitelist, and a key only lifts the per-IP rate limit.
+- **Blink.** `docs.mayan.finance` does not mention it. The README shipped with
+  SDK 16.1.0 does, in a "Blink" section: Blink is offered by default; a quote can
+  be sent only if it was fetched with the destination and refund addresses; it
+  expires 30 minutes after it is issued; and EVM deposits do not go through the
+  Forwarder. What this page says about Blink comes from that README, the SDK's
+  code and live quotes.
 - **Gas for Max.** Max keeps a fixed amount of the native coin per chain,
   because it runs before there is a transaction to estimate. Their docs offer
   `estimateQuoteRequiredGasAprox2`, which needs the quote and the built payload.
@@ -484,7 +562,9 @@ item here is our choice, not Mayan's rule.
   transaction on its chain's explorer.
 - **Refunds.** The sentence names the refund fee but not its amount. The quote
   carries it (`clientRelayerFeeRefund`). A refunded row names USDC, not the
-  amount: their docs do not say which explorer field holds it.
+  amount: their docs name no explorer field for it, and refunded swaps read from
+  `/v3/swaps` on 2026-11-28 carried the refund's transaction hash and fee, and no
+  refunded amount.
 - **Watching.** We stop polling a swap after 30 minutes and point to Mayan.
 
 ## Tests
@@ -501,7 +581,12 @@ Node test runner (`npm test -w apps/web`), as the coin sheet tests do:
   state in the table; paused on 9999 (the model tests also cover
   `SDK_VERSION_TOO_OLD`); wallet rejection; rate changed; allowance
   re-check after approval on a fresh quote; wallet/chain change drops the bound
-  quote; arrival calls `changed()` once.
+  quote; arrival calls `changed()` once; a held EVM send survives a reopen and
+  stops a second send until "I checked, start over"; a closing sheet takes no
+  press; a press after a failed send only clears the error.
+- `mayan-sdk.test.ts`, the real SDK against a local price API: what leaves the
+  wallet, and the send guard (a hash or the person's "no" frees the next send;
+  any other answer holds it; no storage means no wallet call).
 - `coin-model.test.ts`: `bridge` parses and restores.
 - `web-security.test.ts`: Mayan origins in both CSP builders, only with the
   flag on.

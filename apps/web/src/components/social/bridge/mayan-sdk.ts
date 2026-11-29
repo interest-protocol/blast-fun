@@ -16,7 +16,8 @@ import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
 import { assertSendTarget, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
-import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
+import { abortableProvider, explorerRows, MAYAN_EXPLORER, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
+import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
 import { verifySolanaExpiry, type SolanaExpiry } from "./solana-expiry.ts";
 import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
 
@@ -47,14 +48,14 @@ export function mayanSdk(): BridgeSdk {
 
   // Returns the hash once the wallet sends. `sendTransaction` would then poll the
   // wallet's own RPC with no time limit, which never ends for some smart-contract wallets.
-  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal): Promise<string> => {
+  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal, record = (provider: Eip1193) => provider): Promise<string> => {
     signal.throwIfAborted();
     const chainId = CHAINS[chain].chainId!;
     const provider = await wallet.provider();
     // After a close, no request reaches the wallet, so no prompt opens. The network is
     // given, not detected: ethers retries a failed detection every second, forever.
     signal.throwIfAborted();
-    const signer = await new BrowserProvider(abortableProvider(provider, signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
+    const signer = await new BrowserProvider(abortableProvider(record(provider), signal), chainId, { staticNetwork: true }).getSigner(wallet.address);
     const walletChainId = Number(await signer.provider.send("eth_chainId", []));
     if (walletChainId !== chainId) throw new Error(`Wallet is on chain ${walletChainId}, not ${chain}`);
     return signer.sendUncheckedTransaction({ ...transaction, chainId });
@@ -106,9 +107,11 @@ export function mayanSdk(): BridgeSdk {
     async send(quote, request, wallet, onSigned, signal) {
       signal.throwIfAborted();
       if (wallet.kind === "evm") {
+        if (readEvmSubmission(wallet.address)) throw new Error("An earlier transfer from this wallet has no clear answer");
         const payload = await evmPayload(quote, request, wallet);
         assertSendTarget(quote, payload.to);
-        const hash = await sendEvm(wallet, request.chain, { to: payload.to, data: payload.data, value: payload.value }, signal);
+        const hash = await sendEvm(wallet, request.chain, { to: payload.to, data: payload.data, value: payload.value }, signal,
+          (provider) => recordingProvider(provider, wallet.address, request.chain));
         onSigned(hash);
         return hash;
       }

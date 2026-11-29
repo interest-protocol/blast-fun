@@ -1,18 +1,25 @@
 /* Groups sit 2× their inner gap apart: the two panels 0.5rem, the form's groups 1rem. */
 .form { display: flex; flex-direction: column; gap: 1rem; container-type: inline-size; }
-.sourceSetup { display: grid; gap: 0.5rem; }
 .panels { display: flex; flex-direction: column; gap: 0.5rem; }
 .amountPresets { margin-block-start: 0.5rem; }
 [data-blast-ui] .amountPresets [data-ui-button] { --control-height: 2.75rem; }
 .coinPick { flex: none; margin-left: auto; }
+/* The Blast address is a copy button once it loads: its height is held before that. */
+.recipient { align-items: center; min-block-size: 1.75rem; }
+@media (pointer: coarse) { .recipient { min-block-size: 2.75rem; } }
 /* A chain's or coin's name with its logo, inside a picker segment. */
 .named { display: inline-flex; align-items: center; gap: 0.375rem; }
 .logo { inline-size: 1rem; block-size: 1rem; flex: none; object-fit: contain; }
 .logo[data-size="24"] { inline-size: 1.5rem; block-size: 1.5rem; }
-/* The source chain: a full-width menu button with the chain's logo; its menu draws like the Sort and raise-coin menus. */
-[data-blast-ui] .chainPick { --control-height: 2.75rem; inline-size: 100%; justify-content: flex-start; gap: 0.625rem; }
-[data-blast-ui] .chainPick [data-ui-label] { display: inline-flex; align-items: center; gap: 0.625rem; }
+/* Where the money comes from, on one row: the chain, then the wallet that pays. Their menus draw like the Sort and raise-coin menus. */
+.sourceRow { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-block-size: 2.75rem; margin-block-end: 0.25rem; }
+[data-blast-ui] .chainPick { --control-height: 2.75rem; --control-pad: 0.625rem; flex: none; }
+[data-blast-ui] .walletPick { --control-height: 2.75rem; --control-pad: 0.625rem; min-inline-size: 0; margin-inline-start: auto; }
+[data-blast-ui] .walletPick { font-variant-numeric: tabular-nums; }
 [data-blast-ui] .chainMenu { min-width: min(15rem, calc(100vw - 1.5rem)); max-width: calc(100vw - 1.5rem); max-height: var(--available-height); overflow-y: auto; padding: 0.3125rem; border-radius: var(--r-sm); background: var(--card); box-shadow: var(--sh-pop); }
+[data-blast-ui] .walletName { display: grid; min-width: 0; line-height: 1.25; }
+.walletName small { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+[data-blast-ui] .walletRule { block-size: 1px; margin: 0.3125rem 0.625rem; background: var(--hair); }
 [data-blast-ui] .chainOption { display: flex; align-items: center; gap: 0.75rem; min-height: max(44px, 3rem); padding: 0.5rem 0.75rem 0.5rem 0.625rem; border-radius: var(--r-button); color: var(--ink); font-size: 0.9375rem; cursor: pointer; outline: none; transition: background-color var(--t1) var(--ease-std); }
 [data-blast-ui] .chainOption b { font-weight: 600; }
 [data-blast-ui] .chainOption > svg { width: 1rem; height: 1rem; flex: none; margin-left: auto; }
@@ -24,58 +31,84 @@
 [data-blast-ui] .amountInput { min-height: 0; line-height: normal; box-shadow: none; }
 [data-blast-ui] .amountInput:focus-visible { outline: none !important; }
 
+/* The fee and the time, quieter than the amount above them. One row, held open so a first price moves nothing. */
+.facts { display: flex; justify-content: space-between; gap: 0.75rem; min-block-size: 1.125rem; margin: 0.375rem 0 0; font-size: 0.75rem; line-height: 1.125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.facts div { display: flex; gap: 0.375rem; min-inline-size: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); transition: color var(--t2) var(--ease-std); }
+.facts[data-empty] { visibility: hidden; }
+
+/* The one message above the button. Its two lines of room are always held: a short message fits one, the money sentence may take both on a phone. */
+.messageSlot { display: flex; align-items: center; justify-content: center; min-block-size: 2.5rem; margin-block-end: -0.5rem; }
+.message { margin: 0; padding: 0 0.125rem; font-size: 0.875rem; line-height: 1.25rem; text-align: center; text-wrap: balance; color: var(--muted); }
+.message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
+.message[data-tone="money"] { color: var(--ink); transition: color var(--t2) var(--ease-std); }
 /*
  * A new quote replaces the numbers in place: they stay, turn muted while the
- * next one loads, and come back to ink. Nothing blanks, nothing moves.
+ * next one loads, and come back to ink. Nothing blanks, nothing moves. These
+ * come after the tones, so the money sentence greys with the numbers.
  */
-.summary { display: flex; flex-direction: column; gap: 0.5rem; transition: color var(--t2) var(--ease-std); }
-/* The sentence above the button carries the money; the facts are quieter (500, not
-   the terms' 600). They share a line, so the sentence and the button fit a phone. */
-.summary dl { flex-flow: row wrap; justify-content: space-between; column-gap: 1rem; }
-.summary dl div { gap: 0.375rem; }
-.summary dl dt { flex-basis: auto; }
-.summary dl dd { font-weight: 500; transition: color var(--t2) var(--ease-std); }
-.summary.refreshing, .summary.refreshing dd { color: var(--muted); }
-.sentence { margin: 0; padding: 0 0.125rem; font-size: 1rem; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
-.sentence.pendingSentence { color: var(--muted); }
+.facts.stale dd, .message.stale { color: var(--muted); }
+.message a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.125em; }
+
 /* The loss pop-up takes the warning colour above 3% and the stronger one above 10%. */
 .lossWarn h2 { color: var(--warn); }
 .lossDown h2 { color: var(--down); }
 
-.note { text-align: left; }
 .action { inline-size: 100%; }
-.powered { margin: 0; font-size: 0.75rem; color: var(--muted); text-align: center; }
+/* The shared button greys out only when natively disabled; this one stays focusable. A spinning one keeps its colour. */
+.action[aria-disabled="true"]:not([aria-busy]) { background: var(--track); color: var(--muted); box-shadow: none; }
 
-.recent { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.5rem; }
-.recent h3 { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
-.recent ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+/* The last line, one row tall until more bridges are asked for. */
+.footer { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
+.footer ul { flex: 1; min-inline-size: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+.footer > button { align-self: flex-start; }
+.powered { flex: 1; margin: 0; font-size: 0.75rem; color: var(--muted); text-align: center; }
+.historyFailed { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--down); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; }
+.row[hidden] { display: none; }
 .rowText { flex: 1; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-.rowText b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+/* Each line stays one line, so a long name never makes the card taller. The amount leads, so only the end of a line is cut. */
+.rowText > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowText b { font-weight: 600; color: var(--ink); }
 .rowText span { color: var(--muted); transition: color var(--t2) var(--ease-std); }
 .row[data-state="done"] .rowText span { color: var(--ink); }
 .row > :last-child { flex: none; }
 
+/* A narrow phone has no room for the whole address: the wallet keeps its last four, and the coins to receive drop their logos so the amount keeps its size. A recent bridge stays one line: its text names the chain, so the logo goes, and "+3 more" reads "+3". */
+.walletTail { display: none; }
+.rowLogo { display: flex; flex: none; }
+@container (max-width: 19rem) {
+  .walletFull { display: none; }
+  .walletTail { display: inline; }
+  .coinPick .logo { display: none; }
+  .rowLogo, .moreWord { display: none; }
+  .row { gap: 0.5rem; }
+}
+
 /*
- * New lines arrive softly: a quote's summary, a note, a just-sent row. They
- * appear a few times per bridge, so a short ease-out fade with a 4px rise is
- * enough to say "this is new" without slowing the next press. Browsers
- * without @starting-style show them at once.
+ * New lines arrive softly: a message and a just-sent row. They appear a few
+ * times per bridge, so a short ease-out fade with a 4px rise is enough to say
+ * "this is new" without slowing the next press. Browsers without
+ * @starting-style show them at once.
  */
 @media (prefers-reduced-motion: no-preference) {
-  .summary, .note, .row { transition: opacity var(--t2) var(--ease-std), translate var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
+  .message, .row { transition: opacity var(--t2) var(--ease-std), translate var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
   @starting-style {
-    .summary, .note, .row { opacity: 0; translate: 0 0.25rem; }
+    .message, .row { opacity: 0; translate: 0 0.25rem; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .summary, .note, .row { transition: opacity var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
+  .message, .row { transition: opacity var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
   @starting-style {
-    .summary, .note, .row { opacity: 0; }
+    .message, .row { opacity: 0; }
   }
 }
 
-.chainsLoading { display: block; inline-size: 100%; block-size: 2.75rem; border-radius: var(--r-button); }
+/* The typed amount's row is one touch target tall; the received figure's is taller. */
+.amountLoading b { min-block-size: 0; line-height: 2.75rem; }
+.chainsLoading { display: block; inline-size: 7rem; block-size: 2.75rem; border-radius: var(--r-button); }
+.presetsLoading { display: block; inline-size: 100%; block-size: 2.75rem; border-radius: var(--r-button); }
 .actionLoading { display: block; inline-size: 100%; block-size: 3.25rem; border-radius: var(--r-button-lg); }
 
 [data-blast-ui] .sourcePick { --control-height: 2.75rem; flex: none; margin-left: auto; max-inline-size: 52%; }

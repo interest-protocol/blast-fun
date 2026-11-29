@@ -12,17 +12,23 @@ import styles from "./bridge.module.css";
 export function BridgeLoading() {
   return (
     <SkeletonRegion className={styles.form} label="Loading Bridge to Sui">
-      <SkeletonBox className={styles.chainsLoading} />
       <div aria-hidden="true" className={styles.panels}>
-        {["You send", "You get on Sui"].map((label, index) => (
-          <div className={clsx(coinStyles.amt, index === 1 && coinStyles.amtOut)} key={label}>
-            <div className={coinStyles.amtTop}><span><SkeletonText>{label}</SkeletonText></span></div>
-            <div className={coinStyles.amtRow}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
-            <div className={coinStyles.amtFoot}><SkeletonText>Your Blast wallet</SkeletonText></div>
-          </div>
-        ))}
+        <div className={coinStyles.amt}>
+          <div className={styles.sourceRow}><SkeletonBox className={styles.chainsLoading} /></div>
+          <div className={clsx(coinStyles.amtRow, styles.amountLoading)}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
+          <div className={coinStyles.amtFoot}><SkeletonText>Balance 0.0000</SkeletonText></div>
+          <div className={styles.amountPresets}><SkeletonBox className={styles.presetsLoading} /></div>
+        </div>
+        <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
+          <div className={coinStyles.amtTop}><span><SkeletonText>You get on Sui</SkeletonText></span></div>
+          <div className={coinStyles.amtRow}><b className={coinStyles.amtVal}><SkeletonText>0</SkeletonText></b></div>
+          <div className={clsx(coinStyles.amtFoot, styles.recipient)}><SkeletonText>Your Blast wallet</SkeletonText></div>
+          <div className={styles.facts} data-empty="true" />
+        </div>
       </div>
+      <div className={styles.messageSlot} />
       <SkeletonBox className={styles.actionLoading} />
+      <div className={styles.footer}><p className={styles.powered}>Powered by Mayan</p></div>
     </SkeletonRegion>
   );
 }

@@ -110,11 +110,20 @@ export function bridgeAmountField(atoms: bigint, decimals: number): string {
   return groupedExact({ n: atoms, scale: decimals }, decimals);
 }
 
-/** The balance line: six places, never rounded up. A balance too small for that shows in full. */
+/**
+ * The balance line, short and never rounded up: millions as 9.3M, thousands to
+ * six significant digits, less to six places. A balance too small for six places
+ * shows in full. Max fills the field with the exact amount.
+ */
 export function bridgeBalanceText(atoms: bigint, decimals: number): string {
   const short = atomsToField(atoms, decimals);
-  return atoms === 0n || /[1-9]/.test(short) ? short : bridgeAmountField(atoms, decimals);
+  if (atoms !== 0n && !/[1-9]/.test(short)) return bridgeAmountField(atoms, decimals);
+  const value = Number(short.replaceAll(",", ""));
+  if (value >= 1_000_000) return millionsFormat.format(cutDigits(value, 3));
+  return value >= 1_000 ? amountText(value, decimals) : short;
 }
+
+const millionsFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
 
 /** Apply the preset to the balance available after the native fee reserve. */
 export function presetField(balance: bigint, token: SourceToken, preset: SellPreset): string {
@@ -222,13 +231,13 @@ type QuoteFailure = Readonly<{ code?: unknown; message?: unknown; data?: { minAm
 /** USDC is the coin most likely to have a price, so offer it unless it is the coin that failed. */
 function noRouteText(chain: ChainInfo, token: SourceToken): string {
   const isUsdc = token.mayan.toLowerCase() === chain.tokens[1].mayan.toLowerCase();
-  return `No price for ${token.symbol}. ${isUsdc ? "Try another chain" : "Bridge USDC"}. Code: bridge_no_route.`;
+  return `No route for ${token.symbol}. ${isUsdc ? "Try another chain" : "Try USDC"}. Code: bridge_no_route.`;
 }
 
 /** Mayan names its current limit only in the message, in the source coin. Cut, so the figure still fits. */
 function overLimitText(message: unknown, token: SourceToken): string {
   const stated = typeof message === "string" ? /Max per swap: (\d+(?:\.\d+)?)/.exec(message)?.[1] : undefined;
-  const limit = stated === undefined ? null : `Largest right now: ${amountText(Number(stated), token.decimals, 4)}\u00a0${token.symbol}.`;
+  const limit = stated === undefined ? null : `Max right now: ${amountText(Number(stated), token.decimals, 4)}\u00a0${token.symbol}.`;
   return `${limit ?? "Try a smaller amount."} Code: bridge_amount_too_large.`;
 }
 
@@ -238,17 +247,23 @@ export function quoteErrorText(error: unknown, chain: ChainInfo, token: SourceTo
   if (isPausedError(error)) return PAUSED_TEXT;
   if (code === "ROUTE_NOT_FOUND") return noRouteText(chain, token);
   if (code === "BRIDGE_LIMIT_EXCEEDED" || code === "ALLOWANCE_TOO_LOW") return overLimitText(message, token);
-  if (code === "AMOUNT_TOO_SMALL" && typeof data?.minAmountIn === "number") return `The smallest amount is ${data.minAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_small.`;
-  if (code === "AMOUNT_TOO_LARGE" && typeof data?.maxAmountIn === "number") return `The largest amount is ${data.maxAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_large.`;
+  if (code === "AMOUNT_TOO_SMALL" && typeof data?.minAmountIn === "number") return `Minimum is ${data.minAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_small.`;
+  if (code === "AMOUNT_TOO_LARGE" && typeof data?.maxAmountIn === "number") return `Maximum is ${data.maxAmountIn}\u00a0${token.symbol}. Code: bridge_amount_too_large.`;
   return QUOTE_FAILED_TEXT;
 }
 
-export const PAUSED_TEXT = "Bridging is paused. You can still deposit on Sui. Code: bridge_paused.";
+export const PAUSED_TEXT = "Paused. You can still deposit on Sui. Code: bridge_paused.";
 export const QUOTE_FAILED_TEXT = "Couldn’t get a price. Code: bridge_quote_failed.";
-export const BALANCE_FAILED_TEXT = "Couldn’t load the balance. Code: bridge_balance_failed.";
+export const BALANCE_FAILED_TEXT = "Couldn’t load your balance. Code: bridge_balance_failed.";
 export const TOKENS_FAILED_TEXT = "Couldn’t load tokens. Code: bridge_tokens_failed.";
 export const LOAD_FAILED_TEXT = "Bridge to Sui couldn’t load. Code: bridge_load_failed.";
-export const SEND_FAILED_TEXT = "The bridge didn’t start. Check your wallet before you try again. Code: bridge_send_failed.";
+export const SEND_FAILED_TEXT = "Didn’t start. Check your wallet first. Code: bridge_send_failed.";
+export const SEND_UNSECURED_TEXT = "Close any other Bridge tabs, then reload. Code: bridge_send_unsecured.";
+
+/** An EVM send with no clear answer; `chain` is where it was asked, when the record says. */
+export function unconfirmedSendText(chain: string | null): string {
+  return `Maybe sent. Check ${chain ?? "wallet"}, cancel what’s pending. Code: bridge_send_unconfirmed.`;
+}
 
 /**
  * This SDK version is too old for Mayan: their SDK throws 9999 and their price API
@@ -261,8 +276,8 @@ export function isPausedError(error: unknown): boolean {
 
 /** What the main button says and does, in the order the checks run. */
 export type BridgeAction =
-  | Readonly<{ kind: "paused" | "wait" | "enter" | "balance" | "short" | "quoting" | "busy" }>
-  | Readonly<{ kind: "signIn" | "connect" | "switch" | "retry" | "approve" | "requote" | "checkSolana" | "bridge" }>;
+  | Readonly<{ kind: "paused" | "wait" | "enter" | "balance" | "short" | "quoting" | "refused" | "busy" }>
+  | Readonly<{ kind: "signIn" | "connect" | "switch" | "retry" | "approve" | "requote" | "checkSolana" | "checkedWallet" | "bridge" }>;
 
 export type ActionInput = Readonly<{
   paused: boolean;
@@ -276,25 +291,42 @@ export type ActionInput = Readonly<{
   quoting: boolean;
   /** The quote failed for a reason a second ask may fix. */
   quoteFailed: boolean;
+  /** Mayan refused this amount or pair: only a change of inputs gets a price. */
+  quoteRefused?: boolean;
   hasQuote: boolean;
   busy: boolean;
   solanaPending?: boolean;
+  /** An EVM send from this wallet got no clear answer: it may have gone out. */
+  evmUnconfirmed?: boolean;
   needsApproval: boolean;
   rateChanged: boolean;
 }>;
 
 export function bridgeAction(input: ActionInput): BridgeAction {
+  return walletStep(input) ?? amountStep(input);
+}
+
+/** What stands between the person and a send, whatever is typed. */
+function walletStep(input: ActionInput): BridgeAction | null {
   if (input.paused) return { kind: "paused" };
   if (!input.signedIn) return { kind: "signIn" };
   if (!input.blastAddress) return { kind: "wait" };
   if (!input.sourceConnected) return { kind: "connect" };
+  // Clearing a held EVM send needs no chain, so it comes before a switch.
+  if (input.evmUnconfirmed && !input.busy) return { kind: "checkedWallet" };
   if (input.wrongChain) return { kind: "switch" };
   if (input.busy) return { kind: "busy" };
   if (input.solanaPending) return { kind: "checkSolana" };
+  return null;
+}
+
+/** The typed amount's next step. */
+function amountStep(input: ActionInput): BridgeAction {
   if (input.atoms === null) return { kind: "enter" };
   if (!input.balanceReady) return { kind: "balance" };
   if (input.insufficient) return { kind: "short" };
   if (input.quoteFailed && !input.quoting) return { kind: "retry" };
+  if (input.quoteRefused && !input.quoting) return { kind: "refused" };
   if (input.quoting || !input.hasQuote) return { kind: "quoting" };
   if (input.needsApproval) return { kind: "approve" };
   if (input.rateChanged) return { kind: "requote" };
@@ -307,7 +339,7 @@ export function actionLabel(action: BridgeAction, chain: ChainInfo, token: Sourc
     case "signIn":
       return "Sign in";
     case "connect":
-      return `Connect ${chain.label} wallet`;
+      return "Connect wallet";
     case "switch":
       return `Switch to ${chain.label}`;
     case "approve":
@@ -316,6 +348,8 @@ export function actionLabel(action: BridgeAction, chain: ChainInfo, token: Sourc
       return "Try again";
     case "checkSolana":
       return "Check Solana transfer";
+    case "checkedWallet":
+      return "I checked, start over";
     case "requote":
       return "Bridge at new rate";
     default:
@@ -323,19 +357,27 @@ export function actionLabel(action: BridgeAction, chain: ChainInfo, token: Sourc
   }
 }
 
-/** Why the button is off, in one short line; null when the button or the rows already say it. */
-export function actionReason(action: BridgeAction, token: SourceToken): string | null {
+/** Why the button is off, in one short line; null when something else on the card says it. */
+export function actionReason(action: BridgeAction, token: SourceToken): CardLine | null {
+  switch (action.kind) {
+    case "enter":
+      return { tone: "note", text: "Enter an amount." };
+    case "short":
+      return { tone: "short", text: `Not enough ${token.symbol}.` };
+    default:
+      return null;
+  }
+}
+
+/** What the button waits on, as its spinner's name; null when it waits on nothing. A wallet's own wait has its own words. */
+export function actionPending(action: BridgeAction, balanceFailed: boolean): string | null {
   switch (action.kind) {
     case "wait":
-      return "Loading your account.";
-    case "enter":
-      return "Enter an amount.";
+      return "Loading your account";
     case "balance":
-      return "Checking your balance.";
-    case "short":
-      return `Not enough ${token.symbol} for this amount.`;
-    case "checkSolana":
-      return "Check the last Solana transfer before sending again.";
+      return balanceFailed ? null : "Loading your balance";
+    case "quoting":
+      return "Getting a price";
     default:
       return null;
   }
@@ -343,5 +385,29 @@ export function actionReason(action: BridgeAction, token: SourceToken): string |
 
 /** Disabled states: the button only explains. */
 export function actionDisabled(action: BridgeAction): boolean {
-  return ["paused", "wait", "enter", "balance", "short", "quoting", "busy"].includes(action.kind);
+  return ["paused", "wait", "enter", "balance", "short", "quoting", "refused", "busy"].includes(action.kind);
+}
+
+/**
+ * The card's one message line, above the button. `short` is red like an error,
+ * and is read out politely: it comes and goes as the person types.
+ */
+export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note" | "money"; text: string }>;
+
+/** One line at a time, the most urgent first. */
+export function cardLine({ error, busy, held, note, money }: Readonly<{
+  error: string | null;
+  /** What the person's wallet is asked to do. */
+  busy: string | null;
+  /** A send that may have gone out holds the next one. */
+  held: string | null;
+  note: CardLine | null;
+  /** What leaves and the least that arrives, once the quote matches the amount. */
+  money: string | null;
+}>): CardLine | null {
+  if (error) return { tone: "error", text: error };
+  if (busy) return { tone: "busy", text: busy };
+  if (held) return { tone: "error", text: held };
+  if (note) return note;
+  return money ? { tone: "money", text: money } : null;
 }

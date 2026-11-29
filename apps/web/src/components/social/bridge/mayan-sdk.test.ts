@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import test, { after, type TestContext } from "node:test";
+import test, { after, beforeEach, type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
@@ -10,7 +10,9 @@ import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
 import type { BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, DESTINATIONS, type SourceToken } from "./bridge-model.ts";
 import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
+import { evmSubmission, readEvmSubmission, recordingProvider, withEvmSubmissionLock } from "./evm-submission.ts";
 import { mayanSdk } from "./mayan-sdk.ts";
+import { isSendRecordUnavailable } from "./send-record.ts";
 
 // The real Mayan SDK against a price API and a chain RPC faked on this machine: no network, nothing signed.
 
@@ -48,6 +50,16 @@ async function fakeMayan(t: TestContext, quotes: readonly Quote[]) {
   return bodies;
 }
 
+/** The browser storage the EVM send record is kept in, emptied for each test. */
+const records = new Map<string, string>();
+const storage = {
+  getItem: (key: string) => records.get(key) ?? null,
+  setItem: (key: string, value: string) => { records.set(key, value); },
+  removeItem: (key: string) => { records.delete(key); },
+};
+Object.defineProperty(globalThis, "window", { configurable: true, value: Object.assign(new EventTarget(), { localStorage: storage }) });
+beforeEach(() => records.clear());
+
 const HASH = `0x${"fe".repeat(32)}`;
 const word = (value: bigint) => `0x${value.toString(16).padStart(64, "0")}`;
 
@@ -75,7 +87,7 @@ after(() => FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc()));
 type Sent = { to: string; data: string; from: string };
 
 /** A wallet that records what it is asked to sign. */
-function recordingWallet(sent: Sent[]): EvmWallet {
+function recordingWallet(sent: Sent[], answer: () => string = () => HASH): EvmWallet {
   return {
     kind: "evm",
     address: SOURCE,
@@ -88,7 +100,7 @@ function recordingWallet(sent: Sent[]): EvmWallet {
         if (method === "eth_estimateGas") return "0x30000";
         if (method === "eth_sendTransaction") {
           sent.push((params as [Sent])[0]);
-          return HASH;
+          return answer();
         }
         throw new Error(`Unexpected wallet call ${method}`);
       },
@@ -118,9 +130,86 @@ for (const only of [FAST, MCTP]) {
     assert.equal(await sdk.send(quote, REQUEST, recordingWallet(sent), (hash) => signed.push(hash), new AbortController().signal), HASH);
     assert.deepEqual(signed, [HASH]);
     assert.equal(sent.length, 1);
+    assert.equal(readEvmSubmission(SOURCE), null, "a hash from the wallet leaves the next send free");
     assert.ok(sent[0]!.data.includes(BLAST.slice(2)), "the Blast address is in the call");
   });
 }
+
+test("a wallet that sends and then answers with an error is not asked to send again", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const wallet = recordingWallet(sent, () => { throw new Error("Transaction rejected by the node"); });
+  const send = () => sdk.send(quote, REQUEST, wallet, () => undefined, new AbortController().signal);
+  await assert.rejects(send());
+  await assert.rejects(send(), { message: "An earlier transfer from this wallet has no clear answer" });
+  assert.equal(sent.length, 1);
+});
+
+test("a send the person rejects in the wallet leaves the next one free", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const wallet = recordingWallet(sent, () => { throw Object.assign(new Error("Request denied"), { code: 4001 }); });
+  const send = () => sdk.send(quote, REQUEST, wallet, () => undefined, new AbortController().signal);
+  await assert.rejects(send());
+  await assert.rejects(send());
+  assert.equal(sent.length, 2);
+});
+
+test("a wallet that words the person's no without EIP-1193's code also leaves the next send free", async () => {
+  const provider = recordingProvider({ request: async () => { throw new Error("User denied transaction signature."); } }, SOURCE, "base");
+  await assert.rejects(provider.request({ method: "eth_sendTransaction", params: [] }));
+  assert.equal(readEvmSubmission(SOURCE), null);
+  const oneL = recordingProvider({ request: async () => { throw new Error("User canceled the request."); } }, SOURCE, "base");
+  await assert.rejects(oneL.request({ method: "eth_sendTransaction", params: [] }));
+  assert.equal(readEvmSubmission(SOURCE), null);
+});
+
+test("an answer that is not a transaction hash holds the wallet, however its address is written", async () => {
+  const mixedCase = `0x${"aB".repeat(20)}`;
+  // Longer than a hash, as a signature is.
+  const signature = recordingProvider({ request: async () => `0x${"a".repeat(130)}` }, mixedCase, "arbitrum");
+  await assert.rejects(signature.request({ method: "eth_sendTransaction", params: [] }), { message: "The wallet returned no transaction hash" });
+  assert.equal(evmSubmission(readEvmSubmission(mixedCase.toLowerCase()))?.chain, "arbitrum");
+  // Words that only end in a hash are no hash either.
+  const words = recordingProvider({ request: async () => `failed ${HASH}` }, mixedCase, "arbitrum");
+  await assert.rejects(words.request({ method: "eth_sendTransaction", params: [] }), { message: "The wallet returned no transaction hash" });
+  assert.match(readEvmSubmission(mixedCase.toLowerCase()) ?? "", /^arbitrum:\d+$/);
+});
+
+test("a wallet is not asked to send when the browser cannot keep the record", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  t.mock.method(storage, "setItem", () => { throw new Error("QuotaExceededError"); });
+  // The card tells the person to close other tabs and reload, so the code must come through ethers.
+  await assert.rejects(sdk.send(quote, REQUEST, recordingWallet(sent), () => undefined, new AbortController().signal), isSendRecordUnavailable);
+  assert.equal(sent.length, 0);
+});
+
+test("a wallet held by one send refuses a second at once, never queuing it", async () => {
+  const release = Promise.withResolvers<void>();
+  const first = withEvmSubmissionLock(SOURCE, () => release.promise);
+  let secondRan = false;
+  const second = assert.rejects(withEvmSubmissionLock(SOURCE, async () => { secondRan = true; }), isSendRecordUnavailable);
+  // The first send finishes and frees the wallet: a send waiting in line would run now.
+  release.resolve();
+  await first;
+  await second;
+  assert.equal(secondRan, false);
+});
+
+test("a browser without Web Locks starts no send", async (t) => {
+  Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+  t.after(() => { Reflect.deleteProperty(navigator, "locks"); });
+  let ran = false;
+  await assert.rejects(async () => withEvmSubmissionLock(SOURCE, async () => { ran = true; }), isSendRecordUnavailable);
+  assert.equal(ran, false);
+});
 
 test("an old Ethereum USDT allowance is set to zero before the new one", async () => {
   chainId = 1;

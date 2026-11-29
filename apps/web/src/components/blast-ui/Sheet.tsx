@@ -87,6 +87,13 @@ type SheetApi = Readonly<{
 
 const SheetContext = createContext<SheetApi>({ swap: (change) => change() });
 
+const SheetOpenContext = createContext(true);
+
+/** False from the moment the sheet starts closing, while its content is still drawn. True outside a sheet. */
+export function useSheetOpen(): boolean {
+  return useContext(SheetOpenContext);
+}
+
 /** The open sheet's controls, for its steps. */
 export function useSheet(): SheetApi {
   return useContext(SheetContext);
@@ -298,7 +305,9 @@ function LiveSheet(props: SheetProps) {
             role="dialog"
             tabIndex={-1}
           >
-            <SheetContext value={api}>{children}</SheetContext>
+            <SheetOpenContext value={open}>
+              <SheetContext value={api}>{children}</SheetContext>
+            </SheetOpenContext>
           </Dialog.Popup>
         </Dialog.Viewport>
       </Dialog.Portal>
