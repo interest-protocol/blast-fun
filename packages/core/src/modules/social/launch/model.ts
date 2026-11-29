@@ -52,7 +52,9 @@ export type LaunchDraft = Readonly<{
   /** The pool fee in millionths; the tick spacing follows from the venue's tier. */
   pool_fee: number;
   creator_fee_bps: number;
-  /** Blank or omitted sends creator fees to the publishing Blast account. */
+  /** Empty picks the publishing wallet. Omitted preserves the legacy account default. */
+  creator_fee_recipient?: string;
+  /** X assignment saved before the combined recipient field. */
   creator_x_handle?: string;
   holders_fee_bps: number;
   auto_lp_fee_bps: number;
@@ -97,6 +99,7 @@ export const LAUNCH_DESCRIPTION_MAX = 1_024;
 export const LAUNCH_LABEL_MAX = 40;
 export const LAUNCH_LINK_MAX = 2_048;
 export const LAUNCH_HANDLE_MAX = 64;
+export const LAUNCH_CREATOR_RECIPIENT_MAX = 256;
 export const LAUNCH_MAX_RECIPIENTS = 16;
 export const LAUNCH_DEAD_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 export const LAUNCH_MAX_SELL_BURN_BPS = 5_000;
@@ -258,12 +261,29 @@ function validateLaunchVenue(draft: LaunchDraft, rules: LaunchRules, add: AddLau
 
 }
 
+type CreatorFeeInput = Pick<LaunchDraft, "creator_fee_recipient" | "creator_x_handle">;
+
+export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
+  | { kind: "publishing_wallet" | "account" | "invalid" }
+  | { kind: "address"; address: string }
+  | { kind: "x"; handle: string } {
+  if (draft.creator_fee_recipient === undefined) {
+    const legacy = draft.creator_x_handle?.trim();
+    if (!legacy) return { kind: "account" };
+    const handle = normalizeXHandle(legacy);
+    return handle.ok && handle.value ? { kind: "x", handle: handle.value } : { kind: "invalid" };
+  }
+  const input = draft.creator_fee_recipient.trim();
+  if (!input) return { kind: "publishing_wallet" };
+  if (payable(input)) return { kind: "address", address: input.toLowerCase() };
+  if (/^@[a-z0-9_]{1,15}$/i.test(input)) return { kind: "x", handle: input.slice(1) };
+  return { kind: "invalid" };
+}
+
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
-  if (draft.creator_x_handle?.trim()) {
-    const handle = normalizeXHandle(draft.creator_x_handle);
-    if (!handle.ok || handle.value === null) {
-      add("fees", "creator_x_handle", "Enter a valid X handle");
-    }
+  if (launchCreatorFeeRecipient(draft).kind === "invalid") {
+    if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
+    else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
   }
   const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
   if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
@@ -357,7 +377,11 @@ function recipients(value: unknown, name: string): LaunchRecipient[] {
  */
 export function parseLaunchDraft(value: unknown): LaunchDraft {
   const raw = field(z.record(z.string(), z.unknown()), value, "draft");
-  const keys = Object.keys(raw).filter((key) => key !== "creator_x_handle");
+  const keys = Object.keys(raw).filter((key) => key !== "creator_x_handle" && key !== "creator_fee_recipient");
+  if (Object.hasOwn(raw, "creator_fee_recipient") && Object.hasOwn(raw, "creator_x_handle")) throw new LaunchDraftShapeError("creator_fee_recipient");
+  const creatorFeeInput = Object.hasOwn(raw, "creator_fee_recipient")
+    ? text(raw.creator_fee_recipient, LAUNCH_CREATOR_RECIPIENT_MAX, "creator_fee_recipient").trim()
+    : undefined;
   if (keys.length !== KEYS.length || !KEYS.every((key) => Object.hasOwn(raw, key))) throw new LaunchDraftShapeError("draft");
   const creatorXInput = Object.hasOwn(raw, "creator_x_handle")
     ? text(raw.creator_x_handle, LAUNCH_HANDLE_MAX, "creator_x_handle").trim()
@@ -383,6 +407,7 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
     venue: field(z.enum(MIGRATOR_VENUES), raw.venue, "venue"),
     pool_fee: field(z.number().int().min(1).max(1_000_000), raw.pool_fee, "pool_fee"),
     creator_fee_bps: bps(raw.creator_fee_bps, "creator_fee_bps"),
+    ...(creatorFeeInput !== undefined ? { creator_fee_recipient: creatorFeeInput } : {}),
     ...(creatorXHandle ? { creator_x_handle: creatorXHandle } : {}),
     holders_fee_bps: bps(raw.holders_fee_bps, "holders_fee_bps"),
     auto_lp_fee_bps: bps(raw.auto_lp_fee_bps, "auto_lp_fee_bps"),

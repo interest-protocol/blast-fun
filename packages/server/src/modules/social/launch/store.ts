@@ -73,10 +73,13 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
   updatedAtMs: Number(row.updated_at_ms),
 });
 
+/** A pre-release draft stays out of clients that cannot display its fee recipient. */
+const acceptedRecipient = (param: number) => `($${param}::boolean OR NOT (body ? 'creator_fee_recipient'))`;
+
 const READ_SQL = `SELECT ${COLUMNS} FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2`;
 
-export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string): Promise<LaunchDraftRow | null> {
-  const { rows } = await db.read<RawRow>(READ_SQL, [draftId, accountId]);
+export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string, supportsRecipient = true): Promise<LaunchDraftRow | null> {
+  const { rows } = await db.read<RawRow>(`${READ_SQL} AND ${acceptedRecipient(3)}`, [draftId, accountId, supportsRecipient]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -104,12 +107,12 @@ export async function readLaunchCreatorXRecipient(db: ReadableDatabase, launchId
 
 const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
     (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms
-  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL
+  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND ${acceptedRecipient(3)}
   ORDER BY updated_at DESC, draft_id DESC LIMIT $2`;
 
 /** The account's unpublished drafts, most recently saved first. */
-export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number): Promise<LaunchDraftSummary[]> {
-  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit]);
+export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, supportsRecipient: boolean): Promise<LaunchDraftSummary[]> {
+  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit, supportsRecipient]);
   return rows.map((row) => ({ draft_id: row.id, version: row.version, name: row.name, symbol: row.symbol, logo_url: row.logo_url, updated_at_ms: Number(row.updated_at_ms) }));
 }
 
@@ -125,6 +128,7 @@ const INSERT_SQL = `INSERT INTO ${TABLE} (draft_id, account_id, version, body)
 /** A draft whose coin exists keeps its coin: the save is refused once `coin_type` is set. */
 const UPDATE_SQL = `UPDATE ${TABLE} SET body = $4::jsonb, version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
+    AND ${acceptedRecipient(5)}
   RETURNING ${COLUMNS}`;
 
 export type LaunchSaveOutcome =
@@ -138,30 +142,30 @@ export type LaunchSaveOutcome =
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
-  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number }>,
+  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean }>,
 ): Promise<LaunchSaveOutcome> {
   const body = JSON.stringify(input.draft);
   if (input.version === 0) {
     await social.read(LOCK_ACCOUNT, [input.accountId]);
-    const existing = await readLaunchDraft(social, input.accountId, input.draftId);
+    const existing = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
     if (existing) return { kind: "conflict", stored: existing };
     const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [input.accountId]);
     if ((counted[0]?.drafts ?? 0) >= input.limit) throw new SocialRouteError("draft_limit");
     const { rows } = await social.write<RawRow>(TABLE, INSERT_SQL, [input.draftId, input.accountId, body]);
     return rows[0] ? { kind: "saved", row: toRow(rows[0]) } : { kind: "not_found" };
   }
-  const { rows } = await social.write<RawRow>(TABLE, UPDATE_SQL, [input.draftId, input.accountId, input.version, body]);
+  const { rows } = await social.write<RawRow>(TABLE, UPDATE_SQL, [input.draftId, input.accountId, input.version, body, input.supportsRecipient]);
   if (rows[0]) return { kind: "saved", row: toRow(rows[0]) };
-  const stored = await readLaunchDraft(social, input.accountId, input.draftId);
+  const stored = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
   return stored ? { kind: "conflict", stored } : { kind: "not_found" };
 }
 
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL RETURNING ${COLUMNS}`;
+  WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
 
 /** Sets the logo (a new version); null when the draft is not the account's or its coin exists. */
-export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url]);
+export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, supportsRecipient: boolean): Promise<LaunchDraftRow | null> {
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -176,8 +180,9 @@ export async function setLaunchCover(
   accountId: string,
   draftId: string,
   cover: StoredCover | null,
+  supportsRecipient: boolean,
 ): Promise<Readonly<{ row: LaunchDraftRow; replaced: StoredCover | null }> | null> {
-  const { rows: before } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const { rows: before } = await social.read<RawRow>(`${READ_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`, [draftId, accountId, supportsRecipient]);
   if (!before[0]) return null;
   if (before[0].publication !== null) throw new SocialRouteError("draft_published");
   const { rows } = await social.write<RawRow>(TABLE, COVER_SQL, [
@@ -225,11 +230,11 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
   return rows[0] ? { kind: "recorded", row: toRow(rows[0]) } : { kind: "conflict" };
 }
 
-const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL`;
+const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(3)}`;
 
 /** Removes a draft whose coin was never published; a published coin's draft stays as its record. */
-export async function deleteLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string): Promise<boolean> {
-  return ((await social.write(TABLE, DELETE_SQL, [draftId, accountId])).rowCount ?? 0) > 0;
+export async function deleteLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, supportsRecipient: boolean): Promise<boolean> {
+  return ((await social.write(TABLE, DELETE_SQL, [draftId, accountId, supportsRecipient])).rowCount ?? 0) > 0;
 }
 
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
