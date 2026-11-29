@@ -407,11 +407,6 @@ function SaleRing({ coin }: Readonly<{ coin: HomeCoin }>) {
 function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
   const sale = raiseFigures(coin);
   if (!coin.sale) return <span className={styles.figs} />;
-  // The compact figure floors while a sale fills; a nonzero raise never reads as zero.
-  const raised =
-    sale.raised !== null && /^\$?0(?:\s|$)/.test(sale.raised) && coin.sale.raised !== "0"
-      ? sale.raised.startsWith("$") ? "<$1" : `<1 ${coin.quote.symbol}`
-      : sale.raised;
   const exactAmount = (atoms: string) => {
     const amount = exactAtoms(atoms, coin.quote.decimals);
     return amount === null ? "Unavailable" : `${groupedExact(amount, amount.scale)} ${coin.quote.symbol}`;
@@ -424,7 +419,7 @@ function SaleRaise({ coin }: Readonly<{ coin: HomeCoin }>) {
           label="Presale funding"
           value={`Raised ${exactAmount(coin.sale.raised)}. Target ${exactAmount(coin.sale.raise_target)}.`}
         >
-          {raised ?? "—"}
+          {sale.raised ?? "—"}
         </InspectValue>
       </span>
       <span className={styles.figSub}>of {sale.target ?? "an unknown target"}</span>

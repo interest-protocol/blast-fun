@@ -339,7 +339,7 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
   // A refused or dropped socket says so in the chart's head, beside the title, not under the plot.
   assert.equal(container.querySelector("[data-stream-notice]")?.textContent, "Trade updates delayed.");
   assert.equal(container.querySelector("[data-stream-notice]")?.previousElementSibling?.tagName, "H2");
-  assert.doesNotMatch(container.textContent ?? "", /No trades in this range/);
+  assert.doesNotMatch(container.textContent ?? "", /Quiet in this range/);
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
   await render(null, buy);

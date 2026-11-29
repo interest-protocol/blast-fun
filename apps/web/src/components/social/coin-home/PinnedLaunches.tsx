@@ -80,6 +80,9 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
               featured={featured}
               key={slide.id}
               metrics={(featured ? curves.data?.metrics : metrics)?.[row.launchId]}
+              nowMs={now}
+              // Only a pin can be in its opening round; the closest curve is live.
+              openingRound={curves.data?.openingRounds?.[row.launchId]}
               row={row}
               seed={seededCurves?.details[row.launchId]}
             />

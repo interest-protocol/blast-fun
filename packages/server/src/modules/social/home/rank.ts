@@ -29,10 +29,12 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  *
  * **Candidate universe.** Shown migrated presales, standalone launch vault
  * coins and the tracked pool catalog (`HOME_DISCOVER_COIN_SOURCES`); on
- * `stage=almost` (Closest to graduating), only the live bonding curves and
+ * `stage=almost` (Graduating), only the live bonding curves and
  * those ready to migrate, the ones traded in the last 24 hours first, then
  * nearest their target, at most `HOME_CLOSEST_CURVES`
- * (`homeClosestCurveSources`). Both less the
+ * (`homeClosestCurveSources`); on `stage=new`, only the
+ * newest `HOME_NEW_LIMIT` coins launched in the last 7 days, live curves
+ * included (`homeNewCoinSources`), dust kept. The others less the
  * Blast dust (`HOME_DUST_USD`): a Blast coin whose raise (a presale's, or a
  * curve's graduation target) or market cap is under $1,000. Catalog coins
  * are never dust. Trending with `presales=1` also ranks presales not trading
@@ -93,9 +95,11 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  *
  * **Stages.** `almost` keeps curves still filling with a known progress,
  * however far along, and curves ready to migrate; `graduated`
- * keeps coins that trade on a DEX (no sale and no curve still filling); `all`
+ * keeps coins that graduated on Blast (migrated sales and curves, V1 coins),
+ * never an ecosystem coin; `all`
  * keeps every candidate, which has no curve still filling except Trending's
- * traded ones.
+ * traded ones; `new` keeps every candidate of its own base, which `age`
+ * narrows.
  *
  * **Why shown vs why ranked.** Every coin carries `rank.why`: the inputs in
  * words ("4 participants · 8 trades in the last 24h"; a standalone vault coin
@@ -312,7 +316,7 @@ export type Rankable = Readonly<{
   marketCapUsd?: number | null;
   /** The window's newest buy or sell; null without one. */
   lastTradeMs?: number | null;
-  /** A Closest to graduating curve with a buy or sell in the last 24 hours, whatever the window; unset on every other coin. */
+  /** A Graduating curve with a buy or sell in the last 24 hours, whatever the window; unset on every other coin. */
   recentlyTraded?: boolean;
   /** Set for a presale not trading yet (`saleIsIdle`); a coin's idleness follows from its inputs. */
   idle?: boolean;
@@ -395,7 +399,7 @@ export type HomeCursor = Readonly<{
 }>;
 
 /**
- * Version 7 adds the recently traded bit (Closest to graduating's first
+ * Version 7 adds the recently traded bit (Graduating's first
  * group). Version 6 adds the idle bit (a presale opening soon can be active with no
  * participants); version 5 added progress, market cap and the last trade (their orders);
  * version 4 added the FDV (idle coins' order); version 3 the holder count
@@ -513,15 +517,15 @@ export function pageOf<Candidate extends Rankable>(
 /**
  * Whether a candidate passes the query's filters and stage. Unknown is never
  * a pass: a coin with no launch time fails an age filter, a curve with no
- * known progress is not on Closest to graduating.
+ * known progress is not on Graduating.
  */
 export function passesFilters(
   query: Pick<HomeQuery, "minParticipants" | "age" | "tradable" | "knownDeployer" | "stage">,
-  candidate: Readonly<{ participants: number; launchedMs: number | null; tradable: boolean; knownDeployer: boolean; listed: boolean; progressBps: number | null; nowMs: number }>,
+  candidate: Readonly<{ participants: number; launchedMs: number | null; tradable: boolean; knownDeployer: boolean; graduated: boolean; progressBps: number | null; nowMs: number }>,
 ): boolean {
-  // Only a curve still filling has a progress; one with an unknown target is never on Closest to graduating.
+  // Only a curve still filling has a progress; one with an unknown target is never on Graduating.
   if (query.stage === "almost" && candidate.progressBps == null) return false;
-  if (query.stage === "graduated" && !candidate.listed) return false;
+  if (query.stage === "graduated" && !candidate.graduated) return false;
   if (candidate.participants < query.minParticipants) return false;
   if (query.tradable && !candidate.tradable) return false;
   if (query.knownDeployer && !candidate.knownDeployer) return false;

@@ -18,6 +18,7 @@ import {
   tabOf,
   viewSearchOf,
   viewStateOf,
+  withTab,
   type HomeViewState,
 } from "./home-state";
 import {
@@ -46,10 +47,12 @@ import {
   raiseFigures,
   sideLine,
   volumeText,
+  usdVolumeText,
   tapeParts,
   usdText,
   pnlText,
   portfolioText,
+  heldBehind,
   shareText,
 } from "./home-model";
 
@@ -79,6 +82,7 @@ const activity = (over: Partial<HomeActivity> = {}): HomeActivity => ({
 
 test("amounts name their asset: USDC as dollars, SUI in SUI, an unknown asset said so; USD only as priced", () => {
   assert.equal(amountText(amount()), "$370");
+  assert.equal(amountText(amount({ atoms: "60000", usd: "0.06" })), "$0.06");
   assert.equal(amountText(sui("100000000000")), "100 SUI");
   assert.equal(amountText(sui("1234500000000")), "1,234.5 SUI");
   assert.equal(amountText(amount({ quote_symbol: null, quote_decimals: null })), "an unlisted coin");
@@ -148,6 +152,22 @@ test("a tab is a stage and an order; a header sort keeps the stage's tab and lea
   assert.equal(tabOf({ stage: "all", sort: "market_cap" }), null);
 });
 
+test("New is its own stage with one age control: it opens on the last day, its link names only a changed age, and leaving it drops the age", () => {
+  assert.equal(tabOf({ stage: "new", sort: "market_cap" }), "new");
+  const fresh = withTab(HOME_DEFAULT_FEED, "new");
+  assert.deepEqual([fresh.stage, fresh.sort, fresh.age], ["new", "newest", "24h"]);
+  assert.equal(viewSearchOf(fresh), "?stage=new");
+  assert.deepEqual(viewStateOf(new URLSearchParams("stage=new")), fresh);
+  assert.equal(viewSearchOf({ ...fresh, age: "1h" }), "?stage=new&age=1h");
+  assert.equal(viewStateOf(new URLSearchParams("stage=new&age=30d")).age, "24h", "an age New does not offer reads as its default");
+  assert.equal(activeFilterCount({ ...fresh, age: "7d" }), 0, "New's age is its control, not a filter");
+  assert.equal(discoverQueryOf({ ...fresh, age: "1h" }).age, "1h");
+  assert.equal(withTab({ ...fresh, age: "7d" }, "trending").age, "all");
+  assert.equal(withTab({ ...HOME_DEFAULT_FEED, age: "30d" }, "graduated").age, "30d", "the Launched filter stays between other tabs");
+  assert.equal(withTab({ ...fresh, age: "1h" }, "new").age, "1h");
+  assert.equal(resultsAnnouncement(fresh, 3), "Discover · New · 3 coins · sorted by Newest · last hour");
+});
+
 test("the Status cell says where a coin is in one line: its curve, its sale, its listing or its venue", () => {
   const DAY = 86_400_000;
   const base = {
@@ -186,7 +206,7 @@ test("a sale opens its presale page, a curve coin its coin page, and a coin with
 
 test("Home's Trending asks for presales; every other tab's URL is unchanged, and Blast mode never asks", () => {
   const path = (state: HomeViewState) => socialHomePath(discoverQueryOf(state));
-  const trending: HomeViewState = { ...HOME_DEFAULT_FEED, stage: HOME_TABS.trending.stage, sort: HOME_TABS.trending.sort };
+  const trending = HOME_DEFAULT_FEED;
   assert.equal(path(trending), "/api/social/home?window=1h&presales=1");
   assert.equal(path({ ...trending, window: "24h", page: 2 }), "/api/social/home?presales=1&page=2");
   for (const key of HOME_TAB_KEYS.filter((tab) => tab !== "trending")) {
@@ -198,16 +218,18 @@ test("Home's Trending asks for presales; every other tab's URL is unchanged, and
 });
 
 test("the view state round-trips through the URL, with defaults left out and unknown values read as defaults", () => {
-  // Home opens on Closest to graduating (Jose, 2026-11-28).
+  // Home opens on Trending, its first tab, then Graduating (Jose, 2026-11-28).
+  assert.deepEqual(HOME_TAB_KEYS, ["trending", "almost", "new", "graduated", "last"]);
+  assert.equal(tabOf(HOME_DEFAULT_FEED), "trending");
   assert.deepEqual(viewStateOf(new URLSearchParams("")), HOME_DEFAULT_FEED);
   const defaultQuery = discoverQueryOf(viewStateOf(new URLSearchParams("")));
-  assert.deepEqual([defaultQuery.stage, defaultQuery.sort], ["almost", "progress"]);
+  assert.deepEqual([defaultQuery.stage, defaultQuery.sort, defaultQuery.presales], ["all", "relevant", true]);
   assert.equal(defaultQuery.window, "1h");
   assert.equal(discoverQueryOf(HOME_DEFAULT_FEED, 5).limit, 5);
   assert.equal(viewStateOf(new URLSearchParams("w=24h")).window, "24h");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("w=1h"))), "");
-  // Trending names its order, so its link still opens Trending; a link filtered or paged without a tab keeps its old list.
-  assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=relevant"))), "?sort=relevant");
+  // An old Trending link still opens Trending, now the bare address; a link filtered or paged without a tab keeps its old list.
+  assert.deepEqual(viewStateOf(new URLSearchParams("sort=relevant")), HOME_DEFAULT_FEED);
   const legacy = viewStateOf(new URLSearchParams("w=24h"));
   assert.deepEqual([legacy.stage, legacy.sort], ["all", "held"]);
   const state = { source: "following", stage: "all", sort: "newest", window: "24h", minParticipants: 5, age: "7d", tradable: true, knownDeployer: true, page: 3 } as const;
@@ -216,16 +238,21 @@ test("the view state round-trips through the URL, with defaults left out and unk
   assert.equal(viewSearchOf(HOME_DEFAULT_FEED), "");
   assert.equal(viewSearchOf(HOME_DEFAULT_VIEW), "?sort=held");
   assert.deepEqual(viewStateOf(new URLSearchParams("src=x&sort=cap&w=7d&min=3&age=1d&tradable=yes&known=yes&page=0")), HOME_DEFAULT_FEED);
-  // A tab's stage implies its order, so the link names only the stage (none for Home's own tab); a header sort within it is named.
+  // A tab's stage implies its order, so the link names only the stage; a header sort within it is named.
   const almost = viewStateOf(new URLSearchParams("stage=almost"));
   assert.deepEqual([almost.stage, almost.sort], ["almost", "progress"]);
-  assert.equal(viewSearchOf(almost), "");
+  assert.equal(viewSearchOf(almost), "?stage=almost");
   assert.equal(viewSearchOf({ ...almost, window: "24h" }), "?stage=almost&w=24h");
   assert.equal(viewSearchOf({ ...almost, sort: "held" }), "?stage=almost&sort=held");
   assert.equal(viewStateOf(new URLSearchParams("stage=graduated")).sort, "market_cap");
-  assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "almost");
+  assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "all");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=last_trade"))), "?sort=last_trade");
-  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Closest to graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
+  // Every tab's own link opens that tab again, with and without a saved window.
+  for (const key of HOME_TAB_KEYS) for (const window of ["1h", "24h"] as const) {
+    const view = { ...withTab(HOME_DEFAULT_FEED, key), window };
+    assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(view))), view, `${key} ${window}`);
+  }
+  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
   // The page: an integer from 1; anything else (0, a fraction, a word, beyond the last page allowed) is page 1.
   assert.equal(viewStateOf(new URLSearchParams("page=12")).page, 12);
   assert.equal(viewStateOf(new URLSearchParams("page=12")).sort, "held");
@@ -277,8 +304,11 @@ test("the row's line: counts by direction (a sell never dropped), the tape's lin
 });
 
 test("a trader's portfolio, P&L and a holder's share as the row writes them", () => {
-  assert.equal(portfolioText("1234.50"), "$1.2K");
-  assert.equal(portfolioText(null), null);
+  assert.equal(portfolioText("1234.50", "1"), "$1.2K");
+  assert.equal(portfolioText(null, "1"), null);
+  // A served `0.00` is a zero only with nothing behind it; a total takes that from its priced holdings.
+  assert.deepEqual([portfolioText("0.00", "7"), portfolioText("0.00", "0")], ["<$0.01", "$0"]);
+  assert.deepEqual([heldBehind([{ balance: "7", value_usd: "0.00" }]), heldBehind([{ balance: "0", value_usd: "0.00" }]), heldBehind(undefined)], ["1", "0", "0"]);
   assert.deepEqual(pnlText("120.00"), { text: "+$120", tone: "up" });
   assert.deepEqual(pnlText("-45.10"), { text: "−$45", tone: "down" });
   assert.deepEqual(pnlText("0.00"), { text: "$0", tone: "flat" });
@@ -302,17 +332,41 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   const only = (bought: HomeAmount[], sold: HomeAmount[] = []) => volumeText(activity({ bought, sold, committed: [] }));
   assert.equal(only([priced("0.05")]), "$0.05");
   assert.equal(only([priced("0.03")], [priced("0.12")]), "$0.15");
-  assert.equal(only([priced("0.0000001")]), "$0.0₆1");
+  assert.equal(only([priced("0.0000001")]), "<$0.01");
   assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05+");
-  assert.equal(only([priced("0.00")]), "$0");
+  assert.equal(only([amount({ atoms: "0", usd: "0.00" })]), "$0");
   assert.equal(only([priced("1.40")]), "$1");
   assert.equal(only([priced("0.9999")]), "$0.9999");
-  assert.equal(only([priced("0.005")]), "$0.005");
+  assert.equal(only([priced("0.005")]), "$0.01");
   // The same rule holds for a trader's portfolio and P&L; a P&L under half a cent stays flat.
-  assert.equal(portfolioText("0.30"), "$0.3");
+  assert.equal(portfolioText("0.30", "1"), "$0.3");
   assert.deepEqual(pnlText("0.30"), { text: "+$0.3", tone: "up" });
   assert.deepEqual(pnlText("-0.05"), { text: "−$0.05", tone: "down" });
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });
+});
+
+// Fails if a partial total reads "<$0.01+" (under a cent and at least that), or a `0.00` with raw units reads as nothing.
+test("an amount served as 0.00 with raw units is under a cent, and a partial one under a cent shows no figure", () => {
+  assert.equal(usdText(amount({ atoms: "4000", usd: "0.00" })), "<$0.01");
+  assert.equal(usdText(amount({ atoms: "4000", usd: "0.00", usd_complete: false })), null);
+  assert.equal(usdText(amount({ atoms: "0", usd: "0.00" })), "$0");
+  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [], committed: [] })), "<$0.01");
+  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [sui("1000000000")], committed: [] })), null);
+});
+
+// Fails if a `+` figure rounds up, and so claims more than was priced, or float noise in a sum drops it a step.
+test("a partial total rounds down under its plus", () => {
+  const partial = (usd: string) => usdVolumeText({ usd, usd_complete: false });
+  assert.deepEqual(
+    ["0.00", "0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
+    [null, null, "$0.0199+", "$1+", "$1.1K+", "$999K+", "$1B+"],
+  );
+  assert.equal(usdText(amount({ usd: "0.00", atoms: "0", usd_complete: false })), null);
+  assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100+");
+  assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02+");
+  const total = (...bought: string[]) => volumeText(activity({ bought: bought.map((usd) => amount({ usd })), sold: [sui("1000000000")], committed: [] }));
+  assert.equal(total("1999.99"), "$1.9K+");
+  assert.equal(total("0.70", "0.10"), "$0.8+");
 });
 
 // Fails if a live buy reads long, loses its dollars, or a small buy lands as loud as a large one.

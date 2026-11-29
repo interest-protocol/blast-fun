@@ -21,6 +21,7 @@ import {
   HOME_TOP_HOLDERS,
   HOME_WINDOW_MS,
   HOME_MAX_HOLDERS,
+  HOME_NEW_SPAN_MS,
   type HomeActivity,
   type HomeTopHolders,
   type HomeCoin,
@@ -183,7 +184,7 @@ export type FactsRow = Readonly<{
   savers?: number | null;
   savers_1h?: number | null;
   savers_24h?: number | null;
-  /** A Closest to graduating curve with a buy or sell in the last 24 hours (`homeClosestCurveSources`); absent on every other read. */
+  /** A Graduating curve with a buy or sell in the last 24 hours (`homeClosestCurveSources`); absent on every other read. */
   recently_traded?: boolean;
 }>;
 
@@ -599,8 +600,12 @@ export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
 
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.
 const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) => rows.filter((row) => !isFillingCurve(row));
-/** A coin that trades on a DEX: a migrated sale or curve, a V1 or catalog coin; never a sale or a curve still filling. */
-const isListed = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle">) => facts.lifecycle === "migrated" && !isFillingCurve(facts);
+/**
+ * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
+ * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
+ */
+const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
+  facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
 const curveFieldsOf = (facts: FactsRow) => ({
@@ -621,7 +626,7 @@ const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) =
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
   const hourStart = nowMs - HOME_WINDOW_MS["1h"];
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
+  const price = settledPriceOf(facts, nowMs);
   const { baselineUntil, openUsd, ...dayChange } = dayChangeOf(facts, price, input.rollingChangeClockMs);
   const circulating = mobileMarket ? supplyOf(supply, mobileMarket.escrowed)?.circulating ?? null : null;
   const hourEligible = facts.launched_ms === null || Number(facts.launched_ms) <= hourStart;
@@ -648,7 +653,8 @@ export function coinOf(input: CoinInputs): HomeCoin {
     holders: facts.holders === null ? null : Number(facts.holders),
     holders_as_of_ms: facts.holders_as_of_ms === null ? null : Number(facts.holders_as_of_ms),
     fdv_usd: fdvOf(price?.price ?? null, totalSupply, facts.sale_decimals),
-    ...(input.includeLiveInputs && mobileMarket && {
+    // An unsettled sale gets no inputs, so the browser never paints a cap from a stray tick.
+    ...(input.includeLiveInputs && mobileMarket && !isUnsettled(facts) && {
       live_inputs: {
         ...(price && facts.price_checkpoint != null && { price_checkpoint: Number(facts.price_checkpoint) }),
         total_supply: totalSupply,
@@ -705,6 +711,14 @@ type RaiseFacts = Pick<FactsRow, "presale_id" | "lifecycle" | "raised" | "raise_
 
 /** A presale not trading yet: upcoming, live, ended or funded (Discover lists one only on Trending with `presales=1`). */
 export const isPresaleNotTrading = (facts: Pick<FactsRow, "presale_id" | "lifecycle">) => facts.presale_id !== null && facts.lifecycle !== "migrated";
+
+/** A sale that has not settled: a curve in its opening round (bidders fill a pot before trading), or a presale not trading yet. It shows its round, never a price, cap or FDV. */
+export const isUnsettled = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle">) =>
+  facts.curve_lifecycle === "opening_round" || isPresaleNotTrading(facts);
+
+/** The coin's observed price, or null while its sale has not settled (`isUnsettled`). */
+export const settledPriceOf = (facts: Pick<FactsRow, "presale_id" | "lifecycle" | "curve_lifecycle" | "price_usd" | "price_as_of_ms">, nowMs: number) =>
+  isUnsettled(facts) ? null : observedHomePrice(facts.price_usd, facts.price_as_of_ms, nowMs);
 
 /**
  * A Blast coin's raise in USD at the quote's price now: what a trading sale
@@ -787,7 +801,7 @@ function candidateOf(facts: FactsRow, counts: WindowCountsRow | undefined, span:
   const holders = facts.holders === null ? null : Number(facts.holders);
   const netInflow = Math.max(0, Number(counts?.net_inflow_usd ?? 0)) || 0;
   const newHolders = newHoldersOf(facts, span);
-  const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, span.toMs)?.price ?? null;
+  const price = settledPriceOf(facts, span.toMs)?.price ?? null;
   const lastTradeMs = counts?.last_trade_ms === null || counts?.last_trade_ms === undefined ? null : Number(counts.last_trade_ms);
   return {
     facts,
@@ -1036,9 +1050,13 @@ export type HomeDiscoverBase = Readonly<{
   trackedMarkets?: TrackedMarkets;
 }>;
 
-/** Which coins a {@link HomeDiscoverBase} holds: Closest to graduating reads its bounded curves alone (`homeClosestCurveSources`); every other stage, the whole list. */
-const baseSetOf = (stage: HomeStage) => (stage === "almost" ? "almost" : "all");
-/** Presales, and live curves traded in the window, join the whole list only: the Closest to graduating curves never hold one. */
+/**
+ * Which coins a {@link HomeDiscoverBase} holds: Graduating reads its
+ * bounded curves alone (`homeClosestCurveSources`), New its newest launches
+ * (`homeNewCoinSources`); every other stage, the whole list.
+ */
+const baseSetOf = (stage: HomeStage) => (stage === "almost" || stage === "new" ? stage : "all");
+/** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
@@ -1064,8 +1082,10 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
     kind: "discover",
-    // Closest to graduating ranks the curves traded in the last 24 hours first, whatever the window.
+    // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
+    // New's widest age: the age filter then narrows the same base (`passesFilters`).
+    ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
@@ -1085,7 +1105,8 @@ export async function readHomeDiscoverBase(db: ReadableDatabase, window: HomeWin
       const id = row.presale_id ?? row.coin_type;
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
-    .filter((candidate) => !isBlastDust(candidate.facts, candidate.marketCapUsd));
+    // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
+    .filter((candidate) => (baseSetOf(stage) === "new" && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, context, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
@@ -1114,7 +1135,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, c
     // A sale not trading yet has its venue already, but nothing to trade there.
     tradable: isTradable(candidate.facts),
     knownDeployer: isKnownDeployer(candidate.facts),
-    listed: isListed(candidate.facts),
+    graduated: isGraduated(candidate.facts),
     progressBps: candidate.progressBps ?? null,
     nowMs: bounds.clockMs,
   }));

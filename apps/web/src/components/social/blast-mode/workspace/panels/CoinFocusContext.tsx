@@ -7,7 +7,7 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 
 import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { bxPx, bxSigned, bxUsd, NO_VALUE } from "@blast/core/web/format.ts";
+import { bxPx, bxSigned, bxUsd, NO_VALUE, servedText } from "@blast/core/web/format.ts";
 import { useRelationTag, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import type { HomeHolderPosition, HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { fetchCoinHolders } from "./coin-market-reads";
@@ -256,7 +256,7 @@ function HolderRow({ holder, decimals, symbol }: Readonly<{ holder: HomeHolderPo
       {tag && <span className={styles.relation}>{tag}</span>}
     </td>
     <td className={styles.holderPosition}>
-      <b>{masked(holder.value_usd === null ? NO_VALUE : holderUsd(holder.value_usd))}</b>
+      <b>{masked(holder.value_usd === null ? NO_VALUE : servedText(holder.value_usd, holder.balance, holderUsd(holder.value_usd)))}</b>
       <span>{masked(<HolderBalance balance={holder.balance} decimals={decimals} symbol={symbol} />)}</span>
     </td>
     <td className={styles.holderPnl} data-direction={direction(pnl)}><b>{masked(signedUsd(pnl))}</b></td>
@@ -303,7 +303,7 @@ function positionAmounts(wallet: SocialWallet | null, coin: CoinRecord | null, c
   const held = walletCoin(wallet, coinType);
   const decimals = coin?.decimals ?? held?.decimals ?? null;
   const exact = balance === null || decimals === null ? null : exactAtoms(balance.toString(), decimals);
-  return { hasHolding: balance === null ? null : balance > BigInt(0), amount: exact ? groupedExact(exact, decimals!) : null, compact: compactFigure(balance?.toString(), decimals), value: held?.value_usd, observed: wallet?.as_of_ms ?? null, symbol: coin?.symbol ?? "asset" };
+  return { hasHolding: balance === null ? null : balance > BigInt(0), amount: exact ? groupedExact(exact, decimals!) : null, compact: compactFigure(balance?.toString(), decimals), value: held?.value_usd, pricedAtoms: Number(held?.usd_price) > 0 ? held?.atoms : null, observed: wallet?.as_of_ms ?? null, symbol: coin?.symbol ?? "asset" };
 }
 
 function positionStatus(authenticated: boolean, network: string, wallet: ReturnType<typeof useCoinRead<SocialWallet | null>>) {
@@ -331,14 +331,14 @@ export function CoinPosition({ position, signIn }: Readonly<{ position: Position
   const hidden = useShellPrefs().amountsHidden;
   if (position.status !== "ready") return <p><PositionStatus position={position} signIn={signIn} /></p>;
   return <>
-    <dl className={styles.facts}><div><dt>Balance · {position.symbol}</dt><dd><PositionBalance amount={position.amount} compact={position.compact} hidden={hidden} /></dd></div>{(hidden || position.value != null) && <div><dt>Value · USD</dt><dd><PositionValue value={position.value} hidden={hidden} /></dd></div>}</dl>
+    <dl className={styles.facts}><div><dt>Balance · {position.symbol}</dt><dd><PositionBalance amount={position.amount} compact={position.compact} hidden={hidden} /></dd></div>{(hidden || position.value != null) && <div><dt>Value · USD</dt><dd><PositionValue value={position.value} atoms={position.pricedAtoms} hidden={hidden} /></dd></div>}</dl>
   </>;
 }
 
 export function CoinPositionMetrics({ position, signIn }: Readonly<{ position: Position; signIn: () => void }>) {
   const hidden = useShellPrefs().amountsHidden;
   return <>
-    {(position.status === "pending" || (position.status === "ready" && (hidden || position.value != null))) && <div className={styles.positionValue}><dt>Holding value</dt><dd>{position.status === "pending" ? <SkeletonText>$000.00</SkeletonText> : <PositionValue value={position.value} hidden={hidden} />}</dd></div>}
+    {(position.status === "pending" || (position.status === "ready" && (hidden || position.value != null))) && <div className={styles.positionValue}><dt>Holding value</dt><dd>{position.status === "pending" ? <SkeletonText>$000.00</SkeletonText> : <PositionValue value={position.value} atoms={position.pricedAtoms} hidden={hidden} />}</dd></div>}
     <div className={styles.positionBalance}><dt className="sr">Your holdings</dt><dd>{position.status === "ready" ? <><PositionBalance amount={position.amount} compact={position.compact} hidden={hidden} /> <span className={styles.holdingSymbol}>{position.symbol}</span></> : <PositionStatus position={position} signIn={signIn} />}</dd></div>
   </>;
 }
@@ -357,10 +357,10 @@ function PositionBalance({ amount, compact, hidden }: Readonly<{ amount: string 
 }
 
 
-function PositionValue({ value, hidden }: Readonly<{ value: string | null | undefined; hidden: boolean }>) {
+function PositionValue({ value, atoms, hidden }: Readonly<{ value: string | null | undefined; atoms: string | null | undefined; hidden: boolean }>) {
   if (hidden) return "••••";
   if (value == null) return null;
-  return <InspectValue value={`$${value}`} label="holding value in USD">{terminalUsd(value)}</InspectValue>;
+  return <InspectValue value={servedText(value, atoms, `$${value}`)} label="holding value in USD">{servedText(value, atoms, terminalUsd(value))}</InspectValue>;
 }
 
 function ContextFilters({ tab, filterable, store, followingOnly, setFollowingOnly, withThesis, setWithThesis }: Readonly<{ tab: ContextTab; filterable: boolean; store: ReturnType<typeof useViewerStateStore>; followingOnly: boolean; setFollowingOnly: (value: boolean) => void; withThesis: boolean; setWithThesis: (value: boolean) => void }>) {

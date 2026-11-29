@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { normalizeSiteOrigin } from "@blast/core/lib/site-origin.ts";
+import { canonicalHostRedirect, normalizeSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { siteOrigin } from "@blast/server/lib/site-origin.ts";
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,4 +40,27 @@ test("the import guard matches static and dynamic imports, not other mentions", 
   assert.ok(SERVER_SITE_IMPORT.test(`import { SITE_ORIGIN } from "@blast/server/lib/site-origin.ts";`));
   assert.ok(SERVER_SITE_IMPORT.test(`await import("@blast/server/lib/site-origin.ts")`));
   assert.ok(!SERVER_SITE_IMPORT.test(`resolveImport("@blast/server/lib/site-origin.ts", from)`));
+});
+
+test("the apex redirects to the canonical www host, keeping the path and query", () => {
+  const site = "https://www.blast.fun";
+  assert.equal(canonicalHostRedirect("blast.fun", "/", "", site), "https://www.blast.fun/");
+  assert.equal(
+    canonicalHostRedirect("blast.fun", "/coin/0xabc", "?ref=nova", site),
+    "https://www.blast.fun/coin/0xabc?ref=nova",
+  );
+  // A path that looks like an authority stays a path: no open redirect.
+  assert.equal(
+    canonicalHostRedirect("blast.fun", "//evil.test/x", "", site),
+    "https://www.blast.fun//evil.test/x",
+  );
+});
+
+test("nothing but the bare apex is redirected", () => {
+  const site = "https://www.blast.fun";
+  for (const host of [null, "", "www.blast.fun", "dev.blast.fun", "blast.fun:443", "blast.fun.evil.test", "evil.test"]) {
+    assert.equal(canonicalHostRedirect(host, "/", "", site), null, String(host));
+  }
+  // A preview origin has no apex of its own to redirect.
+  assert.equal(canonicalHostRedirect("dev.blast.fun", "/", "", "https://dev.blast.fun"), null);
 });

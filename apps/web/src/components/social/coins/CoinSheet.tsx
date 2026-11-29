@@ -21,7 +21,7 @@ import { presaleCoinView } from "./swap-client";
 
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Sheet, SheetClose, useSheet } from "#web/components/blast-ui/Sheet.tsx";
-import { atomsValue, HIDDEN_AMOUNT, usd, usd0 } from "@blast/core/web/format.ts";
+import { atomsValue, cents, dollarsText, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -34,7 +34,7 @@ import {
   coinAmt,
   coinCount,
   coinPriceLine,
-  coinsValue,
+  walletTotal,
   coinSub,
   coinValue,
   EMPTY_COIN_BROWSER,
@@ -53,7 +53,7 @@ import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
 import { qrMatrix } from "./qr";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { canTrade, pairFor, pickedPair, tradeTitle, type SwapPair } from "./swap-model";
+import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -356,10 +356,10 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 
   const allCoinsScreen = (): ReactNode => {
     // The complete wallet value and count stay independent of its visible page.
-    const total = props.wallet.status === "ready" && props.wallet.value !== undefined ? props.wallet.value === null ? null : Number(props.wallet.value) : coinsValue(coins);
+    const total = walletTotal(props.wallet.status === "ready" ? props.wallet.value : undefined, coins);
     return (
       <>
-        {head("Your coins", balanceKnown ? `${coinCount(props.wallet.status === "ready" ? props.wallet.total ?? coins.length : coins.length)}${hidden ? ` · ${HIDDEN_AMOUNT}` : total === null ? "" : ` · ${usd0(total)}`}` : "Sign in to see your coins")}
+        {head("Your coins", balanceKnown ? `${coinCount(props.wallet.status === "ready" ? props.wallet.total ?? coins.length : coins.length)}${hidden ? ` · ${HIDDEN_AMOUNT}` : total === null ? "" : ` · ${dollarsText(total)}`}` : "Sign in to see your coins")}
         {/* The list keeps the read's own order, as the reference does: a coin does not jump away when you star it. */}
         <AllCoins coins={balanceKnown ? coins : []} hidden={hidden} load={props.listHoldings} browser={browser("all")} onOpen={(key, coin) => { if (coin) setPicked(current => [...current.filter(each => each.key !== key), coin]); go({ kind: "coin", key }); }} pins={pins} />
       </>
@@ -394,7 +394,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         </div>
         <div className={styles.coinBal}>
           <b className="num">{!balanceKnown ? props.wallet.status === "loading" ? <SkeletonText>Balance</SkeletonText> : null : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
-          {hidden ? <span className="num">{HIDDEN_AMOUNT}</span> : coin.value === null ? null : <span className="num">{usd(coin.value, 2)}</span>}
+          {hidden ? <span className="num">{HIDDEN_AMOUNT}</span> : coin.value === null ? null : <span className="num">{cents(coin.value)}</span>}
         </div>
         {/* One primary (Trade); moving money in or out is a quiet second line, and the sheet fits this screen. */}
         <div className={styles.acts}>
@@ -468,7 +468,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const tradeScreen = (): ReactNode => {
     // OA-48: named for the action that opened it (`Buy KSTL`, `Sell KSTL`, `Trade`); the flip and the picker re-name it at once.
     if (outCoin.presale?.inPresale) return <>
-      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy ${outCoin.symbol}`} />
+      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
       {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
         purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
           draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
@@ -477,7 +477,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
     return (
       <>
         {/* Inline, the card around it shows the title (the Coin board's "Buy {name}"): this one stays for assistive technology and focus return, unseen. */}
-        {head(tradeTitle(inCoin, outCoin, trade.focus), undefined, props.inline && !canBack)}
+        {head(tradeHeading(inCoin, outCoin, trade.focus), undefined, props.inline && !canBack)}
         <SwapForm
           active={props.open}
           persistent={props.inline}
@@ -814,7 +814,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, amountR
             value={amount}
           />
         </AmountFit>
-        {usdc ? null : <span className={styles.amtSym}>{coin.symbol}</span>}
+        {usdc ? null : <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>}
       </div>
       <div className={styles.amtFoot}>
         <span>{value}</span>

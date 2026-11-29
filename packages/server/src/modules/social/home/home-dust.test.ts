@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
-import { curveOf, isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
+import { HOME_DEFAULT_QUERY, HOME_NEW_LIMIT } from "@blast/core/modules/social/contracts/home.ts";
+import { curveOf, homeDiscoverBaseKey, isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
+import { homeNewCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { decodeHomeCursor, encodeHomeCursor, HOME_DUST_USD, homeOrder, pageOf, passesFilters, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 
@@ -103,7 +104,7 @@ test("progress, market cap and last trade: highest first, unknown last, ties by 
   assert.deepEqual(walk(rows, "last_trade"), lastTrade);
 });
 
-test("Closest to graduating: curves traded in the last 24 hours lead by progress, so a dormant curve never tops a live one; paging crosses the groups", () => {
+test("Graduating: curves traded in the last 24 hours lead by progress, so a dormant curve never tops a live one; paging crosses the groups", () => {
   const rows = [
     rankable("dormant-ready", { progressBps: 10_000 }),
     rankable("dormant-high", { progressBps: 9_000 }),
@@ -124,21 +125,21 @@ test("a cursor carries progress, market cap and last trade, and the idle bit (ve
   assert.deepEqual(decodeHomeCursor(encodeHomeCursor({ ...position, idle: true }), "progress"), position);
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [5, "progress", "x", 0, 0, 0, 0, 0, null, null, null, null, 10_001, null, null]), "progress"), "progress is at most 100%");
   const v4 = encodeCursor("discover", [4, "relevant", "dust", 903, 0, 0, 0, 0, null, null, 8, 3.2]);
-  // A recently traded curve (Closest to graduating's first group): version 7 carries the bit.
+  // A recently traded curve (Graduating's first group): version 7 carries the bit.
   assert.deepEqual(decodeHomeCursor(encodeHomeCursor({ ...position, idle: true, recentlyTraded: true }), "progress"), { ...position, idle: true, recentlyTraded: true });
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [7, "progress", "x", 0, 0, 0, 0, 0, null, null, null, null, 10, null, null, true, false]), "progress"), "version 7 is only written for a recently traded curve");
   assert.deepEqual(decodeHomeCursor(v4, "relevant"), { sort: "relevant", coinType: "dust", score: 903, breadth: 0, activity: 0, recency: 0, volume: 0, latestMs: null, launchedMs: null, holders: 8, fdvUsd: 3.2 });
 });
 
 test("stages: almost needs a known progress, however low; graduated needs a DEX listing", () => {
-  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, listed: false, progressBps: null as number | null, nowMs: 0 };
+  const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: false, progressBps: null as number | null, nowMs: 0 };
   const almost = { ...HOME_DEFAULT_QUERY, stage: "almost" as const };
   const graduated = { ...HOME_DEFAULT_QUERY, stage: "graduated" as const };
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 2_829 }), true, "no fixed line: a curve at 28% lists");
   assert.equal(passesFilters(almost, { ...candidate, progressBps: 0 }), true);
-  assert.equal(passesFilters(almost, candidate), false, "a curve with an unknown target is not on Closest to graduating");
-  assert.equal(passesFilters(almost, { ...candidate, listed: true }), false);
-  assert.equal(passesFilters(graduated, { ...candidate, listed: true }), true);
+  assert.equal(passesFilters(almost, candidate), false, "a curve with an unknown target is not on Graduating");
+  assert.equal(passesFilters(almost, { ...candidate, graduated: true }), false);
+  assert.equal(passesFilters(graduated, { ...candidate, graduated: true }), true);
   assert.equal(passesFilters(graduated, { ...candidate, progressBps: 9_000 }), false, "a curve still filling is not graduated");
   assert.equal(passesFilters(HOME_DEFAULT_QUERY, candidate), true);
 });
@@ -160,4 +161,19 @@ test("curve progress is a percent of each curve's own target, so SUI and USDC cu
   assert.deepEqual(curveOf(facts("live", "1", "0")), { lifecycle: "live", progress_bps: null, quote_remaining: null });
   assert.equal(curveOf(facts("unknown", "1", "2")), null);
   assert.equal(curveOf({ curve_lifecycle: null, quote_reserve: null, graduation_target: null }), null);
+});
+
+test("New has its own capped base and key; its age narrows that base", () => {
+  const context = { nowMs: 0, hiddenKinds: [], terms: null };
+  const key = (stage: "all" | "new" | "almost" | "graduated") => homeDiscoverBaseKey("24h", stage, context);
+  assert.notEqual(key("new"), key("all"));
+  assert.notEqual(key("new"), key("almost"));
+  assert.equal(key("graduated"), key("all"), "Graduated filters the whole list");
+  assert.match(homeNewCoinSources("$3::bigint"), new RegExp(`ORDER BY n\\.launched_ms DESC,n\\.source_id\\s+LIMIT ${HOME_NEW_LIMIT}\\)$`));
+  const now = 10 * 86_400_000;
+  const candidate = { participants: 0, launchedMs: now - 2 * 3_600_000, tradable: false, knownDeployer: false, graduated: false, progressBps: 100, nowMs: now };
+  const fresh = { ...HOME_DEFAULT_QUERY, stage: "new" as const };
+  assert.equal(passesFilters({ ...fresh, age: "24h" }, candidate), true, "a curve still filling is new");
+  assert.equal(passesFilters({ ...fresh, age: "1h" }, candidate), false);
+  assert.equal(passesFilters({ ...fresh, age: "1h" }, { ...candidate, launchedMs: now - 60_000 }), true);
 });

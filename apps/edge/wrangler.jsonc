@@ -1,0 +1,24 @@
+// The page Worker (README.md). Deploy from Git with `npm run deploy -w @blast/edge`, never from the dashboard.
+// The routes are the pages Cloudflare may cache for anonymous visitors; any other path never reaches the Worker.
+// They match only once www.blast.fun is proxied (orange cloud); until then the Worker is idle.
+{
+  "name": "blast-edge-pages",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "routes": [
+    { "pattern": "www.blast.fun/", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/feed", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/bonding", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/coin/*", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/presale*", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/competitions*", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/crew/*", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/@*", "zone_name": "blast.fun" },
+    { "pattern": "www.blast.fun/p/*", "zone_name": "blast.fun" }
+  ]
+  // Secrets (`wrangler secret put`): BLAST_EDGE_SECRET, BLAST_GATE_SECRET, BLAST_GATE_SECRET_PREVIOUS.
+}

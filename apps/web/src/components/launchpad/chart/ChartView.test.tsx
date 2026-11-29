@@ -54,10 +54,11 @@ const ready = (data: PoolCandlePage): Section<PoolCandlePage> => ({ state: "avai
 
 const MIGRATED: ChartState = { key: "1m|all", curve: ready(CURVE_PAGE), venue: ready(VENUE_PAGE), migration: MIGRATION };
 
-function render(state: ChartState, hidden: readonly ChartSourceName[] = [], source: ChartSource = SOURCE, controls: ChartControls = CONTROLS, compact = false, quoteUsd?: string) {
+function render(state: ChartState, hidden: readonly ChartSourceName[] = [], source: ChartSource = SOURCE, controls: ChartControls = CONTROLS, compact = false, quoteUsd?: string, marketCap = false) {
   return renderToStaticMarkup(
     <ChartView
       compact={compact}
+      marketCap={marketCap}
       state={state}
       source={source}
       quoteUsd={quoteUsd}
@@ -250,7 +251,7 @@ test("delayed history with no known candles does not claim that there were no tr
   const html = render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true);
   assert.match(html, /role="alert"/);
   assert.match(text(html), /Price history is delayed\. Try again/);
-  assert.doesNotMatch(text(html), /No price history yet|No trades in this range/);
+  assert.doesNotMatch(text(html), /Chart starts with the next trade|Quiet in this range/);
 });
 
 test("a delayed source says when it last updated, with the day when that was not today", () => {
@@ -263,9 +264,23 @@ test("a quiet Live window says the line holds the last price only while every so
   const live: ChartControls = { interval: "1s", range: "live" };
   const flat = (data: PoolCandlePage) => ({ ...data, interval: "1s" as const, candles: data.candles.map((item) => ({ ...item, volumeQuote: 0n })) });
   const quiet = { ...MIGRATED, key: "1s|live", curve: ready(flat(CURVE_PAGE)), venue: ready(flat(VENUE_PAGE)) };
-  assert.match(text(render(quiet, [], SOURCE, live, true)), /No trades in the last 5 min/);
+  assert.match(text(render(quiet, [], SOURCE, live, true)), /Holding the last price\. Next trade moves it\./);
   const behind = { ...quiet, venue: { state: "stale", data: flat(VENUE_PAGE), reason: "not_ready", provenance: PROVENANCE } as const };
-  assert.doesNotMatch(text(render(behind, [], SOURCE, live, true)), /No trades in the last 5 min/);
+  assert.doesNotMatch(text(render(behind, [], SOURCE, live, true)), /Holding the last price/);
+});
+
+test("one trade in a bounded range offers all history on the plot's card, only when older trades exist", () => {
+  const hour: ChartControls = { interval: "1m", range: "1h" };
+  const one = { ...candle(10, "0.003", "0.004"), trades: 1 };
+  const curve = (candles: Candle[]) => ({ ...page(CURVE_KEY, candles), migration: null });
+  const bonding = { ...SOURCE, venuePoolKey: null, migration: null };
+  const state = (candles: Candle[]): ChartState => ({ key: chartKey(hour), curve: ready(curve(candles)), venue: null, migration: null });
+  const aged = { ...candle(-100, "0.002", "0.003"), trades: 1 };
+  const older = render(state([aged, one]), [], bonding, hour, true);
+  assert.match(older, /data-chart-hint=""/, "the hint rides the card over the plot, never a loose line under it");
+  assert.match(text(older), /Show all trades/, "an older trade before the range, with no launch time, still offers all history");
+  assert.doesNotMatch(text(render(state([one]), [], { ...bonding, launchAt: T0 - 600 * MINUTE }, hour, true)), /Show all/, "the only trade ever is in range, so nothing older to show");
+  assert.doesNotMatch(text(render(state([aged, candle(8, "0.002", "0.003"), one]), [], bonding, hour, true)), /Show all/, "three trades need no hint");
 });
 
 test("before the first trade the price heading has no dangling unit and the opening price is visible", () => {
@@ -295,6 +310,9 @@ test("the full chart reads its price line in USD with a rate and in the quote wi
   const quote = text(render(MIGRATED, ["venue"]));
   assert.match(quote, /Last 0\.000005 SUI · High 0\.000005 SUI · Low 0\.0000025 SUI/);
   assert.doesNotMatch(quote, /USD prices/);
+  // A market cap is a dollar total: compact as Home writes it, never a unit price's digits.
+  const cap = text(render(MIGRATED, ["venue"], SOURCE, CONTROLS, false, "240000000", true));
+  assert.match(cap, /Last \$1\.2K · High \$1\.2K · Low \$600/);
 });
 
 test("unknown token decimals suppress price labels and the plot even with a USD rate", () => {

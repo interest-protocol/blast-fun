@@ -81,7 +81,9 @@ test("unlock loading and failure come from the shared request; neither renders a
 
 test("missing USD data differs from a known zero in the main card", () => {
   for (const raised_usd of [null, "0"]) {
-    const detail = { ...base, presale: { ...base.presale, raised_usd, target_usd: null } };
+    // A known zero has no raw units either: `0` beside raw units is a real amount under half a cent.
+    const raised_atoms = raised_usd === null ? base.presale.raised_atoms : "0";
+    const detail = { ...base, presale: { ...base.presale, raised_usd, raised_atoms, target_usd: null } };
     const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
     const figure = document.querySelector(".sale-raise .sale-raised");
     assert.equal(figure?.querySelector("b")?.textContent, raised_usd === null ? "Unavailable" : "0 USDC");

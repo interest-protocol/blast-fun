@@ -119,6 +119,12 @@ test("share cards show raised and target amounts in the sale's currency with exa
   }
 });
 
+// Fails if the share card writes a raise that is still short as its target.
+test("the share card never writes a raise just under its target as the target", () => {
+  const svg = presaleShareSvg({ ...sale, raised_usd: "0.06", raised_atoms: "59000", target_usd: "0.06", target_atoms: "60000" }, { logo: null, cover: null });
+  assert.ok(svg.includes(">0.05 USDC / 0.06 USDC</text>"));
+});
+
 test("image route serves only real sales, uses current metadata and coalesces duplicate renders", async () => {
   let reads = 0;
   let renders = 0;

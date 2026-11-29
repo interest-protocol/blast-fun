@@ -41,6 +41,8 @@ test("R3-74: the three figures add up to the total, as the gate's do", () => {
   // The Portfolio page's tiles write cents (the board's "$8,986.11").
   assert.deepEqual(heroFigures(figures, false, true).map((f) => f.value), ["$3,660.34", "$850.00", "$250.00"]);
   assert.deepEqual(totalParts(figures.total, true), { whole: "$••••••", cents: "" });
+  // A real holding under fifty cents is never written as $0.
+  assert.deepEqual(heroFigures({ total: 0.404, coins: 0.4, committed: 0.004, claimable: 0 }, false).map((f) => f.value), ["$0.40", "<$0.01", "$0"]);
 });
 
 test("the allocation bar shares the three known figures and draws nothing for a partial or empty valuation", () => {
@@ -225,6 +227,13 @@ test("an explicit zero price on a holding is enough to report a priced subtotal"
   };
   assert.deepEqual(portfolioCoverage(portfolio), { knownUsd: 0 });
   assert.deepEqual(portfolioCoverage({ ...portfolio, coins: [], coin_summary: { value_usd: null, known_value_usd: "0.00", has_priced_holdings: true, today: null } }), { knownUsd: 0 });
+});
+
+// Fails if a holding served as `0.00` with an exact value behind it writes `$0.00` on its row, or an exact zero stops being one.
+test("a Coins row under half a cent reads <$0.01, and a true zero stays $0.00", () => {
+  const row = (value_usd_exact: string) => ({ coin_type: "0x9::meme::MEME", symbol: "MEME", name: null, decimals: 9, balance: "1", value_usd: "0.00", value_usd_exact, icon_url: null, presale_id: null });
+  const values = pageCoins({ total: 2, page: 1, page_size: 20, coins: [row("0.0004"), row("0")] }).map((coin) => coinRow(coin, null, false).value);
+  assert.deepEqual(values, ["<$0.01", "$0.00"]);
 });
 
 test("each Coins row opens by its kind: presale page, coin page, coin sheet, or nothing for spam", () => {

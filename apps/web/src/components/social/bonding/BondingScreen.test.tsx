@@ -170,7 +170,7 @@ async function mount(
 
 test("the featured launch follows percentage order; unchanged market refreshes reuse its details", async (t) => {
   const { container, requests, client } = await mount(t);
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
   assert.match(container.textContent, /A published cover story/);
   const slide = container.querySelector('[data-list-row^="featured:"]');
   assert.ok(slide);
@@ -219,7 +219,7 @@ test("the featured launch follows percentage order; unchanged market refreshes r
 
 test("a failed optional details read preserves the hero and the market list", async (t) => {
   const { container } = await mount(t, true);
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
   assert.doesNotMatch(
     container.textContent,
@@ -239,7 +239,7 @@ test("a stalled optional hero read cannot hold successful market rows behind loa
     releaseFeatured();
     await settleQueries(client);
   });
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
 });
 
 async function editSearch(container: HTMLElement, value: string) {
@@ -329,7 +329,9 @@ test("My launches requires sign-in, scopes reads to linked wallets and clears ro
 
 test("an operator-picked banner keeps launch details and identifies the manual selection", async (t) => {
   const { container } = await mount(t, false, false, [`0x${"04".repeat(32)}`]);
-  assert.match(container.textContent, /Featured curve · .* to graduation/);
+  // The pinned fixture curve is still in its opening round: the slide names the round, never progress.
+  assert.match(container.textContent, /Opening round/);
+  assert.doesNotMatch(container.querySelector('[data-list-row^="featured:"]')?.textContent ?? "", /graduat|FDV/);
   assert.match(container.textContent, /A published cover story/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
 });
@@ -389,7 +391,9 @@ test("a server-read hero is in the first paint, above the tabs, with its tagline
 test("a server-read hero is not read again by the browser", async (t) => {
   const saved = [`0x${"04".repeat(32)}`];
   const { container, requests } = await mount(t, false, false, saved, await heroSeed(saved));
-  assert.match(container.textContent, /Featured curve · .* to graduation/);
+  // The pinned fixture curve is still in its opening round: the slide names the round, never progress.
+  assert.match(container.textContent, /Opening round/);
+  assert.doesNotMatch(container.querySelector('[data-list-row^="featured:"]')?.textContent ?? "", /graduat|FDV/);
   assert.match(container.textContent, /A server-read story/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
   assert.equal(requests.some((path) => path.includes("catalog=featured") || path.includes("/launch-details/")), false);

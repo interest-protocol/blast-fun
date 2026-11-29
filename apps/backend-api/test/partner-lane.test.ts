@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { PARTNER_KEY_HEADER } from "@blast/core/modules/backend-api/partner-http.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import type { PartnerGrant } from "@blast/server/modules/partner-api-keys/contracts.ts";
@@ -25,7 +26,11 @@ const GRANT: PartnerGrant = {
 };
 
 /** Partner admission with scripted recognition and an always-allowing quota store. */
-function partnerLane(classify: RecognitionDecision, read: PartnerV1Handlers["presales"]) {
+function partnerLane(
+  classify: RecognitionDecision,
+  read: PartnerV1Handlers["presales"],
+  responseLanes = 16,
+) {
   const lookups: string[] = [];
   const redis = {
     async execute(command: string[]) {
@@ -36,12 +41,9 @@ function partnerLane(classify: RecognitionDecision, read: PartnerV1Handlers["pre
       return redis.execute(command);
     },
   };
-  const store = new PartnerRecognitionStore(
-    redis,
-    NAMESPACE,
-    PEPPER,
-    partnerCapacity(capacityFixture(["acme"])),
-  );
+  const capacity = partnerCapacity(capacityFixture(["acme"]));
+  capacity.tenants[0]!.maxInflight = responseLanes * capacity.maxReplicas;
+  const store = new PartnerRecognitionStore(redis, NAMESPACE, PEPPER, capacity);
   const recognition = {
     store,
     classify: async () => classify,
@@ -99,6 +101,44 @@ function partnerLane(classify: RecognitionDecision, read: PartnerV1Handlers["pre
     }
   }
 }
+
+test("overlapping presale reads wait for a partner response slot", async () => {
+  const firstStarted = Promise.withResolvers<void>();
+  const finishFirst = Promise.withResolvers<void>();
+  let reads = 0;
+  const lane = partnerLane(
+    { kind: "known", identity: { tenant: GRANT.id, keyId: GRANT.keyId } },
+    async () => {
+      if (++reads === 1) {
+        firstStarted.resolve();
+        await finishFirst.promise;
+      }
+      return Response.json({ public: true });
+    },
+    1,
+  );
+  const request = () =>
+    new Request("https://backend.test/api/v1/presales", {
+      headers: { [PARTNER_KEY_HEADER]: KEY },
+    });
+
+  const first = lane.send(request());
+  await firstStarted.promise;
+  const second = lane.send(request());
+  try {
+    await setImmediate();
+    assert.deepEqual(lane.lookups, ["verify", "verify"]);
+    assert.equal(reads, 1, "The response concurrency stays at one.");
+  } finally {
+    finishFirst.resolve();
+  }
+  const responses = await Promise.all([first, second]);
+  assert.deepEqual(
+    responses.map((response) => response.status),
+    [200, 200],
+  );
+  assert.equal(reads, 2);
+});
 
 function assertNoStore(response: Response) {
   assert.equal(response.headers.get("cache-control"), "private, no-store");

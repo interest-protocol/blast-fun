@@ -5,7 +5,7 @@ import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { CORE_COINS, blastV1Coin, coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { amtExact, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -364,10 +364,15 @@ export function tradeAction(inCoin: Pick<WalletCoinView, "key">, outCoin: Pick<W
   return "trade";
 }
 
-/** The trade screen's title (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
-export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+/** The trade's words on its button before a quote (OA-48): `Buy KSTL`, `Sell KSTL`, or the Swap board's `Swap`. */
+export function tradeTitle(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null, mark = ""): string {
   const action = tradeAction(inCoin, outCoin, focus);
-  return action === "buy" ? `Buy ${outCoin.symbol}` : action === "sell" ? `Sell ${inCoin.symbol}` : "Swap";
+  return action === "buy" ? `Buy ${mark}${outCoin.symbol}` : action === "sell" ? `Sell ${mark}${inCoin.symbol}` : "Swap";
+}
+
+/** The trade sheet's heading: `Buy $KSTL`, `Sell $KSTL` or `Swap`, the `$` ticker of the curve sheet's `Trade $KSTL`. */
+export function tradeHeading(inCoin: Pick<WalletCoinView, "key" | "symbol">, outCoin: Pick<WalletCoinView, "key" | "symbol">, focus: string | null): string {
+  return tradeTitle(inCoin, outCoin, focus, "$");
 }
 
 /**
@@ -512,7 +517,7 @@ export function noMatchText(text: string): string {
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
 export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : `$${groupDigits(String(Math.round(coin.value)))}`, amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
   }
   return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? "—" : priceText(coin.price), amount: null };
 }

@@ -3,7 +3,7 @@ import {
   quoteRemaining,
   type LaunchSummary,
 } from "@blast/core/modules/launchpad-contract/discovery.ts";
-import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
+import type { DiscoveryOpeningRound, DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 
 export function isPublicLaunch(launch: LaunchSummary): boolean {
@@ -35,4 +35,15 @@ export function discoveryRow(launch: LaunchSummary): DiscoveryRow {
       ? { partnerId: launch.partner.partnerId, status: launch.partner.status }
       : null,
   };
+}
+
+/** The response-level `openingRounds` for the launches still in their opening round: their pot and end, which the card shows instead of a price. */
+export function openingRoundsOf(launches: readonly LaunchSummary[]): { openingRounds?: Record<string, DiscoveryOpeningRound> } {
+  const rounds = launches.flatMap((launch) => launch.lifecycle === "opening_round" && launch.openingRound
+    ? [[launch.launchId, {
+      potQuote: launch.openingRound.totalCommittedQuote.toString(),
+      endsAtMs: launch.openingRound.endsAtMs === null ? null : Number(launch.openingRound.endsAtMs),
+    }] as const]
+    : []);
+  return rounds.length ? { openingRounds: Object.fromEntries(rounds) } : {};
 }

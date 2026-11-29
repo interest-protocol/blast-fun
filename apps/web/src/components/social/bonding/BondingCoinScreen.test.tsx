@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
+import { originLabel } from "./coin-back-place.ts";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -44,6 +45,23 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+});
+
+// This fails if a graduated coin's page sends the trader back to the bonding board it left.
+test("opened directly, a graduated page goes back to Home's Graduated tab and a filling curve to Bonding", () => {
+  const back = (page: CoinPage) => render(page).querySelector("a")!;
+  const graduated = back(coinScreenFixture("migrated"));
+  assert.equal(graduated.textContent, "Graduated");
+  assert.equal(graduated.getAttribute("href"), "/?stage=graduated");
+  const live = back(coinScreenFixture("live"));
+  assert.equal(live.textContent, "Bonding");
+  assert.equal(live.getAttribute("href"), "/bonding");
+});
+
+test("back from a list names where the viewer came from: Bonding, Home, or the Home tab its link named", () => {
+  const label = (path: string) => originLabel(new URL(path, "https://blast.test"));
+  assert.deepEqual(["/bonding", "/bonding?sort=progress", "/", "/?stage=almost", "/?stage=graduated", "/?src=following&stage=almost"].map(label),
+    ["Bonding", "Bonding", "Home", "Graduating", "Graduated", "Home"]);
 });
 
 test("the creator byline uses the wallet’s SuiNS name when available", () => {
@@ -254,6 +272,29 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   assert.ok(overview().includes(`Volume 24h${marketVolume(coin).text}`), overview());
   seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
   assert.doesNotMatch(overview(), /Volume 24h/);
+});
+
+// This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
+// Home sends a filling curve no `dex_volume`, so the figure is its tracked trades (`activity`).
+test("a bonding page's 24h volume is Home's figure for the coin on first load, and an unpriced sum shows no figure", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const client = createTestQueryClient();
+  const market = fixtureMarket();
+  const trade = { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1000000000", usd: "428", usd_complete: true };
+  const coin: HomeCoin = { ...market, presale_id: null, coin_type: coinType, activity: { ...market.activity, bought: [trade] } };
+  const seed = (each: HomeCoin) => client.setQueryData(
+    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+  );
+  const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
+    .querySelector('[aria-label="Launch progress"]')!.textContent!;
+  seed(coin);
+  assert.equal(marketVolume(coin).text, "$428");
+  assert.ok(progress().includes("Volume 24h$428"), progress());
+  seed({ ...coin, activity: { ...coin.activity, bought: [{ ...trade, usd: null }] } });
+  assert.doesNotMatch(progress(), /Volume 24h/);
 });
 
 

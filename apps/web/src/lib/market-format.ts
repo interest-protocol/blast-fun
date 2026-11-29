@@ -8,6 +8,7 @@ import {
   numShortExact,
   qtyExact,
   subscriptZeros,
+  unitsAt,
 } from "@blast/core/lib/exact-amount.ts";
 
 /** The site's subscript-zero rule (`0.0000812` → `0.0₄812`), shared with the coin-quoted prices in core. */
@@ -46,9 +47,20 @@ export function readablePrice(raw: string): string {
   return subscriptZeros(rounded);
 }
 
-/** Compact from $1,000 (`$1.2K`, `$48.2M`, `$1.84B`), cents from $1, and meaningful nonzero values below one dollar. */
+/**
+ * A dollar total (volume, market cap, FDV, a trade, a P&L): compact from $1,000 (`$1.2K`, `$48.2M`, `$1.84B`), cents
+ * from $1, meaningful digits below one dollar (`$0.36`, `$0.005`), and `<$0.01` where cents would round it to
+ * nothing (core's `cents`), never `$0`. Unit prices use `readableUsdPrice`: subscript zeros are for tiny prices only.
+ */
 export function readableUsd(raw: string): string {
   const value = exactDecimal(raw);
   if (!value) return "—";
+  if (value.n !== 0n && unitsAt(value, 2, "half-up") === 0n) return "<$0.01";
   return `$${atLeastPow10(value, 3) ? numShortExact(value) : atLeastPow10(value, 0) ? groupedExact(value, 2) : readablePrice(raw)}`;
+}
+
+/** A unit price in dollars: `$1,234.56`, `$0.36`, `$0.0₄812`. */
+export function readableUsdPrice(raw: string): string {
+  const price = readablePrice(raw);
+  return price === "—" ? price : `$${price}`;
 }

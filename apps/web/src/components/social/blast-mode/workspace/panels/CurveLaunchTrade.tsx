@@ -51,7 +51,7 @@ export function CurveLaunchTrade({
       config={setup.availability.config}
       connection={setup.connection}
       launchId={shown}
-      coinType={asset.coin_type}
+      coin={{ coinType: asset.coin_type, symbol: coin?.symbol ?? null, iconUrl: coin?.icon_url ?? null }}
       live={live}
       onInvalidate={refresh}
       onMigrated={refresh}

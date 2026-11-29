@@ -2,19 +2,23 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { ChartStream, type ChartStreamStatus } from "#web/components/launchpad/chart/chart-stream.ts";
+import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
+import { streamNotice, streamStart, type ChartNoticeStatus } from "#web/components/launchpad/chart/chart-stream-notice.ts";
 import { chartTailRequest, readChartPool } from "#web/components/launchpad/chart/chart-client.ts";
-import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
-import { useCoinChartControls } from "#web/components/launchpad/chart/chart-preferences.ts";
+import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
+import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 const REFRESH_MS = 15_000;
 
@@ -25,13 +29,6 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
   if (read.section.state === "unavailable") throw new PublicError(PRICE_HISTORY_UNAVAILABLE, { code: "service_unavailable" });
   return { ...read, readAt };
 }
-
-/** What the chart says about its stream. A chart that streams nothing stays silent. */
-const STREAM_TEXT: Readonly<Partial<Record<ChartStreamStatus, string>>> = {
-  recovering: "Updating price history…",
-  reconnecting: "Trade updates delayed.",
-  unavailable: "Trade updates delayed.",
-};
 
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
@@ -48,7 +45,19 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   uncovered?: ReactNode;
 }>) {
   const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
+  // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
+  const entryRange = useEntryRange();
+  const change = (choice: ChartControls, remember = true) => {
+    if (remember) entryRange.picked();
+    commit(choice, remember);
+  };
+  const stepToAll = useEffectEvent((section: Section<ChartCandlePage>, current: () => boolean) => {
+    const wide = entryRange.step(controls, [section]);
+    // Outside the stream's callback: changing controls stops this stream.
+    if (wide) queueMicrotask(() => { if (current()) change(wide, false); });
+  });
   const currency = useCoinPriceCurrency();
+  const { quoteUsd, tradeUsd, marketCap } = useChartUnits();
   const liveScreen = useLiveScreen();
   const key = chartKey(controls);
   const stream = useRef<ChartStream | null>(null);
@@ -56,7 +65,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const [state, setState] = useState(() => initialChart(key, true));
   const own = useChartPrice(poolKey);
   const latest = price === undefined ? own : price;
-  const [status, setStatus] = useState<ChartStreamStatus>("connecting");
+  const [status, setStatus] = useState<ChartNoticeStatus>("starting");
   const client = useAppQueryClient();
   const queryKey = ["pool-candles", poolKey, key] as const;
   const polling = indexedPoolPolling(REFRESH_MS);
@@ -84,38 +93,48 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
     if (!ready || unknown) return;
+    // A chart that streams nothing stays silent.
+    const start = streamStart((next) => { if (live) setStatus(next); });
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: (_, checkpoint) => load(checkpoint),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
-      onStatus: (next) => { if (live && stream.current === client) setStatus(next); },
-      onSection: (_, section) => setState((previous) =>
-        afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null)),
+      onStatus: (next) => { if (stream.current === client) start.status(next); },
+      onSection: (_, section) => {
+        stepToAll(section, () => stream.current === client);
+        setState((previous) => afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null));
+      },
     });
     stream.current = client;
     client.start();
     return () => {
+      start.stop();
       if (stream.current === client) stream.current = null;
       client.stop();
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
 
   if (unknown) return uncovered;
-  return <ChartView
+  const view = <ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol }}
-    state={state.key === key ? state : initialChart(key, true)}
+    // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
+    state={state.key === key && !currency?.pending ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
     controls={controls}
     request={chartRequest(controls, query.data?.readAt ?? 0)}
-    quoteUsd={currency?.quoteUsd}
+    quoteUsd={quoteUsd}
+    tradeUsd={tradeUsd}
+    marketCap={marketCap}
     hidden={[]}
     pending={query.isFetching}
-    updates={live ? STREAM_TEXT[status] ?? null : null}
+    updates={live ? streamNotice(status) : null}
     diagnostic={query.error ? publicErrorMessage(query.error, PRICE_HISTORY_UNAVAILABLE) : undefined}
-    onControls={commit}
+    onControls={change}
     onToggle={() => {}}
     onRefresh={() => void stream.current?.refresh()}
   />;
+  // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
+  return live && coinType ? <ChartCoin.Provider value={coinType}>{view}</ChartCoin.Provider> : view;
 }

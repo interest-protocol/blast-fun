@@ -95,11 +95,16 @@ test("compressed upstream responses survive the frontend relay with correct wire
     await runtime.drain();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   });
-  const response = await fetch(`http://127.0.0.1:${runtime.server.port}/api/v1/market/status`);
+  // `identity` keeps the transport's own gzip out of the way: this test is
+  // about what the relay does with the upstream's encoding, not about the
+  // packing the transport adds on its way back out.
+  const response = await fetch(`http://127.0.0.1:${runtime.server.port}/api/v1/market/status`, {
+    headers: { "Accept-Encoding": "identity" },
+  });
   assert.equal(response.status, 200);
   const responseText = await response.text();
   assert.deepEqual(JSON.parse(responseText), { compressed: true });
-  assert.equal(encoding, "identity", "A proxy that still compresses must also be handled safely.");
+  assert.equal(encoding, "gzip", "The relay asks for gzip on the hop to the backend.");
   for (const header of ["content-encoding", "x-fixture-hop"]) {
     assert.equal(response.headers.get(header), null, header);
   }

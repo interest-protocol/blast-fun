@@ -194,9 +194,8 @@ function Home({ empty }: Readonly<{ empty: boolean }>) {
         <div className={homeStyles.board}>
           <HomeSections
             empty={null}
-            prefs={{ order: ["bonding", "coins", "posts", "traders"], hidden: ["posts", "traders"] }}
+            prefs={{ order: ["coins", "posts", "traders"], hidden: ["posts", "traders"] }}
             sections={{
-              bonding: { children: null },
               coins: { children: <TableCard><>{empty ? <DiscoverList initial={{ ...SALE_COINS, coins: [], total: 0, page: 1, pages: 1, next_cursor: null }} props={list} query={HOME_DEFAULT_QUERY} /> : <CoinList coins={HOME_COINS} props={list} />}</></TableCard> },
               posts: { children: null },
               traders: { children: null },

@@ -1,16 +1,13 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, bxSigned, fillPercent, qs, qsRaised, qm, raisedShort, short, shortAddress, signPct, timeUntil, usd0 } from "@blast/core/web/format.ts";
-import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, groupedExact, numShortExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
-import type { DiscoveryResponse, DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { HOME_BONDING_ROWS } from "@blast/core/modules/launchpad-discovery/bonding.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { numberDecimal, readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { ALMOST_GRADUATED_BPS, compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
+import { compactQuoteAmount } from "#web/components/launchpad/discovery/discovery-model.ts";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import type { FreshnessHint } from "../home/feed-freshness";
 
@@ -32,97 +29,6 @@ export type CoinWords = Readonly<{ symbol: string; decimals: number }>;
 
 const COIN = (symbol: string | null, decimals: number | null) => (symbol !== null && decimals !== null ? { symbol, decimals } : null);
 
-export type BondingColumn = "new" | "almost" | "graduated";
-export const BONDING_COLUMN_ROWS = HOME_BONDING_ROWS;
-
-function isNewCurve(row: DiscoveryRow): boolean {
-  return row.lifecycle !== "migrated" && (row.progressBps === null || row.progressBps < ALMOST_GRADUATED_BPS);
-}
-
-function isAlmostGraduated(row: DiscoveryRow): row is DiscoveryRow & { progressBps: number } {
-  return row.lifecycle !== "migrated" && row.progressBps !== null && row.progressBps >= ALMOST_GRADUATED_BPS;
-}
-
-/** A newer page can update rows that still appear in an older catalog. */
-function newerDiscoveryRows(current: DiscoveryResponse | undefined, other: DiscoveryResponse | undefined) {
-  const section = other?.section;
-  const currentCheckpoint = current?.section.provenance?.checkpoint ?? -1;
-  return new Map((section?.state === "available" || section?.state === "stale") &&
-    (section.provenance?.checkpoint ?? -1) > currentCheckpoint
-    ? section.data.rows.map((row) => [row.launchId, row] as const)
-    : []);
-}
-
-/** Keep the catalog order and reserve four of the ten Graduated rows for V1 coins. */
-export function columnRows(column: BondingColumn, answer: DiscoveryResponse | undefined): readonly DiscoveryRow[] | null {
-  const section = answer?.section;
-  if (!section || section.state === "unavailable") return null;
-  if (section.state === "empty") return [];
-  const rows = section.data.rows;
-
-  if (column === "graduated") return rows.slice(0, BONDING_COLUMN_ROWS - BLAST_V1_COINS.length);
-
-  const kept = column === "new" ? rows.filter(isNewCurve) : rows.filter(isAlmostGraduated);
-  return kept.slice(0, BONDING_COLUMN_ROWS);
-}
-
-/** Use more recent progress we already know while the ordered progress page catches up. */
-export function homeAlmostColumn(answer: DiscoveryResponse | undefined, newest: DiscoveryResponse | undefined): readonly DiscoveryRow[] | null {
-  const newer = newerDiscoveryRows(answer, newest);
-  if (newer.size === 0) return columnRows("almost", answer);
-
-  const section = answer?.section;
-  const current = section?.state === "available" || section?.state === "stale" ? section.data.rows : [];
-  const candidates = new Map(current.map((row) => [row.launchId, row]));
-  for (const [id, row] of newer) candidates.set(id, row);
-  const ranked = [...candidates.values()].filter(isAlmostGraduated).sort((a, b) => b.progressBps - a.progressBps);
-  if (!ranked.length && (!section || section.state === "unavailable")) return null;
-  return ranked.slice(0, BONDING_COLUMN_ROWS);
-}
-
-/**
- * The live New page ranks all recent launches, including ones outside Home's
- * New column. Fill any remaining slots past that page from the HTTP catalog.
- */
-export function homeNewColumn(
-  answer: DiscoveryResponse | undefined,
-  catalog: DiscoveryResponse | undefined,
-  progress: DiscoveryResponse | undefined,
-): { rows: readonly DiscoveryRow[] | null; needsCatalogTail: boolean } {
-  const section = answer?.section;
-  if (!section || section.state === "unavailable") return { rows: null, needsCatalogTail: false };
-  if (section.state === "empty") return { rows: [], needsCatalogTail: false };
-
-  const { rows, nextCursor } = section.data;
-  const newer = newerDiscoveryRows(answer, progress);
-  const kept = rows.map((row) => newer.get(row.launchId) ?? row).filter(isNewCurve);
-  const needsCatalogTail = answer !== catalog && nextCursor !== null && kept.length < BONDING_COLUMN_ROWS;
-  if (!needsCatalogTail) return { rows: kept.slice(0, BONDING_COLUMN_ROWS), needsCatalogTail };
-
-  const liveIds = new Set(rows.map((row) => row.launchId));
-  const oldestLiveMs = rows.at(-1)?.createdAtMs ?? Infinity;
-  const cached = catalog?.section;
-  const newerTail = newerDiscoveryRows(catalog, progress);
-  const tail = cached?.state === "available" || cached?.state === "stale"
-    ? cached.data.rows.map((row) => newerTail.get(row.launchId) ?? row)
-      .filter((row) => isNewCurve(row) && row.createdAtMs <= oldestLiveMs && !liveIds.has(row.launchId))
-    : [];
-  const combined = [...kept, ...tail].slice(0, BONDING_COLUMN_ROWS);
-  return { rows: combined.length || (cached && cached.state !== "unavailable") ? combined : null, needsCatalogTail };
-}
-
-export function graduatedColumnRows(rows: readonly DiscoveryRow[] | null, answer: DiscoveryResponse | undefined) {
-  const launches = (rows ?? []).map((row) => ({
-    kind: "launch" as const, row, cap: exactDecimal(answer?.metrics?.[row.launchId]?.market?.market_cap_usd),
-  }));
-  const legacy = BLAST_V1_COINS.map((coin) => {
-    const value = answer?.legacyMarket?.[coin.coinType]?.marketCapUsd;
-    return { kind: "legacy" as const, coin, value, cap: exactDecimal(value) };
-  });
-  return [...launches, ...legacy].sort((a, b) =>
-    a.cap && b.cap ? compareExact(b.cap, a.cap) : Number(!a.cap) - Number(!b.cap));
-}
-
 /** A whole-coin figure from atoms: `100 SUI`, `1,234.5 SUI`; null for an asset the web cannot name. */
 export function coinFigure(atoms: string, symbol: string | null, decimals: number | null, places = 2): string | null {
   const coin = COIN(symbol, decimals);
@@ -140,7 +46,9 @@ export function coinFigure(atoms: string, symbol: string | null, decimals: numbe
 export function amountText(amount: HomeAmount): string {
   if (amount.quote_symbol?.toUpperCase() === "USDC" && amount.quote_decimals !== null) {
     const value = exactAtoms(amount.atoms, amount.quote_decimals);
-    return value === null ? "an unlisted coin" : `$${groupedExact(value, 0)}`;
+    if (value === null) return "an unlisted coin";
+    const dollars = Number(exactText(value));
+    return dollars < 1 ? dollarsText(dollars) : `$${groupedExact(value, 0)}`;
   }
   return coinFigure(amount.atoms, amount.quote_symbol, amount.quote_decimals) ?? "an unlisted coin";
 }
@@ -280,8 +188,16 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
-  const value = usd0(Number(amount.usd));
-  return amount.usd_complete ? value : `${value}+`;
+  const value = servedUsd(amount.usd, amount.atoms);
+  return amount.usd_complete ? dollarsText(value) : atLeast(value, dollarsText(flooredDollars(value)));
+}
+
+/**
+ * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
+ * `+`; null under a cent, zero included, which says nothing.
+ */
+function atLeast(value: number, floored: string): string | null {
+  return value < 0.01 ? null : `${floored}+`;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
@@ -372,9 +288,17 @@ export function tapeParts(event: Pick<HomeTapeEvent, "kind" | "quote">): Readonl
   }
 }
 
-/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`, `$0.0₆1`. */
+/** Compact dollars that never round a positive amount to `$0`: `$1.2K`, `$435`, `$0.05`; under a cent by `dollarsText`. */
 function dollars(value: number): string {
-  return value > 0 && value < 1 ? readableUsd(numberDecimal(value)) : short(value);
+  if (value <= 0 || value >= 1) return short(value);
+  return value < 0.01 ? dollarsText(value) : readableUsd(numberDecimal(value));
+}
+
+/** `dollars` rounded down to the step it prints: `$1.1K` for 1,199.99; to four places under a dollar. */
+function flooredCompact(value: number): string {
+  const exact = exactNumber(value);
+  if (exact === null) return dollars(value);
+  return value < 1 ? dollars(Number(unitsAt(exact, 4, "floor")) / 1e4) : `$${shortFloorExact(exact)}`;
 }
 
 /**
@@ -387,9 +311,11 @@ export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "com
   if (amounts.length === 0) return "$0";
   const priced = amounts.filter((amount) => amount.usd !== null);
   if (priced.length === 0) return null;
-  const total = priced.reduce((sum, amount) => sum + Number(amount.usd), 0);
+  const sum = priced.reduce((added, amount) => added + servedUsd(amount.usd!, amount.atoms), 0);
+  // The served amounts are cents: drop the float sum's noise, so rounding down never loses a step.
+  const total = Number(sum.toFixed(8)) || sum;
   const complete = amounts.every((amount) => amount.usd !== null && amount.usd_complete);
-  return `${dollars(total)}${complete ? "" : "+"}`;
+  return complete ? dollars(total) : atLeast(total, flooredCompact(total));
 }
 
 /** A USD amount for a tight figure, as volumes read: `$1.2K`, `$821`, `$0.42`. */
@@ -406,8 +332,10 @@ export function volumeLabel(window: HomeWindow, text: string | null, scope?: Hom
 }
 
 /** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
-export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string {
-  return `${compactUsdText(volume.usd)}${volume.usd_complete ? "" : "+"}`;
+export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
+  if (volume.usd_complete) return compactUsdText(volume.usd);
+  const value = Number(volume.usd);
+  return atLeast(value, flooredCompact(value));
 }
 
 /**
@@ -437,9 +365,14 @@ export function dayVolumeText(
   return coin ? marketVolume(coin).text : null;
 }
 
-/** A portfolio's value for a tight row: `$1.2K`; null when it is not shown. */
-export function portfolioText(value: string | null): string | null {
-  return value === null ? null : dollars(Number(value));
+/** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
+export function portfolioText(value: string | null, atoms: string | null | undefined): string | null {
+  return value === null ? null : dollars(servedUsd(value, atoms));
+}
+
+/** A trader's total has no units of its own: a priced holding behind it makes a `0.00` total a real amount. */
+export function heldBehind(holdings: readonly Readonly<{ balance: string; value_usd: string | null }>[] | undefined): "1" | "0" {
+  return holdings?.some((holding) => holding.value_usd !== null && holding.balance !== "0") ? "1" : "0";
 }
 
 /**
@@ -529,12 +462,13 @@ export function raiseFigures(coin: Pick<HomeCoin, "quote" | "sale">): Readonly<{
   if (quote.symbol.toUpperCase() === "USDC") {
     const raised = exactAtoms(coin.sale.raised, quote.decimals);
     const target = exactAtoms(coin.sale.raise_target, quote.decimals);
-    const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(groupedExact(value, 2).replaceAll(",", "")));
+    // Exact: rounding the atoms to cents first would lose an amount under half a cent, or round a raise onto its target.
+    const dollars = (value: ReturnType<typeof exactAtoms>) => (value === null ? null : Number(exactText(value)));
     const raisedUsd = dollars(raised);
     const targetUsd = dollars(target);
     return {
       raised: raisedUsd === null || targetUsd === null ? null : raisedShort(raisedUsd, targetUsd),
-      target: targetUsd === null ? null : short(targetUsd),
+      target: targetUsd === null ? null : shortDollars(targetUsd),
     };
   }
   return {

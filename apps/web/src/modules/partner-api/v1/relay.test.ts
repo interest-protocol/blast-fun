@@ -105,6 +105,39 @@ test("all selected frontend public routes refuse missing backend configuration w
   assert.equal(forwarded, 0);
 });
 
+test("partner relay logs a fixed reason for each failed boundary", async (t) => {
+  configure(t, false);
+  const lines: string[] = [];
+  t.mock.method(console, "info", (line: string) => lines.push(line));
+  const { backendPartnerRelay, createBackendRelay } = await import("./relay.ts");
+  const request = new Request("https://frontend.invalid/api/v1/presales?cursor=private-cursor", {
+    headers: { "x-blast-partner-key": "private-key-fixture" },
+  });
+  const options = {
+    namespace: quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)),
+    fetch: async () => { throw new Error("private-upstream-error"); },
+  };
+  const missing = await backendPartnerRelay()(request);
+  const ingress = await createBackendRelay("https://backend.invalid", secret, {
+    ...options, clientAddress: () => null,
+  })(request);
+  const upstream = await createBackendRelay("https://backend.invalid", secret, {
+    ...options, clientAddress: () => "198.18.0.1",
+  })(request);
+
+  assert.deepEqual([missing.status, ingress.status, upstream.status], [503, 503, 503]);
+  const errors = lines.map((line) => JSON.parse(line)).filter((log) => log.metric === "http.error");
+  assert.deepEqual(errors.map((log) => log.route), [
+    "partner.relay_configuration",
+    "partner.relay_ingress",
+    "partner.relay_upstream",
+  ]);
+  assert.deepEqual(errors.map((log) => log.requestId), [missing, ingress, upstream].map(
+    (response) => response.headers.get("x-request-id"),
+  ));
+  assert.doesNotMatch(lines.join("\n"), /private-(cursor|key-fixture|upstream-error)/);
+});
+
 test("selected frontend public routes always use the signed backend without forwarding user credentials", async (t) => {
   configure(t, true);
   const forwarded: Request[] = [];

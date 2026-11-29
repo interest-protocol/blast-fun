@@ -22,7 +22,7 @@ import { useSocialViewer } from "../SignInGate";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
 import { rememberHomeFilters, restoreHomeFilters } from "./home-filter-preferences";
-import { parseHomeSections, serializeHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
+import { parseHomeSections, serializeHomeSections, shownHomeSections, type HomeSectionKey, type HomeSectionPrefs } from "./home-sections";
 import { HOME_DEFAULT_FEED, activeFilterCount, discoverQueryOf, stageDefaultSort, tabOf, viewSearchOf, viewStateOf, withView, type HomeViewState } from "./home-state";
 import { useTabPrefetch } from "./use-sort-prefetch";
 import { setHomeRows, useHomeRows } from "./use-home-rows";
@@ -35,7 +35,6 @@ import { HeaderRankingControls } from "./RankingControls";
 import { createRankingsStore, RankingsSlot } from "./rankings-store.ts";
 import { DiscoverList, DiscoverPending, FollowingList, ListSkeleton, WatchlistList, type ListProps } from "./sources";
 import { TableCard } from "./TableFooter";
-import { HomeBondingCurves } from "./HomeBondingCurves";
 import { TradersSection } from "./TradersSection";
 import { setHomeSections, useHomeSections } from "./use-home-sections";
 
@@ -128,11 +127,10 @@ function scrollToCoins(animate = true): void {
 /**
  * Home (the Main board): the page header with Customize Home, the featured
  * carousel, the tape of followed trades, then the sections in
- * the device's order (by default the board's: Coins, Bonding Curves, Posts, Top
- * traders). Each section is a title line over its own surface: Coins
+ * the device's order (by default the board's: Coins, Posts, Top traders). Each section is a title line over its own surface: Coins
  * (Discover, Following and the Watchlist as the title line's sources; one
  * table with links to coin and presale pages; Trending lists presales next
- * to coins), Bonding Curves (launchpad stages), Posts and Top traders (tables) — movable and hideable from
+ * to coins), Posts and Top traders (tables) — movable and hideable from
  * Customize Home, the hidden ones never read. The page has no right column.
  */
 export function CoinHome({ initial, initialState, pinned, traders, posts = null, sections, initialRows, nowMs, trading }: CoinHomeReadProps) {
@@ -151,7 +149,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const listValue = useMemo(() => ({ rows, sections: prefs }), [rows, prefs]);
   const listRoot = useListRestoration(`home:${viewer.callsign ?? "public"}`, listValue, saved => {
     setRestoredRows(saved.rows);
-    // Older history entries (before Bonding Curves, or with the retired Presales section) need the same upgrade as saved cookies.
+    // Older history entries (with the retired Presales or Bonding Curves section) need the same upgrade as saved cookies.
     setHomeSections(parseHomeSections(serializeHomeSections(saved.sections)));
   }, { restoreOnMount: "history-traversal" });
   const change = (asked: HomeViewState) => {
@@ -197,7 +195,9 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
     onPage,
     onRows,
     onWindow: (window) => change({ ...state, window, page: 1 }),
-    onReset: () => change({ ...HOME_DEFAULT_FEED, stage: state.stage, sort: state.sort }),
+    onAge: (age) => change({ ...state, age }),
+    // New's age is its control, not a filter, so a reset keeps it.
+    onReset: () => change({ ...HOME_DEFAULT_FEED, stage: state.stage, sort: state.sort, age: state.stage === "new" ? state.age : HOME_DEFAULT_FEED.age }),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `change` closes over the same state the keys name.
   }), [state, rows, now, trading, onPage, onRows]);
   const specs: Readonly<Record<HomeSectionKey, SectionSpec>> = {
@@ -238,21 +238,21 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
         <HomeRead read={traders}>{(data) => <TradersSection initial={data} initialMs={nowMs} nowMs={now} window={state.window} />}</HomeRead>
       </Suspense>
     ) },
-    bonding: {
-      children: <HomeBondingCurves nowMs={now} />,
-    },
   };
   const customize = <HomeSettingsMenu onSections={changeSections} sections={prefs} showLabel={phone} />;
   const tape = <FollowedTape key="tape" nowMs={now} window={state.window} />;
   const discovery = (
     <RankingsSlot.Provider key="discovery" value={rankingsStore}>
       <HomeSections
-        empty={<EmptyState framed title="Every section is hidden">Restore sections from Customize Home.</EmptyState>}
+        empty={<EmptyState framed title="Pick what Home shows">{phone ? "Use Customize Home, below." : "Use Customize Home, top right."}</EmptyState>}
         prefs={prefs}
         sections={specs}
       />
     </RankingsSlot.Provider>
   );
+  // A phone keeps one Customize Home in this keyed list, so its open menu survives a move: under the empty card while every section is hidden, last otherwise.
+  const phoneCustomize = <div className={styles.customize} key="customize">{customize}</div>;
+  const phoneBoard = shownHomeSections(prefs).length === 0 ? [discovery, phoneCustomize, tape] : [discovery, tape, phoneCustomize];
   return (
 
     // While lists are late, one line stands in for every section whose list came back empty (CoinHome.module.css).
@@ -261,8 +261,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
         <PinnedLaunches curves={pinned?.curves} now={now} nowMs={nowMs} initialPinSeed={pinned?.seed ?? ""} presales={pinned?.presales} />
-        {phone ? [discovery, tape] : [tape, discovery]}
-        {phone ? <div className={styles.customize}>{customize}</div> : null}
+        {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>
 

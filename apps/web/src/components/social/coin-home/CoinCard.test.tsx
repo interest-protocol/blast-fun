@@ -236,7 +236,7 @@ test("Home volume distinguishes partial USD, unknown USD and confirmed zero in t
   const followed = { ...tracked, scope: "followed" as const };
   for (const [volume, activity, text, label] of [
     [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "$0.0439", "24h volume: $0.0439"],
-    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0439+", "24h volume: $0.0439 (partial)"],
+    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0438+", "24h volume: $0.0438 (partial)"],
     [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
     [{ ...zero, venues: { cetus: zero, bluefin: zero } }, coin.activity, "$0", "24h volume: $0"],
     [undefined, coin.activity, "—", "24h volume unavailable"],
@@ -376,6 +376,17 @@ test("a newer Home price revalues each supply independently and preserves missin
   assert.equal(expiredDay.mobile_market?.change_1h_bps, 30_000);
   const unknown = coinAtPrice({ ...base, live_inputs: { ...base.live_inputs!, circulating_supply: null } }, tick);
   assert.equal(unknown.mobile_market?.market_cap_usd, null);
+});
+
+// Fails if a stray tick paints a price on a sale that has not settled.
+test("a price tick leaves an opening-round curve and a live presale unpriced; a migrated sale still takes it", async () => {
+  const { coinAtPrice } = await import("./live-market");
+  const tick = { coin_type: coin.coin_type, usd_price: "2", as_of_ms: 600 };
+  const round: HomeCoin = { ...coin, curve: { lifecycle: "opening_round", progress_bps: null, quote_remaining: null } };
+  const presale: HomeCoin = { ...coin, presale_id: "0xsale", lifecycle: "open" };
+  assert.equal(coinAtPrice(round, tick), round);
+  assert.equal(coinAtPrice(presale, tick), presale);
+  assert.equal(coinAtPrice({ ...presale, lifecycle: "migrated" }, tick).price_usd, "2");
 });
 
 // Fails if a pop's figure is missing, a large buy lands as quietly as a small one, a sell reads as a buy,

@@ -2,7 +2,7 @@
 
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -108,8 +108,9 @@ function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, r
   return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
 }
 
-function useFallbackRead(type: string | null, enabled: boolean): string | null {
-  const { data, isStale } = useQuery({
+/** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */
+function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; pending: boolean }> {
+  const { data, isStale, isFetching, isFetchedAfterMount } = useQuery({
     ...priceQuery({ kind: "coin", id: type ?? "", window: "1h" }),
     enabled: !!type && enabled,
     staleTime: ({ state }) => {
@@ -117,11 +118,17 @@ function useFallbackRead(type: string | null, enabled: boolean): string | null {
       if (asOf == null || asOf > state.dataUpdatedAt) return 0;
       return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - state.dataUpdatedAt);
     },
-    notifyOnChangeProps: ["data", "isStale"],
+    notifyOnChangeProps: ["data", "isStale", "isFetching", "isFetchedAfterMount"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());
-  return freshRead(data?.price_usd, isStale);
+  // Only the mount's read holds USD: once it answers, a later poll never makes a fallen-back page pending again (a poll that
+  // brings a rate does restore the trader's USD choice).
+  // A paused (offline) read is not fetching, so it is not pending either.
+  return { price: freshRead(data?.price_usd, isStale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
+
+/** A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing the quote coin first. */
+export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean }>;
 
 /**
  * Current FX. Display values use USDC at par by default. `live` (a coin page, whose numbers move with
@@ -130,11 +137,25 @@ function useFallbackRead(type: string | null, enabled: boolean): string | null {
  * subscription each per tab. The 60 s read runs whenever the stream has no fresh rate; while it has no
  * price either, the last streamed rate stands in, and USDC falls back to par only when neither exists.
  */
-export function useQuoteUsd(quoteType: string | null, { marketRate = false, live = false } = {}): string | null {
+export function useQuoteUsd(quoteType: string | null, options: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): string | null {
+  return useQuoteUsdState(quoteType, options).rate;
+}
+
+/**
+ * The rate with its pending state. With no rate, `pending` holds while this mount's own read is on the way; a failed,
+ * empty or stale answer ends it with no rate, so the page falls back to the quote coin, and later polls never reopen it.
+ * Once the mount has had a rate, losing it falls back at once too.
+ */
+export function useQuoteUsdState(quoteType: string | null, { marketRate = false, live = false }: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): QuoteUsdState {
   const type = quoteType ? quotePriceType(quoteType) : null;
   const par = type === CREATE_QUOTE_TYPE;
   const atPar = par && !marketRate && !live;
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !currentRate(streamed));
-  return chooseRate(atPar, live && par, streamed, read);
+  const rate = chooseRate(atPar, live && par, streamed, read.price);
+  // A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
+  // mount's read, even though no read has answered since mount.
+  const [ratedType, setRatedType] = useState<string | null>(null);
+  if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
+  return { rate, pending: rate === null && read.pending && ratedType !== type };
 }

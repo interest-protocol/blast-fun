@@ -37,7 +37,7 @@ test("public portfolios omit unavailable sections and metric labels, while keepi
     assert.equal(row.children.length, 4, "unknown table metrics leave structural cells for column alignment");
     assert.ok([...row.children].slice(1).every(cell => cell.textContent === ""));
   } finally { dom.window.close(); }
-  dom = render({ ...portfolio, coins: [{ ...coin, value_usd: "0.00", pnl_usd: "0.00" }], balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } }, positions: [] });
+  dom = render({ ...portfolio, coins: [{ ...coin, value_usd: "0.00", value_usd_exact: "0", pnl_usd: "0.00" }], balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } }, positions: [] });
   try {
     const { document } = dom.window;
     assert.match(document.body.textContent!, /Value · USDUnrealized PnL/);
@@ -45,5 +45,10 @@ test("public portfolios omit unavailable sections and metric labels, while keepi
     assert.equal(document.querySelector(".holdingRow")!.children[3]!.textContent, "$0");
     assert.match(document.body.textContent!, /SUI: 0 SUI · USDC: 0 USDC/);
     assert.match(document.body.textContent!, /No presales/);
+  } finally { dom.window.close(); }
+  // Under half a cent is served as `0.00` too; its exact value keeps it from reading as nothing.
+  dom = render({ ...portfolio, coins: [{ ...coin, value_usd: "0.00", value_usd_exact: "0.001" }] });
+  try {
+    assert.equal(dom.window.document.querySelector(".holdingRow")!.children[1]!.textContent, "<$0.01");
   } finally { dom.window.close(); }
 });

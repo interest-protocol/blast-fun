@@ -6,6 +6,8 @@ import { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
 /** Revalue the public snapshot with its own supply and window inputs on each newer USD observation. */
 export function coinAtPrice(coin: HomeCoin, price: DisplayPrice | undefined): HomeCoin {
   if (!price || price.as_of_ms < (coin.price_as_of_ms ?? 0)) return coin;
+  // A sale that has not settled shows its round, never a price (the server sends none).
+  if ((coin.presale_id !== null && coin.lifecycle !== "migrated") || coin.curve?.lifecycle === "opening_round") return coin;
   const inputs = coin.live_inputs;
   const usd = price.usd_price;
   const hourIsCurrent = inputs && price.as_of_ms < inputs.baselines_until_ms;
