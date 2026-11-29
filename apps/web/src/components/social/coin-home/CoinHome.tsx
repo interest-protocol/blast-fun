@@ -6,7 +6,7 @@ import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState
 
 import { HOME_SOURCES, HOME_TRADERS_LIMIT, type HomeCoinsPage, type HomeQuery, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
-import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
+import type { FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts";
 import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 
 import { blastModeCovering, onUncover } from "../blast-mode/live/mode-cover";
@@ -96,7 +96,7 @@ export type CoinHomeProps = Readonly<{
   initial: HomeCoinsPage | null;
   initialState: HomeViewState;
   /** The server's reads of Blast's pins (presales, bonding curves); null when a read failed, and the browser then asks. */
-  pinned?: Readonly<{ presales: readonly SocialPresaleSummary[] | null; curves: BondingHeroSeed | null; seed: string }>;
+  pinned?: Readonly<{ presales: FeaturedPresalesRead | null; curves: BondingHeroSeed | null; seed: string }>;
   /** The server's traders read; null when hidden or failed. */
   traders: HomeTradersPage | null;
   posts?: SocialFeedPage | null;

@@ -14,11 +14,12 @@ import {
   PRESALE_COMMIT_FIELDS_HEADER,
   PRESALE_LIST_SORTS,
   SOCIAL_PRESALE_VIEWER_PATH,
+  featuredPresalesAsOf,
   socialPresaleListPath,
   socialPresalePath,
+  type FeaturedPresalesRead,
   type PresaleListStatus,
   type SocialPresaleListPage,
-  type SocialPresaleSummary,
   type SocialPresaleViewerRequest,
 } from "@blast/core/web/contracts/presales.ts";
 import { socialRewardsPath } from "@blast/core/web/contracts/rewards.ts";
@@ -31,7 +32,7 @@ import { fetchPortfolio, fetchPortfolioCoins } from "./portfolio-client";
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
 import { fetchPnl, fetchPublicPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
-import { publicJson } from "./public-json.ts";
+import { publicJson, publicJsonResponse } from "./public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "./social-api.ts";
 import { fetchSettings } from "./settings/settings-client";
 import type { AccessTokenSource } from "./social-fetch";
@@ -78,9 +79,11 @@ export function presaleListQuery(query: Readonly<{ status: PresaleListStatus; so
 export function featuredPresalesQuery() {
   return queryOptions({
     queryKey: queryKeys.presales.list("/api/social/presales/featured"),
-    queryFn: async (): Promise<readonly SocialPresaleSummary[]> => {
-      const body = await readPresaleJson("/api/social/presales/featured", "Featured presales", socialPresaleRowsSchema);
-      return withoutTestPresales(body.presales);
+    queryFn: async (): Promise<FeaturedPresalesRead> => {
+      const { data, headers } = await publicJsonResponse("/api/social/presales/featured", "Featured presales", socialPresaleRowsSchema, {
+        networkError: () => new QueryTransientError("Featured presales did not answer."),
+      });
+      return { presales: withoutTestPresales(data.presales), asOfMs: featuredPresalesAsOf(headers) };
     },
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: (query) => pollInterval(30_000, query),

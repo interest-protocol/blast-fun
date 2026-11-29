@@ -1,6 +1,7 @@
 "use client";
 
 import { personName } from "@blast/core/web/format.ts";
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { useId } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -42,7 +43,10 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
 }
 
 /** The link names the sale and describes its raise, deadline and backers. */
-export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<{ sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string; timing?: "pending" | "settled" }>) {
+export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<{
+  sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string;
+  timing?: Readonly<{ pending: boolean; asOf?: number }>;
+}>) {
   const funding = catalogFunding(sale);
   const countdown = catalogCountdown(sale, now);
   const currency = coreCoin(sale.quote_type);
@@ -50,20 +54,25 @@ export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<
   const id = useId();
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
-  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} data-timing-state={timing} href={`/presale/${sale.presale_id}`}>
+  const fundingTiming = timing && {
+    "data-timing-state": timing.pending ? "pending" : "settled",
+    "data-timing-as-of": timing.asOf,
+    "data-timing-max-age-ms": WORKLOAD_ROUTES.market.maxLagMs,
+  };
+  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>
         <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={56} />
         <span className={styles.identity}>
-          <span className={styles.heroKicker}>{kicker(sale, now, funding.percentage)}</span>
+          <span className={styles.heroKicker} {...(sale.phase !== "pending" && funding.percentage !== null ? fundingTiming : undefined)}>{kicker(sale, now, funding.percentage)}</span>
           {sale.verified_team
             ? <span className={styles.heroName} id={`${id}-name`}><b>{sale.name}</b><CoinVerifiedMark /></span>
             : <b id={`${id}-name`}>{sale.name}</b>}
         </span>
       </span>
       <FollowedBackers id={`${id}-social`} sale={sale} viewer={viewer} />
-      <span className={styles.funding}>
+      <span className={styles.funding} {...fundingTiming}>
         <CoinMark coin={coin} size={28} />
         <b>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
         <span className={styles.muted}>of {funding.targetAmount} {sale.quote_symbol}</span>
