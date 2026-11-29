@@ -275,7 +275,7 @@ export function initialChart(key: string, venue = false, migration: MigrationMar
 }
 
 /** The last answer kept through an outage: Stale with its own provenance and the current failure. */
-function settle(previous: SourceState | null, next: Section<ChartCandlePage>): Section<ChartCandlePage> {
+export function retainChartHistory(previous: SourceState | null | undefined, next: Section<ChartCandlePage>): Section<ChartCandlePage> {
   if (next.state !== "unavailable" || !previous || (previous.state !== "available" && previous.state !== "stale")) return next;
   return { state: "stale", data: previous.data, provenance: previous.provenance, reason: next.reason };
 }
@@ -305,8 +305,8 @@ export function afterChartRead(
   const migration = committed ?? chart.migration ?? state.migration;
   return {
     key,
-    curve: settle(state.curve, onRoute(chart.curve, migration)),
-    venue: chart.venue === null ? null : settle(state.venue, onRoute(chart.venue, migration)),
+    curve: retainChartHistory(state.curve, onRoute(chart.curve, migration)),
+    venue: chart.venue === null ? null : retainChartHistory(state.venue, onRoute(chart.venue, migration)),
     migration,
   };
 }
@@ -315,5 +315,5 @@ export function afterChartRead(
 export function afterChartSourceRead(state: ChartState, key: string, name: "curve" | "venue", next: Section<ChartCandlePage>, committed: MigrationMarker | null): ChartState {
   if (state.key !== key) return state;
   const migration = committed ?? ((next.state === "available" || next.state === "stale") ? next.data.migration : null) ?? state.migration;
-  return { ...state, migration, [name]: settle(state[name], onRoute(next, migration)) };
+  return { ...state, migration, [name]: retainChartHistory(state[name], onRoute(next, migration)) };
 }

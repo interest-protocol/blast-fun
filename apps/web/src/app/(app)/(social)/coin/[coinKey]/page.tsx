@@ -16,7 +16,7 @@ import { coinIdentity, pageLifecycle, venueRoute } from "#web/components/launchp
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
-import { readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
@@ -114,8 +114,8 @@ async function readEntryChart(
   const wide = chartFor(all);
   if (typeof wide === "string") return { chart, snapshot };
   const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
-  // A failed wider read keeps the range already read, so the page still opens on candles.
-  if (wider.pools.some(([, read]) => read.section.state === "unavailable")) return { chart, snapshot };
+  const bounded = new Map(snapshot.pools);
+  if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
   return { chart: wide, snapshot: wider };
 }
 

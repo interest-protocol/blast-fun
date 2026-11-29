@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 installNoopCanvas(dom);
@@ -12,31 +14,38 @@ const { document, window } = dom;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PoolChart } = await import("./PoolChart.tsx");
+const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+
+const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url),
   "utf8",
-)) as { provenance: { timestamp_ms: number }; migration: { venue_pool_key: string }; candles: { close: string }[] };
+)) as { provenance: { timestamp_ms: number; checkpoint: number }; migration: { curve_pool_key: string; venue_pool_key: string }; candles: { close: string }[] };
 const POOL_KEY = CANDLES.migration.venue_pool_key;
 const AT = CANDLES.provenance.timestamp_ms + 400;
 const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string) => Response, price?: Price) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry }: { price?: Price; kind?: "pool" | "coin"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const { pathname } = new URL(String(input), window.location.origin);
+    const url = new URL(String(input), window.location.origin);
+    const { pathname } = url;
     asked.push(pathname);
-    return reply(pathname);
+    return reply(pathname, url);
   });
-  const client = createTestQueryClient({ queries: { retry: shouldRetry } });
+  const client = createTestQueryClient({ queries: { retry } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(withQueryClient(client, <PoolChart
+  const view = kind === "coin" ? <CoinChart
+    source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+    initialControls={CONTROLS} compact livePreset coinType="test::coin::KSTL"
+  /> : <PoolChart
     poolKey={POOL_KEY}
     symbol="KSTL"
     decimals={9}
@@ -46,9 +55,17 @@ async function mount(t: test.TestContext, reply: (path: string) => Response, pri
     uncovered={<p>The earlier sale chart</p>}
     frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
-  />)));
-  await act(async () => settleQueries(client));
-  return { asked, text: () => container.querySelector("[data-test-frame]")?.textContent ?? "" };
+  />;
+  const render = (enabled = false) => act(async () => {
+    root.render(withQueryClient(client, <LiveScreen enabled={enabled}>{view}</LiveScreen>));
+  });
+  await render();
+  if (wait) await act(async () => settleQueries(client));
+  const text = () => {
+    const chart = kind === "pool" ? container.querySelector("[data-test-frame]") : container;
+    return chart?.textContent ?? "";
+  };
+  return { asked, container, client, render, text };
 }
 
 const [venue, poolId] = POOL_KEY.split(":");
@@ -74,6 +91,118 @@ test("a page that holds its price to its own rule decides the chart's current pr
     price: CANDLES.candles.at(-1)!.close, poolKey: POOL_KEY, cursor: null,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 1, timestampMs: AT, observedAt: AT, lagMs: 0 },
   };
-  const chart = await mount(t, (path) => path === CANDLE_PATH ? Response.json(fresh) : Response.json({}, { status: 404 }), confirmed);
+  const chart = await mount(t, (path) => path === CANDLE_PATH ? Response.json(fresh) : Response.json({}, { status: 404 }), { price: confirmed });
   assert.doesNotMatch(chart.text(), /Last close—/, "the page's confirmed price is the chart's current price");
 });
+
+for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
+  test(`the ${kind} chart holds its plotted range during an automatic read (${outcome})`, async t => {
+    const saved = window.location.href;
+    t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+    const reply = Promise.withResolvers<Response>();
+    let wideReads = 0;
+    let recoveryReads = 0;
+    let venueReads = 0;
+    let restartedReads = 0;
+    let restarted = false;
+    const venueReply = Promise.withResolvers<Response>();
+    const discovering = outcome === "venue" || outcome === "venue unavailable";
+    const migration = { ...CANDLES.migration, timestamp_ms: AT };
+    let request: MarketStreamRequest | undefined;
+    if (outcome === "recovery" || outcome === "restart") {
+      const socket = installLiveSocket();
+      t.after(() => socket.restore());
+      t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+        if (next.listener.fence) request = next;
+        return { state: () => "connecting", ready: () => false, stop: () => {} };
+      });
+    }
+    const history = (interval: string, step: number) => {
+      const recent = Math.floor(AT / step) * step;
+      return { ...CANDLES, interval, migration: null,
+        provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+        candles: [recent - 2 * 86_400_000, recent].map((bucket_start, index) => ({
+          ...CANDLES.candles[index], bucket_start, interval,
+        })),
+      };
+    };
+    const chart = await mount(t, (path, url) => {
+      if (!path.endsWith("/candles")) return Response.json({}, { status: 404 });
+      if (discovering && path === CANDLE_PATH) {
+        venueReads++;
+        return venueReply.promise;
+      }
+      const checkpoint = url.searchParams.get("at");
+      if (checkpoint !== null) {
+        recoveryReads++;
+        if (outcome === "recovery") return Response.json({}, { status: 503 });
+        const answer = history("5m", 300_000);
+        answer.provenance.checkpoint = Number(checkpoint);
+        return Response.json(answer);
+      }
+      if (url.searchParams.get("limit") !== "2000") return Response.json(history(url.searchParams.get("interval")!, 900_000));
+      if (restarted) {
+        restartedReads++;
+        return Response.json(history("5m", 300_000));
+      }
+      wideReads++;
+      return reply.promise;
+    }, { kind, wait: false, retry: false });
+    await waitFor(() => wideReads, "the automatic wider read", 2000);
+    const range = () => chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label");
+    assert.match(range() ?? "", /24H/i);
+    const plot = await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "the short candle plot", 3000);
+    if (outcome === "picked") {
+      const interval = Array.from(chart.container.querySelectorAll("button")).find(button => button.textContent === "15m");
+      assert.ok(interval);
+      await act(async () => interval.click());
+    }
+    const wide = history("5m", 300_000);
+    if (outcome === "recovery") {
+      assert.ok(request?.listener.fence);
+      const checkpoint = wide.provenance.checkpoint + 1;
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => /price updates delayed/i.test(chart.text()), "the failed refresh", 2000);
+      assert.ok(recoveryReads > 0);
+      wide.provenance.checkpoint--;
+    }
+    if (outcome === "stale") wide.provenance = { ...wide.provenance, timestamp_ms: AT - 3_600_000, lag_ms: 3_600_000 };
+    await act(async () => {
+      const body = discovering ? { ...wide, migration } : wide;
+      reply.resolve(outcome === "unavailable" ? Response.json({}, { status: 503 }) : Response.json(body));
+      await settleQueries(chart.client);
+    });
+    if (discovering) {
+      await waitFor(() => venueReads, "a newly recorded venue read", 2000);
+      assert.match(range() ?? "", /24H/);
+      assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
+      await act(async () => {
+        venueReply.resolve(outcome === "venue" ? Response.json({ ...wide, migration, candles: wide.candles.slice(-1) }) : Response.json({}, { status: 503 }));
+        await settleQueries(chart.client);
+      });
+      assert.equal(venueReads, 1);
+    }
+    if (outcome === "restart") {
+      assert.match(range() ?? "", /All/);
+      assert.ok(request?.listener.fence);
+      const checkpoint = wide.provenance.checkpoint + 1;
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => recoveryReads, "the advanced checkpoint read", 2000);
+      await act(async () => settleQueries(chart.client));
+      const widePlot = chart.container.querySelector("[data-kline-plot]");
+      assert.ok(widePlot);
+      restarted = true;
+      await chart.render(true);
+      await waitFor(() => restartedReads, "a fresh read after restarting the stream", 2000);
+      await waitFor(() => /price updates delayed/i.test(chart.text()), "the older read rejected", 2000);
+      assert.equal(chart.container.querySelector("[data-kline-plot]"), widePlot);
+    }
+    if (outcome === "fresh" || outcome === "venue" || outcome === "restart") assert.match(range() ?? "", /All/);
+    else if (outcome === "picked") assert.match(range() ?? "", /24H · 15m/);
+    else {
+      assert.match(range() ?? "", /24H/);
+      assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
+    }
+    assert.equal(wideReads, 1, "the wider read seeds the plot without another entry read");
+  });
+}
