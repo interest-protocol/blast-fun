@@ -1,6 +1,6 @@
 "use client";
 
-import { dispose, init, type Chart, type Crosshair, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
+import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -21,6 +21,7 @@ import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
+import { bindChartTouch } from "./chart-touch.ts";
 import styles from "./KLineCoinChart.module.css";
 
 const PERIODS: Readonly<Record<CandleInterval, Period>> = {
@@ -38,6 +39,8 @@ const VOLUME_PANE = "pane_VOL";
 const FLOOR_VOLUME = "FLOOR_VOLUME";
 /** Px between the tallest floor volume bar and the lowest candle. */
 const FLOOR_CLEARANCE = 8;
+
+type ManualPriceAxis = Readonly<{ range: AxisRange; axisWidth: number }>;
 
 export type KLineCoinChartProps = Readonly<{
   sources: readonly DrawnSeries[];
@@ -67,7 +70,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
   const push = useRef<((bar: KLineData) => void) | null>(null);
-  const [view] = useState(() => ({ hovered: signal<number | null>(null), away: signal<number | null>(null) }));
+  const [view] = useState(() => ({
+    hovered: signal<number | null>(null),
+    away: signal<number | null>(null),
+    priceRange: signal<ManualPriceAxis | null>(null),
+  }));
   const [theme, setTheme] = useState(0);
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
@@ -119,7 +126,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   });
   // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
   const moved = useRef(false);
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- The lift handler's timer is cleared by this effect's cleanup (window.clearTimeout(lifted)).
+  // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
+  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -127,7 +135,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     registerPriceAxes();
     const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)) });
     if (!created) return;
-    const container = element.firstElementChild instanceof HTMLElement ? element.firstElementChild : null;
+    const container = created.getDom();
     if (container) {
       // The plot itself is the one tab stop; the library's own container (tabIndex 1) stays out of the order.
       container.tabIndex = -1;
@@ -146,57 +154,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       subscribeBar: ({ callback }) => { push.current = callback; },
       unsubscribeBar: () => { push.current = null; },
     });
-    // The action carries only the pointer's x; the bar under it (none past the newest) is the readout's.
-    // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
-    // Setting the crosshair this way tells no subscriber, so the readout is cleared with it. (Its type has no null.)
-    const clear = () => {
-      created.executeAction("onCrosshairChange", null as unknown as Crosshair);
-      view.hovered.set(null);
-    };
-    let swipe: { x: number; y: number; vertical: boolean | null } | null = null;
-    // Whether this touch is scrubbing: a hold, or a drag from where the last tap left the crosshair.
-    let held = false;
-    created.subscribeAction("onCrosshairChange", (data) => {
-      const x = (data as Crosshair | undefined)?.x;
-      if (x !== undefined && swipe) held = true;
-      view.hovered.set(x === undefined ? null : barAt(created, x));
+    const unbindTouch = bindChartTouch(created, element, {
+      onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
+      onPriceRange: (range) => {
+        view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
+        axis.current?.build();
+      },
     });
-    // KLineCharts reports no action when the mouse leaves.
-    const leave = (event: PointerEvent) => { if (event.pointerType === "mouse") view.hovered.set(null); };
-    element.addEventListener("pointerleave", leave);
-    let lifted = 0;
-    // A finger landing near the last tap gets the library's crosshair back at once; a new touch starts clear.
-    const touch = (event: TouchEvent) => {
-      const finger = event.touches[0];
-      window.clearTimeout(lifted);
-      held = false;
-      swipe = finger && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY, vertical: null } : null;
-      clear();
-    };
-    // The library claims every drag past 5 px, vertical ones too, and on lift a quick one flings the chart or taps it.
-    // An up-and-down swipe that is not scrubbing (its rule: the rise is at least half the run) is the page's scroll, so
-    // the library gets the touchcancel a browser sends when it takes a gesture over, and drops the touch whole.
-    const move = (event: TouchEvent) => {
-      const finger = event.touches[0];
-      if (!swipe || swipe.vertical !== null || !finger || event.touches.length > 1) return;
-      const dx = Math.abs(finger.clientX - swipe.x), dy = Math.abs(finger.clientY - swipe.y);
-      if (dx + dy < 5) return;
-      swipe.vertical = !held && dy >= dx / 2;
-      if (swipe.vertical) {
-        // A plain event: not every browser can construct a TouchEvent, and the library reads only changedTouches.
-        document.documentElement.dispatchEvent(Object.defineProperty(new Event("touchcancel"), "changedTouches", { value: [finger] }));
-      }
-    };
-    // A tap leaves the library's crosshair up; it goes with the finger, after the library's own tap handling.
-    const lift = (event: TouchEvent) => {
-      if (event.targetTouches.length) return;
-      swipe = null;
-      lifted = window.setTimeout(clear);
-    };
-    element.addEventListener("touchstart", touch, { passive: true });
-    element.addEventListener("touchmove", move, { passive: true });
-    element.addEventListener("touchend", lift);
-    element.addEventListener("touchcancel", lift);
     // Scrolled back by more than a bar: offer the way back to the newest one.
     // Away from the newest bar, the price axis's width places Latest just inside the plot.
     created.subscribeAction("onVisibleRangeChange", (data) => {
@@ -206,6 +170,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The axis follows the bars in view: read the marks after it lays out.
       readMarksAfterLayout();
     });
+    const unsubscribePriceRange = view.priceRange.subscribe(() => readMarksAfterLayout());
     created.subscribeAction("onZoom", () => { moved.current = true; });
     created.subscribeAction("onScroll", () => { moved.current = true; });
     const retheme = () => setTheme((count) => count + 1);
@@ -228,14 +193,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     resize.observe(element);
     return () => {
       scheme.removeEventListener("change", retheme);
-      element.removeEventListener("pointerleave", leave);
-      element.removeEventListener("touchstart", touch);
-      element.removeEventListener("touchmove", move);
-      element.removeEventListener("touchend", lift);
-      element.removeEventListener("touchcancel", lift);
-      window.clearTimeout(lifted);
+      unbindTouch();
       themeObserver.disconnect();
       resize.disconnect();
+      unsubscribePriceRange();
       cancelAnimationFrame(marksFrame.current);
       chart.current = null;
       push.current = null;
@@ -303,9 +264,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
-  // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
-  const axis = useRef<{ ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; build: () => void } | null>(null);
+  useEffect(() => {
+    view.priceRange.set(null);
+  }, [axisName, interval, view]);
   useEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -314,8 +276,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: axisName,
-      gap: paneGaps(12 + room, floor, priceHeight),
-      createRange: ({ defaultRange }) => steadyAxisRange(defaultRange),
+      // Manual bounds already include the margins from the axis the gesture began on.
+      gap: view.priceRange.get() ? { top: 0, bottom: 0 } : paneGaps(12 + room, floor, priceHeight),
+      createRange: ({ defaultRange }) => view.priceRange.get()?.range ?? steadyAxisRange(defaultRange),
       createTicks: ({ defaultTicks, bounding }) => {
         const covered = ticksUnderTag(defaultTicks, tag.current, bounding.height);
         built.ticks = defaultTicks;
@@ -328,7 +291,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, traders, floor, marketCap, axisName]);
+  }, [priceHeight, traders, floor, marketCap, axisName, interval, view]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useEffect(() => {
     const built = axis.current;
@@ -343,6 +306,24 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (graduationAt !== undefined) current.createOverlay({ name: BLAST_GRADUATION, groupId: GRADUATION_GROUP, lock: true, points: [{ timestamp: graduationAt }] });
   }, [graduationAt, theme]);
 
+  function returnToLatest() {
+    const current = chart.current;
+    if (!current) return;
+    if (!view.priceRange.get()) {
+      current.scrollToRealTime(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
+      return;
+    }
+    view.priceRange.set(null);
+    axis.current?.build();
+    current.scrollToRealTime();
+    // Refit after the automatic axis has measured its labels.
+    queueMicrotask(() => {
+      if (chart.current !== current) return;
+      fitBars(current, host.current, current.getDataList().length);
+      moved.current = false;
+    });
+  }
+
   return (
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
@@ -350,12 +331,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {traders && <PeopleBubbles chart={chart} bars={bars} interval={interval} coinTrades={coinTrades} quoteDecimals={quoteDecimals} quoteUsd={tradeUsd} topInset={8} />}
-        <LatestButton away={view.away} onLatest={() => {
-          const current = chart.current;
-          if (!current) return;
-          current.scrollToRealTime(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
-        }} />
+        {traders && <PeopleBubbles chart={chart} bars={bars} interval={interval} coinTrades={coinTrades} quoteDecimals={quoteDecimals} quoteUsd={tradeUsd} topInset={8} subscribePriceRange={view.priceRange.subscribe} />}
+        <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>
   );
@@ -465,12 +442,16 @@ function PriceText({ value, precision, prefix }: Readonly<{ value: number; preci
   return <span className={styles.price} aria-label={`${prefix}${text}`}>{prefix}0.0<sub>{zeros}</sub>{rest}</span>;
 }
 
-/** Floats over the newest corner once the viewer has scrolled back; one press returns to the newest bar. */
-function LatestButton({ away, onLatest }: Readonly<{ away: Signal<number | null>; onLatest: () => void }>) {
-  const axis = useSignal(away);
+/** Return to the live bar and automatic price scale after exploring the chart. */
+function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<number | null>; priceRange: Signal<ManualPriceAxis | null>; onLatest: () => void }>) {
+  const timeAxis = useSignal(away);
+  const priceAxis = useSyncExternalStore(priceRange.subscribe, () => priceRange.get()?.axisWidth ?? null, () => null);
+  const axis = priceAxis ?? timeAxis;
   if (axis === null) return null;
   return <div className={styles.latest} {...dyn({ insetInlineEnd: axis + 8 })}>
-    <Button variant="ink" size="sm" onClick={onLatest} aria-label="Back to the newest bar">Latest <NextIcon /></Button>
+    <Button variant="ink" size="sm" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
+      {priceAxis === null ? "Latest" : "Reset"} <NextIcon />
+    </Button>
   </div>;
 }
 

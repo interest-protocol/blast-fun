@@ -19,7 +19,7 @@ const { marketVolume } = await import("../social/coin-home/home-model.ts");
 const { createTestQueryClient, withQueryClient } = await import(
   "#web/lib/query/test-client.ts"
 );
-const { fixtureMarket } = await import(
+const { fixtureCoinMarket, fixtureMarket } = await import(
   "../../../test/fixtures/presale-pages/market-fixtures.ts"
 );
 const { queryKeys } = await import("#web/lib/query/keys.ts");
@@ -216,23 +216,6 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
   client.clear();
 });
 
-/** The coin market read (`GET /api/social/home/market`, #534) with a FDV and a day's move. */
-function fixtureCoinMarket(overrides: Partial<HomeCoinMarket> = {}): HomeCoinMarket {
-  const coin = fixtureMarket();
-  const window = (change_usd: string | null, change_bps: number | null) => ({
-    from_ms: FIXTURE_NOW - 86_400_000, to_ms: FIXTURE_NOW, open_usd: "0.399", open_as_of_ms: FIXTURE_NOW - 86_400_000, change_bps, change_usd,
-    buys: 0, sells: 0, bought_atoms: "0", sold_atoms: "0", bought_usd: null, sold_usd: null, unpriced_buys: 0, unpriced_sells: 0, buyers: 0, sellers: 0,
-  });
-  return {
-    coin_type: coin.coin_type, presale_id: coin.presale_id, decimals: 9, quote: coin.quote, clock_ms: FIXTURE_NOW, price_usd: "0.4127", price_as_of_ms: FIXTURE_NOW,
-    windows: { "5m": window(null, null), "1h": window(null, null), "4h": window(null, null), "24h": window("0.0137", 342) },
-    supply: { total: "1000000000000000000", escrowed: "0", circulating: "1000000000000000000" }, fdv_usd: "412700000.00", market_cap_usd: "4180000.00",
-    pool: null, liquidity_usd: null,
-    as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
-    ...overrides,
-  };
-}
-
 test("Coin board: FDV is between the chart and trades, and the price card gets the day's move", () => {
   let extras: MarketExtras | null = null;
   const chart = (value: MarketExtras) => { extras = value; return <section>Chart fixture</section>; };
@@ -359,7 +342,7 @@ test("a graduated pool shows a dash until its current close is confirmed", () =>
   client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], { ...market, supply: null });
   const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   assert.match(priced, /<span>Price<\/span><strong>—<\/strong>/);
-  assert.doesNotMatch(priced, /data-cap-price/);
+  assert.match(priced, /data-cap-price="" aria-hidden="true"><\/span>/, "the shared price row retains an empty slot");
   assert.doesNotMatch(priced, /<h2>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
@@ -447,6 +430,36 @@ test("before its first trade read, the headline keeps the width of the sale quot
 
 const SWAP_CHART = "/api/social/prices?source=pool_swaps";
 const UNCHARTED = "No price history for this pool yet";
+
+test("a pending market holds the compact chart and waits to request history until the pool is known", async (t) => {
+  const client = createTestQueryClient();
+  const { presale, terms } = fixtureDetail("kstl");
+  const sale = { ...presale, venue: "bluefin" };
+  const market = Promise.withResolvers<Response>();
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://blast.test");
+    requests.push(url.pathname);
+    if (url.pathname === "/api/social/home/market") return market.promise;
+    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={sale} terms={terms} nowMs={FIXTURE_NOW} />)));
+  assert.ok(container.querySelector('[data-compact-chart] [data-timing-state="pending"] [aria-label="Loading price history"]'));
+  assert.ok(container.querySelector('[aria-hidden="true"] [aria-label="Price currency"] button:disabled'));
+  assert.ok(!requests.includes("/api/social/prices"), "the fallback history waits for the market read");
+
+  await act(async () => { market.resolve(Response.json(fixtureCoinMarket())); });
+  await waitFor(() => requests.includes("/api/social/prices"), "the price history request");
+  assert.equal(container.querySelector("[data-compact-chart]"), null);
+  assert.ok(container.querySelector('[aria-label="Chart range"]'), "no pool opens the existing sale price chart");
+});
 
 /** A graduated sale's market on a pool of `venue`, with every read answering not found. */
 async function mountGraduatedSale(t: test.TestContext, venue: string) {

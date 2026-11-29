@@ -3,12 +3,11 @@
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, COIN_VERIFIED_LABEL, CoinVerifiedMark, DotsIcon, PencilIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, COIN_VERIFIED_LABEL, CoinVerifiedMark, DotsIcon, PencilIcon, PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { pageLabel, PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
-import { Button, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { CoinCover, CoinIdentityHeader, CoinTradingActivity } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -155,31 +154,36 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   );
 }
 
-function FollowSale({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
+function FollowSale({ detail, compact }: Readonly<{ detail: SocialPresaleDetail; compact: boolean }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const sale = detail.presale;
   const target = { kind: "presale", presale_id: sale.presale_id } as const;
   const on = useViewerFollow(target) === true;
   const toast = useToast();
-  const label = (
+  const className = cx("follow", compact && "follow-compact", on && "on");
+  const content = (
     <>
-      <span className={cx("l-off")}>Follow</span>
-      <span className={cx("l-on")}>Following</span>
-      <span className={cx("l-hover")}>Unfollow</span>
+      {compact ? <span className={cx("follow-icon")} aria-hidden="true">{on ? <CheckIcon /> : <PlusIcon />}</span> : null}
+      <span className={cx("follow-label")}>
+        <span className={cx("l-off")}>Follow</span>
+        <span className={cx("l-on")}>Following</span>
+        <span className={cx("l-hover")}>Unfollow</span>
+      </span>
     </>
   );
   if (!gate.signedIn) {
     return (
-      <Link className={cx("btn btn-ink follow")} href={gate.signInHref} onClick={gate.openSignIn}>
-        {label}
-      </Link>
+      <ButtonLink aria-label="Follow" className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="ink">
+        {content}
+      </ButtonLink>
     );
   }
   return (
-    <button
+    <Button
+      aria-label="Follow"
       aria-pressed={on}
-      className={cx("btn btn-ink follow", on && "on")}
+      className={className}
       onClick={async () => {
         if (!store) return;
         // Shown at once; a refusal puts the button back.
@@ -189,10 +193,11 @@ function FollowSale({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
           })
           .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
       }}
-      type="button"
+      title={on ? "Unfollow" : "Follow"}
+      variant="ink"
     >
-      {label}
-    </button>
+      {content}
+    </Button>
   );
 }
 
@@ -244,15 +249,15 @@ function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creat
   );
 }
 
-function SaleIdentityMeta({ detail, className }: Readonly<{ detail: SocialPresaleDetail; className?: string }>) {
+function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   if (!detail.creator && !detail.presale.sale_token) return null;
-  return <span className={cx("sale-meta", className)}>
+  return <span className={cx("sale-meta")}>
     <SaleCreator creator={detail.creator} />
     <CoinTypeTag coinType={detail.presale.sale_token} />
   </span>;
 }
 
-/** The "…" menu. A compact head on a phone adds the watchlist here and leaves the coin address to its copy icon. */
+/** The "…" menu also holds the watchlist action on a compact phone header. */
 function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null; watch?: SaleWatch; compact?: boolean }>) {
   const toast = useToast();
   // The menu mounts on open, so reading the width here cannot shift the server markup.
@@ -286,10 +291,10 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
       >
+        <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
         {folded && watch ? <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={watch.toggle}>{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-        {folded ? null : <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy coin address</BlastMenuItem>}
         <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
       </BlastMenu>
     </span>
@@ -306,14 +311,13 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
 
 /**
  * The identity's actions: Watchlist, links and Follow (ink); a creator gets the cover and details editing instead of Follow.
- * A compact head on a phone leads with the coin address's copy icon and folds the watchlist into the links menu.
+ * A compact phone head keeps Follow and the menu beside the coin name.
  */
 function SaleActions({ detail, watch, details, onEdit, compact = false }: Readonly<{ detail: SocialPresaleDetail; watch?: SaleWatch; details: ReturnType<typeof useSaleDetails>; onEdit: () => void; compact?: boolean }>) {
   const sale = detail.presale;
   const { metadata, editable } = details;
   return (
-    <span className={cx("sale-actions")}>
-      {compact ? <CoinAddressCopy coinType={sale.sale_token} /> : null}
+    <span className={cx("sale-actions", compact && "sale-actions-compact")}>
       <SaleWatchButton folds={compact} watch={watch} />
       <SaleLinksMenu compact={compact} metadata={metadata} sale={sale} watch={watch} />
       {editable ? (
@@ -322,23 +326,9 @@ function SaleActions({ detail, watch, details, onEdit, compact = false }: Readon
           <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={onEdit} size="touch" title="Edit details" variant="secondary"><PencilIcon /></IconButton>
         </>
       ) : null}
-      {sale.phase === "pending" || editable ? null : <FollowSale detail={detail} />}
+      {sale.phase === "pending" || editable ? null : <FollowSale compact={compact} detail={detail} />}
     </span>
   );
-}
-
-/** The phone head's copy icon for the coin address; wider screens show the address in the byline. */
-function CoinAddressCopy({ coinType }: Readonly<{ coinType: string }>) {
-  return <CopyButton
-    className={cx("phone-only")}
-    failureMessage="Couldn’t copy the address."
-    label="Copy full coin address"
-    onCopy={async () => {
-      await navigator.clipboard.writeText(coinType);
-      return true;
-    }}
-    size="sm"
-  />;
 }
 
 /**
@@ -1093,7 +1083,7 @@ function aboutArtwork(sale: SocialPresaleDetail["presale"], cover: SocialSaleMet
   return phone ? <PresaleCover className={cx("sale-about-cover")} cover={cover} presaleId={sale.presale_id} /> : null;
 }
 
-/** About: the creator's tagline, artwork and links; on a trading coin's phone page, also the creator and coin address its compact head leaves out. */
+/** About: the creator's tagline, artwork and links; on a trading coin's phone page, also the creator. */
 function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
   const { metadata } = useSaleDetails(sale);
@@ -1101,13 +1091,13 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const artwork = aboutArtwork(sale, metadata?.cover, phone);
   const tagline = metadata?.tagline?.trim();
   const hasLinks = Boolean(metadata?.site || metadata?.x_handle || metadata?.telegram || metadata?.docs_url || metadata?.audit_url);
-  const identity = sale.phase === "trading";
+  const creatorByline = sale.phase === "trading" && detail.creator != null;
   const content = Boolean(tagline || hasLinks || artwork);
-  if (!content && !identity) return null;
+  if (!content && !creatorByline) return null;
   return (
     <section aria-labelledby={`about-${sale.presale_id.slice(-6)}`} className={cx("card sale-card sale-about", !content && "phone-only")}>
       <h2 id={`about-${sale.presale_id.slice(-6)}`}>About</h2>
-      {identity ? <SaleIdentityMeta className="phone-only" detail={detail} /> : null}
+      {creatorByline ? <span className={cx("sale-meta phone-only")}><SaleCreator creator={detail.creator} /></span> : null}
       {tagline && <p className={cx("sale-tag")}>{tagline}</p>}
       {artwork}
       {hasLinks && <span className={cx("links")}><SaleLinks about metadata={metadata} sale={sale} /></span>}
@@ -1134,7 +1124,7 @@ function TradingBar({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
   if (!tradesInApp(sale.venue)) return null;
   const open = (side: "buy" | "sell") => run("openTrade", encodeTradeAction({ side, coin: tradeCoinOf(sale) }));
-  return <div className={cx("m-commitbar onSale trading-entry")}>
+  return <div className={cx("m-commitbar onSale trading-entry")} data-coin-trade-dock="">
     <Button onClick={() => open("sell")} size="lg">Sell</Button>
     <Button onClick={() => open("buy")} size="lg" variant="primary">Buy {sale.symbol.replace(/^\$/, "")}</Button>
   </div>;
@@ -1294,7 +1284,13 @@ function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
  * tiles) and Activity (trades, holders, posts), then the team's and buyers'
  * vesting and, folded away, the presale's own history.
  */
-function TradingSale({ detail, claims, children, nowMs: pageNowMs }: Readonly<{ detail: SocialPresaleDetail; claims?: ReactNode; children: ReactNode; nowMs: number }>) {
+function TradingSale({ detail, claims, position, children, nowMs: pageNowMs }: Readonly<{
+  detail: SocialPresaleDetail;
+  claims?: ReactNode;
+  position?: ReactNode;
+  children: ReactNode;
+  nowMs: number;
+}>) {
   const phone = usePhoneLayout();
   // The market's "delayed" note judges a minute's lag, so a 30 s step is enough.
   const nowMs = useAgoClock(pageNowMs);
@@ -1302,7 +1298,7 @@ function TradingSale({ detail, claims, children, nowMs: pageNowMs }: Readonly<{ 
   return <>
     <SaleTradeFeed key={detail.presale.presale_id} sale={detail.presale}>
       <SaleMarket sale={detail.presale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS} activity={(holders) => <CoinActivity detail={detail} holders={holders} nowMs={nowMs} />}
-        afterChart={phone ? claimCard : null}>
+        afterChart={<>{position}{phone ? claimCard : null}</>}>
         {phone ? null : claimCard}
       </SaleMarket>
     </SaleTradeFeed>
@@ -1500,8 +1496,9 @@ export function SaleView({
         {trading ? <CoinHead detail={detail} watch={watch} /> : <SaleHead detail={detail} now={now} watch={watch} />}
       </div>
       <div className={cx("sale-body")} data-sale-content="">
-        {position}
-        {trading ? <TradingSale detail={detail} claims={tradingClaims} nowMs={now}>{board}</TradingSale> : board}
+        {trading
+          ? <TradingSale detail={detail} claims={tradingClaims} position={position} nowMs={now}>{board}</TradingSale>
+          : <>{position}{board}</>}
         {detail.presale.phase === "pending" ? <SaleAccessCard detail={detail} /> : null}
         <CommitBar commit={commit} detail={detail} now={now} />
       </div>
