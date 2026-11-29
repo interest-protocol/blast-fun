@@ -546,8 +546,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
     container.remove();
   });
   // A pool price in atoms per atom: 0.0004127 is $0.4127 a token (9 and 6 decimals, USDC at par before its first streamed rate).
-  const publish = (price: string, checkpoint: number) => act(async () => publishChartPrice(poolKey, {
-    poolKey, cursor: null, price,
+  const publish = (price: string, checkpoint: number, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price, behindFence,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: FIXTURE_NOW + checkpoint, observedAt: FIXTURE_NOW + checkpoint, lagMs: 0 } as never,
   }));
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
@@ -565,14 +565,17 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(headline()?.getAttribute("data-timing-state"), "settled", "an empty read past the latest known pool change counts");
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "expired proof no longer counts");
-  await publish("0.0004127", 5);
+  await publish("0.0004127", 5, true);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "the last price stays visible while the feed catches up");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending");
+  await publish("0.0004127", 6);
   // The move is the shown price against the read's price 24 hours back ($0.399), not the read's own move. The market
   // cap leads, so the move is its percentage alone; the price sits small under it.
   await waitFor(() => /\+3\.43% 24h/.test(container.textContent ?? ""), "the day's move", 5_000);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127");
   assert.equal(headline()?.getAttribute("data-timing-state"), "settled");
   assert.doesNotMatch(container.textContent!, /today/);
-  await publish("0.000798", 6);
+  await publish("0.000798", 7);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const quote = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent !== "USD")!;

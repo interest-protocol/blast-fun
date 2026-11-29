@@ -574,7 +574,7 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
   const shown = currency?.pending ? null : live;
   const held = !shown && !currency?.pending && last != null;
   const timing = {
-    pending: !shown && [held, currency?.pending, !priceEmpty].some(Boolean),
+    pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),
     asOf: shown?.provenance.timestampMs,
     maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs,
   };
