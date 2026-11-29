@@ -531,7 +531,7 @@ function useHomeDayVolume(coinType: string | null, streamed: LiveCoinStats | nul
  * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
  * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
-function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null): Readonly<{ volume: ReactNode; holders: number | null; fdvUsd: string | null }> {
+function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, discovery?: ReturnType<typeof useLegacyMarket>) {
   const { data, isLoading } = useQuery({
     ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, true),
     refetchInterval: marketPoll(useLiveListening()),
@@ -539,10 +539,13 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   const key = coinKey(coinType);
   const coin = data?.coins.find((item) => coinKey(item.coin_type) === key) ?? null;
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
+  const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
+  const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
   return {
-    volume: dayVolumeText(coin, stats) ?? (isLoading ? <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span> : undefined),
+    fdvPending: coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined,
+    volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
     holders: shownHolders(stats, coin?.holders),
-    fdvUsd: stats?.fdvUsd ?? coin?.fdv_usd ?? null,
+    fdvUsd,
   };
 }
 
@@ -626,12 +629,12 @@ function LegacyMarketDetails({ market, decimals, symbol }: Readonly<{ market?: L
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
 function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean) {
-  const { data, isRefetchError } = useQuery({
+  const { data, isLoading, isRefetchError } = useQuery({
     ...legacyCoinMarketQuery(),
     enabled,
     refetchInterval: listening ? false : (query) => pollInterval(60_000, query),
   }, useAppQueryClient());
-  return { market: data?.legacyMarket?.[coinType], fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
+  return { isLoading, market: data?.legacyMarket?.[coinType], fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
@@ -651,10 +654,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   // Both pools of the Trades list (at most a stream's two), so neither waits on a poll while the other streams.
   const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
   useReportListening(live.live);
-  const { market, fdvUsd: readFdvUsd } = useLegacyMarket(coinType, !major, useLiveListening());
+  const discovery = useLegacyMarket(coinType, !major, useLiveListening());
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
-  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats);
-  const fdvUsd = homeMarket.fdvUsd ?? readFdvUsd;
+  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
@@ -665,7 +667,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <Reconnecting live={live} />
           <ChartCard head={<MarketPrice units={units} price={price?.price} tradeId={price?.cursor} showCurrency={!major} />}
             foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
-          <MarketOverview fdv={major ? null : fdvUsd} holders={homeMarket.holders}
+          <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} holders={homeMarket.holders}
             volumeFigure={homeMarket.volume} venue={major ? null : poolKey.split(":")[0]} />
           <Card title="Trades">
             <SectionBoundary subject="trades" key={poolKeys.join()}>
@@ -675,7 +677,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
         </div>
       </CoinPriceCurrencyProvider>
       {trade == null ? null : <CoinTradePlacement execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
-      <LegacyMarketDetails market={market} decimals={decimals} symbol={symbol} />
+      <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
     </div>
   </div>;
 }
