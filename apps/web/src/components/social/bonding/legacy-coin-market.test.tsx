@@ -307,9 +307,9 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
       as_of: { ...home.as_of, checkpoint: 2, timestamp_ms: home.as_of.timestamp_ms + 2000 },
       coins: [{ ...home.coins[0], price_usd: null, fdv_usd: null }],
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
   });
   const market = container.querySelector('[aria-label="Market overview"]');
+  await waitFor(() => market?.querySelector('[data-timing-state="pending"]'), "retained FDV marked pending");
   assert.equal(market?.getAttribute("data-timing-state"), "settled");
   const retained = [...(market?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
   assert.ok(retained);

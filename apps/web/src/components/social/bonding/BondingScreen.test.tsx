@@ -6,6 +6,7 @@ import { handleBondingRequest } from "@blast/server/modules/launchpad-discovery/
 import {
   installTestDom,
   setInputValue,
+  waitFor,
 } from "../../../../test/fixtures/social/test-dom.ts";
 import { discoveryFixtureEngine } from "../../../../../../packages/server/test/fixtures/modules/launchpad-discovery/fixture-engine.ts";
 import { handleDiscoveryRequest } from "@blast/server/modules/launchpad-discovery/resource.ts";
@@ -230,8 +231,8 @@ test("cached Bonding numbers stay visible while both reads wait to regain freshn
     for (const query of [bondingFeaturedQuery(), bondingCatalogQuery("bonding", "progress", "", null)]) {
       client.setQueryData(query.queryKey, client.getQueryData(query.queryKey), { updatedAt: Date.now() - 16_000 });
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
   });
+  await waitFor(() => featured.getAttribute("data-timing-state") === "pending" && catalog.getAttribute("data-timing-state") === "pending", "both cached reads marked pending");
   assert.equal(featured.getAttribute("data-timing-state"), "pending");
   assert.equal(catalog.getAttribute("data-timing-state"), "pending");
   assert.match(featured.textContent ?? "", /Graduating/);
