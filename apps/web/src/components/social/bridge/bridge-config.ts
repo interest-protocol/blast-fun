@@ -1,10 +1,12 @@
+import { MAYAN_BRIDGE_NETWORK_IDS, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+
 // Loaded through `lib/web-config.ts` under plain Node: relative imports and erasable TypeScript only.
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /** The chains people can bridge from, in the order the chain picker lists them. */
-export const BRIDGE_CHAINS = ["base", "ethereum", "arbitrum", "optimism", "polygon", "solana"] as const;
-export type BridgeChain = (typeof BRIDGE_CHAINS)[number];
+export const BRIDGE_CHAINS = MAYAN_BRIDGE_NETWORK_IDS;
+export type BridgeChain = MayanBridgeNetwork;
 
 /**
  * Mayan's public RPC, the one its own widget falls back to: `/<chain>` per

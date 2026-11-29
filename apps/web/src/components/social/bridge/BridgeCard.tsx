@@ -10,7 +10,8 @@ import { useBalancesContext } from "../coins/balances.tsx";
 
 import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
-import { displayAmount } from "./bridge-model.ts";
+import { CHAINS, displayAmount } from "./bridge-model.ts";
+import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { useBridgeOutEnabled } from "./bridge-context.tsx";
 import { explorerLink, type BridgeRow, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
 import { BridgeForm, type BridgeWallets } from "./BridgeForm.tsx";
@@ -106,11 +107,12 @@ const noReverse = () => false;
 const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
 
 function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
-  const { evm: evmWallets, solana: solanaWallets, connectWallet, signSolanaTransaction: signTransaction } = source;
+  const { evm: evmWallets, solana: solanaWallets, connectWallet, signSolanaMessage: signMessage, signSolanaTransaction: signTransaction } = source;
   const toast = useToast();
   const balances = useBalancesContext();
   const sdk = useMemo(() => mayanSdk(), []);
   const [outgoing, setOutgoing] = useState(false);
+  const [chain, chooseChain] = useState<BridgeChain>(BRIDGE_CHAINS[0]);
   const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
   const configured = useBridgeOutEnabled();
   const reverse = (configured && dev) || reverseEnabled === true;
@@ -138,8 +140,9 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
   const solana = useMemo<SolanaWallet | null>(() => solanaSource && {
     kind: "solana",
     address: solanaSource.address,
+    signMessage: async (message) => (await signMessage({ message, wallet: solanaSource })).signature,
     signTransaction: async (transaction) => (await signTransaction({ transaction, wallet: solanaSource, chain: "solana:mainnet" })).signedTransaction,
-  }, [signTransaction, solanaSource]);
+  }, [signMessage, signTransaction, solanaSource]);
 
   const choices = { evm: evmChoice, solana: solanaChoice };
   const wallets: BridgeWallets = {
@@ -158,14 +161,14 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
   const onArrived = useCallback((row: BridgeRow, toAmount: string | null) => {
     if (!row.outbound) balances.changed();
     toast(`Arrived · ${toAmount ? displayAmount(toAmount, row.toSymbol) : row.toSymbol}`, {
-      sub: row.outbound ? "In your Ethereum wallet" : "In your Blast wallet",
+      sub: row.outbound && row.chain ? `In your ${CHAINS[row.chain].label} wallet` : "In your Blast wallet",
       href: explorerLink(row.hash),
       link: "View on Mayan",
     });
   }, [balances, toast]);
 
-  const form = { blastAddress, onArrived, onSignIn, sdk, signedIn, wallets };
+  const form = { blastAddress, chainChoice: { chain, choose: chooseChain }, onArrived, onSignIn, sdk, signedIn, wallets };
   return outgoing && onFlip
-    ? <BridgeOutForm {...form} onFlip={onFlip} />
+    ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
     : <BridgeForm {...form} onFlip={onFlip} />;
 }

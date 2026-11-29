@@ -4,13 +4,13 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 import { z } from "zod";
 
+import { mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   bridgeOutApprovalForQuote,
   checkMayanBridgeOutQuote,
   MAYAN_BRIDGE_OUT_GAS_CAP,
   MAYAN_BRIDGE_OUT_INPUTS,
   MAYAN_BRIDGE_OUT_MINIMUM_USDC,
-  MAYAN_BRIDGE_OUT_OUTPUTS,
   MAYAN_BRIDGE_OUT_PATH,
   MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS,
   mayanBridgeOutApprovalWire,
@@ -45,12 +45,12 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
   }
   if (amount < MAYAN_BRIDGE_OUT_MINIMUM_USDC) return null;
   signal.throwIfAborted();
-  const bridge = { from: "USDC" as const, to: ask.to, amountIn64: amount.toString() };
+  const bridge = { from: "USDC" as const, chain: ask.chain, to: ask.to, amountIn64: amount.toString() };
   const quotes = await fetchQuote({
     fromChain: "sui",
     fromToken: MAYAN_BRIDGE_OUT_INPUTS.USDC.contract,
-    toChain: "ethereum",
-    toToken: MAYAN_BRIDGE_OUT_OUTPUTS[ask.to].contract,
+    toChain: ask.chain,
+    toToken: mayanBridgeOutput(ask.chain, ask.to).contract,
     amountIn64: bridge.amountIn64,
     slippageBps: "auto",
     gasDrop: 0,

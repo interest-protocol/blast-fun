@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
-import { assertSendTarget, checkQuote, guardQuote, pickRoute, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
+import { assertSendTarget, bridgeInReceipt, checkQuote, guardQuote, pickRoute, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, DESTINATIONS, quoteRows } from "./bridge-model.ts";
 
 // Live Mayan quotes captured 2026-11-26 with placeholder addresses.
@@ -166,7 +166,7 @@ test("the fee adds Mayan's three parts, and a missing part shows no figure", () 
   assert.equal(quoteRows(quoteFacts(direct, usdc), usdc, DESTINATIONS[1]!).fee, "$0.02");
 });
 
-test("what the SDK signs must cover the minimum the card shows", () => {
+test("auctions cover the displayed minimum and direct USDC estimates deduct all quoted fees", () => {
   const unsigned = "unsigned minimum output";
   // An auction order signs its own minimum.
   const [auction] = live("base-eth-sui");
@@ -184,18 +184,19 @@ test("what the SDK signs must cover the minimum the card shows", () => {
   const ask: BridgeRequest = { ...BASE_USDC, to: DESTINATIONS[1]! };
   assert.equal(direct.hasAuction, false);
   assert.equal(reason(direct, ask, LIVE_NOW), null);
-  for (const change of [{ redeemRelayerFee: 1 }, { redeemRelayerFee64: "1000000" }, { circleMaxFee64: "1000000" }]) {
-    assert.equal(reason({ ...direct, ...change }, ask, LIVE_NOW), unsigned, Object.keys(change)[0]);
+  for (const change of [{ redeemRelayerFee: 1 }, { redeemRelayerFee64: "1000000" }, { circleMaxFee64: "1000000" }, { protocolBps: 100 }]) {
+    assert.ok(bridgeInReceipt({ ...direct, ...change }) < bridgeInReceipt(direct), Object.keys(change)[0]);
   }
+  assert.equal(reason({ ...direct, protocolBps: undefined }, ask, LIVE_NOW), unsigned);
+  assert.equal(reason({ ...direct, redeemRelayerFee: 20 }, ask, LIVE_NOW), unsigned);
   // A swap into the route's input coin counts only the swap's signed floor.
   const swapped = { ...direct, fastMctpInputContract: `0x${"22".repeat(20)}` };
   assert.equal(reason({ ...swapped, minMiddleAmount: undefined }, ask, LIVE_NOW), unsigned);
-  assert.equal(reason({ ...swapped, minMiddleAmount: direct.minReceived }, ask, LIVE_NOW), unsigned);
-  assert.equal(reason({ ...swapped, minMiddleAmount: 20 }, ask, LIVE_NOW), null);
+  assert.ok(bridgeInReceipt({ ...swapped, minMiddleAmount: direct.minReceived }) < bridgeInReceipt(direct));
   // The SDK cuts the swap floor to whole atoms, so a part of one never counts.
-  const floor = (minMiddleAmount: number) => reason({ ...swapped, minMiddleAmount, minReceived: 0.010001, redeemRelayerFee: 0.01, redeemRelayerFee64: "10000", circleMaxFee64: "0" }, ask, LIVE_NOW);
-  assert.equal(floor(0.0200009), unsigned);
-  assert.equal(floor(0.020001), null);
+  const floor = (minMiddleAmount: number) => bridgeInReceipt({ ...swapped, minMiddleAmount, minReceived: 0.010001, redeemRelayerFee: 0.01, redeemRelayerFee64: "10000", circleMaxFee64: "0", protocolBps: 0 });
+  assert.equal(floor(0.0200009), 0.01);
+  assert.equal(floor(0.020001), 0.010001);
 });
 
 test("an EVM send of an MCTP route goes only to Mayan's Forwarder", () => {

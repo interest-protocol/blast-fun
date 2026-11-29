@@ -99,8 +99,13 @@ function usdcAtoms(text: string): bigint | null {
   return exactAtoms(text, 6)?.n ?? null;
 }
 
-/** USDC the SDK is sure to bridge, less the fees it signs, in atoms. Null when the quote does not say. */
-function guaranteedUsdc(quote: Quote): bigint | null {
+/** Direct USDC can have a fee set at redemption, outside the source signature. */
+export function estimatesBridgeInReceipt(quote: Quote): boolean {
+  return quote.type !== "BLINK" && !quote.hasAuction;
+}
+
+/** USDC after signed fees and the quoted protocol fee, in atoms. */
+function estimatedUsdc(quote: Quote): bigint | null {
   // The SDK swaps to USDC first unless the source coin is the route's own input coin.
   const input = quote.type === "MCTP" ? quote.mctpInputContract : quote.fastMctpInputContract;
   const bridged = quote.fromToken.contract === input ? usdcAtoms(quote.effectiveAmountIn64) : sdkAtoms(quote.minMiddleAmount, 6);
@@ -109,15 +114,25 @@ function guaranteedUsdc(quote: Quote): bigint | null {
   const solanaRedeem = usdcAtoms(quote.redeemRelayerFee64 ?? "0");
   const circle = usdcAtoms(quote.circleMaxFee64 ?? "0");
   if (bridged === null || evmRedeem === null || solanaRedeem === null || circle === null) return null;
-  return bridged - (evmRedeem > solanaRedeem ? evmRedeem : solanaRedeem) - circle;
+  const bps = quote.protocolBps ?? (quote.type === "MCTP" ? 0 : null);
+  if (bps === null || !Number.isInteger(bps) || bps < 0 || bps > 10_000) return null;
+  const beforeProtocolFee = bridged - (evmRedeem > solanaRedeem ? evmRedeem : solanaRedeem) - circle;
+  return beforeProtocolFee - beforeProtocolFee * BigInt(bps) / 10_000n;
+}
+
+/** The card uses the lower of Mayan's quote and the amount left after the quoted fees. */
+export function bridgeInReceipt(quote: Quote): number {
+  if (!estimatesBridgeInReceipt(quote)) return quote.minReceived;
+  const estimate = estimatedUsdc(quote);
+  return estimate === null || estimate <= 0n ? 0 : Math.min(quote.minReceived, Number(estimate) / 1e6);
 }
 
 /**
  * Our check that what the SDK signs covers the minimum the card shows, in whole
  * atoms and cut as the SDK cuts them. An auction order signs `minAmountOut`, to
  * at most eight places (SDK 16.1.0), so a SUI minimum loses its ninth. Without
- * an auction no minimum is signed: Circle moves USDC, less the signed fees.
- * That is an upper bound: the contract also takes Mayan's protocol fee.
+ * an auction, compare the displayed estimate with the signed fees and the
+ * protocol fee Mayan quoted.
  */
 function coversShownMinimum(quote: Quote, to: DestinationToken): boolean {
   if (quote.hasAuction) {
@@ -125,7 +140,7 @@ function coversShownMinimum(quote: Quote, to: DestinationToken): boolean {
     const places = Math.min(8, to.decimals);
     return quote.toToken.decimals === to.decimals && coversMinimum(sdkAtoms(quote.minAmountOut, places), places, quote.minReceived);
   }
-  return to.symbol === "USDC" && coversMinimum(guaranteedUsdc(quote), to.decimals, quote.minReceived);
+  return to.symbol === "USDC" && bridgeInReceipt(quote) > 0;
 }
 
 /** Our checks on what the SDK signs for the MCTP routes. A Blink order is read in full before sending. */
@@ -266,7 +281,7 @@ export function quoteFacts(quote: Quote, token: SourceToken): QuoteFacts {
   const usdMicros = Number(embedded?.amountInUsdMicros ?? 0);
   return {
     expectedAmountOut: quote.expectedAmountOut,
-    minReceived: quote.minReceived,
+    minReceived: bridgeInReceipt(quote),
     // A Blink order states one fee; the MCTP routes add Mayan's and Circle's.
     fee: quote.type === "BLINK" ? quote.clientRelayerFeeSuccess : totalFee(quote),
     etaSeconds: quote.etaSeconds,

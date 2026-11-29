@@ -11,7 +11,7 @@ import styles from "./bridge.module.css";
 /** The card's own layout, so nothing moves when the chunk or the wallets arrive. */
 export function BridgeLoading() {
   return (
-    <SkeletonRegion className={styles.form} label="Loading Bridge to Sui">
+    <SkeletonRegion className={clsx(styles.form, styles.loadingWait)} label="Loading Bridge to Sui">
       <div aria-hidden="true" className={styles.panels}>
         <div className={coinStyles.amt}>
           <div className={styles.sourceRow}><SkeletonBox className={styles.chainsLoading} /></div>

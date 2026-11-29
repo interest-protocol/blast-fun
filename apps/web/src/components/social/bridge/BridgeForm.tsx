@@ -10,17 +10,15 @@ import type { Quote } from "@mayanfinance/swap-sdk";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { Button } from "#web/components/blast-ui/Button.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
-import { splitDiagnostic } from "#web/lib/errors.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
@@ -30,7 +28,7 @@ import { priceQuery } from "../prices/price-client.ts";
 import { fmtLive } from "../trade/trade-ticket.ts";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
-import { guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
+import { bridgeInReceipt, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
 import {
   actionDisabled,
   actionLabel,
@@ -64,6 +62,7 @@ import {
 import { asksFirst, worstLoss, type Loss } from "./bridge-safety.ts";
 import { mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
 import { BridgeDirection } from "./BridgeDirection.tsx";
+import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
@@ -86,6 +85,8 @@ export type BridgeWallets = Readonly<{
   disconnect(kind: SourceKind): void;
 }>;
 
+export type BridgeChainChoice = Readonly<{ chain: BridgeChain; choose: (chain: BridgeChain) => void }>;
+
 export type BridgeFormProps = Readonly<{
   sdk: BridgeSdk;
   wallets: BridgeWallets;
@@ -97,6 +98,7 @@ export type BridgeFormProps = Readonly<{
   onArrived: OnArrived;
   now?: () => number;
   onFlip?: () => void;
+  chainChoice?: BridgeChainChoice;
 }>;
 
 const QUOTE_DEBOUNCE_MS = 400;
@@ -282,7 +284,7 @@ function withRow(rows: readonly BridgeRow[], row: BridgeRow): readonly BridgeRow
 
 /** A new route or a lower minimum than the one on screen: show it and ask again. */
 function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
-  return agreed !== undefined && (fresh.type !== agreed.type || fresh.minReceived < agreed.minReceived);
+  return agreed !== undefined && (fresh.type !== agreed.type || bridgeInReceipt(fresh) < bridgeInReceipt(agreed));
 }
 
 /** A send waiting on the second press: what was agreed to, and what the worst case loses. */
@@ -359,11 +361,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     // Run now even offline: the quote fails with its copy, instead of pausing and prompting the wallet on reconnect.
     networkMode: "always",
     onError: (error, { checkingAddress, press }) => {
-      // The person said no in the wallet: nothing to explain.
-      if (rejected(error)) return;
+      // Only wallet calls can be cancelled by the user. A status read can be denied by the RPC.
+      if (press.aborted || (!checkingAddress && rejected(error))) return;
       console.error("Bridge failed", error);
-      // The close stopped this press: nothing to explain.
-      if (press.aborted) return;
       const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
       if (checkingAddress) {
         if (connected.current.solana === checkingAddress) {
@@ -522,7 +522,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const switchTo = (source: EvmWallet) => run(() => source.switchChain(info.chainId!), { switching: true });
 
   const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
-  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : BUSY_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, sent, approve, bridge, checkSolana, checkedWallet, switchTo, lossAsk, lossOpen: lossOpen && lossAsk?.inputs === inputs, confirmLoss, dismissLoss: () => setLossOpen(false), clearLoss: () => setLossAsk(null) };
+  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : BUSY_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, sent, approve, bridge, checkSolana, checkedWallet, switchTo, lossAsk, lossOpen: lossOpen && lossAsk?.inputs === inputs, confirmLoss, dismissLoss: () => setLossOpen(false), clearLoss: (closing: NonNullable<typeof lossAsk>) => setLossAsk((review) => review === closing ? null : review) };
 }
 
 /**
@@ -545,9 +545,11 @@ function noteText(paused: boolean, failed: string | null, quoteError: string | n
 }
 
 /** The chain, coins and amount the user picked; a new coin starts with an empty amount. */
-function useBridgeInputs() {
-  const [chain, setChain] = useState<BridgeChain>(BRIDGE_CHAINS[0]);
-  const [token, setToken] = useState<SourceToken>(CHAINS[BRIDGE_CHAINS[0]].tokens[0]);
+function useBridgeInputs(choice?: BridgeChainChoice) {
+  const [localChain, setLocalChain] = useState<BridgeChain>(BRIDGE_CHAINS[0]);
+  const chain = choice?.chain ?? localChain;
+  const setChain = choice?.choose ?? setLocalChain;
+  const [token, setToken] = useState<SourceToken>(() => CHAINS[chain].tokens[0]);
   const [toIndex, setToIndex] = useState<0 | 1>(0);
   const [amount, setAmount] = useState("");
   const info = CHAINS[chain];
@@ -647,27 +649,27 @@ function moneySentence(reads: ReturnType<typeof useBridgeReads>, { info }: Selec
   return current && facts && shown && amount ? moneyText(shown, facts.minimum, info.label) : null;
 }
 
-/**
- * The least that arrives and, when Mayan's order can refund, what happens
- * otherwise: a Blink order refunds the source wallet, an auction order pays USDC
- * to the Blast wallet. A plain transfer has no order to refund.
- */
+/** What arrives, and where a refund goes when the order has one. */
 function moneyText(quote: Quote, minimum: string, source: string): string {
   if (quote.type === "BLINK") return `At least ${minimum}. Refund: ${source} wallet.`;
-  if (quote.hasAuction) return `At least ${minimum}. Refund: USDC to Blast, minus fee.`;
-  return `You get at least ${minimum}.`;
+  const amount = estimatesBridgeInReceipt(quote) ? `About ${minimum}.` : `At least ${minimum}.`;
+  if (quote.hasAuction || Number(quote.refundRelayerFee64) > 0 || (quote.refundRelayerFee ?? 0) > 0) {
+    return `${amount} Refund: USDC to Blast, minus fee.`;
+  }
+  return amount;
 }
 
 /** The pop-up for the second press; it stays mounted while it closes. */
 function LossStep({ send }: Readonly<{ send: ReturnType<typeof useBridgeSend> }>) {
-  if (!send.lossAsk) return null;
-  return <BridgeLossSheet loss={send.lossAsk.loss} onBack={send.dismissLoss} onClosed={send.clearLoss} onSend={send.confirmLoss} open={send.lossOpen} />;
+  const { lossAsk } = send;
+  if (!lossAsk) return null;
+  return <BridgeLossSheet loss={lossAsk.loss} onBack={send.dismissLoss} onClosed={() => send.clearLoss(lossAsk)} onSend={send.confirmLoss} open={send.lossOpen} />;
 }
 
-export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, onFlip, now = Date.now }: BridgeFormProps) {
+export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, onFlip, chainChoice, now = Date.now }: BridgeFormProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken } = useBridgeInputs();
+  const { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken } = useBridgeInputs(chainChoice);
   const { chain, info, token } = selection;
   const [paused, setPaused] = useState(false);
   const onPaused = useCallback((error: unknown) => {
@@ -726,7 +728,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
           sdk={sdk}
           token={token}
         >
-          <ChainChoice chain={chain} disabled={locked} onChange={changed(chooseChain)} />
+          <ChainChoice side="From" chain={chain} disabled={locked} onChange={changed(chooseChain)} />
           {source.current ? (
             <SourceWalletMenu
               current={source.current}
@@ -739,7 +741,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
             />
           ) : null}
         </SendPanel>
-        <BridgeDirection disabled={send.busy} onFlip={onFlip} />
+        <BridgeDirection chain={chain} disabled={send.busy} onFlip={onFlip} />
         <GetPanel
           blastAddress={blastAddress}
           busy={inputsDisabled}
@@ -798,8 +800,7 @@ function ActionButton({ label, pending, disabled, describedBy, onPress, busyText
 
 /**
  * The card's one message: its room is always there, so nothing moves when words
- * arrive. An error's code stays off the line (Jose: short, not technical) and on
- * the element, for whoever reports it.
+ * arrive. The shared diagnostic adds a quiet line beneath any error.
  */
 function MessageLine({ line, noteId, signature, refreshing, busy }: Readonly<{
   line: CardLine | null;
@@ -817,7 +818,6 @@ function MessageLine({ line, noteId, signature, refreshing, busy }: Readonly<{
 }
 
 function MessageText({ line, noteId, signature, stale }: Readonly<{ line: CardLine; noteId: string; signature: string | null; stale: boolean }>) {
-  const { text, detail } = splitDiagnostic(line.text);
   let role: "alert" | "status" | undefined;
   if (line.tone === "error") role = "alert";
   else if (line.tone === "note" || line.tone === "short") role = "status";
@@ -826,12 +826,11 @@ function MessageText({ line, noteId, signature, stale }: Readonly<{ line: CardLi
       // The button's own spinner names this wait to a screen reader.
       aria-hidden={line.tone === "busy" || undefined}
       className={clsx(styles.message, line.tone === "money" && stale && styles.stale)}
-      data-code={detail ?? undefined}
       data-tone={line.tone}
       id={noteId}
       role={role}
     >
-      {text}
+      <DiagnosticText message={line.text} />
       {signature ? <> <a href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}`} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
     </p>
   );
@@ -878,36 +877,6 @@ function pressAction(kind: BridgeAction["kind"], handlers: PressHandlers): void 
     default:
       return;
   }
-}
-
-/** The source chain: six choices, so a menu (a tab row holds three at most). */
-function ChainChoice({ chain, disabled, onChange }: Readonly<{ chain: BridgeChain; disabled: boolean; onChange: (chain: BridgeChain) => void }>) {
-  const chosen = CHAINS[chain];
-  return (
-    <BlastMenu
-      className={styles.chainMenu}
-      label="From chain"
-      placement={() => ({ side: "bottom", align: "start", sideOffset: 6, avoid: "flip", originX: "1.5rem" })}
-      trigger={
-        <BlastMenuTrigger
-          aria-label={`From ${chosen.label}. Change chain`}
-          className={styles.chainPick}
-          disabled={disabled}
-          render={<DisclosureButton leadingIcon={<BridgeLogo size={16} src={chosen.logo} />}>{chosen.label}</DisclosureButton>}
-        />
-      }
-    >
-      <BlastMenuRadioGroup onValueChange={(next: string) => onChange(next as BridgeChain)} value={chain}>
-        {BRIDGE_CHAINS.map((key) => (
-          <BlastMenuRadioItem closeOnClick className={styles.chainOption} key={key} label={CHAINS[key].label} value={key}>
-            <BridgeLogo size={24} src={CHAINS[key].logo} />
-            <b>{CHAINS[key].label}</b>
-            {key === chain ? <CheckIcon strong /> : null}
-          </BlastMenuRadioItem>
-        ))}
-      </BlastMenuRadioGroup>
-    </BlastMenu>
-  );
 }
 
 function SendPanel({ id, amount, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{

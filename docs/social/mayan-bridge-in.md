@@ -128,14 +128,14 @@ make the card taller.
    with the shortened address through `CopyAddress`. Never an input.
 3. **Fee and Arrives**: both rows are always laid out, with "—" until there is a
    quote. Arrives is Mayan's `etaSeconds` ("About 35 s"). Slippage is Mayan's
-   auto value, folded into "at least", not a row.
+   auto value, folded into the receive amount.
 4. **One message line**, in a space kept for it. It shows one thing at a time,
    in this order: an error, the wallet step, a send that may have gone out, a
-   note, then the money sentence ("You get at least 19.98 USDC."). Errors and
+   note, then the receive amount ("At least 19.98 USDC." or "About 19.98 USDC."). Errors and
    "Not enough …" are red; "Not enough …" is announced politely, because it comes
    and goes while the person types. A held send's warning keeps the line when a
-   price or balance read fails too. Error codes stay off the screen: they are in
-   the element's `data-code` and, for most failures, in the console.
+   price or balance read fails too. Errors with a diagnostic code or reference
+   show it in muted text for support.
 5. **One button**, always in the same place: Sign in, Connect wallet, Switch to
    a chain, Approve and Bridge are its main labels. When it cannot act it stays,
    disabled but focusable. While something is loading, it shows the spinner.
@@ -145,12 +145,12 @@ make the card taller.
    step changes the button only when the step ends.
 6. **Last line**: "Powered by Mayan" until there is a recent bridge. Then the
    newest of the last 5 from the explorer for the Blast address, with the rest
-   behind "+N more". Each bridge line stays one line, cut at its end if too long;
-   a narrow phone drops the row's logo and shows "+N". Read on open, and again for a short time after a send the
+   behind "+N more". Long names and amounts wrap inside the row. A narrow phone drops
+   the row's logo and shows "+N". Read on open, and again for a short time after a send the
    explorer has yet to list
    ([Pending state](#pending-state-across-reloads)).
 
-One direction only: other chains → Sui. No flip, no Sui → other chain, no swap icon that suggests two ways. Title "Bridge to Sui"; the Bridge button icon is an arrow into the wallet.
+Bridge opens with Sui as the destination. On dev, the direction button keeps the selected chain and makes Sui the source. Every transfer pairs Sui with one other chain. The reverse direction uses Blast gas sponsorship and asks the destination wallet to sign the transfer terms before the Sui wallet signs the transaction.
 
 | State | Shown |
 | --- | --- |
@@ -457,9 +457,10 @@ wherever Bridge is on.
     counted in whole atoms and cut as the SDK cuts them. An auction order signs
     `minAmountOut` to at most eight places, so a SUI minimum loses its ninth.
     For an auction order, the quote's decimals for the coin must also be the
-    coin's own. Without an auction no minimum is signed, so the coin on Sui must
-    be USDC, and the amount bridged (or the signed floor of the source-chain
-    swap) less the signed fees must cover it. That is an upper bound: the contract also takes Mayan's protocol fee, which is not signed.
+    coin's own. Without an auction the coin on Sui must be USDC. The estimated
+    receipt is the lower of Mayan's quoted payout and the amount bridged (or the
+    signed floor of the source-chain swap) after signed fees and the quoted
+    protocol fee. The actual protocol fee can change before redemption.
     This follows SDK 16.1.0's code; check it again on each upgrade;
   - on EVM, the SDK's transaction goes to Mayan's Forwarder contract.
 
@@ -497,16 +498,14 @@ wherever Bridge is on.
     list. The card checks none of these itself.
   - Solana, every route: the card reads only the blockhash and the signature, to
     track a pending send.
-- **Refunds.** Blink refunds the source wallet. An auction order pays a USDC
-  refund to the Blast wallet on Sui, minus a refund fee. A transfer without an
-  auction has no order to refund, so the sentence promises none. Recent bridges
-  names the right wallet for each.
-- **The card.** One sentence above the button gives the least that arrives and,
-  when an order can refund, where the refund goes: Blink, "At least {min}; if it
-  fails, a refund on {chain}."; an auction order, "At least {min}; if it fails,
-  USDC to Blast less a fee."; otherwise "You get at least {min}." Fee adds Mayan's relayer fee,
-  protocol fee and Circle fee, and shows "—" if one is missing (a Blink order
-  states one fee). There is no Route row.
+- **Refunds.** Blink refunds the source wallet. The card shows a USDC refund
+  to the Blast wallet on Sui for auction orders and direct routes with a quoted
+  refund fee. Recent bridges names the wallet for each refund.
+- **The card.** The line above the button shows "At least {min}." for a minimum
+  or "About {amount}." for a direct USDC estimate. Eligible routes add
+  "Refund: USDC to Blast, minus fee." or for Blink, "Refund: {chain} wallet."
+  Fee adds Mayan's relayer fee, protocol fee and Circle fee, and shows "—" if
+  one is missing (a Blink order states one fee). There is no Route row.
   A quote with no ETA shows "—". A history reply with no list is an error with
   "Try again"; only an empty list means no bridges.
 - **Errors.** No route: "No route for ARB. Try USDC." (for USDC, "Try another
@@ -521,7 +520,8 @@ wherever Bridge is on.
   press. Above 3%: a pop-up names the loss and a second press sends. Nothing is
   blocked. When only the fixed fee puts it above 3%, it says "Send more". A
   price that is missing or more than 120 seconds old also opens the pop-up
-  ("Loss unknown"). Blast has no price for POL or most tokens, so those always
+  ("Loss unknown"). A receipt estimate with a variable protocol fee also needs
+  a second press. Blast has no price for POL or most tokens, so those always
   ask. So does a price read with no answer after 5 seconds (our limit, so a
   press never hangs). Known limit: ETH and SOL are priced from their wrapped
   coins on Sui, so a wrapped coin trading away from the real one skews the
@@ -607,8 +607,7 @@ Node test runner (`npm test -w apps/web`), as the coin sheet tests do:
 
 ## Out of scope for v1
 
-BSC, bridge out of Sui, destinations other than SUI and USDC, permits and
-gasless orders, slippage editing, gas drop, and a referrer fee.
+BSC, transfers between two networks other than Sui, inbound destinations other than SUI and USDC, permits and gasless Mayan orders, slippage editing, gas drop, and a referrer fee. The dev-only reverse direction offers native coins and USDC on Base, Ethereum, Arbitrum, Optimism, Polygon, Solana, Avalanche, Linea, Unichain, HyperEVM and Monad.
 
 ## PR shape
 

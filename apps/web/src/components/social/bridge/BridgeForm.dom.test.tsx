@@ -121,7 +121,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   const button = () => container.querySelector<HTMLButtonElement>("button[data-ui-variant=primary]")!;
   const text = () => container.textContent ?? "";
   /** The error codes on the card: each stays on its element, off the visible line. */
-  const codes = () => [...container.querySelectorAll("[data-code]")].map((line) => line.getAttribute("data-code")).join(" ");
+  const codes = () => [...container.querySelectorAll(".err-code")].map((line) => line.textContent?.trim()).join(" ");
   return {
     container,
     client,
@@ -148,7 +148,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
     async type(amount: string) {
       const input = container.querySelector<HTMLInputElement>("input")!;
       await act(async () => { setInputValue(input, amount); input.dispatchEvent(testEvent("input")); });
-      await waitFor(() => calls.quotes.length > 0 && (/at least/i.test(text()) || /Code:/.test(codes())), "the quote settles");
+      await waitFor(() => calls.quotes.length > 0 && (/at least|about /i.test(text()) || /Code:/.test(codes())), "the quote settles");
     },
     /** Each press asks Mayan for a fresh quote first; wait until that run is over. */
     async press() {
@@ -231,7 +231,7 @@ test("a lost Solana send response stays blocked after reopening until expiry is 
     },
     checkSolanaSubmission: (source) => withSolanaSubmissionLock(source, () => settleSolanaSubmission({
       async getSignatureStatuses() {
-        if (rpcFails) throw new Error("RPC unavailable");
+        if (rpcFails) throw new Error("Access denied");
         return { context: { slot: 360 }, value: [null] };
       },
     }, source, async (expiry, signature) => {
@@ -542,7 +542,7 @@ test("a failed balance can be retried and blocks signing until it loads", async 
     await waitFor(() => /bridge_balance_failed/.test(form.codes()), "the balance error");
     assert.match(form.text(), /Balance —/);
     assert.equal(form.blocked(), true);
-    assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.getAttribute("data-code") ?? "", /bridge_balance_failed/);
+    assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.querySelector(".err-code")?.textContent ?? "", /bridge_balance_failed/);
     assert.equal(calls.sends + calls.approves, 0);
     const retry = form.container.querySelector<HTMLButtonElement>("button[aria-label='Try again, balance']")!;
     failed = false;
@@ -632,7 +632,7 @@ test("after a failed send, the first press only clears it, so the press that sen
     await form.type("20");
     await form.press();
     assert.equal(form.button().textContent, "Try again");
-    assert.equal(form.container.querySelector("[role=alert]")?.textContent, "Didn’t start. Check your wallet first.", "the failure is announced");
+    assert.equal(form.container.querySelector("[role=alert]")?.textContent, "Didn’t start. Check your wallet first. Code: bridge_send_failed.", "the failure is announced");
     assert.doesNotMatch(form.text(), /At least/);
     await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the failure is cleared");
@@ -685,7 +685,7 @@ test("a held send's warning keeps its line when the balance read fails too", asy
   const form = await mount(fakeSdk(calls, [QUOTE], { balance: async () => { throw new Error("RPC down"); } }), calls);
   try {
     await waitFor(() => form.container.querySelector("[aria-label='Try again, balance']") !== null, "the balance read fails");
-    assert.equal(form.container.querySelector("[role=alert]")!.textContent, "Maybe sent. Check Base, cancel what’s pending.");
+    assert.equal(form.container.querySelector("[role=alert]")!.textContent, "Maybe sent. Check Base, cancel what’s pending. Code: bridge_send_unconfirmed.");
     assert.equal(form.codes(), "Code: bridge_send_unconfirmed.");
   } finally {
     await form.unmount();
@@ -825,7 +825,7 @@ test("a send error after the price shows the send copy, not a price error", asyn
     await form.press();
     await waitFor(() => /Code: bridge_send_failed\./.test(form.codes()), "the send line");
     assert.doesNotMatch(form.codes(), /bridge_quote_failed/);
-    assert.doesNotMatch(form.text(), /Code:|bridge_/, "the code stays off the line");
+    assert.match(form.text(), /Code: bridge_send_failed\./, "the code is visible");
   } finally {
     await form.unmount();
   }
@@ -946,6 +946,15 @@ function silentWallet(calls: Calls): BridgeSdk["send"] {
   };
 }
 
+test("a wallet hash survives failed storage cleanup", async (t) => {
+  const hash = `0x${"ab".repeat(32)}`;
+  const provider = recordingProvider({ request: async () => hash }, SOURCE, "base");
+  t.mock.method(Object.getPrototypeOf(window.localStorage), "removeItem", () => { throw new Error("Storage unavailable"); });
+  assert.equal(await provider.request({ method: "eth_sendTransaction", params: [] }), hash);
+  assert.match(window.localStorage.getItem(EVM_RECORD) ?? "", /^base:/);
+  window.localStorage.clear();
+});
+
 test("an EVM send with no clear answer holds the next one, also after reopening, until the person says they checked", async () => {
   const calls = newCalls();
   const form = await mount(fakeSdk(calls, [QUOTE], { send: silentWallet(calls) }), calls);
@@ -956,8 +965,8 @@ test("an EVM send with no clear answer holds the next one, also after reopening,
     await form.type("20");
     await form.press();
     await waitFor(() => form.button().textContent === "I checked, start over", "the send is held");
-    assert.equal(alert().textContent, "Maybe sent. Check Base, cancel what’s pending.");
-    assert.equal(alert().getAttribute("data-code"), "Code: bridge_send_unconfirmed.");
+    assert.equal(alert().textContent, "Maybe sent. Check Base, cancel what’s pending. Code: bridge_send_unconfirmed.");
+    assert.equal(alert().querySelector(".err-code")?.textContent?.trim(), "Code: bridge_send_unconfirmed.");
     assert.equal(input().disabled, true);
 
     await act(async () => form.button().click());
@@ -1250,21 +1259,25 @@ function sheetMotion() {
   return () => waitFor(() => { motion.finishAll(); return sheet() === null; }, "the loss sheet closes");
 }
 
-test("up to 3% sends on one press, under one sentence that alone states the minimum", async (t) => {
+test("direct Fast MCTP explains the estimate, refund and fee change before sending", async (t) => {
   const prices = stubPrices(t, {});
   const calls = newCalls();
   const form = await liveCard(fakeSdk(calls, [USDC_TO_USDC]), calls);
+  const closeSheet = sheetMotion();
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
     const sentence = form.button().previousElementSibling!.textContent!;
-    assert.equal(sentence.replaceAll("\u00a0", " "), "You get at least 19.9803 USDC.");
+    assert.equal(sentence.replaceAll("\u00a0", " "), "About 19.9803 USDC. Refund: USDC to Blast, minus fee.");
     assert.ok(sentence.split(/\s+/).length <= 25);
     assert.match(form.text(), /Fee\$0\.02/);
     assert.doesNotMatch(form.text(), /Route|Mayan Blink|Fast MCTP/);
     await form.press();
-    assert.equal(calls.sends, 1);
-    assert.ok(!sheet(), "no loss sheet");
+    await waitFor(() => Boolean(sheet()?.textContent?.includes("The final bridge fee can change.")), "fee confirmation");
+    assert.equal(calls.sends, 0);
+    await act(async () => { sheetButton("Send").click(); });
+    await closeSheet();
+    await waitFor(() => calls.sends === 1, "the confirmed send");
     assert.equal(prices.length, 0, "USDC on both sides is dollars already");
   } finally {
     await form.unmount();
