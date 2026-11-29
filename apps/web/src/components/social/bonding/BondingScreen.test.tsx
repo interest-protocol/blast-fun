@@ -170,7 +170,7 @@ async function mount(
 
 test("the featured launch follows percentage order; unchanged market refreshes reuse its details", async (t) => {
   const { container, requests, client } = await mount(t);
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
   assert.match(container.textContent, /A published cover story/);
   const slide = container.querySelector('[data-list-row^="featured:"]');
   assert.ok(slide);
@@ -219,7 +219,7 @@ test("the featured launch follows percentage order; unchanged market refreshes r
 
 test("a failed optional details read preserves the hero and the market list", async (t) => {
   const { container } = await mount(t, true);
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
   assert.ok(container.querySelector('ol[aria-label="Bonding curves"]'));
   assert.doesNotMatch(
     container.textContent,
@@ -239,7 +239,7 @@ test("a stalled optional hero read cannot hold successful market rows behind loa
     releaseFeatured();
     await settleQueries(client);
   });
-  assert.match(container.textContent, /Closest to graduation/);
+  assert.match(container.textContent, /Graduating/);
 });
 
 async function editSearch(container: HTMLElement, value: string) {

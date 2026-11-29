@@ -10,6 +10,7 @@ import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTrad
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
+import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useTraderProfiles } from "./trader-profiles";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -467,7 +468,7 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
   const quoteUsd = dustQuoteUsd(units.quoteType, currency, units.quoteUsd);
   const ownFilter = useState(true);
   const visibility = useTradeVisibility(rows, availableRows,
-    (row, floor) => isTradeUnderDollar({ usd: row.volumeUsd, quote: row.amounts.quote, decimals: units.quoteDecimals, quoteUsd }, floor),
+    (row, floor) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: units.quoteDecimals, quoteUsd }, floor),
     filter ?? ownFilter,
   );
   const profiles = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);

@@ -58,6 +58,7 @@ import { useLiveListening, useLiveScreen, useReportListening } from "#web/compon
 import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type BackPlace } from "./coin-back-place.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -384,11 +385,10 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
   </div>;
 }
 
-/** `home`: a coin with no bonding curve (SUI, USDC) goes back to Home when it has no list to return to. */
-function CoinBackLink({ origin, tradeJump = true, home = false }: Readonly<{ origin: string | null; tradeJump?: boolean; home?: boolean }>) {
+/** `place`: a graduated coin goes back to Home's Graduated tab, a coin without a Blast curve (SUI, USDC, an ecosystem coin) to Home. */
+function CoinBackLink({ origin, tradeJump = true, place = "bonding" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
   const from = coinBackOrigin(origin);
-  const label = from?.pathname === "/" ? "Home" : "Bonding curves";
-  const href = from ? `${from.pathname}${from.search}${from.hash}` : home ? "/" : "/bonding";
+  const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
   return <div className={styles.back}>
     <Link href={href} replace onNavigate={(event) => {
@@ -407,7 +407,7 @@ function CoinBackLink({ origin, tradeJump = true, home = false }: Readonly<{ ori
       event.preventDefault();
       window.history.back();
     }}>
-      <PreviousIcon strokeWidth="2" />{from ? label : home ? "Home" : "Bonding"}
+      <PreviousIcon strokeWidth="2" />{from ? originLabel(from) : BACK_PLACES[place].label}
     </Link>
     <CoinPageWallet />
     {tradeJump ? <ButtonLink className={styles.tradeJump} href="#coin-trade" size="sm">Trade</ButtonLink> : null}
@@ -433,7 +433,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }>) {
   const origin = useListOrigin(page.launchId);
   return <>
-    <CoinBackLink origin={origin} />
+    <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "bonding"} />
     <Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} compact={compact} />
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
@@ -666,6 +666,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
 }>) {
   const origin = useListOrigin(coinType);
+  const graduated = isGraduatedPoolCoin(legacy, major);
   const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
     coinType, symbol, iconUrl: logoUrl, memeDecimals: decimals,
@@ -683,8 +684,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const fdvUsd = homeMarket.fdvUsd ?? readFdvUsd;
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="">
-    <CoinBackLink origin={origin} tradeJump={trade != null} home={major} />
-    <CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={major ? "" : "Graduated"} graduated={!major} mark={mark} compact />
+    <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
+    <CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
         <div className={styles.market}>
