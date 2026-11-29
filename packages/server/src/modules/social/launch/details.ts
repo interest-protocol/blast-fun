@@ -1,3 +1,5 @@
+import { launchpadEventBcs } from "@interest-protocol/blast-sdk/launchpad";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import {
   parseLaunchDetails,
@@ -11,6 +13,35 @@ import { z } from "zod";
 import { LAUNCH_HANDLE_MAX, LAUNCH_LINK_MAX } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
+function launchFeeAssignment(verified: boolean, handle: string | undefined): Pick<LaunchPageDetails, "creatorFeeAssignment"> {
+  if (!verified || !handle) return {};
+  // The draft has been immutable since the server verified the handle and pinned its X ID.
+  const recipient = normalizeXHandle(handle);
+  return recipient.ok && recipient.value
+    ? { creatorFeeAssignment: { provider: "x", handleAtAssignment: recipient.value } }
+    : {};
+}
+
+type IndexedCreation = Readonly<{
+  package_id: string;
+  coin_type: string;
+  events: readonly Readonly<{ eventType: string; bcs: string }>[];
+}>;
+
+function confirmsLaunch(creation: IndexedCreation, launchId: string): boolean {
+  return creation.events.some((event) => {
+    try {
+      const type = parseStructTag(event.eventType);
+      if (type.module !== "events" || type.name !== "LaunchCreated" ||
+          type.address !== creation.package_id || type.typeParams.length !== 2) return false;
+      return normalizeStructTag(type.typeParams[0]!) === creation.coin_type &&
+        normalizeSuiAddress(launchpadEventBcs.LaunchCreated.parse(fromBase64(event.bcs)).launch_id) === launchId;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Public projection of a confirmed publication; drafts and account identities never leave this read. */
 export async function readLaunchDetails(
   launchId: string,
@@ -23,15 +54,32 @@ export async function readLaunchDetails(
     });
   const { rows } = await db.read<{
     body: unknown;
+    creator_x_verified: boolean;
+    creation: IndexedCreation | null;
     logo_url: string | null;
     cover_url: string | null;
     cover_width: number | null;
     cover_height: number | null;
   }>(
-    `SELECT body, logo_url, cover_url, cover_width, cover_height FROM social_launch_drafts WHERE published_launch_id = $1`,
+    // A pending draft is public only after its pinned transaction proves it created this launch.
+    `SELECT body, logo_url, cover_url, cover_width, cover_height,
+      creator_x_subject IS NOT NULL AS creator_x_verified, NULL::jsonb AS creation
+    FROM social_launch_drafts WHERE published_launch_id = $1
+    UNION ALL
+    SELECT draft.body, draft.logo_url, draft.cover_url, draft.cover_width, draft.cover_height, true,
+      jsonb_build_object('package_id', draft.publication #>> '{steps,create_launch,plan,launchpad_original_package_id}',
+        'coin_type', pool.coin_type, 'events', receipt.events)
+    FROM chain_read_v1.pools pool
+    JOIN social_launch_drafts draft ON draft.coin_type = pool.coin_type
+    JOIN chain_read_v1.transaction_evidence receipt
+      ON receipt.digest = draft.publication #>> '{steps,create_launch,digest}'
+      AND receipt.checkpoint = pool.created_checkpoint AND receipt.success
+    WHERE NOT EXISTS (SELECT 1 FROM social_launch_drafts WHERE published_launch_id = $1)
+      AND pool.pool_key = 'blast_curve:' || $1
+      AND draft.published_launch_id IS NULL AND draft.creator_x_commitment IS NOT NULL`,
     [launchId],
   );
-  const row = rows[0];
+  const row = rows.find((row) => row.creation === null || confirmsLaunch(row.creation, launchId));
   if (!row) return null;
   let draft;
   try {
@@ -42,6 +90,7 @@ export async function readLaunchDetails(
       docs_url: z.string().max(LAUNCH_LINK_MAX),
       audit_url: z.string().max(LAUNCH_LINK_MAX),
       x_handle: z.string().max(LAUNCH_HANDLE_MAX),
+      creator_x_handle: z.string().max(LAUNCH_HANDLE_MAX).optional(),
       telegram: z.string().max(LAUNCH_HANDLE_MAX),
     }).parse(row.body);
   } catch {
@@ -61,6 +110,7 @@ export async function readLaunchDetails(
     tagline: draft.tagline,
     ...(row.logo_url?.startsWith("https://") ? { iconUrl: row.logo_url } : {}),
     links,
+    ...launchFeeAssignment(row.creator_x_verified, draft.creator_x_handle),
     cover:
       row.cover_url && row.cover_width && row.cover_height
         ? {
