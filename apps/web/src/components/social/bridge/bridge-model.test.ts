@@ -49,7 +49,7 @@ test("typed amounts become atoms; presets and the balance check keep gas back fo
 
 test("quote rows: tiny fees, missing USD and time", () => {
   const rows = quoteRows({ expectedAmountOut: 7.071843, minReceived: 7.00474, fee: 0.004, etaSeconds: 0 }, CHAINS.solana.tokens[0], DESTINATIONS[1]!);
-  assert.deepEqual(rows, { amount: "7.07184", minimum: "7.00474\u00a0USDC", fee: "< $0.01", eta: "About 1\u00a0s" });
+  assert.deepEqual(rows, { amount: "7.07184", minimum: "7.00474", fee: "< $0.01", eta: "About 1\u00a0s" });
   const unknownFee = quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: null, etaSeconds: 150 }, ETH, DESTINATIONS[0]!);
   assert.deepEqual([unknownFee.eta, unknownFee.fee], ["About 3\u00a0min", "\u2014"]);
   assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: 0, etaSeconds: 1 }, USDC, DESTINATIONS[1]!).fee, "$0.00");

@@ -32,6 +32,11 @@
   post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
+- **UI copy.** Apply copy changes to every direction, variant, and state of the
+  component in the same change. Share the rendering for equivalent content.
+  Use amounts, familiar icons with text labels, and short rows for facts people
+  scan. Use brief sentences for actions or consequences that need explanation.
+  Check each affected variant before marking the change done.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
   the local target and result in the PR.

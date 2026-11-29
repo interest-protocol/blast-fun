@@ -5,7 +5,7 @@ import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
-import { exactText, groupDigits } from "@blast/core/lib/exact-amount.ts";
+import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   estimatesBridgeOutReceipt,
@@ -50,6 +50,7 @@ import { BridgeDirection } from "./BridgeDirection.tsx";
 import type { BridgeChainChoice, BridgeFormProps } from "./BridgeForm.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
 import { BridgeLogo } from "./BridgeLogo.tsx";
+import { BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx";
 import { BridgeLossSheet } from "./BridgeLossSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, sourceAddressKey } from "./bridge-model.ts";
 import { prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
@@ -644,45 +645,17 @@ function BridgeOutMoney({ form, minimum, sendAmount }: {
   sendAmount: string;
 }) {
   const { chain, from, info, notice, refund, to } = form;
-  const source = DESTINATIONS[from === "SUI" ? 0 : 1];
   const [native, usdc] = info.tokens;
-  const receive = estimatesBridgeOutReceipt({ chain, to }) ? "Estimate" : "Minimum";
-
   return (
-    <div className={styles.quoteSummary} role="status">
-      {notice ? <p className={styles.sendNote}>{notice}</p> : null}
-      <div className={styles.quoteRoute}>
-        <div>
-          <div className={styles.quoteLabel}>You send</div>
-          <QuoteAmount amount={sendAmount} token={source} />
-        </div>
-        <span aria-hidden="true" className={styles.quoteArrow}>→</span>
-        <div>
-          <div className={styles.quoteLabel}>{receive} on {info.label}</div>
-          <QuoteAmount amount={minimum} token={to === "native" ? native : usdc} />
-        </div>
-      </div>
-      {refund !== null ? (
-        <div className={styles.quoteRefund}>
-          <div>
-            <div className={styles.refundTitle}>Refund</div>
-            <div className={styles.quoteLabel}>After fees</div>
-          </div>
-          <div>
-            <div className={styles.quoteLabel}>Minimum on {info.label}</div>
-            <QuoteAmount amount={refund} token={usdc} />
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <BridgeQuoteSummary
+      notice={notice}
+      quote={{
+        send: { amount: sendAmount, asset: DESTINATIONS[from === "SUI" ? 0 : 1] },
+        receive: { amount: minimum, asset: to === "native" ? native : usdc, chain: info.label, estimate: estimatesBridgeOutReceipt({ chain, to }) },
+        refund: refund === null ? undefined : { amount: refund, asset: usdc, label: `Minimum on ${info.label}`, afterFees: true },
+      }}
+    />
   );
-}
-
-function QuoteAmount({ amount, token }: { amount: string; token: { logo: string | null; symbol: string } }) {
-  return <div className={styles.quoteAmount}>
-    <BridgeLogo size={16} src={token.logo} />
-    <span>{groupDigits(amount)}{" "}{token.symbol}</span>
-  </div>;
 }
 
 function PendingBridgeOut({ form, pending }: { form: BridgeOutView; pending: NonNullable<BridgeOutView["pending"]> }) {

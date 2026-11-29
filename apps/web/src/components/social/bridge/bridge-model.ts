@@ -209,7 +209,7 @@ export function quoteRows(quote: QuoteFacts, from: SourceToken, to: DestinationT
   const seconds = quote.etaSeconds;
   return {
     amount: amountText(quote.expectedAmountOut, to.decimals),
-    minimum: `${amountText(quote.minReceived, to.decimals)}\u00a0${to.symbol}`,
+    minimum: amountText(quote.minReceived, to.decimals),
     fee: feeText(quote, from),
     eta: typeof seconds === "number" ? etaText(seconds) : NO_VALUE,
   };
@@ -399,22 +399,19 @@ export function actionDisabled(action: BridgeAction): boolean {
  * The card's one message line, above the button. `short` is red like an error,
  * and is read out politely: it comes and goes as the person types.
  */
-export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note" | "money"; text: string }>;
+export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note"; text: string }>;
 
 /** One line at a time, the most urgent first. */
-export function cardLine({ error, busy, held, note, money }: Readonly<{
+export function cardLine({ error, busy, held, note }: Readonly<{
   error: string | null;
   /** What the person's wallet is asked to do. */
   busy: string | null;
   /** A send that may have gone out holds the next one. */
   held: string | null;
   note: CardLine | null;
-  /** What leaves and the least that arrives, once the quote matches the amount. */
-  money: string | null;
 }>): CardLine | null {
   if (error) return { tone: "error", text: error };
   if (busy) return { tone: "busy", text: busy };
   if (held) return { tone: "error", text: held };
-  if (note) return note;
-  return money ? { tone: "money", text: money } : null;
+  return note;
 }
