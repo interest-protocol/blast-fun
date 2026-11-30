@@ -481,7 +481,10 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const flashes = () => animations.all.filter((animation) => animation.target.parentElement === pill());
   const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   const emit = async (data: unknown) => {
-    await act(async () => socket.emit("coin_tape", data));
+    await act(async () => {
+      socket.emit("heartbeat");
+      socket.emit("coin_tape", data);
+    });
     await act(frame);
   };
   const snapshot = (checkpoint: number, swaps: ReturnType<typeof shared>[], from = 40) =>
@@ -613,15 +616,24 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const primaryMarkers = () => container.querySelector('[aria-label="Chart trades"]')?.textContent?.split(",") ?? [];
   assert.equal(primaryMarkers().filter((cursor) => cursor.trim() === sharedPrimary.cursor).length, 1,
     "the chart marks a primary fill delivered by the shared tape while the pool subscription is unavailable");
+  await snapshot(52, secondaryWindow.map((swap) => ({ ...swap, cursor: swap.cursor.replace(/^48:/, "52:") })), 51);
+  assert.ok(primaryMarkers().includes(sharedPrimary.cursor), "the shared primary marker survives a full secondary window");
+
+  history = {
+    checkpoint: 52,
+    rows: [
+      { ...pinned, cursor: "52:22:0:0" },
+      { ...pinned, cursor: sharedPrimary.cursor, timestamp_ms: sharedPrimary.timestamp_ms },
+      pinned,
+    ],
+  };
   await act(async () => {
-    socket.emit("market", {
-      type: "trade", cursor: sharedPrimary.cursor, checkpoint: 51, timestamp_ms: sharedPrimary.timestamp_ms,
-      provenance: provenance(51), summary: { coin: wal.coinType },
-      trade: { ...pinned, cursor: sharedPrimary.cursor, timestamp_ms: sharedPrimary.timestamp_ms },
-    });
+    await client.refetchQueries({ queryKey, exact: true });
+    await settleQueries(client);
   });
-  assert.equal(primaryMarkers().filter((cursor) => cursor.trim() === sharedPrimary.cursor).length, 1,
-    "the same primary fill from the pool stream does not add another marker");
+  assert.ok(primaryMarkers().includes("52:22:0:0"), "the primary HTTP fallback adds the latest pool marker");
+  assert.equal(primaryMarkers().filter((cursor) => cursor === sharedPrimary.cursor).length, 1,
+    "the same primary fill from HTTP backfill does not add another marker");
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {

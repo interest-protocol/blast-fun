@@ -722,7 +722,7 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
   useReportListening(live.live);
   const discovery = useLegacyMarket(coinType, !major, useLiveListening());
-  const tape = useSharedCoinTape(coinType, liveScreen);
+  const tape = useSharedCoinTape(coinType, poolKey, liveScreen);
   const trades = useIndexedPoolTradeView(poolKeys, poolKey, tape);
   const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
   const cue = latestCoinTapeCue(tape, indexedHistoryCue(trades.historyHead, quote), solid);

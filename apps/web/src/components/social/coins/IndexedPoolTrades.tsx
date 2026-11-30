@@ -136,26 +136,17 @@ function outsideSharedTape(rows: readonly ActivityRow[], data: SharedCoinTape["d
     !data.coverage.some((span) => coveredCheckpoint(span, row.checkpoint)));
 }
 
-export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chartPoolKey: VenuePoolKey, tape: SharedCoinTape) {
-  const { live: sharedLive, data } = tape;
-  const swaps = data?.swaps;
-  const sharedFrom = data?.coverage[0].fromCheckpoint;
-  const client = useAppQueryClient();
-  const liveScreen = useLiveScreen();
-  // Chart markers retain a primary-pool window when the coin-wide tape fills with other venues.
-  const chartPools = useMemo(() => [chartPoolKey], [chartPoolKey]);
-  const otherPools = poolKeys.filter((poolKey) => poolKey !== chartPoolKey);
-  const withinBudget = poolKeys.length <= MARKET_STREAM_BUDGET.maxPoolsPerClient;
-  const chart = useLiveTrades(client, chartPools, liveScreen && (withinBudget || sharedLive));
-  const other = useLiveTrades(client, otherPools, liveScreen && withinBudget && !sharedLive);
+function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, through, live }: Readonly<{
+  client: QueryClient;
+  poolKeys: readonly VenuePoolKey[];
+  chartPoolKey: VenuePoolKey;
+  sharedLive: boolean;
+  through: number | null;
+  live: ReadonlySet<string>;
+}>) {
   const polling = indexedPoolPolling(LIVE_POLL_MS);
   const chartPoolIndex = poolKeys.indexOf(chartPoolKey);
-  const oldest = swaps?.[POOL_TRADES_LOOKBACK - 1];
-  const needsEarlier = sharedFrom !== undefined && sharedFrom > 0 &&
-    (!oldest || cursorCheckpoint(oldest.cursor)! < sharedFrom);
-  const through = sharedLive && needsEarlier && sharedFrom !== undefined ? sharedFrom - 1 : null;
-  useSharedHistoryBackfill(client, poolKeys, through);
-  const query = useQueries({
+  return useQueries({
     queries: poolKeys.map((poolKey) => ({
       queryKey: poolTradesKey(poolKey),
       queryFn: async ({ signal }: { signal: AbortSignal }) => newestRead(client, poolKey, await readRecentPoolTrades(poolKey, signal, null)),
@@ -163,7 +154,7 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
       enabled: !sharedLive || poolKey === chartPoolKey,
       refetchInterval: sharedLive && poolKey !== chartPoolKey
         ? false
-        : poolRefetchInterval(poolKey === chartPoolKey ? chart.live : other.live, poolKey, polling.refetchInterval),
+        : poolRefetchInterval(live, poolKey, polling.refetchInterval),
     })),
     // Keep the usable rows while each pool catches up independently.
     combine: (results) => {
@@ -180,14 +171,41 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
       };
     },
   }, client);
+}
+
+function missingHistoryThrough(tape: SharedCoinTape): number | null {
+  if (!tape.live || !tape.data) return null;
+  const from = tape.data.coverage[0].fromCheckpoint;
+  if (from === 0) return null;
+  const oldest = tape.data.swaps[POOL_TRADES_LOOKBACK - 1];
+  return !oldest || cursorCheckpoint(oldest.cursor)! < from ? from - 1 : null;
+}
+
+export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chartPoolKey: VenuePoolKey, tape: SharedCoinTape) {
+  const { live: sharedLive, data } = tape;
+  const swaps = data?.swaps;
+  const client = useAppQueryClient();
+  const liveScreen = useLiveScreen();
+  // Chart markers retain a primary-pool window when the coin-wide tape fills with other venues.
+  const chartPools = useMemo(() => [chartPoolKey], [chartPoolKey]);
+  const otherPools = poolKeys.filter((poolKey) => poolKey !== chartPoolKey);
+  const withinBudget = poolKeys.length <= MARKET_STREAM_BUDGET.maxPoolsPerClient;
+  const chart = useLiveTrades(client, chartPools, liveScreen && (withinBudget || sharedLive));
+  const other = useLiveTrades(client, otherPools, liveScreen && withinBudget && !sharedLive);
+  const through = missingHistoryThrough(tape);
+  useSharedHistoryBackfill(client, poolKeys, through);
+  const query = useHistoricalPoolTrades({
+    client, poolKeys, chartPoolKey, sharedLive, through, live: new Set([...chart.live, ...other.live]),
+  });
   const shared = useMemo((): TradeView | null => swaps ? {
     rows: swaps.map(coinSwapRow),
     quotes: new Map(swaps.map((swap) => [swap.cursor, coinSwapUnits(swap)])),
   } : null, [swaps]);
+  const sharedChartRows = data?.chartRows ?? NO_TRADES;
   const chartRows = useMemo(() => {
     const poolRows = withLiveRows(query.chartRows, chart.streamed.get(chartPoolKey) ?? NO_TRADES);
-    return shared ? withLiveRows(poolRows, shared.rows.filter((row) => row.source === chartPoolKey)) : poolRows;
-  }, [query.chartRows, chart.streamed, chartPoolKey, shared]);
+    return withLiveRows(poolRows, sharedChartRows);
+  }, [query.chartRows, chart.streamed, chartPoolKey, sharedChartRows]);
   const fallback = withLiveRows(query.rows, [...chart.streamed.values(), ...other.streamed.values()].flat());
   const pinned = outsideSharedTape(fallback, data, sharedLive);
   const recent = shared ? { rows: withLiveRows(shared.rows, pinned), quotes: shared.quotes } : { rows: pinned };

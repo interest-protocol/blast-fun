@@ -8,9 +8,11 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { blastUiRoot } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { cursorCheckpoint, tabMarketStream, type CoinTapeCoverage } from "#web/components/launchpad/market-stream-hub.ts";
+import { withLiveRows } from "./indexed-pool-live.ts";
 
 export function coinSwapUnits(swap: MarketCoinSwap) {
   const quote = createQuoteOf(swap.quote_type) ?? coreCoin(swap.quote_type);
@@ -47,6 +49,8 @@ function solidCue(swap: MarketCoinSwap, fresh: boolean): SolidCue {
 type Tape = Readonly<{
   coin: string;
   swaps: readonly MarketCoinSwap[];
+  chartPool: VenuePoolKey;
+  chartRows: readonly ActivityRow[];
   coverage: readonly [CoinTapeCoverage, ...CoinTapeCoverage[]];
   cue: SolidCue | null;
 }>;
@@ -73,7 +77,7 @@ export function latestCoinTapeCue(tape: SharedCoinTape, history: SolidCue | null
 }
 
 /** One subscription drives the quiet recent list and the single foreground cue. */
-export function useSharedCoinTape(coin: string, enabled: boolean): SharedCoinTape {
+export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled: boolean): SharedCoinTape {
   const [tape, setTape] = useState<Tape | null>(null);
   const [readyCoin, setReadyCoin] = useState<string | null>(null);
   const sounded = useRef<{ coin: string; cursor: string } | null>(null);
@@ -91,7 +95,7 @@ export function useSharedCoinTape(coin: string, enabled: boolean): SharedCoinTap
         coinTape: (swaps, arrival, { fromCheckpoint, throughCheckpoint }) => {
           const fresh = arrival !== null && arrival.timestamp_ms >= visibleSince && !document.hidden && solidFresh(arrival.timestamp_ms, Date.now());
           setTape((prior) => {
-            const preceding = prior?.coin === coin ? prior : null;
+            const preceding = prior?.coin === coin && prior.chartPool === chartPool ? prior : null;
             const earlier = preceding?.swaps.filter((swap) => cursorCheckpoint(swap.cursor)! < fromCheckpoint)
               .slice(0, COIN_SWAP_TAPE_LIMIT - swaps.length) ?? [];
             const checkpoints = earlier.map((swap) => cursorCheckpoint(swap.cursor)!);
@@ -100,8 +104,14 @@ export function useSharedCoinTape(coin: string, enabled: boolean): SharedCoinTap
               .filter((span) => checkpoints.some((checkpoint) => coveredCheckpoint(span, checkpoint)))
               .map((span) => ({ ...span, throughCheckpoint: Math.min(span.throughCheckpoint, fromCheckpoint - 1) })) ?? [];
             const recent = [...swaps, ...earlier];
+            const retainedChartRows = preceding?.chartRows ?? [];
+            const newChartRows = swaps.filter((swap) =>
+              `${swap.venue}:${swap.pool_id}` === chartPool &&
+              !retainedChartRows.some((row) => row.position === swap.cursor),
+            ).map(coinSwapRow);
             return {
               coin, coverage: [{ fromCheckpoint, throughCheckpoint }, ...priorCoverage], swaps: recent,
+              chartPool, chartRows: newChartRows.length ? withLiveRows(retainedChartRows, newChartRows) : retainedChartRows,
               cue: recent[0] ? solidCue(recent[0], fresh) : null,
             };
           });
@@ -112,10 +122,10 @@ export function useSharedCoinTape(coin: string, enabled: boolean): SharedCoinTap
       subscription.stop();
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [coin, enabled]);
+  }, [coin, chartPool, enabled]);
 
   const live = enabled && readyCoin === coin;
-  const current = tape?.coin === coin ? tape : null;
+  const current = tape?.coin === coin && tape.chartPool === chartPool ? tape : null;
   const cue = current?.cue ?? null;
   useEffect(() => {
     if (!live || !cue?.fresh || document.hidden) return;
