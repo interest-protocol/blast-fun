@@ -47,6 +47,8 @@ export type WebConfig = Readonly<{
   gate: GateConfig;
   /** Null until `BLAST_EDGE_SECRET` is set: every page then gets its own random nonce at the origin. */
   edge: EdgeConfig | null;
+  /** `BLAST_DEV_SITE_PASSWORD`, set only on the Vercel dev environment. */
+  devSitePassword: string | null;
   coinShareImageConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
@@ -92,6 +94,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     relay,
     gate: gateConfig(environment, production),
     edge: edgeConfig(environment),
+    devSitePassword: optionalSecret(environment, "BLAST_DEV_SITE_PASSWORD"),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),

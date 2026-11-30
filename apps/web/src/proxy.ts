@@ -1,5 +1,5 @@
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
-import { NextResponse, userAgent, type NextRequest } from "next/server";
+import { NextResponse, userAgent, type NextRequest, type ProxyConfig } from "next/server";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { CANONICAL_REDIRECT_MAX_AGE, canonicalHostRedirect } from "@blast/core/lib/site-origin.ts";
 import { presaleConnectSources } from "#web/components/presale/config.ts";
@@ -19,6 +19,7 @@ import {
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import { isDevSite, protectDevSite } from "#web/lib/web-security/dev-site-access.ts";
 import {
   EDGE_CACHE_HEADER,
   EDGE_KEY_HEADER,
@@ -69,6 +70,8 @@ const PNL_CARD_PAGE = /^\/card\/pnl\/[^/]+$/;
 // instead (`createContentSecurityPolicy`). Only pages built entirely from
 // source content belong here; every other page keeps the nonce.
 const PRERENDERED_PAGES = new Set(["/privacy", "/terms"]);
+const RESERVED_PATH = /^\/(?:api|mission-control|card|coin|launch|presale|sign-in|settings)(?:\/|$)/;
+const PUBLIC_ASSET = /^\/_next\/|\.[a-zA-Z0-9]+$/;
 
 function randomNonce(): string {
   return crypto.randomUUID().replaceAll("-", "");
@@ -125,6 +128,19 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * cache: the Worker sets that cookie itself (`apps/edge`).
  */
 export function proxy(request: NextRequest) {
+  if (isDevSite(request)) {
+    return protectDevSite(request, webConfig().devSitePassword, (admitted) => {
+      const { pathname } = admitted.nextUrl;
+      if (PUBLIC_ASSET.test(pathname) && !RESERVED_PATH.test(pathname)) {
+        return NextResponse.next({ request: { headers: admitted.headers } });
+      }
+      return blastProxy(admitted, false);
+    });
+  }
+  return blastProxy(request);
+}
+
+function blastProxy(request: NextRequest, allowEdgeCache = true) {
   // The apex belongs on the canonical host. Answering it here, before anything
   // reads a cookie or a credential, lets the redirect carry a long
   // `Cache-Control`, so a returning visitor spends no round trip on it.
@@ -159,7 +175,7 @@ export function proxy(request: NextRequest) {
       randomNonce(),
     );
   }
-  const edge = gate.kind === "page" && isEdgeRequest(request);
+  const edge = allowEdgeCache && gate.kind === "page" && isEdgeRequest(request);
   const response = routeRequest(request, randomNonce());
   const cookie = gate.kind === "page" && !edge ? pageGateCookie(request, { gate: webConfig().gate }) : null;
   if (cookie) response.headers.append("Set-Cookie", cookie);
@@ -258,7 +274,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   );
 }
 
-export const config = {
+export const config: ProxyConfig = {
   // Run the policy on retired Mission URLs and reserved app namespaces even
   // when a path has an extension. Public assets and framework chunks bypass it.
   matcher: [
@@ -271,5 +287,6 @@ export const config = {
     "/presale/:path*",
     "/sign-in/:path*",
     "/settings/:path*",
+    { source: "/:path*", has: [{ type: "host", value: "dev\\.blast\\.fun\\.?" }] },
   ],
 };
