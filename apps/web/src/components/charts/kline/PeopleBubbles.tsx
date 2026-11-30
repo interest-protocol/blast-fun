@@ -26,6 +26,7 @@ import styles from "./PeopleBubbles.module.css";
 export const BUBBLE_SIZE = 20;
 const bubbleSize = (plotWidth: number) => plotWidth < 560 ? 18 : BUBBLE_SIZE;
 const NO_PROFILES: ReadonlyMap<string, SeenProfile> = new Map();
+const NO_PEOPLE: readonly Person[] = [];
 /** A card opens over its bubble, away from the price under it. */
 const CARD_POSITION = { side: "top", sideOffset: 6, collisionPadding: 12, className: styles.cardLayer } as const;
 const EDGE = 12;
@@ -50,32 +51,36 @@ export function BubbleStage({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.stage}>{children}</div>;
 }
 
+/** The axis and the marker layer use the same set of eligible trades. */
+export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null): readonly Person[] {
+  const activity = useWalletTrades();
+  const deployer = useLaunchWallet();
+  const account = useContext(SocialAccountContext)?.account ?? null;
+  const walletKey = account?.wallets.map((wallet) => wallet.address.toLowerCase()).join(",") ?? "";
+  const own = useMemo(() => new Set(walletKey ? walletKey.split(",") : []), [walletKey]);
+  const callsign = account?.callsign;
+  return useMemo(() => enabled
+    ? barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, interval)
+    : NO_PEOPLE, [enabled, coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
+}
+
 /**
  * Each trader as an avatar on their trade's bar. Reads only what the page already
  * has: the activity rows, the trade list's trader-profile answers and the viewer's
  * own account. It makes no requests of its own, so the viewer's own trades show
  * when the account is loaded and the trade is among the activity rows.
  */
-export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, subscribePriceRange, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, people, allVenues, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
-  bars: readonly Bar[];
-  interval?: CandleInterval;
-  coinTrades: readonly PersonTrade[] | null;
-  quoteDecimals: number | null;
-  quoteUsd: string | null;
+  people: readonly Person[];
+  allVenues: boolean;
   subscribePriceRange: (listener: () => void) => () => void;
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
 }>) {
-  const activity = useWalletTrades();
-  const deployer = useLaunchWallet();
-  const allVenues = coinTrades !== null;
   const account = useContext(SocialAccountContext)?.account ?? null;
   const seen = useSeenTraderProfiles(!allVenues);
-  const walletKey = account?.wallets.map((wallet) => wallet.address.toLowerCase()).join(",") ?? "";
-  const own = useMemo(() => new Set(walletKey ? walletKey.split(",") : []), [walletKey]);
   const callsign = account?.callsign, avatarUrl = account?.avatar_url;
-  const people = useMemo(() => barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, interval), [coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
   const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange);
