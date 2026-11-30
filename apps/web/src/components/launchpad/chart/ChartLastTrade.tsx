@@ -28,9 +28,10 @@ const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts
 type LastTrade = Pick<ChartTradeCue, "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null }>;
 
 /** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", playSound = false }: Readonly<{
+export function ChartLastTrade({ placement = "chart", playSound = false, ageOnly = false }: Readonly<{
   placement?: TradePlacement;
   playSound?: boolean;
+  ageOnly?: boolean;
 }> = {}) {
   const source = useContext(ChartTradeContext);
   const history = useLatestActivityTrade();
@@ -43,7 +44,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
-    placement={placement} playSound={playSound} largeBuy={largeBuy} />;
+    placement={placement} playSound={playSound} largeBuy={largeBuy} ageOnly={ageOnly} />;
 }
 
 /**
@@ -98,7 +99,7 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
 }
 
-function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound, largeBuy }: Readonly<{
+function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound, largeBuy, ageOnly }: Readonly<{
   trade: LastTrade | null;
   usd: string | null;
   cue: ChartTradeCue | null;
@@ -107,6 +108,7 @@ function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound
   placement: TradePlacement;
   playSound: boolean;
   largeBuy: boolean;
+  ageOnly: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const headline = placement === "headline";
@@ -122,8 +124,8 @@ function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound
   const status = useTradeNotice(headline ? cue : null, playSound, highlight);
   return <div className={styles.slot} data-chart-last-trade={placement} data-idle={!trade || undefined}>
     <span className={styles.label} data-idle={!trade || undefined}>Last trade{trade && <> <TradeAge at={trade.timestampMs} /></>}</span>
-    <span aria-hidden="true" className={styles.measure} data-width-sample={widthSample} />
-    {trade && <LastTradeValue trade={trade} usd={usd} decimals={decimals} symbol={symbol} hidden={amountsHidden} highlight={highlight} fill={fill} />}
+    {!ageOnly && <span aria-hidden="true" className={styles.measure} data-width-sample={widthSample} />}
+    {trade && !ageOnly && <LastTradeValue trade={trade} usd={usd} decimals={decimals} symbol={symbol} hidden={amountsHidden} highlight={highlight} fill={fill} />}
     {headline && <span className="sr-only" role="status" ref={status} />}
   </div>;
 }

@@ -214,8 +214,14 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
     const changes = symbolChanged || periodChanged ? null : barChanges(shown.current, bars);
     if (changes?.kind === "update" && push.current) {
+      const resumed = !moved.current && !view.priceRange.get() && view.away.get() !== null
+        && changes.bars.some((bar) => bar.volume > 0);
       shown.current = changes.kept;
       for (const bar of changes.bars) push.current({ ...bar });
+      if (resumed) {
+        current.scrollToRealTime();
+        moved.current = false;
+      }
       return;
     }
     const preserve = moved.current && !periodChanged;
@@ -231,7 +237,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       current.setTimezone(chartZone(interval));
       current.setPeriod(period);
     }
-    if (!symbolChanged && !periodChanged) current.resetData();
+    if (changes !== null) current.resetData();
     // Restore after the data loader and new axis labels have laid out. A correction
     // must not move the timestamp the viewer was inspecting or change their zoom.
     let active = true;
@@ -240,8 +246,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       if (anchor) {
         current.setBarSpace(spacing);
         current.scrollToTimestamp(anchor.timestamp);
-        const x = (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
-        current.scrollByDistance(anchorX - x);
+        // Scrolling queues the price-axis width measurement; compensate only after it.
+        queueMicrotask(() => {
+          if (!active || chart.current !== current) return;
+          const x = (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
+          current.scrollByDistance(anchorX - x);
+          moved.current = preserve;
+        });
       } else {
         fitBars(current, host.current, bars.length, true);
       }

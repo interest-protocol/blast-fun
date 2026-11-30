@@ -13,6 +13,9 @@ For a site-wide pass on concise dates, icons, and semantic color, use [Blast fro
 
 ## Competitive benchmark gate
 
+Treat a trading header as one information hierarchy. Put identity, address and useful links together; group market cap, price and available market facts; place controls directly above the plot. A single secondary fact must not create an otherwise empty row. Trade age belongs beside price context, with full trade details in the chart or activity. On narrow containers, fold secondary metadata into a working Details control before reducing type or touch targets. Verify short screens with the actual fixed Trade dock mounted, including after hydration.
+
+
 Before designing a new or substantially changed screen, inspect at least two leading
 products for the same task. For trading, inspect Axiom, Fomo, Pump.fun and Viper;
 record any inaccessible surface instead of claiming it was checked. Use the
@@ -47,6 +50,8 @@ before release; a gap must be fixed or explicitly accepted by the user.
 - Verify real app components and data at 320, 407, 768, 1054 and 1414 px in both
   themes. Text stays at least 12 px and coarse-pointer targets at least 44 px.
   Tighten excess gutters and repeated headings without sacrificing readability.
+- After deployment, repeat the breakpoint and interaction checks on the live production URL;
+  a preview or a green build is not proof of the deployed experience.
 - The independent reviewer checks the benchmark evidence and interactions as
   well as captures. Screenshots alone cannot satisfy acceptance.
 

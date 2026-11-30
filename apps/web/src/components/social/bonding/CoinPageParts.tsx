@@ -27,7 +27,7 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, compact = false }: Readonly<{
+export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
   name: string | null;
   symbol: string | null;
@@ -37,6 +37,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   actions?: ReactNode;
   children?: ReactNode;
   compact?: boolean;
+  metadataInChart?: boolean;
 }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return (
@@ -52,8 +53,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
         </span>}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
-          {children}
-          <CoinTypeTag coinType={coin.coinType} />
+          {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} /></>}
         </span>}
       />
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}
@@ -190,11 +190,12 @@ export function Fact({ label, children, timing }: Readonly<{ label: string; chil
 }
 
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
   volume?: string | null; volumeFigure?: ReactNode;
+  supply?: ReactNode;
   venue?: string | null; tradeId?: string | null;
   timing?: NumberTiming;
 }>) {
@@ -202,15 +203,38 @@ export function MarketOverview({
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
-  if (fdvValue == null && holdersValue == null && volumeValue == null && !venue) return null;
+  if (fdvValue == null && holdersValue == null && volumeValue == null && supply == null && !venue) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
       {fdvValue == null ? null : <Fact label="FDV" timing={fdvTiming}>{fdvValue}</Fact>}
       {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}
       {volumeValue == null ? null : <Fact label="Volume 24h">{volumeValue}</Fact>}
+      {supply == null ? null : <Fact label="Supply">{supply}</Fact>}
       {venue ? <Fact label="DEX"><DexIdentity venue={venue} iconOnly size={18} /></Fact> : null}
     </dl>
   </section>;
+}
+
+function CoinPriceCurrencyControl() {
+  const currency = useCoinPriceCurrency();
+  if (!currency) return null;
+  return <Segmented label="Price currency" size="sm"
+    options={[["usd", "USD"], ["quote", currency.quoteSymbol]]}
+    value={currency.currency} onChange={currency.setCurrency}
+    optionDisabled={(choice) => choice === "usd" && currency.rate === null && !currency.reading} />;
+}
+
+/** One terminal header: identity, live figures and market facts, with copyable metadata below. */
+export function CoinChartHeader({ identity, price, stats, metadata, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; stats?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+}>) {
+  return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
+    <div className={styles.headerIdentity}>{identity}</div>
+    <div className={styles.headerMetadata}>{metadata}</div>
+    <div className={styles.headerPrice}>{price}</div>
+    {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
+    {stats && <div className={styles.headerStats}>{stats}</div>}
+  </div>;
 }
 
 /**

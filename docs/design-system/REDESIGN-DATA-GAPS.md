@@ -20,6 +20,8 @@ Status values:
 
 | Surface | Element | Data needed | Status | Notes |
 | --- | --- | --- | --- | --- |
+| Coin chart header | View count | A defined, deduplicated public token-page view metric | gap | No view-count field exists in the coin page contract. Do not invent a count or reuse holder count. |
+| Coin chart header | Bubble map | A supported Sui holder-relationship map and verified token URL | gap | Bubblemaps’ published v2 chain list does not include Sui as checked 2026-11-30. Keep the existing Holders view; omit a dead map control. |
 | Coin page | Cetus pool trading fee | Fee rate of the canonical Cetus pool | gap | The launch records the tick spacing. The indexer returns a null fee rate for that tier. The page leaves out the fee until an authoritative rate is available. |
 | Blast V1 coin pages | Trades, Holders, rolling 24-hour USD pool volume and original launch details | An indexed trade tape with historical USD values, holder snapshots, and original launch records | gap | V1 shows current pool price, FDV, DEX, pool fee, total supply and coin description when available. Chart history comes from the registered Cetus and Bluefin pools, starting with new swaps after indexing was enabled. |
 | Portfolio | Held-coin rows that open their coin | A launch id (or another coin-page key) for each held coin | done (#1102) | `GET /api/social/me/portfolio/coins` gives each shown row its `launch_id` (one indexed lookup per row on the page). A presale token opens `/presale/<id>`, a Blast launch coin `/coin/<launch_id>`, SUI, USDC and other priced or curated coins the coin sheet; an unpriced, uncurated coin stays plain text. |
