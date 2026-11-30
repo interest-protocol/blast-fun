@@ -307,6 +307,7 @@
 }
 @container (width < 21rem) {
   .terminalHeader .identity h1 { font-size: 1.25rem; }
+  .terminalHeader .coinName { column-gap: .25rem; }
 }
 
 /* Trade age shares the price caption; the full trade belongs in the chart and Trades list. */
@@ -341,6 +342,7 @@
     padding-block-end: .25rem;
   }
   .terminalHeader .identity h1 { font-size: 1.25rem; }
+  .terminalHeader .coinName { column-gap: .25rem; }
   .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
   .headerPrice .marketPrice { display: grid; justify-items: end; gap: .125rem; text-align: end; }
   .headerPrice .marketPrice::before { display: none; }
