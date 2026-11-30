@@ -72,14 +72,35 @@ export const marketCoinSwapSchema = z.object({
 });
 export type MarketCoinSwap = Readonly<z.infer<typeof marketCoinSwapSchema>>;
 
+export const marketCoinSwapCoverageSchema = z.object({
+  from_checkpoint: z.number().int().nonnegative(),
+  through_checkpoint: z.number().int().nonnegative(),
+}).refine((coverage) => coverage.from_checkpoint <= coverage.through_checkpoint);
+
 export const marketCoinSwapSnapshotSchema = z.object({
   applied_checkpoint: z.number().int().nonnegative(),
-  coverage: z.object({
-    from_checkpoint: z.number().int().nonnegative(),
-    through_checkpoint: z.number().int().nonnegative(),
-  }).refine((coverage) => coverage.from_checkpoint <= coverage.through_checkpoint).nullable(),
+  coverage: marketCoinSwapCoverageSchema.nullable(),
   swaps: z.array(marketCoinSwapSchema).max(50),
 });
+
+/** Same recent window as the present coin trade list. One reset may span several socket messages. */
+export const COIN_SWAP_TAPE_LIMIT = 20;
+export const marketCoinTapeFrameSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("snapshot"),
+    coin: displayPriceCoinSchema,
+    checkpoint: z.number().int().nonnegative(),
+    from_checkpoint: z.number().int().nonnegative(),
+    /** The last whole checkpoint. Live rows above it can be in the snapshot's tail. */
+    complete_checkpoint: z.number().int().nonnegative().optional(),
+    part: z.number().int().min(0).max(COIN_SWAP_TAPE_LIMIT - 1),
+    last: z.boolean(),
+    swaps: z.array(marketCoinSwapSchema).max(COIN_SWAP_TAPE_LIMIT),
+  }),
+  z.object({ kind: z.literal("swap"), swap: marketCoinSwapSchema }),
+  z.object({ kind: z.literal("unavailable"), coin: displayPriceCoinSchema }),
+]);
+export type MarketCoinTapeFrame = Readonly<z.infer<typeof marketCoinTapeFrameSchema>>;
 
 export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,

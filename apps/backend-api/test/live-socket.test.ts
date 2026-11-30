@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { COIN_SWAP_TAPE_LIMIT, MARKET_STREAM_BUDGET, marketCoinTapeFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
@@ -741,7 +742,7 @@ test("a set on the real relay is answered before the added pool's catch-up, then
   }
 });
 
-test("Home shares a fenced coin stream and emits once per economic swap while chart frames continue", async () => {
+test("Home and detail share a fenced coin stream and chart frames continue", async () => {
   const market = INDEXED_POOL_COINS.find(({ poolKey }) => poolKey.startsWith("bluefin:"));
   assert.ok(market);
   const topic = `coin_swaps:${market.coinType}`;
@@ -783,6 +784,12 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
     }));
     return until(() => answers(client).some((answer) => answer.seq === seq && answer.ok));
   };
+  const watchTape = (client: Client, seq: number, swapCoin: string | null) => {
+    client.ws.send(JSON.stringify({
+      op: "set", seq, pools: [], price_coins: [], presale: null, swap_coin: swapCoin,
+    }));
+    return until(() => answers(client).some((answer) => answer.seq === seq && answer.ok));
+  };
   const subscriptions = () => operations.filter(({ op, topics }) => op === "subscribe" && topics?.includes(topic));
   const coinSnapshot = (request_id: number | undefined, checkpoint: number, swaps: object[] = []) => receive({
     type: "snapshot", topic, request_id, ...envelope(checkpoint, swaps.length ? `${checkpoint}:1:0:1` : `${checkpoint}:0:0:0`),
@@ -806,9 +813,16 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
         ...envelope(checkpoint, cursor), pool_key: market.poolKey, kind: "swap",
         coin: market.coinType, quote: SUI_POOL_QUOTE.coinType, price: "1", quote_amount: "99100000",
         meme_amount: "100", volume_usd: "12", side: "buy",
+        ...(coin_swap_source === "alternate" ? { coin_swap_alternate: true } : {}),
       },
     });
   };
+  const tape = (client: Client) => client.messages
+    .filter((message) => message.startsWith("event: coin_tape\n"))
+    .map((message) => {
+      assert.ok(Buffer.byteLength(message) <= MARKET_STREAM_BUDGET.maxChunkBytes);
+      return marketCoinTapeFrameSchema.parse(JSON.parse(message.slice("event: coin_tape\ndata: ".length)));
+    });
   const cues = (client: Client) => client.messages
     .filter((message) => message.startsWith("event: trade_cue\n"))
     .map((message) => JSON.parse(message.slice("event: trade_cue\ndata: ".length)));
@@ -816,8 +830,10 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
     const chart = open(`pool=${market.poolKey}`);
     const first = open("activity=true");
     const second = open("activity=true");
-    await Promise.all([admitted(chart), admitted(first), admitted(second)]);
-    receive({ type: "hello", protocol: 1, coin_swaps: true, provenance: provenance(10) });
+    const detail = open("activity=true");
+    const later = open("activity=true");
+    await Promise.all([admitted(chart), admitted(first), admitted(second), admitted(detail), admitted(later)]);
+    receive({ type: "hello", protocol: 1, coin_swaps: true, coin_swap_coverage: true, provenance: provenance(10) });
     receive({ type: "pong" });
     receive({ type: "snapshot", topic: `pool:${market.poolKey}`, ...envelope(10, "10:0:0:0") });
     await watching(first, 1, true);
@@ -825,6 +841,7 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
     await watching(first, 2, false);
     await watching(second, 1, true);
     await watching(first, 3, true);
+    await watchTape(detail, 1, market.coinType);
     const [old, current] = subscriptions();
     assert.equal(subscriptions().length, 2, "both visible tabs share the active upstream subscription");
     assert.ok(old?.request_id && current?.request_id);
@@ -835,13 +852,20 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
     const preFence = swaps(11, 0);
     receive({ type: "error", topics: [topic], request_id: old.request_id });
     receive({ type: "snapshot_unavailable", topic, request_id: old.request_id, reason: "unavailable" });
-    coinSnapshot(current.request_id, 11, [preFence]);
+    const quote = `${SUI_POOL_QUOTE.coinType}<${"a".repeat(940)}>`;
+    const recent = [preFence, ...Array.from({ length: COIN_SWAP_TAPE_LIMIT - 1 }, (_, index) => ({
+      ...preFence, cursor: `10:1:${COIN_SWAP_TAPE_LIMIT - index}:0`, timestamp_ms: 10_000,
+      quote_type: quote, quote_amount: "9".repeat(128), base_amount: "9".repeat(128), usd_value: "9".repeat(128),
+    }))];
+    coinSnapshot(current.request_id, 11, recent);
     swaps(12, 0, true);
     poolTrade(13, 0, "canonical");
     swaps(13, 0);
     poolTrade(13, 1, "alternate");
     poolTrade(13, 2, "canonical");
     swaps(13, 2);
+    swaps(13, 2);
+    await watchTape(later, 1, market.coinType);
     // All reports have the same digest. The new writer's alternate is ignored, but an
     // untagged legacy fill from a rolled-back writer still produces a cue.
     poolTrade(14, 0);
@@ -856,6 +880,31 @@ test("Home shares a fenced coin stream and emits once per economic swap while ch
       assert.equal(cues(client)[0]?.quote_type, SUI_POOL_QUOTE.coinType);
     }
     assert.equal(cues(chart).length, 0, "the coin activity does not replace the chart's pool frames");
+    assert.ok(chart.messages.some((message) => message.includes('"coin_swap_alternate":true')),
+      "the alternate still reaches the chart with its original cursor");
+    await until(() => tape(detail).length === 6 && tape(later).length === 4);
+    for (const home of [first, second, chart]) {
+      assert.deepEqual(tape(home), []);
+    }
+    assert.deepEqual(cues(detail), []);
+    assert.deepEqual(tape(detail).flatMap((frame) => frame.kind === "snapshot" ? frame.swaps : []), recent);
+    assert.deepEqual(tape(detail).filter((frame) => frame.kind === "snapshot").map(({ part, last }) => [part, last]), [
+      [0, false], [1, false], [2, false], [3, true],
+    ]);
+    assert.deepEqual(tape(detail).flatMap((frame) => frame.kind === "swap" ? [frame.swap.cursor] : []), ["13:1:0:0", "13:1:2:0"]);
+    assert.deepEqual(tape(later).flatMap((frame) => frame.kind === "snapshot" ? frame.swaps.slice(0, 6) : []).slice(0, 3).map(({ cursor }) => cursor), [
+      "13:1:2:0", "13:1:0:0", "11:1:0:0",
+    ]);
+    assert.deepEqual(tape(later).filter((frame) => frame.kind === "snapshot").map(({ checkpoint, complete_checkpoint }) => [checkpoint, complete_checkpoint]),
+      [[13, 11], [13, 11], [13, 11], [13, 11]], "a late join can see the live tail without claiming its whole checkpoint");
+    assert.equal(subscriptions().length, 2, "both detail tabs use the same upstream coin topic as Home");
+    await watchTape(detail, 2, null);
+    swaps(15, 0);
+    await until(() => tape(later).some((frame) => frame.kind === "swap" && frame.swap.cursor === "15:1:0:0"));
+    assert.equal(tape(detail).length, 6, "leaving a detail drops its coin tape");
+    receive({ type: "pong", market_checkpoint: 16, coin_swap_coverage: null });
+    await until(() => tape(later).at(-1)?.kind === "unavailable");
+    assert.equal(later.ws.readyState, WebSocket.OPEN, "a writer that no longer reports swaps does not disrupt the chart socket");
   } finally {
     server.stop(true);
   }

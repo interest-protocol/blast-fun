@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { MARKET_STREAM_BUDGET, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
@@ -21,7 +21,7 @@ function trade(checkpoint: number, part = 2, summary: unknown = { holders: check
   return { type: "trade", cursor: `${checkpoint}:1:0:${part}`, checkpoint, timestamp_ms: NOW + checkpoint, provenance: wireProvenance(checkpoint), summary, trade: { cursor: `${checkpoint}:1:0:${part}`, timestamp_ms: NOW + checkpoint, digest: "1".repeat(32), pool_key: CURVE, venue: "blast_curve", trader: null, side: "buy", kind: "buy", quote_amount: "5", meme_amount: "3", price: "2", volume_usd: null, venue_swap: null } };
 }
 
-type SetFrame = { op: "set"; seq: number; pools: string[]; price_coins: string[]; presale: string | null };
+type SetFrame = { op: "set"; seq: number; pools: string[]; price_coins: string[]; presale: string | null; swap_coin?: string | null };
 
 class Source implements MarketEventSource {
   closed = false;
@@ -42,8 +42,8 @@ class Source implements MarketEventSource {
   sets(): SetFrame[] { return this.sent.map((text) => JSON.parse(text) as SetFrame); }
   /** Answers the last `set` as the relay does: `held` is what the socket now holds. */
   answer(refusal?: Readonly<{ reason: string; retry_ms: number; held: Readonly<{ pools: string[]; price_coins: string[]; presale: string | null }> }>): void {
-    const { seq, pools, price_coins, presale } = this.sets().at(-1)!;
-    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { pools, price_coins, presale } });
+    const { seq, pools, price_coins, presale, swap_coin } = this.sets().at(-1)!;
+    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { pools, price_coins, presale, swap_coin: swap_coin ?? undefined } });
   }
 }
 
@@ -1821,4 +1821,107 @@ test("a sale admitted while the reader lags can take the next trade when the sam
   socket.emit("presale", { type: "presale_pool_swap", presale_id: sale, cursor: "21:0:0:0",
     timestamp_ms: NOW, coin_atoms: "10", quote_atoms: "2", pool_key: VENUE, side: "buy" });
   assert.deepEqual(trades, ["21:0:0:0"]);
+});
+
+test("the coin tape restores recent fills quietly and cues the next visible fill once", async () => {
+  const market = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!;
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  const deliveries: { rows: string[]; fresh: string | null }[] = [];
+  const subscribe = () => s.hub.subscribe({ pools: [], swapCoin: market.coinType, expected: null, listener: {
+    state: (state) => states.push(state),
+    coinTape: (swaps, fresh) => deliveries.push({ rows: swaps.map((swap) => swap.cursor), fresh: fresh?.cursor ?? null }),
+  } });
+  const fill = (checkpoint: number, position: number): MarketCoinSwap => ({
+    coin_type: market.coinType,
+    cursor: [checkpoint, 1, position, 0].join(":"),
+    timestamp_ms: NOW + checkpoint,
+    venue: "cetus",
+    pool_id: "0x" + "2".repeat(64),
+    digest: "1".repeat(32),
+    sender: "0x" + "3".repeat(64),
+    side: "buy",
+    base_amount: "100",
+    quote_type: SUI,
+    quote_amount: "200",
+    usd_value: "2",
+  });
+  const hello = (source: Source) => {
+    source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, coin_tape: true });
+    assert.equal(source.sets().at(-1)?.swap_coin, market.coinType);
+    source.answer();
+  };
+  const snapshot = (socket: Source, checkpoint: number, part: number, last: boolean, swaps: MarketCoinSwap[]) => {
+    socket.emit("coin_tape", { kind: "snapshot", coin: market.coinType, checkpoint, from_checkpoint: 1, part, last, swaps });
+  };
+  const arrived = (socket: Source, swap: MarketCoinSwap) => socket.emit("coin_tape", { kind: "swap", swap });
+
+  subscribe();
+  await settle();
+  const previous = s.source();
+  hello(previous);
+  snapshot(previous, 20, 0, false, [fill(19, 2)]);
+  assert.equal(deliveries.length, 0);
+  assert.notEqual(states.at(-1), "live");
+  snapshot(previous, 20, 1, true, [fill(18, 1)]);
+  assert.deepEqual(deliveries, [{ rows: ["19:1:2:0", "18:1:1:0"], fresh: null }]);
+  assert.equal(states.at(-1), "live");
+  arrived(previous, fill(21, 1));
+  arrived(previous, fill(21, 1));
+  assert.equal(deliveries.length, 2);
+  assert.equal(deliveries.at(-1)?.fresh, "21:1:1:0");
+  s.setVisible(false);
+  arrived(previous, fill(22, 1));
+  assert.equal(deliveries.at(-1)?.fresh, null);
+  s.setVisible(true);
+
+  previous.emit("error");
+  assert.notEqual(states.at(-1), "live");
+  s.advance(RECONNECT_MIN_MS);
+  assert.notEqual(s.source(), previous);
+  const current = s.source();
+  hello(current);
+  const before = deliveries.length;
+  arrived(previous, fill(25, 2));
+  arrived(current, fill(25, 2));
+  assert.equal(deliveries.length, before, "the current socket must first restore its baseline");
+  snapshot(current, 25, 0, true, [fill(24, 1), fill(22, 1), fill(21, 1)]);
+  assert.deepEqual(deliveries.at(-1), { rows: ["24:1:1:0", "22:1:1:0", "21:1:1:0"], fresh: null });
+  assert.equal(states.at(-1), "live");
+  arrived(current, fill(24, 1));
+  arrived(current, fill(26, 1));
+  arrived(current, fill(26, 2));
+  arrived(current, fill(26, 2));
+  assert.equal(deliveries.length, before + 3);
+  assert.deepEqual(deliveries.slice(before + 1).map(({ fresh }) => fresh), ["26:1:1:0", "26:1:2:0"]);
+  assert.deepEqual(deliveries.at(-1)?.rows, ["26:1:2:0", "26:1:1:0", "24:1:1:0", "22:1:1:0", "21:1:1:0"]);
+
+  current.emit("coin_tape", { kind: "unavailable", coin: market.coinType });
+  assert.equal(states.at(-1), "recovering");
+  arrived(current, fill(27, 1));
+  assert.equal(deliveries.length, before + 3);
+  snapshot(current, 28, 0, true, [fill(27, 1), fill(26, 2)]);
+  assert.deepEqual(deliveries.at(-1), { rows: ["27:1:1:0", "26:1:2:0"], fresh: null });
+
+  const setBefore = current.sets().length;
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: watcher([]).listener });
+  await settle();
+  assert.equal(current.sets().length, setBefore + 1);
+  const count = deliveries.length;
+  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
+  const detour = s.hub.subscribe({ pools: [], swapCoin: wal.coinType, expected: null, listener: {
+    state: () => undefined,
+    coinTape: () => assert.fail("WAL must not receive the held DEEP tape"),
+  } });
+  await settle();
+  arrived(current, fill(29, 1));
+  assert.equal(deliveries.length, count, "the route in front is not watching DEEP");
+  detour.stop();
+  await settle();
+  current.answer();
+  assert.deepEqual(deliveries.at(-1), { rows: ["29:1:1:0", "27:1:1:0", "26:1:2:0"], fresh: null });
+  assert.equal(current.sets().length, setBefore + 1, "the held topic never left");
+  assert.equal(states.at(-1), "live");
+  arrived(current, fill(30, 1));
+  assert.equal(deliveries.at(-1)?.fresh, "30:1:1:0");
 });

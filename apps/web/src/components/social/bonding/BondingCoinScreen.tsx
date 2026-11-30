@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
+import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { IndexedPoolTrades } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
@@ -714,7 +715,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
   useReportListening(live.live);
   const discovery = useLegacyMarket(coinType, !major, useLiveListening());
-  const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen);
+  const tape = useSharedCoinTape(coinType, liveScreen);
+  const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
+  const cue = latestCoinTapeCue(tape, solid.history, solid.cue);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
@@ -724,13 +727,13 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
         <div className={styles.market}>
-          <ChartCard head={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={!major} activity={<SolidActivity cue={solid.cue} />} />}
+          <ChartCard head={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={!major} activity={<SolidActivity cue={cue} />} />}
             foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
           <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
             volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />
           <Card title="Trades">
             <SectionBoundary subject="trades" key={poolKeys.join()}>
-              <IndexedPoolTrades poolKeys={poolKeys} units={units} onLatest={solid.history} />
+              <IndexedPoolTrades poolKeys={poolKeys} units={units} onLatest={solid.showHistory} tape={tape} />
             </SectionBoundary>
           </Card>
         </div>

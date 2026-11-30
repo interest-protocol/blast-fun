@@ -5,6 +5,7 @@ import { ingressAddress, type IngressTrust } from "@blast/core/lib/web-security/
 import { EVENT_CURSOR } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { verifyLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
+  displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
   MARKET_STREAM_PATH,
   marketStreamDiscovery,
@@ -14,12 +15,13 @@ import {
   marketStreamPriceCoins,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import {
   trackedCuePools,
-  trackedCueCoins,
+  trackedSwapCoins,
   type MarketSet,
   type MarketSubscription,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -102,7 +104,7 @@ export type LiveRelay = Readonly<{
   /** A new socket fits the relay's tables. */
   admits(pools: readonly string[], priceCoins: readonly string[]): boolean;
   /** An open socket may add these pools and coins. */
-  fits(pools: readonly string[], priceCoins: readonly string[], tradeCues?: boolean): boolean;
+  fits(pools: readonly string[], priceCoins: readonly string[], activity?: Pick<MarketSet, "tradeCues" | "swapCoin">): boolean;
   subscribe(
     request: Request,
     sink: HintSink,
@@ -152,6 +154,7 @@ export type LiveSocketData = {
   discovery?: boolean;
   homeRank?: boolean;
   tradeCues?: boolean;
+  swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
   relay?: MarketSubscription;
   lifetime?: ReturnType<typeof setTimeout>;
@@ -243,7 +246,7 @@ const strings = (value: unknown): value is string[] =>
  * cannot drift. `activity` stays as the socket opened. Throws on anything else.
  */
 export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
-  const { discovery, home_rank: homeRank, trade_cues: tradeCues, ...required } = frame;
+  const { discovery, home_rank: homeRank, trade_cues: tradeCues, swap_coin: swapCoin, ...required } = frame;
   const { seq, pools, price_coins: coins, presale } = required;
   const keys = Object.keys(required).sort().join();
   if (
@@ -257,6 +260,10 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     (presale !== null && typeof presale !== "string")
   ) {
     throw new Error("Invalid live set.");
+  }
+  const parsedSwapCoin = displayPriceCoinSchema.optional().safeParse(swapCoin ?? undefined);
+  if (!parsedSwapCoin.success || (parsedSwapCoin.data !== undefined && !indexedPoolCoin(parsedSwapCoin.data))) {
+    throw new Error("Invalid live swap coin.");
   }
   const params = new URLSearchParams({ activity: "true" });
   for (const pool of pools) {
@@ -277,6 +284,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
     ...(tradeCues === true ? { tradeCues: true } : {}),
+    ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
 }
 
@@ -477,6 +485,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.discovery = next.discovery;
     data.homeRank = next.homeRank;
     data.tradeCues = next.tradeCues;
+    data.swapCoin = next.swapCoin;
   };
 
   /** Removes stale topics first so refused additions cannot leave the old page subscribed. */
@@ -492,6 +501,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
+      ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
     if (
       kept.pools.length !== data.pools.length ||
@@ -499,7 +509,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
       kept.presale !== data.presale ||
       kept.discovery !== data.discovery ||
       kept.homeRank !== data.homeRank ||
-      kept.tradeCues !== data.tradeCues
+      kept.tradeCues !== data.tradeCues ||
+      kept.swapCoin !== data.swapCoin
     ) {
       take(data, kept);
       relay.set(kept);
@@ -636,6 +647,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
             ...(data.discovery ? { discovery: true } : {}),
             ...(data.homeRank ? { home_rank: true } : {}),
             ...(data.tradeCues ? { trade_cues: true } : {}),
+            ...(data.swapCoin ? { swap_coin: data.swapCoin } : {}),
           },
         })}\n\n`,
       );
@@ -666,12 +678,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const keptPoolTopics = new Set([
       ...kept.pools,
       ...trackedCuePools(kept.priceCoins, kept.tradeCues),
-      ...trackedCueCoins(kept.priceCoins, kept.tradeCues).map((coin) => `coin_swaps:${coin}`),
+      ...trackedSwapCoins(kept.priceCoins, kept).map((coin) => `coin_swaps:${coin}`),
     ]);
     const nextPoolTopics = new Set([
       ...next.pools,
       ...trackedCuePools(next.priceCoins, next.tradeCues),
-      ...trackedCueCoins(next.priceCoins, next.tradeCues).map((coin) => `coin_swaps:${coin}`),
+      ...trackedSwapCoins(next.priceCoins, next).map((coin) => `coin_swaps:${coin}`),
     ]);
     const poolJoins = [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool));
     const added = addedPools(data.rateKey, now);
@@ -679,7 +691,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (over > 0) {
       return answer("churn", added[over - 1]! + MINUTE_MS - now);
     }
-    if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next.tradeCues)) {
+    if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next)) {
       return answer("busy", SET_RETRY_MS.busy);
     }
     take(data, next);

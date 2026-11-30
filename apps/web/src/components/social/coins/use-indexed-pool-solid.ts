@@ -10,6 +10,7 @@ import { tabMarketStream, type MarketTrade } from "#web/components/launchpad/mar
 /** Observe the page's already-subscribed pools, including secondary pools such as SUI's Bluefin pool. */
 export function useIndexedPoolSolid(coin: string, pools: readonly string[], quote: PoolQuote, enabled: boolean) {
   const [latest, setLatest] = useState<Readonly<{ coin: string; cue: SolidCue }> | null>(null);
+  const [history, setHistory] = useState<Readonly<{ coin: string; cue: SolidCue }> | null>(null);
   const retain = (cue: SolidCue) => setLatest((prior) => (
     prior?.coin === coin && compareEventCursors(prior.cue.cursor, cue.cursor) >= 0 ? prior : { coin, cue }
   ));
@@ -28,13 +29,17 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
 
   return {
     cue: latest?.coin === coin ? latest.cue : null,
-    history(row: ActivityRow) {
-      if (row.kind !== "venue_buy" && row.kind !== "venue_sell") return;
-      const amount = row.amounts.quote === null ? null : solidNativeAmount(row.amounts.quote, quote.decimals, quote.symbol);
-      if (amount) retain({
+    history: history?.coin === coin ? history.cue : null,
+    showHistory(row: ActivityRow | null) {
+      if (!row || (row.kind !== "venue_buy" && row.kind !== "venue_sell") || row.amounts.quote === null) {
+        setHistory(null);
+        return;
+      }
+      const amount = solidNativeAmount(row.amounts.quote, quote.decimals, quote.symbol);
+      setHistory(amount ? { coin, cue: {
         cursor: row.position, kind: row.kind === "venue_buy" ? "buy" : "sell", amount,
         fresh: false, venue: row.source?.split(":")[0], large: solidLarge(row.volumeUsd),
-      });
+      } } : null);
     },
   };
 }
