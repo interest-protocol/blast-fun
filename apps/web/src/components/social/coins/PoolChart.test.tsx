@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
@@ -107,7 +108,6 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
     let restarted = false;
     const venueReply = Promise.withResolvers<Response>();
     const discovering = outcome === "venue" || outcome === "venue unavailable";
-    const migration = { ...CANDLES.migration, timestamp_ms: AT };
     let request: MarketStreamRequest | undefined;
     if (outcome === "recovery" || outcome === "restart") {
       const socket = installLiveSocket();
@@ -117,17 +117,23 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
         return { state: () => "connecting", ready: () => false, stop: () => {} };
       });
     }
-    const history = (interval: string, step: number) => {
-      const recent = Math.floor(AT / step) * step;
+    // One trade just inside 24h, with the preceding burst available in the history tail.
+    const lastTrade = candleBucketStart("5m", AT - 24 * 3_600_000) + 300_000;
+    const migration = { ...CANDLES.migration, timestamp_ms: lastTrade };
+    const trades = Array.from({ length: 10 }, (_, index) => lastTrade - (9 - index) * 300_000);
+    const history = (interval: CandleInterval) => {
+      const starts = [...new Set(trades.map(at => candleBucketStart(interval, at)))];
       return { ...CANDLES, interval, migration: null,
         provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
-        candles: [recent - 2 * 86_400_000, recent].map((bucket_start, index) => ({
-          ...CANDLES.candles[index], bucket_start, interval,
+        candles: starts.map(bucket_start => ({
+          ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start, interval,
         })),
       };
     };
+    let wideInterval: CandleInterval = "5m";
     const chart = await mount(t, (path, url) => {
       if (!path.endsWith("/candles")) return Response.json({}, { status: 404 });
+      const interval = url.searchParams.get("interval") as CandleInterval;
       if (discovering && path === CANDLE_PATH) {
         venueReads++;
         return venueReply.promise;
@@ -136,15 +142,16 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       if (checkpoint !== null) {
         recoveryReads++;
         if (outcome === "recovery") return Response.json({}, { status: 503 });
-        const answer = history("5m", 300_000);
+        const answer = history(interval);
         answer.provenance.checkpoint = Number(checkpoint);
         return Response.json(answer);
       }
-      if (url.searchParams.get("limit") !== "2000") return Response.json(history(url.searchParams.get("interval")!, 900_000));
+      if (url.searchParams.get("limit") !== "2000") return Response.json(history(interval));
       if (restarted) {
         restartedReads++;
-        return Response.json(history("5m", 300_000));
+        return Response.json(history(interval));
       }
+      wideInterval = interval;
       wideReads++;
       return reply.promise;
     }, { kind, wait: false, retry: false });
@@ -157,7 +164,7 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       assert.ok(interval);
       await act(async () => interval.click());
     }
-    const wide = history("5m", 300_000);
+    const wide = history(wideInterval);
     if (outcome === "recovery") {
       assert.ok(request?.listener.fence);
       const checkpoint = wide.provenance.checkpoint + 1;

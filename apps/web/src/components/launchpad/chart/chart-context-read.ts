@@ -19,7 +19,7 @@ export async function readContextCandidate(
   let next = controls;
   let snapshot = await readChartSnapshot(source, next, dependencies, now);
   if (!current()) return null;
-  if (explicit) return { snapshot, controls: next };
+  if (explicit || snapshot.pools.some(([, read]) => read.section.state !== "available")) return { snapshot, controls: next };
   let times = snapshotTrades(snapshot);
   const finer = finerContextInterval(next);
   if (contextCount(times, next, now, width) < 8 && next.interval !== finer) {
