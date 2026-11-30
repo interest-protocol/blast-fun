@@ -29,8 +29,10 @@ export function BridgeQuoteSummary({ quote, notice, refreshing }: Readonly<{
       {notice ? <p className={styles.sendNote} role="status">{notice}</p> : null}
       <div aria-label="Quote terms" className={styles.quoteTerms} role="status">
         <dl className={styles.quoteFacts}>
-          <dt>{bridgeReceiptLabel(receive.estimate)}</dt>
-          <dd><AmountLine {...receive} /></dd>
+          <div className={styles.receiptFact}>
+            <dt>{bridgeReceiptLabel(receive.estimate)}</dt>
+            <dd><AmountLine {...receive} /></dd>
+          </div>
         </dl>
         {refund ? (
           <div className={styles.quoteRefund}>
@@ -72,8 +74,10 @@ export function BridgeQuoteLoading() {
   return (
     <SkeletonRegion className={`${styles.quoteSummary} ${styles.loadingWait}`} label="Getting rate">
       <dl aria-hidden="true" className={styles.quoteFacts}>
-        <dt><SkeletonText>Minimum received</SkeletonText></dt>
-        <dd><SkeletonText>0.0000</SkeletonText></dd>
+        <div className={styles.receiptFact}>
+          <dt><SkeletonText>Minimum received</SkeletonText></dt>
+          <dd><SkeletonText>0.0000</SkeletonText></dd>
+        </div>
       </dl>
     </SkeletonRegion>
   );

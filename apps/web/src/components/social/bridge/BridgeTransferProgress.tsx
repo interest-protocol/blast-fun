@@ -23,7 +23,7 @@ export function BridgeTransferProgress({ terms, stage, instruction, received }: 
   const output = stage === "done" ? received : receive.estimated;
   const showReceipt = stage !== "done" && (!receive.mayChange || receive.floor !== output);
   const destinationLabel = stage === "done" ? "Received on" : !output ? "To" : showReceipt ? "Estimated on" : "Est. after fees on";
-  const steps = ["Approve in wallet", "Landing on-chain", `Receiving ${receive.asset.symbol} on ${receive.chain}`];
+  const steps = ["Approve in wallet", "Landing on-chain", `Receiving on ${receive.chain}`];
   return (
     <section aria-label="Bridge progress" className={styles.transferProgress}>
       <div className={styles.quoteRoute}>
@@ -38,12 +38,14 @@ export function BridgeTransferProgress({ terms, stage, instruction, received }: 
         </div>
       </div>
       <dl className={styles.quoteFacts}>
-        {showReceipt ? <>
+        {showReceipt ? <div className={styles.receiptFact}>
           <dt>{bridgeReceiptLabel(receive.mayChange)}</dt>
           <dd><AmountLine amount={receive.floor} asset={receive.asset} /></dd>
-        </> : null}
-        <dt>Destination wallet</dt>
-        <dd>…{recipient.slice(-4)}</dd>
+        </div> : null}
+        <div className={styles.walletFact}>
+          <dt>Destination wallet</dt>
+          <dd>…{recipient.slice(-4)}</dd>
+        </div>
       </dl>
       <div role="status">
         <ol aria-label="Transfer steps" className={styles.transferSteps}>

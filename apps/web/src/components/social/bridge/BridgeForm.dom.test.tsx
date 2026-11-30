@@ -851,7 +851,7 @@ test("history can confirm a watched bridge before the status read does", async (
     const formInput = form.container.querySelector("input")!;
     assert.ok(progress.compareDocumentPosition(formInput) & Node.DOCUMENT_POSITION_FOLLOWING, "the live update appears above the next bridge form");
     await act(async () => form.client.setQueryData(["bridge", "status", "0xhash"], { state: "pending", toAmount: null, seenOnSource: true }));
-    await waitFor(() => currentStep() === "Receiving SUI on Sui", "the bridge has landed on its source chain");
+    await waitFor(() => currentStep() === "Receiving on Sui", "the bridge has landed on its source chain");
     arrived = true;
     await act(async () => { await form.client.invalidateQueries({ queryKey: ["bridge", "history", BLAST] }); });
     await waitFor(() => calls.arrived === 1, "history confirms arrival");
