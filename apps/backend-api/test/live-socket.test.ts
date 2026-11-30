@@ -28,6 +28,7 @@ type Sub = {
   url: string;
   sink: HintSink;
   resume?: ReadonlyMap<string, string>;
+  homeRank?: HomeRankFeed;
   stopped: boolean;
   sets: MarketSet[];
 };
@@ -50,6 +51,7 @@ function harness(
   extraSites = [DEV],
   drainMs?: number,
   homeRank?: HomeRankFeed,
+  homeRankSiteOrigin?: string,
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -79,6 +81,7 @@ function harness(
     namespace: "test",
     extraSites,
     homeRank,
+    homeRankSiteOrigin,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -213,6 +216,34 @@ test("Discover joins and leaves on the same admitted socket and validates its in
     initial.ws.close();
     const invalid = open("activity=true&discovery=maybe");
     assert.equal((await invalid.closed).code, LIVE_CLOSE.query);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("the configured dev origin can request rank while the primary site stays unsubscribed", async () => {
+  const feed = new HomeRankFeed(
+    {
+      async execute() {
+        return "";
+      },
+    },
+    "test",
+  );
+  const { server, open, subs } = harness(undefined, false, store(), [DEV], 0, feed, DEV.siteOrigin);
+  try {
+    const primary = open("activity=true&home_rank=true");
+    await admitted(primary);
+    const dev = open(
+      "activity=true&home_rank=true",
+      mintLiveTicket(SECRET, DEV.siteOrigin).ticket,
+      DEV.siteOrigin,
+    );
+    await admitted(dev);
+    assert.equal(subs[0]?.homeRank, undefined);
+    assert.equal(new URL(subs[0]!.url).searchParams.get("home_rank"), null);
+    assert.equal(subs[1]?.homeRank, feed);
+    assert.equal(new URL(subs[1]!.url).searchParams.get("home_rank"), "true");
   } finally {
     server.stop(true);
   }

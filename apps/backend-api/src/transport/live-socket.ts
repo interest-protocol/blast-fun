@@ -121,8 +121,9 @@ export type LiveSocketOptions = Readonly<{
   redis: RedisCommands;
   ingress: IngressTrust;
   relay: LiveRelay;
-  /** The primary site owns this cache namespace. Other trusted sites cannot subscribe. */
+  /** Public rank remains in the publisher namespace and is exposed to one trusted site. */
   homeRank?: HomeRankFeed;
+  homeRankSiteOrigin?: string;
   /** Drain closes sockets at random moments within this window. */
   drainMs?: number;
 }>;
@@ -290,7 +291,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
   let stopped = false;
 
   const siteRank = (site: TrustedSite) =>
-    site.namespace === options.namespace && site.siteOrigin === options.siteOrigin
+    site.siteOrigin === (options.homeRankSiteOrigin ?? options.siteOrigin)
       ? options.homeRank
       : undefined;
   const sites: readonly TrustedSite[] = [

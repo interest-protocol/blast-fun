@@ -60,14 +60,24 @@ export function hintsConfig(environment: Environment = process.env) {
       "Home rank streaming requires a live host and public social and trading visibility.",
     );
   }
+  const siteOrigin = requiredSiteOrigin(environment);
+  const homeRankSiteOrigin = environment.BLAST_HOME_RANK_SITE_ORIGIN?.trim() || siteOrigin;
+  if (
+    homeRankEnabled &&
+    homeRankSiteOrigin !== siteOrigin &&
+    !transport.extraSites.some((site) => site.siteOrigin === homeRankSiteOrigin)
+  ) {
+    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must be an existing trusted site.");
+  }
   return {
     ...transport,
     homeRankEnabled,
+    homeRankSiteOrigin,
     liveHost,
     fleet,
     marketEnabled,
     marketExpected,
     ingress: ingressTrust(environment),
-    siteOrigin: requiredSiteOrigin(environment),
+    siteOrigin,
   };
 }
