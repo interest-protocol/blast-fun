@@ -430,7 +430,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  * shares the width equally instead. Sizes: `sm` 28px segments, `chip` 30px (36 total).
  */
 [data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.1875rem; border-radius: var(--r-button); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
-[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
+[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
 [data-blast-ui] .seg :is(button[aria-pressed="true"], button[role="tab"][aria-selected="true"], a[aria-current="page"]) { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { [data-blast-ui] .seg :is(button, a):hover { color: var(--ink); } }
 /* OA-31 press response (the gate's `.seg button:active`): a segment dips; its thumb is the selection. */

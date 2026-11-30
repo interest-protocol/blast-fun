@@ -19,9 +19,9 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
-function coinScreen(page: CoinPage, verified = false) {
+function coinScreen(page: CoinPage, verified = false, charted = true) {
   return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [] }} slots={{
-    chart: <p>Chart fixture</p>, execution: <CoinExecution page={page} />,
+    chart: charted ? <p>Chart fixture</p> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;
@@ -36,13 +36,17 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*FDV.*\$53\.9K.*Holders.*Volume 24h.*DEX/);
-  assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*DEX/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*FDV.*\$53\.9K.*Holders.*Volume 24h.*Supply.*Chart fixture/);
+  assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*Supply1B/);
   assert.ok(page.coin.state === "available");
-  const tag = doc.querySelector("[data-page-head] [data-coin-type-tag]");
+  const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
   assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c");
-  assert.match(tag?.parentElement?.textContent ?? "", /Created by.*Address/);
+  assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Description/);
   assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
+  const header = doc.querySelector("[data-coin-chart-header]")!;
+  assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
+  assert.ok(header.querySelector("time[datetime]"));
+  assert.ok(header.querySelector('button[aria-label="Read token description"]'));
   assert.equal(doc.querySelector("progress"), null);
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
@@ -69,7 +73,7 @@ test("back from a list names where the viewer came from: Bonding, Home, or the H
 
 test("the creator byline uses the wallet’s SuiNS name when available", () => {
   const page = coinScreenFixture();
-  const creator = '[data-page-head] .creator';
+  const creator = '[data-coin-chart-header] .creator';
   const named = render({ ...page, creatorName: "creator.sui" }).querySelector(creator);
   const unnamed = render(page).querySelector(creator);
   assert.equal(named?.textContent, "Created by creator.sui");
@@ -88,7 +92,7 @@ test("the byline shows the public launch wallet for unclaimed Blast creator righ
     coin: { ...page.coin, data: { ...page.coin.data, creator: null, creatorSource: null, launcher } },
     fresh: { ...page.fresh, launch: { ...page.fresh.launch, creatorRecipient: { kind: "account" as const, accountCommitment: new Uint8Array(32).fill(0xab) } } },
   };
-  const selector = '[data-page-head] .creator';
+  const selector = '[data-coin-chart-header] .creator';
   const byline = render(unclaimed).querySelector(selector);
   assert.equal(byline?.textContent, "Created by 0x5e9f…0b17");
   assert.ok(byline?.querySelector('button[aria-label="Created by 0x5e9f…0b17. Copy creator wallet address"]'));
@@ -109,7 +113,7 @@ test("the byline uses the on-chain wallet while the indexed creator is missing",
     coin: { ...page.coin, data: { ...page.coin.data, creator: null, creatorSource: null, launcher: `0x${"a".repeat(64)}` } },
     fresh: { ...page.fresh, launch: { ...page.fresh.launch, creatorRecipient: { kind: "address", address } } },
   });
-  const creator = doc.querySelector('[data-page-head] .creator');
+  const creator = doc.querySelector('[data-coin-chart-header] .creator');
   assert.equal(creator?.textContent, "Created by 0x5e9f…0b17");
   assert.ok(!creator?.innerHTML.includes(address));
 });
@@ -146,9 +150,9 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
 });
 
-test("graduated reading order shows market stats between the chart and recent trades", () => {
+test("graduated reading order groups market stats above the chart and recent trades", () => {
   const text = render(coinScreenFixture()).body.textContent!;
-  assert.ok(text.indexOf("Chart fixture") < text.indexOf("FDV"));
+  assert.ok(text.indexOf("FDV") < text.indexOf("Chart fixture"));
   assert.ok(text.indexOf("FDV") < text.indexOf("Recent trades fixture"));
   assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Top holders fixture"));
   assert.ok(text.indexOf("Top holders fixture") < text.indexOf("A permanent coin"));
@@ -162,7 +166,7 @@ test("graduated reading order shows market stats between the chart and recent tr
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Volume 24h.*Chart fixture/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -170,7 +174,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Chart fixture.*FDV.*\$53\.9K.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*FDV.*\$53\.9K.*Volume 24h.*Chart fixture/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -231,7 +235,7 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Chart fixture.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Volume 24h.*Chart fixture/);
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
@@ -249,7 +253,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Chart fixture.*Volume 24h/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Volume 24h.*Chart fixture/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
@@ -355,4 +359,26 @@ test("known deployers get an accessible badge beside the ticker without extra te
   assert.equal(unverified.querySelector('[aria-label="Known deployer"]'), null);
   mark.remove();
   assert.equal(verified.textContent, unverified.textContent);
+});
+
+
+test("a coin missing from Home uses coin-wide volume, and a chartless page retains its venue", () => {
+  const page = coinScreenFixture("migrated");
+  assert.ok(page.coin.state === "available" && page.venue?.state === "available");
+  const coin = page.coin.data;
+  const pool = page.venue.data;
+  const differentTotals = { ...page,
+    coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "1000" } } } },
+    venue: { ...page.venue, data: { ...pool, stats: { ...pool.stats, day: { ...pool.stats.day, volumeUsd: "9" } } } },
+  };
+  const client = createTestQueryClient();
+  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey,
+    { coins: [], missing: [coin.coinType], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} });
+  try {
+    const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
+    const overview = doc.querySelector('[aria-label="Market overview"]')!;
+    assert.match(overview.textContent!, /Volume 24h\$1K/);
+    assert.match(overview.textContent!, /DEXBluefin/);
+    assert.equal(doc.querySelector("[data-coin-chart-header]"), null);
+  } finally { client.clear(); }
 });

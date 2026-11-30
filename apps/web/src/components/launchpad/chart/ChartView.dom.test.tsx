@@ -172,7 +172,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
       if (!receipts.has(cursor)) receipts.set(cursor, performance.now());
       return receipts.get(cursor)!;
     };
-    const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1) => (
+    const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1, updates: string | null = null) => (
       <AppRouterContext value={router as never}>
       <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI" }}>
       <ChartView
@@ -188,7 +188,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
         controls={controls}
         request={chartRequest(controls, 1_790_337_660_000)}
         hidden={hidden}
-        updates={null}
+        updates={updates}
         pending={false}
         onControls={() => {}}
         onToggle={() => {}}
@@ -203,6 +203,15 @@ test("compact style controls keep one chart and the trade cue above it", async (
     assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
+    const streamStatus = container.querySelector('[data-stream-notice]');
+    assert.ok(streamStatus);
+    assert.equal(streamStatus.textContent, "");
+    await render([], buy, poolKey, "2", 1, "Trade updates delayed.");
+    assert.equal(container.querySelector('[data-stream-notice]'), streamStatus, "the first notice updates an established live region");
+    assert.equal(streamStatus.textContent, "Trade updates delayed.");
+    await render([]);
+    assert.equal(container.querySelector('[data-stream-notice]'), streamStatus);
+    assert.equal(streamStatus.textContent, "");
     assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
     assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
@@ -365,9 +374,9 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
   assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "Live draws candles too, on every screen");
 
   await render("Trade updates delayed.");
-  // A refused or dropped socket says so in the chart's head, beside the title, not under the plot.
+  // Connection health stays below the plot, away from the price and control rows.
   assert.equal(container.querySelector("[data-stream-notice]")?.textContent, "Trade updates delayed.");
-  assert.equal(container.querySelector("[data-stream-notice]")?.previousElementSibling?.tagName, "H2");
+  assert.ok(container.querySelector("[data-stream-notice]")?.previousElementSibling?.querySelector("[data-kline-plot]"));
   assert.doesNotMatch(container.textContent ?? "", /Quiet in this range/);
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
@@ -402,4 +411,91 @@ test("panning the live candle out of the price pane hides its amount", async () 
   x = 20;
   y = 51;
   assert.equal(projectCandleTrade(handle, specs, 0), "offscreen", "a label never spills into volume");
+});
+
+test("a phone chart measures a trade dock that mounts after its layout effect", async (t) => {
+  const { CompactChartLoading } = await import("./ChartView.tsx");
+  const originalMedia = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...originalMedia(query), matches: query.includes("760px") }));
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const top = this.className.includes("plotStage") ? 300 : 0;
+    const height = this.hasAttribute("data-coin-trade-dock") ? 81 : 0;
+    return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
+  });
+  const page = document.createElement("div");
+  page.setAttribute("data-coin-page", "");
+  const container = document.createElement("div");
+  page.append(container);
+  document.body.append(page);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<CompactChartLoading controls={{ interval: "15m", range: "24h" }} />));
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "");
+    await act(async () => {
+      const dock = document.createElement("div");
+      dock.setAttribute("data-coin-trade-dock", "");
+      page.append(dock);
+    });
+    await waitFor(() => frame.style.getPropertyValue("--coin-chart-dock-chrome") === "381px", "late-mounted dock is included in chart height");
+  } finally {
+    await act(async () => root.unmount());
+    page.remove();
+  }
+});
+
+
+test("a phone reserves room when its stream notice arrives and releases it when cleared", async (t) => {
+  const originalMedia = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...originalMedia(query), matches: query.includes("760px") }));
+  const callbacks = new Map<Element, () => void>();
+  const originalObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class implements ResizeObserver {
+    private targets = new Set<Element>();
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) { this.targets.add(target); callbacks.set(target, () => this.callback([], this)); }
+    unobserve(target: Element) { this.targets.delete(target); callbacks.delete(target); }
+    disconnect() { for (const target of this.targets) callbacks.delete(target); this.targets.clear(); }
+  };
+  t.after(() => { globalThis.ResizeObserver = originalObserver; });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const plot = this.className.includes("plotStage");
+    const notice = this.hasAttribute("data-stream-notice") && !!this.textContent;
+    const top = plot ? 300 : notice ? 708 : 0;
+    const height = plot ? 400 : notice ? 18 : this.hasAttribute("data-coin-trade-dock") ? 81 : 0;
+    return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
+  });
+  const page = document.createElement("div");
+  page.setAttribute("data-coin-page", "");
+  const container = document.createElement("div");
+  const dock = document.createElement("div");
+  dock.setAttribute("data-coin-trade-dock", "");
+  page.append(container, dock);
+  document.body.append(page);
+  const root = createRoot(container);
+  const controls = { interval: "5m", range: "all" } as const;
+  const chart = (updates: string | null) => <AppRouterContext value={{ push() {} } as never}>
+    <ChartView compact
+      source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+      quoteUsd="0.70" state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+      controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} updates={updates} pending={false}
+      onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+  </AppRouterContext>;
+  try {
+    await act(async () => root.render(chart(null)));
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    const status = container.querySelector<HTMLElement>("[data-stream-notice]")!;
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
+    assert.ok(callbacks.has(status), "the empty live region is observed before a notice arrives");
+    await act(async () => root.render(chart("Trade updates delayed.")));
+    callbacks.get(status)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px", "footer height and its gap stay above the dock");
+    await act(async () => root.render(chart(null)));
+    callbacks.get(status)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px", "an empty notice leaves no unused space");
+  } finally {
+    await act(async () => root.unmount());
+    page.remove();
+  }
+  assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });

@@ -73,7 +73,7 @@
 .card progress::-webkit-progress-bar { background: var(--track); }
 .card progress::-webkit-progress-value { background: var(--ink); }
 .card progress::-moz-progress-bar { background: var(--ink); }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: 1.25rem 0 0; }
+.stats { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.05fr); gap: .5rem; margin: 1.25rem 0 0; }
 .marketStats:not(.progressCard) .stats { margin: 0; }
 .stats dd button[data-inspect-value] { font: inherit; color: inherit; text-align: inherit; overflow-wrap: anywhere; }
 .stats > div { padding: .875rem; border-radius: var(--r-sm); background: var(--raised); min-width: 0; }
@@ -99,12 +99,8 @@
   .page { container: coin-page / inline-size; }
   .aside { scroll-margin-block-start: var(--stick-top, 5rem); }
 }
-/* 31.25rem for the chart, 22.5rem for trading and 1.25rem between them. */
-@container coin-page (width < 55rem) {
-  .back .tradeJump { display: inline-flex; }
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "market" "aside" "details"; }
-  .layout[data-no-market] { grid-template-areas: "aside" "details"; }
-}
+/* Stack once the terminal cannot keep a readable chart beside the trade column. */
+
 
 .heroMark { display: inline-flex; flex: none; padding: .25rem; background: var(--bg); border-radius: var(--r-md); }
 .heroMark > span { width: 5.25rem; height: 5.25rem; }
@@ -167,8 +163,7 @@
   .chartFoot > .byline :global([data-ui-size]) { --control-height: max(44px, 2.75rem); --control-pad-start: 0; --control-pad-end: 0; color: var(--ink-2); }
   /* The move and holder's line read under the chart here, so the price row's copies step aside and it keeps one line. */
   .marketChart > .marketPriceRow .priceChange, .marketChart > .marketPriceRow .holderLine { display: none; }
-  /* The last trade reads on the plot and in the trades list; screen readers keep this copy and its announcements. */
-  .marketChart > .marketPriceRow [data-chart-last-trade] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Keep the last trade age visible so an inactive chart cannot look current. */
   .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; grid-template-areas: "market" "details"; }
   .layout[data-no-market] { grid-template-areas: "details"; }
   .market { gap: 0.75rem; }
@@ -221,4 +216,109 @@
 @keyframes loadingWait { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .loadingWait { animation: loadingWait var(--t4) step-end !important; }
+}
+
+/* A terminal hierarchy: identity, price, chart, then supporting figures. */
+.page { max-width: none; --page-title-top: .5rem; --page-title-gap: .625rem; }
+.back { padding-top: .5rem; font-size: .75rem; }
+.layout { grid-template-columns: minmax(0, 1fr) 20rem; gap: .75rem; }
+.market, .details, .aside { gap: .75rem; }
+.identity { gap: .75rem; padding-block: .375rem .625rem; }
+.identity h1 { font-size: 1.75rem; }
+.card { padding: .875rem; border-radius: var(--r-sm); }
+.marketChart > .marketPriceRow { padding-block-end: .5rem; gap: .5rem 1rem; }
+.marketPrice { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
+.marketPrice > span:first-child { font-size: .75rem; }
+.marketPrice strong { font-size: 1.875rem; line-height: 1.15; }
+.marketPrice .capPrice { flex-basis: auto; font-size: .8125rem; }
+.priceChange { font-size: .75rem; }
+.marketStats { padding: .625rem .875rem; }
+.marketStats .stats { gap: .75rem; }
+.marketStats .stats > div { background: transparent; padding: 0; }
+.marketStats .stats dd { font-size: .9375rem; margin-top: .25rem; font-variant-numeric: tabular-nums; }
+@container coin-page (width < 52rem) {
+  .back .tradeJump { display: inline-flex; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "market" "aside" "details"; }
+  .layout[data-no-market] { grid-template-areas: "aside" "details"; }
+}
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .market, .details { gap: .5rem; }
+  .card { padding: .625rem; }
+  .identity[data-compact] h1 { font-size: 1.5625rem; }
+  .marketPrice strong { font-size: 1.6875rem; }
+  .marketPrice > span:first-child {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+  }
+  .marketChart > .marketPriceRow { align-items: flex-start; }
+  .priceControls { flex: none; }
+  .marketPrice { flex: 1; min-width: 0; }
+  .marketStats .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Token identity and metadata share the top row; market figures lead straight into the chart. */
+.terminalHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "identity currency" "metadata metadata" "price price" "stats stats"; align-items: center; gap: .375rem .75rem; padding: 0 var(--coin-chart-heading-inset, 0) .5rem; }
+.terminalHeader > * { min-width: 0; }
+.headerIdentity { grid-area: identity; }
+.headerPrice { grid-area: price; }
+.headerCurrency { grid-area: currency; justify-self: end; }
+.headerStats { grid-area: stats; }
+.terminalHeader .identity { padding: 0; gap: .5rem; align-items: center; }
+.terminalHeader .identity h1 { font-size: 1.375rem; }
+.terminalHeader .heroMark { padding: 0; }
+.terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
+.terminalHeader .byline { padding-block-start: .125rem; }
+.headerPrice .marketPriceRow { padding: 0; background: none; gap: .5rem; }
+.headerPrice .marketPrice { flex: 1; }
+.headerPrice .marketPrice strong { font-size: 1.5rem; }
+.headerPrice .capPrice strong { font-size: inherit; }
+.headerPrice .capPrice { order: 2; }
+.headerPrice .priceChange { order: 3; }
+.headerPrice .holderLine { display: flex; margin-inline-start: 0; font-size: .8125rem; }
+.headerStats .marketStats { padding: 0; background: none; border-radius: 0; }
+.headerStats .stats { grid-template-columns: minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.05fr); gap: .5rem; margin: 0; }
+.terminalHeader .marketStats .stats > div { grid-column: auto; padding: 0; }
+.headerStats .stats dt { white-space: nowrap; }
+.headerStats .stats dd { font-size: .875rem; margin-top: .125rem; }
+.headerMetadata { --control-hover: transparent; --inspect-hover: var(--ink); grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .375rem; font-size: .75rem; color: var(--muted); }
+.headerMetadata :global([data-ui-size]) { --control-height: 2rem; --control-pad-start: 0; --control-pad-end: 0; }
+.headerMetadata :global([data-ui-button]), .headerMetadata :global([data-inspect-value]) { font-size: inherit; }
+.headerMetadata :global([data-inspect-value]) { align-items: center; }
+.createdDate, .headerDescription :global([data-inspect-value]) { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+.headerMetadata svg { width: 1rem; height: 1rem; }
+.marketChart > .terminalHeader ~ .chartFoot { display: none; }
+@container (width >= 30rem) {
+  .terminalHeader { grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.5fr) auto; grid-template-areas: "identity identity currency" "metadata metadata metadata" "price stats stats"; }
+}
+@container (width >= 48rem) {
+  .terminalHeader { grid-template-columns: minmax(11rem, .85fr) minmax(0, 1.8fr) auto; grid-template-areas: "identity metadata metadata" "price stats currency"; column-gap: 1rem; }
+}
+
+.headerExtra, .headerDescription, .explorerLabel { display: none; }
+@container (width < 30rem) {
+  .headerMetadata :global([data-coin-type-tag]) code { display: none; }
+}
+.headerInfo :global([data-inspect-value]), .headerMetadata > :global([data-ui-button]) { justify-content: center; min-width: 2.75rem; }
+@container (width >= 30rem) {
+  .headerExtra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .headerDescription, .explorerLabel { display: inline; }
+  .headerInfo { display: none; }
+  .headerMetadata { column-gap: .75rem; }
+}
+@container (width < 21rem) {
+  .terminalHeader .identity h1 { font-size: 1.25rem; }
+}
+
+/* Trade age shares the price caption; the full trade belongs in the chart and Trades list. */
+.headerPrice .marketPrice > span:first-child { flex-basis: auto; order: -2; }
+.headerPrice .marketPrice > :global([data-chart-last-trade]) { display: inline-flex; flex: 0 1 auto; order: -1; margin: 0; gap: 0; }
+.headerPrice .marketPrice::before { content: ""; flex-basis: 100%; order: 0; }
+.headerPrice .marketPrice > strong, .headerPrice .priceHold { order: 1; }
+@container (width >= 30rem) and (width < 48rem) {
+  .headerExtra .creator { display: none; }
+  .headerDescription { display: none; }
+  .headerInfo { display: inline; }
+}
+@media (pointer: fine) {
+  .headerMetadata :global([data-inspect-value]) { min-height: 2rem; }
 }

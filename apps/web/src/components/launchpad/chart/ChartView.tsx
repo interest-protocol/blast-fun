@@ -489,7 +489,7 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
-          ? <KLineCoinChart sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
+          ? <KLineCoinChart key={`${source.curvePoolKey ?? source.venuePoolKey}:${controls.interval}:${controls.range}`} sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />
           : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} marketCap={marketCap} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
       </div>
     </figure>
@@ -582,7 +582,6 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
-      <StreamNotice view={view} />
       <div className={styles.compactTools}>
         {view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
         <ChartFilters view={view} />
@@ -600,14 +599,15 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
-    </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} status={<StreamNotice view={view} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>;
+
 }
 
-function CompactChartFrame({ head, notices, timing, children }: Readonly<{
-  head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
+function CompactChartFrame({ head, notices, status, timing, children }: Readonly<{
+  head?: ReactNode; notices?: ReactNode; status?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
 }>) {
   const chart = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -620,35 +620,52 @@ function CompactChartFrame({ head, notices, timing, children }: Readonly<{
       <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
       <div className={styles.plotNotices}>{notices}</div>
     </div>
+    {status}
   </div>;
 }
 
 /** Fit the plot and its controls above the phone's trade bar, whose height varies by page. */
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- Both observers disconnect and the resize listener is removed below; nested dock attachment uses the same owned observer.
   useLayoutEffect(() => {
     const frame = chart.current;
     const toolbar = controls.current;
     const stage = plot.current;
     const page = frame?.closest("[data-coin-page]");
-    const dock = page?.querySelector<HTMLElement>("[data-coin-trade-dock]");
-    if (!phone || !frame || !toolbar || !stage || !page || !dock) return;
+    if (!phone || !frame || !toolbar || !stage || !page) return;
+    const status = frame.querySelector<HTMLElement>("[data-stream-notice]");
+    let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
     const measure = () => {
+      if (!dock) return;
       // The document position and the dock's bottom inset hold steady as the page scrolls.
       const plotBounds = stage.getBoundingClientRect();
       const before = plotBounds.top + window.scrollY;
       const bar = dock.getBoundingClientRect().height;
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      const after = toolbar.getBoundingClientRect().bottom - plotBounds.bottom;
+      const statusBounds = status?.getBoundingClientRect();
+      const after = Math.max(0,
+        toolbar.getBoundingClientRect().bottom - plotBounds.bottom,
+        statusBounds && statusBounds.height > 0 ? statusBounds.bottom - plotBounds.bottom : 0,
+      );
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
-    measure();
-
     const resize = new ResizeObserver(measure);
+    const attachDock = () => {
+      dock = page.querySelector<HTMLElement>("[data-coin-trade-dock]");
+      if (!dock) return;
+      resize.observe(dock);
+      measure();
+      waiting.disconnect();
+    };
+    // The trade placement can mount its dock after the chart layout effect.
+    const waiting = new MutationObserver(attachDock);
+    waiting.observe(page, { childList: true, subtree: true });
+    attachDock();
     resize.observe(toolbar);
-    resize.observe(dock);
+    if (status) resize.observe(status);
     if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
     // Headings and other rows before the plot can wrap without resizing the chart itself.
     for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
@@ -656,6 +673,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     }
     window.addEventListener("resize", measure);
     return () => {
+      waiting.disconnect();
       resize.disconnect();
       window.removeEventListener("resize", measure);
       frame.style.removeProperty(property);
@@ -690,16 +708,15 @@ function streamNotice({ geometry, updates, controls }: ChartViewControls) {
 }
 
 /**
- * The stream's state in the chart's head, where the eye already is, on one line in the room the
- * title and tools leave. A narrow chart has no such room, so its status slot says it instead.
+ * Connection health stays below the plot. A quiet last trade does not establish a healthy stream.
  */
 function StreamNotice({ view }: Readonly<{ view: ChartViewControls }>) {
-  return <p className={`${styles.note} ${styles.headNotice}`} role="status" data-stream-notice="">{streamNotice(view)}</p>;
+  const notice = streamNotice(view);
+  return <p className={`${styles.note} ${styles.streamStatus}`} role="status" data-stream-notice="">{notice}</p>;
 }
 
 /**
- * A source's delayed notice with its Try again (and on a narrow chart the stream's), on a card
- * over the plot's foot, just above the time axis; the notes under the plot sit outside its box. The status region stays while the card comes and goes.
+ * A source failure and its retry stay above the time axis. Connection health has a separate footer.
  */
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
@@ -707,7 +724,6 @@ function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const hint = view.geometry && !alert && !notice ? chartHint(view) : null;
   return <div className={styles.alertSlot} role="status">
     {alert ? <p className={`${styles.note} ${styles.alertCard}`}>{alert}</p>
-      : notice ? <p className={`${styles.note} ${styles.alertCard} ${styles.slotNotice}`}>{notice}</p>
       : hint ? <p className={`${styles.note} ${styles.alertCard}`} data-chart-hint="">{hint}</p> : null}
   </div>;
 }

@@ -22,6 +22,14 @@ and shortened value are one copy button with shared hover, focus, and feedback.
 Copy the exact underlying wallet or coin tag. Keep profile navigation separate.
 Check hover and clipboard values on both a presale and a bonding coin page.
 
+### Competitive comparison and readability
+
+Follow the Blast UI skill's [competitive benchmark gate](../../.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate).
+Its trading references are Axiom, Fomo, Pump.fun and Viper. Familiar interaction,
+readable real data and verified controls across breakpoints are release criteria;
+a polished screenshot alone is insufficient. Record comparisons and remaining gaps
+with the PR evidence.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

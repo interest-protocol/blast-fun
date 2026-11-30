@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, barFit, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -208,6 +208,21 @@ test("a held bar is faint only when nothing traded in it", () => {
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
   assert.deepEqual(barFit(612, 2), { space: 24, offset: 282 }, "two weekly candles");
   assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
-  assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
-  assert.deepEqual(barFit(612, 1_000), { space: 2, offset: 12 }, "a long run scrolls");
+  assert.deepEqual(barFit(612, 100), { space: 10, offset: 12 });
+  assert.deepEqual(barFit(612, 1_000), { space: 10, offset: 12 }, "dense histories keep readable candles and scroll");
+});
+
+test("narrow plots retain readable candles without stretching sparse histories", () => {
+  assert.deepEqual(barFit(280, 1000), { space: 8, offset: 12 });
+  assert.deepEqual(barFit(280, 2), { space: 24, offset: 116 });
+});
+
+
+test("quiet initial windows show the last trade without removing elapsed buckets", () => {
+  const bars = Array.from({ length: 1_000 }, (_, i) => ({ volume: i === 200 ? 1 : 0 }));
+  assert.equal(initialBarEnd(bars, 40), 210);
+  assert.equal(initialBarEnd(bars, 1_000), 999);
+  assert.equal(initialBarEnd(bars.slice(0, 220), 40), 219);
+  assert.equal(initialBarEnd(bars.map(() => ({ volume: 0 })), 40), 999);
+  assert.equal(initialBarEnd([], 40), -1);
 });
