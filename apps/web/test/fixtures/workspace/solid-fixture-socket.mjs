@@ -81,6 +81,10 @@ function fixtureTrade(pool, { side, curve, graduated, sui: suiAmount }, cursor, 
   };
 }
 
+setInterval(() => {
+  for (const socket of sockets) send(socket, "heartbeat", {});
+}, 4_000);
+
 Bun.serve({
   port: 3387, hostname: "127.0.0.1",
   fetch(request, server) {

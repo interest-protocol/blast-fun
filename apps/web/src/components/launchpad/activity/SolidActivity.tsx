@@ -63,7 +63,11 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
-      <span className={styles.amount}><span className={cue.kind === "commit" ? undefined : "sr-only"}>{LABEL[cue.kind]} </span>{amount}</span>
+      <span className={styles.amount}>
+        <span className="sr-only">{LABEL[cue.kind]} </span>
+        {cue.kind === "commit" ? <span aria-hidden="true">Commit </span> : null}
+        {amount}
+      </span>
     </span>
   );
 }
