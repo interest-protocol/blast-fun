@@ -203,7 +203,8 @@ test("a saved range the coin barely traded in opens on all history, only when ol
   assert.equal(quietRange(sixHours, [answered(page([older, recent(3), recent(2), recent(1)]))], now), false, "three trades fill the range");
   assert.equal(quietRange(sixHours, [answered(page([older, { ...recent(1), trades: 100 }, { ...recent(2), trades: 100 }]))], now), true, "many trades in two candles still lack context");
   assert.equal(quietRange(sixHours, [answered(page([recent(1)]))], now), false, "a coin whose first trade is in range has nothing older to show");
-  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0 }, recent(1)]))], now), false, "a held bucket is no trade");
+  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0, volumeQuote: 0n }, recent(1)]))], now), false, "a held bucket is no trade");
+  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 1, volumeQuote: 0n }, recent(1)]))], now), false, "zero-volume buckets do not establish older plotted activity");
   assert.equal(quietRange({ interval: "5m", range: "all" }, [answered(page([older, recent(1)]))], now), false, "all history is already all");
   assert.equal(quietRange(sixHours, [{ state: "empty", provenance: PROVENANCE }], now), false, "a pool that never traded has nothing older");
   assert.equal(quietRange(sixHours, [answered(page([older])), { state: "empty", provenance: PROVENANCE }], now), true, "an empty pool beside one that traded before");

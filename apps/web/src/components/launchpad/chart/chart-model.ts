@@ -101,8 +101,9 @@ export function quietRange(controls: ChartControls, reads: readonly Section<Pick
   if (from === undefined || controls.range === "live" || reads.length === 0) return false;
   if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
   const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
-  const traded = new Set(candles.filter(candle => candle.bucketStart >= from && candle.trades > 0).map(candle => candle.bucketStart));
-  const older = candles.some((candle) => candle.bucketStart < from && candle.trades > 0);
+  const times = tradedBuckets(candles);
+  const traded = new Set(times.filter(at => at >= from));
+  const older = times.some(at => at < from);
   return traded.size < QUIET_RANGE_CANDLES && older;
 }
 

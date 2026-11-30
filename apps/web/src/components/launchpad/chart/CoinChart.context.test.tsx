@@ -30,16 +30,20 @@ const cases = [
   { title: "a settled phone width refits the desktop chart after a slight width rebound", scenario: "resize", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "panning while a resize candidate loads preserves the inspected chart", scenario: "pan", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "a width rebound after the first candidate starts schedules a replacement", scenario: "rebound", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
+  { title: "resizing during automatic All widening retries the same range", scenario: "resizeTail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
+  { title: "two-finger price inspection protects the current chart", scenario: "pinch", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
+  { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
 ] as const;
 
 for (const { title, scenario, controls, candidate } of cases) {
   test(title, async (t) => {
     t.mock.method(Date, "now", () => now);
+    const tail = scenario === "tail" || scenario === "resizeTail";
     const resizing = scenario === "resize" || scenario === "pan" || scenario === "rebound";
     let width = resizing ? 1414 : 320;
     const observers = new Map<Element, () => void>();
     const OriginalObserver = globalThis.ResizeObserver;
-    if (resizing) globalThis.ResizeObserver = class {
+    if (resizing || scenario === "resizeTail") globalThis.ResizeObserver = class {
       readonly callback: () => void;
       constructor(callback: ResizeObserverCallback) { this.callback = () => callback([], this); }
       observe(target: Element) { observers.set(target, this.callback); }
@@ -80,14 +84,14 @@ for (const { title, scenario, controls, candidate } of cases) {
           times = Array.from({ length: 9 }, (_, i) => weekStart + i * 4 * hour);
         }
       }
-      if (scenario === "tail") {
+      if (tail) {
         const recent = [now - 23.75 * hour, now - 23.5 * hour];
         const older = Array.from({ length: interval === "15m" ? 4 : 12 }, (_, i) => now - 25 * hour + i * (interval === "15m" ? 15 : 5) * 60_000);
         times = [...older, ...recent];
       }
       const candles = times.map(bucket_start => ({
         ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start,
-        ...(scenario === "tail" && interval === "15m" ? { trades: 50, buys: 50 } : {}),
+        ...(tail && interval === "15m" ? { trades: 50, buys: 50 } : {}),
       }));
       return Response.json({ provenance, candles, interval, migration: null });
     } }));
@@ -110,7 +114,7 @@ for (const { title, scenario, controls, candidate } of cases) {
       if (scenario === "resize") { width = 322; resize(); }
     }
     await waitFor(() => requested, "automatic candidate", 2_000);
-    if (scenario === "rebound") {
+    if (scenario === "rebound" || scenario === "resizeTail") {
       const firstRead = requested;
       width = 322;
       observers.get(container.firstElementChild!)!();
@@ -123,6 +127,17 @@ for (const { title, scenario, controls, candidate } of cases) {
       await act(async () => fiveMinutes.click());
       assert.equal(selected(), "5m");
     }
+    if (scenario === "pinch" || scenario === "scroll") {
+      const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
+      const fingers = [{ clientX: 80, clientY: 40, target: plot }];
+      if (scenario === "pinch") fingers.push({ clientX: 80, clientY: 110, target: plot });
+      const touch = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: fingers, targetTouches: fingers, changedTouches: fingers });
+      await act(async () => {
+        plot.dispatchEvent(touch("touchstart"));
+        fingers[0]!.clientY -= 20;
+        plot.dispatchEvent(touch("touchmove"));
+      });
+    }
     if (scenario === "pan") {
       const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
       await act(async () => {
@@ -132,9 +147,9 @@ for (const { title, scenario, controls, candidate } of cases) {
       });
     }
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" ? "15m" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" ? "15m" : candidate), "winning interval", 2_000);
     if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
-    if (scenario === "tail") assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
+    if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
     assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "5m" : null);
   });
 }

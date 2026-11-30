@@ -387,8 +387,8 @@
 
 .tradersIcon { display: none; }
 @container (width < 23rem) {
-  .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .tradersIcon { display: inline-flex; }
+  .tradersToggle:not([data-all-venues]) .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tradersToggle:not([data-all-venues]) .tradersIcon { display: inline-flex; }
   .tradersIcon svg { width: 1rem; height: 1rem; }
   .tradersToggle { gap: .25rem; }
 }
