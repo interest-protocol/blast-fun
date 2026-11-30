@@ -222,6 +222,16 @@ export function liveSocketQuery(url: URL): Query {
   };
 }
 
+function liveSocketQueryForSite(url: URL, rankAllowed: boolean): Query {
+  const query = liveSocketQuery(url);
+  if (rankAllowed || !query.homeRank) {
+    return query;
+  }
+  const allowed = new URL(url);
+  allowed.searchParams.delete("home_rank");
+  return liveSocketQuery(allowed);
+}
+
 const SET_KEYS = ["op", "seq", "pools", "price_coins", "presale"].sort().join();
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -280,7 +290,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
   let stopped = false;
 
   const siteRank = (site: TrustedSite) =>
-    site.namespace === options.namespace && site.siteOrigin === options.siteOrigin ? options.homeRank : undefined;
+    site.namespace === options.namespace && site.siteOrigin === options.siteOrigin
+      ? options.homeRank
+      : undefined;
   const sites: readonly TrustedSite[] = [
     { siteOrigin: options.siteOrigin, namespace: options.namespace },
     ...(options.extraSites ?? []),
@@ -543,12 +555,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     let query: Query;
     try {
-      query = liveSocketQuery(data.url);
-      if (query.homeRank && !siteRank(data.site)) {
-        const allowed = new URL(data.url);
-        allowed.searchParams.delete("home_rank");
-        query = liveSocketQuery(allowed);
-      }
+      query = liveSocketQueryForSite(data.url, Boolean(siteRank(data.site)));
     } catch {
       return shut(ws, LIVE_CLOSE.query);
     }
@@ -572,7 +579,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!options.relay.fits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
     }
-    const result = options.relay.subscribe(query.request, sink(ws), { resume: query.resume, homeRank: siteRank(data.site) });
+    const result = options.relay.subscribe(query.request, sink(ws), {
+      resume: query.resume,
+      homeRank: siteRank(data.site),
+    });
     if (result instanceof Response) {
       if (!data.closing) {
         shut(ws, result.status === 400 ? LIVE_CLOSE.query : LIVE_CLOSE.busy);
@@ -602,7 +612,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     let next: MarketSet;
     try {
       ({ seq, ...next } = liveSetMessage(frame));
-      if (next.homeRank && !siteRank(data.site)) next = { ...next, homeRank: undefined };
+      if (next.homeRank && !siteRank(data.site)) {
+        next = { ...next, homeRank: undefined };
+      }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
     }

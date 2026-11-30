@@ -52,8 +52,13 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  if (homeRankEnabled && (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))) {
-    throw new Error("Home rank streaming requires a live host and public social and trading visibility.");
+  if (
+    homeRankEnabled &&
+    (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
+  ) {
+    throw new Error(
+      "Home rank streaming requires a live host and public social and trading visibility.",
+    );
   }
   return {
     ...transport,

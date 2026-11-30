@@ -167,16 +167,30 @@ test("hints startup requires an explicit matching fleet and usable infra configu
 
 test("Home rank is off by default and requires the primary site's public visibility and direct host", () => {
   const plan = {
-    ...fleetFixture(), visibleSubscribedTabs: 100, marketSubscribedTabs: 10, utilizationPercent: 100,
+    ...fleetFixture(),
+    visibleSubscribedTabs: 100,
+    marketSubscribedTabs: 10,
+    utilizationPercent: 100,
     hints: { replicas: 2, maxHintStreams: 200, marketStream: true },
   };
-  const enabled = { ...configured, BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan),
-    BLAST_LIVE_SOCKET_HOST: "live.test", BLAST_BACKEND_MARKET_STREAM_ENABLED: "true", BLAST_HOME_RANK_STREAM_ENABLED: "true",
-    BLAST_NETWORK: "mainnet", BLAST_DEPLOYMENT_FINGERPRINT: "a".repeat(64), BLAST_SOCIAL_ENABLED: "true", BLAST_TRADING_ENABLED: "true" };
+  const enabled = {
+    ...configured,
+    BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan),
+    BLAST_LIVE_SOCKET_HOST: "live.test",
+    BLAST_BACKEND_MARKET_STREAM_ENABLED: "true",
+    BLAST_HOME_RANK_STREAM_ENABLED: "true",
+    BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: "a".repeat(64),
+    BLAST_SOCIAL_ENABLED: "true",
+    BLAST_TRADING_ENABLED: "true",
+  };
   assert.equal(hintsConfig(configured).homeRankEnabled, false);
   assert.equal(hintsConfig(enabled).homeRankEnabled, true);
   for (const name of ["BLAST_SOCIAL_ENABLED", "BLAST_TRADING_ENABLED", "BLAST_LIVE_SOCKET_HOST"]) {
-    assert.throws(() => hintsConfig({ ...enabled, [name]: undefined }), /Home rank streaming requires/);
+    assert.throws(
+      () => hintsConfig({ ...enabled, [name]: undefined }),
+      /Home rank streaming requires/,
+    );
   }
 });
 
