@@ -115,6 +115,25 @@ function positionOf(root: HTMLElement, target?: Element | null): Position {
     focus: target?.closest("a[href]")?.getAttribute("href") ?? (focused?.matches("a[href]") && root.contains(focused) ? focused.getAttribute("href") : null) };
 }
 
+/** Capture the first visible row that will survive a held reorder, immediately before release. */
+export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<string>): (() => void) | undefined {
+  const scroll = scroller(root);
+  const documentScroll = scroll === document.scrollingElement || scroll === document.documentElement;
+  const edge = documentScroll ? 0 : scroll.getBoundingClientRect().top;
+  const end = documentScroll ? window.innerHeight : edge + scroll.clientHeight;
+  for (const row of root.querySelectorAll<HTMLElement>(restorableRow)) {
+    const key = row.dataset.listRow;
+    if (!key || !surviving.has(key)) continue;
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom <= edge || rect.top >= end) continue;
+    const top = rect.top;
+    return () => {
+      const next = rowAt(root, key);
+      if (next) scroll.scrollTop += next.getBoundingClientRect().top - top;
+    };
+  }
+}
+
 /** Update a list entry that already has a detail page in its forward history. */
 export function updateSavedList<T>(identity: string, value: T, root: HTMLElement | null): void {
   const state = window.history.state;

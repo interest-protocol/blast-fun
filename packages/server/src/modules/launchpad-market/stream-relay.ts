@@ -9,6 +9,7 @@ import {
   marketStreamPools,
   marketStreamActivity,
   marketStreamDiscovery,
+  marketStreamHomeRank,
   marketStreamPriceCoins,
   marketStreamPresale,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -33,6 +34,7 @@ import {
   type DisplayPriceSubscription,
 } from "./display-price-feed.ts";
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
+import type { HomeRankFeed } from "./home-rank-feed.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
 
 /** Only the upstream operations this read-only relay needs. */
@@ -57,6 +59,7 @@ export type MarketSet = Readonly<{
   priceCoins: readonly string[];
   presale: string | null;
   discovery?: boolean;
+  homeRank?: boolean;
   tradeCues?: boolean;
 }>;
 /** A socket's handle: `set` changes its pools, coins and presale in place; kept pools keep their fence. */
@@ -72,6 +75,9 @@ type Client = {
   cuePools: readonly string[];
   presale: string | null;
   prices?: DisplayPriceSubscription;
+  homeRank?: HomeRankFeed;
+  wantsHomeRank: boolean;
+  sendHomeRank: (frame: Uint8Array) => void;
   resume: Map<string, string>;
   sink: HintSink;
   stop: () => void;
@@ -113,6 +119,7 @@ type Topic = {
 /** Options for a direct socket subscriber. */
 export type MarketSubscribeOptions = Readonly<{
   resume?: ReadonlyMap<string, string>;
+  homeRank?: HomeRankFeed;
 }>;
 /** How long, and how many frames, each pool keeps for browser resume. */
 export const RESUME_RING = Object.freeze({ ms: 120_000, frames: 256, bytes: 65_536, replayBytes: 32_768 });
@@ -249,7 +256,7 @@ function validateCandle(frame: Frame): void {
 /** One private market socket per process; subscription and downstream byte budgets are finite. */
 function parseSubscription(request: Request): MarketSet | null {
   try {
-    return { pools: marketStreamPools(request), priceCoins: marketStreamPriceCoins(request), presale: marketStreamPresale(request), discovery: marketStreamDiscovery(request) };
+    return { pools: marketStreamPools(request), priceCoins: marketStreamPriceCoins(request), presale: marketStreamPresale(request), discovery: marketStreamDiscovery(request), homeRank: marketStreamHomeRank(request) };
   } catch {
     return null;
   }
@@ -353,14 +360,14 @@ export class MarketStreamRelay {
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
     const parsed = parseSubscription(request);
-    if (!parsed) {
+    if (!parsed || (parsed.homeRank && !options.homeRank)) {
       return publicErrorResponse(
         "invalid_parameter",
         "Invalid subscription to market pools or coin prices.",
         400,
       );
     }
-    const { pools, priceCoins, presale, discovery } = parsed;
+    const { pools, priceCoins, presale, discovery, homeRank } = parsed;
     const added = pools.filter((pool) => !this.#topics.has(pool));
     if (
       this.#clients.size >= this.#maxClients ||
@@ -374,6 +381,9 @@ export class MarketStreamRelay {
       );
     const client: Client = {
       pools: [],
+      homeRank: options.homeRank,
+      wantsHomeRank: homeRank === true,
+      sendHomeRank: frame => this.#send(client, frame),
       priceCoins: [],
       activity: marketStreamActivity(request) || presale !== null,
       cuePools: [],
@@ -383,6 +393,7 @@ export class MarketStreamRelay {
       stop: () => {
         if (!this.#clients.delete(client)) return;
         client.prices?.stop();
+        client.homeRank?.unsubscribe(client.sendHomeRank);
         this.#setDiscovery(client, false);
         this.#leavePresale(client);
         this.#releaseTopics(client, client.pools);
@@ -421,6 +432,8 @@ export class MarketStreamRelay {
     if (!this.#clients.has(client)) return;
     this.#setPrices(client, next.priceCoins);
     this.#setDiscovery(client, next.discovery === true);
+    client.wantsHomeRank = next.homeRank === true;
+    this.#syncHomeRank(client);
     if (next.presale !== client.presale) {
       this.#leavePresale(client);
       this.#joinPresale(client, next.presale);
@@ -525,10 +538,16 @@ export class MarketStreamRelay {
     if (!clients?.size) this.#presales.delete(presale);
   }
 
+  #syncHomeRank(client: Client): void {
+    if (this.#hello && client.wantsHomeRank && this.#clients.has(client)) client.homeRank?.subscribe(client.sendHomeRank);
+    else client.homeRank?.unsubscribe(client.sendHomeRank);
+  }
+
   #greetHints(client: Client): void {
-    if (!client.activity || !this.#hello) return;
-    this.#send(client, event("hint", this.#hello));
-    if (this.#hintReady) this.#send(client, event("hint", this.#hintPong(client.presale !== null)));
+    if ((!client.activity && !client.wantsHomeRank) || !this.#hello) return;
+    this.#send(client, event("hint", client.homeRank ? { ...this.#hello, home_rank: true } : this.#hello));
+    if (this.#hintReady && client.activity) this.#send(client, event("hint", this.#hintPong(client.presale !== null)));
+    this.#syncHomeRank(client);
   }
 
   /** Each catch-up can drop the client (its sink refused); then it joins nothing more. */
@@ -796,7 +815,12 @@ export class MarketStreamRelay {
       throw new Fatal();
     this.#ready = true;
     this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, ...(frame.discovery === true ? { discovery: true } : {}) };
-    this.#hint(this.#hello);
+    const hello = event("hint", this.#hello);
+    const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
+    for (const client of this.#clients) {
+      if (client.activity || client.wantsHomeRank) this.#send(client, client.homeRank ? homeRankHello : hello);
+      this.#syncHomeRank(client);
+    }
     this.#readyAt = Date.now();
     const fenced = [...this.#topics].filter(([, topic]) => topic.resuming && topic.cursor);
     // Resumes go first: the reader answers in order, so an `error` while resumes are pending is a resume's.
@@ -1245,6 +1269,7 @@ export class MarketStreamRelay {
     this.#socket = null;
     this.#ready = false;
     this.#hello = null;
+    for (const client of this.#clients) this.#syncHomeRank(client);
     this.#hintReady = false;
     this.#discovering = false;
     this.#clearDiscovery();

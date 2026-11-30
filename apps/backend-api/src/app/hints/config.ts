@@ -1,3 +1,4 @@
+import { isSocialEnabled, isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { marketStreamEnabled } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -21,6 +22,17 @@ export const HINTS_FORBIDDEN = Object.freeze([
   "ADMIN_LOGIN_ADMISSION_TOKEN",
   "BLAST_PARTNER_CAPACITY_CONFIG",
 ]);
+
+function resolveHomeRankOrigins(configured: string, trustedOrigins: readonly string[]) {
+  const origins = configured.split(",").map((origin) => origin.trim());
+  if (origins.some((origin) => !trustedOrigins.includes(origin))) {
+    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must name existing trusted sites.");
+  }
+  if (new Set(origins).size !== origins.length) {
+    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must not repeat a site.");
+  }
+  return origins;
+}
 
 /** Stream replicas have their own capability secret and no partner/SQL configuration. */
 export function hintsConfig(environment: Environment = process.env) {
@@ -50,13 +62,31 @@ export function hintsConfig(environment: Environment = process.env) {
       "BLAST_LIVE_SOCKET_HOST must be a lowercase hostname, with market streams enabled.",
     );
   }
+  const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  if (
+    homeRankEnabled &&
+    (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
+  ) {
+    throw new Error(
+      "Home rank streaming requires a live host and public social and trading visibility.",
+    );
+  }
+  const siteOrigin = requiredSiteOrigin(environment);
+  const homeRankSiteOrigins = homeRankEnabled
+    ? resolveHomeRankOrigins(environment.BLAST_HOME_RANK_SITE_ORIGIN ?? siteOrigin, [
+        siteOrigin,
+        ...transport.extraSites.map((site) => site.siteOrigin),
+      ])
+    : [];
   return {
     ...transport,
+    homeRankEnabled,
+    homeRankSiteOrigins,
     liveHost,
     fleet,
     marketEnabled,
     marketExpected,
     ingress: ingressTrust(environment),
-    siteOrigin: requiredSiteOrigin(environment),
+    siteOrigin,
   };
 }

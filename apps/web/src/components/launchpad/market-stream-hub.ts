@@ -1,4 +1,5 @@
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { homeRankSnapshotSchema, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { coinStatsFrameSchema, displayPriceCoinSchema, displayPriceFrameSchema, marketTradeCueSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -57,6 +58,7 @@ export type MarketStreamListener = Readonly<{
   tradeCue?: (cue: MarketTradeCue) => void;
   /** The coin's latest market stats for a fenced pool; a later one replaces it, and a late subscriber gets the latest. */
   stats?: (frame: CoinStatsFrame) => void;
+  homeRank?: (snapshot: HomeRankSnapshot, catchUp: boolean) => void;
   discovery?: (page: DiscoveryResponse) => void;
   presale?: (frame: PresaleMarketFrame) => void;
   presaleReady?: (checkpoint: number | null) => void;
@@ -66,6 +68,7 @@ export type MarketStreamRequest = Readonly<{
   pools: readonly string[];
   priceCoins?: readonly string[];
   presale?: string;
+  homeRank?: true;
   discovery?: true;
   expected: ExpectedDeployment | null;
   /** Candle frames are checked against the migration that bounds the chart; omit it for trades only. */
@@ -124,7 +127,7 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
  */
 type Pool = { fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
-type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; tradeCues?: boolean }>;
+type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean }>;
 const NO_TOPICS: Topics = { pools: [], priceCoins: [], presale: null };
 /** A presale the tab no longer wants while the socket still streams it: wanted again before the relay drops it, it needs no new pong. */
 type LeavingPresale = { id: string; fence: number | null; seen: number };
@@ -137,12 +140,13 @@ type LeavingPresale = { id: string; fence: number | null; seen: number };
  */
 type Connection = {
   pools: Map<string, Pool>; priceCoins: Set<string>; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
+  homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: number; rankSnapshot?: HomeRankSnapshot;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
   tradeCues?: boolean; tradeCuesSupported?: boolean;
   source: MarketEventSource | null; hello: boolean; upstream: "ok" | "recovering" | "stale"; unavailableLast: boolean;
   held: Topics; sent: (Topics & { seq: number }) | null; settable: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
-type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; tradeCues?: boolean; expected: ExpectedDeployment | null };
+type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean; expected: ExpectedDeployment | null };
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
 type Socket = "connecting" | "open" | "reconnecting" | "paused" | "refused";
 
@@ -192,15 +196,15 @@ function sameExpected(left: ExpectedDeployment | null, right: ExpectedDeployment
 }
 
 function nothingWanted(wanted: Wanted): boolean {
-  return !wanted.pools.length && !wanted.priceCoins.size && !wanted.presale && !wanted.discovery;
+  return !wanted.pools.length && !wanted.priceCoins.size && !wanted.presale && !wanted.discovery && !wanted.homeRank;
 }
 
 function wantedTopics(wanted: Wanted): Topics {
-  return { pools: wanted.pools, priceCoins: [...wanted.priceCoins], presale: wanted.presale ?? null, discovery: wanted.discovery };
+  return { pools: wanted.pools, priceCoins: [...wanted.priceCoins], presale: wanted.presale ?? null, discovery: wanted.discovery, homeRank: wanted.homeRank };
 }
 
 function topics(connection: Connection): Topics {
-  return { pools: [...connection.pools.keys()], priceCoins: [...connection.priceCoins], presale: connection.presale ?? null, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported };
+  return { pools: [...connection.pools.keys()], priceCoins: [...connection.priceCoins], presale: connection.presale ?? null, homeRank: connection.homeRank && connection.homeRankSupported, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported };
 }
 
 /** The pools the socket holds or was last asked for. */
@@ -213,16 +217,16 @@ function sameTopics(left: Topics, right: Topics): boolean {
     const other = new Set(b);
     return a.length === b.length && a.every((item) => other.has(item));
   };
-  return !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
+  return !!left.homeRank === !!right.homeRank && !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
 }
 
 /** The `held` of a `set` answer, or null when it is not one. */
 function readHeld(value: unknown): Topics | null {
   const strings = (list: unknown): list is string[] => Array.isArray(list) && list.every((item) => typeof item === "string");
   if (value === null || typeof value !== "object") return null;
-  const { pools, price_coins: priceCoins, presale, discovery, trade_cues: tradeCues } = value as Record<string, unknown>;
+  const { pools, price_coins: priceCoins, presale, discovery, home_rank: homeRank, trade_cues: tradeCues } = value as Record<string, unknown>;
   if (!strings(pools) || !strings(priceCoins) || (presale !== null && typeof presale !== "string")) return null;
-  return { pools, priceCoins, presale, discovery: discovery === true, tradeCues: tradeCues === true };
+  return { pools, priceCoins, presale, homeRank: homeRank === true, discovery: discovery === true, tradeCues: tradeCues === true };
 }
 
 function fitsExpected(request: MarketStreamRequest, expected: ExpectedDeployment | null): boolean {
@@ -381,7 +385,7 @@ export class MarketStreamHub {
 
   subscribe(request: MarketStreamRequest): MarketStreamSubscription {
     const { pools, priceCoins = [], presale } = request;
-    if ((!pools.length && !priceCoins.length && presale === undefined && request.discovery !== true) ||
+    if ((!pools.length && !priceCoins.length && presale === undefined && request.discovery !== true && request.homeRank !== true) ||
       (presale !== undefined && !SUI_OBJECT_ID_PATTERN.test(presale)) ||
       pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient || new Set(pools).size !== pools.length || pools.some((pool) => !POOL_KEY.test(pool)) ||
       priceCoins.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient || new Set(priceCoins).size !== priceCoins.length ||
@@ -454,8 +458,9 @@ export class MarketStreamHub {
     const quotes = coins.filter((coin) => CREATE_QUOTE_TYPES.has(coin));
     for (const coin of [...quotes, ...coins]) if (priceCoins.size < MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) priceCoins.add(coin);
     const discovery = this.subscribers.some(({ request }) => request.discovery && fitsExpected(request, expected));
+    const homeRank = this.subscribers.some(({ request }) => request.homeRank && fitsExpected(request, expected));
     const tradeCues = this.subscribers.some(({ request }) => request.priceCoins?.length && request.listener.tradeCue && fitsExpected(request, expected));
-    return { pools: [...pools], priceCoins, presale, discovery, tradeCues, expected };
+    return { pools: [...pools], priceCoins, presale, discovery, homeRank, tradeCues, expected };
   }
 
   /** Each pool's coin, as its subscribers name it. */
@@ -492,7 +497,7 @@ export class MarketStreamHub {
   private linger(): void {
     if (!this.connection) return this.close();
     // Release the page's trade topics as soon as it leaves, even while the socket lingers.
-    if (this.connection.tradeCues) this.empty(this.connection);
+    if (this.connection.tradeCues || this.connection.homeRank) this.empty(this.connection);
     this.cancelLinger ??= this.deps.schedule(() => {
       this.cancelLinger = null;
       const connection = this.connection!;
@@ -543,7 +548,7 @@ export class MarketStreamHub {
     this.drop();
     this.connection = {
       pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, presale: wanted.presale,
-      discovery: wanted.discovery, discoveryPages: new Map(), tradeCues: wanted.tradeCues,
+      discovery: wanted.discovery, discoveryPages: new Map(), homeRank: wanted.homeRank, tradeCues: wanted.tradeCues,
       presaleFence: null, presaleSeen: 0, expected: wanted.expected, source: null, hello: false, upstream: "ok", unavailableLast: false,
       held: NO_TOPICS, sent: null, settable: false, leaving: new Map(), leavingPresale: null, presaleAwaiting: false,
     };
@@ -572,6 +577,7 @@ export class MarketStreamHub {
       connection.leaving.clear();
     }
     connection.priceCoins = wanted.priceCoins;
+    connection.homeRank = wanted.homeRank;
     connection.discovery = wanted.discovery;
     connection.tradeCues = wanted.tradeCues;
     if (!connection.discovery && !connection.held.discovery && !connection.sent?.discovery) connection.discoveryPages.clear();
@@ -632,6 +638,7 @@ export class MarketStreamHub {
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
       op: "set", seq, pools: next.pools, price_coins: next.priceCoins, presale: next.presale,
+      ...(connection.homeRankSupported ? { home_rank: !!next.homeRank } : {}),
       ...(connection.discoverySupported ? { discovery: !!next.discovery } : {}),
       ...(connection.tradeCuesSupported ? { trade_cues: !!next.tradeCues } : {}),
     }))) return this.reconnect();
@@ -652,6 +659,7 @@ export class MarketStreamHub {
     this.cancelAnswer = null;
     connection.sent = null;
     connection.held = held;
+    if (!held.homeRank) connection.rankSnapshot = undefined;
     if (!held.discovery) connection.discoveryPages.clear();
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
@@ -708,9 +716,7 @@ export class MarketStreamHub {
     const connection = this.connection;
     if (!connection?.source || !this.active.has(subscriber)) return;
     const { request } = subscriber;
-    if (!only && request.discovery && fitsExpected(request, connection.expected)) {
-      for (const { page } of connection.discoveryPages.values()) safely(() => request.listener.discovery?.(page));
-    }
+    if (!only && fitsExpected(request, connection.expected)) this.replayLists(request, connection);
     if (request.presale && request.presale === connection.presale && connection.presaleFence !== null && (!only || only.presale))
       safely(() => request.listener.presaleReady?.(Math.max(connection.presaleFence!, connection.presaleSeen)));
     for (const key of only?.pools ?? request.pools) {
@@ -720,6 +726,12 @@ export class MarketStreamHub {
       this.notifyFence(subscriber, key, pool);
       if (pool.stats) safely(() => request.listener.stats?.(pool.stats!));
     }
+  }
+
+  private replayLists(request: MarketStreamRequest, connection: Connection): void {
+    const snapshot = connection.rankSnapshot;
+    if (request.homeRank && snapshot) safely(() => request.listener.homeRank?.(snapshot, true));
+    if (request.discovery) for (const { page } of connection.discoveryPages.values()) safely(() => request.listener.discovery?.(page));
   }
 
   private notifyFence(subscriber: Subscriber, key: string, pool: Pool, tapeResumed = false): void {
@@ -760,12 +772,21 @@ export class MarketStreamHub {
     const connection = this.connection;
     const { request } = subscriber;
     if (!connection || !fitsExpected(request, connection.expected) || (request.presale !== undefined && request.presale !== connection.presale)) return "over_budget";
-    if (this.socket === "open" && request.discovery) {
+    if (this.socket !== "open") return this.socket === "refused" ? "unavailable" : this.socket;
+    return this.listState(request, connection);
+  }
+
+  private listState(request: MarketStreamRequest, connection: Connection): MarketStreamState {
+    if (request.homeRank) {
+      if (!connection.homeRankSupported) return "unavailable";
+      return connection.rankSnapshot ? "live" : "recovering";
+    }
+    if (request.discovery) {
       if (!connection.discoverySupported) return "unavailable";
       if (connection.upstream !== "ok") return connection.upstream;
       return connection.discoveryPages.size === 2 && [...connection.discoveryPages.values()].every(({ page }) => page.section.state !== "unavailable") ? "live" : "recovering";
     }
-    return this.socket === "open" ? "live" : this.socket === "refused" ? "unavailable" : this.socket;
+    return "live";
   }
 
   /** Tells every subscriber each pool state that changed, then its summary, then the coin observers. */
@@ -821,10 +842,19 @@ export class MarketStreamHub {
     }
   }
 
+  private publishRank(connection: Connection, snapshot: HomeRankSnapshot, catchUp: boolean): void {
+    for (const subscriber of [...this.subscribers]) {
+      if (subscriber.request.homeRank && this.active.has(subscriber) && fitsExpected(subscriber.request, connection.expected)) {
+        safely(() => subscriber.request.listener.homeRank?.(snapshot, catchUp));
+      }
+    }
+  }
+
   private visibility(): void {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
+      if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
       if (this.connection && !this.connection.source) {
         this.hints ??= beginMarketHints(() => this.hintDemandEnded());
         // Shown again: connect at once, past any pending backoff or refusal (a refusal still in force answers at once).
@@ -889,6 +919,8 @@ export class MarketStreamHub {
     connection.held = NO_TOPICS;
     connection.sent = null;
     connection.settable = false;
+    connection.homeRankSupported = false;
+    connection.rankSnapshot = undefined;
     connection.discoverySupported = false;
     connection.tradeCuesSupported = false;
     connection.discoveryPages.clear();
@@ -922,7 +954,7 @@ export class MarketStreamHub {
     this.socket = "connecting";
     const source = this.deps.createSource(`${MARKET_STREAM_PATH}?${params}`);
     connection.source = source;
-    // Discover joins by `set` after the gateway advertises it. An older gateway can still carry the other topics.
+    // Discovery and Home ranking join by `set` after the gateway advertises it. An older gateway can still carry the other topics.
     connection.held = topics(connection);
     for (const pool of connection.pools.values()) pool.awaiting = false;
     connection.presaleAwaiting = false;
@@ -955,6 +987,22 @@ export class MarketStreamHub {
     source.addEventListener("heartbeat", () => { connection.unavailableLast = false; expectHeartbeat(); });
     source.addEventListener("status", (event) => { if (current()) this.status(connection, event.data ?? ""); });
     source.addEventListener("market", (event) => { if (!current()) return; connection.unavailableLast = false; this.market(connection, event.data ?? ""); });
+    // The rank cache can expire while the price socket remains healthy. A new snapshot reestablishes the rank baseline.
+    source.addEventListener("home_rank_unavailable", () => {
+      if (!current() || !connection.held.homeRank || !connection.rankSnapshot) return;
+      connection.rankSnapshot = undefined;
+      this.publish();
+    });
+    source.addEventListener("home_rank", ({ data }) => {
+      if (!current() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      const frame = homeRankSnapshotSchema.safeParse(readObject(data));
+      if (!frame.success || frame.data.revision < (connection.rankRevision ?? 0) || frame.data.revision === connection.rankSnapshot?.revision) return;
+      const catchUp = connection.rankSnapshot === undefined;
+      connection.rankRevision = frame.data.revision;
+      connection.rankSnapshot = frame.data;
+      if (this.deps.visible()) this.publishRank(connection, frame.data, catchUp);
+      this.publish();
+    });
     source.addEventListener("discovery", (event) => {
       if (current()) this.discover(connection, event.data ?? "");
     });
@@ -1064,6 +1112,7 @@ export class MarketStreamHub {
         if (hint.type === "hello" && parseInfraProvenance(hint.provenance).network === "mainnet" && !connection.hello) {
           connection.hello = true;
           connection.settable = hint.set === true;
+          connection.homeRankSupported = hint.home_rank === true;
           connection.discoverySupported = hint.discovery === true;
           connection.tradeCuesSupported = hint.trade_cues === true;
           if (!connection.discoverySupported) connection.held = { ...connection.held, discovery: false };
@@ -1111,7 +1160,11 @@ export class MarketStreamHub {
     const status = readObject(data);
     if (!status) return;
     connection.unavailableLast = status.state === "unavailable" && typeof status.pool_key === "string";
-    if (status.state === "recovering" && typeof status.pool_key !== "string") connection.discoveryPages.clear();
+    if (status.state === "recovering" && status.pool_key === undefined) {
+      connection.discoveryPages.clear();
+      // The relay detaches rank when its upstream reader drops, even if this browser socket stays open.
+      connection.rankSnapshot = undefined;
+    }
     const changed = typeof status.pool_key === "string" ? this.poolStatus(connection, status.pool_key, status) : upstreamStatus(connection, status.state);
     if (changed && this.connection === connection) this.publish();
   }
