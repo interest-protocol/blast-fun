@@ -757,10 +757,14 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   };
   const source = wallets.sources[info.kind];
   const noteId = `${id}-bridge-note`;
+  const rows = mergeRows(send.sent, reads.history.data ?? []);
+  const tracking = rows.some((row) => row.hash === send.transfer?.hash);
+  const footer = <BridgeFooter key="bridge-history" now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
 
   return (
     <div className={styles.form}>
       <div className={styles.body}>
+        {tracking ? footer : null}
         <div className={styles.panels} hidden={Boolean(send.transfer && !send.transfer.hash)}>
           <SendPanel
             amount={amount}
@@ -809,7 +813,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
             <BridgeTransferProgress terms={send.transfer.terms} stage="wallet" instruction={send.busyText} />
           </div>
         ) : <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />}
-        <BridgeFooter now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={mergeRows(send.sent, reads.history.data ?? [])} sdk={sdk} transfer={send.transfer} />
+        {!tracking ? footer : null}
       </div>
       <ActionButton
         busyText={send.busyText}

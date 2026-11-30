@@ -44,11 +44,13 @@ export function BridgeFooter({ rows, sdk, onArrived, onRetry, now, transfer }: R
       </div>
     );
   }
+  const active = rows.find((row) => transfer?.hash === row.hash);
+  const ordered = active ? [active, ...rows.filter((row) => row !== active)] : rows;
   return (
-    <section aria-label="Recent bridges" className={styles.footer}>
+    <section aria-label="Recent bridges" className={styles.footer} data-tracking={Boolean(active) || undefined}>
       {/* Every row stays mounted: a hidden one still watches its bridge arrive. */}
       <ul id={id}>
-        {rows.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
+        {ordered.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
       </ul>
       {onRetry ? <Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button> : null}
       {rows.length > 1 ? (

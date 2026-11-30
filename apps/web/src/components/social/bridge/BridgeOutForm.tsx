@@ -517,22 +517,20 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   const { actionLabel, busy, feeReview, disableSend, history, key, locked, feeOpen, onPress, onPrivy, send, setFeeReview, setFeeOpen, sheetOpen, step } = form;
   const { signedIn, chainChoice, flipRef, onArrived, onFlip, sdk, wallets } = props;
   const { inFlight, tracked } = bridgeOutProgress(form);
+  const tracking = form.rows.some((row) => row.hash === tracked?.hash);
+  const footer = sheetOpen ? <BridgeFooter key="bridge-history" now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} transfer={tracked} /> : null;
   return (
     <div className={styles.form}>
       <PrivyCoinSignerBridge onChange={onPrivy} />
       <div className={styles.body}>
+        {tracking ? footer : null}
         <div className={styles.panels} hidden={Boolean(inFlight)}>
           <BridgeOutSource form={form} />
           <BridgeDirection chain={form.chain} disabled={form.locked} flipRef={flipRef} onFlip={onFlip} outgoing />
           <BridgeOutDestination action={action} form={form} wallets={wallets} chooseChain={chainChoice.choose} />
         </div>
-        <div className={styles.messageSlot} id={noticeId}>
-          {inFlight ? (
-            <BridgeTransferProgress terms={inFlight.terms} stage={inFlight.hash ? "source" : "wallet"} instruction={step} />
-          ) : null}
-          {(!inFlight || step === null) ? <BridgeOutMessage form={form} signedIn={signedIn} /> : null}
-        </div>
-        {sheetOpen ? <BridgeFooter now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} transfer={tracked} /> : null}
+        <BridgeOutStatus form={form} id={noticeId} inFlight={inFlight} signedIn={signedIn} />
+        {!tracking ? footer : null}
       </div>
       <Button
         aria-describedby={noticeId}
@@ -552,6 +550,22 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
         setFeeOpen(false);
         if (feeReview.key === key) void send(feeReview);
       }} open={feeOpen && feeReview.key === key} /> : null}
+    </div>
+  );
+}
+
+function BridgeOutStatus({ form, id, inFlight, signedIn }: Readonly<{
+  form: BridgeOutView;
+  id: string;
+  inFlight: BridgeTransfer | null;
+  signedIn: boolean;
+}>) {
+  return (
+    <div className={styles.messageSlot} id={id}>
+      {inFlight ? (
+        <BridgeTransferProgress terms={inFlight.terms} stage={inFlight.hash ? "source" : "wallet"} instruction={form.step} />
+      ) : null}
+      {(!inFlight || form.step === null) ? <BridgeOutMessage form={form} signedIn={signedIn} /> : null}
     </div>
   );
 }
