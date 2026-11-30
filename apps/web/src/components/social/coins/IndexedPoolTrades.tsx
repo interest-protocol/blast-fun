@@ -12,6 +12,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { TradeList, TradeListSkeleton, type ActivityUnits, type TradeQuoteUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
+import { usePublishWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { venueTradeRow, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "#web/components/launchpad/use-market-poll.ts";
@@ -26,6 +27,8 @@ import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
 const UNAVAILABLE = "Trades couldn’t load";
+const NO_TRADES: readonly ActivityRow[] = [];
+const NO_STREAMED_TRADES: ReadonlyMap<VenuePoolKey, readonly ActivityRow[]> = new Map();
 
 type TradeView = Readonly<{ rows: readonly ActivityRow[]; quotes?: ReadonlyMap<string, TradeQuoteUnits> }>;
 
@@ -49,7 +52,7 @@ async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, 
  */
 function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], enabled: boolean) {
   const [live, setLive] = useState<Readonly<{ pools: string; live: ReadonlySet<string> }>>({ pools: "", live: new Set() });
-  const [streamed, setStreamed] = useState<Readonly<{ pools: string; rows: readonly ActivityRow[] }>>({ pools: "", rows: [] });
+  const [streamed, setStreamed] = useState({ pools: "", byPool: NO_STREAMED_TRADES });
   const pools = poolKeys.join(",");
   useEffect(() => {
     const hub = enabled && poolKeys.length <= MARKET_STREAM_BUDGET.maxPoolsPerClient ? tabMarketStream() : null;
@@ -59,7 +62,11 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
       client,
       poolKeys,
       read: readRecentPoolTrades,
-      onRow: (row) => setStreamed((held) => ({ pools, rows: withLiveRows(held.pools === pools ? held.rows : [], [row]) })),
+      onRow: (row, poolKey) => setStreamed((held) => {
+        const byPool = new Map(held.pools === pools ? held.byPool : NO_STREAMED_TRADES);
+        byPool.set(poolKey, withLiveRows(byPool.get(poolKey) ?? NO_TRADES, [row]));
+        return { pools, byPool };
+      }),
       onState: (poolKey, state) => setLive((held) => {
         const next = new Set(held.pools === pools ? held.live : []);
         if (state === "live") next.add(poolKey);
@@ -78,7 +85,7 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
   }, [client, pools, enabled]);
   return {
     live: enabled && live.pools === pools ? live.live : new Set<string>(),
-    streamed: streamed.pools === pools ? streamed.rows : [],
+    streamed: streamed.pools === pools ? streamed.byPool : NO_STREAMED_TRADES,
   };
 }
 
@@ -123,7 +130,13 @@ function useSharedHistoryBackfill(client: QueryClient, poolKeys: readonly VenueP
   }, [client, pools, through]);
 }
 
-export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], tape: SharedCoinTape) {
+function outsideSharedTape(rows: readonly ActivityRow[], data: SharedCoinTape["data"], live: boolean) {
+  if (!data) return rows;
+  return rows.filter((row) => (!live || row.checkpoint < data.coverage[0].fromCheckpoint) &&
+    !data.coverage.some((span) => coveredCheckpoint(span, row.checkpoint)));
+}
+
+export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chartPoolKey: VenuePoolKey, tape: SharedCoinTape) {
   const { live: sharedLive, data } = tape;
   const swaps = data?.swaps;
   const sharedFrom = data?.coverage[0].fromCheckpoint;
@@ -131,6 +144,7 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], tape:
   const liveScreen = useLiveScreen();
   const { live, streamed } = useLiveTrades(client, poolKeys, liveScreen && !sharedLive);
   const polling = indexedPoolPolling(LIVE_POLL_MS);
+  const chartPoolIndex = poolKeys.indexOf(chartPoolKey);
   const oldest = swaps?.[POOL_TRADES_LOOKBACK - 1];
   const needsEarlier = sharedFrom !== undefined && sharedFrom > 0 &&
     (!oldest || cursorCheckpoint(oldest.cursor)! < sharedFrom);
@@ -150,6 +164,7 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], tape:
       const failed = unresolved.find((result) => result.isError || result.data?.stale);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
+        chartRows: results[chartPoolIndex]?.data?.rows ?? NO_TRADES,
         isPending: unresolved.some((result) => result.isPending || (through !== null && result.fetchStatus !== "idle")),
         unavailable: failed !== undefined,
         error: failed?.error,
@@ -162,15 +177,19 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], tape:
     rows: swaps.map(coinSwapRow),
     quotes: new Map(swaps.map((swap) => [swap.cursor, coinSwapUnits(swap)])),
   } : null, [swaps]);
-  const fallback = withLiveRows(query.rows, streamed);
-  const pinned = data ? fallback.filter((row) => (
-    (!sharedLive || row.checkpoint < data.coverage[0].fromCheckpoint) &&
-    !data.coverage.some((span) => coveredCheckpoint(span, row.checkpoint))
-  )) : fallback;
+  const fallback = withLiveRows(query.rows, [...streamed.values()].flat());
+  const pinned = outsideSharedTape(fallback, data, sharedLive);
+  const chartStreamed = streamed.get(chartPoolKey) ?? NO_TRADES;
+  const chartRows = useMemo(() => {
+    const pinnedChart = outsideSharedTape(withLiveRows(query.chartRows, chartStreamed), data, sharedLive);
+    const chartSwaps = shared?.rows.filter((row) => row.source === chartPoolKey) ?? NO_TRADES;
+    return withLiveRows(pinnedChart, chartSwaps);
+  }, [query.chartRows, chartStreamed, data, sharedLive, shared, chartPoolKey]);
   const recent = shared ? { rows: withLiveRows(shared.rows, pinned), quotes: shared.quotes } : { rows: pinned };
   const needsHistory = !sharedLive || through !== null;
   return {
     recent,
+    chartRows,
     historyHead: pinned[0] ?? null,
     unavailable: needsHistory && query.unavailable,
     pending: needsHistory && query.isPending,
@@ -184,6 +203,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
   units: ActivityUnits;
 }>) {
   const { explorer } = useDevicePrefs();
+  usePublishWalletTrades(trades.chartRows);
   const [held, setHeld] = useState<TradeView | null>(null);
   const view = held ?? trades.recent;
   const { rows, quotes } = view;

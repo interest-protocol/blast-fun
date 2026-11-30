@@ -32,7 +32,7 @@ export type PoolTradesFollow = Readonly<{
   /** One pool's read; `at`: the checkpoint it must reach (its fence). */
   read: (poolKey: VenuePoolKey, signal: AbortSignal, at: number | null) => Promise<PoolTradesRead>;
   /** A streamed trade's row. */
-  onRow: (row: ActivityRow) => void;
+  onRow: (row: ActivityRow, poolKey: VenuePoolKey) => void;
   onState: (poolKey: VenuePoolKey, state: MarketStreamState) => void;
   schedule: (run: () => void, ms: number) => () => void;
   now: () => number;
@@ -55,7 +55,7 @@ export function followPoolTrades(options: PoolTradesFollow): () => void {
     expected: null,
     feed: {
       addLive: (row) => {
-        options.onRow(row);
+        options.onRow(row, poolKey);
         return false;
       },
       readThrough: () => client.getQueryData<PoolTradesRead>(poolTradesKey(poolKey))?.checkpoint ?? null,
