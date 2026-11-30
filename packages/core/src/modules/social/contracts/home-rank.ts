@@ -1,0 +1,59 @@
+import { z } from "zod";
+import { MARKET_STREAM_BUDGET } from "../../launchpad-contract/market-stream.ts";
+import { financialDecimalSchema, type FinancialReadonly } from "./financial-wire.ts";
+import { homeCoinSchema } from "./home-schemas.ts";
+import { HOME_PAGE_DEFAULT } from "./home.ts";
+
+const count = z.number().int().nonnegative();
+const row = z.object({
+  key: z.string().min(1),
+  coin_type: homeCoinSchema.shape.coin_type,
+  symbol: homeCoinSchema.shape.symbol,
+  name: homeCoinSchema.shape.name,
+  icon_url: homeCoinSchema.shape.icon_url,
+  lifecycle: homeCoinSchema.shape.lifecycle,
+  venue: homeCoinSchema.shape.venue,
+  score: count,
+  volume_source: z.enum(["dex_volume", "activity"]),
+  volume_usd: financialDecimalSchema.nullable(),
+  volume_complete: z.boolean(),
+  volume_below_cent: z.boolean(),
+  activity_events: count,
+  participants: count,
+  trade_scope: z.literal("cetus_bluefin").nullable(),
+  trades: count.nullable(),
+  traders: z.literal(0).nullable(),
+}).refine(value =>
+  (value.trade_scope === null) === (value.trades === null) &&
+  value.traders === (value.trades === 0 ? 0 : null) &&
+  (!value.volume_complete || value.volume_usd !== null),
+);
+
+export const homeRankSnapshotSchema = z.object({
+  kind: z.literal("home_discover_1h"),
+  revision: z.number().int().positive(),
+  clock_ms: count,
+  dex_clock_ms: count.nullable(),
+  market_checkpoint: count,
+  presale_checkpoint: count,
+  total: count,
+  rows: z.array(row).max(HOME_PAGE_DEFAULT),
+}).refine(value =>
+  value.rows.length === Math.min(value.total, HOME_PAGE_DEFAULT) &&
+  new Set(value.rows.map(item => item.key)).size === value.rows.length,
+);
+export type HomeRankSnapshot = FinancialReadonly<z.infer<typeof homeRankSnapshotSchema>>;
+
+export const homeRankSnapshotKey = (namespace: string) => `${namespace}:home-rank:discover-1h:v1`;
+export const HOME_RANK_MAX_FRAME_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes;
+const encoder = new TextEncoder();
+export const homeRankEvent = (json: string) => `event: home_rank\ndata: ${json}\n\n`;
+
+/** The cache stores JSON, but the socket's limit applies to the entire UTF-8 SSE block. */
+export function encodeHomeRankSnapshot(snapshot: HomeRankSnapshot): string {
+  const wire = JSON.stringify(homeRankSnapshotSchema.parse(snapshot));
+  if (encoder.encode(homeRankEvent(wire)).byteLength > HOME_RANK_MAX_FRAME_BYTES) {
+    throw new RangeError("Home rank snapshot exceeds 16 KiB");
+  }
+  return wire;
+}
