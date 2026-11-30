@@ -69,7 +69,8 @@ function tradePage(checkpoint: number): HomeThreadPage {
 
 test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 20_000 }, async (t) => {
   t.mock.method(Math, "random", () => 0);
-  let now = Date.now();
+  let now = FIXTURE_NOW;
+  t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
   t.mock.method(Date, "now", () => now);
   t.mock.method(performance, "now", () => now);
   let reconnected: ((socket: FakeLiveSocket) => void) | undefined;
@@ -108,7 +109,7 @@ test("confirmed presale trades update the list and headline without a read, incl
       const row = tradePage(checkpoint).participants[0]!.events![0]!;
       return act(async () => stream?.emit("presale", {
         type: "presale_trade", presale_id: presaleId, cursor: row.activity_id, kind: row.kind,
-        timestamp_ms: row.occurred_at_ms, actor: "0x" + "2".repeat(64), digest,
+        timestamp_ms: now, actor: "0x" + "2".repeat(64), digest,
         coin_atoms: row.tokens, quote_atoms: row.quote!.atoms, quote_type: quoteType, usd: row.quote!.usd,
       }));
     };
@@ -122,7 +123,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     assert.equal(chart.querySelector("[data-chart-last-trade]:not([data-chart-last-trade=\"headline\"])"), null);
     assert.equal(container.querySelector('[data-sale-market] button[aria-label="Sound"]'), null);
     const chartCues = () => animations.all.filter(({ target, timing }) =>
-      target.closest("[data-chart-last-trade]") && timing.duration === 1_280);
+      target.closest("[data-solid-activity]") && timing.duration === 570);
     assert.equal(chartCues().length, 0, "history cannot flash");
     assert.match(panel() ?? "", /0x1111…1111/);
     await act(async () => {
@@ -138,11 +139,11 @@ test("confirmed presale trades update the list and headline without a read, incl
     now += 6_000;
     await emitTrade(101);
     await act(async () => {
-      source?.emit("hint", { type: "activity", activity_id: "101:0:4294967295:0", kind: "trade_buy", presale_id: ID });
+      source?.emit("hint", { type: "activity", activity_id: "101:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
     assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
-    assert.equal(headline.querySelector('[data-trade-cue="buy"]')?.textContent, "Large buy · 1.23\u00a0SUI");
+    assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
     assert.equal(chartCues().length, 1);
     assert.ok(animations.all.some(({ target, timing }) =>
@@ -167,24 +168,25 @@ test("confirmed presale trades update the list and headline without a read, incl
     await emitTrade(102, ID, `0x${"4".repeat(64)}::other::OTHER`);
     await settle();
     assert.equal(reads.length, readsAfterLeaving, "Holders keeps the live cue without another read");
-    assert.equal(headline.querySelector('[data-trade-cue="sell"]')?.textContent, "Sell", "an unknown quote only shows the direction");
+    assert.equal(headline.querySelector("[data-solid-activity]"), null, "an unknown quote cannot supply an amount");
+    assert.match(status() ?? "", /sell/i);
     assert.equal(status(), "New sell");
-    assert.equal(chartCues().length, 2);
+    assert.equal(chartCues().length, 1);
     const trades = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-trades"]');
     assert.ok(trades);
     await act(async () => trades.dispatchEvent(testEvent("click")));
     await settle();
     assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "sell");
-    assert.equal(chartCues().length, 2, "opening Trades cannot replay the sell cue");
+    assert.equal(chartCues().length, 1, "opening Trades cannot replay the sell cue");
 
     now += 6_000;
     latestCheckpoint = 103;
     await act(async () => {
-      source?.emit("hint", { type: "activity", activity_id: "103:0:4294967295:0", kind: "trade_buy", presale_id: ID });
+      source?.emit("hint", { type: "activity", activity_id: "103:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
     assert.equal(reads.at(-1), `${filteredPath}&at=103`, "a hint without a trade frame still fetches");
-    assert.equal(chartCues().length, 3, "the hint-only fallback still cues the buy");
+    assert.equal(chartCues().length, 2, "the hint-only fallback still cues the buy");
 
     now += 6_000;
     latestCheckpoint = 104;
@@ -197,8 +199,8 @@ test("confirmed presale trades update the list and headline without a read, incl
       resumed.emit("hint", { type: "pong", presale_checkpoint: 104 });
     });
     await settle();
-    assert.equal(headline.querySelector("[data-trade-cue]")?.getAttribute("data-trade-cue"), "sell");
-    assert.equal(chartCues().length, 3, "the catch-up read is quiet");
+    assert.equal(headline.querySelector("[data-solid-activity]")?.getAttribute("data-solid-activity"), "sell");
+    assert.equal(chartCues().length, 2, "the catch-up read is quiet");
     assert.equal(status(), "New buy", "the catch-up sell cannot replace the live announcement");
 
     now += 6_000;
@@ -222,7 +224,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const history = await historyStream;
     await emitTrade(106, ID, CREATE_SUI_QUOTE_TYPE, history);
     await act(async () => {
-      history.emit("hint", { type: "activity", activity_id: "106:0:4294967295:0", kind: "trade_buy", presale_id: ID });
+      history.emit("hint", { type: "activity", activity_id: "106:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
     assert.equal(reads.length, readsBeforeDust, "a dust trade's hint asks for no read");
@@ -239,4 +241,42 @@ test("confirmed presale trades update the list and headline without a read, incl
     container.remove();
     live.restore();
   }
+});
+
+test("a missed sale trade catches up quietly and the next admitted trade enters the tape once", async (t) => {
+  t.mock.method(Date, "now", () => FIXTURE_NOW + 5_000);
+  const live = installLiveSocket();
+  const animations = recordAnimations();
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); live.restore(); container.remove(); });
+  let checkpoint = 100;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (String(input) === LIVE_TICKET_PATH) return liveTicket();
+    return String(input).startsWith(activityPath) ? Response.json(tradePage(checkpoint)) : new Response(null, { status: 404 });
+  });
+  const fixture = fixtureDetail("kstl");
+  const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
+  await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  await act(async () => settleQueries(client));
+  const enters = () => animations.all.filter(({ target, timing }) => target.matches('ol[aria-label="Recent trades"]') && timing.duration === 280).length;
+  assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /0x1111…1111/);
+  checkpoint = 102;
+  await act(async () => { await client.invalidateQueries(); await settleQueries(client); });
+  assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /Sell/);
+  assert.equal(enters(), 0, "the background snapshot replaces the tape silently");
+  const socket = live.sockets[0]!;
+  await act(async () => {
+    socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
+    socket.emit("hint", { type: "pong", presale_checkpoint: 102 });
+  });
+  const event = tradePage(103).participants[0]!.events![0]!;
+  const frame = { type: "presale_trade", presale_id: ID, cursor: event.activity_id, kind: event.kind,
+    timestamp_ms: event.occurred_at_ms, actor: address, digest, coin_atoms: event.tokens, quote_atoms: event.quote!.atoms,
+    quote_type: CREATE_SUI_QUOTE_TYPE, usd: event.quote!.usd };
+  await act(async () => socket.emit("presale", frame));
+  await act(async () => socket.emit("presale", frame));
+  assert.equal(enters(), 1, "the first live fill enters once");
 });

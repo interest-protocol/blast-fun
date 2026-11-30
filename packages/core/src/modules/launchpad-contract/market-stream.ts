@@ -25,6 +25,8 @@ export const marketTradeCueSchema = z.object({
   cursor: z.string().regex(EVENT_CURSOR),
   side: z.enum(["buy", "sell"]),
   timestamp_ms: z.number().int().positive(),
+  pool_key: z.string().regex(POOL_KEY).optional().catch(undefined),
+  quote_type: displayPriceCoinSchema.optional().catch(undefined),
   quote_atoms: z.string().max(128).regex(/^[1-9][0-9]*$/),
   usd: z.string().max(128).refine((value) => {
     const amount = exactDecimal(value);

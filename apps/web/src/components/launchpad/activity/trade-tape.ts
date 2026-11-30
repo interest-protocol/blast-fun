@@ -51,10 +51,10 @@ export function createTradeTape(feed: Pick<ActivityFeed, "state" | "subscribe">,
       const state = feed.state();
       const activity = shownActivity(state);
       const display = listDisplay(activity);
-      if (display.kind === "rows") {
-        return { rows: display.view.rows.filter(isActivityTrade), quiet: Boolean(display.stale || activity.newer) };
-      }
-      return state.live.length ? { rows: state.live.filter(isActivityTrade), quiet: false } : null;
+      const rows = (display.kind === "rows" ? display.view.rows : state.live).filter(isActivityTrade);
+      if (display.kind !== "rows" && !rows.length) return null;
+      return { rows, quiet: rows[0]?.position !== state.latestFreshTrade ||
+        (display.kind === "rows" && Boolean(display.stale || activity.newer)) };
     },
   }, RECENT_TRADES_LIMIT, ports, seedRows);
 }

@@ -213,6 +213,10 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);
   assert.ok(link);
+  reply = Response.json({}, { status: 503 });
+  await refresh();
+  assert.equal(container.querySelector('ol[aria-label="Recent trades"] li'), row);
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
   t.mock.method(link, "matches", (selector: string) => selector === ":focus-visible");
   await act(async () => link.focus());
   assert.equal(document.activeElement, link);

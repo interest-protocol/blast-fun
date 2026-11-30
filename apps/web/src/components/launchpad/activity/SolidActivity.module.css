@@ -1,0 +1,34 @@
+.pill {
+  --solid-color: var(--up);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: center;
+  gap: .25rem;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  border-radius: var(--r-inner);
+  padding: .125rem .375rem;
+  background: var(--up-soft);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+.pill[data-solid-activity="sell"] { --solid-color: var(--down); background: var(--down-soft); }
+.pill[data-solid-activity="commit"] { --solid-color: var(--pink-text); background: var(--chip); }
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--solid-color) 33%, transparent);
+  opacity: 0;
+}
+.pill[data-large] .fill { background: color-mix(in srgb, var(--solid-color) 57%, transparent); }
+.amount { position: relative; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.venue { position: relative; display: inline-flex; flex: none; }
+.venue img { inline-size: .8125rem; block-size: .8125rem; }

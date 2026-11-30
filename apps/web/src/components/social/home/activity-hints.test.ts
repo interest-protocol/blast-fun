@@ -182,8 +182,8 @@ test("R3-26-AC-2: a hint is a signal, not data: a frame with fabricated amounts 
   w.advance(HINT_GAP_MS);
   w.socket().receive({ ...ACTIVITY, amount: "999999999999", usd: "123456789.00", last_hour: { wallets: 999_999, usd: "1e12" } });
   const hint = tape.looks.at(-1)?.hint;
-  assert.deepEqual(hint, { atMs: w.now(), cause: "hint" });
-  assert.deepEqual(Object.keys(hint ?? {}).sort(), ["atMs", "cause"], "nothing of the message reaches a surface");
+  assert.deepEqual(hint, { atMs: w.now(), cause: "hint", presaleId: ACTIVITY.presale_id });
+  assert.deepEqual(Object.keys(hint ?? {}).sort(), ["atMs", "cause", "presaleId"], "only the confirmed target reaches a surface");
   assert.equal(Object.isFrozen(hint), true);
   // A frame of another shape is still only a signal: a shape change cannot break (or paint) a figure.
   w.advance(HINT_GAP_MS);
@@ -770,4 +770,20 @@ test("a bad or oversized amount drops only that field; the hint still selects it
   assert.equal(raw[2].trade?.quoteAtoms, BUY.quote_atoms, "a bad usd leaves the good amount");
   assert.equal(w.socket().closed, false);
   assert.equal(w.events("unavailable").length, 0);
+});
+
+test("before the sale reader acknowledges recovery a commitment cannot trigger a cue", () => {
+  const w = world();
+  const raw: FreshnessHint[] = [];
+  surface(w, "home");
+  w.hints.subscribeHints((hint) => raw.push(hint));
+  w.socket().receive(HELLO);
+  const commitment = { ...ACTIVITY, quote_type: BUY.quote_type, quote_atoms: "2500000" };
+  w.socket().receive(commitment);
+  assert.equal(raw.length, 0);
+  w.socket().receive({ type: "pong" });
+  w.socket().receive(commitment);
+  w.socket().receive({ ...commitment, activity_id: "326274010:3:1:0" });
+  assert.equal(raw.length, 1);
+  assert.equal(raw[0]?.commitment?.quoteAtoms, "2500000");
 });

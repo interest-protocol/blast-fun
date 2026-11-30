@@ -121,26 +121,40 @@ function hintKey(frame: Readonly<Record<string, unknown>>): string | null {
 }
 
 /** What of a hint selects reads. */
-type Selected = Pick<FreshnessHint, "presaleId" | "lifecycle" | "coinType" | "catchUp" | "reconnect" | "trade">;
+type Selected = Pick<FreshnessHint, "presaleId" | "lifecycle" | "coinType" | "catchUp" | "reconnect" | "trade" | "commitment">;
+
+function selectedCommitment(hint: Extract<Hint, { type: "activity" }>): Selected {
+  const { activity_id, presale_id, quote_atoms, quote_type, timestamp_ms } = hint;
+  if (!presale_id) return {};
+  if (!quote_atoms || !quote_type || !timestamp_ms) return { presaleId: presale_id };
+  return { presaleId: presale_id, commitment: {
+    presaleId: presale_id, cursor: activity_id, quoteAtoms: quote_atoms, quoteType: quote_type, timestampMs: timestamp_ms,
+  } };
+}
+
+function selectedActivity(hint: Extract<Hint, { type: "activity" }>): Selected {
+  const checkpoint = Number(hint.activity_id.split(":", 1)[0]);
+  if (!hint.kind || !Number.isSafeInteger(checkpoint)) return {};
+  if (hint.kind === "presale_commit") return selectedCommitment(hint);
+  return { trade: {
+    presaleId: hint.presale_id,
+    coinType: hint.coin_type,
+    checkpoint,
+    cursor: hint.activity_id,
+    kind: hint.kind,
+    ...(hint.actor ? { actor: hint.actor } : {}),
+    ...(hint.quote_atoms ? { quoteAtoms: hint.quote_atoms } : {}),
+    ...(hint.quote_type ? { quoteType: hint.quote_type } : {}),
+    ...(hint.usd ? { usd: hint.usd } : {}),
+    ...(hint.timestamp_ms ? { timestampMs: hint.timestamp_ms } : {}),
+    ...(hint.venue ? { venue: hint.venue } : {}),
+  } };
+}
 
 function selectedBy(hint: Hint | null): Selected {
   switch (hint?.type) {
-    case "activity": {
-      const checkpoint = Number(hint.activity_id.split(":", 1)[0]);
-      if (!hint.kind || !Number.isSafeInteger(checkpoint)) return {};
-      return { trade: {
-        presaleId: hint.presale_id,
-        coinType: hint.coin_type,
-        checkpoint,
-        cursor: hint.activity_id,
-        kind: hint.kind,
-        ...(hint.actor ? { actor: hint.actor } : {}),
-        // Home's buy cue (cue only, never data), as `hintOf` bounded them.
-        ...(hint.quote_atoms ? { quoteAtoms: hint.quote_atoms } : {}),
-        ...(hint.quote_type ? { quoteType: hint.quote_type } : {}),
-        ...(hint.usd ? { usd: hint.usd } : {}),
-      } };
-    }
+    case "activity":
+      return selectedActivity(hint);
     case "presale_lifecycle":
       return { presaleId: hint.presale_id, lifecycle: hint.state };
     case "metadata":
@@ -284,6 +298,10 @@ export class ActivityHints {
     if (typeof frame !== "object" || frame === null || Array.isArray(frame)) return;
     const message = frame as Readonly<Record<string, unknown>>;
     switch (message.type) {
+      case "reader_lost":
+        this.#phase = "hello";
+        this.#connectionChanged();
+        return;
       case "hello":
         return this.#hello(socket, message);
       case "pong":
@@ -341,13 +359,16 @@ export class ActivityHints {
     this.#metric({ event: "hint", kind: String(frame.type) });
     // A malformed hint is still a look; only a well-formed one selects reads.
     const selected = selectedBy(hintOf(frame));
-    if (this.#deps.visible() && this.#hintListeners.size > 0) {
+    if (this.#phase === "live" && this.#deps.visible() && this.#hintListeners.size > 0) {
       const hint: FreshnessHint = Object.freeze({ atMs: this.#deps.now(), cause: "hint", ...selected });
       for (const listener of this.#hintListeners) {
         try { listener(hint); } catch { /* A cue's failure never costs a surface its look. */ }
       }
     }
-    this.#look("hint", selected);
+    // Before admission a scoped read may reconcile, but it cannot turn a recovered row into a fresh arrival.
+    this.#look("hint", this.#phase === "live" ? selected : {
+      ...selected, commitment: undefined, trade: selected.trade && { ...selected.trade, timestampMs: undefined },
+    });
   }
 
   /** Tells every surface to look, through its coalescer. */
@@ -362,7 +383,7 @@ export class ActivityHints {
   /** At most one look per `HINT_GAP_MS`: now if the gap passed, else once at its end. */
   #offer(surface: Surface, hint: FreshnessHint): void {
     // A phase change must reach the query cache even inside an activity burst.
-    if (surface.name === "queries" && hint.presaleId) return this.#tell(surface, hint);
+    if (surface.name === "queries" && hint.lifecycle) return this.#tell(surface, hint);
     // So must a coin's identity change reach every surface: a coalesced look would carry
     // the burst's first hint, and the coin page acts on its own coin's hint alone.
     if (hint.coinType) return this.#tell(surface, hint);
@@ -481,6 +502,13 @@ export function socketHintStream(source: MarketEventSource, schedule: (run: () =
   const socket: HintSocket = { send: () => undefined, close: () => { if (!ended) stop(false); }, onmessage: null, onclose: null };
   expect(HELLO_DEADLINE_MS);
   source.addEventListener("heartbeat", () => expect(MARKET_STREAM_BUDGET.heartbeatTimeoutMs));
+  source.addEventListener("status", ({ data }) => {
+    if (ended || !data) return;
+    try {
+      const status = JSON.parse(data);
+      if (status.state === "recovering" && !status.pool_key) socket.onmessage?.({ data: '{"type":"reader_lost"}' });
+    } catch { /* Only relay reader loss affects the hint handshake. */ }
+  });
   source.addEventListener("hint", (event) => {
     expect(MARKET_STREAM_BUDGET.heartbeatTimeoutMs);
     socket.onmessage?.({ data: event.data });

@@ -155,7 +155,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const summary = curvePoolSummary("live");
   const after = { ...summary, price: "1", market_cap: "5000000000000", inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
   const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n) => act(async () => listener.trade({
-    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: 1_800_000_000_000, side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
+    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: Date.now(), side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
   const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
   const figures = () => {
@@ -179,7 +179,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(price(), "—");
   const baseline = figures();
   const headline = () => container.querySelector('[data-chart-last-trade="headline"]');
-  const tradeCue = () => headline()?.querySelector("[data-trade-cue]") ?? null;
+  const tradeCue = () => headline()?.querySelector("[data-solid-activity]") ?? null;
   const status = () => headline()?.querySelector('[role="status"]')?.textContent;
   assert.ok(headline(), "the price header reserves space before the first event");
   assert.equal(status(), "");
@@ -190,8 +190,8 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const firstCue = tradeCue();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
   // One copy, in the price head: a phone reads the last trade on the plot and in the trades list instead.
-  assert.equal(container.querySelectorAll("[data-trade-cue]").length, 1);
-  assert.equal(firstCue?.textContent, "Buy · 1\u00a0SUI");
+  assert.equal(container.querySelectorAll("[data-solid-activity]").length, 1);
+  assert.equal(firstCue?.textContent, "Buy +1\u00a0SUI");
   assert.equal(status(), "New buy");
   await send(9, summary);
   await send(10, summary);
@@ -216,17 +216,16 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeCue(), secondCue, "confirming history preserves the observed buy");
   await act(async () => listener.live(false));
   assert.equal(tradeCue(), secondCue, "a disconnected stream keeps the last trade readable");
-  assert.ok(container.querySelector("[data-chart-last-trade] time"), "the observed trade time survives a disconnect");
   await render(page);
   assert.notDeepEqual(figures(), baseline);
   const animations = recordAnimations();
   await send(15, summary);
   assert.deepEqual(figures(), baseline, "catch-up updates the summary");
-  assert.equal(tradeCue()?.textContent, "Buy · 1\u00a0SUI");
+  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
   assert.equal(animations.all.length, 0, "catch-up can change the figures without cueing any of them");
   await act(async () => listener.live(true));
   await send(16, after);
-  assert.equal(tradeCue()?.textContent, "Buy · 1\u00a0SUI");
+  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: checkpoint + 1 } } });
   assert.deepEqual(figures(), baseline, "a newer authoritative page takes over the figures");
   const whileDelayed = animations.all.length;
@@ -236,9 +235,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(17, summary);
   assert.deepEqual(figures(), baseline, "a rejected stale receipt cannot consume the cursor of a later valid trade");
   await send(18, summary, CURVE_POOL_KEY, 500_000_000_000n);
-  assert.equal(tradeCue()?.textContent, "Large buy · 500\u00a0SUI", "the current rate values a 500 SUI buy at $1,000");
+  assert.equal(tradeCue()?.textContent, "Buy +500\u00a0SUI");
+  assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
-  assert.equal(tradeCue()?.textContent, `Buy · ${HIDDEN_AMOUNT}`);
+  assert.equal(tradeCue()?.textContent, `Buy ${HIDDEN_AMOUNT}`);
   assert.equal(tradeCue()?.hasAttribute("title"), false);
   await act(async () => setShellPref("amountsHidden", false));
   const graduated = coinScreenFixture("migrated");
@@ -257,7 +257,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const baselineVenue = headlines();
   const swap = (position: number, side: "buy" | "sell", poolKey: string = VENUE_POOL_KEY, at = checkpoint, price = "0.5", fdvUsd: string | null = "37200") => act(async () => listener.trade({
     poolKey, checkpoint: at, summary: null,
-    trade: { cursor: `${at}:0:${position}:0`, timestampMs: 1_800_000_000_000, kind: "swap", side, price, fdvUsd, trader: "0x1", quoteAmount: 1_000_000_000n } as MarketTrade["trade"],
+    trade: { cursor: `${at}:0:${position}:0`, timestampMs: Date.now(), kind: "swap", side, price, fdvUsd, trader: "0x1", quoteAmount: 1_000_000_000n } as MarketTrade["trade"],
   }));
   await swap(19, "sell", VENUE_POOL_KEY, venueCheckpoint);
   assert.equal(tradeCue(), null, "a swap already covered by the initial venue snapshot stays quiet");
@@ -270,21 +270,21 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(price(), "—");
   await act(async () => findCurrency("SUI").click());
   const sellCue = tradeCue();
-  assert.equal(sellCue?.getAttribute("data-trade-cue"), "sell");
+  assert.equal(sellCue?.getAttribute("data-solid-activity"), "sell");
   await swap(21, "sell");
   assert.equal(tradeCue(), sellCue, "a second receipt for the same swap cannot flash twice");
   await swap(22, "buy", VENUE_POOL_KEY, checkpoint, "0.6", "38100");
   assert.deepEqual(headlines(), ["—", "$38.1K"]);
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
-  assert.equal(tradeCue()?.getAttribute("data-trade-cue"), "buy");
+  assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "buy");
   await swap(23, "buy", VENUE_POOL_KEY, checkpoint, "0.7", null);
   assert.deepEqual(headlines(), ["—", undefined], "a missing USD rate cannot label an older cap as current");
   assert.ok(graduated.venue);
   await render({ ...graduated, venue: { ...graduated.venue, provenance: { ...graduated.venue.provenance!, checkpoint } } });
   assert.deepEqual(headlines(), baselineVenue, "the complete venue snapshot takes over once it catches up");
   await act(async () => listener.live(false));
-  assert.equal(tradeCue()?.textContent, "Buy · 1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
+  assert.equal(tradeCue()?.textContent, "BluefinBuy +1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
   await act(async () => findCurrency("USD").click());
   await act(async () => {
     client.setQueryData(priceQuery(ask).queryKey, null);
@@ -365,6 +365,15 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  await act(async () => {
+    for (const listener of listeners) listener.pool?.(CURVE_POOL_KEY, "reconnecting");
+    t.mock.timers.tick(12_000);
+  });
+  assert.doesNotMatch(container.textContent ?? "", /reconnecting/i);
+  assert.match(progress(), /Holders1,204/);
+  assert.equal(rate(), "USD 3.42");
+  t.mock.timers.reset();
 });
 
 // This fails if a quiet curve coin's page shows no 24h move while Home has one, if that move ignores the live price,

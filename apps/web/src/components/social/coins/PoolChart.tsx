@@ -8,7 +8,6 @@ import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
-import { streamNotice, streamStart, type ChartNoticeStatus } from "#web/components/launchpad/chart/chart-stream-notice.ts";
 import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -58,7 +57,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const [state, setState] = useState(() => initialChart(key, true));
   const own = useChartPrice(poolKey);
   const latest = price === undefined ? own : price;
-  const [status, setStatus] = useState<ChartNoticeStatus>("starting");
   const client = useAppQueryClient();
   const queryKey = ["pool-candles", poolKey, key] as const;
   const polling = indexedPoolPolling(REFRESH_MS);
@@ -113,7 +111,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   useEffect(() => {
     if (!ready || unknown) return;
     // A chart that streams nothing stays silent.
-    const start = streamStart((next) => { if (live) setStatus(next); });
     const seed = handoff.current?.key === key ? handoff.current.read : undefined;
     handoff.current = undefined;
     const previous = checkpoint.current;
@@ -124,7 +121,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at) => chartReadAtLeast(await load(at), plotted),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
-      onStatus: (next) => { if (stream.current === client) start.status(next); },
       onSection: (_, section) => {
         if (stream.current !== client) return;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) {
@@ -139,7 +135,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     stream.current = client;
     client.start(seed ? [[poolKey, seed]] : undefined);
     return () => {
-      start.stop();
       if (stream.current === client) stream.current = null;
       client.stop();
     };
@@ -160,7 +155,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     unitChoice={unitChoice}
     hidden={[]}
     pending={query.isFetching}
-    updates={live ? streamNotice(status) : null}
     diagnostic={query.error ? publicErrorMessage(query.error, PRICE_HISTORY_UNAVAILABLE) : undefined}
     onControls={change}
     onToggle={() => {}}

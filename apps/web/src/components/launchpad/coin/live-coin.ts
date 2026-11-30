@@ -4,9 +4,6 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 
 import { coinKey, tabMarketStream, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
-/** A screen that has not been live this long says it is reconnecting. */
-export const LIVE_STALE_MS = 10_000;
-
 /** A coin's header numbers from its latest `coin_stats` frame; each is null when the frame leaves it out. */
 export type LiveCoinStats = Readonly<{
   poolKey: string;
@@ -72,22 +69,13 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/**
- * Whether a screen should say it is reconnecting: the stream has not been live for `LIVE_STALE_MS`.
- * A hidden tab (`paused`) or a market the stream does not serve (`unavailable`) is not reconnecting.
- */
-export function reconnecting(state: MarketStreamState | null, since: number, now: number): boolean {
-  return (state === "connecting" || state === "reconnecting") && now - since >= LIVE_STALE_MS;
-}
-
 export type LiveCoin = Readonly<{
   stats: LiveCoinStats | null;
   /** The stream is live on the chart's pool: its lists need no timer. */
   live: boolean;
-  reconnecting: boolean;
 }>;
 
-const IDLE: LiveCoin = { stats: null, live: false, reconnecting: false };
+const IDLE: LiveCoin = { stats: null, live: false };
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -111,21 +99,15 @@ export function useLiveCoin(request: Readonly<{
     const hub = enabled && coin && poolList ? tabMarketStream() : null;
     if (!hub || !coin) return;
     let state: MarketStreamState | null = null;
-    let since = Date.now();
     let stats: LiveCoinStats | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const publish = () => setShown({ key, value: { stats, live: state === "live", reconnecting: reconnecting(state, since, Date.now()) } });
+    const publish = () => setShown({ key, value: { stats, live: state === "live" } });
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
       // One pool's state: the other pool may recover or wait for a slot without the header saying so.
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
-        // The stale clock starts when the stream begins (re)connecting, from live, paused or unavailable alike.
-        if (state !== "connecting" && state !== "reconnecting") since = Date.now();
         state = next;
-        if (timer) clearTimeout(timer);
-        timer = next === "connecting" || next === "reconnecting" ? setTimeout(publish, Math.max(0, since + LIVE_STALE_MS - Date.now())) : null;
         publish();
       },
       stats: (frame) => {
@@ -137,10 +119,7 @@ export function useLiveCoin(request: Readonly<{
       },
     };
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });
-    return () => {
-      if (timer) clearTimeout(timer);
-      subscription.stop();
-    };
+    return subscription.stop;
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);

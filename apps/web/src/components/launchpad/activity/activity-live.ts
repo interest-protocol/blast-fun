@@ -66,7 +66,7 @@ function tradeActivityRow(trade: PoolTrade, kind: ActivityKind, source: Activity
 /** What the live controller needs of the Activity feed. */
 export type LiveActivityFeed = Readonly<{
   /** Adds a provisional row, shown until a first-page read answers for its checkpoint. */
-  addLive: (row: ActivityRow) => boolean;
+  addLive: (row: ActivityRow, historical?: boolean) => boolean;
   /** The checkpoint the list's last first-page answer reflects; null before one. */
   readThrough: () => number | null;
   refresh: (manual: boolean, at?: number | null) => Promise<boolean>;
@@ -166,7 +166,7 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
         }
         if (!row) {
           want(frame.checkpoint);
-        } else if (feed.addLive(row)) {
+        } else if (feed.addLive(row, frame.historical)) {
           if (keepHistory) want(frame.checkpoint);
           else truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
         }

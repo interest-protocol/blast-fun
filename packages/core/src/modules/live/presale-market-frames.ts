@@ -19,6 +19,7 @@ export const presaleMarketFrameSchema = z.discriminatedUnion("type", [
     ...fields,
     type: z.literal("presale_trade"),
     kind: z.enum(["trade_buy", "trade_sell"]),
+    venue: z.enum(["blast_curve", "cetus", "bluefin", "aftermath"]).optional(),
     actor: z.string().regex(SUI_OBJECT_ID_PATTERN),
     digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/),
     quote_type: z.string().max(2_048).regex(COIN_TYPE_WITH_GENERICS),
