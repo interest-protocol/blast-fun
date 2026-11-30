@@ -26,7 +26,7 @@ import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_
 
 const UNAVAILABLE = "Trades couldn’t load";
 const NO_TRADES: readonly ActivityRow[] = [];
-const NO_STREAMED_TRADES: ReadonlyMap<string, readonly ActivityRow[]> = new Map();
+const NO_STREAMED_TRADES: ReadonlyMap<VenuePoolKey, readonly ActivityRow[]> = new Map();
 
 /** One pool's newest swaps; `at`: a checkpoint the read must reach (the pool's stream fence), or null for a poll. */
 async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, at: number | null): Promise<PoolTradesRead> {
@@ -54,9 +54,9 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
       client,
       poolKeys,
       read: readRecentPoolTrades,
-      onRow: (row) => setStreamed((held) => {
+      onRow: (row, poolKey) => setStreamed((held) => {
         const byPool = new Map(held.pools === pools ? held.byPool : NO_STREAMED_TRADES);
-        byPool.set(row.source, withLiveRows(byPool.get(row.source) ?? NO_TRADES, [row]));
+        byPool.set(poolKey, withLiveRows(byPool.get(poolKey) ?? NO_TRADES, [row]));
         return { pools, byPool };
       }),
       onState: (poolKey, state) => setLive((held) => {
