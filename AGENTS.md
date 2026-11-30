@@ -32,6 +32,9 @@
   post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
+  New and substantially changed screens must pass the Blast UI skill's
+  [competitive benchmark and readability gate](.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate)
+  using real app components and data before release.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
   the local target and result in the PR.

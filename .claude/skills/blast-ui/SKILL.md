@@ -11,6 +11,45 @@ The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYS
 
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 
+## Competitive benchmark gate
+
+Before designing a new or substantially changed screen, inspect at least two leading
+products for the same task. For trading, inspect Axiom, Fomo, Pump.fun and Viper;
+record any inaccessible surface instead of claiming it was checked. Use the
+browser, not remembered screenshots. Match viewport, theme, timeframe, units and
+candle density; explicitly record unavailable assets or incomparable data.
+
+The benchmark establishes a minimum for clarity, legibility and familiar control
+placement, not permission to copy branding. Use Blast's actual components and
+tokens. Depart from a familiar convention only for an observed benefit that can
+be demonstrated with working controls. Do not call a design better based only
+on taste or a static mockup.
+
+Keep a `Before | After | Why` comparison covering hierarchy, typography, density,
+control placement and interactions. Include baseline and candidate captures,
+reference URLs, viewing conditions and unresolved gaps. Recheck the comparison
+before release; a gap must be fixed or explicitly accepted by the user.
+
+### Chart acceptance
+
+- Default candle bodies are visually distinct from wicks at every supported size.
+  Dense histories show a readable recent window, with older data reachable by
+  pan/zoom. Do not fit all history by reducing bodies to hairlines. Use the chart
+  library's spacing and viewport APIs; never widen candles by changing OHLC data.
+- Check dense, sparse, flat and volatile real histories. Separately verify the
+  small-data and empty/error/loading states. State any unavailable test data.
+- Keep timeframe/range, price or market-cap, and currency choices clearly grouped
+  and discoverable. Keep mobile controls in a predictable position; do not hide
+  essential choices without an accessible menu showing the selected value.
+- Exercise interval/range switches, pan, zoom, reset, resize and live updates.
+  Updates must not repeatedly override the user's viewport. Check the mobile
+  trade sheet and navigation in expanded and collapsed states.
+- Verify real app components and data at 320, 407, 768, 1054 and 1414 px in both
+  themes. Text stays at least 12 px and coarse-pointer targets at least 44 px.
+  Tighten excess gutters and repeated headings without sacrificing readability.
+- The independent reviewer checks the benchmark evidence and interactions as
+  well as captures. Screenshots alone cannot satisfy acceptance.
+
 ## Steps
 
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.

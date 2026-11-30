@@ -270,9 +270,10 @@
 .compactTools > * { flex: none; scroll-snap-align: start; }
 .compactTools[aria-hidden="true"] { visibility: hidden; }
 .compactTools .unitChoice { padding-block: 0; }
-/* On the smallest phones, the range picker still shows the interval when opened. */
+/* Narrow phones keep the selected interval visible; secondary controls wrap. */
 @container (width < 23rem) {
-  .compactTools:has(.unitChoice) .filterInterval { display: none; }
+  .compactTools { flex-wrap: wrap; }
+  .compactTools .tradersToggle { margin-inline-start: auto; }
   .compactHead .compactTools:has(.unitChoice) .filterTrigger[data-ui-disclosure][data-ui-variant="ghost"] {
     --control-pad-end: 0;
     min-inline-size: 44px;
@@ -341,7 +342,7 @@
  * it, and the Trade dock (81 px; a coin page has no tab bar, AppShell). It is in rem, as those rows grow with
  * the root text on a wider phone.
  * `svh` is the screen with the browser's bars shown, and it holds still while they slide, so scrolling
- * never resizes the chart. The controls row sits under the plot, so the candles come straight after the price.
+ * never resizes the chart. The controls row precedes the plot; dock measurements include it in the rows above.
  * The query is the chart's phone layout (`useMobileChartLayout`), so a touch screen wider than 760 px sizes the same way.
  */
 @media (max-width: 760px), (pointer: coarse) {
@@ -351,7 +352,7 @@
     --coin-chart-dock-grow: calc(clamp(min(10rem, 35svh), 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
-  .chart[data-compact-chart] > .compactHead { order: 1; }
+  .chart[data-compact-chart] > .compactHead { order: 0; }
 }
 @media (max-width: 760px) {
   :global([data-coin-page]:has([data-coin-trade-dock])) .chart[data-compact-chart] {
@@ -375,3 +376,11 @@
 .filters .control[data-live-range] { grid-column: 1 / -1; }
 .filterClose { grid-column: 1 / -1; justify-self: end; }
 
+
+/* Time controls precede the plot at every size and use its full width. */
+.compactHead { justify-content: flex-start; }
+.compactTools { flex: 1 1 100%; margin-inline-start: 0; }
+.compactTools .unitChoice { margin-inline-start: auto; }
+@container (max-width: 30rem) {
+  .compactTools .unitChoice { margin-inline-start: 0; }
+}

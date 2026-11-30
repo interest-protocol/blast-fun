@@ -42,7 +42,7 @@ type ChartUnit = "market-cap" | "price";
 export type ChartUnitChoice = Readonly<{ value: ChartUnit; onChange: (value: ChartUnit) => void }>;
 
 /**
- * Scale the plot with the selected unit. Compact coin charts with a cap offer USD price too.
+ * Scale the plot with the selected unit. Compact coin charts with a cap also offer price in the selected currency.
  * Trade amounts use the quote's USD rate. Hold the plot while waiting for its selected rate.
  */
 export function useChartUnits({ compact, standaloneRate = null }: Readonly<{ compact?: boolean; standaloneRate?: string | null }>) {
@@ -55,8 +55,8 @@ export function useChartUnits({ compact, standaloneRate = null }: Readonly<{ com
   const canChoose = compact && leads;
   const marketCap = leads && !(canChoose && value === "price");
   const tradeUsd = canChoose ? currency?.rate ?? null : currency ? currency.quoteUsd : standaloneRate;
-  const quoteUsd = marketCap ? capRate ?? null : tradeUsd;
-  const holding = marketCap ? capRate == null : canChoose ? quoteUsd === null : currency?.pending === true;
+  const quoteUsd = marketCap ? capRate ?? null : currency ? currency.quoteUsd : standaloneRate;
+  const holding = marketCap ? capRate == null : currency?.pending === true;
   const unitChoice: ChartUnitChoice | undefined = canChoose ? {
     value,
     onChange: (unit) => {
