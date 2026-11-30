@@ -6,12 +6,15 @@ import { JSDOM } from "jsdom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
-import type { HomeCoin, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
 import { homeBuyRoute, tradeCoinOf, type HomeBuyTier, type HomePop, type HomeTradeSide } from "./home-model";
-import { CoinList, type ListProps } from "./sources";
-import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+import { CoinList, DiscoverList, type ListProps } from "./sources";
+import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { discoverQuery } from "./home-client";
+import { isHomeRankQuery, type HomeRankRow } from "./use-home-rank";
+import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
+import { installLiveSocket, liveTicket, LIVE_TICKET_PATH } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 
 const coin: HomeCoin = {
   presale_id: null, coin_type: "0x1::fixture::TEST", symbol: "TEST", name: "A long fixture token name",
@@ -467,4 +470,147 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
     [true, "SUI", "0x2::sui::SUI"],
   );
   assert.deepEqual(Object.keys(tradeCoinOf(coin, "swap")).sort(), ["coin_type", "decimals", "icon_url", "name", "presale_id", "symbol", "usd_price"]);
+});
+
+test("only the first ten unfiltered public Trending 1h rows subscribe", () => {
+  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
+  assert.ok(isHomeRankQuery(pilot));
+  for (const change of [
+    { window: "24h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
+    { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
+    { tradable: true }, { knownDeployer: true }, { ranked: true },
+  ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
+});
+
+test("Home applies full rank snapshots on its existing socket, holding order through interaction and quietly catching up", async t => {
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { env } = process;
+  const flag = env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+  env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  const client = new QueryClient();
+  const host = dom.document.createElement("div");
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  const live = installLiveSocket();
+  const animations = recordAnimations();
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (String(input).endsWith(LIVE_TICKET_PATH)) return liveTicket();
+    reads++;
+    return new Response(null, { status: 503 });
+  });
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    client.clear();
+    live.restore();
+    if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+    else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+  });
+  const type = (id: string) => `0x${id.repeat(64)}::coin::COIN`;
+  const first = { ...coin, coin_type: type("1"), symbol: "FIRST", price_usd: "1", price_as_of_ms: 10,
+    mobile_market: { market_cap_usd: "100", change_1h_bps: null },
+    live_inputs: { total_supply: "100000000000", circulating_supply: "100000000000", price_checkpoint: 1, open_1h_usd: null, open_24h_usd: null, baselines_until_ms: 1000 } };
+  const entrant = { ...coin, coin_type: type("2"), symbol: "SECOND" };
+  const page: HomeCoinsPage = { coins: [first], page: 1, pages: 1, total: 1, next_cursor: null, window: "1h", clock_ms: 100, as_of: { checkpoint: 1, timestamp_ms: 10, lag_ms: 0 } };
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true };
+  const noop = () => {};
+  const freshness = { name: "test", subscribe: () => noop };
+  const props: ListProps = { source: "discover", sort: "relevant", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
+  await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
+    <DiscoverList freshness={freshness} initial={page} props={props} query={query} />
+  </QueryProvider></AppRouterContext>));
+  const stream = await waitFor(() => live.sockets[0], "one shared market socket");
+  const hello = { type: "hello", home_rank: true, set: true, provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 1, timestamp_ms: 10, observed_ms: 10, lag_ms: 0 } };
+  const join = (socket: typeof stream) => {
+    socket.emit("hint", hello);
+    const set = socket.sets().at(-1);
+    if (set) socket.emit("set", { seq: set.seq, ok: true, held: { ...set, home_rank: true } });
+    else assert.fail("a supported gateway must receive the home_rank set");
+  };
+  const row = (base: HomeCoin, trades: number | null): HomeRankRow => ({
+    key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
+    icon_url: null, score: 1, volume_usd: trades === null ? null : "12", volume_complete: trades !== null, volume_below_cent: false, volume_source: "dex_volume",
+    activity_events: 7, participants: 3, trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
+  });
+  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_discover_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+  const rows = () => Array.from(host.querySelectorAll<HTMLElement>("[data-list-row]")).map(r => r.dataset.listRow);
+  const accessibleCount = () => host.querySelector('p[aria-live="off"]')?.textContent;
+  const find = (key: string) => host.querySelector<HTMLElement>(`[data-list-row="${key}"]`)!;
+  await act(() => {
+    join(stream);
+    stream.emit("prices", { checkpoint: 3, prices: [{ coin_type: first.coin_type, usd_price: "2", as_of_ms: 15 }] });
+    stream.emit("home_rank", snapshot(1, [row(first, 0), row(entrant, null)]));
+  });
+  assert.deepEqual(rows(), [first.coin_type, entrant.coin_type], "a healthy snapshot can predate hydration HTTP on a quiet market");
+  assert.match(accessibleCount()!, /2 coins/);
+  assert.equal(find(first.coin_type).querySelector("[data-slot=coin-mcap]")?.textContent, "$200");
+  assert.match(find(first.coin_type).textContent!, /0 DEX trades/);
+  assert.match(find(entrant.coin_type).textContent!, /Unknown Cetus and Bluefin swaps/);
+  assert.equal(find(entrant.coin_type).querySelector("button"), null, "compact identity cannot grant a trade route");
+  const list = host.querySelector("ol")!;
+  const scroll = dom.document.documentElement;
+  for (const element of Array.from(list.querySelectorAll<HTMLElement>("[data-list-row]"))) {
+    element.getBoundingClientRect = () => {
+      const top = 100 + 64 * rows().indexOf(element.dataset.listRow) - scroll.scrollTop;
+      return new dom.window.DOMRect(0, top, 320, 64);
+    };
+  }
+  const firstTop = find(first.coin_type).getBoundingClientRect().top;
+  await act(() => list.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await act(() => stream.emit("home_rank", snapshot(3, [row(entrant, 2), row(first, 1)])));
+  assert.equal(rows()[0], first.coin_type);
+  assert.match(find(first.coin_type).textContent!, /1 DEX trade/);
+  await act(() => list.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: host })));
+  assert.equal(rows()[0], entrant.coin_type);
+  assert.equal(find(first.coin_type).getBoundingClientRect().top, firstTop, "release preserves the first surviving visible row offset");
+  await act(() => {
+    client.setQueryData(discoverQuery(query, true).queryKey, { ...page, clock_ms: 12 });
+    stream.emit("home_rank", snapshot(2, [row(first, 0)]));
+  });
+  assert.equal(rows()[0], entrant.coin_type, "late HTTP and out-of-order frames cannot undo revision three");
+  assert.equal(find(first.coin_type).querySelector("[data-slot=coin-mcap]")?.textContent, "$200");
+  const newer = { ...first, price_usd: "3", price_as_of_ms: 40, mobile_market: { market_cap_usd: "300", change_1h_bps: null } };
+  await act(() => { client.setQueryData(discoverQuery(query, true).queryKey, { ...page, coins: [newer], clock_ms: 200 }); });
+  await waitFor(() => find(first.coin_type).querySelector("[data-slot=coin-mcap]")?.textContent === "$300", "newer HTTP valuation");
+  assert.equal(rows()[0], entrant.coin_type, "healthy rank owns membership across later HTTP polls");
+  assert.match(find(first.coin_type).textContent!, /1 DEX trade/);
+  assert.match(accessibleCount()!, /2 coins/);
+  await act(() => stream.emit("home_rank_unavailable", {}));
+  assert.deepEqual(rows(), [first.coin_type], "same-socket loss restores the last full HTTP page");
+  assert.match(find(first.coin_type).textContent!, /Unknown Cetus and Bluefin swaps/);
+  assert.match(accessibleCount()!, /1 coin/);
+  await act(() => stream.emit("home_rank", snapshot(2, [row(first, 9)])));
+  assert.equal(host.querySelector('[data-rank-metrics="live"]'), null, "an older revision cannot reclaim authority after loss");
+  const beforeRecovery = animations.all.length;
+  await act(() => stream.emit("home_rank", snapshot(4, [row(entrant, 3), row(first, 2)])));
+  assert.deepEqual(rows(), [entrant.coin_type, first.coin_type]);
+  assert.match(find(entrant.coin_type).textContent!, /3 DEX trades/);
+  assert.equal(find(first.coin_type).querySelector("[data-slot=coin-mcap]")?.textContent, "$300");
+  assert.match(accessibleCount()!, /2 coins/);
+  assert.equal(animations.all.length, beforeRecovery, "same-socket recovery paints the new baseline without rank motion or trade effects");
+  assert.equal(host.querySelector("[data-home-pop]"), null);
+  await act(() => stream.emit("status", { state: "recovering", pool_key: `cetus:0x${"3".repeat(64)}` }));
+  assert.deepEqual(rows(), [entrant.coin_type, first.coin_type], "a pool refence leaves healthy rank alone");
+  assert.match(find(entrant.coin_type).textContent!, /3 DEX trades/);
+  await act(() => stream.emit("status", { state: "recovering" }));
+  assert.deepEqual(rows(), [first.coin_type], "loss of the relay's upstream restores HTTP on the same socket");
+  assert.match(find(first.coin_type).textContent!, /Unknown Cetus and Bluefin swaps/);
+  await act(() => stream.emit("status", { state: "fresh" }));
+  assert.equal(host.querySelector('[data-rank-metrics="live"]'), null, "healthy transport alone does not confirm rank");
+  const beforeRebaseline = animations.all.length;
+  await act(() => stream.emit("home_rank", snapshot(4, [row(entrant, 3), row(first, 2)])));
+  assert.deepEqual(rows(), [entrant.coin_type, first.coin_type], "a confirmed replay of the same revision restores rank");
+  assert.equal(animations.all.length, beforeRebaseline);
+  assert.equal(host.querySelector("[data-home-pop]"), null);
+  assert.equal(live.sockets.length, 1);
+  await act(() => stream.drop());
+  const next = await waitFor(() => live.sockets[1], "the reconnected socket");
+  await act(() => { join(next); next.emit("home_rank", snapshot(5, [row(first, null)])); });
+  assert.deepEqual(rows(), [first.coin_type]);
+  assert.equal(host.querySelector("[data-home-pop]"), null);
+  assert.equal(host.querySelector("span[role=status]")?.textContent, "");
+  assert.equal(reads, 0, "joining, receiving, reordering and reconnecting cause no per-rank HTTP read");
 });

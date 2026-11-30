@@ -7,7 +7,9 @@ import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
 import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
-import { socialFeedDatabase } from "@blast/server/modules/social/feed/runtime.ts";
+import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { readDiscoverRankSource } from "./discover-shadow.ts";
+import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
@@ -29,6 +31,14 @@ export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
     const { infra } = runtimeConfig();
     return createPresaleTermsReader({ origin: () => infra.origin, fetch: blastInfraFetch({ infra }), timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000 });
   })(presaleId, signal), null);
+
+/** Pin the rank, window bounds and covered-swap count to one cut on the public read replica. */
+export function readPublicHomeRank(signal: AbortSignal) {
+  return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
+    nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
+    trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
+  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_1h", signal });
+}
 
 export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
   return processSingleton("social.home-routes", () => createSocialHomeRoutes({

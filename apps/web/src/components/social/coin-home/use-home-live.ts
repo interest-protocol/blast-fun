@@ -35,6 +35,7 @@ export function useHomeLive(
   source?: FeedFreshnessSource,
   onTrades?: (trades: readonly HomeCueTrade[]) => void,
   refreshRelated?: () => Promise<unknown>,
+  quietRecovery = false,
 ) {
   const queueCurrent = useRef<(trade: HomeCueTrade) => void>(null);
   const client = useAppQueryClient();
@@ -63,6 +64,7 @@ export function useHomeLive(
     };
     const look = (hint?: FreshnessHint) => {
       if (document.visibilityState !== "visible") return;
+      if (quietRecovery && (hint?.reconnect || hint?.catchUp || hint?.cause === "resync")) visibleSince = Date.now();
       // The stream's first connect right after load would repeat the page's own read:
       // a page younger than the poll is current. A reconnect may have missed hints, so it reads.
       if (hint?.cause === "connect" && !hint.reconnect && Date.now() - (client.getQueryState(discover.queryKey)?.dataUpdatedAt ?? 0) < NEW_POSTS_POLL_MS) return;
@@ -117,6 +119,6 @@ export function useHomeLive(
     };
     // `key` stands for `query`: a query with the same text is the same read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, enabled, key, source, trackTrades]);
+  }, [client, enabled, key, source, trackTrades, quietRecovery]);
   return (trade: HomeCueTrade) => queueCurrent.current?.(trade);
 }

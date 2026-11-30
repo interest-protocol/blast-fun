@@ -41,5 +41,6 @@ export function backendConfig(environment: Environment = process.env) {
   replicaPooledUrl(environment);
   partnerVerifierPooledUrl(environment);
   const runtime = parseRuntimeConfig(environment);
-  return { ...config, ingress, partnerReservedInflight, fleet, runtime };
+  const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  return { ...config, ingress, partnerReservedInflight, fleet, runtime, homeRankEnabled };
 }

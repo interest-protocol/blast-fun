@@ -103,6 +103,14 @@ export function marketStreamDiscovery(request: Request): boolean {
   return values.length === 1;
 }
 
+export function marketStreamHomeRank(request: Request): boolean {
+  const values = new URL(request.url).searchParams.getAll("home_rank");
+  if (values.length > 1 || (values.length === 1 && values[0] !== "true")) {
+    throw new Error("Invalid Home rank subscription.");
+  }
+  return values.length === 1;
+}
+
 /** A tab may stream one presale alongside its regular market subscriptions. */
 export function marketStreamPresale(request: Request): string | null {
   const values = new URL(request.url).searchParams.getAll("presale");
@@ -117,18 +125,19 @@ export function marketStreamPools(request: Request): readonly string[] {
   const params = new URL(request.url).searchParams;
   if (
     [...params.keys()].some(
-      (key) => key !== "pool" && key !== "cursor" && key !== "activity" && key !== "price_coin" && key !== "presale" && key !== "discovery",
+      (key) => key !== "pool" && key !== "cursor" && key !== "activity" && key !== "price_coin" && key !== "presale" && key !== "discovery" && key !== "home_rank",
     )
   )
     throw new Error("Invalid market stream query.");
   marketStreamActivity(request);
   const discovery = marketStreamDiscovery(request);
+  const homeRank = marketStreamHomeRank(request);
   const pools = params.getAll("pool");
   const presale = marketStreamPresale(request);
   const cursor = params.getAll("cursor");
   const lastId = request.headers.get("last-event-id");
   if (
-    (!pools.length && !presale && !marketStreamActivity(request) && !discovery) ||
+    (!pools.length && !presale && !marketStreamActivity(request) && !discovery && !homeRank) ||
     pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
     new Set(pools).size !== pools.length ||
     pools.some((pool) => !POOL_KEY.test(pool)) ||

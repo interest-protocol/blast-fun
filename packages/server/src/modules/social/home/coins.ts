@@ -1,3 +1,4 @@
+import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -74,6 +75,7 @@ import {
   scoreOfSlots,
   upcomingSaleWhy,
   whyShown,
+  type HomeCursor,
   type Rankable,
   type SaleTraction,
   type TradeCoverage,
@@ -1155,6 +1157,9 @@ export async function readHomeDiscoverBase(
   // A sale not trading yet scores its commits only: a claim is a refund or a payout, never traction.
   const commits = context.includePresales ? countsOf(sides.filter((row) => row.kind === "presale_commit")) : null;
   const live = [...facts.values()]
+    // Public Discover already hides Test SUI launches. Filter before ranking and pagination
+    // so the HTTP totals and live snapshot reflect the rows people can see.
+    .filter(row => createQuoteOf(row.quote_type)?.quote_type !== CREATE_TEST_SUI_QUOTE_TYPE)
     .map((row) => {
       const id = row.presale_id ?? row.coin_type;
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
@@ -1176,13 +1181,12 @@ export async function readHomeDiscoverBase(
   return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets };
 }
 
-/**
- * One Discover page (contract in `contracts/home.ts`), from a shared window
- * read when one is given. A bad cursor fails before any read starts.
- */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
-  const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
-  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
+/** Select from every candidate before projecting the HTTP page or its compact shadow. */
+export function selectHomeDiscoverPage(
+  { candidates, bounds }: Pick<HomeDiscoverBase, "candidates" | "bounds">,
+  query: HomeQuery,
+  cursor: HomeCursor | null,
+) {
   const eligible = candidates.filter((candidate) => passesFilters(query, {
     participants: candidate.inputs.breadth,
     launchedMs: candidate.launchedMs,
@@ -1193,7 +1197,17 @@ export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, c
     progressBps: candidate.progressBps ?? null,
     nowMs: bounds.clockMs,
   }));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = pageOf(eligible, query.sort, cursor, query.limit, query.page);
+  return pageOf(eligible, query.sort, cursor, query.limit, query.page);
+}
+
+/**
+ * One Discover page (contract in `contracts/home.ts`), from a shared window
+ * read when one is given. A bad cursor fails before any read starts.
+ */
+export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
+  const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
+  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
+  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
