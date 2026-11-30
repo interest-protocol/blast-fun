@@ -15,7 +15,7 @@ import {
 const PATH = "/api/launchpad/market/stream?activity=true&pool=p";
 const GRANT: LiveGrant = { url: "wss://live.blast.test/v1/socket", ticket: "t" };
 
-function harness(tickets: () => Promise<LiveGrant | null>, throwOnOpen = false, random = () => 0.5) {
+function harness(tickets: () => Promise<LiveGrant | null>, throwOnOpen = false, random = () => 0.5, online = () => true) {
   let now = 1_000;
   const sockets: (LiveSocketLike & { url: string; protocols: string[]; closed: boolean; sent: string[] })[] = [];
   const timers: { run: () => void; ms: number }[] = [];
@@ -32,6 +32,7 @@ function harness(tickets: () => Promise<LiveGrant | null>, throwOnOpen = false, 
       return () => {};
     },
     now: () => now,
+    online,
     random,
   };
   const state = liveSourceState();
@@ -207,6 +208,68 @@ test("after a drain close the next ticket waits a random 1–9 s", async () => {
 });
 
 // This fails if tabs that failed together come back together (one stampede every 10 or 30 minutes).
+test("going offline after the gateway's last frame keeps its admission or drain wait", async () => {
+  for (const code of [4429, 1012, 4503]) {
+    let online = true;
+    let asked = 0;
+    const tab = harness(async () => { asked++; return GRANT; }, false, () => 0, () => online);
+    const first = tab.open();
+    await settle();
+    const socket = tab.sockets[0]!;
+    socket.onmessage!({ data: 'event: status\ndata: {"state":"live"}\n\n' });
+    socket.onmessage!({ data: `event: close\ndata: ${JSON.stringify({ code })}\n\n` });
+    online = false;
+    first.source.close();
+    socket.onclose!({ code: 1005 });
+    online = true;
+    const next = tab.open();
+    await settle();
+    assert.equal(asked, 1, `the already-received ${code} still delays admission`);
+    if (code === 4429) assert.deepEqual(next.events, [["refused", String(LIVE_BACKOFF_MS)]]);
+    else assert.deepEqual(tab.timers.map(({ ms }) => ms), [1_000]);
+  }
+});
+
+test("a dropped ticket while offline leaves the shared admission budget available", async () => {
+  let online = true;
+  let attempts = 0;
+  const grants: ((grant: LiveGrant | null) => void)[] = [];
+  const failures: (() => void)[] = [];
+  const tab = harness(() => {
+    attempts++;
+    return new Promise<LiveGrant | null>((resolve, reject) => {
+      grants.push(resolve);
+      failures.push(() => reject(new TypeError("offline")));
+    });
+  }, false, () => 0, () => online);
+
+  for (let i = 0; i < 3; i++) {
+    online = true;
+    const pending = tab.open();
+    online = false;
+    failures[i]!();
+    await settle();
+    assert.deepEqual(pending.events, [["error", undefined]]);
+    pending.source.close();
+  }
+  const offline = tab.open();
+  await settle();
+  assert.deepEqual(offline.events, [["error", undefined]]);
+  assert.equal(attempts, 3, "known offline sources never request a ticket");
+  offline.source.close();
+
+  online = true;
+  const superseded = tab.open();
+  superseded.source.close();
+  const resumed = tab.open();
+  grants[3]!(GRANT);
+  grants[4]!(GRANT);
+  await settle();
+  assert.equal(tab.sockets.length, 1, "only the current grant opens a socket");
+  assert.equal(resumed.source.send("set"), true);
+  assert.equal(tab.state.offUntil, 0);
+});
+
 test("two tabs refused at the same moment wait different times", async () => {
   const waits: number[] = [];
   for (const random of [() => 0.1, () => 0.9]) {

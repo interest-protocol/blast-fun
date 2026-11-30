@@ -14,7 +14,7 @@ import { parseChartFrame, type ChartFrame } from "./chart/chart-live-model.ts";
 import { publishChartRound } from "./chart/chart-live-round.ts";
 import { beginMarketHints, hasHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { createLiveTiming, TIMING_SAMPLE_RATE } from "#web/lib/live-stream/live-timing.ts";
-import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
+import { browserConnectivity, browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/modules/live/presale-market-frames.ts";
 
 /**
@@ -112,6 +112,10 @@ export type MarketStreamDependencies = Readonly<{
   random: () => number;
   visible: () => boolean;
   onVisibilityChange: (listener: () => void) => () => void;
+  connectivity?: Readonly<{
+    online: () => boolean;
+    subscribe: (listener: () => void) => () => void;
+  }>;
 }>;
 
 /** `pending`: its first replay (the stream's progress so far) has not run yet. */
@@ -371,6 +375,7 @@ export class MarketStreamHub {
   private cancelHidden: (() => void) | null = null;
   private cancelStable: (() => void) | null = null;
   private stopVisibility: (() => void) | null = null;
+  private stopConnectivity: (() => void) | null = null;
   /** The deadline of the `set` in flight (`SET_ANSWER_MS`). */
   private cancelAnswer: (() => void) | null = null;
   /** The wait a refused `set` named before the next one. */
@@ -396,6 +401,7 @@ export class MarketStreamHub {
     this.subscribers.unshift(subscriber);
     this.active.add(subscriber);
     this.stopVisibility ??= this.deps.onVisibilityChange(() => this.visibility());
+    this.stopConnectivity ??= this.deps.connectivity?.subscribe(() => this.connectivityChanged()) ?? null;
     if (this.connection) {
       this.queueReconcile();
       // A later subscriber to a live pool starts from what the stream already delivered.
@@ -850,6 +856,18 @@ export class MarketStreamHub {
     }
   }
 
+  private connectivityChanged(): void {
+    const connection = this.connection;
+    if (!connection) return;
+    if (this.deps.connectivity?.online() === false) {
+      if (this.socket !== "paused" || this.cancelReconnect) this.pause();
+      return;
+    }
+    if (this.socket === "paused" && this.deps.visible() && !this.cancelReconnect) {
+      this.retry(connection, Math.round(RECONNECT_MIN_MS * (1 + this.deps.random() / 2)));
+    }
+  }
+
   private visibility(): void {
     if (this.deps.visible()) {
       this.cancelHidden?.();
@@ -890,6 +908,8 @@ export class MarketStreamHub {
     this.hints = null;
     this.stopVisibility?.();
     this.stopVisibility = null;
+    this.stopConnectivity?.();
+    this.stopConnectivity = null;
     this.observed();
   }
 
@@ -938,6 +958,7 @@ export class MarketStreamHub {
   private connect(): void {
     const connection = this.connection;
     if (!connection) return;
+    if (this.deps.connectivity?.online() === false) return this.pause();
     if (nothingWanted(this.wanted())) {
       if (!hasHintDemand()) return this.close();
       // Open for hints alone, even if their transport is still waiting to retry.
@@ -1097,12 +1118,7 @@ export class MarketStreamHub {
       this.hints?.disconnected();
       this.drop();
       this.socket = "refused";
-      this.cancelReconnect = this.deps.schedule(() => {
-        this.cancelReconnect = null;
-        if (this.connection !== connection) return;
-        if (!this.deps.visible()) return this.pause();
-        this.connect();
-      }, Math.max(0, Number(event.data) || 0));
+      this.retry(connection, Math.max(0, Number(event.data) || 0));
       this.publish();
     });
     source.addEventListener("hint", (event) => {
@@ -1353,6 +1369,7 @@ export class MarketStreamHub {
   private reconnect(deadline = false): void {
     const connection = this.connection;
     if (!connection?.source) return;
+    if (this.deps.connectivity?.online() === false) return this.pause();
     const oldRelay = !deadline && connection.unavailableLast;
     this.hints?.disconnected();
     this.drop(deadline);
@@ -1360,13 +1377,17 @@ export class MarketStreamHub {
     const delay = oldRelay
       ? Math.round(Math.min(OLD_RELAY_MAX_MS, OLD_RELAY_WAIT_MS * 2 ** Math.min(this.oldRelayWaits++, 3)) * (1 + this.deps.random() / 2))
       : Math.round(Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** Math.min(this.attempts++, 6) * (1 + this.deps.random() / 2)));
+    this.retry(connection, delay);
+    this.publish();
+  }
+
+  private retry(connection: Connection, delay: number): void {
     this.cancelReconnect = this.deps.schedule(() => {
       this.cancelReconnect = null;
       if (this.connection !== connection) return;
       if (!this.deps.visible()) return this.pause();
       this.connect();
     }, delay);
-    this.publish();
   }
 }
 
@@ -1426,6 +1447,7 @@ export function tabMarketStream(): MarketStreamHub | null {
     schedule,
     defer: (run) => queueMicrotask(run),
     random: Math.random,
+    connectivity: browserConnectivity,
     visible: () => document.visibilityState === "visible",
     onVisibilityChange: (listener) => {
       document.addEventListener("visibilitychange", listener);

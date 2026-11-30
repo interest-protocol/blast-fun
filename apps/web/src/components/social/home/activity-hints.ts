@@ -56,7 +56,7 @@ import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/pro
 import { DEPLOYMENT_NETWORKS } from "@blast/core/web/launchpad-read.ts";
 import { MARKET_STREAM_BUDGET, MARKET_STREAM_PATH } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { HELLO_DEADLINE_MS, type MarketEventSource } from "#web/components/launchpad/market-stream-hub.ts";
-import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
+import { browserConnectivity, browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { hintOf, type Hint } from "@blast/core/modules/live/hint-frames.ts";
 
@@ -508,10 +508,14 @@ function tabClient(createSocket: ActivityHintsDependencies["createSocket"]): Act
     random: Math.random,
     spreadMs: HINT_SPREAD_MS,
     setDemand: setHintDemand,
-    visible: () => document.visibilityState !== "hidden",
+    visible: () => document.visibilityState !== "hidden" && browserConnectivity.online(),
     onVisibilityChange: (listener) => {
       document.addEventListener("visibilitychange", listener);
-      return () => document.removeEventListener("visibilitychange", listener);
+      const stopConnectivity = browserConnectivity.subscribe(listener);
+      return () => {
+        document.removeEventListener("visibilitychange", listener);
+        stopConnectivity();
+      };
     },
     metric: recordBrowserHintObservation,
   });

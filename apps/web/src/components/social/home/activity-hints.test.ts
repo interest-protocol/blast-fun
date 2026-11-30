@@ -616,6 +616,8 @@ test("a tab without a market stream gets its hints over an activity-only market 
   const previous = Object.fromEntries(keys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const opened: { url: string; protocols: string[] }[] = [];
   const asked: string[] = [];
+  const network = { onLine: false };
+  const browser = Object.assign(new EventTarget(), { setTimeout, clearTimeout, navigator: network });
   class FakeWebSocket {
     static OPEN = 1;
     readyState = 0;
@@ -626,7 +628,7 @@ test("a tab without a market stream gets its hints over an activity-only market 
     send() {}
   }
   try {
-    Object.defineProperty(globalThis, "window", { value: { setTimeout, clearTimeout }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "window", { value: browser, configurable: true, writable: true });
     Object.defineProperty(globalThis, "document", { value: Object.assign(new EventTarget(), { visibilityState: "visible" }), configurable: true, writable: true });
     Object.defineProperty(globalThis, "WebSocket", { value: FakeWebSocket, configurable: true, writable: true });
     Object.defineProperty(globalThis, "fetch", {
@@ -641,6 +643,9 @@ test("a tab without a market stream gets its hints over an activity-only market 
     assert.equal(tabActivityHints(), shared);
     assert.deepEqual(asked, [], "the tab's socket is lazy until a surface subscribes");
     const off = shared.subscribe("happening", () => undefined);
+    assert.equal(shared.active(), false, "standalone hints wait while the browser is offline");
+    network.onLine = true;
+    browser.dispatchEvent(new Event("online"));
     await new Promise((resolve) => setTimeout(resolve, ACTIVITY_ONLY_GRACE_MS)); // no market stream starts in the grace
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(asked, ["/api/launchpad/market/ticket"]);
