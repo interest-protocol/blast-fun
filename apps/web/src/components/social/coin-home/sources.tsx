@@ -18,7 +18,7 @@ import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, 
 
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot, useWatchlistRetry, useWatchStar } from "../watchlist/Watchlist";
-import { CoinCard } from "./CoinCard";
+import { CoinCard, type CoinCardProps } from "./CoinCard";
 import styles from "./CoinHome.module.css";
 import { coinsByIdsQuery, discoverQuery, followingCoinsQuery } from "./home-client";
 import { resultsAnnouncement, SORT_LABELS, type HeaderSort } from "./home-state";
@@ -28,6 +28,7 @@ import { countWords } from "@blast/core/web/format.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { FeedFreshnessSource } from "../home/feed-freshness";
+import { useHomeRank, type HomeListCoin } from "./use-home-rank";
 import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
 import { homeTrade, newerHomePrice, useHomePrices } from "./use-home-prices";
@@ -71,6 +72,8 @@ export type ListProps = Readonly<{
   /** The order a sorted header returns to when pressed again. */
   defaultSort?: HomeSort;
   streamPrices?: boolean;
+  rankMetrics?: CoinCardProps["rankMetrics"];
+  rankMotionVersion?: number;
   onSort?: (sort: HomeSort) => void;
   /** The list's page (the URL's) and the device's rows per page, and how to change them. */
   page: number;
@@ -80,8 +83,8 @@ export type ListProps = Readonly<{
 }>;
 
 /** Each source owns its result announcement alongside the data it renders. */
-function ResultsAnnouncement({ props, count, pages }: Readonly<{ props: ListProps; count: number; pages: number }>) {
-  return <p aria-live="polite" className="sr" role="status">{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant", window: props.window }, count, pages)}</p>;
+function ResultsAnnouncement({ props, count, pages, quiet = false }: Readonly<{ props: ListProps; count: number; pages: number; quiet?: boolean }>) {
+  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant", window: props.window }, count, pages)}</p>;
 }
 
 /** The footer under a list: rows per page and the count ("45 coins") on the left, the pager on the right. */
@@ -139,7 +142,7 @@ export function ListHead(props: HeadProps) {
 function motionKeys(props: ListProps, viewKey: string | undefined, motionVersion: unknown): Readonly<{ view: string; group: string }> {
   return {
     view: JSON.stringify([viewKey ?? [props.source, props.window, props.sort, props.page, props.rows], motionVersion]),
-    group: JSON.stringify([props.source, props.page, props.rows, motionVersion]),
+    group: JSON.stringify([props.source, props.page, props.rows, motionVersion, props.rankMotionVersion]),
   };
 }
 
@@ -148,7 +151,7 @@ function motionKeys(props: ListProps, viewKey: string | undefined, motionVersion
  * With no rows (a `result` in their place) the pager, count go;
  * a settled `empty` result drops the column header and its sorts too.
  */
-export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, pops = NO_POPS, swapping = false, onTradeCue }: Readonly<{ coins: readonly RankedCoin[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** Trades popping on these rows. */ pops?: readonly HomePop[]; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; onTradeCue?: (cue: MarketTradeCue) => void }>) {
+export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, pops = NO_POPS, swapping = false, onTradeCue }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** Trades popping on these rows. */ pops?: readonly HomePop[]; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; onTradeCue?: (cue: MarketTradeCue) => void }>) {
   const motion = motionKeys(props, viewKey, rankings?.motionVersion);
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
   const hasResult = Boolean(result);
@@ -170,12 +173,15 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
         <ListHead {...head} />
         <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
-      <div data-table-end="">{end}</div>
+      <div data-table-end="">
+        {props.rankMetrics ? <p className={styles.rankScope}>DEX trades count Cetus and Bluefin swaps.</p> : null}
+        {end}
+      </div>
     </>
   );
 }
 
-function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; pops: readonly HomePop[]; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
+function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; pops: readonly HomePop[]; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
   const popsByRow = new Map<string, HomePop[]>();
   for (const pop of pops) popsByRow.set(pop.coinKey, [...popsByRow.get(pop.coinKey) ?? [], pop]);
   return <ol aria-busy={swapping || undefined} className={clsx(styles.list, styles.rankedList)} data-swapping={swapping || undefined} data-sort={props.source === "discover" ? props.sort : undefined} ref={list} role="rowgroup" {...rankings?.interactionProps}>
@@ -183,10 +189,11 @@ function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swap
     <CoinCard
       key={homeCoinKey(coin)}
       coin={coin}
+      rankMetrics={props.rankMetrics}
       pops={popsByRow.get(homeCoinKey(coin))}
-      livePrice={props.streamPrices ? newerHomePrice(latest, coin, coin.readCheckpoint ?? checkpoint) : undefined}
+      livePrice={props.streamPrices && !("rankOnly" in coin) ? newerHomePrice(latest, coin, coin.readCheckpoint ?? checkpoint) : undefined}
       nowMs={props.nowMs}
-      trade={props.streamPrices ? homeTrade(latest, coin) : null}
+      trade={props.streamPrices && !("rankOnly" in coin) ? homeTrade(latest, coin) : null}
       marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
@@ -262,7 +269,7 @@ const NO_POPS: readonly HomePop[] = [];
  * The pops showing on the current view's rows. Each batch of trades (`useHomeLive`) is one state update
  * and one timer that clears it; a view change drops every pop of the old view.
  */
-function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | undefined, freshness: FeedFreshnessSource | undefined, coins: readonly RankedCoin[]) {
+function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | undefined, freshness: FeedFreshnessSource | undefined, coins: readonly RankedCoin<HomeListCoin>[], quietRecovery: boolean) {
   const view = JSON.stringify(query);
   const [pops, setPops] = useState<{ view: string; showing: readonly HomePop[] }>({ view, showing: NO_POPS });
   const [announced, setAnnounced] = useState("");
@@ -291,7 +298,7 @@ function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | u
       // Cleared by the batch that set it, so the same words later are announced again.
       if (announcing) setAnnounced("");
     }, HOME_POP_MS);
-  });
+  }, undefined, quietRecovery);
   const byType = useMemo(() => new Map(coins.map(coin => [coinKey(coin.coin_type), coin])), [coins]);
   const receiveCue = (cue: MarketTradeCue) => {
     const row = byType.get(cue.coin_type);
@@ -322,14 +329,18 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   useSortPrefetch(query);
   // Keep populated rows during a view change, but only show an empty message for the current view.
   const previous = read.isPlaceholderData && read.data?.coins.length ? read.data : undefined;
-  const data = settled ?? previous;
-  const rankings = useRankings(settled?.coins, JSON.stringify(query), {
+  const rank = useHomeRank(query, props.trading, settled);
+  const data = rank.projection ?? settled ?? previous;
+  const rankings = useRankings<HomeListCoin>(rank.projection?.coins ?? settled?.coins, rank.enabled ? JSON.stringify(["home-rank", query]) : JSON.stringify(query), {
     holdIncoming: holdNewCoins(query),
+    anchorOnRelease: rank.enabled,
     checkpoint: settled?.as_of?.checkpoint,
     asOf: settled?.as_of?.timestamp_ms,
   });
-  const coins = previous?.coins ?? rankings.coins;
-  const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins);
+  const placeholder = rank.projection ? undefined : previous;
+  const swapping = placeholder !== undefined;
+  const coins = placeholder?.coins ?? rankings.coins;
+  const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins, rank.enabled);
   useLastPage(props.page, settled?.pages, props.onPage);
 
   const refresh = () => void read.refetch({ cancelRefetch: false });
@@ -341,8 +352,8 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   return (
     <>
       <span className="sr-only" role="status">{announced}</span>
-      {data ? <ResultsAnnouncement props={props} count={data.total} pages={data.pages} /> : null}
-      <FreshnessNote asOf={data?.as_of} />
+      {data && !swapping ? <ResultsAnnouncement props={props} count={data.total} pages={data.pages} quiet={rank.enabled} /> : null}
+      <FreshnessNote asOf={(settled ?? previous)?.as_of} />
       <CoinList
         checkpoint={previous?.as_of?.checkpoint}
         pops={pops}
@@ -351,10 +362,10 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
-        props={{ ...props, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
+        props={{ ...props, rankMetrics: swapping ? undefined : rank.metrics, rankMotionVersion: rank.motionVersion, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
         result={result}
         empty={data === undefined ? error !== null : coins.length === 0}
-        swapping={previous !== undefined}
+        swapping={swapping}
       />
       {data ? error : null}
     </>

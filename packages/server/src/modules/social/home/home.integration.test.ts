@@ -13,7 +13,7 @@ import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../.
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
@@ -21,6 +21,7 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import {
   HOME_PAGE_DEFAULT,
+  withHomeDiscoverDetails,
   HOME_THREAD_PAGE,
   type HomeCoin,
   type HomeCoinsByIds,
@@ -35,6 +36,10 @@ import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
+import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { createHomeRankPublisher } from "./rank-publisher.ts";
+import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
@@ -134,6 +139,7 @@ type Fixture = Readonly<{
   admin: Pool;
   now: number;
   replica: ReadableDatabase;
+  replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
@@ -319,6 +325,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       admin,
       now,
       replica,
+      replicaPool,
       discover: discoverWith(all, hidden),
       discoverInstance: (overrides) => discoverWith(
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
@@ -362,6 +369,284 @@ const TRACKED_SYMBOLS: readonly string[] = TRACKED.map((coin) => coin.symbol);
 const FIXTURE_SYMBOLS = ["CROWD", "ORBIT", "EMAN", "AFTR", "QUIET"];
 // The first default-size page of a list.
 const firstPage = (list: readonly string[]) => list.slice(0, HOME_PAGE_DEFAULT);
+
+test("one leased publisher reads the replica, advances quiet source floors, and fences failed and expired writers", { skip }, async (t) => {
+  const url = process.env.BLAST_TEST_REDIS_URL;
+  assert.ok(url && new URL(url).hostname === "127.0.0.1");
+  const redis = createRedisConnection(url, "quota");
+  const namespace = `rank-fixture:${randomUUID()}`;
+  const key = homeRankSnapshotKey(namespace);
+  const latest = async () => {
+    const wire = await redis.execute(["GET", key]);
+    assert.equal(typeof wire, "string");
+    return homeRankSnapshotSchema.parse(JSON.parse(String(wire)));
+  };
+  try {
+    await withFixture(async ({ replicaPool, now }) => {
+      const { snapshot: initial, asOf } = await withTransaction(replicaPool, tx =>
+        readDiscoverRankSource(tx.forModule("social"), { nowMs: now, terms, hiddenKinds: [] }, 1),
+      { isolationLevel: "REPEATABLE READ" });
+      let candidate = initial;
+      let visible = false;
+      let reads = 0;
+      let suspended: ReturnType<typeof Promise.withResolvers<void>> | undefined;
+      let entered = Promise.withResolvers<void>();
+      const first = createHomeRankPublisher({ redis, namespace, visible: () => visible, read: async () => {
+        reads++;
+        entered.resolve();
+        await suspended?.promise;
+        return { snapshot: candidate, asOf };
+      } });
+      let sourceError = false;
+      let otherReads = 0;
+      const second = createHomeRankPublisher({ redis, namespace, visible: () => true, read: async () => {
+        otherReads++;
+        if (sourceError) throw new Error("source failed");
+        return { snapshot: candidate, asOf };
+      } });
+
+      assert.equal(await first.tick(), "disabled");
+      assert.equal(reads, 0);
+      visible = true;
+      suspended = Promise.withResolvers<void>();
+      const firstPass = first.tick();
+      await entered.promise;
+      assert.equal(first.tick(), firstPass);
+      assert.equal(await second.tick(), "standby");
+      assert.equal(otherReads, 0);
+      suspended.resolve();
+      assert.equal(await firstPass, "published");
+      const original = await latest();
+      assert.deepEqual(original, initial);
+      assert.equal(reads, 1);
+
+      const ttl = () => redis.execute(["PTTL", key]).then(Number);
+      assert.ok(await ttl() > 0 && await ttl() <= 15_000);
+      // Shorten only the fixture's delivery key. A confirmed quiet read must renew it.
+      await redis.execute(["PEXPIRE", key, "5000"]);
+      candidate = { ...initial, market_checkpoint: initial.market_checkpoint + 1 };
+      assert.equal(await first.tick(), "unchanged");
+      assert.ok(await ttl() > 5_000);
+      assert.deepEqual(await latest(), original);
+      const changedRows = initial.rows.map((row, index) => index ? row : { ...row, symbol: "CHANGED" });
+      candidate = { ...initial, rows: changedRows };
+      assert.equal(await first.tick(), "regressed");
+      assert.deepEqual(await latest(), original);
+
+      candidate = { ...candidate, market_checkpoint: initial.market_checkpoint + 1 };
+      entered = Promise.withResolvers<void>();
+      suspended = Promise.withResolvers<void>();
+      const expired = first.tick();
+      await entered.promise;
+      // Expire only this fixture's lease while its former owner is suspended.
+      await redis.execute(["PEXPIRE", key + ":lease", "0"]);
+      assert.equal(await second.tick(), "published");
+      const next = await latest();
+      assert.equal(next.revision, original.revision + 1);
+      assert.deepEqual(next.rows, changedRows);
+      suspended.resolve();
+      assert.equal(await expired, "lost_lease");
+      await first.stop();
+
+      await redis.execute(["PEXPIRE", key, "5000"]);
+      sourceError = true;
+      await assert.rejects(second.tick(), /source failed/);
+      sourceError = false;
+      candidate = { ...candidate, clock_ms: initial.clock_ms - 1 };
+      assert.equal(await second.tick(), "regressed");
+      candidate = { ...initial, market_checkpoint: initial.market_checkpoint + 1, presale_checkpoint: initial.presale_checkpoint - 1 };
+      assert.equal(await second.tick(), "regressed");
+      if (initial.dex_clock_ms !== null) {
+        candidate = { ...initial, market_checkpoint: initial.market_checkpoint + 1, dex_clock_ms: null };
+        assert.equal(await second.tick(), "regressed");
+      }
+      candidate = { ...next, rows: next.rows.map(row => ({ ...row, name: "é".repeat(8192) })) };
+      await assert.rejects(second.tick(), /16 KiB/);
+      assert.deepEqual(await latest(), next);
+      assert.ok(await ttl() > 0 && await ttl() <= 5_000);
+      // A stale reader and source errors above never renewed delivery. Expire the
+      // remaining fixture window; an identical successful read restores a newer revision.
+      await redis.execute(["PEXPIRE", key, "0"]);
+      assert.equal(await redis.execute(["GET", key]), null);
+      sourceError = true;
+      await assert.rejects(second.tick(), /source failed/);
+      assert.equal(await redis.execute(["GET", key]), null);
+      sourceError = false;
+      candidate = { ...next, clock_ms: initial.clock_ms - 1 };
+      assert.equal(await second.tick(), "regressed");
+      assert.equal(await redis.execute(["GET", key]), null);
+      candidate = next;
+      assert.equal(await second.tick(), "published");
+      const recovered = await latest();
+      assert.equal(recovered.revision, next.revision + 1);
+      assert.deepEqual(recovered.rows, next.rows);
+      await second.stop();
+
+      const restarted = createHomeRankPublisher({ redis, namespace, visible: () => true, read: async () => ({ snapshot: { ...next, rows: initial.rows }, asOf }) });
+      try {
+        assert.equal(await restarted.tick(), "published");
+        const final = await latest();
+        assert.equal(final.revision, recovered.revision + 1);
+        t.diagnostic(`published revisions ${original.revision}, ${next.revision}, ${final.revision}, ${final.rows.length} rows`);
+      } finally {
+        await restarted.stop();
+      }
+    });
+  } finally {
+    redis.close();
+  }
+});
+
+test("unchanged rank data expires when either committed pipeline stalls, even if the replica still answers", { skip }, async () => {
+  const url = process.env.BLAST_TEST_REDIS_URL;
+  assert.ok(url && new URL(url).hostname === "127.0.0.1");
+  const redis = createRedisConnection(url, "quota");
+  const namespace = `rank-stalled:${randomUUID()}`;
+  const key = homeRankSnapshotKey(namespace);
+  try {
+    await withFixture(async ({ admin, replicaPool, now }) => {
+      let wall = now;
+      const stamp = async (market: number, presale: number) => {
+        await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = CASE WHEN pipeline = 'market' THEN $1::bigint ELSE $2::bigint END", [market, presale]);
+      };
+      const read = () => withTransaction(replicaPool, tx =>
+        readDiscoverRankSource(tx.forModule("social"), { nowMs: wall, terms, hiddenKinds: [] }, 1),
+      { isolationLevel: "REPEATABLE READ" });
+      const publisher = createHomeRankPublisher({ redis, namespace, visible: () => true, read, now: () => wall });
+      try {
+        await stamp(now, now);
+        assert.equal(await publisher.tick(), "published");
+        wall = now + 55_000;
+        assert.equal(await publisher.tick(), "unchanged");
+        const remaining = Number(await redis.execute(["PTTL", key]));
+        assert.ok(remaining > 0 && remaining <= 5_001);
+        wall = now + 60_001;
+        assert.equal(await publisher.tick(), "delayed");
+        assert.ok(Number(await redis.execute(["PTTL", key])) <= remaining);
+        // Consume the remaining fixture TTL without a real-time wait.
+        await redis.execute(["PEXPIRE", key, "0"]);
+        for (const [market, presale] of [[wall, now], [now, wall]] as const) {
+          await stamp(market, presale);
+          const { snapshot, asOf } = await read();
+          assert.equal(snapshot.clock_ms, wall);
+          // A missing DEX coverage view cannot hide a stalled market pipeline.
+          assert.equal(snapshot.dex_clock_ms, null);
+          assert.equal(asOf.timestamp_ms, now);
+          assert.equal(await publisher.tick(), "delayed");
+          assert.equal(await redis.execute(["GET", key]), null);
+        }
+        // The database's own lag also gates an application whose clock is behind.
+        wall = now - 90_000;
+        await stamp(wall, wall);
+        assert.ok((await read()).asOf.lag_ms > 60_000);
+        assert.equal(await publisher.tick(), "delayed");
+        assert.equal(await redis.execute(["GET", key]), null);
+
+        wall = now + 60_002;
+        await stamp(wall, wall);
+        assert.equal(await publisher.tick(), "published");
+        const recovered = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", key]))));
+        assert.equal(recovered.revision, 2);
+      } finally {
+        await publisher.stop();
+      }
+    });
+  } finally {
+    redis.close();
+  }
+});
+
+test("public Trending 1h ranks and counts only eligible quote types before filling its first page", { skip }, () =>
+  withFixture(async ({ admin, now, replicaPool, discoverInstance }) => {
+    async function compare() {
+      return withTransaction(replicaPool, async tx => {
+        const db = tx.forModule("social");
+        const page = await discoverInstance({ database: () => db, now: () => now })(withHomeDiscoverDetails("?window=1h&presales=1"));
+        const http = homeCoinsPageReadSchema.parse(await page.json());
+        const rank = await readDiscoverShadow(db, { nowMs: now, terms, hiddenKinds: [] }, 1);
+        assert.deepEqual(rank.rows.map(row => row.key), http.coins.map(coin => coin.presale_id ?? coin.coin_type));
+        assert.equal(rank.total, http.total);
+        return rank;
+      }, { isolationLevel: "REPEATABLE READ" });
+    }
+    // A symbol alone does not identify Test SUI.
+    await admin.query("UPDATE blast_infra_fixture.presales SET sale_symbol = 'TSUI' WHERE presale_id = $1", [P.orbit]);
+    const initial = await compare();
+    assert.ok(initial.rows.some(row => row.key === P.orbit && row.symbol === "TSUI"));
+    for (const type of [CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE.replace(/^0x[0-9a-f]+/, address => "0x" + address.slice(2).toUpperCase())]) {
+      await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $2 WHERE presale_id = $1", [P.orbit, type]);
+      const filtered = await compare();
+      assert.equal(filtered.total, initial.total - 1);
+      assert.equal(filtered.rows.length, HOME_PAGE_DEFAULT);
+      assert.ok(filtered.rows.every(row => row.key !== P.orbit));
+    }
+  }),
+);
+
+test("Discover 1h shadow matches a full HTTP read as an off-page market enters and its last trade expires", { skip }, async (t) =>
+  withFixture(async ({ admin, now, replicaPool, discoverInstance }) => {
+    const path = withHomeDiscoverDetails("?window=1h&presales=1");
+    async function compare(revision: number, at: number) {
+      return withTransaction(replicaPool, async (tx) => {
+        const db = tx.forModule("social");
+        const discover = discoverInstance({ database: () => db, now: () => at });
+        const shadow = await readDiscoverShadow(db, { hiddenKinds: [], nowMs: at, terms }, revision);
+        const wire = encodeDiscoverShadow(shadow);
+        async function fullPage(url: string) {
+          const response = await discover(url);
+          assert.equal(response.status, 200);
+          return homeCoinsPageReadSchema.parse(await response.json());
+        }
+        const full = await fullPage(path);
+        assert.deepEqual(shadow.rows.map(row => row.key), full.coins.map(coin => coin.presale_id ?? coin.coin_type));
+        assert.equal(shadow.total, full.total);
+        assert.equal(shadow.clock_ms, full.clock_ms);
+        for (const [index, coin] of full.coins.entries()) {
+          const row = shadow.rows[index]!;
+          assert.deepEqual([row.coin_type, row.symbol, row.name, row.icon_url, row.lifecycle, row.venue],
+            [coin.coin_type, coin.symbol, coin.name, coin.icon_url, coin.lifecycle, coin.venue]);
+          assert.deepEqual([row.score, row.participants, row.activity_events],
+            [coin.rank.score, coin.activity.participants, coin.activity.events]);
+          const amounts = [...coin.activity.bought, ...coin.activity.sold, ...coin.activity.committed];
+          const priced = amounts.filter(amount => amount.usd !== null);
+          // HTTP serves activity amounts to two decimal places; sum their integer cents independently.
+          const cents = priced.reduce((sum, amount) => sum + BigInt(amount.usd!.replace(".", "")), 0n);
+          const expected = coin.dex_volume ? coin.dex_volume.usd : priced.length ? `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}` : null;
+          if (expected === null) assert.equal(row.volume_usd, null);
+          else {
+            assert.notEqual(row.volume_usd, null);
+            assert.equal(compareDecimal(row.volume_usd!, expected), 0);
+          }
+          assert.equal(row.volume_source, coin.dex_volume ? "dex_volume" : "activity");
+          assert.equal(row.volume_below_cent, !coin.dex_volume && cents === 0n && priced.some(amount => BigInt(amount.atoms) > 0n));
+          assert.equal(row.volume_complete, coin.dex_volume?.usd_complete ?? (priced.length > 0 && amounts.every(amount => amount.usd_complete)));
+        }
+        t.diagnostic(`revision ${revision}, ${shadow.rows.length} rows of ${shadow.total}, ${Buffer.byteLength(wire)} UTF-8 bytes`);
+        return { shadow, next: (await fullPage(path + "&page=2")).coins };
+      }, { isolationLevel: "REPEATABLE READ" });
+    }
+    const tiny = buy(W.anon, QUIET, 0.004, now - MINUTE, { usd_value: "0.004" });
+    await seedChainRead(admin, { activity: [tiny] });
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive=$1, timestamp_ms_hi_inclusive=$2", [tiny.checkpoint, now]);
+    const first = await compare(1, now);
+    const quiet = first.shadow.rows.find(row => row.key === P.quiet);
+    assert.ok(quiet?.volume_below_cent);
+    assert.equal(quiet.volume_usd, "0.00");
+    const entrant = first.next[0]!;
+    assert.ok(entrant && !first.shadow.rows.some(row => row.coin_type === entrant.coin_type));
+    const event = { ...buy(W.anon, ORBIT, 100000, now), presale_id: entrant.presale_id, coin_type: entrant.coin_type };
+    await seedChainRead(admin, { activity: [event] });
+    await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive=$1, timestamp_ms_hi_inclusive=$2", [event.checkpoint, now]);
+    const second = await compare(2, now);
+    assert.ok(second.shadow.rows.some(row => row.coin_type === entrant.coin_type && row.activity_events > 0));
+    const halo = second.shadow.rows.find(row => row.key === P.halo);
+    assert.ok(halo && halo.participants > 0 && halo.trades === null);
+    await admin.query("UPDATE public.watermarks SET timestamp_ms_hi_inclusive=$1", [now + HOUR]);
+    const before = await compare(3, now + HOUR - 1);
+    assert.ok(before.shadow.rows.some(row => row.coin_type === entrant.coin_type && row.activity_events > 0));
+    const third = await compare(4, now + HOUR);
+    assert.ok(!third.shadow.rows.some(row => row.coin_type === entrant.coin_type), "the cutoff removes the entrant without a new trade");
+  }));
 
 test("Home origin cache spends the edge freshness budget, is one read for every process, and keeps trade-filtered results separate", { skip }, async () => {
   let elapsed = 0;
@@ -551,7 +836,8 @@ test("Home lists opt in to circulating market cap and rolling change from a know
   }, { cached: true }));
 
 test("Home volume and Trending share a committed, full-window Cetus and Bluefin sum", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, following, now }) => {
+  withFixture(async ({ admin, discover, coins, following, now, replicaPool }) => {
+    const shadow = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), { nowMs: now, hiddenKinds: [], terms }, 1), { isolationLevel: "REPEATABLE READ" });
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
     await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
@@ -654,11 +940,28 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    const coveredRank = await shadow();
+    const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
+    assert.deepEqual([dexOrbit?.volume_source, dexOrbit?.volume_usd], ["dex_volume", "0.011"]);
+    const physical = coveredRank.rows.find(row => row.coin_type === one.coinType);
+    assert.deepEqual([physical?.trade_scope, physical?.trades, physical?.traders, physical?.volume_usd, physical?.volume_complete],
+      ["cetus_bluefin", 3, null, "3", false], "unpriced physical swaps count without inventing their traders");
+    const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
+    assert.equal(quietDex?.traders, 0);
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
+    const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
+    assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - 2 * HOUR]);
+
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET checkpoint = checkpoint - 1");
     const trackedLag = await ok<HomeCoinsByIds>(await coins(trackedIds), "home-coins-page");
     assert.equal(trackedLag.coins[0]?.dex_volume, undefined);
 
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET checkpoint = checkpoint - 1");
+    const fallback = (await shadow()).rows.find(row => row.key === P.orbit);
+    assert.equal(fallback?.volume_source, "activity");
+    assert.ok(fallback?.volume_usd && compareDecimal(fallback.volume_usd, "0.011") > 0);
+    assert.equal(fallback.trades, null);
     const lagging = await ok<HomeCoinsPage>(await discover(dailyTrending), "home-coins-page");
     assert.deepEqual(lagging.coins, withoutView.coins);
 

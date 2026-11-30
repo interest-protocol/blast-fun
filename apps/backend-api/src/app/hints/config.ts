@@ -1,3 +1,4 @@
+import { isSocialEnabled, isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { marketStreamEnabled } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -50,8 +51,13 @@ export function hintsConfig(environment: Environment = process.env) {
       "BLAST_LIVE_SOCKET_HOST must be a lowercase hostname, with market streams enabled.",
     );
   }
+  const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  if (homeRankEnabled && (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))) {
+    throw new Error("Home rank streaming requires a live host and public social and trading visibility.");
+  }
   return {
     ...transport,
+    homeRankEnabled,
     liveHost,
     fleet,
     marketEnabled,

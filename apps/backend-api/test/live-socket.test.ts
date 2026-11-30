@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
+import { homeRankSnapshotKey, type HomeRankSnapshot } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -44,6 +46,7 @@ function harness(
   shared = store(),
   extraSites = [DEV],
   drainMs?: number,
+  homeRank?: HomeRankFeed,
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -72,6 +75,7 @@ function harness(
     gatewaySecret: SECRET,
     namespace: "test",
     extraSites,
+    homeRank,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -155,6 +159,7 @@ type Answer = {
     price_coins: string[];
     presale: string | null;
     discovery?: true;
+    home_rank?: true;
     trade_cues?: true;
   };
 };
@@ -206,6 +211,78 @@ test("Discover joins and leaves on the same admitted socket and validates its in
     const invalid = open("activity=true&discovery=maybe");
     assert.equal((await invalid.closed).code, LIVE_CLOSE.query);
   } finally {
+    server.stop(true);
+  }
+});
+
+test("Home rank negotiates only on the primary site and replays from one shared cache read", async () => {
+  const fingerprint = "a".repeat(64);
+  const upstream: RelaySocket = { onmessage: null, onerror: null, onclose: null, send() {}, close() {} };
+  const relay = new MarketStreamRelay(() => upstream, { network: "mainnet", deployment: fingerprint });
+  const snapshot: HomeRankSnapshot = { kind: "home_discover_1h", revision: 8, clock_ms: 10, dex_clock_ms: null,
+    market_checkpoint: 4, presale_checkpoint: 0, rows: [], total: 0 };
+  let cacheReads = 0;
+  let answerRead: ((wire: string) => void) | undefined;
+  const feed = new HomeRankFeed({ async execute(args) {
+    assert.deepEqual(args, ["GETRANGE", homeRankSnapshotKey("test"), "0", "16384"]);
+    if (++cacheReads === 1) return JSON.stringify(snapshot);
+    return new Promise<string>(resolve => { answerRead = resolve; });
+  } }, "test", 5);
+  const nextRead = async (wire: string) => {
+    await until(() => Boolean(answerRead));
+    answerRead!(wire);
+    answerRead = undefined;
+  };
+  const { server, open } = harness(relay, false, store(), [DEV], 0, feed);
+  const hasRank = (client: Client) => client.messages.some(frame => frame.startsWith("event: home_rank\n"));
+  const rankSet = (client: Client, seq: number, enabled: boolean) =>
+    client.ws.send(JSON.stringify({ op: "set", seq, pools: [], price_coins: [], presale: null, home_rank: enabled }));
+  try {
+    const primary = open("activity=true");
+    const initial = open("activity=true&home_rank=true");
+    const dev = open("activity=true&home_rank=true", mintLiveTicket(SECRET, DEV.siteOrigin).ticket, DEV.siteOrigin);
+    await Promise.all([primary, initial, dev].map(admitted));
+    upstream.onmessage?.({ data: JSON.stringify({ type: "hello", protocol: 1, provenance: {
+      network: "mainnet", deployment_fingerprint: fingerprint, checkpoint: 1, timestamp_ms: 10, observed_ms: 10, lag_ms: 0,
+    } }) } as never);
+    await until(() => [primary, dev].every(client => client.messages.some(block => block.includes('"type":"hello"'))));
+    assert.ok(primary.messages.some(block => block.includes('"home_rank":true')));
+    assert.ok(!dev.messages.some(block => block.includes('"home_rank":true')));
+    await until(() => hasRank(initial));
+    assert.ok(initial.messages.findIndex(block => block.includes('"type":"hello"')) < initial.messages.findIndex(block => block.startsWith("event: home_rank")));
+    assert.ok(!hasRank(primary));
+    rankSet(primary, 1, true);
+    rankSet(dev, 1, true);
+    await until(() => hasRank(primary) && answers(dev).length === 1);
+    assert.equal(answers(primary)[0]?.held.home_rank, true);
+    assert.equal(answers(dev)[0]?.held.home_rank, undefined);
+    assert.ok(!hasRank(dev));
+    assert.ok(primary.messages.findIndex(block => block.startsWith("event: set")) < primary.messages.findIndex(block => block.startsWith("event: home_rank")));
+    rankSet(primary, 2, false);
+    await until(() => answers(primary).length === 2);
+    assert.equal(answers(primary)[1]?.held.home_rank, undefined);
+    assert.ok(cacheReads <= 2, "all subscribers shared the first completed read");
+    const lost = (client: Client) => client.messages.filter(block => block.startsWith("event: home_rank_unavailable\n")).length;
+    await nextRead("");
+    await until(() => lost(initial) === 1);
+    const late = open("activity=true&home_rank=true");
+    await admitted(late);
+    assert.equal(hasRank(late), false);
+    await nextRead(JSON.stringify({ ...snapshot, revision: 9 }));
+    await until(() => hasRank(late) && initial.messages.some(block => block.includes('"revision":9')));
+    assert.equal(lost(initial), 1);
+    assert.equal(lost(primary), 0, "unsubscribed tabs do not receive rank loss");
+    assert.equal(lost(dev), 0, "a different site does not receive rank loss");
+    assert.equal(lost(late), 0, "late tabs have no stale page to discard");
+    late.ws.close();
+    const invalid = open("activity=true&home_rank=true&home_rank=true");
+    assert.equal((await invalid.closed).code, LIVE_CLOSE.query);
+    const malformed = open("activity=true");
+    await admitted(malformed);
+    malformed.ws.send(JSON.stringify({ op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_rank: 1 }));
+    assert.equal((await malformed.closed).code, LIVE_CLOSE.message);
+  } finally {
+    feed.stop();
     server.stop(true);
   }
 });

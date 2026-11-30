@@ -25,7 +25,7 @@ const QUOTE_MOVE_TOLERANCE = 1e-5;
  * still a migrated row on the page, and free slots fill in row order, so the visible rows get live prices.
  * Sorted, so the result changes only when the membership does.
  */
-export function homePriceCoins(coins: readonly HomeCoin[], previous: readonly string[] = []): readonly string[] {
+export function homePriceCoins(coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[], previous: readonly string[] = []): readonly string[] {
   const onPage = new Set<string>();
   for (const coin of coins) {
     if (coin.lifecycle !== "migrated") continue;
@@ -41,7 +41,7 @@ export function homePriceCoins(coins: readonly HomeCoin[], previous: readonly st
   return [...kept].sort();
 }
 
-export function useHomePrices(coins: readonly HomeCoin[], enabled: boolean, onTradeCue?: (cue: MarketTradeCue) => void) {
+export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[], enabled: boolean, onTradeCue?: (cue: MarketTradeCue) => void) {
   const tradeCues = onTradeCue !== undefined;
   const receiveCue = useEffectEvent((cue: MarketTradeCue) => onTradeCue?.(cue));
   const [latest, setLatest] = useState<ReadonlyMap<string, Observation>>(() => new Map());

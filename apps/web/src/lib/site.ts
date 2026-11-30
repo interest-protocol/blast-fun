@@ -5,6 +5,11 @@ import { LANDING_THEME_COLOR } from "./site-theme-colors.generated.ts";
 // A literal `process.env.NEXT_PUBLIC_*` read: Next inlines it into client and server bundles alike.
 export const SITE_ORIGIN = normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL);
 
+/** Public build-time opt-in for one-hour Home rankings. */
+export function isHomeRankStreamEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
+}
+
 export const SITE_NAME = "BLAST.FUN";
 export const SITE_X_URL = "https://x.com/blastdotfun";
 export const SITE_TELEGRAM_URL = "https://t.me/blastdofun";
