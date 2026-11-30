@@ -443,3 +443,57 @@ test("a phone chart measures a trade dock that mounts after its layout effect", 
     page.remove();
   }
 });
+
+
+test("a phone reserves room when its stream notice arrives and releases it when cleared", async (t) => {
+  const originalMedia = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...originalMedia(query), matches: query.includes("760px") }));
+  const callbacks = new Map<Element, () => void>();
+  const originalObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class implements ResizeObserver {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) { callbacks.set(target, () => this.callback([], this)); }
+    unobserve(target: Element) { callbacks.delete(target); }
+    disconnect() { callbacks.clear(); }
+  };
+  t.after(() => { globalThis.ResizeObserver = originalObserver; });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const plot = this.className.includes("plotStage");
+    const notice = this.hasAttribute("data-stream-notice") && !!this.textContent;
+    const top = plot ? 300 : notice ? 708 : 0;
+    const height = plot ? 400 : notice ? 18 : this.hasAttribute("data-coin-trade-dock") ? 81 : 0;
+    return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
+  });
+  const page = document.createElement("div");
+  page.setAttribute("data-coin-page", "");
+  const container = document.createElement("div");
+  const dock = document.createElement("div");
+  dock.setAttribute("data-coin-trade-dock", "");
+  page.append(container, dock);
+  document.body.append(page);
+  const root = createRoot(container);
+  const controls = { interval: "5m", range: "all" } as const;
+  const chart = (updates: string | null) => <AppRouterContext value={{ push() {} } as never}>
+    <ChartView compact
+      source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+      quoteUsd="0.70" state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+      controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} updates={updates} pending={false}
+      onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+  </AppRouterContext>;
+  try {
+    await act(async () => root.render(chart(null)));
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    const status = container.querySelector<HTMLElement>("[data-stream-notice]")!;
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
+    assert.ok(callbacks.has(status), "the empty live region is observed before a notice arrives");
+    await act(async () => root.render(chart("Trade updates delayed.")));
+    callbacks.get(status)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px", "footer height and its gap stay above the dock");
+    await act(async () => root.render(chart(null)));
+    callbacks.get(status)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px", "an empty notice leaves no unused space");
+  } finally {
+    await act(async () => root.unmount());
+    page.remove();
+  }
+});

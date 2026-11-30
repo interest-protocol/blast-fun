@@ -633,6 +633,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     const stage = plot.current;
     const page = frame?.closest("[data-coin-page]");
     if (!phone || !frame || !toolbar || !stage || !page) return;
+    const status = frame.querySelector<HTMLElement>("[data-stream-notice]");
     let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
@@ -643,7 +644,11 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const before = plotBounds.top + window.scrollY;
       const bar = dock.getBoundingClientRect().height;
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom);
+      const statusBounds = status?.getBoundingClientRect();
+      const after = Math.max(0,
+        toolbar.getBoundingClientRect().bottom - plotBounds.bottom,
+        statusBounds && statusBounds.height > 0 ? statusBounds.bottom - plotBounds.bottom : 0,
+      );
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
     const resize = new ResizeObserver(measure);
@@ -659,6 +664,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     waiting.observe(page, { childList: true, subtree: true });
     attachDock();
     resize.observe(toolbar);
+    if (status) resize.observe(status);
     if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
     // Headings and other rows before the plot can wrap without resizing the chart itself.
     for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
