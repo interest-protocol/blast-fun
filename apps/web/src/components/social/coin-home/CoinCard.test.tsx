@@ -629,5 +629,15 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     next.emit("trade_cue", { ...cue, pool_key: wal.poolKey, quote_type: SUI_POOL_QUOTE.coinType, quote_atoms: "8000000000" });
   });
   assert.equal(solid(), amount, "the amount survives a reorder and a duplicate cannot replace it");
+  const deep = INDEXED_POOL_COINS.find(({ symbol }) => symbol === "DEEP")!;
+  const offPool = { ...cue, source: "coin_swap", pool_key: "bluefin:0x" + "b".repeat(64), usd: null };
+  await act(() => next.emit("trade_cue", {
+    ...offPool, cursor: "7:1:0:0", quote_type: deep.coinType, quote_atoms: "24900000",
+  }));
+  await waitFor(() => solid()?.replace(/\s+/g, " ").endsWith("Sell −24.9 DEEP"), "the off-pool swap shows its actual quote", 3_000);
+  await act(() => next.emit("trade_cue", {
+    ...offPool, cursor: "7:1:1:0", side: "buy", quote_type: `0x${"b".repeat(64)}::coin::QUOTE`,
+  }));
+  await waitFor(() => solid()?.endsWith("Buy"), "a verified swap with no known quote units shows its side", 3_000);
   assert.equal(reads, 0, "joining, receiving, reordering and reconnecting cause no per-rank HTTP read");
 });

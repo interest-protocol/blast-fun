@@ -19,6 +19,7 @@ import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import {
   trackedCuePools,
+  trackedCueCoins,
   type MarketSet,
   type MarketSubscription,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -665,10 +666,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const keptPoolTopics = new Set([
       ...kept.pools,
       ...trackedCuePools(kept.priceCoins, kept.tradeCues),
+      ...trackedCueCoins(kept.priceCoins, kept.tradeCues).map((coin) => `coin_swaps:${coin}`),
     ]);
     const nextPoolTopics = new Set([
       ...next.pools,
       ...trackedCuePools(next.priceCoins, next.tradeCues),
+      ...trackedCueCoins(next.priceCoins, next.tradeCues).map((coin) => `coin_swaps:${coin}`),
     ]);
     const poolJoins = [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool));
     const added = addedPools(data.rateKey, now);

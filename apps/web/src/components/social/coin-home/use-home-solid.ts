@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
@@ -111,14 +111,17 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
     const row = coins.find((coin) => coinKey(coin.coin_type) === trade.coin_type);
     if (!row || !trade.quote_type || row.presale_id !== null) return;
     if ("rankOnly" in row) {
-      // A rank entrant has no launch or quote metadata. Only a catalogued pool can identify this event.
-      const pool = indexedPoolCoin(row.coin_type);
-      if (!pool || !trade.pool_key || !pool.poolKeys.some((key) => key === trade.pool_key) ||
-        coinKey(pool.quote.coinType) !== coinKey(trade.quote_type)) return;
+      if (trade.source !== "coin_swap") {
+        // Older readers can only identify a rank entrant by its catalogued pool and quote.
+        const pool = indexedPoolCoin(row.coin_type);
+        if (!pool || !trade.pool_key || !pool.poolKeys.some((key) => key === trade.pool_key) ||
+          coinKey(pool.quote.coinType) !== coinKey(trade.quote_type)) return;
+      }
     } else if (row.launch_id !== null) return;
-    const quote = createQuoteOf(trade.quote_type);
+    const quote = createQuoteOf(trade.quote_type) ?? (trade.source === "coin_swap" ? coreCoin(trade.quote_type) : undefined);
     const amount = solidNativeAmount(trade.quote_atoms, quote?.decimals ?? null, quote?.symbol ?? "");
-    if (amount) push.current?.(homeCoinKey(row), {
+    if (!amount && trade.source !== "coin_swap") return;
+    push.current?.(homeCoinKey(row), {
       cursor: trade.cursor, kind: trade.side, amount, fresh: true,
       large: solidLarge(trade.usd), venue: trade.pool_key?.split(":")[0],
     }, trade.timestamp_ms);

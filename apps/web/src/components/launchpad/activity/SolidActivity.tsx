@@ -13,7 +13,7 @@ import styles from "./SolidActivity.module.css";
 export type SolidCue = Readonly<{
   cursor: string;
   kind: "buy" | "sell" | "commit";
-  amount: string;
+  amount: string | null;
   fresh: boolean;
   receivedAt?: number;
   large?: boolean;
@@ -58,16 +58,18 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
 
   if (!cue) return null;
   const sign = cue.kind === "commit" ? "" : cue.kind === "sell" ? "−" : "+";
-  const amount = amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
+  const amount = cue.amount === null ? null : amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
   const venue = cue.venue && ["bluefin", "cetus", "aftermath"].includes(cue.venue) ? cue.venue : null;
   return (
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
       <span className={styles.amount}>
-        <span className="sr-only">{LABEL[cue.kind]} </span>
-        {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
-        {amount}
+        {amount === null ? LABEL[cue.kind] : <>
+          <span className="sr-only">{LABEL[cue.kind]} </span>
+          {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
+          {amount}
+        </>}
       </span>
     </span>
   );

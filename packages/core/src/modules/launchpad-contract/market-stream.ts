@@ -20,20 +20,66 @@ export const MARKET_STREAM_BUDGET = Object.freeze({
 export const MARKET_STREAM_PATH = "/api/launchpad/market/stream";
 
 export const displayPriceCoinSchema = z.string().max(320).regex(/^[\w:<>,]+$/).regex(COIN_TYPE_WITH_GENERICS);
-export const marketTradeCueSchema = z.object({
+const eventCursor = z.string().regex(EVENT_CURSOR);
+const timestampMs = z.number().int().positive();
+const atomic = z.string().max(128).regex(/^(0|[1-9][0-9]*)$/);
+const side = z.enum(["buy", "sell"]);
+const usd = z.string().max(128).regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
+const quoteType = z.string().max(1024).regex(/^[\w:<>,]+$/).refine((value) => (
+  COIN_TYPE_WITH_GENERICS.test(value) || /^(address|bool|signer|u(8|16|32|64|128|256)|vector<.+>)$/.test(value)
+));
+const poolKey = z.string().regex(POOL_KEY);
+const tradeCue = z.object({
   coin_type: displayPriceCoinSchema,
-  cursor: z.string().regex(EVENT_CURSOR),
-  side: z.enum(["buy", "sell"]),
-  timestamp_ms: z.number().int().positive(),
-  pool_key: z.string().regex(POOL_KEY).optional().catch(undefined),
-  quote_type: displayPriceCoinSchema.optional().catch(undefined),
-  quote_atoms: z.string().max(128).regex(/^[1-9][0-9]*$/),
-  usd: z.string().max(128).refine((value) => {
-    const amount = exactDecimal(value);
-    return amount !== null && compareExact(amount, { n: 1n, scale: 0 }) > 0;
-  }),
+  cursor: eventCursor,
+  side,
+  timestamp_ms: timestampMs,
+  quote_atoms: atomic.refine((value) => value !== "0"),
 });
+export const marketTradeCueSchema = z.union([
+  tradeCue.extend({
+    source: z.literal("coin_swap"),
+    pool_key: poolKey,
+    quote_type: quoteType,
+    usd: usd.nullable(),
+  }),
+  tradeCue.extend({
+    source: z.undefined().optional(),
+    pool_key: poolKey.optional().catch(undefined),
+    quote_type: displayPriceCoinSchema.optional().catch(undefined),
+    usd: z.string().max(128).refine((value) => {
+      const amount = exactDecimal(value);
+      return amount !== null && compareExact(amount, { n: 1n, scale: 0 }) > 0;
+    }),
+  }),
+]);
 export type MarketTradeCue = Readonly<z.infer<typeof marketTradeCueSchema>>;
+
+/** A verified physical fill. The reader's envelope cursor belongs to transport only. */
+export const marketCoinSwapSchema = z.object({
+  coin_type: displayPriceCoinSchema,
+  cursor: eventCursor.refine((cursor) => cursor.endsWith(":0")),
+  timestamp_ms: timestampMs,
+  venue: z.enum(["cetus", "bluefin"]),
+  pool_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  digest: z.string().min(32).max(44).regex(/^[1-9A-HJ-NP-Za-km-z]+$/),
+  sender: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  side,
+  base_amount: atomic,
+  quote_type: quoteType,
+  quote_amount: atomic,
+  usd_value: usd.nullable(),
+});
+export type MarketCoinSwap = Readonly<z.infer<typeof marketCoinSwapSchema>>;
+
+export const marketCoinSwapSnapshotSchema = z.object({
+  applied_checkpoint: z.number().int().nonnegative(),
+  coverage: z.object({
+    from_checkpoint: z.number().int().nonnegative(),
+    through_checkpoint: z.number().int().nonnegative(),
+  }).refine((coverage) => coverage.from_checkpoint <= coverage.through_checkpoint).nullable(),
+  swaps: z.array(marketCoinSwapSchema).max(50),
+});
 
 export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,
