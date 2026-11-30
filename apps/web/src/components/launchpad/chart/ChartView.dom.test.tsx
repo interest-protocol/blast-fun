@@ -202,6 +202,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
     assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
+    assert.equal(container.querySelector("[data-stream-notice]"), null);
     assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
     assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
@@ -395,4 +396,90 @@ test("panning the live candle out of the price pane hides its amount", async () 
   x = 20;
   y = 51;
   assert.equal(projectCandleTrade(handle, specs, 0), "offscreen", "a label never spills into volume");
+});
+
+test("a phone chart measures a trade dock that mounts after its layout effect", async (t) => {
+  const { CompactChartLoading } = await import("./ChartView.tsx");
+  const originalMedia = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...originalMedia(query), matches: query.includes("760px") }));
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const top = this.className.includes("plotStage") ? 300 : 0;
+    const height = this.hasAttribute("data-coin-trade-dock") ? 81 : 0;
+    return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
+  });
+  const page = document.createElement("div");
+  page.setAttribute("data-coin-page", "");
+  const container = document.createElement("div");
+  page.append(container);
+  document.body.append(page);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<CompactChartLoading controls={{ interval: "15m", range: "24h" }} />));
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "");
+    await act(async () => {
+      const dock = document.createElement("div");
+      dock.setAttribute("data-coin-trade-dock", "");
+      page.append(dock);
+    });
+    await waitFor(() => frame.style.getPropertyValue("--coin-chart-dock-chrome") === "381px", "late-mounted dock is included in chart height");
+  } finally {
+    await act(async () => root.unmount());
+    page.remove();
+  }
+});
+
+
+test("a phone measures a resized trade dock without adding a connection notice", async (t) => {
+  const originalMedia = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...originalMedia(query), matches: query.includes("760px") }));
+  const callbacks = new Map<Element, () => void>();
+  const originalObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class implements ResizeObserver {
+    private targets = new Set<Element>();
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) { this.targets.add(target); callbacks.set(target, () => this.callback([], this)); }
+    unobserve(target: Element) { this.targets.delete(target); callbacks.delete(target); }
+    disconnect() { for (const target of this.targets) callbacks.delete(target); this.targets.clear(); }
+  };
+  t.after(() => { globalThis.ResizeObserver = originalObserver; });
+  let dockHeight = 81;
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const plot = this.className.includes("plotStage");
+    const top = plot ? 300 : 0;
+    const height = plot ? 400 : this.hasAttribute("data-coin-trade-dock") ? dockHeight : 0;
+    return { top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) };
+  });
+  const page = document.createElement("div");
+  page.setAttribute("data-coin-page", "");
+  const container = document.createElement("div");
+  const dock = document.createElement("div");
+  dock.setAttribute("data-coin-trade-dock", "");
+  page.append(container, dock);
+  document.body.append(page);
+  const root = createRoot(container);
+  const controls = { interval: "5m", range: "all" } as const;
+  const chart = () => <AppRouterContext value={{ push() {} } as never}>
+    <ChartView compact
+      source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+      quoteUsd="0.70" state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+      controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+      onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+  </AppRouterContext>;
+  try {
+    await act(async () => root.render(chart()));
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
+    assert.equal(container.querySelector("[data-stream-notice]"), null);
+    dockHeight = 107;
+    callbacks.get(dock)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px");
+    dockHeight = 81;
+    callbacks.get(dock)!();
+    assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
+  } finally {
+    await act(async () => root.unmount());
+    page.remove();
+  }
+  assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });

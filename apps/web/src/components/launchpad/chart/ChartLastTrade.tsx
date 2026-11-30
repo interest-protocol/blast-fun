@@ -30,9 +30,10 @@ const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts
 type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
 
 /** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", playSound = false }: Readonly<{
+export function ChartLastTrade({ placement = "chart", playSound = false, showAge = false }: Readonly<{
   placement?: TradePlacement;
   playSound?: boolean;
+  showAge?: boolean;
 }> = {}) {
   const source = useContext(ChartTradeContext);
   const history = useLatestActivityTrade();
@@ -44,7 +45,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
-  if (placement === "headline") return <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} />;
+  if (placement === "headline") return <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} showAge={showAge} />;
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
 }
@@ -103,17 +104,20 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
 }
 
-function SolidHeadline({ trade, source, cue, large, playSound }: Readonly<{
+function SolidHeadline({ trade, source, cue, large, playSound, showAge }: Readonly<{
   trade: LastTrade | null;
   source: ChartTradeSource;
   cue: ChartTradeCue | null;
   large: boolean;
   playSound: boolean;
+  showAge: boolean;
 }>) {
-  const status = useTradeNotice(cue, playSound, large);
+  const { amountsHidden } = useShellPrefs();
+  const status = useTradeNotice(cue, playSound, large && !amountsHidden);
   const amount = trade && solidNativeAmount(trade.quoteAmount, source.decimals, source.symbol);
   const sameTrade = trade?.cursor === source.trade?.cursor;
   return <span data-chart-last-trade="headline">
+    {showAge && trade && <TradeAge at={trade.timestampMs} />}
     <SolidActivity cue={trade && amount ? {
       cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,
       large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),

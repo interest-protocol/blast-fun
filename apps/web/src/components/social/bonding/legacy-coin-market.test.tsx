@@ -400,6 +400,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   let audioTime = 0;
   t.mock.method(performance, "now", () => monotonicNow() + audioTime);
   let notes = 0;
+  const frequencies: number[] = [];
   const param = () => ({
     value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
   });
@@ -407,7 +408,11 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const audioContext = () => ({
     currentTime: 0, state: "running", destination: node(),
     createGain: () => ({ ...node(), gain: param() }),
-    createOscillator: () => ({ ...node(), type: "sine" as const, frequency: param(), start() { notes++; }, stop() {} }),
+    createOscillator: () => ({
+      ...node(), type: "sine" as const,
+      frequency: { ...param(), setValueAtTime(hz: number) { frequencies.push(hz); } },
+      start() { notes++; }, stop() {},
+    }),
     resume() {}, close() {},
   });
   const provenance = (checkpoint: number) => ({
@@ -562,6 +567,25 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sDEEP/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
   assert.equal(notes, before + 2);
+
+  const matchMedia = window.matchMedia.bind(window);
+  t.mock.method(window, "matchMedia", (query: string) => ({
+    ...matchMedia(query), matches: query === "(pointer: coarse)" || matchMedia(query).matches,
+  }));
+  container.setAttribute("data-blast-ui", "");
+  container.setAttribute("data-amounts", "hidden");
+  audioTime += 1_200;
+  await snapshot(48, [], 48);
+  await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
+  assert.equal(notes, before + 3);
+  assert.equal(frequencies.at(-1), 590, "a masked large buy uses the regular buy tone");
+  assert.equal(pill()?.hasAttribute("data-large"), false);
+  container.setAttribute("data-amounts", "shown");
+  audioTime += 1_200;
+  await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
+  assert.equal(notes, before + 4);
+  assert.equal(frequencies.at(-1), 660, "the same large buy uses the distinct tone when amounts are shown");
+  assert.equal(pill()?.hasAttribute("data-large"), true);
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {

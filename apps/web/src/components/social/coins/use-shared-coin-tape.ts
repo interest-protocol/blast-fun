@@ -7,6 +7,7 @@ import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { blastUiRoot } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { cursorCheckpoint, tabMarketStream, type CoinTapeCoverage } from "#web/components/launchpad/market-stream-hub.ts";
@@ -122,7 +123,8 @@ export function useSharedCoinTape(coin: string, enabled: boolean): SharedCoinTap
     // A render can coalesce a burst into one pill update. Play only the presented cue.
     sounded.current = { coin, cursor: cue.cursor };
     const frame = requestAnimationFrame(() => {
-      const kind = cue.kind === "sell" ? "curve-sell" : cue.large && touchAudioDevice() ? "curve-big-buy" : "curve-buy";
+      const large = cue.large && touchAudioDevice() && blastUiRoot()?.dataset.amounts !== "hidden";
+      const kind = cue.kind === "sell" ? "curve-sell" : large ? "curve-big-buy" : "curve-buy";
       play({ kind });
     });
     const cancel = () => cancelAnimationFrame(frame);

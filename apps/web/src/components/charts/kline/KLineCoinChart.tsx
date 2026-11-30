@@ -12,7 +12,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  barChanges, barFit, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  barChanges, barFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, klineBars, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
@@ -187,7 +187,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
         setPricePane(created.getSize("candle_pane")?.height ?? null);
-        if (widened && !moved.current && chart.current === created) fitBars(created, element, created.getDataList().length);
+        if (widened && !moved.current && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
       });
     });
     resize.observe(element);
@@ -214,10 +214,22 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
     const changes = symbolChanged || periodChanged ? null : barChanges(shown.current, bars);
     if (changes?.kind === "update" && push.current) {
+      const resumed = !moved.current && !view.priceRange.get() && view.away.get() !== null
+        && changes.bars.some((bar) => bar.volume > 0);
       shown.current = changes.kept;
       for (const bar of changes.bars) push.current({ ...bar });
+      if (resumed) {
+        current.scrollToRealTime();
+        moved.current = false;
+      }
       return;
     }
+    const preserve = moved.current && !periodChanged;
+    const oldData = current.getDataList();
+    const right = Math.min(oldData.length - 1, Math.max(0, Math.ceil(current.getVisibleRange().realTo) - 1));
+    const anchor = preserve ? oldData[right] : undefined;
+    const anchorX = anchor ? (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x : 0;
+    const spacing = current.getBarSpace().bar;
     shown.current = bars;
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
@@ -225,12 +237,28 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       current.setTimezone(chartZone(interval));
       current.setPeriod(period);
     }
-    if (!symbolChanged && !periodChanged) current.resetData();
-    fitBars(current, host.current, bars.length);
-    // KLineCharts lays out in a microtask (ChartImp.layout), so the new price labels' axis width is known only then: fit again after it.
-    queueMicrotask(() => { if (chart.current === current) fitBars(current, host.current, bars.length); });
-    moved.current = false;
-    view.away.set(null);
+    if (changes !== null) current.resetData();
+    // Restore after the data loader and new axis labels have laid out. A correction
+    // must not move the timestamp the viewer was inspecting or change their zoom.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active || chart.current !== current) return;
+      if (anchor) {
+        current.setBarSpace(spacing);
+        current.scrollToTimestamp(anchor.timestamp);
+        // Scrolling queues the price-axis width measurement; compensate only after it.
+        queueMicrotask(() => {
+          if (!active || chart.current !== current) return;
+          const x = (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
+          current.scrollByDistance(anchorX - x);
+          moved.current = preserve;
+        });
+      } else {
+        fitBars(current, host.current, bars.length, true);
+      }
+      moved.current = preserve;
+    });
+    return () => { active = false; };
   }, [bars, precision, interval, view]);
 
   useEffect(() => {
@@ -491,12 +519,18 @@ function useBucketStart(interval: CandleInterval): number {
   return candleBucketStart(interval, now);
 }
 
-/** The chosen range fills the plot (the chart less its price axis); a range too long for 2 px a bar scrolls from its newest bar. */
-function fitBars(chart: Chart, element: HTMLElement | null, count: number) {
+/** A readable initial viewport from barFit; dense histories scroll from their newest bar. */
+function fitBars(chart: Chart, element: HTMLElement | null, count: number, showActivity = false) {
   if (!element || count === 0) return;
   const { space, offset } = barFit(element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72), count);
   chart.setOffsetRightDistance(offset);
   chart.setBarSpace(space);
+  if (showActivity) {
+    const width = element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
+    const end = initialBarEnd(chart.getDataList(), Math.max(1, Math.floor((width - offset) / space)));
+    if (end < count - 1) chart.scrollToDataIndex(end);
+    else chart.scrollToRealTime();
+  }
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "tint1" | "tint2" | "tint3" | "family", string>>;
@@ -533,7 +567,7 @@ function floorVolumeCreate(colors: Palette): IndicatorCreate<unknown, unknown, F
 
 function themeStyles(colors: Palette): DeepPartial<Styles> {
   const { up, down, ink, muted, hair, card, family } = colors;
-  const text = { color: muted, size: 11, family };
+  const text = { color: muted, size: 12, family };
   const label = { color: card, family };
   const tones = {
     up: { color: up, borderColor: up, wickColor: up },

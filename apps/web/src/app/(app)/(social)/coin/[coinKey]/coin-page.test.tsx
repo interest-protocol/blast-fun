@@ -469,14 +469,17 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
     slots: { ...screen.props.slots, chart: <p>Chart fixture</p>, execution: <p>Trading fixture</p>, activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>, theses: <p>Theses fixture</p> },
   }));
   const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(words, /\$FROGGY\s+Bonding/);
+  const document = JSDOM.fragment(html);
+  const identity = document.querySelector("[data-coin-identity]");
+  assert.equal(identity?.querySelector("h1 .ticker")?.textContent, "$FROGGY");
+  assert.equal(identity?.querySelector(".status")?.textContent, "Bonding");
   assert.match(words, /Created by creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);
   assert.match(html, /href="https:\/\/example.com\/docs"/);
   // Every quote amount names its ticker right after the quote's icon (#1004); no bare ticker, no other quote.
   const suiIconThenTicker = /<span aria-hidden="true" class="mk-sui"[^>]*><svg[^>]*>(?:(?!<\/svg>).)*href="\/blast-ui\/coins\/sui\.svg"(?:(?!<\/svg>).)*<\/svg><\/span><span>SUI<\/span>/g;
-  const currencyOptions = JSDOM.fragment(html).querySelectorAll('[aria-label="Price currency"] button');
+  const currencyOptions = document.querySelectorAll('[aria-label="Price currency"] button');
   const tickerOptions = Array.from(currencyOptions).filter((button) => button.textContent === "SUI").length;
   const tickers = (words.match(/\bSUI\b/g) ?? []).length - tickerOptions;
   assert.ok(tickers > 0);
