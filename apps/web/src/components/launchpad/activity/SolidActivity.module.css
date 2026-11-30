@@ -19,7 +19,12 @@
   white-space: nowrap;
 }
 .pill[data-solid-activity="sell"] { --solid-color: var(--down); background: var(--down-soft); }
-.pill[data-solid-activity="commit"] { --solid-color: var(--pink-text); background: var(--chip); }
+.pill[data-solid-activity="commit"] {
+  --solid-color: var(--pink-text);
+  padding-inline: .1875rem;
+  background: var(--chip);
+}
+.commitLabel { font-size: .6875rem; }
 .fill {
   position: absolute;
   inset: 0;

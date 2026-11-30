@@ -57,7 +57,8 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
   }, [cursor, fresh, kind, limitRestarts]);
 
   if (!cue) return null;
-  const amount = amountsHidden ? HIDDEN_AMOUNT : (cue.kind === "sell" ? "−" : "+") + cue.amount;
+  const sign = cue.kind === "commit" ? "" : cue.kind === "sell" ? "−" : "+";
+  const amount = amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
   const venue = cue.venue && ["bluefin", "cetus", "aftermath"].includes(cue.venue) ? cue.venue : null;
   return (
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
@@ -65,7 +66,7 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
       <span className={styles.amount}>
         <span className="sr-only">{LABEL[cue.kind]} </span>
-        {cue.kind === "commit" ? <span aria-hidden="true">Commit </span> : null}
+        {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
         {amount}
       </span>
     </span>
