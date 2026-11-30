@@ -13,6 +13,8 @@ For a site-wide pass on concise dates, icons, and semantic color, use [Blast fro
 
 ## Competitive benchmark gate
 
+Mobile density is a screen-wide hierarchy decision, not a series of exceptions for individual elements. Keep decision-critical figures and controls visible; omit repeated explanations and shorten secondary metadata. Use familiar copy, explorer and information icons where context makes the action clear, with an accessible name and a 44px touch target. An address action can show its label and copy icon without the address value, but must still copy the full value. Keep creator, dates and description available on tap. Do not remove essential metric or unit labels, shrink type, or invent unfamiliar symbols to save space. Compare these choices with the same mobile task in Pump.fun and Fomo; record when a website redirects to its native app instead of claiming mobile coverage. Utility actions use restrained, consistent hover and press feedback with visible keyboard focus.
+
 Treat a trading header as one information hierarchy. Put identity, address and useful links together; group market cap, price and available market facts; place controls directly above the plot. A single secondary fact must not create an otherwise empty row. Trade age belongs beside price context, with full trade details in the chart or activity. On narrow containers, fold secondary metadata into a working Details control before reducing type or touch targets. Verify short screens with the actual fixed Trade dock mounted, including after hydration.
 
 

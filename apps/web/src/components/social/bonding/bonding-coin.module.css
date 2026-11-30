@@ -280,7 +280,7 @@
 .terminalHeader .marketStats .stats > div { grid-column: auto; padding: 0; }
 .headerStats .stats dt { white-space: nowrap; }
 .headerStats .stats dd { font-size: .875rem; margin-top: .125rem; }
-.headerMetadata { grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .375rem; font-size: .75rem; color: var(--muted); }
+.headerMetadata { --control-hover: transparent; --inspect-hover: var(--ink); grid-area: metadata; display: flex; flex-wrap: wrap; align-items: center; column-gap: .375rem; font-size: .75rem; color: var(--muted); }
 .headerMetadata :global([data-ui-size]) { --control-height: 2rem; --control-pad-start: 0; --control-pad-end: 0; }
 .headerMetadata :global([data-ui-button]), .headerMetadata :global([data-inspect-value]) { font-size: inherit; }
 .headerMetadata :global([data-inspect-value]) { align-items: center; }
@@ -295,6 +295,9 @@
 }
 
 .headerExtra, .headerDescription, .explorerLabel { display: none; }
+@container (width < 30rem) {
+  .headerMetadata :global([data-coin-type-tag]) code { display: none; }
+}
 .headerInfo :global([data-inspect-value]), .headerMetadata > :global([data-ui-button]) { justify-content: center; min-width: 2.75rem; }
 @container (width >= 30rem) {
   .headerExtra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
