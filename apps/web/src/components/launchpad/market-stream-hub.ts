@@ -69,6 +69,7 @@ export type MarketStreamRequest = Readonly<{
   pools: readonly string[];
   priceCoins?: readonly string[];
   presale?: string;
+  /** Shared tape for the configured market reader. Requires expected: null. */
   swapCoin?: string;
   homeRank?: true;
   discovery?: true;
@@ -149,13 +150,13 @@ export type CoinTapeCoverage = Readonly<{ fromCheckpoint: number; throughCheckpo
 type CoinTape = CoinTapeCoverage & Readonly<{ swaps: readonly MarketCoinSwap[] }>;
 type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }>;
 type Connection = {
-  pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Set<string>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
+  pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Map<string, DisplayPriceFrame>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: number; rankSnapshot?: HomeRankSnapshot;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
   tradeCues?: boolean; tradeCuesSupported?: boolean;
   swapCoin?: string; coinTapeSupported?: boolean; coinTape?: CoinTape; coinTapeAssembly?: TapeAssembly;
   source: MarketEventSource | null; hello: boolean; upstream: "ok" | "recovering" | "stale"; unavailableLast: boolean;
-  held: Topics; sent: (Topics & { seq: number }) | null; settable: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
+  held: Topics; heldPriceCoins: ReadonlySet<string>; sent: (Topics & { seq: number }) | null; settable: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
 type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean; swapCoin?: string; expected: ExpectedDeployment | null };
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
@@ -339,7 +340,7 @@ function withinReplay(pool: Pool, cursor: string): boolean {
 function topicStates(connection: Connection, request: MarketStreamRequest, prices: ReadonlySet<string>): MarketStreamState[] {
   const states: MarketStreamState[] = [];
   if (request.presale) states.push(presaleTopicState(connection, request.presale));
-  if ([...prices].some((coin) => !connection.held.priceCoins.includes(coin) || !connection.readyPrices.has(coin) || !connection.priceValues.has(coin))) states.push("recovering");
+  if ([...prices].some((coin) => !connection.heldPriceCoins.has(coin) || !connection.readyPrices.has(coin) || !connection.priceValues.has(coin))) states.push("recovering");
   if (request.discovery) states.push(discoveryState(connection));
   if (request.swapCoin) states.push(coinTapeState(connection, request.swapCoin));
   if (request.homeRank) states.push(!connection.homeRankSupported ? "unavailable" : connection.rankSnapshot ? "live" : "recovering");
@@ -467,6 +468,9 @@ export class MarketStreamHub {
 
   subscribe(request: MarketStreamRequest): MarketStreamSubscription {
     const { pools, priceCoins = [], presale, swapCoin } = request;
+    if (swapCoin !== undefined && request.expected !== null) {
+      throw new Error("The shared coin tape does not support a custom deployment.");
+    }
     if ((!pools.length && !priceCoins.length && presale === undefined && swapCoin === undefined && request.discovery !== true && request.homeRank !== true) ||
       (presale !== undefined && !SUI_OBJECT_ID_PATTERN.test(presale)) ||
       (swapCoin !== undefined && !displayPriceCoinSchema.safeParse(swapCoin).success) ||
@@ -632,10 +636,10 @@ export class MarketStreamHub {
     const refused = this.socket === "refused" && this.cancelReconnect !== null;
     this.drop();
     this.connection = {
-      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, readyPrices: new Set(), priceValues: new Set(), presale: wanted.presale,
+      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, readyPrices: new Set(), priceValues: new Map(), presale: wanted.presale,
       discovery: wanted.discovery, discoveryPages: new Map(), homeRank: wanted.homeRank, tradeCues: wanted.tradeCues, swapCoin: wanted.swapCoin,
       presaleFence: null, presaleSeen: 0, expected: wanted.expected, source: null, hello: false, upstream: "ok", unavailableLast: false,
-      held: NO_TOPICS, sent: null, settable: false, leaving: new Map(), leavingPresale: null, presaleAwaiting: false,
+      held: NO_TOPICS, heldPriceCoins: new Set(), sent: null, settable: false, leaving: new Map(), leavingPresale: null, presaleAwaiting: false,
     };
     this.attempts = 0;
     // While a refusal lasts the source answers `refused` at once.
@@ -755,8 +759,9 @@ export class MarketStreamHub {
     connection.sent = null;
     if (connection.held.swapCoin !== held.swapCoin) this.clearCoinTape(connection);
     connection.held = held;
+    connection.heldPriceCoins = new Set(held.priceCoins);
     if (!held.homeRank) connection.rankSnapshot = undefined;
-    for (const coin of connection.priceValues) if (!held.priceCoins.includes(coin)) {
+    for (const coin of connection.priceValues.keys()) if (!connection.heldPriceCoins.has(coin)) {
       connection.priceValues.delete(coin);
       connection.readyPrices.delete(coin);
     }
@@ -812,11 +817,11 @@ export class MarketStreamHub {
 
   /** Tells a subscriber the stream's progress so far; `only`: just these pools and the presale if true. */
   private replay(subscriber: Subscriber, only?: Readonly<{ pools: readonly string[]; presale: boolean }>): void {
-    if (!only) subscriber.pending = false;
     const connection = this.connection;
-    if (!connection?.source || !this.active.has(subscriber)) return;
+    if (!this.active.has(subscriber)) return;
+    if (!only) this.replaySubscriberLists(subscriber, connection);
+    if (!connection?.source || !this.active.has(subscriber) || this.connection !== connection) return;
     const { request } = subscriber;
-    if (!only && fitsExpected(request, connection.expected)) this.replayLists(request, connection);
     if (request.presale && request.presale === connection.presale && connection.upstream === "ok" && connection.presaleFence !== null && (!only || only.presale))
       safely(() => request.listener.presaleReady?.(Math.max(connection.presaleFence!, connection.presaleSeen)));
     for (const key of only?.pools ?? request.pools) {
@@ -825,6 +830,25 @@ export class MarketStreamHub {
       if (!pool || pool.fence === null || !this.serves(subscriber, key) || !this.active.has(subscriber)) continue;
       this.notifyFence(subscriber, key, pool);
       if (pool.stats) safely(() => request.listener.stats?.(pool.stats!));
+    }
+    if (!only && subscriber.priceCoins.size) this.publish();
+  }
+
+  private replaySubscriberLists(subscriber: Subscriber, connection: Connection | null): void {
+    const { request } = subscriber;
+    const serves = connection?.source && fitsExpected(request, connection.expected);
+    if (serves) this.replayPrices(subscriber, connection);
+    subscriber.pending = false;
+    if (serves && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
+  }
+
+  private replayPrices(subscriber: Subscriber, connection: Connection): void {
+    const { prices } = subscriber.request.listener;
+    if (!prices) return;
+    for (const coin of subscriber.priceCoins) {
+      if (!this.active.has(subscriber) || this.connection !== connection) return;
+      const frame = connection.priceValues.get(coin);
+      if (frame) safely(() => prices(frame));
     }
   }
 
@@ -899,12 +923,16 @@ export class MarketStreamHub {
         if (listener.pool) safely(() => listener.pool!(key, state));
       }
       if (!this.active.has(subscriber)) continue;
-      const state = this.summaryState(subscriber, states);
-      if (subscriber.state === state) continue;
-      subscriber.state = state;
-      safely(() => listener.state(state));
+      this.publishSummary(subscriber, states);
     }
     this.observed();
+  }
+
+  private publishSummary(subscriber: Subscriber, states: readonly MarketStreamState[]): void {
+    const state = this.summaryState(subscriber, states);
+    if (subscriber.state === state || (state === "live" && subscriber.pending && subscriber.priceCoins.size)) return;
+    subscriber.state = state;
+    safely(() => subscriber.request.listener.state(state));
   }
 
   private presaleState(connection: Connection, checkpoint: number | null): void {
@@ -1032,6 +1060,7 @@ export class MarketStreamHub {
     connection.upstream = "ok";
     connection.unavailableLast = false;
     connection.held = NO_TOPICS;
+    connection.heldPriceCoins = new Set();
     connection.readyPrices.clear();
     connection.priceValues.clear();
     connection.sent = null;
@@ -1076,6 +1105,7 @@ export class MarketStreamHub {
     connection.source = source;
     // Discovery and Home ranking join by `set` after the gateway advertises it. An older gateway can still carry the other topics.
     connection.held = topics(connection);
+    connection.heldPriceCoins = new Set(connection.held.priceCoins);
     for (const pool of connection.pools.values()) pool.awaiting = false;
     connection.presaleAwaiting = false;
     connection.hello = false;
@@ -1136,7 +1166,7 @@ export class MarketStreamHub {
     source.addEventListener("trade_cue", (event) => {
       if (!current() || connection.upstream !== "ok" || !connection.held.tradeCues || !this.deps.visible() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const cue = marketTradeCueSchema.safeParse(readObject(event.data));
-      if (!cue.success || !connection.held.priceCoins.includes(cue.data.coin_type)) return;
+      if (!cue.success || !connection.heldPriceCoins.has(cue.data.coin_type)) return;
       for (const subscriber of [...this.subscribers]) {
         const { listener } = subscriber.request;
         if (!listener.tradeCue || !subscriber.priceCoins.has(cue.data.coin_type) || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
@@ -1149,7 +1179,7 @@ export class MarketStreamHub {
     source.addEventListener("price_status", ({ data }) => {
       if (!current() || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const ready = readObject(data)?.ready;
-      if (!Array.isArray(ready) || ready.some((coin) => typeof coin !== "string" || !connection.held.priceCoins.includes(coin))) return;
+      if (!Array.isArray(ready) || ready.some((coin) => typeof coin !== "string" || !connection.heldPriceCoins.has(coin))) return;
       connection.readyPrices = new Set(ready);
       this.publish();
     });
@@ -1161,19 +1191,19 @@ export class MarketStreamHub {
       } catch {
         return;
       }
-      const admitted = frame.prices.filter((price) => connection.held.priceCoins.includes(price.coin_type));
+      const admitted = frame.prices.filter((price) => connection.heldPriceCoins.has(price.coin_type));
       const progressed = admitted.some((price) => !connection.readyPrices.has(price.coin_type) || !connection.priceValues.has(price.coin_type));
       for (const price of admitted) {
         connection.readyPrices.add(price.coin_type);
-        connection.priceValues.add(price.coin_type);
+        connection.priceValues.set(price.coin_type, { checkpoint: frame.checkpoint, prices: [price] });
       }
-      if (progressed) this.publish();
       for (const subscriber of [...this.subscribers]) {
         const { listener } = subscriber.request;
-        if (!subscriber.priceCoins.size || !listener.prices || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
+        if (subscriber.pending || !subscriber.priceCoins.size || !listener.prices || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
         const prices = admitted.filter((price) => subscriber.priceCoins.has(price.coin_type));
         if (prices.length) safely(() => listener.prices!({ ...frame, prices }));
       }
+      if (progressed && current()) this.publish();
     });
     source.addEventListener("stats", (event) => {
       if (!current() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;

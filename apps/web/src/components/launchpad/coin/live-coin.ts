@@ -119,7 +119,7 @@ export function useLiveCoin(request: Readonly<{
       },
     };
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });
-    return subscription.stop;
+    return () => subscription.stop();
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);

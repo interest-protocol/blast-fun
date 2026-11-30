@@ -281,7 +281,10 @@ export class ChartStream {
   private unfence(key: string): void {
     const pool = this.pools.get(key)!;
     this.voidReads(pool);
-    const read = chartPriceRead(key);
+    const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
+    const hadPublication = this.pending.delete(key);
+    this.pendingPrices.delete(key);
+    if (hadPublication && pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
     if (!read || read.price === null) return this.invalidatePrice(key);
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;
@@ -374,9 +377,13 @@ export class ChartStream {
     }
   }
 
-  private readFailed(key: string, pool: Pool): void {
-    const recovering = !pool.parked && pool.page !== null &&
+  private retainingHistory(pool: Pool): boolean {
+    return !pool.parked && pool.page !== null &&
       (pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering");
+  }
+
+  private readFailed(key: string, pool: Pool): void {
+    const recovering = this.retainingHistory(pool);
     pool.parked = false;
     // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
     // the next tick reads again.
@@ -406,7 +413,8 @@ export class ChartStream {
       this.acceptRead(key, answer.page, answer.section, checkpoint, false);
       // The read itself already waited once for the fence (`atCheckpoint`); wait longer before the next.
       pool.retryAttempts = Math.max(pool.retryAttempts, 2);
-    } else if (!answer.page) {
+    } else if (!answer.page && (!this.retainingHistory(pool) ||
+      (answer.section.state === "unavailable" && answer.section.reason.startsWith("refused:")))) {
       this.options.onSection(key, answer.section, null);
       this.invalidatePrice(key);
     }

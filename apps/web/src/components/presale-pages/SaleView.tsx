@@ -440,7 +440,6 @@ function RaiseTiles({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now
  */
 function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; timingPending: boolean }>) {
   const sale = detail.presale;
-  const commitments = useCommitmentCues([sale]);
   const funding = fundingState(detail, now);
   const quote = quoteOf(sale);
   const tiny = tinySaleFunding(sale);
@@ -456,20 +455,27 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
         <b className="num">{pending ? target : tiny?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
         <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
-        <SolidActivity cue={sale.phase === "open" ? commitments.get(sale.presale_id) ?? null : null} />
+        <RaiseCommitmentCue sale={sale} />
       </span>
-      {pending ? null : (
-        <div className={cx("sale-raise-progress")}>
-          <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
-            {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
-            <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
-          </div>
-          {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
-        </div>
-      )}
+      {pending ? null : <RaiseProgress sale={sale} funding={funding} />}
       <RaiseTiles detail={detail} now={now} />
     </section>
   );
+}
+
+function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+  const commitments = useCommitmentCues([sale]);
+  return <SolidActivity cue={sale.phase === "open" ? commitments.get(sale.presale_id) ?? null : null} />;
+}
+
+function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {
+  return <div className={cx("sale-raise-progress")}>
+    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
+      {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
+      <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
+    </div>
+    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
+  </div>;
 }
 
 /** The notice's parts for a sale's state: the stage's facts in order, venues as their icons. */

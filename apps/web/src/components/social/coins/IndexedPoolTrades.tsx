@@ -82,18 +82,51 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
   };
 }
 
-export function IndexedPoolTrades({ poolKeys, units, onLatest, tape }: Readonly<{
-  poolKeys: readonly VenuePoolKey[];
-  units: ActivityUnits;
-  onLatest?: (row: ActivityRow | null) => void;
-  tape: SharedCoinTape;
-}>) {
+function reachesHistory(read: PoolTradesRead | undefined, through: number): boolean {
+  return read !== undefined && !read.stale && (read.checkpoint ?? -1) >= through;
+}
+
+function backfillPoolTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], through: number, cancelled?: AbortSignal) {
+  for (const poolKey of poolKeys) {
+    const queryKey = poolTradesKey(poolKey);
+    const reached = () => reachesHistory(client.getQueryData<PoolTradesRead>(queryKey), through);
+    if (reached()) continue;
+    const fetchStatus = client.getQueryState(queryKey)?.fetchStatus;
+    const alreadyFetching = fetchStatus === "fetching" || fetchStatus === "paused";
+    const fetch = () => client.fetchQuery({
+      queryKey,
+      queryFn: async ({ signal }) => {
+        const read = await readRecentPoolTrades(poolKey, signal, through);
+        if (!reachesHistory(read, through)) throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
+        const newest = newestRead(client, poolKey, read);
+        return reachesHistory(newest, through) ? newest : read;
+      },
+      staleTime: 0,
+      retry: (count, error) => count === 0 && shouldRetry(count, error),
+      retryDelay,
+    }).catch(() => undefined);
+    void fetch().then(() => {
+      // A joined poll may predate this coverage window. Only a read at its boundary can close the gap.
+      if (alreadyFetching && !cancelled?.aborted && !reached()) return fetch();
+    });
+  }
+}
+
+function useSharedHistoryBackfill(client: QueryClient, poolKeys: readonly VenuePoolKey[], through: number | null) {
+  const pools = poolKeys.join(",");
+  const backfill = useEffectEvent((at: number, cancelled: AbortSignal) => backfillPoolTrades(client, poolKeys, at, cancelled));
+  useEffect(() => {
+    if (through === null) return;
+    const pending = new AbortController();
+    backfill(through, pending.signal);
+    return () => pending.abort();
+  }, [client, pools, through]);
+}
+
+export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], tape: SharedCoinTape) {
   const { live: sharedLive, data } = tape;
   const swaps = data?.swaps;
   const sharedFrom = data?.coverage[0].fromCheckpoint;
-  const pools = poolKeys.join(",");
-  const { explorer } = useDevicePrefs();
-  const [held, setHeld] = useState<TradeView | null>(null);
   const client = useAppQueryClient();
   const liveScreen = useLiveScreen();
   const { live, streamed } = useLiveTrades(client, poolKeys, liveScreen && !sharedLive);
@@ -101,36 +134,8 @@ export function IndexedPoolTrades({ poolKeys, units, onLatest, tape }: Readonly<
   const oldest = swaps?.[POOL_TRADES_LOOKBACK - 1];
   const needsEarlier = sharedFrom !== undefined && sharedFrom > 0 &&
     (!oldest || cursorCheckpoint(oldest.cursor)! < sharedFrom);
-  const backfill = useEffectEvent((through: number, cancelled: AbortSignal) => {
-    for (const poolKey of poolKeys) {
-      const queryKey = poolTradesKey(poolKey);
-      const reached = () => (client.getQueryData<PoolTradesRead>(queryKey)?.checkpoint ?? -1) >= through;
-      if (reached()) continue;
-      const fetchStatus = client.getQueryState(queryKey)?.fetchStatus;
-      const alreadyFetching = fetchStatus === "fetching" || fetchStatus === "paused";
-      const fetch = () => client.fetchQuery({
-        queryKey,
-        queryFn: async ({ signal }) => {
-          const read = newestRead(client, poolKey, await readRecentPoolTrades(poolKey, signal, through));
-          if ((read.checkpoint ?? -1) < through) throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
-          return read;
-        },
-        staleTime: 0,
-        retry: (count, error) => count === 0 && shouldRetry(count, error),
-        retryDelay,
-      }).catch(() => undefined);
-      void fetch().then(() => {
-        // A joined poll may predate this coverage window. Only a read at its boundary can close the gap.
-        if (alreadyFetching && !cancelled.aborted && !reached()) return fetch();
-      });
-    }
-  });
-  useEffect(() => {
-    if (!sharedLive || !needsEarlier || sharedFrom === undefined) return;
-    const pending = new AbortController();
-    backfill(sharedFrom - 1, pending.signal);
-    return () => pending.abort();
-  }, [needsEarlier, pools, sharedFrom, sharedLive]);
+  const through = sharedLive && needsEarlier && sharedFrom !== undefined ? sharedFrom - 1 : null;
+  useSharedHistoryBackfill(client, poolKeys, through);
   const query = useQueries({
     queries: poolKeys.map((poolKey) => ({
       queryKey: poolTradesKey(poolKey),
@@ -141,11 +146,12 @@ export function IndexedPoolTrades({ poolKeys, units, onLatest, tape }: Readonly<
     })),
     // Keep the usable rows while each pool catches up independently.
     combine: (results) => {
-      const failed = results.find((result) => result.isError);
+      const unresolved = through === null ? results : results.filter((result) => !reachesHistory(result.data, through));
+      const failed = unresolved.find((result) => result.isError || result.data?.stale);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
-        isPending: results.some((result) => result.isPending),
-        unavailable: failed !== undefined || reads.some((read) => read.stale),
+        isPending: unresolved.some((result) => result.isPending || (through !== null && result.fetchStatus !== "idle")),
+        unavailable: failed !== undefined,
         error: failed?.error,
         rows: reads.flatMap((read) => read.rows).sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, POOL_TRADES_LOOKBACK),
         refetch: () => Promise.all(results.map((result) => result.refetch())),
@@ -162,17 +168,31 @@ export function IndexedPoolTrades({ poolKeys, units, onLatest, tape }: Readonly<
     !data.coverage.some((span) => coveredCheckpoint(span, row.checkpoint))
   )) : fallback;
   const recent = shared ? { rows: withLiveRows(shared.rows, pinned), quotes: shared.quotes } : { rows: pinned };
-  const view = held ?? recent;
+  const needsHistory = !sharedLive || through !== null;
+  return {
+    recent,
+    historyHead: pinned[0] ?? null,
+    unavailable: needsHistory && query.unavailable,
+    pending: needsHistory && query.isPending,
+    error: query.error,
+    retry: () => through === null ? void query.refetch() : backfillPoolTrades(client, poolKeys, through),
+  };
+}
+
+export function IndexedPoolTrades({ trades, units }: Readonly<{
+  trades: ReturnType<typeof useIndexedPoolTradeView>;
+  units: ActivityUnits;
+}>) {
+  const { explorer } = useDevicePrefs();
+  const [held, setHeld] = useState<TradeView | null>(null);
+  const view = held ?? trades.recent;
   const { rows, quotes } = view;
-  const historyHead = pinned[0] ?? null;
-  const publish = useEffectEvent((row: ActivityRow | null) => onLatest?.(row));
-  useEffect(() => { publish(historyHead); }, [historyHead]);
-  if (!rows.length && (!sharedLive || needsEarlier) && query.isPending) return <TradeListSkeleton />;
-  if (!sharedLive && !rows.length && query.unavailable) {
-    return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={() => void query.refetch()}>Try again</Button>}>
-      <DiagnosticCode message={publicErrorMessage(query.error, UNAVAILABLE)} generic={UNAVAILABLE} />
+  if (!rows.length && trades.unavailable) {
+    return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={trades.retry}>Try again</Button>}>
+      <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
     </EmptyState>;
   }
+  if (!rows.length && trades.pending) return <TradeListSkeleton />;
   return rows.length
     ? <TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
       units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />

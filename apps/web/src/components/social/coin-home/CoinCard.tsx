@@ -73,42 +73,44 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, rank
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
         <CoinIdentity coin={coin} id={id} nowMs={nowMs} venue={status?.venue || filling ? null : coin.venue} />
         {full && marketCoin && status ? <FullCoinCells coin={full} marketCoin={marketCoin} valuationAt={valuationAt ?? null}
-          trade={trade} window={window} nowMs={nowMs} trading={trading} watchlist={watchlist} marketLoading={marketLoading}
-          rankMetrics={rankMetrics} status={status} solid={solid} /> : <CompactCoinCells coin={coin} rankMetrics={rankMetrics} solid={solid} />}
+          trade={trade} window={window} nowMs={nowMs} marketLoading={marketLoading}
+          rankMetrics={rankMetrics} /> : <CompactCoinCells coin={coin} rankMetrics={rankMetrics} />}
+        <StatusCell status={status} solid={solid} />
+        <CoinActions coin={full} nowMs={nowMs} trading={trading} watchlist={watchlist} />
       </div>
     </li>
   );
 }
 
-type FullCoinProps = Pick<CoinCardProps, "window" | "nowMs" | "trading" | "watchlist"> & Readonly<{
+type FullCoinProps = Pick<CoinCardProps, "window" | "nowMs"> & Readonly<{
   coin: HomeCoin & { metrics?: HomeRankRow }; marketCoin: HomeCoin; valuationAt: number | null; trade: HomeTrade | null;
-  marketLoading: boolean; rankMetrics: CoinCardProps["rankMetrics"]; status: HomeStatus; solid?: SolidCue;
+  marketLoading: boolean; rankMetrics: CoinCardProps["rankMetrics"];
 }>;
 
-function FullCoinCells({ coin, marketCoin, valuationAt, trade, window, nowMs, trading, watchlist, marketLoading, rankMetrics, status, solid }: FullCoinProps) {
-  const route = trading ? homeBuyRoute(coin, nowMs) : null;
+function FullCoinCells({ coin, marketCoin, valuationAt, trade, window, nowMs, marketLoading, rankMetrics }: FullCoinProps) {
   const sale = homeSaleCells(coin, nowMs);
   return <>
     {sale ? <SaleRaised cells={sale} symbol={coin.quote.symbol} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
     {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
     <VolumeCell coin={coin} rankMetrics={rankMetrics} />
     {sale ? <SaleBackers count={sale.kind === "raise" ? sale.backers : 0} /> : <HoldersCell coin={coin} />}
-    <StatusCell status={status} solid={solid} />
-    <span className={styles.rowActions} role="cell">
-      {route ? <RowBuy coin={coin} route={route} /> : null}
-      {watchlist ? <RemoveSavedCoin coin={coin} /> : null}
-    </span>
   </>;
 }
 
-function CompactCoinCells({ coin, rankMetrics, solid }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"]; solid?: SolidCue }>) {
+function CoinActions({ coin, nowMs, trading, watchlist }: Pick<CoinCardProps, "nowMs" | "trading" | "watchlist"> & Readonly<{ coin: HomeCoin | null }>) {
+  const route = coin && trading ? homeBuyRoute(coin, nowMs) : null;
+  return <span className={styles.rowActions} role="cell">
+    {coin && route ? <RowBuy coin={coin} route={route} /> : null}
+    {coin && watchlist ? <RemoveSavedCoin coin={coin} /> : null}
+  </span>;
+}
+
+function CompactCoinCells({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {
   return <>
     <span className={clsx("num", styles.mcap)} role="cell"><Missing what="Market cap" /></span>
     <span className={clsx("num", styles.change)} role="cell"><Missing what="Price change" /></span>
     <VolumeCell coin={coin} rankMetrics={rankMetrics} />
     <span className={clsx("num", styles.holders)} role="cell"><Missing what="Holders" /></span>
-    <span className={styles.status} role="cell"><Missing what="Status" /><SolidActivity limitRestarts cue={solid ?? null} /></span>
-    <span className={styles.rowActions} role="cell" />
   </>;
 }
 
@@ -291,10 +293,10 @@ function changeText(bps: number): string {
 }
 
 /** Where the coin is in its life, in one line: a filling curve or an open sale draws its bar; a coin with no Blast history, its venue. */
-function StatusCell({ status, solid }: Readonly<{ status: HomeStatus; solid?: SolidCue }>) {
+function StatusCell({ status, solid }: Readonly<{ status: HomeStatus | null; solid?: SolidCue }>) {
   return <span className={styles.status} role="cell">
     <span className={styles.statusLabel}>
-      {status.venue ? <DexIdentity venue={status.venue} /> : <>
+      {!status ? <Missing what="Status" /> : status.venue ? <DexIdentity venue={status.venue} /> : <>
         {status.fill === undefined ? null : <progress aria-hidden="true" className={styles.fill} max={100} value={status.fill} />}
         {status.label ? <><span aria-hidden="true" className={styles.statusText}>{status.text}</span><span className="sr-only">{status.label}</span></> : <span className={styles.statusText}>{status.text}</span>}
       </>}

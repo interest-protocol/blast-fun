@@ -156,9 +156,9 @@ function motionKeys(props: ListProps, viewKey: string | undefined, motionVersion
 export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, swapping = false, solidSeed }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; solidSeed?: ReadonlyMap<string, SolidCue> }>) {
   const motion = motionKeys(props, viewKey, rankings?.motionVersion);
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
-  const hasResult = Boolean(result);
-  const { cues, onTradeCue, announcement } = useHomeSolid(coins, props.streamPrices === true && !hasResult && !swapping);
-  const latest = useHomePrices(coins, props.streamPrices === true && !hasResult, onTradeCue);
+  const streamPrices = props.streamPrices === true && !result;
+  const { cues, onTradeCue, announcement } = useHomeSolid(coins, streamPrices && !swapping);
+  const latest = useHomePrices(coins, streamPrices, onTradeCue);
   // Home shows new-coin admissions in the Coins header.
   const slotted = useRankingsSlot(rankings);
   const controls = rankings && !slotted ? <RankingControls rankings={rankings} /> : null;
@@ -166,7 +166,7 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   if (result) return <>
     {controls}
     {empty ? null : <ListHead {...head} table={false} />}
-    <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>
+    <CoinListResult empty={empty} props={props} result={result} />
   </>;
   return (
     <>
@@ -183,6 +183,12 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
       </div>
     </>
   );
+}
+
+function CoinListResult({ empty, props, result }: Readonly<{ empty: boolean; props: ListProps; result: ReactNode }>) {
+  return <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf}
+    data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined}
+    className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>;
 }
 
 function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; cues: ReadonlyMap<string, SolidCue>; seed?: ReadonlyMap<string, SolidCue>; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {

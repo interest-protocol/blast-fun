@@ -1795,6 +1795,36 @@ test("an auxiliary subscription needs its admitted topic and its own reader base
   assert.equal(prices.states.at(-1), "live");
 });
 
+test("a late price listener gets the held value before it is told the stream is live", async () => {
+  const s = setup();
+  const subscribe = () => {
+    const receipts: string[] = [];
+    s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: {
+      state: (state) => { if (state === "live") receipts.push(state); },
+      prices: ({ checkpoint, prices }) => receipts.push(checkpoint + ":" + prices[0]?.usd_price),
+    } });
+    return receipts;
+  };
+  const initial = subscribe();
+  const socket = s.source();
+  socket.hello();
+  socket.emit("prices", { checkpoint: 20, prices: [{ coin_type: SUI, as_of_ms: NOW, usd_price: "2" }] });
+  assert.deepEqual(initial, ["20:2", "live"]);
+
+  const late = subscribe();
+  await settle();
+  assert.deepEqual(late, ["20:2", "live"]);
+  assert.equal(s.sources.length, 1, "the current price is served without a replacement socket");
+  assert.deepEqual(socket.sets(), [], "the late listener does not spend another subscription");
+});
+
+test("shared tape does not accept a listener that pins another deployment", () => {
+  const s = setup();
+  assert.throws(() => s.hub.subscribe({ pools: [], swapCoin: SUI, expected, listener: watcher([]).listener }),
+    /shared coin tape does not support a custom deployment/);
+  assert.equal(s.sources.length, 0);
+});
+
 test("a sale admitted while the reader lags can take the next trade when the same reader advances", async () => {
   const s = setup();
   const sale = `0x${"77".repeat(32)}`;
@@ -1909,9 +1939,10 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   assert.equal(current.sets().length, setBefore + 1);
   const count = deliveries.length;
   const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
+  const walDeliveries: (readonly MarketCoinSwap[])[] = [];
   const detour = s.hub.subscribe({ pools: [], swapCoin: wal.coinType, expected: null, listener: {
     state: () => undefined,
-    coinTape: () => assert.fail("WAL must not receive the held DEEP tape"),
+    coinTape: (swaps) => walDeliveries.push(swaps),
   } });
   await settle();
   arrived(current, fill(29, 1));
@@ -1921,6 +1952,7 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   current.answer();
   assert.deepEqual(deliveries.at(-1), { rows: ["29:1:1:0", "27:1:1:0", "26:1:2:0"], fresh: null });
   assert.equal(current.sets().length, setBefore + 1, "the held topic never left");
+  assert.deepEqual(walDeliveries, [], "WAL must not receive the held DEEP tape");
   assert.equal(states.at(-1), "live");
   arrived(current, fill(30, 1));
   assert.equal(deliveries.at(-1)?.fresh, "30:1:1:0");

@@ -16,7 +16,6 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.125rem;
-  white-space: nowrap;
 }
 .pill[data-solid-activity="sell"] { --solid-color: var(--down); background: var(--down-soft); }
 .pill[data-solid-activity="commit"] {
@@ -34,6 +33,6 @@
   opacity: 0;
 }
 .pill[data-large] .fill { background: color-mix(in srgb, var(--solid-color) 57%, transparent); }
-.amount { position: relative; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.amount { position: relative; min-inline-size: 0; }
 .venue { position: relative; display: inline-flex; flex: none; }
 .venue img { inline-size: .8125rem; block-size: .8125rem; }

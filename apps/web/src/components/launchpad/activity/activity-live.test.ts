@@ -249,9 +249,15 @@ test("the curve tape adopts recovery rows and baseline reads quietly, then anima
     await feed.refresh(false);
     assert.equal(tape.snapshot().rows[0]?.position, missed.position);
     assert.equal(tape.snapshot().entering, null, "an HTTP catch-up never animates");
-    const fresh = frame(CURVE_POOL_KEY, READ_THROUGH + 3);
+    tape.hold(true);
+    const quiet = frame(CURVE_POOL_KEY, READ_THROUGH + 3);
+    listener().trade!({ ...quiet, historical: true });
+    const fresh = frame(CURVE_POOL_KEY, READ_THROUGH + 4);
     listener().trade!(fresh);
-    assert.equal(tape.snapshot().entering, fresh.trade.cursor);
+    assert.equal(tape.snapshot().rows[0]?.position, missed.position, "focus holds both arrivals");
+    tape.hold(false);
+    assert.deepEqual(tape.snapshot().rows.slice(0, 2).map((row) => row.position), [fresh.trade.cursor, quiet.trade.cursor]);
+    assert.equal(tape.snapshot().entering, fresh.trade.cursor, "only the new trade animates");
   } finally { off(); stop(); }
 });
 

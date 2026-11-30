@@ -87,7 +87,9 @@ test("streamed prices revalue the existing row's market cap without reordering i
   assert.equal(mcap(), "$900K", "a later committed market checkpoint corrects the same price timestamp");
   await renderRows(10);
   await send(11, "2", 600);
-  assert.ok([...host.querySelectorAll("[data-list-row]")].every((row, index) => row === rows[index]));
+  const updatedRows = [...host.querySelectorAll("[data-list-row]")];
+  assert.equal(updatedRows.length, rows.length);
+  assert.ok(updatedRows.every((row, index) => row === rows[index]));
   assert.deepEqual([mcap(0), mcap()], ["$50K", "$2M"]);
   await send(11, "3", 550);
   assert.equal(mcap(), "$2M");

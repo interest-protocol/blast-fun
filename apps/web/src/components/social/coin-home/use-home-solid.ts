@@ -4,6 +4,7 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -20,6 +21,14 @@ const ANNOUNCE = { buy: "New buy", sell: "New sell", commit: "New presale commit
 export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
   const [cues, setCues] = useState<ReadonlyMap<string, SolidCue>>(() => new Map());
   const announcement = useRef<HTMLSpanElement>(null);
+  const { amountsHidden } = useShellPrefs();
+  const announce = useEffectEvent((key: string, cue: SolidCue) => {
+    const row = coins.find((coin) => homeCoinKey(coin) === key);
+    if (!row || !announcement.current) return false;
+    const amount = !amountsHidden && cue.amount ? ` · ${cue.amount}` : "";
+    announcement.current.replaceChildren(`${ANNOUNCE[cue.kind]} for ${row.symbol}${amount}`);
+    return true;
+  });
   const push = useRef<(key: string, cue: SolidCue, timestamp: number) => void>(null);
   const fromHint = useEffectEvent(({ trade, commitment }: FreshnessHint) => {
     if (commitment) {
@@ -60,7 +69,8 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
       const current = pending.get(key);
       if (current && compareEventCursors(current.cursor, cue.cursor) >= 0) return;
       pending.set(key, { ...cue, receivedAt: performance.now() });
-      timer ??= window.requestAnimationFrame(() => {
+      if (timer !== undefined) return;
+      timer = window.requestAnimationFrame(() => {
         const batch = [...pending];
         timer = undefined;
         pending.clear();
@@ -70,10 +80,7 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
           return !prior || compareEventCursors(prior.cursor, item.cursor) < 0;
         });
         const featured = eligible.find(([, item]) => item.large) ?? eligible[0];
-        if (featured && now - announcedAt >= ANNOUNCE_GAP_MS && announcement.current) {
-          announcedAt = now;
-          announcement.current.replaceChildren(ANNOUNCE[featured[1].kind]);
-        }
+        if (featured && now - announcedAt >= ANNOUNCE_GAP_MS && announce(...featured)) announcedAt = now;
         for (const [row, item] of eligible) seen.set(row, item);
         for (const key of seen.keys()) {
           if (seen.size <= MAX_REMEMBERED_ROWS) break;

@@ -511,8 +511,8 @@ export class MarketStreamRelay {
     const cuePools = trackedCuePools(next.priceCoins, next.tradeCues);
     const fresh = [...new Set([...added, ...cuePools])].filter((pool) => !this.#topics.has(pool));
     this.#joinTopics(client, added);
+    if (this.#clients.has(client)) this.#setCues(client, cuePools);
     if (this.#clients.has(client)) {
-      this.#setCues(client, cuePools);
       this.#setCoinSwaps(client, trackedCueCoins(next.priceCoins, next.tradeCues), next.swapCoin);
     }
     this.#subscribeFresh(fresh);
@@ -672,6 +672,7 @@ export class MarketStreamRelay {
     client.cueCoins = cues;
     client.swapCoin = swapCoin;
     this.#releaseCoinSwaps(client, releasedCoins.filter((coin) => !coins.includes(coin)));
+    if (!this.#clients.has(client)) return;
     for (const coin of coins) {
       if (releasedCoins.includes(coin)) continue;
       const topic = this.#coinSwaps.get(coin) ?? { clients: new Set<Client>() };
@@ -710,6 +711,7 @@ export class MarketStreamRelay {
     for (const [coin, topic] of this.#coinSwaps) {
       if (topic.request && !topic.transport && now - topic.request.sentAt >= FENCE_MS) {
         this.#retryCoinSwap(coin, now);
+        if (!this.#hintReady) return;
       }
       if (topic.request || (topic.retryAt ?? 0) > now) continue;
       topic.request = { id, sentAt: now };

@@ -15,10 +15,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
-import { useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
+import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
-import { IndexedPoolTrades } from "#web/components/social/coins/IndexedPoolTrades.tsx";
+import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 
@@ -476,14 +476,18 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
   };
 }
 
+function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
+  const liveOn = useLiveScreen() && expected !== null && confirmed;
+  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
+  useReportListening(live.live);
+  return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
+}
+
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
   const { tick, lastTrade, receivedAt } = useCoinTrade(snapshot.identity.coinType, poolKey, checkpoint);
-  const liveOn = useLiveScreen() && expected !== null && page.confirmed;
-  const live = useLiveCoin({ coin: snapshot.identity.coinType, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
-  const stats = statsAfterRead(live.stats, checkpoint);
-  useReportListening(live.live);
+  const { liveOn, live, stats } = useConfirmedCoinStats(snapshot.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
   const graduated = snapshot.lifecycle === "migrated";
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
@@ -712,6 +716,19 @@ function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean)
   return { isLoading, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
+function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys: readonly VenuePoolKey[], quote: PoolQuote, major: boolean) {
+  const liveScreen = useLiveScreen();
+  // Both pools of the Trades list (at most a stream's two), so neither waits on a poll while the other streams.
+  const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
+  useReportListening(live.live);
+  const discovery = useLegacyMarket(coinType, !major, useLiveListening());
+  const tape = useSharedCoinTape(coinType, liveScreen);
+  const trades = useIndexedPoolTradeView(poolKeys, tape);
+  const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
+  const cue = latestCoinTapeCue(tape, indexedHistoryCue(trades.historyHead, quote), solid);
+  return { live, discovery, trades, cue };
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean;
@@ -725,14 +742,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
   };
   const price = useChartPriceRead(poolKey);
-  const liveScreen = useLiveScreen();
-  // Both pools of the Trades list (at most a stream's two), so neither waits on a poll while the other streams.
-  const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
-  useReportListening(live.live);
-  const discovery = useLegacyMarket(coinType, !major, useLiveListening());
-  const tape = useSharedCoinTape(coinType, liveScreen);
-  const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
-  const cue = latestCoinTapeCue(tape, solid.history, solid.cue);
+  const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
@@ -750,7 +760,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
           <Card title="Trades">
             <SectionBoundary subject="trades" key={poolKeys.join()}>
-              <IndexedPoolTrades poolKeys={poolKeys} units={units} onLatest={solid.showHistory} tape={tape} />
+              <IndexedPoolTrades trades={trades} units={units} />
             </SectionBoundary>
           </Card>
         </div>

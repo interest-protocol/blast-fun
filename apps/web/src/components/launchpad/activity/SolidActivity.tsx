@@ -24,26 +24,30 @@ const LABEL = { buy: "Buy", sell: "Sell", commit: "Committed" };
 const HOLD_MS = 420;
 const FADE_MS = 150;
 
-/** The quiet amount stays in place. Only the confirmed foreground event lights the fill. */
-export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean }>) {
+function visibleFill(layer: HTMLSpanElement): boolean {
+  const bounds = layer.getBoundingClientRect();
+  return bounds.bottom > 0 && bounds.top < window.innerHeight && bounds.right > 0 && bounds.left < window.innerWidth;
+}
+
+function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
   const fill = useRef<HTMLSpanElement>(null);
   const animation = useRef<Animation | null>(null);
   const lastStart = useRef(-Infinity);
   useLayoutEffect(() => () => animation.current?.cancel(), []);
   const newest = useRef<string | null>(cue?.cursor ?? null);
-  const { amountsHidden } = useShellPrefs();
   const cursor = cue?.cursor;
   const fresh = cue?.fresh;
-  const kind = cue?.kind;
 
   useLayoutEffect(() => {
     const layer = fill.current;
     if (!cursor || (newest.current && compareEventCursors(cursor, newest.current) <= 0)) return;
     newest.current = cursor;
-    if (!fresh || !layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion()) return;
-
-    const bounds = layer.getBoundingClientRect();
-    if (bounds.bottom <= 0 || bounds.top >= window.innerHeight || bounds.right <= 0 || bounds.left >= window.innerWidth) return;
+    if (!fresh) {
+      animation.current?.cancel();
+      animation.current = null;
+      return;
+    }
+    if (!layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
 
     const now = performance.now();
     if (limitRestarts && now - lastStart.current < 500) return;
@@ -54,8 +58,14 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
       { opacity: 1, offset: HOLD_MS / (HOLD_MS + FADE_MS), easing: EASE_OUT },
       { opacity: 0 },
     ], { duration: HOLD_MS + FADE_MS });
-  }, [cursor, fresh, kind, limitRestarts]);
+  }, [cursor, fresh, limitRestarts]);
+  return fill;
+}
 
+/** The quiet amount stays in place. Only the confirmed foreground event lights the fill. */
+export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean }>) {
+  const fill = useSolidFill(cue, limitRestarts);
+  const { amountsHidden } = useShellPrefs();
   if (!cue) return null;
   const sign = cue.kind === "commit" ? "" : cue.kind === "sell" ? "−" : "+";
   const amount = cue.amount === null ? null : amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
@@ -64,7 +74,7 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
-      <span className={styles.amount}>
+      <span className={`${styles.amount} ticker`}>
         {amount === null ? LABEL[cue.kind] : <>
           <span className="sr-only">{LABEL[cue.kind]} </span>
           {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}

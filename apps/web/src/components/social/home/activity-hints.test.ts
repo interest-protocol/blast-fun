@@ -676,6 +676,16 @@ test("connection status enables the fallback on loss; presales-only mainnet hell
   assert.deepEqual(statuses, [true, false, true, false]);
 });
 
+test("query readers collect distinct presales inside one activity coalescing gap", () => {
+  const w = world();
+  const queries = surface(w, "queries");
+  w.live();
+  const otherSale = `0x${"b2".repeat(32)}`;
+  w.socket().receive(ACTIVITY);
+  w.socket().receive({ ...ACTIVITY, presale_id: otherSale, activity_id: "326274009:4:1:0" });
+  assert.deepEqual(queries.looks.slice(1).map(({ hint }) => hint?.presaleId), [SALE, otherSale]);
+});
+
 test("a migration reaches query readers immediately even when an activity hint is coalesced", () => {
   const w = world();
   const queries = surface(w, "queries");

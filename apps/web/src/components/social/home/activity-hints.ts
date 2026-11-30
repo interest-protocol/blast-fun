@@ -382,8 +382,8 @@ export class ActivityHints {
 
   /** At most one look per `HINT_GAP_MS`: now if the gap passed, else once at its end. */
   #offer(surface: Surface, hint: FreshnessHint): void {
-    // A phase change must reach the query cache even inside an activity burst.
-    if (surface.name === "queries" && hint.lifecycle) return this.#tell(surface, hint);
+    // The query coalescer collects every affected sale before batching the reads.
+    if (surface.name === "queries" && hint.presaleId) return this.#tell(surface, hint);
     // So must a coin's identity change reach every surface: a coalesced look would carry
     // the burst's first hint, and the coin page acts on its own coin's hint alone.
     if (hint.coinType) return this.#tell(surface, hint);
