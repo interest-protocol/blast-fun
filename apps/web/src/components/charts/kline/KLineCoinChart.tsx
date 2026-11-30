@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -271,25 +271,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     chart.current?.setStyles({ candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
   }, [latestAvailable, marks.high, marks.low, theme]);
 
-  // Volume, rebuilt with the theme for its colours: its own pane under the price, or on a phone faint bars on the price pane's floor.
-  useEffect(() => {
-    const current = chart.current;
-    const element = host.current;
-    if (!current || !element) return;
-    const colors = palette(element);
-    current.setStyles(themeStyles(colors));
-    current.removeIndicator({ id: "VOL" });
-    current.removeIndicator({ id: FLOOR_VOLUME });
-    current.setPaneOptions({ id: "candle_pane", minHeight: layout.price });
-    if (layout.pane) {
-      current.createIndicator(volumeCreate(colors), true);
-      current.setPaneOptions({ id: VOLUME_PANE, height: layout.pane, minHeight: Math.round(layout.pane * .6) });
-      current.overrideYAxis({ paneId: VOLUME_PANE, gap: { top: .1, bottom: .05 } });
-    } else {
-      current.createIndicator(floorVolumeCreate(colors), true);
-    }
-    current.resize();
-  }, [theme, layout]);
+  useChartVolume(chart, host, layout, theme);
 
   // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
@@ -380,6 +362,28 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   );
 }
 
+
+/** Put volume under the candles on wide charts and on the price pane's floor on phones. */
+function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
+  useEffect(() => {
+    const current = chart.current;
+    const element = host.current;
+    if (!current || !element) return;
+    const colors = palette(element);
+    current.setStyles(themeStyles(colors));
+    current.removeIndicator({ id: "VOL" });
+    current.removeIndicator({ id: FLOOR_VOLUME });
+    current.setPaneOptions({ id: "candle_pane", minHeight: layout.price });
+    if (layout.pane) {
+      current.createIndicator(volumeCreate(colors), true);
+      current.setPaneOptions({ id: VOLUME_PANE, height: layout.pane, minHeight: Math.round(layout.pane * .6) });
+      current.overrideYAxis({ paneId: VOLUME_PANE, gap: { top: .1, bottom: .05 } });
+    } else {
+      current.createIndicator(floorVolumeCreate(colors), true);
+    }
+    current.resize();
+  }, [chart, host, layout, theme]);
+}
 
 /** A value the chart's canvas callbacks set and a small part of the page reads, without re-rendering the whole chart. */
 type Signal<T> = Readonly<{ get: () => T; set: (next: T) => void; subscribe: (listener: () => void) => () => void }>;
