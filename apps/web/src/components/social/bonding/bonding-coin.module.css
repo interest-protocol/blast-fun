@@ -286,7 +286,7 @@
 .headerMetadata :global([data-inspect-value]) { align-items: center; }
 .createdDate, .headerDescription :global([data-inspect-value]) { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .headerMetadata svg { width: 1rem; height: 1rem; }
-.marketChart:has(.terminalHeader) .chartFoot { display: none; }
+.marketChart > .terminalHeader ~ .chartFoot { display: none; }
 @container (width >= 30rem) {
   .terminalHeader { grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.5fr) auto; grid-template-areas: "identity identity currency" "metadata metadata metadata" "price stats stats"; }
 }

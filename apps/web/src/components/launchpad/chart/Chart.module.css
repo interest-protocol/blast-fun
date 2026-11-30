@@ -295,6 +295,7 @@
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
 /* Takes only the room left beside the title and tools (a zero basis, so its text never wraps the row), on one line. */
 .streamStatus { margin: 0; padding-inline: var(--coin-chart-heading-inset, 0); font-size: .75rem; text-align: end; }
+.streamStatus:empty { position: absolute; width: 0; height: 0; overflow: hidden; }
 /* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
 .intervalPicker { display: none; }
 @container (width >= 40rem) {

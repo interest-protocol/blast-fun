@@ -172,7 +172,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
       if (!receipts.has(cursor)) receipts.set(cursor, performance.now());
       return receipts.get(cursor)!;
     };
-    const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1) => (
+    const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1, updates: string | null = null) => (
       <AppRouterContext value={router as never}>
       <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI" }}>
       <ChartView
@@ -188,7 +188,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
         controls={controls}
         request={chartRequest(controls, 1_790_337_660_000)}
         hidden={hidden}
-        updates={null}
+        updates={updates}
         pending={false}
         onControls={() => {}}
         onToggle={() => {}}
@@ -203,6 +203,15 @@ test("compact style controls keep one chart and the trade cue above it", async (
     assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
+    const streamStatus = container.querySelector('[data-stream-notice]');
+    assert.ok(streamStatus);
+    assert.equal(streamStatus.textContent, "");
+    await render([], buy, poolKey, "2", 1, "Trade updates delayed.");
+    assert.equal(container.querySelector('[data-stream-notice]'), streamStatus, "the first notice updates an established live region");
+    assert.equal(streamStatus.textContent, "Trade updates delayed.");
+    await render([]);
+    assert.equal(container.querySelector('[data-stream-notice]'), streamStatus);
+    assert.equal(streamStatus.textContent, "");
     assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
     assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);

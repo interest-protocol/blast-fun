@@ -49,6 +49,55 @@ function ChartCurrencyProbe() {
   return <output aria-label="Chart currency">{selection?.unit} {selection?.quoteUsd}</output>;
 }
 
+test("a graduated coin keeps its page volume through stats frames without volume", async (t) => {
+  const fixture = coinScreenFixture("migrated");
+  assert.ok(fixture.coin.state === "available" && fixture.venue?.state === "available");
+  const coin = fixture.coin.data;
+  const page = { ...fixture, launchId: "partial-volume-launch", coin: { ...fixture.coin,
+    data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "1000" } } },
+  } };
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey, {
+    coins: [], missing: [coin.coinType], clock_ms: Date.now(), window: "24h",
+    as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(<AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}><QueryProvider client={client}><LiveScreen enabled>
+    <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+  </LiveScreen></QueryProvider></AppRouterContext>));
+  const volume = () => [...container.querySelectorAll("dt")].find((label) => label.textContent === "Volume 24h")?.parentElement?.textContent;
+  assert.equal(volume(), "Volume 24h$1K");
+  const checkpoint = fixture.venue.provenance.checkpoint! + 1;
+  await act(async () => {
+    for (const listener of listeners) {
+      listener.state("live");
+      listener.stats?.({ type: "coin_stats", coin: coin.coinType, pool_key: VENUE_POOL_KEY,
+        checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1204 });
+    }
+  });
+  await waitFor(() => container.querySelector('[aria-label="Market overview"]')?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
+  assert.equal(volume(), "Volume 24h$1K");
+});
+
 test("both coin price consumers show the best known close at once, and after the viewer's trade only one that includes it", async (t) => {
   // Its own launch: the viewer's trades are kept for the tab's lifetime.
   const page = { ...coinScreenFixture("live"), launchId: "own-trade-launch" };

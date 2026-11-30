@@ -705,7 +705,7 @@ function streamNotice({ geometry, updates, controls }: ChartViewControls) {
  */
 function StreamNotice({ view }: Readonly<{ view: ChartViewControls }>) {
   const notice = streamNotice(view);
-  return notice ? <p className={`${styles.note} ${styles.streamStatus}`} role="status" data-stream-notice="">{notice}</p> : null;
+  return <p className={`${styles.note} ${styles.streamStatus}`} role="status" data-stream-notice="">{notice}</p>;
 }
 
 /**

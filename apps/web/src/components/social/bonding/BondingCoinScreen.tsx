@@ -593,7 +593,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
     volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
-    hasVolumeSource: coin !== null || stats !== null,
+    hasVolumeSource: coin !== null || stats?.volumeUsd != null,
     holders: shownHolders(stats, coin?.holders),
     fdvUsd,
     pending: sourcePending || fdvPending !== undefined,
