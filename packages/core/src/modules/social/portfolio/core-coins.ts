@@ -12,13 +12,14 @@ export const BLAST_V1_COINS = [
 /** User-curated ecosystem identities; source verification is recorded in docs/research/canonical-sui-coins.md.
  * Decimals were read from each type's mainnet coin metadata on 2026-11-20 (BRAT on 2026-11-26).
  * A `poolKey` is the coin's deepest Cetus or Bluefin SUI pool, read on chain; blast-infra tracks it
- * (`src/candles/legacy.rs`). The ecosystem pools added on 2026-11-26 record from 2026-11-27, with no backfill. */
+ * (`src/candles/legacy.rs`). An additional tape pool uses the same quote and supplies activity rows.
+ * The ecosystem pools added on 2026-11-26 record from 2026-11-27, with no backfill. */
 export const CORE_COINS = [
   { symbol: "SUI", name: "Sui", decimals: 9, category: "Sui ecosystem", coinType: SUI_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/9617893563456752127" },
   { symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", coinType: USDC_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/12910532333836854800.png" },
   { symbol: "USDsui", name: "USDsui", decimals: 6, category: "Stablecoin", coinType: "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", logoUrl: "https://statics.noodles.fi/logo/3239126153783930158.png" },
   { symbol: "hashiBTC", name: "Hashi BTC", decimals: 8, category: "Bitcoin", coinType: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", logoUrl: "https://statics.noodles.fi/logo/7821410237963526456" },
-  { symbol: "WAL", name: "Walrus", decimals: 9, category: "Sui ecosystem", coinType: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", logoUrl: "https://statics.noodles.fi/logo/9842075661773840743.png", poolKey: "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17" },
+  { symbol: "WAL", name: "Walrus", decimals: 9, category: "Sui ecosystem", coinType: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", logoUrl: "https://statics.noodles.fi/logo/9842075661773840743.png", poolKey: "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", additionalTapePool: "cetus:0xf4238fa592c9ed7f148fd091cb2c4147cb15ad81b797115ce42971923ebf6e4c" },
   { symbol: "DEEP", name: "DeepBook", decimals: 6, category: "Sui ecosystem", coinType: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", logoUrl: "https://statics.noodles.fi/logo/5953110395701421413.svg", poolKey: "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2" },
   { symbol: "BLUE", name: "Bluefin", decimals: 9, category: "Sui ecosystem", coinType: "0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE", logoUrl: "https://statics.noodles.fi/logo/7418035000931445141.png" },
   { symbol: "NS", name: "SuiNS Token", decimals: 6, category: "Sui ecosystem", coinType: "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS", logoUrl: "https://statics.noodles.fi/logo/15855495860326863293.svg" },
@@ -98,7 +99,10 @@ const MAJOR_POOL_KEYS: ReadonlyMap<string, readonly [MajorPoolKey, ...MajorPoolK
 ]);
 
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
-const STANDALONE_POOLS: ReadonlySet<string> = new Set([...INDEXED_POOL_COINS.map((coin) => coin.poolKey), ...[...MAJOR_POOL_KEYS.values()].flat()]);
+const STANDALONE_POOLS: ReadonlySet<string> = new Set([
+  ...INDEXED_POOL_COINS.flatMap((coin) => "additionalTapePool" in coin ? [coin.poolKey, coin.additionalTapePool] : [coin.poolKey]),
+  ...[...MAJOR_POOL_KEYS.values()].flat(),
+]);
 export function isStandalonePool(poolKey: string): boolean {
   return STANDALONE_POOLS.has(poolKey);
 }
@@ -109,7 +113,9 @@ export function indexedPoolCoin(coinType: string) {
   if (!coin) return undefined;
   const major = MAJOR_POOL_KEYS.get(coin.coinType);
   if (major) return { ...coin, poolKey: major[0], poolKeys: major, quote: USDC_POOL_QUOTE, major: true as const };
-  return "poolKey" in coin ? { ...coin, poolKeys: [coin.poolKey] as const, quote: SUI_POOL_QUOTE, major: false as const } : undefined;
+  if (!("poolKey" in coin)) return undefined;
+  const poolKeys = "additionalTapePool" in coin ? [coin.poolKey, coin.additionalTapePool] as const : [coin.poolKey] as const;
+  return { ...coin, poolKeys, quote: SUI_POOL_QUOTE, major: false as const };
 }
 
 /**

@@ -4,7 +4,7 @@ import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
@@ -241,6 +241,8 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
     volume_usd: null, price: null, inputs: null, market_cap: null,
   });
   const seen: string[] = [];
+  const bluefin = Promise.withResolvers<void>();
+  let bluefinUnavailable = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     seen.push(url.pathname);
@@ -248,6 +250,10 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
       ? [sui.poolKeys[0], [trade(sui.poolKeys[0], "40:1:0:0", 40)]]
       : url.pathname.includes("/bluefin/") ? [sui.poolKeys[1]!, [trade(sui.poolKeys[1]!, "41:1:0:0", 41)]] : [null, null];
     if (!poolKey) return Response.json({}, { status: 404 });
+    if (url.pathname.includes("/bluefin/")) {
+      await bluefin.promise;
+      if (bluefinUnavailable) return Response.json({}, { status: 503 });
+    }
     const now = Date.now();
     return Response.json({ provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 41, timestamp_ms: now - 400, observed_ms: now, lag_ms: 400 }, trades: rows });
   });
@@ -262,7 +268,15 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   )));
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
-  await act(async () => settleQueries(client));
+  const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
+  await act(async () => { await waitFor(() => tradeRows().length === 1, "Cetus trade while Bluefin is pending", 2_000); });
+  assert.equal(tradeRows()[0]?.querySelector("time")?.getAttribute("datetime"), new Date(1790338175000 + 40_000).toISOString());
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed/);
+  await act(async () => { bluefin.resolve(); await settleQueries(client); });
+  assert.equal(tradeRows().length, 1, "a failed secondary read keeps the primary trade visible");
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
+  bluefinUnavailable = false;
+  await act(async () => { await client.refetchQueries(); await settleQueries(client); });
   const text = container.textContent ?? "";
   assert.match(text, /Coin chart/);
   assert.match(text, /Swap form/);
@@ -271,11 +285,86 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.equal(seen.some((path) => path.startsWith("/api/social/home/coins")), false, "Home lists no SUI row to read");
   assert.ok(seen.some((path) => path.includes("/cetus/")) && seen.some((path) => path.includes("/bluefin/")));
   assert.ok(seen.some((path) => path.includes(sui.poolKeys[0].split(":")[1]!)) && seen.some((path) => path.includes(sui.poolKeys[1]!.split(":")[1]!)), "both allowlisted pools are read");
-  const rows = [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
+  const rows = tradeRows();
   assert.equal(rows.length, 2, `both pools' swaps are listed: ${text}`);
   // Newest first across pools: the Bluefin swap (checkpoint 41) above the Cetus swap (40).
   const times = rows.map((row) => row.querySelector("time")?.getAttribute("datetime"));
   assert.deepEqual(times, [new Date(1790338175000 + 41_000).toISOString(), new Date(1790338175000 + 40_000).toISOString()]);
+});
+
+test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", { timeout: 12_000 }, async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+  const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
+  const { poolTradesKey } = await import("../coins/indexed-pool-live.ts");
+  const live = installLiveSocket();
+  const animations = recordAnimations();
+  t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
+  const wal = indexedPoolCoin(INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType)!;
+  const [primary, secondary] = wal.poolKeys;
+  assert.ok(primary && secondary);
+  const history = Promise.withResolvers<void>();
+  const at = Date.now();
+  const provenance = (checkpoint: number) => ({
+    network: "mainnet", deployment_fingerprint: null, checkpoint, timestamp_ms: at, observed_ms: at, lag_ms: 0,
+  });
+  const swap = {
+    pool_key: secondary, venue: "cetus", kind: "swap", side: "buy", cursor: "42:1:0:0",
+    digest: "FvFRVLsgYqA3DyDLNaiqFP77Z5UuVrFfYyRzpLEHEwZi", trader: "0x" + "a".repeat(64),
+    timestamp_ms: at, meme_amount: "1000000000", quote_amount: "2500000000",
+    venue_swap: { amount_in: "2500000000", amount_out: "1000000000", ref_amount: "0", before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: false },
+    volume_usd: null, price: null, inputs: null, market_cap: null,
+  };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (String(input) === LIVE_TICKET_PATH) return liveTicket();
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname.endsWith("/" + primary.split(":")[1] + "/trades")) return Response.json({ trades: [], provenance: provenance(41) });
+    if (!url.pathname.endsWith("/" + secondary.split(":")[1] + "/trades")) return new Response(null, { status: 404 });
+    await history.promise;
+    return Response.json({ trades: [swap], provenance: provenance(42) });
+  });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { history.resolve(); await act(async () => root.unmount()); client.clear(); live.restore(); });
+  await act(async () => root.render(withQueryClient(client,
+    <LiveScreen enabled><LegacyCoinScreen {...wal} chart={null} trade={null} legacy={false} /></LiveScreen>,
+  )));
+  const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
+  await act(async () => socket.emit("hint", { type: "hello", provenance: provenance(41), set: true }));
+  if (!socket.query.getAll("pool").includes(secondary)) {
+    const topics = await waitFor(() => socket.sets().at(-1), "WAL pool set", 5_000);
+    assert.deepEqual(new Set(topics.pools), new Set([primary, secondary]));
+    await act(async () => socket.answerSet());
+  } else {
+    assert.deepEqual(new Set(socket.query.getAll("pool")), new Set([primary, secondary]));
+  }
+  assert.deepEqual(live.sockets, [socket], "both WAL pools use one socket");
+  const frame = {
+    type: "trade", cursor: swap.cursor, checkpoint: 42, timestamp_ms: at, provenance: provenance(42),
+    summary: { coin: wal.coinType }, trade: swap,
+  };
+  const rows = () => container.querySelectorAll('ol[aria-label="Recent trades"] li');
+  const pill = () => container.querySelector('[data-solid-activity="buy"]');
+  const flashes = () => animations.all.filter((animation) => animation.target.parentElement === pill());
+  await act(async () => {
+    socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 41, cursor: "41:0:0:0", provenance: provenance(41) });
+    socket.emit("market", frame);
+  });
+  assert.equal(rows().length, 1, "the streamed row is visible before either secondary history read completes");
+  assert.match(pill()?.textContent ?? "", /\+2\.5\sSUI/);
+  assert.equal(flashes().length, 1, "the foreground trade flashes once");
+  await act(async () => {
+    history.resolve();
+    await waitFor(() => client.getQueryState(poolTradesKey(secondary))?.status === "success", "the secondary trade history arrives", 2_000);
+    socket.emit("market", frame);
+  });
+  assert.equal(rows().length, 1, "history and repeat receipt keep the same trade once");
+  assert.match(pill()?.textContent ?? "", /\+2\.5\sSUI/);
+  assert.equal(flashes().length, 1, "catch-up does not flash the amount again");
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
