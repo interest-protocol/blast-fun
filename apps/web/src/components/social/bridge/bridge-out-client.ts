@@ -15,6 +15,7 @@ import {
   MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS,
   mayanBridgeOutApprovalWire,
   mayanBridgeOutHistory,
+  mayanBridgeOutQuoteDisplay,
   mayanBridgeOutSettlement,
   type MayanBridgeOutQuoteRequest,
   type MayanBridgeOutTerms,
@@ -33,7 +34,7 @@ const MAYAN_QUOTE_TIMEOUT_MS = 8_000;
 
 const result = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), sponsorship: sponsoredTransactionSchema }),
-  z.object({ status: z.literal("rate_changed"), approval: mayanBridgeOutApprovalWire }),
+  z.object({ status: z.literal("rate_changed"), approval: mayanBridgeOutApprovalWire, display: mayanBridgeOutQuoteDisplay.optional() }),
   z.object({ status: z.literal("no_route") }),
 ]);
 
@@ -108,7 +109,7 @@ export async function previewBridgeOut(ask: MayanBridgeOutQuoteRequest, sender: 
   const quotes = await readMayanQuotes(url, body, signal);
   for (const quote of quotes) {
     const facts = checkMayanBridgeOutQuote(quote, bridge, Date.now());
-    if (facts) return bridgeOutApprovalForQuote(facts);
+    if (facts) return { approval: bridgeOutApprovalForQuote(facts), display: mayanBridgeOutQuoteDisplay.parse(quote) };
   }
   return null;
 }

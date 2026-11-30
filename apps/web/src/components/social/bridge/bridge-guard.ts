@@ -1,9 +1,9 @@
-import { compareExact, exactAtoms, exactNumber, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { compareExact, exactAtoms, exactNumber, exactText, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { addresses, decodeBlinkQuote, getAmountOfFractionalAmount, getWormholeChainIdByName, hasBlinkQuoteHash, isNativeBlinkEvmToken, isNativeBlinkSvmToken, type BlinkQuote, type Quote } from "@mayanfinance/swap-sdk";
 import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { BridgeChain } from "./bridge-config.ts";
-import { CHAINS, cutDigits, SHOWN_DIGITS, sourceAddressKey, type DestinationToken, type QuoteFacts, type SourceToken } from "./bridge-model.ts";
+import { amountText, CHAINS, cutDigits, SHOWN_DIGITS, sourceAddressKey, type DestinationToken, type QuoteFacts, type SourceToken } from "./bridge-model.ts";
 import type { QuoteInput } from "./bridge-sdk.ts";
 
 /** What the person asked for; a quote must match all of it before any wallet call. */
@@ -125,6 +125,15 @@ export function bridgeInReceipt(quote: Quote): number {
   if (!estimatesBridgeInReceipt(quote)) return quote.minReceived;
   const estimate = estimatedUsdc(quote);
   return estimate === null || estimate <= 0n ? 0 : Math.min(quote.minReceived, Number(estimate) / 1e6);
+}
+
+/** Render the protected Mayan amount at the precision the source transaction checks. */
+export function bridgeInReceiptText(quote: Quote, decimals: number): string {
+  const received = bridgeInReceipt(quote);
+  if (estimatesBridgeInReceipt(quote)) return amountText(received, decimals);
+  const amount = exactNumber(received);
+  const scale = quote.type === "BLINK" ? decimals : Math.min(8, decimals);
+  return amount ? exactText({ n: unitsAt(amount, scale, "floor"), scale }) : "0";
 }
 
 /**

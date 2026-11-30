@@ -137,7 +137,7 @@ export type BridgeSdk = Readonly<{
   status(hash: string): Promise<TransferStatus>;
 }>;
 
-export type TransferStatus = Readonly<{ state: TransferState; toAmount: string | null }>;
+export type TransferStatus = Readonly<{ state: TransferState; toAmount: string | null; seenOnSource?: boolean }>;
 
 export const MAYAN_EXPLORER = "https://explorer-api.mayan.finance";
 

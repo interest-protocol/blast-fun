@@ -13,6 +13,7 @@ import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
 import { explorerLink, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
+import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferProgress.tsx";
 
 /** Mayan's docs: poll a pending swap every 2 seconds. */
 const STATUS_POLL_MS = 2_000;
@@ -24,11 +25,12 @@ export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
  * The card's last line, one row tall: who runs the bridge until there is a
  * bridge to show, then the newest one. The rest wait behind a press.
  */
-export function BridgeFooter({ rows, sdk, onArrived, onRetry, now }: Readonly<{
+export function BridgeFooter({ rows, sdk, onArrived, onRetry, now, transfer }: Readonly<{
   rows: readonly BridgeRow[];
   sdk: BridgeSdk;
   onArrived: OnArrived;
   onRetry?: () => void;
+  transfer?: BridgeTransfer | null;
   now: () => number;
 }>) {
   const id = useId();
@@ -46,7 +48,7 @@ export function BridgeFooter({ rows, sdk, onArrived, onRetry, now }: Readonly<{
     <section aria-label="Recent bridges" className={styles.footer}>
       {/* Every row stays mounted: a hidden one still watches its bridge arrive. */}
       <ul id={id}>
-        {rows.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} />)}
+        {rows.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
       </ul>
       {onRetry ? <Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button> : null}
       {rows.length > 1 ? (
@@ -70,7 +72,7 @@ function announceBridgeArrival(queryClient: QueryClient, onArrived: OnArrived, r
   }
 }
 
-function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number; hidden: boolean }>) {
+function BridgeRowView({ row, sdk, onArrived, now, hidden, transfer }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number; hidden: boolean; transfer?: BridgeTransfer }>) {
   const age = now() - Date.parse(row.at);
   const queryClient = useQueryClient();
   const statusKey = ["bridge", "status", row.hash] as const;
@@ -108,6 +110,9 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = row.outbound ? `as USDC on ${chain}` : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
   const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
+  if (transfer && (state === "pending" || state === "done") && age < STATUS_GIVE_UP_MS) {
+    return <TrackedTransferRow hash={row.hash} hidden={hidden} received={toAmount} seenOnSource={status.data?.seenOnSource} state={state} transfer={transfer} />;
+  }
   return (
     <li className={styles.row} data-state={state} hidden={hidden}>
       <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
@@ -120,6 +125,23 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden }: Readonly<{ row: Bri
         </span>
       </div>
       <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
+    </li>
+  );
+}
+
+function TrackedTransferRow({ hash, hidden, received, seenOnSource, state, transfer }: Readonly<{
+  hash: string;
+  hidden: boolean;
+  received?: string | null;
+  seenOnSource?: boolean;
+  state: "pending" | "done";
+  transfer: BridgeTransfer;
+}>) {
+  const stage = state === "done" ? "done" : (transfer.seenOnSource || seenOnSource) ? "destination" : "source";
+  return (
+    <li className={`${styles.row} ${styles.transferRow}`} data-state={state} hidden={hidden}>
+      <BridgeTransferProgress terms={transfer.terms} stage={stage} received={received} />
+      <TransactionLink href={explorerLink(hash)} label="View on Mayan" />
     </li>
   );
 }

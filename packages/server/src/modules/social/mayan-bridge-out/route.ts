@@ -20,6 +20,7 @@ import {
   MAYAN_BRIDGE_OUT_SETTLEMENT_GRACE_MS,
   mayanBridgeOutMessage,
   mayanBridgeOutPrepare,
+  mayanBridgeOutQuoteDisplay,
   type MayanBridgeOutTerms,
 } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -103,7 +104,11 @@ async function prepare(context: SocialRequestContext): Promise<Response> {
     if (quoted.kind === "unavailable") throw new SocialRouteError("bridge_unavailable");
     if (quoted.kind === "no_route") return context.json({ status: "no_route" });
     if (quoted.kind === "rate_changed") {
-      return context.json({ status: "rate_changed", approval: bridgeOutApprovalForQuote(quoted.facts) });
+      return context.json({
+        status: "rate_changed",
+        approval: bridgeOutApprovalForQuote(quoted.facts),
+        display: mayanBridgeOutQuoteDisplay.parse(quoted.quote),
+      });
     }
 
     const { sponsorAddress: gasOwner } = requireSponsorConfig(runtimeConfig().sponsor);

@@ -34,6 +34,12 @@ const asset = z.object({
 });
 
 const atoms = z.string().regex(/^(0|[1-9][0-9]{0,29})$/);
+export const mayanBridgeOutQuoteDisplay = z.object({
+  expectedAmountOut: z.number().positive().optional().catch(undefined),
+  slippageBps: z.number().int().min(0).max(500),
+});
+export type MayanBridgeOutQuoteDisplay = z.infer<typeof mayanBridgeOutQuoteDisplay>;
+
 const quoteFacts = z.object({
   type: z.literal("FAST_MCTP"),
   fromChain: z.literal("sui"),

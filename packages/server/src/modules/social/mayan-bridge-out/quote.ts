@@ -35,7 +35,7 @@ const envelope = z.object({
 
 export type MayanBridgeOutQuoteResult =
   | Readonly<{ kind: "quoted"; quote: Quote; facts: MayanBridgeOutQuote }>
-  | Readonly<{ kind: "rate_changed"; facts: MayanBridgeOutQuote }>
+  | Readonly<{ kind: "rate_changed"; quote: Quote; facts: MayanBridgeOutQuote }>
   | Readonly<{ kind: "no_route" }>
   | Readonly<{ kind: "unavailable" }>;
 
@@ -75,7 +75,7 @@ export async function quoteMayanBridgeOut(
       const facts = checkMayanBridgeOutQuote(quote, ask, now);
       if (!facts) continue;
       return transfer.approval && !staysWithinBridgeOutApproval(facts, transfer.approval)
-        ? { kind: "rate_changed", facts }
+        ? { kind: "rate_changed", quote, facts }
         : { kind: "quoted", quote, facts };
     }
     return { kind: "unavailable" };

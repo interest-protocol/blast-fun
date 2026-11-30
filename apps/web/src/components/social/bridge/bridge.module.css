@@ -4,6 +4,7 @@
 .amountBalance { flex-wrap: wrap; gap: 0.25rem 0.5rem; }
 .amountError { color: var(--down); }
 .panels { display: flex; flex-direction: column; gap: 0.5rem; }
+.panels[hidden] { display: none; }
 [data-blast-ui] .direction {
   --control-radius: 50%;
   align-self: center;
@@ -56,7 +57,8 @@
 .message { margin: 0; padding: 0 0.125rem; font-size: 0.875rem; line-height: 1.25rem; text-align: center; text-wrap: balance; color: var(--muted); }
 .message[data-tone="error"], .message[data-tone="short"] { color: var(--down); }
 .quoteMessage { display: grid; gap: 0.5rem; inline-size: 100%; }
-.quoteSummary { display: grid; gap: 0.625rem; padding-inline: 0.75rem; }
+.quoteSummary, .quoteTerms { display: grid; gap: 0.625rem; }
+.quoteSummary { padding-inline: 0.75rem; }
 .quoteRoute { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 0.5rem; }
 .quoteRefund { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 0.5rem; }
 .quoteRoute > :last-child, .quoteRefund > :last-child { text-align: end; }
@@ -66,13 +68,24 @@
 .quoteAmount > span:last-child { overflow-wrap: anywhere; }
 .quoteAmount .logo { margin-block-start: 0.125rem; }
 .quoteArrow { color: var(--muted); margin-block-start: 1.25rem; line-height: 1.25rem; }
+.transferProgress { display: grid; gap: 0.75rem; padding: 0.75rem; }
+.transferTerms { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
+.transferTerms strong { color: var(--ink); }
+.transferSteps { display: grid; gap: 0.625rem; list-style: none; margin: 0; padding: 0; font-size: 0.875rem; color: var(--muted); }
+.transferSteps li { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr); align-items: baseline; column-gap: 0.5rem; }
+.transferSteps li::before { content: ""; block-size: 0.625rem; inline-size: 0.625rem; border: 1px solid currentColor; border-radius: 50%; }
+.transferSteps li[aria-current], .transferSteps li[data-completed] { color: var(--ink); }
+.transferSteps li[aria-current] { font-weight: 650; }
+.transferSteps li[data-completed]::before { background: currentColor; }
+.transferSteps small { grid-column: 2; color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+.quoteDetails > summary { inline-size: 100%; }
+.slippage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.5rem; margin: 0; font-size: 0.875rem; color: var(--muted); }
+.slippage dd { margin: 0; text-align: end; color: var(--ink); font-variant-numeric: tabular-nums; }
 .quoteRefund .quoteAmount, .refundTitle { font-size: 0.875rem; }
 .refundTitle { color: var(--ink); font-weight: 600; line-height: 1.25rem; }
 .sendNote { margin: 0; text-align: center; font-size: 0.875rem; color: var(--muted); }
 .facts.stale dd, .quoteSummary[data-refreshing] .quoteAmount { color: var(--muted); }
 .message a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.125em; }
-
-/* The loss pop-up takes the warning colour above 3% and the stronger one above 10%. */
 
 .action { flex: none; inline-size: 100%; }
 /* The shared button greys out only when natively disabled; this one stays focusable. A spinning one keeps its colour. */
@@ -80,11 +93,13 @@
 
 /* The last line, one row tall until more bridges are asked for. */
 .footer { display: flex; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
-.footer ul { flex: 1; min-inline-size: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+.footer > ul { flex: 1; min-inline-size: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
 .footer > button { align-self: flex-start; }
 .powered { flex: 1; margin: 0; font-size: 0.75rem; color: var(--muted); text-align: center; }
 .historyFailed { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--down); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; }
+.row.transferRow { display: grid; justify-content: stretch; gap: 0; }
+.transferRow > :last-child { justify-self: end; }
 .row[hidden] { display: none; }
 .rowText { flex: 1; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .rowText > * { overflow-wrap: anywhere; }

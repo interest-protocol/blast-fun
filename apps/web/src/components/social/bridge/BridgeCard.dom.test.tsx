@@ -206,7 +206,7 @@ function mockBridgeOutQuote(t: TestContext, chain: MayanBridgeNetwork = "base", 
         gasless: false, gasDrop: 0, bridgeFee: 0, slippageBps: 50, fastMctpInputContract: usdc,
         fastMctpInputCurrencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
         circleMaxFee64: "0", redeemRelayerFee: 1, refundRelayerFee64: "1000000",
-        minAmountOut: 0.97025053, minReceivedBaseUnits: "970250530000000000",
+        expectedAmountOut: 0.975125, minAmountOut: 0.97025053, minReceivedBaseUnits: "970250530000000000",
       }] });
     }
     if (url.hostname === "api-sui.cetus.zone") {
@@ -238,8 +238,10 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     await card.enterAmount("2500");
-    const terms = /You send2,500\sSUI→Minimum receive0\.97025053\sETHOn Base/;
+    const terms = /You send2,500\sSUI→Minimum received after slippage0\.97025053\sETHOn Base/;
     await waitFor(() => terms.test(card.text()), "the Base quote without a wallet");
+    assert.match(card.text(), /0\.975125ETHUSDCEstimated on Base/);
+    assert.match(card.text(), /SUI to USDC slippage1%Mayan slippageAuto \(0\.5%\)/);
     const description = card.primary()?.getAttribute("aria-describedby");
     const quote = description ? dom.document.getElementById(description)?.querySelector("[role=status]") : null;
     assert.ok(quote);
@@ -392,7 +394,7 @@ for (const chain of ["base", "ethereum", "polygon", "avalanche"] as const) {
       await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is on the selected network");
       assert.deepEqual(source.steps, [`switch:${chainId}`]);
       await card.enterAmount("1");
-      await waitFor(() => card.text().includes(`Minimum receive0.97025053 ${native}On ${label}`) &&
+      await waitFor(() => card.text().includes(`Minimum received after slippage0.97025053 ${native}On ${label}`) &&
         card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
       await act(async () => card.primary()?.click());
       await waitFor(() => source.steps.includes("prepare"), "the signed bridge request", 3_000);

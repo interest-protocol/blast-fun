@@ -26,7 +26,7 @@ import { AmountPresets } from "../coins/AmountPresets.tsx";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
-import { bridgeInReceipt, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
+import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
 import {
   actionDisabled,
   actionLabel,
@@ -47,6 +47,7 @@ import {
   presetField,
   QUOTE_FAILED_TEXT,
   quoteErrorText,
+  amountText,
   quoteRows,
   SEND_FAILED_TEXT,
   SEND_UNSECURED_TEXT,
@@ -65,6 +66,7 @@ import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary, type BridgeQuoteDetails } from "./BridgeQuoteSummary.tsx";
+import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { clearEvmSubmission, evmSubmission, readEvmSubmission, withEvmSubmissionLock } from "./evm-submission.ts";
 import { BridgeFooter, type OnArrived } from "./RecentBridges.tsx";
 import { isSendRecordUnavailable, subscribeSendRecords } from "./send-record.ts";
@@ -322,6 +324,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   // The inputs for a fresh route or lower rate that needs review.
   const [rateChangedFor, setRateChangedFor] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly BridgeRow[]>([]);
+  const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean }> | null>(null);
   const evmProvider = evmWallet?.provider ?? null;
   const connected = useRef({ evm: evmProvider, solana: solanaAddress });
@@ -469,9 +472,23 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       setFeeOpen(true);
       return;
     }
+    await sendQuotedBridge(fresh, ask, source, fromAmount, press);
+  };
+
+  const sendQuotedBridge = async (fresh: Quote, ask: BridgeRequest, source: SourceWallet, fromAmount: string, press: AbortSignal) => {
+    const terms: BridgeTransferTerms = {
+      send: { amount: fromAmount, asset: token, chain: info.label },
+      receive: {
+        asset: to, chain: "Sui", estimated: amountText(fresh.expectedAmountOut, to.decimals),
+        floor: bridgeInReceiptText(fresh, to.decimals), mayChange: estimatesBridgeInReceipt(fresh),
+      },
+      recipient: ask.blastAddress,
+    };
+    setTransfer({ terms });
     let signedHash: string | undefined;
     const record = (hash: string) => {
       signedHash = hash;
+      setTransfer({ terms, hash });
       rememberSubmission(ask.blastAddress, hash);
       setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: String(fresh.expectedAmountOut), toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
     };
@@ -479,6 +496,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       const hash = await sdk.send(fresh, ask, source, record, press, walletStep);
       if (!signedHash) record(hash);
     } catch (error) {
+      if (!signedHash) setTransfer(null);
       if (source.kind === "evm" && readEvmSubmission(source.address)) {
         // The wallet may have sent it. The record holds the next send, and the card says so.
         console.error("The wallet gave no clear answer to the bridge send", error);
@@ -537,7 +555,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const switchTo = (source: EvmWallet) => run(() => walletStep(() => source.switchChain(info.chainId!)), { switching: true });
 
   const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
-  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, sent, approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
+  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
 }
 
 /**
@@ -676,7 +694,8 @@ function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, t
       : undefined;
   return {
     send: { amount: exactText({ n: atoms, scale: token.decimals }), asset: token },
-    receive: { amount: facts.minimum, asset: to, chain: "Sui", estimate: estimatesBridgeInReceipt(shown) },
+    receive: { amount: bridgeInReceiptText(shown, to.decimals), asset: to, chain: "Sui", estimate: estimatesBridgeInReceipt(shown) },
+    slippageBps: shown.slippageBps,
     refund,
   };
 }
@@ -735,6 +754,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   /** A new choice leaves the last send's error behind. */
   const changed = <T,>(change: (next: T) => void) => (next: T) => {
     change(next);
+    send.clearTransfer();
     send.dismissFailed();
   };
   const source = wallets.sources[info.kind];
@@ -743,7 +763,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   return (
     <div className={styles.form}>
       <div className={styles.body}>
-        <div className={styles.panels}>
+        <div className={styles.panels} hidden={Boolean(send.transfer && !send.transfer.hash)}>
           <SendPanel
             amount={amount}
             amountError={amountError}
@@ -768,7 +788,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
                 fallbackFocus={button}
                 onChoose={changed((next: string) => wallets.choose(info.kind, next))}
                 onConnect={() => wallets.connect(info.kind)}
-                onDisconnect={() => { wallets.disconnect(info.kind); send.dismissFailed(); }}
+                onDisconnect={() => { wallets.disconnect(info.kind); send.clearTransfer(); send.dismissFailed(); }}
                 options={source.options}
               />
             ) : null}
@@ -786,8 +806,12 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
         </div>
         {/* The button's "Bridge at new rate" says it on screen. */}
         {send.rateChanged ? <p className="sr-only" role="status">The quote changed. Review it before continuing.</p> : null}
-        <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />
-        <BridgeFooter now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={mergeRows(send.sent, reads.history.data ?? [])} sdk={sdk} />
+        {send.transfer && !send.transfer.hash ? (
+          <div className={styles.messageSlot} id={noteId}>
+            <BridgeTransferProgress terms={send.transfer.terms} stage="wallet" instruction={send.busyText} />
+          </div>
+        ) : <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />}
+        <BridgeFooter now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={mergeRows(send.sent, reads.history.data ?? [])} sdk={sdk} transfer={send.transfer} />
       </div>
       <ActionButton
         busyText={send.busyText}

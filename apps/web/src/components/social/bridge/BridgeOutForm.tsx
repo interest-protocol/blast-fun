@@ -5,15 +5,17 @@ import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type RefObject } from "react";
 
-import { exactText } from "@blast/core/lib/exact-amount.ts";
+import { exactNumber, exactText, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import { mayanBridgeOutput, type MayanBridgeNetwork, type MayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {
   estimatesBridgeOutReceipt,
   MAYAN_BRIDGE_OUT_APPROVAL_MS,
   MAYAN_BRIDGE_OUT_INPUTS,
   MAYAN_BRIDGE_OUT_SETTLEMENT_GRACE_MS,
+  MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS,
   mayanBridgeOutMessage,
   mayanBridgeOutQuoteRequest,
+  type MayanBridgeOutQuoteDisplay,
   mayanBridgeOutReceipt,
   type MayanBridgeOutTerms,
 } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
@@ -49,6 +51,7 @@ import type { BridgeChainChoice, BridgeFormProps } from "./BridgeForm.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx";
+import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
@@ -59,6 +62,7 @@ import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
 import styles from "./bridge.module.css";
 
 type Approval = MayanBridgeOutTerms["approval"];
+type OutboundQuote = Readonly<{ approval: Approval; display?: MayanBridgeOutQuoteDisplay }>;
 type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
 type FeeReview = Readonly<{ key: string; approval: Approval }>;
 const noToken = async () => null;
@@ -98,7 +102,7 @@ type BridgeOutSession = Readonly<{
   getAccessToken: NonNullable<ReturnType<typeof useSocialViewer>["getAccessToken"]>;
   terms: MayanBridgeOutTerms;
   onStep: (step: string) => void;
-  onSubmit: (receipt: string) => void;
+  onSubmit: (receipt: string, digest: string) => void;
 }>;
 
 async function confirmRecipient({ wallet, terms, current, onStep }: Pick<BridgeOutSession, "wallet" | "terms" | "current" | "onStep">): Promise<string | null> {
@@ -152,7 +156,7 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
     reservationId: sponsorship.reservation_id,
     expiresAtMs: sponsorship.expires_at_ms,
   });
-  onSubmit(receipt);
+  onSubmit(receipt, transaction.digest);
   onStep("Sending");
   const outcome = await sendSponsored({ getAccessToken }, sponsorship.reservation_id, signed.signature);
   return { status: "sent", digest: transaction.digest, receipt, outcome } as const;
@@ -265,13 +269,19 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
 }
 
 function readBridgeOutQuote(currentAmount: string | undefined, settled: string, rates: {
-  preview: Approval | null | undefined;
-  repriced?: Approval;
+  preview: OutboundQuote | null | undefined;
+  repriced?: OutboundQuote;
   decimals: number;
 }) {
-  const approval = rates.repriced ?? (currentAmount === settled ? rates.preview : null);
+  const quoted = rates.repriced ?? (currentAmount === settled ? rates.preview : null);
+  const approval = quoted?.approval;
+  const expected = exactNumber(quoted?.display?.expectedAmountOut ?? Number.NaN);
+  const estimatedAtoms = expected && unitsAt(expected, rates.decimals, "floor");
   return {
     approval,
+    estimated: approval && estimatedAtoms !== null && estimatedAtoms >= BigInt(approval.minimumOut)
+      ? exactText({ n: estimatedAtoms, scale: rates.decimals }) : null,
+    slippageBps: quoted?.display?.slippageBps,
     minimum: approval ? decimal(approval.minimumOut, rates.decimals) : null,
     refund: approval?.minimumRefundUsdc == null ? null : decimal(approval.minimumRefundUsdc, 6),
   };
@@ -310,7 +320,7 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
   signedIn: boolean;
   sheetOpen: boolean;
   paused: boolean;
-  changed: Readonly<{ key: string; approval: Approval }> | null;
+  changed: Readonly<{ key: string; quote: OutboundQuote }> | null;
 }) {
   const queryClient = useAppQueryClient();
   const input = MAYAN_BRIDGE_OUT_INPUTS[from];
@@ -330,12 +340,12 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
     staleTime: 15_000,
     retry: false,
   }, queryClient);
-  const repriced = changed?.key === key ? changed.approval : undefined;
-  const { approval, minimum, refund } = readBridgeOutQuote(atomText, settled, {
+  const repriced = changed?.key === key ? changed.quote : undefined;
+  const { approval, estimated, minimum, refund, slippageBps } = readBridgeOutQuote(atomText, settled, {
     preview: quote.data, repriced, decimals: output.decimals,
   });
   const { balanceLabel, short } = sourceBalance(balance, atoms, from);
-  return { amountError, approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short, waitingForAmount };
+  return { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, refund, repriced, short, slippageBps, waitingForAmount };
 }
 
 function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
@@ -346,10 +356,11 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [changed, setChanged] = useState<Readonly<{ key: string; approval: Approval }> | null>(null);
+  const [changed, setChanged] = useState<Readonly<{ key: string; quote: OutboundQuote }> | null>(null);
   const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
   const [feeOpen, setFeeOpen] = useState(false);
   const [sent, setSent] = useState<readonly BridgeRow[]>([]);
+  const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const viewer = useSocialViewer();
   const walletSession = useWalletSession();
   const captureScope = useCaptureViewerScope();
@@ -365,7 +376,7 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
   const recipient = wallet ? sourceAddressKey(chain, wallet.address) : null;
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const { accountKey, acknowledge, history, historyKey, pending, resolution, rows, settlement } = useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice });
-  const { amountError, approval, ask, atoms, balance, balanceLabel, input, key, minimum, output, quote, refund, repriced, short, waitingForAmount } = useBridgeOutQuote({
+  const { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, refund, repriced, short, slippageBps, waitingForAmount } = useBridgeOutQuote({
     chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step), changed,
   });
   const evmProvider = wallet?.kind === "evm" ? wallet.provider : null;
@@ -390,6 +401,7 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
   function edit(work: () => void) {
     setChanged(null);
     setNotice(null);
+    setTransfer(null);
     work();
   }
 
@@ -408,6 +420,15 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
     work.current = true;
     setNotice(null);
     const agreed = confirmed?.approval ?? approval;
+    const terms: BridgeTransferTerms = {
+      send: { amount: decimal(ask.amountIn64, input.decimals), asset: DESTINATIONS[from === "SUI" ? 0 : 1], chain: "Sui" },
+      receive: {
+        asset: info.tokens[to === "native" ? 0 : 1], chain: info.label, estimated,
+        floor: decimal(agreed.minimumOut, output.decimals), mayChange: estimatesBridgeOutReceipt(ask),
+      },
+      recipient,
+    };
+    setTransfer({ terms });
     void runBridgeOut({
       wallet, signal, current, accountKey, getAccessToken, terms: { ask, approval: agreed, sender, recipient },
       getSigner: () => blastWalletSigner(
@@ -415,7 +436,8 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
         () => privy.current?.signer() ?? null,
       ),
       onStep: setStep,
-      onSubmit: (receipt) => {
+      onSubmit: (receipt, hash) => {
+        setTransfer({ terms, hash });
         saveSendRecord(accountKey, receipt);
         setAmount("");
         setChanged(null);
@@ -429,14 +451,17 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
         if (complete) balances.changed();
         if (signal.aborted || !scope()) return;
         if (complete) {
+          setTransfer({ terms, hash: result.digest, seenOnSource: true });
           setSent((rows) => mergeRows([{
             hash: result.digest, chain, fromAmount: decimal(ask.amountIn64, input.decimals),
             fromSymbol: from, toSymbol: output.symbol, toAmount: null, state: "pending", at: new Date().toISOString(), outbound: true,
           }], rows));
         }
-        setNotice(outcomeMessage(complete, readBrowserStorage("local", accountKey), info.label));
+        const receipt = readBrowserStorage("local", accountKey);
+        if (!complete && !receipt) setTransfer(null);
+        setNotice(outcomeMessage(complete, receipt, info.label));
       } else if (result.status === "rate_changed") {
-        setChanged({ key, approval: result.approval });
+        setChanged({ key, quote: result });
         setNotice("Rate changed. Review the new amount.");
       } else {
         setNotice(result.text);
@@ -447,6 +472,7 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
       release();
       work.current = false;
       setStep(null);
+      setTransfer((active) => active?.hash ? active : null);
     });
   }
 
@@ -461,13 +487,28 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
   const disableSend = signedIn && Boolean(wallet) && !wrongChain && !sendInput;
   return {
     acknowledge, actionLabel, amount, amountError, ask, balance, balanceLabel, busy, chain, feeReview, disableSend, edit,
-    from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote,
+    estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, onPress, onPrivy, output, pending, quote,
     recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), send, sender, setAmount,
-    setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, source, step, to, waitingForAmount, wallet,
+    setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, slippageBps, source, step, to, transfer, waitingForAmount, wallet,
   };
 }
 
 type BridgeOutView = ReturnType<typeof useBridgeOut>;
+
+function bridgeOutProgress({ transfer, pending, step, resolution, history }: BridgeOutView) {
+  if (!transfer) return { inFlight: null, tracked: null };
+  const { hash } = transfer;
+  const sourceConfirmed = transfer.seenOnSource || (
+    (resolution?.digest === hash && resolution?.state === "executed") ||
+    history.data?.some((row) => row.digest === hash && row.state === "executed")
+  );
+  const inFlight = !sourceConfirmed && (step !== null || (pending !== null && pending.digest === hash));
+  return {
+    inFlight: inFlight ? transfer : null,
+    tracked: sourceConfirmed ? { ...transfer, seenOnSource: true } : null,
+  };
+}
+
 
 export function BridgeOutForm(props: BridgeOutFormProps) {
   const form = useBridgeOut(props);
@@ -475,17 +516,23 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   const noticeId = useId();
   const { actionLabel, busy, feeReview, disableSend, history, key, locked, feeOpen, onPress, onPrivy, send, setFeeReview, setFeeOpen, sheetOpen, step } = form;
   const { signedIn, chainChoice, flipRef, onArrived, onFlip, sdk, wallets } = props;
+  const { inFlight, tracked } = bridgeOutProgress(form);
   return (
     <div className={styles.form}>
       <PrivyCoinSignerBridge onChange={onPrivy} />
       <div className={styles.body}>
-        <div className={styles.panels}>
+        <div className={styles.panels} hidden={Boolean(inFlight)}>
           <BridgeOutSource form={form} />
           <BridgeDirection chain={form.chain} disabled={form.locked} flipRef={flipRef} onFlip={onFlip} outgoing />
           <BridgeOutDestination action={action} form={form} wallets={wallets} chooseChain={chainChoice.choose} />
         </div>
-        <div className={styles.messageSlot} id={noticeId}><BridgeOutMessage form={form} signedIn={signedIn} /></div>
-        {sheetOpen ? <BridgeFooter now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} /> : null}
+        <div className={styles.messageSlot} id={noticeId}>
+          {inFlight ? (
+            <BridgeTransferProgress terms={inFlight.terms} stage={inFlight.hash ? "source" : "wallet"} instruction={step} />
+          ) : null}
+          {(!inFlight || step === null) ? <BridgeOutMessage form={form} signedIn={signedIn} /> : null}
+        </div>
+        {sheetOpen ? <BridgeFooter now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} transfer={tracked} /> : null}
       </div>
       <Button
         aria-describedby={noticeId}
@@ -566,7 +613,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   form: BridgeOutView;
   wallets: BridgeFormProps["wallets"];
 }) {
-  const { chain, info, source, locked, edit, setTo, to, minimum, recipient } = form;
+  const { chain, info, source, locked, edit, estimated, setTo, to, recipient } = form;
   const { kind, label } = info;
   const [native, usdc] = info.tokens;
   return (
@@ -587,8 +634,8 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
         ) : null}
       </div>
       <div className={coinStyles.amtRow}>
-        <AmountFit value={minimum ?? "—"}>
-          <b className={coinStyles.amtVal}>{minimum ?? "—"}</b>
+        <AmountFit value={estimated ?? "—"}>
+          <b className={coinStyles.amtVal}>{estimated ?? "—"}</b>
         </AmountFit>
         <Segmented
           className={styles.coinPick}
@@ -600,7 +647,10 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
           value={to}
         />
       </div>
-      {recipient ? <div className={coinStyles.amtFoot}><CopyAddress copyLabel={`Copy ${label} wallet address`} value={recipient} /></div> : null}
+      <div className={coinStyles.amtFoot}>
+        <span>Estimated on {label}</span>
+        {recipient ? <CopyAddress copyLabel={`Copy ${label} wallet address`} value={recipient} /> : null}
+      </div>
     </div>
   );
 }
@@ -658,7 +708,7 @@ function BridgeOutMoney({ form, minimum, sendAmount }: {
   minimum: string;
   sendAmount: string;
 }) {
-  const { chain, from, info, notice, refund, to } = form;
+  const { chain, from, info, notice, refund, slippageBps, to } = form;
   const [native, usdc] = info.tokens;
   return (
     <BridgeQuoteSummary
@@ -666,6 +716,8 @@ function BridgeOutMoney({ form, minimum, sendAmount }: {
       quote={{
         send: { amount: sendAmount, asset: DESTINATIONS[from === "SUI" ? 0 : 1] },
         receive: { amount: minimum, asset: to === "native" ? native : usdc, chain: info.label, estimate: estimatesBridgeOutReceipt({ chain, to }) },
+        slippageBps,
+        sourceSlippageBps: from === "SUI" ? MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS : undefined,
         refund: refund === null ? undefined : { amount: refund, asset: usdc, label: `On ${info.label}`, minimum: true, afterFees: true },
       }}
     />

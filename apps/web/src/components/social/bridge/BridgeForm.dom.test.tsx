@@ -397,7 +397,14 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     assert.equal(form.container.querySelector<HTMLInputElement>("[inputmode=decimal]")?.value, "500");
     await form.type("20");
     await waitFor(() => form.summary(), "the quote summary");
-    assert.equal(form.quoteText(), "You send20 USDC→Minimum receive29.3968 SUIOn SuiRefund if the transfer failsBase wallet");
+    assert.equal(form.quoteText(), "You send20 USDC→Minimum received after slippage29.396894949 SUIOn SuiRefund if the transfer failsBase wallet");
+    assert.match(form.text(), /Estimated on Sui.*29\.8142/);
+    const details = form.container.querySelector<HTMLDetailsElement>("details:has(summary)")!;
+    assert.ok(details);
+    assert.equal(details.open, false);
+    await act(async () => details.querySelector("summary")?.click());
+    assert.equal(details.open, true);
+    assert.match(details.textContent ?? "", /Mayan slippageAuto \(1\.41%\)/);
     assert.deepEqual([...form.summary()!.querySelectorAll("img")].map((img) => img.getAttribute("src")), [
       "/blast-ui/coins/usdc.svg", "/blast-ui/coins/sui.svg", "/blast-ui/chains/base.svg",
     ]);
@@ -406,7 +413,7 @@ test("a checked quote bridges on one press, lists the row and reports the arriva
     await form.press();
     await waitFor(() => calls.arrived === 1, "the arrival");
     assert.equal(calls.sends, 1);
-    await waitFor(() => /Arrived · 29\.81\u00a0SUI/.test(form.text()), "the arrived row");
+    await waitFor(() => /Received on Sui29\.81\u00a0SUI/.test(form.text()), "the received amount in the completed transfer");
     await form.rerender(evm());
     assert.equal(calls.arrived, 1, "an arrival is told once, even when the rows render again");
   } finally {
@@ -422,7 +429,9 @@ test("a finished transfer with no received amount drops the pending estimate", a
     await form.type("20");
     await form.press();
     const row = await waitFor(() => form.container.querySelector("[data-state=done] [role=status]"), "the completed transfer");
-    assert.equal(row.textContent, "Arrived · SUI");
+    assert.match(row.textContent ?? "", /Received on Sui/);
+    const progress = row.closest("[aria-label='Bridge progress']");
+    assert.doesNotMatch(progress?.textContent ?? "", /29\.8142/);
   } finally {
     await form.unmount();
   }
@@ -691,7 +700,7 @@ test("after a failed send, the first press only clears it, so the press that sen
     await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the failure is cleared");
     assert.equal(calls.sends, 1, "clearing a failure sends nothing");
-    assert.equal(form.quoteText(), "You send20 USDC→Minimum receive29.3968 SUIOn SuiRefund if the transfer failsBase wallet");
+    assert.equal(form.quoteText(), "You send20 USDC→Minimum received after slippage29.396894949 SUIOn SuiRefund if the transfer failsBase wallet");
     await form.press();
     assert.equal(calls.sends, 2);
   } finally {
@@ -837,7 +846,10 @@ test("history can confirm a watched bridge before the status read does", async (
     await form.pickUsdc();
     await form.type("20");
     await form.press();
-    await waitFor(() => /On the way/.test(form.text()), "the pending bridge");
+    const currentStep = () => form.container.querySelector("[aria-current=step]")?.textContent;
+    await waitFor(() => currentStep() === "Landing on-chain", "the pending bridge");
+    await act(async () => form.client.setQueryData(["bridge", "status", "0xhash"], { state: "pending", toAmount: null, seenOnSource: true }));
+    await waitFor(() => currentStep() === "Receiving SUI on Sui", "the bridge has landed on its source chain");
     arrived = true;
     await act(async () => { await form.client.invalidateQueries({ queryKey: ["bridge", "history", BLAST] }); });
     await waitFor(() => calls.arrived === 1, "history confirms arrival");
@@ -1012,7 +1024,10 @@ test("a busy Bridge button stays focusable, so focus has somewhere to come back 
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(form.button().getAttribute("aria-busy"), "true");
     // The line above the button says what the wait is for; the spinner already names it to a screen reader.
-    await waitFor(() => form.container.querySelector("p[aria-hidden=true]")?.textContent === "Confirm in your wallet.", "the wallet prompt renders");
+    const progress = await waitFor(() => form.container.querySelector("[aria-label='Bridge progress']"), "the wallet prompt renders");
+    assert.equal(progress.querySelector("[aria-current=step] small")?.textContent, "Confirm in your wallet.");
+    assert.match(progress.textContent ?? "", /29\.396894949\u00a0SUI/);
+    assert.match(progress.textContent ?? "", /Destination ends in …abab/);
     // Chrome drops focus to the page when a focused button turns natively disabled.
     assert.equal(form.button().hasAttribute("disabled"), false);
     const quotes = calls.quotes.length;
@@ -1355,7 +1370,7 @@ test("direct Fast MCTP explains the estimate and fee change before sending", asy
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
-    assert.equal(form.quoteText(), "You send20 USDC→Estimated receive19.9803 USDCOn Sui");
+    assert.equal(form.quoteText(), "You send20 USDC→Estimated after fees19.9803 USDCOn Sui");
     assert.match(form.text(), /Fee\$0\.02/);
     assert.doesNotMatch(form.text(), /Route|Mayan Blink|Fast MCTP/);
     await form.press();
@@ -1376,9 +1391,9 @@ test("a higher direct estimate cannot replace an auction minimum on the same pre
   try {
     await form.pickUsdc("USDC");
     await form.type("20");
-    assert.match(form.quoteText(), /Minimum receive19 USDCOn SuiRefund if the transfer failsAfter feesTo your Blast walletUSDC/);
+    assert.match(form.quoteText(), /Minimum received after slippage19 USDCOn SuiRefund if the transfer failsAfter feesTo your Blast walletUSDC/);
     await form.press();
-    await waitFor(() => /Estimated receive19\.9803 USDCOn Sui/.test(form.quoteText()), "replacement estimate");
+    await waitFor(() => /Estimated after fees19\.9803 USDCOn Sui/.test(form.quoteText()), "replacement estimate");
     assert.equal(form.button().textContent, "Bridge at new rate");
     assert.equal(calls.sends, 0);
     assert.doesNotMatch(form.quoteText(), /Refund/);
@@ -1477,7 +1492,7 @@ test("signed out with no wallet, any pair shows price, minimum, fee and time, an
     await form.type("0.01");
     const shown = form.text().replaceAll(" ", " ");
     assert.match(shown, /24\.7917/);
-    assert.match(form.quoteText(), /You send0\.01 ETH→Minimum receive24\.4211 SUIOn Sui/);
+    assert.match(form.quoteText(), /You send0\.01 ETH→Minimum received after slippage24\.42112855 SUIOn Sui/);
     assert.match(shown, /Fee\$0\.04/);
     assert.match(shown, /ArrivesAbout 35 s/);
     assert.equal(bodies.length, 1);
@@ -1510,7 +1525,7 @@ for (const [name, failure] of [["Mayan's own 5xx", JSON.stringify({ code: "INTER
     const form = await liveCard(realQuotes(calls), calls);
     try {
       await form.type("0.01");
-      assert.match(form.quoteText(), /Minimum receive/);
+      assert.match(form.quoteText(), /Minimum received after slippage/);
       assert.equal(bodies.length, 2);
     } finally {
       await form.unmount();
@@ -1523,7 +1538,7 @@ test("a dropped connection, as the browser reports it, is asked again", async ()
   const form = await liveCard(funded(calls, [new TypeError("Network request failed"), ETH_TO_SUI]), calls);
   try {
     await form.type("0.01");
-    assert.match(form.quoteText(), /Minimum receive/);
+    assert.match(form.quoteText(), /Minimum received after slippage/);
     assert.equal(calls.quotes.length, 2);
   } finally {
     await form.unmount();

@@ -181,8 +181,14 @@ export function mayanSdk(): BridgeSdk {
       // The explorer may not know a transaction for a few seconds after it is sent.
       if (response.status === 404) return { state: "pending", toAmount: null };
       if (!response.ok) throw new Error(`Mayan explorer ${response.status}`);
-      const swap = (await response.json()) as { clientStatus?: string; toAmount?: string };
-      return { state: transferState(swap.clientStatus), toAmount: swap.toAmount ?? null };
+      const swap = (await response.json()) as { clientStatus?: string; toAmount?: string; sourceTxHash?: string | null };
+      return {
+        state: transferState(swap.clientStatus),
+        toAmount: swap.toAmount ?? null,
+        seenOnSource: hash.startsWith("0x")
+          ? swap.sourceTxHash?.toLowerCase() === hash.toLowerCase()
+          : swap.sourceTxHash === hash,
+      };
     },
   };
 }
