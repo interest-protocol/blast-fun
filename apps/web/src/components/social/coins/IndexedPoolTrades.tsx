@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useQueries, type QueryClient } from "@tanstack/react-query";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -14,6 +14,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { TradeList, TradeListSkeleton, type ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
 import { venueTradeRow, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import styles from "#web/components/launchpad/activity/Activity.module.css";
+import { usePublishWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "#web/components/launchpad/use-market-poll.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -24,6 +25,8 @@ import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_TRADES_LOOKBACK, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const UNAVAILABLE = "Trades couldn’t load";
+const NO_TRADES: readonly ActivityRow[] = [];
+const NO_STREAMED_TRADES: ReadonlyMap<VenuePoolKey, readonly ActivityRow[]> = new Map();
 
 /** One pool's newest swaps; `at`: a checkpoint the read must reach (the pool's stream fence), or null for a poll. */
 async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, at: number | null): Promise<PoolTradesRead> {
@@ -41,7 +44,7 @@ async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, 
  */
 function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], enabled: boolean) {
   const [live, setLive] = useState<Readonly<{ pools: string; live: ReadonlySet<string> }>>({ pools: "", live: new Set() });
-  const [streamed, setStreamed] = useState<Readonly<{ pools: string; rows: readonly ActivityRow[] }>>({ pools: "", rows: [] });
+  const [streamed, setStreamed] = useState({ pools: "", byPool: NO_STREAMED_TRADES });
   const pools = poolKeys.join(",");
   useEffect(() => {
     const hub = enabled && poolKeys.length <= MARKET_STREAM_BUDGET.maxPoolsPerClient ? tabMarketStream() : null;
@@ -51,7 +54,11 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
       client,
       poolKeys,
       read: readRecentPoolTrades,
-      onRow: (row) => setStreamed((held) => ({ pools, rows: withLiveRows(held.pools === pools ? held.rows : [], [row]) })),
+      onRow: (row, poolKey) => setStreamed((held) => {
+        const byPool = new Map(held.pools === pools ? held.byPool : NO_STREAMED_TRADES);
+        byPool.set(poolKey, withLiveRows(byPool.get(poolKey) ?? NO_TRADES, [row]));
+        return { pools, byPool };
+      }),
       onState: (poolKey, state) => setLive((held) => {
         const next = new Set(held.pools === pools ? held.live : []);
         if (state === "live") next.add(poolKey);
@@ -70,17 +77,18 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
   }, [client, pools, enabled]);
   return {
     live: enabled && live.pools === pools ? live.live : new Set<string>(),
-    streamed: streamed.pools === pools ? streamed.rows : [],
+    streamed: streamed.pools === pools ? streamed.byPool : NO_STREAMED_TRADES,
   };
 }
 
-export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: readonly VenuePoolKey[]; units: ActivityUnits }>) {
+export function IndexedPoolTrades({ poolKeys, chartPoolKey, units }: Readonly<{ poolKeys: readonly VenuePoolKey[]; chartPoolKey: VenuePoolKey; units: ActivityUnits }>) {
   const { explorer } = useDevicePrefs();
   const [heldRows, setHeldRows] = useState<readonly ActivityRow[] | null>(null);
   const client = useAppQueryClient();
   const liveScreen = useLiveScreen();
   const { live, streamed } = useLiveTrades(client, poolKeys, liveScreen);
   const polling = indexedPoolPolling(LIVE_POLL_MS);
+  const chartPoolIndex = poolKeys.indexOf(chartPoolKey);
   const query = useQueries({
     queries: poolKeys.map((poolKey) => ({
       queryKey: poolTradesKey(poolKey),
@@ -93,6 +101,7 @@ export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: read
       const failed = results.find((result) => result.isError);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
+        chartRows: results[chartPoolIndex]?.data?.rows ?? NO_TRADES,
         isPending: results.some((result) => result.isPending),
         isError: failed !== undefined,
         error: failed?.error ?? null,
@@ -103,7 +112,11 @@ export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: read
       };
     },
   }, client);
-  const rows = heldRows ?? (query.data ? withLiveRows(query.data.rows, streamed) : undefined);
+  const chartStreamed = streamed.get(chartPoolKey) ?? NO_TRADES;
+  const chartRows = useMemo(() => withLiveRows(query.chartRows, chartStreamed), [query.chartRows, chartStreamed]);
+  usePublishWalletTrades(chartRows);
+
+  const rows = heldRows ?? (query.data ? withLiveRows(query.data.rows, [...streamed.values()].flat()) : undefined);
   if (query.isPending) return <TradeListSkeleton />;
   if (!rows || (query.isError && !rows.length)) {
     return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={() => void query.refetch()}>Try again</Button>}>

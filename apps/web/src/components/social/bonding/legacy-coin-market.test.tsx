@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -158,6 +159,10 @@ test("a refused V1 candle read shows its diagnostic and skips retries without Ab
   assert.equal(reads, 1);
 });
 
+function ChartTrades() {
+  return <output aria-label="Chart trades">{useWalletTrades().map((row) => row.position).join(",")}</output>;
+}
+
 test("a tracked coin shows completed pool swaps with exact coin and SUI amounts while trading is off", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
@@ -189,7 +194,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
-    <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />,
+    <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No swaps indexed yet|Holders|Launch activity/);
@@ -204,6 +209,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Try again");
   assert.ok(retry);
   await act(async () => { retry.click(); await settleQueries(client); });
+  assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
   assert.ok(row?.querySelector('[aria-label="Inspect full ONE amount: 1.234567 ONE"]'));
@@ -219,6 +225,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   reply = Response.json({ trades: [], provenance });
   await refresh();
   assert.equal(document.activeElement, link);
+  assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
   await act(async () => link.blur());
   assert.match(container.textContent ?? "", /No swaps indexed yet/);
 });
@@ -236,10 +243,12 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
     venue_swap: { amount_in: "3000000", amount_out: "1000000000", ref_amount: poolKey.startsWith("cetus:") ? "0" : null, before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: true },
     volume_usd: null, price: null, inputs: null, market_cap: null,
   });
+  const secondary = Promise.withResolvers<void>();
   const seen: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     seen.push(url.pathname);
+    if (url.pathname.includes("/bluefin/")) await secondary.promise;
     const [poolKey, rows] = url.pathname.includes("/cetus/")
       ? [sui.poolKeys[0], [trade(sui.poolKeys[0], "40:1:0:0", 40)]]
       : url.pathname.includes("/bluefin/") ? [sui.poolKeys[1]!, [trade(sui.poolKeys[1]!, "41:1:0:0", 41)]] : [null, null];
@@ -254,13 +263,15 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   await act(async () => root.render(withQueryClient(client,
-    <LegacyCoinScreen {...sui} legacy={false} chart={<div>Coin chart</div>} trade={<div>Swap form</div>} />,
+    <LegacyCoinScreen {...sui} legacy={false} chart={<ChartTrades />} trade={<div>Swap form</div>} />,
   )));
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
-  await act(async () => settleQueries(client));
+  const chartTrades = () => container.querySelector('[aria-label="Chart trades"]')?.textContent;
+  await waitFor(() => chartTrades() === "40:1:0:0", "the chart does not wait for the other pool");
+  await act(async () => { secondary.resolve(); await settleQueries(client); });
   const text = container.textContent ?? "";
-  assert.match(text, /Coin chart/);
+  assert.equal(chartTrades(), "40:1:0:0", "the other pool’s swap does not appear on the chart");
   assert.match(text, /Swap form/);
   assert.doesNotMatch(text, /Graduated/);
   assert.equal(seen.some((path) => path.includes("/discovery")), false, "SUI reads no V1 discovery market");
