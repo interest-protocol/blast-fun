@@ -24,7 +24,8 @@ const now = Math.floor(sample.provenance.timestamp_ms / hour) * hour;
 const cases = [
   { title: "a narrow seeded coin chart applies a better interval without rewriting the URL", scenario: "fit", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "a manual interval wins over an in-flight automatic context read", scenario: "manual", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "a weekly seed probes real minute candles hidden by two broad buckets", scenario: "weekly", controls: { range: "all", interval: "1w" }, candidate: "1m" },
+  { title: "a weekly seed reveals daily trades across both known weeks", scenario: "weekly", controls: { range: "all", interval: "1w" }, candidate: "1d" },
+  { title: "a truncated four-hour detail page preserves the daily intermediate covering both weeks", scenario: "intermediate", controls: { range: "all", interval: "1w" }, candidate: "1d" },
   { title: "100 trades across two recent buckets open older history when it adds visible context", scenario: "tail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
   { title: "a settled phone width refits the desktop chart after a slight width rebound", scenario: "resize", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "panning while a resize candidate loads preserves the inspected chart", scenario: "pan", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
@@ -51,6 +52,7 @@ for (const { title, scenario, controls, candidate } of cases) {
     const gate = Promise.withResolvers<void>();
     let requested = 0;
     let returned = false;
+    let readDetail = false;
     const fetcher = sameOriginFetch(testMarketRoutes("https://infra.test", { apiKey: null, fetch: async input => {
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
@@ -63,11 +65,20 @@ for (const { title, scenario, controls, candidate } of cases) {
         returned = true;
       }
       let times = Array.from({ length: 12 }, (_, i) => now - (24 - i * 2) * hour);
-      if (scenario === "weekly") {
+      if (scenario === "weekly" || scenario === "intermediate") {
         const week = 7 * 24 * hour;
         const monday = Date.UTC(1970, 0, 5);
         const weekStart = Math.floor((now - monday) / week) * week + monday;
-        times = interval === "1w" ? [weekStart - week, weekStart] : Array.from({ length: 12 }, (_, i) => now - (12 - i) * 60_000);
+        const day = 24 * hour;
+        if (interval === "1w") times = [weekStart - week, weekStart];
+        else if (interval === "1d") times = scenario === "weekly"
+          ? Array.from({ length: 8 }, (_, i) => weekStart - week + i * day)
+          : [weekStart - week, weekStart - day, weekStart];
+        else {
+          assert.equal(interval, "4h");
+          readDetail = true;
+          times = Array.from({ length: 9 }, (_, i) => weekStart + i * 4 * hour);
+        }
       }
       if (scenario === "tail") {
         const recent = [now - 23.75 * hour, now - 23.5 * hour];
@@ -122,6 +133,7 @@ for (const { title, scenario, controls, candidate } of cases) {
     }
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
     await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" ? "15m" : candidate), "winning interval", 2_000);
+    if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
     if (scenario === "tail") assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
     assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "5m" : null);
   });

@@ -6,7 +6,7 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, tradedBuckets, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
-import { contextCount, contextProbeInterval } from "./chart-context.ts";
+import { contextImproves, contextProbeInterval } from "./chart-context.ts";
 import { readContextCandidate, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -103,7 +103,7 @@ export function CoinChart({
     if (!result) return;
     const { snapshot: candidate, controls: fitted } = result;
     next = fitted;
-    if (!chosen && contextCount(snapshotTrades(candidate), next, now, width) <= contextCount(traded, controls, now, width)) return;
+    if (!chosen && !contextImproves(snapshotTrades(candidate), next, traded, controls, now, width)) return;
     if (!current() || inspected.current) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
