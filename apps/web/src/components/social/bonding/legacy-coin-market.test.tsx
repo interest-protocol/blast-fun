@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
@@ -465,7 +466,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   });
   await act(async () => root.render(withQueryClient(client,
     <FeelProvider audioContext={audioContext}>
-      <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={null} trade={null} legacy={false} /></LiveScreen>
+      <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>
     </FeelProvider>,
   )));
   document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Shift" }));
@@ -525,7 +526,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await act(async () => {
     oldPoll.resolve(cached);
     await pending;
-    await settleQueries(client);
+    await settleQueries(client, 5_000);
   });
   await waitFor(() => /\+4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
@@ -584,7 +585,14 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   container.setAttribute("data-blast-ui", "");
   container.setAttribute("data-amounts", "hidden");
   audioTime += 1_200;
-  await snapshot(48, [], 48);
+  const secondaryWindow = Array.from({ length: 20 }, (_, index) => ({
+    ...shared(48, "4000000"), cursor: [48, 21 - index, 0, 0].join(":"),
+  }));
+  await snapshot(48, secondaryWindow, 48);
+  assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /48:1:0:0/,
+    "a full secondary-pool window leaves the primary pool's latest chart marker visible");
+  assert.equal(flashes().length, 3);
+  assert.equal(notes, before + 2);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
   assert.equal(notes, before + 3);
   assert.equal(frequencies.at(-1), 590, "a masked large buy uses the regular buy tone");
@@ -595,6 +603,25 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.equal(notes, before + 4);
   assert.equal(frequencies.at(-1), 660, "the same large buy uses the distinct tone when amounts are shown");
   assert.equal(pill()?.hasAttribute("data-large"), true);
+
+  const sharedPrimary = {
+    ...shared(51, pinned.quote_amount), venue: "cetus", pool_id: primary.split(":")[1],
+    quote_type: SUI_COIN_TYPE, side: "buy",
+  };
+  await act(async () => socket.emit("status", { state: "unavailable", pool_key: primary }));
+  await emit({ kind: "swap", swap: sharedPrimary });
+  const primaryMarkers = () => container.querySelector('[aria-label="Chart trades"]')?.textContent?.split(",") ?? [];
+  assert.equal(primaryMarkers().filter((cursor) => cursor.trim() === sharedPrimary.cursor).length, 1,
+    "the chart marks a primary fill delivered by the shared tape while the pool subscription is unavailable");
+  await act(async () => {
+    socket.emit("market", {
+      type: "trade", cursor: sharedPrimary.cursor, checkpoint: 51, timestamp_ms: sharedPrimary.timestamp_ms,
+      provenance: provenance(51), summary: { coin: wal.coinType },
+      trade: { ...pinned, cursor: sharedPrimary.cursor, timestamp_ms: sharedPrimary.timestamp_ms },
+    });
+  });
+  assert.equal(primaryMarkers().filter((cursor) => cursor.trim() === sharedPrimary.cursor).length, 1,
+    "the same primary fill from the pool stream does not add another marker");
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
@@ -713,8 +740,15 @@ for (const symbol of ["DEEP", "WAL"]) {
       <LiveScreen enabled><LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} /></LiveScreen>,
     )));
     const overview = () => container.querySelector('[aria-label="Market overview"]')?.textContent ?? "";
-    const socket = await waitFor(() => live.sockets.find((item) => item.query.getAll("pool").includes(coin.poolKey)), "coin socket", 5_000);
+    const socket = await waitFor(() => live.sockets[0], "coin socket", 5_000);
     const provenance = { network: "mainnet", deployment_fingerprint: null, checkpoint: 50, timestamp_ms: 100, observed_ms: 100, lag_ms: 0 };
+    await act(async () => {
+      socket.emit("hint", { type: "hello", set: true, provenance });
+      if (!socket.query.getAll("pool").includes(coin.poolKey)) {
+        assert.ok(socket.sets().at(-1)?.pools.includes(coin.poolKey));
+        socket.answerSet();
+      }
+    });
     await act(async () => socket.emit("status", { state: "live", pool_key: coin.poolKey, checkpoint: 50, cursor: "50:0:0:0", provenance }));
     const send = (frameCoin: string) => act(async () =>
       socket.emit("stats", {
