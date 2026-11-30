@@ -2,7 +2,7 @@
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { Button, ButtonLink, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -12,6 +12,7 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
@@ -22,22 +23,23 @@ import { CoinCard, type CoinCardProps } from "./CoinCard";
 import styles from "./CoinHome.module.css";
 import { coinsByIdsQuery, discoverQuery, followingCoinsQuery } from "./home-client";
 import { resultsAnnouncement, SORT_LABELS, type HeaderSort } from "./home-state";
-import { addPops, biggestTrade, homeCoinKey, tradeCueOf, type HomeCueTrade, type HomePop } from "./home-model";
+import { homeCoinKey } from "./home-model";
 import { TableFooter } from "./TableFooter";
 import { countWords } from "@blast/core/web/format.ts";
-import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { FeedFreshnessSource } from "../home/feed-freshness";
 import { useHomeRank, type HomeListCoin } from "./use-home-rank";
 import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
-import { homeTrade, newerHomePrice, useHomePrices } from "./use-home-prices";
+import { newerHomePrice, useHomePrices } from "./use-home-prices";
 import { useLiveCoins, type RankedCoin } from "./use-live-coins";
 import { useListedRefresh, useLiveSaleRows } from "./use-live-sale-rows";
 import { useRankMotion } from "./use-rank-motion";
 import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
+import { useHomeSolid } from "./use-home-solid.ts";
+import { solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
+import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 
 function listTiming({ data, isError, isPlaceholderData }: Readonly<{
   data?: Readonly<{ as_of?: AsOf }>;
@@ -151,10 +153,11 @@ function motionKeys(props: ListProps, viewKey: string | undefined, motionVersion
  * With no rows (a `result` in their place) the pager, count go;
  * a settled `empty` result drops the column header and its sorts too.
  */
-export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, pops = NO_POPS, swapping = false, onTradeCue }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** Trades popping on these rows. */ pops?: readonly HomePop[]; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; onTradeCue?: (cue: MarketTradeCue) => void }>) {
+export function CoinList({ coins, props, result, empty = false, end, viewKey, rankings, checkpoint = 0, swapping = false, solidSeed }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; result?: ReactNode; empty?: boolean; end?: ReactNode; viewKey?: string; rankings?: Rankings; checkpoint?: number; /** The previous view's rows, held while the new view loads. */ swapping?: boolean; solidSeed?: ReadonlyMap<string, SolidCue> }>) {
   const motion = motionKeys(props, viewKey, rankings?.motionVersion);
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
   const hasResult = Boolean(result);
+  const { cues, onTradeCue, announcement } = useHomeSolid(coins, props.streamPrices === true && !hasResult && !swapping);
   const latest = useHomePrices(coins, props.streamPrices === true && !hasResult, onTradeCue);
   // Home shows new-coin admissions in the Coins header.
   const slotted = useRankingsSlot(rankings);
@@ -168,10 +171,11 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   return (
     <>
       {controls}
+      <span className="sr-only" role="status" ref={announcement} />
       {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Rows are grid list items that restack on a phone and slide when ranks move; a native table cannot take that layout, so ARIA table roles give the sorted headers their columns. */}
       <div aria-label="Coins" data-timing-state={swapping || props.timingPending ? "pending" : "settled"} data-timing-as-of={props.timingAsOf} data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} data-source={props.source} role="table">
         <ListHead {...head} />
-        <CoinRows pops={pops} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
+        <CoinRows cues={cues} seed={solidSeed} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
       <div data-table-end="">
         {props.rankMetrics ? <p className={styles.rankScope}>DEX trades count Cetus and Bluefin swaps.</p> : null}
@@ -181,25 +185,31 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   );
 }
 
-function CoinRows({ coins, props, latest, checkpoint, pops, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; pops: readonly HomePop[]; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
-  const popsByRow = new Map<string, HomePop[]>();
-  for (const pop of pops) popsByRow.set(pop.coinKey, [...popsByRow.get(pop.coinKey) ?? [], pop]);
+function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; cues: ReadonlyMap<string, SolidCue>; seed?: ReadonlyMap<string, SolidCue>; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
+  const cueFor = (key: string) => {
+    const live = cues.get(key);
+    const quiet = seed?.get(key);
+    return live && (!quiet || compareEventCursors(live.cursor, quiet.cursor) >= 0) ? live : quiet;
+  };
   return <ol aria-busy={swapping || undefined} className={clsx(styles.list, styles.rankedList)} data-swapping={swapping || undefined} data-sort={props.source === "discover" ? props.sort : undefined} ref={list} role="rowgroup" {...rankings?.interactionProps}>
-    {coins.map((coin) => (
-    <CoinCard
+    {coins.map((coin) => {
+      const solid = cueFor(homeCoinKey(coin));
+      const trade = solid?.fresh && solid.receivedAt !== undefined && solid.kind !== "commit"
+        ? { at: solid.receivedAt, direction: solid.kind === "buy" ? 1 as const : -1 as const } : null;
+      return <CoinCard
       key={homeCoinKey(coin)}
       coin={coin}
       rankMetrics={props.rankMetrics}
-      pops={popsByRow.get(homeCoinKey(coin))}
+      solid={solid}
       livePrice={props.streamPrices && !("rankOnly" in coin) ? newerHomePrice(latest, coin, coin.readCheckpoint ?? checkpoint) : undefined}
       nowMs={props.nowMs}
-      trade={props.streamPrices && !("rankOnly" in coin) ? homeTrade(latest, coin) : null}
+      trade={trade}
       marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
       window={props.window}
-    />
-    ))}
+    />;
+    })}
   </ol>;
 }
 
@@ -259,69 +269,6 @@ function holdNewCoins(query: HomeQuery): boolean {
   return query.sort === "newest" && query.page === 1 && query.cursor === null;
 }
 
-/** How long a pop stays on its row: long enough to read the figure, matched by the CSS animation. */
-const HOME_POP_MS = 1_500;
-/** Screen readers hear at most one trade this often: the biggest of its batch. */
-const HOME_POP_ANNOUNCE_MS = 5_000;
-const NO_POPS: readonly HomePop[] = [];
-
-/**
- * The pops showing on the current view's rows. Each batch of trades (`useHomeLive`) is one state update
- * and one timer that clears it; a view change drops every pop of the old view.
- */
-function useHomePops(query: HomeQuery, settled: boolean, showTrades: boolean | undefined, freshness: FeedFreshnessSource | undefined, coins: readonly RankedCoin<HomeListCoin>[], quietRecovery: boolean) {
-  const view = JSON.stringify(query);
-  const [pops, setPops] = useState<{ view: string; showing: readonly HomePop[] }>({ view, showing: NO_POPS });
-  const [announced, setAnnounced] = useState("");
-  const nextAnnounceAt = useRef(0);
-  const queueTrade = useHomeLive(query, settled, freshness, trades => {
-    if (!showTrades) return;
-    const listed = new Map(coins.map(coin => [homeCoinKey(coin), coin.symbol]));
-    const popping = trades.filter(trade => listed.has(trade.coin_key));
-    if (!popping.length) return;
-    setPops(current => {
-      const showing = addPops(current.view === view ? current.showing : NO_POPS, popping);
-      return current.view === view && showing === current.showing ? current : { view, showing };
-    });
-    // Trade ids are unique (`useHomeLive` reports each once), so the batch's ids name exactly the pops it added.
-    const batch = new Set(popping.map(trade => trade.activity_id));
-    const now = performance.now();
-    const loudest = biggestTrade(popping);
-    const announcing = loudest !== undefined && now >= nextAnnounceAt.current;
-    if (announcing) {
-      nextAnnounceAt.current = now + HOME_POP_ANNOUNCE_MS;
-      setAnnounced(tradeAnnouncement(listed.get(loudest.coin_key)!, loudest));
-    }
-    // A timer that outlives the list sets state nothing reads; React ignores it.
-    window.setTimeout(() => {
-      setPops(current => current.showing.some(pop => batch.has(pop.id)) ? { ...current, showing: current.showing.filter(pop => !batch.has(pop.id)) } : current);
-      // Cleared by the batch that set it, so the same words later are announced again.
-      if (announcing) setAnnounced("");
-    }, HOME_POP_MS);
-  }, undefined, quietRecovery);
-  const byType = useMemo(() => new Map(coins.map(coin => [coinKey(coin.coin_type), coin])), [coins]);
-  const receiveCue = (cue: MarketTradeCue) => {
-    const row = byType.get(cue.coin_type);
-    if (!row) return;
-    queueTrade({
-      coin_key: homeCoinKey(row), activity_id: cue.cursor, side: cue.side,
-      occurred_at_ms: cue.timestamp_ms, quote_atoms: cue.quote_atoms,
-      quote_symbol: null, quote_decimals: null, usd: cue.usd,
-    });
-  };
-  return {
-    pops: settled && pops.view === view ? pops.showing : NO_POPS,
-    announced,
-    onTradeCue: settled && showTrades ? receiveCue : undefined,
-  };
-}
-
-/** One trade as a screen reader hears it: `JOEY buy for $42`. */
-function tradeAnnouncement(symbol: string, trade: HomeCueTrade): string {
-  const cue = tradeCueOf(trade);
-  return cue ? `${symbol} ${trade.side} for ${cue.text.slice(1)}` : "";
-}
-
 function discoverListResult(
   loaded: boolean,
   hasCoins: boolean,
@@ -361,7 +308,11 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined }, client);
   useSortPrefetch(query);
   const { coins, data, previous, rank, rankings, settled, swapping } = useDiscoverRows(query, read, props.trading);
-  const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins, rank.enabled);
+  useHomeLive(query, settled !== undefined, freshness, undefined, undefined, rank.enabled);
+  const solidSeed = useMemo(() => new Map((settled?.recent_buys ?? []).flatMap((trade) => {
+    const amount = solidNativeAmount(trade.quote_atoms, trade.quote_decimals, trade.quote_symbol ?? "");
+    return amount ? [[trade.coin_key, { cursor: trade.activity_id, kind: "buy", amount, fresh: false }] as const] : [];
+  })), [settled]);
   useLastPage(props.page, settled?.pages, props.onPage);
 
   const refresh = () => void read.refetch({ cancelRefetch: false });
@@ -371,13 +322,11 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
 
   return (
     <>
-      <span className="sr-only" role="status">{announced}</span>
       {data && !swapping ? <ResultsAnnouncement props={props} count={data.total} pages={data.pages} quiet={rank.enabled} /> : null}
       <FreshnessNote asOf={(settled ?? previous)?.as_of} />
       <CoinList
         checkpoint={previous?.as_of?.checkpoint}
-        pops={pops}
-        onTradeCue={onTradeCue}
+        solidSeed={solidSeed}
         rankings={rankings}
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}

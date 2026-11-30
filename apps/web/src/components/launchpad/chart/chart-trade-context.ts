@@ -19,6 +19,7 @@ export type ChartTradeSource = Readonly<{
   symbol: string;
   quoteType?: string | null;
   tradeUsd?: string | null;
+  venue?: string;
   placement?: TradePlacement;
 }> & (
   | Readonly<{ poolKey: string; trade: ChartTrade | null }>

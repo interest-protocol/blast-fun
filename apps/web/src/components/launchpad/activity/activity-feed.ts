@@ -43,6 +43,8 @@ export type ActivityFeedState = Readonly<{
   activity: ListState<ActivityRow>;
   /** Provisional rows from the market stream that no first-page read has answered for yet, newest first. */
   live: readonly ActivityRow[];
+  /** Only a foreground stream trade may animate the compact tape, even after HTTP confirms its row. */
+  latestFreshTrade: string | null;
   flow: FlowState;
   pending: ActivityPending;
 }>;
@@ -61,7 +63,7 @@ export type ActivityFeed = Readonly<{
   /** Shows the newer first page a refresh offered, replacing the list's loaded pages. */
   showNewer: () => void;
   /** Adds a provisional row from a trade frame (`activity-live.ts`); a list cut at a link takes none. True when a held row gave way to the cap. */
-  addLive: (row: ActivityRow) => boolean;
+  addLive: (row: ActivityRow, historical?: boolean) => boolean;
   /** The checkpoint the list's last first-page answer reflects; null before one. */
   readThrough: () => number | null;
 }>;
@@ -134,6 +136,7 @@ export function createActivityFeed(options: Readonly<{
   let current: ActivityFeedState = {
     activity: seed ? afterRefresh(initial, seed, activityKey) : initial,
     live: [],
+    latestFreshTrade: null,
     flow: INITIAL_FLOW,
     pending: null,
   };
@@ -215,14 +218,15 @@ export function createActivityFeed(options: Readonly<{
     more,
     // Shown newer rows replace the list: provisional rows they cover go with it.
     showNewer: () => update((state) => ({ ...state, activity: showNewer(state.activity) })),
-    addLive: (row) => {
+    addLive: (row, historical = false) => {
       if (start !== null) return false;
       let overflowed = false;
       update((state) => {
         if (state.live.some((held) => held.position === row.position) || covered(state.activity, row)) return state;
         const live = [...state.live, row].sort((left, right) => compareEventCursors(right.position, left.position));
         overflowed = live.length > LIVE_ROWS_MAX;
-        return { ...state, live: live.slice(0, LIVE_ROWS_MAX) };
+        const latestFreshTrade = !historical && live[0] === row ? row.position : state.latestFreshTrade;
+        return { ...state, live: live.slice(0, LIVE_ROWS_MAX), latestFreshTrade };
       });
       return overflowed;
     },

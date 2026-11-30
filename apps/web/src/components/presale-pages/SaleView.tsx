@@ -1,5 +1,8 @@
 "use client";
 
+import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { useCommitmentCues } from "./use-commitment-cues.ts";
+
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
@@ -437,6 +440,7 @@ function RaiseTiles({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now
  */
 function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; timingPending: boolean }>) {
   const sale = detail.presale;
+  const commitments = useCommitmentCues([sale]);
   const funding = fundingState(detail, now);
   const quote = quoteOf(sale);
   const tiny = tinySaleFunding(sale);
@@ -452,6 +456,7 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
         <b className="num">{pending ? target : tiny?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
         <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
+        <SolidActivity cue={sale.phase === "open" ? commitments.get(sale.presale_id) ?? null : null} />
       </span>
       {pending ? null : (
         <div className={cx("sale-raise-progress")}>

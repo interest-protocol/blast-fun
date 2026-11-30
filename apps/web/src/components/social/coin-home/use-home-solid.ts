@@ -1,0 +1,130 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+
+import { tabActivityHints } from "../home/activity-hints.ts";
+import type { FreshnessHint } from "../home/feed-freshness.ts";
+import { homeCoinKey } from "./home-model.ts";
+import type { HomeListCoin } from "./use-home-rank.ts";
+
+const MAX_REMEMBERED_ROWS = 128;
+const ANNOUNCE_GAP_MS = 5_000;
+const ANNOUNCE = { buy: "New buy", sell: "New sell", commit: "New presale commitment" };
+
+export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
+  const [cues, setCues] = useState<ReadonlyMap<string, SolidCue>>(() => new Map());
+  const announcement = useRef<HTMLSpanElement>(null);
+  const push = useRef<(key: string, cue: SolidCue, timestamp: number) => void>(null);
+  const fromHint = useEffectEvent(({ trade, commitment }: FreshnessHint) => {
+    if (commitment) {
+      const row = coins.find((coin) => coin.presale_id === commitment.presaleId);
+      if (row?.lifecycle !== "open" || "rankOnly" in row || coinKey(row.quote.type) !== coinKey(commitment.quoteType)) return;
+      const amount = solidNativeAmount(commitment.quoteAtoms, row.quote.decimals, row.quote.symbol);
+      if (amount) push.current?.(homeCoinKey(row), { cursor: commitment.cursor, kind: "commit", amount, fresh: true }, commitment.timestampMs);
+      return;
+    }
+    if (!trade?.timestampMs || !trade.kind || !trade.quoteAtoms || !trade.quoteType) return;
+    const row = coins.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) ||
+      (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
+    // Launches and sales use the classified activity cursor; external pools use individual swaps.
+    if (!row || "rankOnly" in row || (row.launch_id === null && row.presale_id === null)) return;
+    const quote = createQuoteOf(trade.quoteType);
+    const amount = solidNativeAmount(trade.quoteAtoms, quote?.decimals ?? null, quote?.symbol ?? "");
+    if (amount) push.current?.(homeCoinKey(row), {
+      cursor: trade.cursor, kind: trade.kind === "trade_buy" ? "buy" : "sell", amount,
+      fresh: true, large: solidLarge(trade.usd), venue: trade.venue,
+    }, trade.timestampMs);
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const hints = tabActivityHints();
+    let visibleSince = Date.now();
+    let announcedAt = -Infinity;
+    let timer: number | undefined;
+    const pending = new Map<string, SolidCue>();
+    const seen = new Map<string, SolidCue>();
+    const clear = () => {
+      if (timer !== undefined) window.cancelAnimationFrame(timer);
+      timer = undefined;
+      pending.clear();
+      visibleSince = Date.now();
+    };
+    push.current = (key, cue, timestamp) => {
+      if (document.hidden || !solidFresh(timestamp, Date.now(), visibleSince)) return;
+      const current = pending.get(key);
+      if (current && compareEventCursors(current.cursor, cue.cursor) >= 0) return;
+      pending.set(key, { ...cue, receivedAt: performance.now() });
+      timer ??= window.requestAnimationFrame(() => {
+        const batch = [...pending];
+        timer = undefined;
+        pending.clear();
+        const now = Date.now();
+        const eligible = batch.filter(([key, item]) => {
+          const prior = seen.get(key);
+          return !prior || compareEventCursors(prior.cursor, item.cursor) < 0;
+        });
+        const featured = eligible.find(([, item]) => item.large) ?? eligible[0];
+        if (featured && now - announcedAt >= ANNOUNCE_GAP_MS && announcement.current) {
+          announcedAt = now;
+          announcement.current.replaceChildren(ANNOUNCE[featured[1].kind]);
+        }
+        for (const [row, item] of eligible) seen.set(row, item);
+        for (const key of seen.keys()) {
+          if (seen.size <= MAX_REMEMBERED_ROWS) break;
+          seen.delete(key);
+        }
+        setCues((previous) => {
+          const next = new Map(previous);
+          for (const [row, item] of batch) {
+            const prior = next.get(row);
+            if (prior && compareEventCursors(prior.cursor, item.cursor) >= 0) continue;
+            next.delete(row);
+            next.set(row, item);
+          }
+          for (const key of next.keys()) {
+            if (next.size <= MAX_REMEMBERED_ROWS) break;
+            next.delete(key);
+          }
+          return next;
+        });
+      });
+    };
+    const stop = hints?.subscribeHints((hint) => fromHint(hint));
+    const stopDemand = hints?.subscribe("home-solid", () => {}, () => false);
+    document.addEventListener("visibilitychange", clear);
+    return () => {
+      clear();
+      push.current = null;
+      document.removeEventListener("visibilitychange", clear);
+      stop?.();
+      stopDemand?.();
+    };
+  }, [enabled]);
+
+  const onTradeCue = !enabled ? undefined : (trade: MarketTradeCue) => {
+    const row = coins.find((coin) => coinKey(coin.coin_type) === trade.coin_type);
+    if (!row || !trade.quote_type || row.presale_id !== null) return;
+    if ("rankOnly" in row) {
+      if (trade.source !== "coin_swap") {
+        // Older readers can only identify a rank entrant by its catalogued pool and quote.
+        const pool = indexedPoolCoin(row.coin_type);
+        if (!pool || !trade.pool_key || !pool.poolKeys.some((key) => key === trade.pool_key) ||
+          coinKey(pool.quote.coinType) !== coinKey(trade.quote_type)) return;
+      }
+    } else if (row.launch_id !== null) return;
+    const quote = createQuoteOf(trade.quote_type) ?? (trade.source === "coin_swap" ? coreCoin(trade.quote_type) : undefined);
+    const amount = solidNativeAmount(trade.quote_atoms, quote?.decimals ?? null, quote?.symbol ?? "");
+    if (!amount && trade.source !== "coin_swap") return;
+    push.current?.(homeCoinKey(row), {
+      cursor: trade.cursor, kind: trade.side, amount, fresh: true,
+      large: solidLarge(trade.usd), venue: trade.pool_key?.split(":")[0],
+    }, trade.timestamp_ms);
+  };
+  return { cues, onTradeCue, announcement };
+}

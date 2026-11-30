@@ -51,7 +51,7 @@ type Options = Readonly<{
   livePolls?: boolean;
   retryReadErrors?: boolean;
   onSection: (poolKey: string, section: Section<PoolCandlePage>, migration: MigrationMarker | null) => void;
-  onStatus: (status: ChartStreamStatus) => void;
+  onStatus?: (status: ChartStreamStatus) => void;
   hub?: MarketStreamHub | null;
   visible?: () => boolean;
   schedule?: (run: () => void, ms: number) => () => void;
@@ -121,7 +121,7 @@ export class ChartStream {
           frame: (frame, chars) => this.frame(frame, chars),
         },
       });
-    } else this.options.onStatus("unavailable");
+    } else this.options.onStatus?.("unavailable");
     // HTTP remains the fallback and periodically observes indexer lag/corrections during quiet markets.
     const reads = this.visible() ? [...this.pools].filter(([, pool]) => pool.page === null).map(([key]) => this.load(key)) : [];
     if (!this.options.pollMs || !reads.length) this.poll();
@@ -139,7 +139,7 @@ export class ChartStream {
       pool.cancelRetry?.();
       this.invalidatePrice(key);
     }
-    this.options.onStatus("paused");
+    this.options.onStatus?.("paused");
   }
 
   async refresh(): Promise<void> {
@@ -195,10 +195,10 @@ export class ChartStream {
     // Back to `live` (the relay's upstream is fresh again) with every pool still following its fence:
     // no new fence or read comes, so the chart streams again here.
     if (state === "live") {
-      if (this.caughtUp()) this.options.onStatus("streaming");
+      if (this.caughtUp()) this.options.onStatus?.("streaming");
       return;
     }
-    this.options.onStatus(chartStatus(state));
+    this.options.onStatus?.(chartStatus(state));
   }
 
   private poolState(key: string, state: MarketStreamState): void {
@@ -213,12 +213,13 @@ export class ChartStream {
       return;
     }
     // A result held only by the live stream ends with it; the reads that now run bring a proven one.
-    if (state !== "live" && pool.priceHeld && !pool.parked) this.invalidatePrice(key);
+    const lostSocket = state === "connecting" || state === "reconnecting";
+    if (!lostSocket && state !== "live" && pool.priceHeld && !pool.parked) this.invalidatePrice(key);
     if (state === "live") this.holdLiveEmptyPrice(key, pool);
     // `live` brings a fence; `stale` keeps it (frames may pause, polls run meanwhile).
     if (state === "live" || state === "stale" || pool.fence === null) return;
     // The socket went away: the fence ends with it, and what follows it is no longer current.
-    if (state === "connecting" || state === "reconnecting") this.unfence(key);
+    if (lostSocket) this.unfence(key);
     // The relay re-fences the pool, does not know it, or serves other pools: the polls carry it,
     // and the history and price on screen stay.
     else this.dropFence(pool);
@@ -233,7 +234,7 @@ export class ChartStream {
       pool.priceMissing = priceMissing;
       pool.cutoff = null;
       pool.buffered = [];
-      this.options.onStatus("recovering");
+      this.options.onStatus?.("recovering");
       // A history read that already holds the pool's last event before this fence is the stream's
       // start: no second read (the chart opened, or its interval changed, and the read beat the
       // fence, or the pool did not trade between the read and the fence).
@@ -280,8 +281,11 @@ export class ChartStream {
   private unfence(key: string): void {
     const pool = this.pools.get(key)!;
     this.voidReads(pool);
-    this.invalidatePrice(key);
-    this.markStale(key);
+    const read = chartPriceRead(key);
+    if (!read || read.price === null) return this.invalidatePrice(key);
+    pool.cancelPriceExpiry?.();
+    pool.cancelPriceExpiry = null;
+    publishChartPrice(key, { ...read, behindFence: true, quiet: true });
   }
 
   /** The shown history is no longer proven current: it stays on screen, marked delayed. */
@@ -322,7 +326,7 @@ export class ChartStream {
       pool.section = { ...pool.section, state: "stale", reason: "stream-recovery" };
       this.options.onSection(key, pool.section, pool.page?.migration ?? null);
     }
-    this.options.onStatus("recovering");
+    this.options.onStatus?.("recovering");
     this.retry(key);
   }
 
@@ -364,17 +368,25 @@ export class ChartStream {
       }
     } catch {
       if (!current()) return;
-      pool.parked = false;
-      // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
-      // the next tick reads again.
-      if (pool.cutoff !== null) return;
-      this.options.onSection(key, { state: "unavailable", reason: "stream-history-unavailable" }, null);
-      this.options.onStatus("unavailable");
-      this.invalidatePrice(key);
-      if (this.options.retryReadErrors !== false) this.retry(key);
+      this.readFailed(key, pool);
     } finally {
       if (generation === this.generation && poolGeneration === pool.generation) pool.loading = false;
     }
+  }
+
+  private readFailed(key: string, pool: Pool): void {
+    const recovering = !pool.parked && pool.page !== null &&
+      (pool.state === "connecting" || pool.state === "reconnecting" || pool.state === "recovering");
+    pool.parked = false;
+    // Shown history follows the stream, which keeps it current: a failed read changes nothing, and
+    // the next tick reads again.
+    if (pool.cutoff !== null) return;
+    if (!recovering) {
+      this.options.onSection(key, { state: "unavailable", reason: "stream-history-unavailable" }, null);
+      this.options.onStatus?.("unavailable");
+      this.invalidatePrice(key);
+    }
+    if (this.options.retryReadErrors !== false) this.retry(key);
   }
 
   private adoptRead(key: string, answer: ChartPoolRead, required: number): void {
@@ -398,7 +410,7 @@ export class ChartStream {
       this.options.onSection(key, answer.section, null);
       this.invalidatePrice(key);
     }
-    this.options.onStatus("recovering");
+    this.options.onStatus?.("recovering");
     this.retry(key);
   }
 
@@ -431,7 +443,7 @@ export class ChartStream {
       for (const item of buffered) this.apply(key, item.frame, item.chars, false);
     }
     this.publishPool(key);
-    if (follow && this.caughtUp()) this.options.onStatus("streaming");
+    if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
   }
 
   /** Every pool follows its fence on top of history that reaches it. */
@@ -552,7 +564,7 @@ export class ChartStream {
         : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: pool.page, provenance: frame.provenance };
       if (pool.section.state === "stale") this.invalidatePrice(key);
       this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined
-        ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance }
+        ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance, ...(frame.type !== "trade" || frame.historical ? { quiet: true } : {}) }
         : pool.section.state === "empty" ? { price: null, provenance: frame.provenance } : null);
       this.pending.add(key);
       if (publish) this.queuePublish();

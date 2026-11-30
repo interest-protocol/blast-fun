@@ -1,6 +1,6 @@
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { homeRankSnapshotSchema, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
-import { coinStatsFrameSchema, displayPriceCoinSchema, displayPriceFrameSchema, marketTradeCueSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -31,14 +31,13 @@ import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/m
 export type MarketStreamState = "connecting" | "live" | "stale" | "recovering" | "reconnecting" | "paused" | "unavailable" | "over_budget";
 
 /** A pool trade as its frame carried it. `summary` is the frame's pool summary, not validated here. */
-export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade: PoolTrade; summary: unknown }>;
+export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade: PoolTrade; summary: unknown; historical?: true }>;
 
 export type FenceDetail = Readonly<{ lastEvent: number; priceMissing?: true; tapeResumed?: true }>;
 
 export type MarketStreamListener = Readonly<{
   /**
-   * The subscription's summary: `live` while every pool it asked for is live (a price- or
-   * presale-only subscription: while the socket is up), else its least live pool's state.
+   * The least ready requested topic. Prices require a usable price and presales require their fence.
    * Screens over several pools use `pool` instead.
    */
   state: (state: MarketStreamState) => void;
@@ -56,11 +55,13 @@ export type MarketStreamListener = Readonly<{
   trade?: (trade: MarketTrade) => void;
   prices?: (frame: DisplayPriceFrame) => void;
   tradeCue?: (cue: MarketTradeCue) => void;
+  /** The shared recent window after a complete reset or one new chronological row. */
+  coinTape?: (swaps: readonly MarketCoinSwap[], fresh: MarketCoinSwap | null, coverage: CoinTapeCoverage) => void;
   /** The coin's latest market stats for a fenced pool; a later one replaces it, and a late subscriber gets the latest. */
   stats?: (frame: CoinStatsFrame) => void;
   homeRank?: (snapshot: HomeRankSnapshot, catchUp: boolean) => void;
   discovery?: (page: DiscoveryResponse) => void;
-  presale?: (frame: PresaleMarketFrame) => void;
+  presale?: (frame: PresaleMarketFrame, historical?: boolean) => void;
   presaleReady?: (checkpoint: number | null) => void;
 }>;
 
@@ -68,6 +69,7 @@ export type MarketStreamRequest = Readonly<{
   pools: readonly string[];
   priceCoins?: readonly string[];
   presale?: string;
+  swapCoin?: string;
   homeRank?: true;
   discovery?: true;
   expected: ExpectedDeployment | null;
@@ -129,9 +131,9 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
  * `refences`: local re-fences in a row (bad or oversized frames); `cancelRefence` is the one waiting
  * its backoff, `cancelCalm` resets the count once a fence holds.
  */
-type Pool = { fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
+type Pool = { fence: number | null; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; priceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
-type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean }>;
+type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean; swapCoin?: string }>;
 const NO_TOPICS: Topics = { pools: [], priceCoins: [], presale: null };
 /** A presale the tab no longer wants while the socket still streams it: wanted again before the relay drops it, it needs no new pong. */
 type LeavingPresale = { id: string; fence: number | null; seen: number };
@@ -142,15 +144,20 @@ type LeavingPresale = { id: string; fence: number | null; seen: number };
  * `set` answer, and its pongs are ignored until then.
  * `upstream`: what the relay last said about its own upstream (`recovering` while it reconnects, `stale` while it lags).
  */
+type TapeSnapshotFrame = Extract<MarketCoinTapeFrame, { kind: "snapshot" }>;
+export type CoinTapeCoverage = Readonly<{ fromCheckpoint: number; throughCheckpoint: number }>;
+type CoinTape = CoinTapeCoverage & Readonly<{ swaps: readonly MarketCoinSwap[] }>;
+type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }>;
 type Connection = {
-  pools: Map<string, Pool>; priceCoins: Set<string>; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
+  pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Set<string>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: number; rankSnapshot?: HomeRankSnapshot;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
   tradeCues?: boolean; tradeCuesSupported?: boolean;
+  swapCoin?: string; coinTapeSupported?: boolean; coinTape?: CoinTape; coinTapeAssembly?: TapeAssembly;
   source: MarketEventSource | null; hello: boolean; upstream: "ok" | "recovering" | "stale"; unavailableLast: boolean;
   held: Topics; sent: (Topics & { seq: number }) | null; settable: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
-type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean; expected: ExpectedDeployment | null };
+type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; tradeCues?: boolean; swapCoin?: string; expected: ExpectedDeployment | null };
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
 type Socket = "connecting" | "open" | "reconnecting" | "paused" | "refused";
 
@@ -200,7 +207,7 @@ function sameExpected(left: ExpectedDeployment | null, right: ExpectedDeployment
 }
 
 function nothingWanted(wanted: Wanted): boolean {
-  return !wanted.pools.length && !wanted.priceCoins.size && !wanted.presale && !wanted.discovery && !wanted.homeRank;
+  return !wanted.pools.length && !wanted.priceCoins.size && !wanted.presale && !wanted.discovery && !wanted.homeRank && !wanted.swapCoin;
 }
 
 function wantedTopics(wanted: Wanted): Topics {
@@ -208,7 +215,7 @@ function wantedTopics(wanted: Wanted): Topics {
 }
 
 function topics(connection: Connection): Topics {
-  return { pools: [...connection.pools.keys()], priceCoins: [...connection.priceCoins], presale: connection.presale ?? null, homeRank: connection.homeRank && connection.homeRankSupported, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported };
+  return { pools: [...connection.pools.keys()], priceCoins: [...connection.priceCoins], presale: connection.presale ?? null, homeRank: connection.homeRank && connection.homeRankSupported, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported, swapCoin: connection.coinTapeSupported ? connection.swapCoin : undefined };
 }
 
 /** The pools the socket holds or was last asked for. */
@@ -221,16 +228,35 @@ function sameTopics(left: Topics, right: Topics): boolean {
     const other = new Set(b);
     return a.length === b.length && a.every((item) => other.has(item));
   };
-  return !!left.homeRank === !!right.homeRank && !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
+  return !!left.homeRank === !!right.homeRank && !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && left.swapCoin === right.swapCoin && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
 }
 
 /** The `held` of a `set` answer, or null when it is not one. */
 function readHeld(value: unknown): Topics | null {
   const strings = (list: unknown): list is string[] => Array.isArray(list) && list.every((item) => typeof item === "string");
   if (value === null || typeof value !== "object") return null;
-  const { pools, price_coins: priceCoins, presale, discovery, home_rank: homeRank, trade_cues: tradeCues } = value as Record<string, unknown>;
+  const { pools, price_coins: priceCoins, presale, discovery, home_rank: homeRank, trade_cues: tradeCues, swap_coin: swapCoin } = value as Record<string, unknown>;
   if (!strings(pools) || !strings(priceCoins) || (presale !== null && typeof presale !== "string")) return null;
-  return { pools, priceCoins, presale, homeRank: homeRank === true, discovery: discovery === true, tradeCues: tradeCues === true };
+  const swap = displayPriceCoinSchema.optional().safeParse(swapCoin);
+  if (!swap.success) return null;
+  return { pools, priceCoins, presale, homeRank: homeRank === true, discovery: discovery === true, tradeCues: tradeCues === true, swapCoin: swap.data };
+}
+
+function assembleCoinTape(part: TapeSnapshotFrame, pending?: TapeAssembly): TapeAssembly | undefined {
+  const prior = part.part === 0 ? undefined : pending;
+  const throughCheckpoint = part.complete_checkpoint ?? part.checkpoint;
+  if (throughCheckpoint < part.from_checkpoint || throughCheckpoint > part.checkpoint || part.part !== (prior?.nextPart ?? 0)) return;
+  if (prior && (prior.checkpoint !== part.checkpoint || prior.throughCheckpoint !== throughCheckpoint || prior.fromCheckpoint !== part.from_checkpoint)) return;
+  const swaps = [...prior?.swaps ?? [], ...part.swaps];
+  if (swaps.length > COIN_SWAP_TAPE_LIMIT || (!part.last && !part.swaps.length)) return;
+  if (swaps.some((swap, index) => {
+    const checkpoint = cursorCheckpoint(swap.cursor);
+    const last = swaps[index - 1];
+    return swap.coin_type !== part.coin || checkpoint === null || checkpoint < part.from_checkpoint || checkpoint > part.checkpoint || (
+      last !== undefined && compareEventCursors(last.cursor, swap.cursor) <= 0
+    );
+  })) return;
+  return { checkpoint: part.checkpoint, throughCheckpoint, fromCheckpoint: part.from_checkpoint, nextPart: part.part + 1, swaps };
 }
 
 function fitsExpected(request: MarketStreamRequest, expected: ExpectedDeployment | null): boolean {
@@ -294,6 +320,57 @@ function parseFrames(wire: Record<string, unknown>, key: string, expected: Expec
   return { frames, frame: shared ?? frames[0]?.[1] };
 }
 
+function parseRecoveredTape(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null) {
+  const provenance = parseInfraProvenance(wire.provenance);
+  if (deploymentMismatch(provenance, expected) || provenance.checkpoint === null) throw new Error("Invalid tape source");
+  const through = provenance.checkpoint;
+  const { trades } = parsePoolTradesPage(key, { trades: wire.trades });
+  return [...trades].reverse().map((trade) => {
+    const checkpoint = cursorCheckpoint(trade.cursor);
+    if (checkpoint === null || checkpoint > through) throw new Error("Invalid tape checkpoint");
+    return { trade, checkpoint };
+  });
+}
+
+function withinReplay(pool: Pool, cursor: string): boolean {
+  return pool.replayThrough !== undefined && compareEventCursors(cursor, pool.replayThrough) <= 0;
+}
+
+function topicStates(connection: Connection, request: MarketStreamRequest, prices: ReadonlySet<string>): MarketStreamState[] {
+  const states: MarketStreamState[] = [];
+  if (request.presale) states.push(presaleTopicState(connection, request.presale));
+  if ([...prices].some((coin) => !connection.held.priceCoins.includes(coin) || !connection.readyPrices.has(coin) || !connection.priceValues.has(coin))) states.push("recovering");
+  if (request.discovery) states.push(discoveryState(connection));
+  if (request.swapCoin) states.push(coinTapeState(connection, request.swapCoin));
+  if (request.homeRank) states.push(!connection.homeRankSupported ? "unavailable" : connection.rankSnapshot ? "live" : "recovering");
+  return states;
+}
+
+function coinTapeState(connection: Connection, coin: string): MarketStreamState {
+  if (coin !== connection.swapCoin) return "over_budget";
+  if (!connection.coinTapeSupported) return "unavailable";
+  if (connection.upstream === "stale") return "stale";
+  if (connection.held.swapCoin !== coin || !connection.coinTape || connection.upstream !== "ok") return "recovering";
+  return "live";
+}
+
+function presaleTopicState(connection: Connection, presale: string): MarketStreamState {
+  if (connection.upstream === "stale") return "stale";
+  if (connection.upstream !== "ok" || connection.presaleFence === null || connection.held.presale !== presale) return "recovering";
+  return "live";
+}
+
+function discoveryState(connection: Connection): MarketStreamState {
+  if (!connection.discoverySupported) return "unavailable";
+  if (connection.upstream !== "ok") return connection.upstream;
+  if (connection.discoveryPages.size !== 2 || [...connection.discoveryPages.values()].some(({ page }) => page.section.state === "unavailable")) return "recovering";
+  return "live";
+}
+
+function marketTrade(frame: Extract<ChartFrame, { type: "trade" }>, pool: Pool, historical: boolean): MarketTrade {
+  return { poolKey: frame.poolKey, checkpoint: frame.checkpoint, trade: frame.trade, summary: pool.summary, ...(historical ? { historical: true } : {}) };
+}
+
 /** A frame with nothing to deliver still moves the pool's checkpoint on. */
 function passed(pool: Pool, checkpoint: number | null): void {
   if (checkpoint === null) return;
@@ -315,7 +392,7 @@ function fencedPool(connection: Connection, key: string, checkpoint: number | nu
 }
 
 /** The checkpoint of a frame's cursor, or null when it names none. */
-function cursorCheckpoint(value: unknown): number | null {
+export function cursorCheckpoint(value: unknown): number | null {
   if (typeof value !== "string" || !EVENT_CURSOR.test(value)) return null;
   const checkpoint = Number(value.split(":")[0]);
   return Number.isSafeInteger(checkpoint) ? checkpoint : null;
@@ -343,7 +420,7 @@ function emptyPool(coin: string | null, awaiting = false): Pool {
 function unfence(pool: Pool, relay: Pool["relay"]): void {
   pool.cancelRefence?.();
   pool.cancelCalm?.();
-  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, tapeResumed: undefined, relay });
+  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, replayThrough: undefined, tapeResumed: undefined, relay });
 }
 
 /**
@@ -389,9 +466,10 @@ export class MarketStreamHub {
   }
 
   subscribe(request: MarketStreamRequest): MarketStreamSubscription {
-    const { pools, priceCoins = [], presale } = request;
-    if ((!pools.length && !priceCoins.length && presale === undefined && request.discovery !== true && request.homeRank !== true) ||
+    const { pools, priceCoins = [], presale, swapCoin } = request;
+    if ((!pools.length && !priceCoins.length && presale === undefined && swapCoin === undefined && request.discovery !== true && request.homeRank !== true) ||
       (presale !== undefined && !SUI_OBJECT_ID_PATTERN.test(presale)) ||
+      (swapCoin !== undefined && !displayPriceCoinSchema.safeParse(swapCoin).success) ||
       pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient || new Set(pools).size !== pools.length || pools.some((pool) => !POOL_KEY.test(pool)) ||
       priceCoins.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient || new Set(priceCoins).size !== priceCoins.length ||
       priceCoins.some((coin) => !displayPriceCoinSchema.safeParse(coin).success)) {
@@ -466,7 +544,8 @@ export class MarketStreamHub {
     const discovery = this.subscribers.some(({ request }) => request.discovery && fitsExpected(request, expected));
     const homeRank = this.subscribers.some(({ request }) => request.homeRank && fitsExpected(request, expected));
     const tradeCues = this.subscribers.some(({ request }) => request.priceCoins?.length && request.listener.tradeCue && fitsExpected(request, expected));
-    return { pools: [...pools], priceCoins, presale, discovery, homeRank, tradeCues, expected };
+    const swapCoin = this.subscribers.find(({ request }) => request.swapCoin && fitsExpected(request, expected))?.request.swapCoin;
+    return { pools: [...pools], priceCoins, presale, discovery, homeRank, tradeCues, swapCoin, expected };
   }
 
   /** Each pool's coin, as its subscribers name it. */
@@ -503,7 +582,7 @@ export class MarketStreamHub {
   private linger(): void {
     if (!this.connection) return this.close();
     // Release the page's trade topics as soon as it leaves, even while the socket lingers.
-    if (this.connection.tradeCues || this.connection.homeRank) this.empty(this.connection);
+    if (this.connection.tradeCues || this.connection.homeRank || this.connection.swapCoin) this.empty(this.connection);
     this.cancelLinger ??= this.deps.schedule(() => {
       this.cancelLinger = null;
       const connection = this.connection!;
@@ -553,8 +632,8 @@ export class MarketStreamHub {
     const refused = this.socket === "refused" && this.cancelReconnect !== null;
     this.drop();
     this.connection = {
-      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, presale: wanted.presale,
-      discovery: wanted.discovery, discoveryPages: new Map(), homeRank: wanted.homeRank, tradeCues: wanted.tradeCues,
+      pools: new Map(wanted.pools.map((pool) => [pool, emptyPool(current?.pools.get(pool)?.coin ?? null)])), priceCoins: wanted.priceCoins, readyPrices: new Set(), priceValues: new Set(), presale: wanted.presale,
+      discovery: wanted.discovery, discoveryPages: new Map(), homeRank: wanted.homeRank, tradeCues: wanted.tradeCues, swapCoin: wanted.swapCoin,
       presaleFence: null, presaleSeen: 0, expected: wanted.expected, source: null, hello: false, upstream: "ok", unavailableLast: false,
       held: NO_TOPICS, sent: null, settable: false, leaving: new Map(), leavingPresale: null, presaleAwaiting: false,
     };
@@ -586,12 +665,21 @@ export class MarketStreamHub {
     connection.homeRank = wanted.homeRank;
     connection.discovery = wanted.discovery;
     connection.tradeCues = wanted.tradeCues;
+    this.changeCoinTapeDemand(connection, wanted.swapCoin);
     if (!connection.discovery && !connection.held.discovery && !connection.sent?.discovery) connection.discoveryPages.clear();
     const presaleBack = this.changePresale(connection, wanted.presale);
     this.sync();
     // Screens already watching a pool that comes back (a freed budget slot) read from its fence again; new screens get their replay.
     if (!restored.length && !presaleBack) return;
     for (const subscriber of [...this.subscribers]) if (!subscriber.pending) this.replay(subscriber, { pools: restored, presale: presaleBack });
+  }
+
+  private changeCoinTapeDemand(connection: Connection, coin: string | undefined): void {
+    if (connection.swapCoin === coin) return;
+    connection.swapCoin = coin;
+    if (coin && coin === connection.held.swapCoin && connection.coinTape) {
+      this.notifyCoinTape(connection, coin, connection.coinTape, null);
+    }
   }
 
   /** Rebuilds the pools in wanted order; returns the ones back from `leaving` with their fence. */
@@ -647,6 +735,7 @@ export class MarketStreamHub {
       ...(connection.homeRankSupported ? { home_rank: !!next.homeRank } : {}),
       ...(connection.discoverySupported ? { discovery: !!next.discovery } : {}),
       ...(connection.tradeCuesSupported ? { trade_cues: !!next.tradeCues } : {}),
+      ...(connection.coinTapeSupported ? { swap_coin: next.swapCoin ?? null } : {}),
     }))) return this.reconnect();
     connection.sent = { ...next, seq };
     this.cancelAnswer = this.deps.schedule(() => {
@@ -664,8 +753,13 @@ export class MarketStreamHub {
     this.cancelAnswer?.();
     this.cancelAnswer = null;
     connection.sent = null;
+    if (connection.held.swapCoin !== held.swapCoin) this.clearCoinTape(connection);
     connection.held = held;
     if (!held.homeRank) connection.rankSnapshot = undefined;
+    for (const coin of connection.priceValues) if (!held.priceCoins.includes(coin)) {
+      connection.priceValues.delete(coin);
+      connection.readyPrices.delete(coin);
+    }
     if (!held.discovery) connection.discoveryPages.clear();
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
@@ -723,7 +817,7 @@ export class MarketStreamHub {
     if (!connection?.source || !this.active.has(subscriber)) return;
     const { request } = subscriber;
     if (!only && fitsExpected(request, connection.expected)) this.replayLists(request, connection);
-    if (request.presale && request.presale === connection.presale && connection.presaleFence !== null && (!only || only.presale))
+    if (request.presale && request.presale === connection.presale && connection.upstream === "ok" && connection.presaleFence !== null && (!only || only.presale))
       safely(() => request.listener.presaleReady?.(Math.max(connection.presaleFence!, connection.presaleSeen)));
     for (const key of only?.pools ?? request.pools) {
       if (!subscriber.pools.has(key)) continue;
@@ -735,6 +829,10 @@ export class MarketStreamHub {
   }
 
   private replayLists(request: MarketStreamRequest, connection: Connection): void {
+    const tape = connection.coinTape;
+    if (tape && request.swapCoin === connection.held.swapCoin && request.swapCoin === connection.swapCoin) {
+      safely(() => request.listener.coinTape?.(tape.swaps, null, tape));
+    }
     const snapshot = connection.rankSnapshot;
     if (request.homeRank && snapshot) safely(() => request.listener.homeRank?.(snapshot, true));
     if (request.discovery) for (const { page } of connection.discoveryPages.values()) safely(() => request.listener.discovery?.(page));
@@ -774,25 +872,17 @@ export class MarketStreamHub {
   }
 
   private summaryState(subscriber: Subscriber, states: readonly MarketStreamState[]): MarketStreamState {
-    if (states.length) return SUMMARY_ORDER.find((state) => states.includes(state))!;
     const connection = this.connection;
     const { request } = subscriber;
-    if (!connection || !fitsExpected(request, connection.expected) || (request.presale !== undefined && request.presale !== connection.presale)) return "over_budget";
-    if (this.socket !== "open") return this.socket === "refused" ? "unavailable" : this.socket;
-    return this.listState(request, connection);
-  }
-
-  private listState(request: MarketStreamRequest, connection: Connection): MarketStreamState {
-    if (request.homeRank) {
-      if (!connection.homeRankSupported) return "unavailable";
-      return connection.rankSnapshot ? "live" : "recovering";
+    if (!connection || !fitsExpected(request, connection.expected)) return "over_budget";
+    const all = [...states];
+    if (request.presale && request.presale !== connection.presale ||
+      [...subscriber.priceCoins].some((coin) => !connection.priceCoins.has(coin))) all.push("over_budget");
+    if (this.socket !== "open") all.push(this.socket === "refused" ? "unavailable" : this.socket);
+    else {
+      all.push(...topicStates(connection, request, subscriber.priceCoins));
     }
-    if (request.discovery) {
-      if (!connection.discoverySupported) return "unavailable";
-      if (connection.upstream !== "ok") return connection.upstream;
-      return connection.discoveryPages.size === 2 && [...connection.discoveryPages.values()].every(({ page }) => page.section.state !== "unavailable") ? "live" : "recovering";
-    }
-    return "live";
+    return SUMMARY_ORDER.find((state) => all.includes(state)) ?? "live";
   }
 
   /** Tells every subscriber each pool state that changed, then its summary, then the coin observers. */
@@ -820,6 +910,11 @@ export class MarketStreamHub {
   private presaleState(connection: Connection, checkpoint: number | null): void {
     if (connection.presaleFence === checkpoint) return;
     connection.presaleFence = checkpoint;
+    this.notifyPresale(connection);
+  }
+
+  private notifyPresale(connection: Connection): void {
+    const checkpoint = connection.upstream === "ok" ? connection.presaleFence : null;
     for (const subscriber of [...this.subscribers]) {
       const { request } = subscriber;
       if (request.presale && request.presale === connection.presale && this.active.has(subscriber)) safely(() => request.listener.presaleReady?.(checkpoint));
@@ -882,7 +977,7 @@ export class MarketStreamHub {
       }
     } else if (this.connection?.source && !this.cancelHidden) {
       // A socket that watches no pool or price (hints only) has nothing to keep for a quick return.
-      if (!this.connection.pools.size && !this.connection.priceCoins.size) return this.pause();
+      if (!this.connection.pools.size && !this.connection.priceCoins.size && !this.connection.swapCoin) return this.pause();
       this.cancelHidden = this.deps.schedule(() => {
         this.cancelHidden = null;
         this.pause();
@@ -937,12 +1032,16 @@ export class MarketStreamHub {
     connection.upstream = "ok";
     connection.unavailableLast = false;
     connection.held = NO_TOPICS;
+    connection.readyPrices.clear();
+    connection.priceValues.clear();
     connection.sent = null;
     connection.settable = false;
     connection.homeRankSupported = false;
     connection.rankSnapshot = undefined;
     connection.discoverySupported = false;
     connection.tradeCuesSupported = false;
+    connection.coinTapeSupported = false;
+    this.clearCoinTape(connection);
     connection.discoveryPages.clear();
     connection.leavingPresale = null;
     connection.presaleAwaiting = false;
@@ -1001,7 +1100,11 @@ export class MarketStreamHub {
       // A pong before the answer that adds the presale is not this presale's. One for a presale left
       // while its `set` was in flight is the leaving presale's, so it comes back ready.
       const away = connection.leavingPresale;
-      if (connection.presale !== undefined && !connection.presaleAwaiting) this.presaleState(connection, checkpoint);
+      if (connection.upstream === "recovering") return;
+      if (connection.presale !== undefined && !connection.presaleAwaiting) {
+        this.presaleState(connection, checkpoint);
+        this.publish();
+      }
       else if (away && away.id === connection.held.presale) away.fence = checkpoint;
     };
     // Anything after an `unavailable` shows this relay keeps the socket open (an older one closes it at once).
@@ -1031,7 +1134,7 @@ export class MarketStreamHub {
       if (current()) this.tape(connection, event.data ?? "");
     });
     source.addEventListener("trade_cue", (event) => {
-      if (!current() || !connection.held.tradeCues || !this.deps.visible() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!current() || connection.upstream !== "ok" || !connection.held.tradeCues || !this.deps.visible() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const cue = marketTradeCueSchema.safeParse(readObject(event.data));
       if (!cue.success || !connection.held.priceCoins.includes(cue.data.coin_type)) return;
       for (const subscriber of [...this.subscribers]) {
@@ -1039,6 +1142,16 @@ export class MarketStreamHub {
         if (!listener.tradeCue || !subscriber.priceCoins.has(cue.data.coin_type) || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
         safely(() => listener.tradeCue!(cue.data));
       }
+    });
+    source.addEventListener("coin_tape", ({ data }) => {
+      if (current() && data) this.coinTapeFrame(connection, data);
+    });
+    source.addEventListener("price_status", ({ data }) => {
+      if (!current() || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      const ready = readObject(data)?.ready;
+      if (!Array.isArray(ready) || ready.some((coin) => typeof coin !== "string" || !connection.held.priceCoins.includes(coin))) return;
+      connection.readyPrices = new Set(ready);
+      this.publish();
     });
     source.addEventListener("prices", (event) => {
       if (!current() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
@@ -1048,10 +1161,17 @@ export class MarketStreamHub {
       } catch {
         return;
       }
+      const admitted = frame.prices.filter((price) => connection.held.priceCoins.includes(price.coin_type));
+      const progressed = admitted.some((price) => !connection.readyPrices.has(price.coin_type) || !connection.priceValues.has(price.coin_type));
+      for (const price of admitted) {
+        connection.readyPrices.add(price.coin_type);
+        connection.priceValues.add(price.coin_type);
+      }
+      if (progressed) this.publish();
       for (const subscriber of [...this.subscribers]) {
         const { listener } = subscriber.request;
         if (!subscriber.priceCoins.size || !listener.prices || !this.active.has(subscriber) || !fitsExpected(subscriber.request, connection.expected) || !current()) continue;
-        const prices = frame.prices.filter((price) => subscriber.priceCoins.has(price.coin_type));
+        const prices = admitted.filter((price) => subscriber.priceCoins.has(price.coin_type));
         if (prices.length) safely(() => listener.prices!({ ...frame, prices }));
       }
     });
@@ -1096,7 +1216,7 @@ export class MarketStreamHub {
       connection.presaleSeen = Math.max(connection.presaleSeen, checkpoint);
       for (const subscriber of [...this.subscribers]) {
         if (current() && this.active.has(subscriber) && subscriber.request.presale === frame.presale_id) {
-          safely(() => subscriber.request.listener.presale?.(frame));
+          safely(() => subscriber.request.listener.presale?.(frame, connection.upstream !== "ok" || checkpoint <= connection.presaleFence!));
         }
       }
     });
@@ -1131,6 +1251,8 @@ export class MarketStreamHub {
           connection.homeRankSupported = hint.home_rank === true;
           connection.discoverySupported = hint.discovery === true;
           connection.tradeCuesSupported = hint.trade_cues === true;
+          connection.coinTapeSupported = hint.coin_tape === true;
+          connection.independentPrices = hint.price_status === true;
           if (!connection.discoverySupported) connection.held = { ...connection.held, discovery: false };
           this.socket = "open";
           this.cancelHello?.();
@@ -1176,12 +1298,18 @@ export class MarketStreamHub {
     const status = readObject(data);
     if (!status) return;
     connection.unavailableLast = status.state === "unavailable" && typeof status.pool_key === "string";
-    if (status.state === "recovering" && status.pool_key === undefined) {
+    if (status.state === "recovering" && typeof status.pool_key !== "string") {
+      this.hints?.disconnected();
+      this.clearCoinTape(connection);
       connection.discoveryPages.clear();
-      // The relay detaches rank when its upstream reader drops, even if this browser socket stays open.
       connection.rankSnapshot = undefined;
+      if (!connection.independentPrices) connection.readyPrices.clear();
+      this.presaleState(connection, null);
+      connection.leavingPresale = null;
     }
+    const previous = connection.upstream;
     const changed = typeof status.pool_key === "string" ? this.poolStatus(connection, status.pool_key, status) : upstreamStatus(connection, status.state);
+    if (previous !== connection.upstream && connection.presaleFence !== null) this.notifyPresale(connection);
     if (changed && this.connection === connection) this.publish();
   }
 
@@ -1222,9 +1350,14 @@ export class MarketStreamHub {
     if (BigInt(cursor.split(":")[0]) > BigInt(checkpoint)) return false;
     pool.cancelRefence?.();
     const resumed = status.resumed === true && pool.resumeTrade === cursor;
+    const through = status.replay_through;
+    // An older relay cannot mark the last replayed frame; treat its fenced checkpoint quietly.
+    const replayThrough = !resumed ? undefined : typeof through === "string" && EVENT_CURSOR.test(through)
+      ? through
+      : [checkpoint, 4294967295, 4294967295, 4294967295].join(":");
     const tapeResumed = !!pool.resumeTrade && (resumed || status.tape_resumed === true);
     if (!tapeResumed) pool.resumeTrade = undefined;
-    Object.assign(pool, { fence: checkpoint, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, priceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
+    Object.assign(pool, { fence: checkpoint, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, priceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
     this.fenced(connection, key, pool);
     return true;
   }
@@ -1290,10 +1423,27 @@ export class MarketStreamHub {
     if (!fresh(pool, frame, wire.summary)) return;
     // A listener may stop its subscription or replace the stream: later listeners then get nothing from this frame.
     const current = (subscriber: Subscriber) => this.connection === connection && connection.source !== null && pool.fence !== null && this.active.has(subscriber);
-    for (const [subscriber, chartFrame] of frames) if (current(subscriber)) safely(() => subscriber.request.listener.frame?.(chartFrame, data.length));
+    const alternate = frame.type === "trade" && frame.trade.coinSwapAlternate === true;
+    const historical = alternate || wire.replayed === true || !this.deps.visible() || connection.upstream !== "ok" ||
+      withinReplay(pool, frame.cursor);
+    for (const [subscriber, chartFrame] of frames) if (current(subscriber)) safely(() => subscriber.request.listener.frame?.(
+      historical ? { ...chartFrame, historical: true } : chartFrame, data.length,
+    ));
+    this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical);
+  }
+
+  private deliverMarketTrade(
+    connection: Connection,
+    pool: Pool,
+    frame: ChartFrame,
+    subscribers: readonly Subscriber[],
+    current: (subscriber: Subscriber) => boolean,
+    historical: boolean,
+  ): void {
     if (frame.type !== "trade") return;
     pool.resumeTrade = frame.trade.cursor;
-    const trade: MarketTrade = { poolKey: key, checkpoint: frame.checkpoint, trade: frame.trade, summary: pool.summary };
+    if (frame.trade.coinSwapAlternate) return;
+    const trade = marketTrade(frame, pool, historical);
     for (const subscriber of subscribers) if (current(subscriber)) safely(() => subscriber.request.listener.trade?.(trade));
     this.toObservers(connection, pool, trade);
   }
@@ -1323,6 +1473,59 @@ export class MarketStreamHub {
     }
   }
 
+  private clearCoinTape(connection: Connection): void {
+    connection.coinTape = undefined;
+    connection.coinTapeAssembly = undefined;
+  }
+
+  private coinTapeFrame(connection: Connection, data: string): void {
+    const coin = connection.held.swapCoin;
+    if (!coin || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+    const parsed = marketCoinTapeFrameSchema.safeParse(readObject(data));
+    if (!parsed.success) return;
+    const frame = parsed.data;
+    if (frame.kind === "swap") {
+      if (frame.swap.coin_type === coin) this.coinTapeSwap(connection, coin, frame.swap);
+      return;
+    }
+    if (frame.coin !== coin) return;
+    if (frame.kind === "unavailable") {
+      this.clearCoinTape(connection);
+      this.publish();
+      return;
+    }
+    const assembly = assembleCoinTape(frame, connection.coinTapeAssembly);
+    connection.coinTapeAssembly = assembly && !frame.last ? assembly : undefined;
+    if (!assembly || !frame.last) return;
+    connection.coinTape = assembly;
+    this.notifyCoinTape(connection, coin, connection.coinTape, null);
+    this.publish();
+  }
+
+  private coinTapeSwap(connection: Connection, coin: string, swap: MarketCoinSwap): void {
+    const prior = connection.coinTape;
+    const newest = prior?.swaps[0];
+    const checkpoint = cursorCheckpoint(swap.cursor);
+    if (!prior || checkpoint === null || checkpoint < prior.fromCheckpoint) return;
+    if (newest && compareEventCursors(newest.cursor, swap.cursor) >= 0) return;
+    connection.coinTape = {
+      fromCheckpoint: prior.fromCheckpoint,
+      throughCheckpoint: prior.throughCheckpoint,
+      swaps: [swap, ...prior.swaps.slice(0, COIN_SWAP_TAPE_LIMIT - 1)],
+    };
+    const fresh = this.deps.visible() && connection.upstream === "ok" ? swap : null;
+    this.notifyCoinTape(connection, coin, connection.coinTape, fresh);
+  }
+
+  private notifyCoinTape(connection: Connection, coin: string, tape: CoinTape, fresh: MarketCoinSwap | null): void {
+    if (coin !== connection.swapCoin) return;
+    for (const subscriber of [...this.subscribers]) {
+      const { request } = subscriber;
+      if (request.swapCoin !== coin || !this.active.has(subscriber) || !fitsExpected(request, connection.expected)) continue;
+      safely(() => request.listener.coinTape?.(tape.swaps, subscriber.pending ? null : fresh, tape));
+    }
+  }
+
   /** Snapshot recovery contains only tape rows. Charts establish their own history at the fence. */
   private tape(connection: Connection, data: string): void {
     if (data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
@@ -1332,19 +1535,17 @@ export class MarketStreamHub {
     const pool = connection.pools.get(key);
     if (!pool?.resumeTrade || pool.awaiting) return;
     try {
-      const provenance = parseInfraProvenance(wire.provenance);
-      if (deploymentMismatch(provenance, connection.expected) || provenance.checkpoint === null) throw new Error("Invalid tape source");
-      const { trades } = parsePoolTradesPage(key, { trades: wire.trades });
-      const ordered = [...trades].reverse().map((trade) => ({ trade, checkpoint: cursorCheckpoint(trade.cursor) }));
-      if (ordered.some(({ checkpoint }) => checkpoint === null || checkpoint > provenance.checkpoint!)) throw new Error("Invalid tape checkpoint");
-      for (const { trade, checkpoint } of ordered) {
+      for (const { trade, checkpoint } of parseRecoveredTape(wire, key, connection.expected)) {
         if (compareEventCursors(trade.cursor, pool.resumeTrade) <= 0) continue;
         pool.resumeTrade = trade.cursor;
+        if (trade.coinSwapAlternate) continue;
+        const recovered: MarketTrade = { poolKey: key, checkpoint, trade, summary: null, historical: true };
         for (const subscriber of [...this.subscribers]) {
           if (subscriber.pools.has(key) && this.active.has(subscriber) && this.serves(subscriber, key)) {
-            safely(() => subscriber.request.listener.trade?.({ poolKey: key, checkpoint: checkpoint!, trade, summary: null }));
+            safely(() => subscriber.request.listener.trade?.(recovered));
           }
         }
+        this.toObservers(connection, pool, recovered);
       }
     } catch {
       pool.resumeTrade = undefined;

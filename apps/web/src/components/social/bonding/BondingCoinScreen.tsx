@@ -15,6 +15,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
+import { useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
+import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
+import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { IndexedPoolTrades } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
@@ -60,7 +63,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type BackPlace } from "./coin-back-place.ts";
@@ -444,9 +447,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }
 
 /** The live screen's note while its stream has not been live for a while; the numbers shown stay as they were. */
-function Reconnecting({ live }: Readonly<{ live: LiveCoin }>) {
-  return live.reconnecting ? <p className={styles.notice} role="status">Reconnecting…</p> : null;
-}
+
 
 /**
  * Re-reads the page once when the stream reports a new lifecycle for the coin (a curve that migrated):
@@ -493,15 +494,13 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
-  // A phone hides it from sight (screen readers keep it): the plot and the trades list show the last trade there.
-  const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} ageOnly={chart != null} />;
+  const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
-      <Reconnecting live={live} />
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
-        price={<MarketPrice units={units} read={priceRead} tradeId={price?.cursor ? tradeId : null}
+        price={<MarketPrice units={units} read={priceRead} tradeId={price?.cursor && !price.quiet ? tradeId : null}
           showCurrency={!chart && view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
@@ -548,7 +547,7 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
   if (!poolKey || !view.identity.coinType) return null;
   return {
     poolKey, trade, receivedAt, decimals: view.quoteDecimals, symbol: view.identity.quoteSymbol,
-    quoteType: view.identity.quoteType, placement: "headline" as const,
+    quoteType: view.identity.quoteType, placement: "headline" as const, tradeUsd: trade?.volumeUsd,
   };
 }
 
@@ -731,6 +730,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const live = useLiveCoin({ coin: coinType, pools: poolKeys.length <= 2 && poolKeys.includes(poolKey) ? poolKeys : [poolKey], pool: poolKey, expected: null, enabled: liveScreen });
   useReportListening(live.live);
   const discovery = useLegacyMarket(coinType, !major, useLiveListening());
+  const tape = useSharedCoinTape(coinType, liveScreen);
+  const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
+  const cue = latestCoinTapeCue(tape, solid.history, solid.cue);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
@@ -739,17 +741,16 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
         <div className={styles.market}>
-          <Reconnecting live={live} />
           <ChartCard head={<CoinChartHeader
             identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-            price={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={false} />}
+            price={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
             stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
               volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
             metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
             foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
           <Card title="Trades">
             <SectionBoundary subject="trades" key={poolKeys.join()}>
-              <IndexedPoolTrades poolKeys={poolKeys} units={units} />
+              <IndexedPoolTrades poolKeys={poolKeys} units={units} onLatest={solid.showHistory} tape={tape} />
             </SectionBoundary>
           </Card>
         </div>

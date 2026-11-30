@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -47,7 +48,7 @@ export function useCoinTrade(coin: string | null, poolKey: string | null, checkp
     const tick = readTrade(frame, activePool);
     if (tick) {
       const receivedAt = performance.now();
-      const showCue = live.current;
+      const showCue = live.current && !frame.historical && solidFresh(frame.trade.timestampMs, Date.now());
       setLatest((prior) => {
         if (prior && compareEventCursors(prior.trade.cursor, tick.trade.cursor) >= 0) return prior;
         return {
