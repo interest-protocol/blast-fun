@@ -451,10 +451,11 @@ test("a phone reserves room when its stream notice arrives and releases it when 
   const callbacks = new Map<Element, () => void>();
   const originalObserver = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class implements ResizeObserver {
+    private targets = new Set<Element>();
     constructor(private callback: ResizeObserverCallback) {}
-    observe(target: Element) { callbacks.set(target, () => this.callback([], this)); }
-    unobserve(target: Element) { callbacks.delete(target); }
-    disconnect() { callbacks.clear(); }
+    observe(target: Element) { this.targets.add(target); callbacks.set(target, () => this.callback([], this)); }
+    unobserve(target: Element) { this.targets.delete(target); callbacks.delete(target); }
+    disconnect() { for (const target of this.targets) callbacks.delete(target); this.targets.clear(); }
   };
   t.after(() => { globalThis.ResizeObserver = originalObserver; });
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
@@ -496,4 +497,5 @@ test("a phone reserves room when its stream notice arrives and releases it when 
     await act(async () => root.unmount());
     page.remove();
   }
+  assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });

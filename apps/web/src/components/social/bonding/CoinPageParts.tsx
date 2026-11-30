@@ -203,14 +203,18 @@ export function MarketOverview({
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
-  if (fdvValue == null && holdersValue == null && volumeValue == null && supply == null && !venue) return null;
+  const facts: ReadonlyArray<{ label: string; value: ReactNode; timing?: NumberTiming }> = [
+    { label: "FDV", value: fdvValue, timing: fdvTiming },
+    { label: "Holders", value: holdersValue },
+    { label: "Volume 24h", value: volumeValue },
+    { label: "Supply", value: supply },
+    { label: "DEX", value: venue ? <DexIdentity venue={venue} iconOnly size={18} /> : null },
+  ];
+  const available = facts.filter(({ value }) => value != null);
+  if (available.length === 0) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {fdvValue == null ? null : <Fact label="FDV" timing={fdvTiming}>{fdvValue}</Fact>}
-      {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}
-      {volumeValue == null ? null : <Fact label="Volume 24h">{volumeValue}</Fact>}
-      {supply == null ? null : <Fact label="Supply">{supply}</Fact>}
-      {venue ? <Fact label="DEX"><DexIdentity venue={venue} iconOnly size={18} /></Fact> : null}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value}</Fact>)}
     </dl>
   </section>;
 }

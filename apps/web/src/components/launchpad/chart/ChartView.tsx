@@ -627,6 +627,7 @@ function CompactChartFrame({ head, notices, status, timing, children }: Readonly
 /** Fit the plot and its controls above the phone's trade bar, whose height varies by page. */
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- Both observers disconnect and the resize listener is removed below; nested dock attachment uses the same owned observer.
   useLayoutEffect(() => {
     const frame = chart.current;
     const toolbar = controls.current;
