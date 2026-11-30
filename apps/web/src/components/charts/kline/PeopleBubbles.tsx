@@ -59,7 +59,7 @@ export function BubbleStage({ children }: Readonly<{ children: ReactNode }>) {
 export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals, quoteUsd, subscribePriceRange, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   bars: readonly Bar[];
-  interval: CandleInterval;
+  interval?: CandleInterval;
   coinTrades: readonly PersonTrade[] | null;
   quoteDecimals: number | null;
   quoteUsd: string | null;
@@ -75,7 +75,7 @@ export function PeopleBubbles({ chart, bars, interval, coinTrades, quoteDecimals
   const walletKey = account?.wallets.map((wallet) => wallet.address.toLowerCase()).join(",") ?? "";
   const own = useMemo(() => new Set(walletKey ? walletKey.split(",") : []), [walletKey]);
   const callsign = account?.callsign, avatarUrl = account?.avatar_url;
-  const people = useMemo(() => barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, coinTrades ? interval : undefined), [coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
+  const people = useMemo(() => barPeople(coinTrades ?? personTrades(activity, deployer, quoteDecimals, quoteUsd), bars, own, callsign, interval), [coinTrades, activity, deployer, quoteDecimals, quoteUsd, bars, own, callsign, interval]);
   const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
   const layer = useRef<HTMLDivElement>(null);
   const { bubbles, size } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange);

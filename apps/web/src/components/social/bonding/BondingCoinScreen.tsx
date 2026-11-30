@@ -737,23 +737,25 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
-      <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
-        <div className={styles.market}>
-          <Reconnecting live={live} />
-          <ChartCard head={<CoinChartHeader
-            identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-            price={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={false} />}
-            stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-              volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-            metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
-            foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
-          <Card title="Trades">
-            <SectionBoundary subject="trades" key={poolKeys.join()}>
-              <IndexedPoolTrades poolKeys={poolKeys} units={units} />
-            </SectionBoundary>
-          </Card>
-        </div>
-      </CoinPriceCurrencyProvider>
+      <WalletTradesProvider key={coinType} deployer={null}>
+        <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
+          <div className={styles.market}>
+            <Reconnecting live={live} />
+            <ChartCard head={<CoinChartHeader
+              identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+              price={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={false} />}
+              stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
+                volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
+              metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
+              foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+            <Card title="Trades">
+              <SectionBoundary subject="trades" key={poolKeys.join()}>
+                <IndexedPoolTrades poolKeys={poolKeys} chartPoolKey={poolKey} units={units} />
+              </SectionBoundary>
+            </Card>
+          </div>
+        </CoinPriceCurrencyProvider>
+      </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol} />}
       <LegacyMarketDetails market={discovery.market} decimals={decimals} symbol={symbol} />
     </div>
