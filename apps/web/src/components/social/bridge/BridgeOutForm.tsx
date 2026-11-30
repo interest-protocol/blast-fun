@@ -518,7 +518,7 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   const { signedIn, chainChoice, flipRef, onArrived, onFlip, sdk, wallets } = props;
   const { inFlight, tracked } = bridgeOutProgress(form);
   const tracking = form.rows.some((row) => row.hash === tracked?.hash);
-  const footer = sheetOpen ? <BridgeFooter key="bridge-history" now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} transfer={tracked} /> : null;
+  const footer = sheetOpen ? <BridgeFooter key="bridge-history" focusFallback={action} now={Date.now} onArrived={onArrived} onRetry={history.isError ? () => { void history.refetch(); } : undefined} rows={form.rows} sdk={sdk} transfer={tracked} /> : null;
   return (
     <div className={styles.form}>
       <PrivyCoinSignerBridge onChange={onPrivy} />
@@ -529,7 +529,7 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
           <BridgeDirection chain={form.chain} disabled={form.locked} flipRef={flipRef} onFlip={onFlip} outgoing />
           <BridgeOutDestination action={action} form={form} wallets={wallets} chooseChain={chainChoice.choose} />
         </div>
-        <BridgeOutStatus form={form} id={noticeId} inFlight={inFlight} signedIn={signedIn} />
+        <BridgeOutStatus action={action} form={form} id={noticeId} inFlight={inFlight} signedIn={signedIn} />
         {!tracking ? footer : null}
       </div>
       <Button
@@ -554,7 +554,8 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   );
 }
 
-function BridgeOutStatus({ form, id, inFlight, signedIn }: Readonly<{
+function BridgeOutStatus({ action, form, id, inFlight, signedIn }: Readonly<{
+  action: RefObject<HTMLButtonElement | null>;
   form: BridgeOutView;
   id: string;
   inFlight: BridgeTransfer | null;
@@ -563,7 +564,7 @@ function BridgeOutStatus({ form, id, inFlight, signedIn }: Readonly<{
   return (
     <div className={styles.messageSlot} id={id}>
       {inFlight ? (
-        <BridgeTransferProgress terms={inFlight.terms} stage={inFlight.hash ? "source" : "wallet"} instruction={form.step} />
+        <BridgeTransferProgress focusFallback={action} terms={inFlight.terms} stage={inFlight.hash ? "source" : "wallet"} instruction={form.step} />
       ) : null}
       {(!inFlight || form.step === null) ? <BridgeOutMessage form={form} signedIn={signedIn} /> : null}
     </div>

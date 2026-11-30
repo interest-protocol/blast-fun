@@ -1,3 +1,8 @@
+"use client";
+
+import { useCallback, type RefObject } from "react";
+
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 
 import { AmountLine, bridgeReceiptLabel, type QuoteAmount } from "./BridgeQuoteSummary.tsx";
@@ -12,13 +17,25 @@ export type BridgeTransferTerms = Readonly<{
 export type BridgeTransfer = Readonly<{ terms: BridgeTransferTerms; hash?: string; seenOnSource?: boolean }>;
 type Stage = "wallet" | "source" | "destination" | "done";
 
-export function BridgeTransferProgress({ terms, stage, instruction, received }: Readonly<{
+export function BridgeTransferProgress({ terms, stage, instruction, received, focusFallback }: Readonly<{
   terms: BridgeTransferTerms;
   stage: Stage;
   instruction?: string | null;
   received?: string | null;
+  focusFallback: RefObject<HTMLButtonElement | null>;
 }>) {
   const { send, receive, recipient } = terms;
+  const walletRowRef = useCallback((row: HTMLDivElement | null) => {
+    if (!row) return;
+    return () => {
+      const doc = row.ownerDocument;
+      if (!row.contains(doc.activeElement)) return;
+      // Signing and tracking can advance while focus is on Copy.
+      queueMicrotask(() => {
+        if (doc.activeElement === doc.body) focusFallback.current?.focus({ preventScroll: true });
+      });
+    };
+  }, [focusFallback]);
   const current = (["wallet", "source", "destination", "done"] as const).indexOf(stage);
   const output = stage === "done" ? received : receive.estimated;
   const showReceipt = stage !== "done" && (!receive.mayChange || receive.floor !== output);
@@ -42,9 +59,9 @@ export function BridgeTransferProgress({ terms, stage, instruction, received }: 
           <dt>{bridgeReceiptLabel(receive.mayChange)}</dt>
           <dd><AmountLine amount={receive.floor} asset={receive.asset} /></dd>
         </div> : null}
-        <div className={styles.walletFact}>
+        <div className={styles.walletFact} ref={walletRowRef}>
           <dt>Destination wallet</dt>
-          <dd>…{recipient.slice(-4)}</dd>
+          <dd><CopyAddress copyLabel="Copy destination wallet address" value={recipient} /></dd>
         </div>
       </dl>
       <div role="status">

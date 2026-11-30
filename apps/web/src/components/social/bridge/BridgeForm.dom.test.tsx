@@ -427,7 +427,7 @@ test("a finished transfer with no received amount drops the pending estimate", a
     await form.pickUsdc();
     await form.type("20");
     await form.press();
-    const row = await waitFor(() => form.container.querySelector("[data-state=done] [role=status]"), "the completed transfer");
+    const row = await waitFor(() => form.container.querySelector("[data-state=done] [aria-label='Transfer steps']"), "the completed transfer");
     assert.match(row.textContent ?? "", /Received on Sui/);
     const progress = row.closest("[aria-label='Bridge progress']");
     assert.doesNotMatch(progress?.textContent ?? "", /29\.8142/);
@@ -1005,10 +1005,24 @@ test("replacing an EVM connector during SDK preparation aborts before the wallet
   }
 });
 
-test("a busy Bridge button stays focusable, so focus has somewhere to come back to", async () => {
+test("copying the destination keeps Bridge keyboard focus reachable through approval and tracking", async (t) => {
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const copies: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+    async writeText(value: string) { copies.push(value); },
+  } });
+  t.after(() => {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
   const calls = newCalls();
   const freshQuote = Promise.withResolvers<Quote>();
-  const sdk = fakeSdk(calls, [QUOTE], { send: () => { calls.sends += 1; return new Promise<string>(() => undefined); } });
+  const walletApproval = Promise.withResolvers<string>();
+  const trackedStatus = Promise.withResolvers<{ state: "failed"; toAmount: null }>();
+  const sdk = fakeSdk(calls, [QUOTE], {
+    send: () => { calls.sends += 1; return walletApproval.promise; },
+    status: () => trackedStatus.promise,
+  });
   let holdQuote = false;
   const form = await mount({
     ...sdk,
@@ -1029,13 +1043,30 @@ test("a busy Bridge button stays focusable, so focus has somewhere to come back 
     const progress = await waitFor(() => form.container.querySelector("[aria-label='Bridge progress']"), "the wallet prompt renders");
     assert.equal(progress.querySelector("[aria-current=step]")?.textContent, "Confirm in your wallet.");
     assert.match(progress.textContent ?? "", /29\.396894949\u00a0SUI/);
-    assert.match(progress.textContent ?? "", /Destination wallet…abab/);
+    const copyRecipient = progress.querySelector<HTMLButtonElement>('button[aria-label="0xabab…abab. Copy destination wallet address"]');
+    assert.ok(copyRecipient);
+    await act(async () => copyRecipient.click());
+    assert.deepEqual(copies, [BLAST]);
+    assert.equal(copyRecipient.getAttribute("aria-label"), "Copied");
     // Chrome drops focus to the page when a focused button turns natively disabled.
     assert.equal(form.button().hasAttribute("disabled"), false);
     const quotes = calls.quotes.length;
     await act(async () => form.button().click());
     assert.equal(calls.quotes.length, quotes, "a second press while busy does nothing");
+    copyRecipient.focus();
+    assert.equal(dom.document.activeElement, copyRecipient);
+    await act(async () => walletApproval.resolve("0xwallet-approved"));
+    await waitFor(() => !copyRecipient.isConnected, "progress moves into tracking");
+    assert.ok(dom.document.activeElement === form.button(), "focus returns to Bridge after wallet approval");
+    const trackedCopy = await waitFor(() => form.container.querySelector<HTMLButtonElement>('button[aria-label="0xabab…abab. Copy destination wallet address"]'), "the tracked recipient");
+    trackedCopy.focus();
+    assert.equal(dom.document.activeElement, trackedCopy);
+    await act(async () => trackedStatus.resolve({ state: "failed", toAmount: null }));
+    await waitFor(() => !trackedCopy.isConnected, "failed progress is replaced");
+    assert.ok(dom.document.activeElement === form.button(), "focus returns to Bridge after tracking ends");
   } finally {
+    trackedStatus.resolve({ state: "failed", toAmount: null });
+    walletApproval.resolve("0xwallet-approved");
     await form.unmount();
   }
 });

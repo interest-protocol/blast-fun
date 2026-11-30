@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -25,7 +25,8 @@ export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
  * The card's last line, one row tall: who runs the bridge until there is a
  * bridge to show, then the newest one. The rest wait behind a press.
  */
-export function BridgeFooter({ rows, sdk, onArrived, onRetry, now, transfer }: Readonly<{
+export function BridgeFooter({ focusFallback, rows, sdk, onArrived, onRetry, now, transfer }: Readonly<{
+  focusFallback: RefObject<HTMLButtonElement | null>;
   rows: readonly BridgeRow[];
   sdk: BridgeSdk;
   onArrived: OnArrived;
@@ -50,7 +51,7 @@ export function BridgeFooter({ rows, sdk, onArrived, onRetry, now, transfer }: R
     <section aria-label="Recent bridges" className={styles.footer} data-tracking={Boolean(active) || undefined}>
       {/* Every row stays mounted: a hidden one still watches its bridge arrive. */}
       <ul id={id}>
-        {ordered.map((row, index) => <BridgeRowView hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
+        {ordered.map((row, index) => <BridgeRowView focusFallback={focusFallback} hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
       </ul>
       {onRetry ? <Button aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="ghost">Try again</Button> : null}
       {rows.length > 1 ? (
@@ -74,7 +75,15 @@ function announceBridgeArrival(queryClient: QueryClient, onArrived: OnArrived, r
   }
 }
 
-function BridgeRowView({ row, sdk, onArrived, now, hidden, transfer }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number; hidden: boolean; transfer?: BridgeTransfer }>) {
+function BridgeRowView({ focusFallback, row, sdk, onArrived, now, hidden, transfer }: Readonly<{
+  focusFallback: RefObject<HTMLButtonElement | null>;
+  row: BridgeRow;
+  sdk: BridgeSdk;
+  onArrived: OnArrived;
+  now: () => number;
+  hidden: boolean;
+  transfer?: BridgeTransfer;
+}>) {
   const age = now() - Date.parse(row.at);
   const queryClient = useQueryClient();
   const statusKey = ["bridge", "status", row.hash] as const;
@@ -113,7 +122,7 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden, transfer }: Readonly<
   const refundedTo = row.outbound ? `as USDC on ${chain}` : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
   const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
   if (transfer && (state === "pending" || state === "done") && age < STATUS_GIVE_UP_MS) {
-    return <TrackedTransferRow hash={row.hash} hidden={hidden} received={toAmount} seenOnSource={status.data?.seenOnSource} state={state} transfer={transfer} />;
+    return <TrackedTransferRow focusFallback={focusFallback} hash={row.hash} hidden={hidden} received={toAmount} seenOnSource={status.data?.seenOnSource} state={state} transfer={transfer} />;
   }
   return (
     <li className={styles.row} data-state={state} hidden={hidden}>
@@ -131,7 +140,8 @@ function BridgeRowView({ row, sdk, onArrived, now, hidden, transfer }: Readonly<
   );
 }
 
-function TrackedTransferRow({ hash, hidden, received, seenOnSource, state, transfer }: Readonly<{
+function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{
+  focusFallback: RefObject<HTMLButtonElement | null>;
   hash: string;
   hidden: boolean;
   received?: string | null;
@@ -142,7 +152,7 @@ function TrackedTransferRow({ hash, hidden, received, seenOnSource, state, trans
   const stage = state === "done" ? "done" : (transfer.seenOnSource || seenOnSource) ? "destination" : "source";
   return (
     <li className={`${styles.row} ${styles.transferRow}`} data-state={state} hidden={hidden}>
-      <BridgeTransferProgress terms={transfer.terms} stage={stage} received={received} />
+      <BridgeTransferProgress focusFallback={focusFallback} terms={transfer.terms} stage={stage} received={received} />
       <TransactionLink href={explorerLink(hash)} label="View on Mayan" />
     </li>
   );

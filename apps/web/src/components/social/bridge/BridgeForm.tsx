@@ -759,7 +759,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
   const noteId = `${id}-bridge-note`;
   const rows = mergeRows(send.sent, reads.history.data ?? []);
   const tracking = rows.some((row) => row.hash === send.transfer?.hash);
-  const footer = <BridgeFooter key="bridge-history" now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
+  const footer = <BridgeFooter key="bridge-history" focusFallback={button} now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
 
   return (
     <div className={styles.form}>
@@ -810,7 +810,7 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
         {send.rateChanged ? <p className="sr-only" role="status">The quote changed. Review it before continuing.</p> : null}
         {send.transfer && !send.transfer.hash ? (
           <div className={styles.messageSlot} id={noteId}>
-            <BridgeTransferProgress terms={send.transfer.terms} stage="wallet" instruction={send.busyText} />
+            <BridgeTransferProgress focusFallback={button} terms={send.transfer.terms} stage="wallet" instruction={send.busyText} />
           </div>
         ) : <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />}
         {!tracking ? footer : null}
