@@ -104,7 +104,11 @@ export type LiveRelay = Readonly<{
   /** A new socket fits the relay's tables. */
   admits(pools: readonly string[], priceCoins: readonly string[]): boolean;
   /** An open socket may add these pools and coins. */
-  fits(pools: readonly string[], priceCoins: readonly string[], activity?: Pick<MarketSet, "tradeCues" | "swapCoin">): boolean;
+  fits(
+    pools: readonly string[],
+    priceCoins: readonly string[],
+    activity?: Pick<MarketSet, "tradeCues" | "swapCoin">,
+  ): boolean;
   subscribe(
     request: Request,
     sink: HintSink,
@@ -246,7 +250,13 @@ const strings = (value: unknown): value is string[] =>
  * cannot drift. `activity` stays as the socket opened. Throws on anything else.
  */
 export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
-  const { discovery, home_rank: homeRank, trade_cues: tradeCues, swap_coin: swapCoin, ...required } = frame;
+  const {
+    discovery,
+    home_rank: homeRank,
+    trade_cues: tradeCues,
+    swap_coin: swapCoin,
+    ...required
+  } = frame;
   const { seq, pools, price_coins: coins, presale } = required;
   const keys = Object.keys(required).sort().join();
   if (
@@ -262,7 +272,10 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     throw new Error("Invalid live set.");
   }
   const parsedSwapCoin = displayPriceCoinSchema.optional().safeParse(swapCoin ?? undefined);
-  if (!parsedSwapCoin.success || (parsedSwapCoin.data !== undefined && !indexedPoolCoin(parsedSwapCoin.data))) {
+  if (
+    !parsedSwapCoin.success ||
+    (parsedSwapCoin.data !== undefined && !indexedPoolCoin(parsedSwapCoin.data))
+  ) {
     throw new Error("Invalid live swap coin.");
   }
   const params = new URLSearchParams({ activity: "true" });
