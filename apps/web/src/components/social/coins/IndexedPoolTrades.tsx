@@ -13,7 +13,6 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { TradeList, TradeListSkeleton, type ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
 import { venueTradeRow, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
-import styles from "#web/components/launchpad/activity/Activity.module.css";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "#web/components/launchpad/use-market-poll.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -88,33 +87,28 @@ export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: read
       ...polling,
       refetchInterval: poolRefetchInterval(live, poolKey, polling.refetchInterval),
     })),
-    // One pool's outage fails the list rather than hide its swaps.
+    // Keep the usable rows while each pool catches up independently.
     combine: (results) => {
       const failed = results.find((result) => result.isError);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
         isPending: results.some((result) => result.isPending),
-        isError: failed !== undefined,
-        error: failed?.error ?? null,
-        data: reads.length === results.length
-          ? { stale: reads.some((read) => read.stale), rows: reads.flatMap((read) => read.rows).sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, POOL_TRADES_LOOKBACK) }
-          : undefined,
+        unavailable: failed !== undefined || reads.some((read) => read.stale),
+        error: failed?.error,
+        rows: reads.flatMap((read) => read.rows).sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, POOL_TRADES_LOOKBACK),
         refetch: () => Promise.all(results.map((result) => result.refetch())),
       };
     },
   }, client);
-  const rows = heldRows ?? (query.data ? withLiveRows(query.data.rows, streamed) : undefined);
-  if (query.isPending) return <TradeListSkeleton />;
-  if (!rows || (query.isError && !rows.length)) {
+  const rows = heldRows ?? withLiveRows(query.rows, streamed);
+  if (!rows.length && query.isPending) return <TradeListSkeleton />;
+  if (!rows.length && query.unavailable) {
     return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={() => void query.refetch()}>Try again</Button>}>
       <DiagnosticCode message={publicErrorMessage(query.error, UNAVAILABLE)} generic={UNAVAILABLE} />
     </EmptyState>;
   }
-  return <>
-    {query.data?.stale || query.isError ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
-    {rows.length
-      ? <TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
-        units={units} explorer={explorer} next={null} hold={(held) => setHeldRows(held ? rows : null)} />
-      : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>}
-  </>;
+  return rows.length
+    ? <TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
+      units={units} explorer={explorer} next={null} hold={(held) => setHeldRows(held ? rows : null)} />
+    : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
 }

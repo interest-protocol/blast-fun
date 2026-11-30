@@ -237,6 +237,8 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
     volume_usd: null, price: null, inputs: null, market_cap: null,
   });
   const seen: string[] = [];
+  const bluefin = Promise.withResolvers<void>();
+  let bluefinUnavailable = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     seen.push(url.pathname);
@@ -244,6 +246,10 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
       ? [sui.poolKeys[0], [trade(sui.poolKeys[0], "40:1:0:0", 40)]]
       : url.pathname.includes("/bluefin/") ? [sui.poolKeys[1]!, [trade(sui.poolKeys[1]!, "41:1:0:0", 41)]] : [null, null];
     if (!poolKey) return Response.json({}, { status: 404 });
+    if (url.pathname.includes("/bluefin/")) {
+      await bluefin.promise;
+      if (bluefinUnavailable) return Response.json({}, { status: 503 });
+    }
     const now = Date.now();
     return Response.json({ provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 41, timestamp_ms: now - 400, observed_ms: now, lag_ms: 400 }, trades: rows });
   });
@@ -258,7 +264,15 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   )));
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
-  await act(async () => settleQueries(client));
+  const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
+  await act(async () => { await waitFor(() => tradeRows().length === 1, "Cetus trade while Bluefin is pending", 2_000); });
+  assert.equal(tradeRows()[0]?.querySelector("time")?.getAttribute("datetime"), new Date(1790338175000 + 40_000).toISOString());
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed/);
+  await act(async () => { bluefin.resolve(); await settleQueries(client); });
+  assert.equal(tradeRows().length, 1, "a failed secondary read keeps the primary trade visible");
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
+  bluefinUnavailable = false;
+  await act(async () => { await client.refetchQueries(); await settleQueries(client); });
   const text = container.textContent ?? "";
   assert.match(text, /Coin chart/);
   assert.match(text, /Swap form/);
@@ -267,7 +281,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.equal(seen.some((path) => path.startsWith("/api/social/home/coins")), false, "Home lists no SUI row to read");
   assert.ok(seen.some((path) => path.includes("/cetus/")) && seen.some((path) => path.includes("/bluefin/")));
   assert.ok(seen.some((path) => path.includes(sui.poolKeys[0].split(":")[1]!)) && seen.some((path) => path.includes(sui.poolKeys[1]!.split(":")[1]!)), "both allowlisted pools are read");
-  const rows = [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
+  const rows = tradeRows();
   assert.equal(rows.length, 2, `both pools' swaps are listed: ${text}`);
   // Newest first across pools: the Bluefin swap (checkpoint 41) above the Cetus swap (40).
   const times = rows.map((row) => row.querySelector("time")?.getAttribute("datetime"));
