@@ -251,6 +251,8 @@ test("resume replaces an in-flight lifecycle read; another resume keeps the five
 test("the browser factory closes the socket while hidden and removes visibility ownership", async () => {
   const previous = Object.fromEntries(["window", "document", "WebSocket", "fetch"].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const network = { onLine: true };
+  const browser = Object.assign(new EventTarget(), { setTimeout, clearTimeout, navigator: network });
   const sockets: WebSocket[] = [];
   class WebSocket {
     static OPEN = 1;
@@ -266,7 +268,7 @@ test("the browser factory closes the socket while hidden and removes visibility 
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   try {
     Object.defineProperty(globalThis, "document", { value: document, configurable: true });
-    Object.defineProperty(globalThis, "window", { value: { setTimeout, clearTimeout }, configurable: true });
+    Object.defineProperty(globalThis, "window", { value: browser, configurable: true });
     Object.defineProperty(globalThis, "WebSocket", { value: WebSocket, configurable: true });
     Object.defineProperty(globalThis, "fetch", { value: async () => Response.json({ url: "wss://live.blast.test/v1/socket", ticket: `t.${"a".repeat(43)}` }), configurable: true });
     const hints = tabActivityHints()!;
@@ -279,14 +281,23 @@ test("the browser factory closes the socket while hidden and removes visibility 
     assert.equal(sockets.length, 1);
     hint(HELLO);
     hint({ type: "pong" });
+    network.onLine = false;
+    browser.dispatchEvent(new Event("offline"));
+    assert.equal(sockets[0]!.closed, true);
+    assert.equal(hints.active(), false);
     document.visibilityState = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
     assert.equal(sockets[0]!.closed, true);
     assert.equal(hints.active(), false);
+    network.onLine = true;
+    browser.dispatchEvent(new Event("online"));
+    assert.equal(hints.active(), false, "an online event does not dial while hidden");
     off();
     document.visibilityState = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
+    browser.dispatchEvent(new Event("online"));
     await settle();
+    assert.equal(hints.active(), false, "a stopped client no longer owns a connection");
     assert.equal(sockets.length, 1);
   } finally {
     for (const [key, descriptor] of Object.entries(previous)) {

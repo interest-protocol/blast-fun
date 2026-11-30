@@ -35,6 +35,7 @@ export type LiveSourceDependencies = Readonly<{
   openSocket: (url: string, protocols: string[]) => LiveSocketLike;
   schedule: (run: () => void, ms: number) => () => void;
   now: () => number;
+  online?: () => boolean;
   random: () => number;
 }>;
 
@@ -86,10 +87,15 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     if (!closed) emit("refused", { data: String(Math.max(0, state.offUntil - deps.now())) });
   };
   const fail = (refusedForAddress = false) => {
+    if (!refusedForAddress && deps.online?.() === false) return;
     if (refusedForAddress || ++state.failures >= LIVE_MAX_FAILURES) {
       state.failures = 0;
       state.offUntil = deps.now() + spreadWait(LIVE_BACKOFF_MS, deps.random);
     }
+  };
+  const rememberClose = (code: number) => {
+    if (SPREAD_CLOSES.has(code)) state.notBefore = deps.now() + 1_000 + Math.round(deps.random() * 8_000);
+    if (code === PER_ADDRESS_REFUSAL) fail(true);
   };
   const open = async () => {
     cancelWait = null;
@@ -97,6 +103,11 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       // The caller adds its listeners after this source returns.
       await Promise.resolve();
       return refuse();
+    }
+    if (deps.online?.() === false) {
+      await Promise.resolve();
+      if (!closed) emit("error", {});
+      return;
     }
     silent = true;
     let grant: LiveGrant | null;
@@ -129,7 +140,11 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       if (closed || typeof data !== "string") return;
       for (const block of parseSseBlocks(data)) {
         if (block.event === "close") {
-          named = closeCode(block.data);
+          if (named === null) {
+            named = closeCode(block.data);
+            // An offline event can close the source before the native close arrives.
+            if (named !== null) rememberClose(named);
+          }
           continue;
         }
         // A pong answers our own clock ping, and `connecting` comes before the upstream answers: neither proves the stream works.
@@ -145,9 +160,8 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       if (socket !== current) return;
       socket = null;
       if (closed) return;
-      if (SPREAD_CLOSES.has(code)) state.notBefore = deps.now() + 1_000 + Math.round(deps.random() * 8_000);
-      if (code === PER_ADDRESS_REFUSAL) fail(true);
-      else if (silent) fail();
+      if (named === null) rememberClose(code);
+      if (code !== PER_ADDRESS_REFUSAL && silent) fail();
       silent = false;
       emit("error", {});
     };
@@ -223,6 +237,18 @@ export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promi
   return { url: body.url, ticket: body.ticket };
 }
 
+export const browserConnectivity = {
+  online: () => window.navigator.onLine !== false,
+  subscribe(listener: () => void): () => void {
+    window.addEventListener("online", listener);
+    window.addEventListener("offline", listener);
+    return () => {
+      window.removeEventListener("online", listener);
+      window.removeEventListener("offline", listener);
+    };
+  },
+};
+
 let tabState: LiveSourceState | null = null;
 
 /** A source on the browser's socket. Every source in the tab shares one failure count and wait. */
@@ -239,6 +265,7 @@ export function browserLiveSource(path: string, onSocket?: (socket: ReturnType<t
       return () => window.clearTimeout(timer);
     },
     now: Date.now,
+    online: browserConnectivity.online,
     random: Math.random,
   });
 }

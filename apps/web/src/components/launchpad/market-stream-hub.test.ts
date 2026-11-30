@@ -52,6 +52,8 @@ function setup() {
   const timers: { run: () => void; ms: number; at: number }[] = [];
   let now = 0;
   let visible = true;
+  let online = true;
+  const connectivity = new Set<() => void>();
   const visibility = new Set<() => void>();
   const onVisibilityChange = (listener: () => void) => {
     visibility.add(listener);
@@ -63,6 +65,13 @@ function setup() {
     schedule,
     defer: queueMicrotask, random: () => 0, visible: () => visible,
     onVisibilityChange,
+    connectivity: {
+      online: () => online,
+      subscribe(listener: () => void) {
+        connectivity.add(listener);
+        return () => { connectivity.delete(listener); };
+      },
+    },
   });
   const fire = (ms: number) => { const timer = timers.find((entry) => entry.ms === ms)!; assert.ok(timer, `a ${ms} ms timer is pending`); timers.splice(timers.indexOf(timer), 1); timer.run(); };
   /** Moves the fake clock on, running each timer that falls due, in order. */
@@ -81,7 +90,11 @@ function setup() {
     visible = value;
     for (const listener of [...visibility]) listener();
   };
-  return { hub, sources, timers, fire, advance, setVisible, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
+  const setOnline = (value: boolean) => {
+    online = value;
+    for (const listener of [...connectivity]) listener();
+  };
+  return { hub, sources, timers, fire, advance, setVisible, setOnline, connectivity, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
 }
 
 function watcher(pools: string[] = [CURVE]) {
@@ -595,6 +608,54 @@ test("the backoff runs 500 ms doubling up to 30 s", async () => {
     s.advance(wait);
   }
   assert.deepEqual(waits, [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+});
+
+test("going offline parks the live stream and coming online resumes the tape once", async () => {
+  const s = setup();
+  const chart = watcher();
+  const subscription = s.hub.subscribe({ pools: chart.pools, expected, listener: chart.listener });
+  const first = s.source();
+  first.hello();
+  first.fence(10);
+  first.emit("market", trade(11));
+
+  s.setOnline(false);
+  s.advance(90_000);
+  assert.equal(first.closed, true);
+  assert.equal(s.sources.length, 1, "no new admission while the browser is offline");
+  assert.equal(chart.states.at(-1), "paused");
+
+  s.setVisible(false);
+  s.setOnline(true);
+  assert.equal(s.sources.length, 1, "a hidden tab still waits");
+  s.setVisible(true);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  assert.equal(s.sources.length, 2, "one visible recovery despite both wake signals");
+  assert.deepEqual(new URL(s.source().url, "https://www.blast.fun").searchParams.getAll("resume"), [`${CURVE}~11:1:0:2`]);
+  first.emit("market", trade(12));
+  assert.deepEqual(chart.trades.map(({ trade }) => trade.cursor), ["11:1:0:2"]);
+
+  subscription.stop();
+  await settle();
+  s.advance(LINGER_MS);
+  assert.equal(s.connectivity.size, 0);
+  s.setOnline(true);
+  assert.equal(s.sources.length, 2);
+});
+
+test("starting Home while offline waits until the browser is online", () => {
+  const s = setup();
+  s.setOnline(false);
+  const chart = watcher([]);
+  s.hub.subscribe({ pools: [], homeRank: true, expected: null, listener: chart.listener });
+  s.advance(90_000);
+  assert.equal(s.sources.length, 0);
+  assert.equal(chart.states.at(-1), "paused");
+  s.setOnline(true);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  assert.equal(s.sources.length, 1);
 });
 
 test("a tab hidden over 15 s pauses; shown during a backoff it reconnects at once", async () => {
@@ -1174,6 +1235,36 @@ test("changes while a set is in flight go out as one set with the latest topics 
   assert.equal(latest.states.at(-1), "live");
   assert.equal(s.source().sets().length, 2);
   assert.equal(s.sources.length, 1);
+});
+
+test("the first Home rank after coming online is quiet and the next revision is fresh", () => {
+  const s = setup();
+  const ranks: [number, boolean][] = [];
+  s.hub.subscribe({
+    pools: [], homeRank: true, expected: null,
+    listener: { state: () => {}, homeRank: ({ revision }, catchUp) => ranks.push([revision, catchUp]) },
+  });
+  const rank = (revision: number) => s.source().emit("home_rank", {
+    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
+  });
+  const join = () => {
+    const source = s.source();
+    source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+    const { seq } = source.sets().at(-1)!;
+    source.emit("set", { seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_rank: true } });
+  };
+  join();
+  rank(10);
+  s.setOnline(false);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  join();
+  rank(9);
+  rank(10);
+  rank(10);
+  rank(11);
+  assert.deepEqual(ranks, [[10, true], [10, true], [11, false]]);
 });
 
 test("a returning rank subscriber replays the held snapshot while another set is pending", async () => {
