@@ -47,7 +47,7 @@ export function createHintsServer(
           extraSites: config.extraSites,
           redis: privateReplayRedis,
           homeRank,
-          homeRankSiteOrigin: config.homeRankSiteOrigin,
+          homeRankSiteOrigins: config.homeRankSiteOrigins,
           ingress: config.ingress,
           relay: processSingleton(
             "launchpad.market-stream",

@@ -23,6 +23,17 @@ export const HINTS_FORBIDDEN = Object.freeze([
   "BLAST_PARTNER_CAPACITY_CONFIG",
 ]);
 
+function resolveHomeRankOrigins(configured: string, trustedOrigins: readonly string[]) {
+  const origins = configured.split(",").map((origin) => origin.trim());
+  if (origins.some((origin) => !trustedOrigins.includes(origin))) {
+    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must name existing trusted sites.");
+  }
+  if (new Set(origins).size !== origins.length) {
+    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must not repeat a site.");
+  }
+  return origins;
+}
+
 /** Stream replicas have their own capability secret and no partner/SQL configuration. */
 export function hintsConfig(environment: Environment = process.env) {
   for (const name of HINTS_FORBIDDEN) {
@@ -61,18 +72,16 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const siteOrigin = requiredSiteOrigin(environment);
-  const homeRankSiteOrigin = environment.BLAST_HOME_RANK_SITE_ORIGIN?.trim() || siteOrigin;
-  if (
-    homeRankEnabled &&
-    homeRankSiteOrigin !== siteOrigin &&
-    !transport.extraSites.some((site) => site.siteOrigin === homeRankSiteOrigin)
-  ) {
-    throw new Error("BLAST_HOME_RANK_SITE_ORIGIN must be an existing trusted site.");
-  }
+  const homeRankSiteOrigins = homeRankEnabled
+    ? resolveHomeRankOrigins(environment.BLAST_HOME_RANK_SITE_ORIGIN ?? siteOrigin, [
+        siteOrigin,
+        ...transport.extraSites.map((site) => site.siteOrigin),
+      ])
+    : [];
   return {
     ...transport,
     homeRankEnabled,
-    homeRankSiteOrigin,
+    homeRankSiteOrigins,
     liveHost,
     fleet,
     marketEnabled,

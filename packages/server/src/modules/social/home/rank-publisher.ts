@@ -75,12 +75,15 @@ export function createHomeRankPublisher(options: Readonly<{
     if (!Number.isSafeInteger(revision)) throw new RangeError("Rank revision exhausted.");
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
     signal.throwIfAborted();
+    const readStarted = now();
     const { snapshot: candidate, asOf } = await read(signal);
     signal.throwIfAborted();
     if (!visible()) return "disabled";
     // Home measures delay from the older of the presale and market commits.
     // Its public window clock advances even when only one pipeline is healthy.
-    const lag = Math.max(asOf.lag_ms, now() - asOf.timestamp_ms);
+    const observedAt = now();
+    const elapsed = Math.max(0, observedAt - readStarted);
+    const lag = Math.max(asOf.lag_ms + elapsed, observedAt - asOf.timestamp_ms);
     const ttl = Math.min(FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1);
     if (!Number.isSafeInteger(ttl) || ttl <= 0) return "delayed";
     const snapshot = { ...candidate, revision };

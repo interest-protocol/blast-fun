@@ -1176,6 +1176,46 @@ test("changes while a set is in flight go out as one set with the latest topics 
   assert.equal(s.sources.length, 1);
 });
 
+test("a returning rank subscriber replays the held snapshot while another set is pending", async () => {
+  const s = setup();
+  const revisions: { revision: number; catchUp: boolean }[] = [];
+  const watchRank = () => s.hub.subscribe({
+    pools: [], homeRank: true, expected: null,
+    listener: { state: () => {}, homeRank: ({ revision }, catchUp) => revisions.push({ revision, catchUp }) },
+  });
+  const rank = watchRank();
+  const poolWatcher = s.hub.subscribe({ pools: [CURVE], expected, listener: watcher().listener });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+  const answer = (pools: readonly string[]) => {
+    const { seq } = source.sets().at(-1)!;
+    source.emit("set", { seq, ok: true, held: { pools, price_coins: [], presale: null, home_rank: true } });
+  };
+  answer([CURVE]);
+  const frame = (revision: number) => source.emit("home_rank", {
+    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
+  });
+  frame(1);
+  assert.deepEqual(revisions, [{ revision: 1, catchUp: true }]);
+  poolWatcher.stop();
+  const nextPool = s.hub.subscribe({ pools: [OTHER], expected, listener: watcher([OTHER]).listener });
+  await settle();
+  assert.deepEqual(source.sets().at(-1)?.pools, [OTHER]);
+
+  rank.stop();
+  await settle();
+  frame(2);
+  const returned = watchRank();
+  await settle();
+  answer([OTHER]);
+
+  assert.deepEqual(revisions, [{ revision: 1, catchUp: true }, { revision: 2, catchUp: true }]);
+  returned.stop();
+  nextPool.stop();
+});
+
 test("changes before the hello go out as one set after it", async () => {
   const s = setup();
   const a = watcher();

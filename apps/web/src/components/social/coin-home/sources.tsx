@@ -322,14 +322,27 @@ function tradeAnnouncement(symbol: string, trade: HomeCueTrade): string {
   return cue ? `${symbol} ${trade.side} for ${cue.text.slice(1)}` : "";
 }
 
-export function DiscoverList({ query, initial, props, freshness }: Readonly<{ query: HomeQuery; initial: HomeCoinsPage | null; props: ListProps; freshness?: FeedFreshnessSource }>) {
-  const client = useAppQueryClient();
-  const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined }, client);
+function discoverListResult(
+  loaded: boolean,
+  hasCoins: boolean,
+  error: ReturnType<typeof listReadError>,
+  query: HomeQuery,
+  props: ListProps,
+) {
+  if (!loaded) return { result: error ?? <PendingPanel label="Loading coins" />, empty: error !== null };
+  if (hasCoins) return { result: null, empty: false };
+  return { result: <DiscoverEmpty query={query} onAge={props.onAge} onReset={props.onReset} />, empty: true };
+}
+
+function useDiscoverRows(
+  query: HomeQuery,
+  read: Parameters<typeof settledHomePage>[0],
+  trading: ListProps["trading"],
+) {
   const settled = settledHomePage(read);
-  useSortPrefetch(query);
   // Keep populated rows during a view change, but only show an empty message for the current view.
   const previous = read.isPlaceholderData && read.data?.coins.length ? read.data : undefined;
-  const rank = useHomeRank(query, props.trading, settled);
+  const rank = useHomeRank(query, trading, settled);
   const data = rank.projection ?? settled ?? previous;
   const rankings = useRankings<HomeListCoin>(rank.projection?.coins ?? settled?.coins, rank.enabled ? JSON.stringify(["home-rank", query]) : JSON.stringify(query), {
     holdIncoming: holdNewCoins(query),
@@ -340,14 +353,21 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
   const placeholder = rank.projection ? undefined : previous;
   const swapping = placeholder !== undefined;
   const coins = placeholder?.coins ?? rankings.coins;
+  return { coins, data, previous, rank, rankings, settled, swapping };
+}
+
+export function DiscoverList({ query, initial, props, freshness }: Readonly<{ query: HomeQuery; initial: HomeCoinsPage | null; props: ListProps; freshness?: FeedFreshnessSource }>) {
+  const client = useAppQueryClient();
+  const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined }, client);
+  useSortPrefetch(query);
+  const { coins, data, previous, rank, rankings, settled, swapping } = useDiscoverRows(query, read, props.trading);
   const { pops, announced, onTradeCue } = useHomePops(query, settled !== undefined, props.streamPrices, freshness, coins, rank.enabled);
   useLastPage(props.page, settled?.pages, props.onPage);
 
   const refresh = () => void read.refetch({ cancelRefetch: false });
-  const error = listReadError(read, data !== undefined, refresh);
-  const result = data === undefined
-    ? error ?? <PendingPanel label="Loading coins" />
-    : coins.length === 0 ? <DiscoverEmpty query={query} onAge={props.onAge} onReset={props.onReset} /> : null;
+  const loaded = data !== undefined;
+  const error = listReadError(read, loaded, refresh);
+  const { result, empty } = discoverListResult(loaded, coins.length > 0, error, query, props);
 
   return (
     <>
@@ -364,7 +384,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
         props={{ ...props, rankMetrics: swapping ? undefined : rank.metrics, rankMotionVersion: rank.motionVersion, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
         result={result}
-        empty={data === undefined ? error !== null : coins.length === 0}
+        empty={empty}
         swapping={swapping}
       />
       {data ? error : null}

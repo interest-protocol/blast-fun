@@ -186,14 +186,27 @@ test("Home rank is off by default and requires the primary site's public visibil
   };
   assert.equal(hintsConfig(configured).homeRankEnabled, false);
   assert.equal(hintsConfig(enabled).homeRankEnabled, true);
-  assert.equal(hintsConfig(enabled).homeRankSiteOrigin, enabled.NEXT_PUBLIC_SITE_URL);
+  assert.deepEqual(hintsConfig(enabled).homeRankSiteOrigins, [enabled.NEXT_PUBLIC_SITE_URL]);
   const dev = { origin: "https://dev.blast.fun", target: "dev", branch: "dev" };
   const devRank = { ...enabled, BLAST_HOME_RANK_SITE_ORIGIN: dev.origin };
   assert.throws(() => hintsConfig(devRank), /existing trusted site/);
-  assert.equal(
-    hintsConfig({ ...devRank, BLAST_BACKEND_EXTRA_SITES: JSON.stringify([dev]) })
-      .homeRankSiteOrigin,
-    dev.origin,
+  const trustedDev = { ...devRank, BLAST_BACKEND_EXTRA_SITES: JSON.stringify([dev]) };
+  assert.deepEqual(hintsConfig(trustedDev).homeRankSiteOrigins, [dev.origin]);
+  assert.deepEqual(
+    hintsConfig({
+      ...trustedDev,
+      BLAST_HOME_RANK_SITE_ORIGIN: `${dev.origin}, ${enabled.NEXT_PUBLIC_SITE_URL}`,
+    }).homeRankSiteOrigins,
+    [dev.origin, enabled.NEXT_PUBLIC_SITE_URL],
+  );
+  assert.throws(
+    () => hintsConfig({ ...trustedDev, BLAST_HOME_RANK_SITE_ORIGIN: `${dev.origin},` }),
+    /existing trusted sites/,
+  );
+  assert.throws(
+    () =>
+      hintsConfig({ ...trustedDev, BLAST_HOME_RANK_SITE_ORIGIN: `${dev.origin},${dev.origin}` }),
+    /must not repeat a site/,
   );
   for (const name of ["BLAST_SOCIAL_ENABLED", "BLAST_TRADING_ENABLED", "BLAST_LIVE_SOCKET_HOST"]) {
     assert.throws(

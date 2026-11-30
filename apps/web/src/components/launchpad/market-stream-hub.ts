@@ -578,7 +578,6 @@ export class MarketStreamHub {
     }
     connection.priceCoins = wanted.priceCoins;
     connection.homeRank = wanted.homeRank;
-    if (!wanted.homeRank) connection.rankSnapshot = undefined;
     connection.discovery = wanted.discovery;
     connection.tradeCues = wanted.tradeCues;
     if (!connection.discovery && !connection.held.discovery && !connection.sent?.discovery) connection.discoveryPages.clear();
@@ -995,7 +994,7 @@ export class MarketStreamHub {
       this.publish();
     });
     source.addEventListener("home_rank", ({ data }) => {
-      if (!current() || !connection.homeRank || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!current() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeRankSnapshotSchema.safeParse(readObject(data));
       if (!frame.success || frame.data.revision < (connection.rankRevision ?? 0) || frame.data.revision === connection.rankSnapshot?.revision) return;
       const catchUp = connection.rankSnapshot === undefined;

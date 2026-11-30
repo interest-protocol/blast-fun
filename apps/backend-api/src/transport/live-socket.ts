@@ -121,9 +121,9 @@ export type LiveSocketOptions = Readonly<{
   redis: RedisCommands;
   ingress: IngressTrust;
   relay: LiveRelay;
-  /** Public rank remains in the publisher namespace and is exposed to one trusted site. */
+  /** Public rank remains in the publisher namespace and is exposed to selected trusted sites. */
   homeRank?: HomeRankFeed;
-  homeRankSiteOrigin?: string;
+  homeRankSiteOrigins?: readonly string[];
   /** Drain closes sockets at random moments within this window. */
   drainMs?: number;
 }>;
@@ -290,10 +290,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
+  const rankOrigins = new Set(options.homeRankSiteOrigins ?? [options.siteOrigin]);
   const siteRank = (site: TrustedSite) =>
-    site.siteOrigin === (options.homeRankSiteOrigin ?? options.siteOrigin)
-      ? options.homeRank
-      : undefined;
+    rankOrigins.has(site.siteOrigin) ? options.homeRank : undefined;
   const sites: readonly TrustedSite[] = [
     { siteOrigin: options.siteOrigin, namespace: options.namespace },
     ...(options.extraSites ?? []),

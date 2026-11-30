@@ -51,7 +51,7 @@ function harness(
   extraSites = [DEV],
   drainMs?: number,
   homeRank?: HomeRankFeed,
-  homeRankSiteOrigin?: string,
+  homeRankSiteOrigins?: readonly string[],
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -81,7 +81,7 @@ function harness(
     namespace: "test",
     extraSites,
     homeRank,
-    homeRankSiteOrigin,
+    homeRankSiteOrigins,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -105,7 +105,7 @@ function harness(
         await shared.admitting;
         const [ticketKey, socketsKey, opensKey, , id, socketCap, opensCap] = args.slice(3);
         const site = ticketKey!.split(":")[0]!;
-        assert.match(ticketKey!, /^(test|dev):live-ticket:/);
+        assert.match(ticketKey!, /^(test|dev|staging):live-ticket:/);
         assert.equal(socketsKey!, `${site}:live-ip:sockets:${socketsKey!.split(":").at(-1)}`);
         assert.equal(opensKey!, `${site}:live-ip:opens:${opensKey!.split(":").at(-1)}`);
         const open = ipSet(socketsKey!);
@@ -230,7 +230,9 @@ test("the configured dev origin can request rank while the primary site stays un
     },
     "test",
   );
-  const { server, open, subs } = harness(undefined, false, store(), [DEV], 0, feed, DEV.siteOrigin);
+  const { server, open, subs } = harness(undefined, false, store(), [DEV], 0, feed, [
+    DEV.siteOrigin,
+  ]);
   try {
     const primary = open("activity=true&home_rank=true");
     await admitted(primary);
@@ -249,7 +251,7 @@ test("the configured dev origin can request rank while the primary site stays un
   }
 });
 
-test("Home rank negotiates only on the primary site and replays from one shared cache read", async () => {
+test("Home rank negotiates only on selected sites and replays from one shared cache read", async () => {
   const fingerprint = "a".repeat(64);
   const upstream: RelaySocket = {
     onmessage: null,
@@ -294,7 +296,11 @@ test("Home rank negotiates only on the primary site and replays from one shared 
     answerRead!(wire);
     answerRead = undefined;
   };
-  const { server, open } = harness(relay, false, store(), [DEV], 0, feed);
+  const staging = { siteOrigin: "https://staging.blast.fun", namespace: "staging" };
+  const { server, open } = harness(relay, false, store(), [DEV, staging], 0, feed, [
+    ORIGIN,
+    staging.siteOrigin,
+  ]);
   const hasRank = (client: Client) =>
     client.messages.some((frame) => frame.startsWith("event: home_rank\n"));
   const rankSet = (client: Client, seq: number, enabled: boolean) =>
@@ -316,7 +322,12 @@ test("Home rank negotiates only on the primary site and replays from one shared 
       mintLiveTicket(SECRET, DEV.siteOrigin).ticket,
       DEV.siteOrigin,
     );
-    await Promise.all([primary, initial, dev].map(admitted));
+    const selectedExtra = open(
+      "activity=true&home_rank=true",
+      mintLiveTicket(SECRET, staging.siteOrigin).ticket,
+      staging.siteOrigin,
+    );
+    await Promise.all([primary, initial, dev, selectedExtra].map(admitted));
     upstream.onmessage?.({
       data: JSON.stringify({
         type: "hello",
@@ -338,7 +349,8 @@ test("Home rank negotiates only on the primary site and replays from one shared 
     );
     assert.ok(primary.messages.some((block) => block.includes('"home_rank":true')));
     assert.ok(!dev.messages.some((block) => block.includes('"home_rank":true')));
-    await until(() => hasRank(initial));
+    await until(() => hasRank(initial) && hasRank(selectedExtra));
+    assert.ok(selectedExtra.messages.some((block) => block.includes('"home_rank":true')));
     assert.ok(
       initial.messages.findIndex((block) => block.includes('"type":"hello"')) <
         initial.messages.findIndex((block) => block.startsWith("event: home_rank")),

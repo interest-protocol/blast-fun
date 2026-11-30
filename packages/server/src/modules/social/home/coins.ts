@@ -1157,7 +1157,8 @@ export async function readHomeDiscoverBase(
   // A sale not trading yet scores its commits only: a claim is a refund or a payout, never traction.
   const commits = context.includePresales ? countsOf(sides.filter((row) => row.kind === "presale_commit")) : null;
   const live = [...facts.values()]
-    // The web's public list also recognizes noncanonical package-address casing.
+    // Public Discover already hides Test SUI launches. Filter before ranking and pagination
+    // so the HTTP totals and live snapshot reflect the rows people can see.
     .filter(row => createQuoteOf(row.quote_type)?.quote_type !== CREATE_TEST_SUI_QUOTE_TYPE)
     .map((row) => {
       const id = row.presale_id ?? row.coin_type;

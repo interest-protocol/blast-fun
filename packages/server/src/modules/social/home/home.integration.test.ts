@@ -542,6 +542,26 @@ test("unchanged rank data expires when either committed pipeline stalls, even if
         assert.equal(await publisher.tick(), "delayed");
         assert.equal(await redis.execute(["GET", key]), null);
 
+        // A slow read can cross the lag limit while the application clock is behind.
+        wall = now - 1_000;
+        await stamp(wall, wall);
+        const candidate = await read();
+        const delayedRead = createHomeRankPublisher({
+          redis,
+          namespace: namespace + ":elapsed",
+          visible: () => true,
+          read: async () => {
+            wall += 2_000;
+            return { ...candidate, asOf: { ...candidate.asOf, lag_ms: 59_000 } };
+          },
+          now: () => wall,
+        });
+        try {
+          assert.equal(await delayedRead.tick(), "delayed");
+        } finally {
+          await delayedRead.stop();
+        }
+
         wall = now + 60_002;
         await stamp(wall, wall);
         assert.equal(await publisher.tick(), "published");
