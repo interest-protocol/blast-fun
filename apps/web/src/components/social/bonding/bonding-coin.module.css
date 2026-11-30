@@ -335,7 +335,7 @@
 /* The coin and its value share the first row; the plot owns the phone's height. */
 @media (max-width: 760px) {
   .terminalHeader {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     grid-template-areas: "identity price" "metadata price" "stats stats";
     gap: .125rem .5rem;
     padding-block-end: .25rem;
@@ -346,7 +346,8 @@
   .headerPrice .marketPrice::before { display: none; }
   .headerPrice .marketPrice > span:first-child { font-size: .75rem; }
   .headerPrice .marketPrice strong { font-size: 1.375rem; }
-  .headerPrice .capPrice { display: inline-flex; gap: .25rem; font-size: .75rem; }
+  .headerPrice .capPrice { display: inline-flex; flex-direction: column; align-items: flex-end; max-inline-size: 100%; gap: .25rem; font-size: .75rem; }
+  .headerPrice .holderLine { justify-content: flex-end; max-inline-size: 100%; }
   .headerPrice .capPrice strong { font-size: inherit; }
   .headerPrice .priceChange { order: 2; }
   .headerPrice .marketPrice > :global([data-chart-last-trade]) { order: 3; min-block-size: 0; }
