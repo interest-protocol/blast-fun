@@ -689,7 +689,7 @@ function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: b
 function BridgeOutRate({ form }: { form: BridgeOutView }) {
   const { ask, minimum, notice, quote, waitingForAmount } = form;
   if (ask && minimum) return (
-    <BridgeOutMoney form={form} minimum={minimum} sendAmount={decimal(ask.amountIn64, form.input.decimals)} />
+    <BridgeOutMoney form={form} minimum={minimum} />
   );
   if (notice) return <p className={styles.message} role="status">{notice}</p>;
   if (!ask) return null;
@@ -703,19 +703,14 @@ function BridgeOutRate({ form }: { form: BridgeOutView }) {
   return <p className={styles.message} role="status"><DiagnosticText message={NO_ROUTE} /></p>;
 }
 
-function BridgeOutMoney({ form, minimum, sendAmount }: {
-  form: BridgeOutView;
-  minimum: string;
-  sendAmount: string;
-}) {
+function BridgeOutMoney({ form, minimum }: { form: BridgeOutView; minimum: string }) {
   const { chain, from, info, notice, refund, slippageBps, to } = form;
   const [native, usdc] = info.tokens;
   return (
     <BridgeQuoteSummary
       notice={notice}
       quote={{
-        send: { amount: sendAmount, asset: DESTINATIONS[from === "SUI" ? 0 : 1] },
-        receive: { amount: minimum, asset: to === "native" ? native : usdc, chain: info.label, estimate: estimatesBridgeOutReceipt({ chain, to }) },
+        receive: { amount: minimum, asset: to === "native" ? native : usdc, estimate: estimatesBridgeOutReceipt({ chain, to }) },
         slippageBps,
         sourceSlippageBps: from === "SUI" ? MAYAN_BRIDGE_OUT_SOURCE_SLIPPAGE_BPS : undefined,
         refund: refund === null ? undefined : { amount: refund, asset: usdc, label: `On ${info.label}`, minimum: true, afterFees: true },

@@ -238,16 +238,16 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     const flip = await waitFor(() => card.button("Switch to Sui to Base"), "the dev direction switch");
     await act(async () => flip.click());
     await card.enterAmount("2500");
-    const terms = /You send2,500\sSUI→Minimum received after slippage0\.97025053\sETHOn Base/;
+    const terms = /Minimum received0\.97025053\sETH/;
     await waitFor(() => terms.test(card.text()), "the Base quote without a wallet");
     assert.match(card.text(), /0\.975125ETHUSDCEstimated on Base/);
     assert.match(card.text(), /SUI to USDC slippage1%Mayan slippageAuto \(0\.5%\)/);
     const description = card.primary()?.getAttribute("aria-describedby");
     const quote = description ? dom.document.getElementById(description)?.querySelector("[role=status]") : null;
     assert.ok(quote);
-    assert.match(quote.textContent ?? "", /Refund if the transfer failsAfter feesOn BaseAt least 1,611\.342662\sUSDC/);
+    assert.match(quote.textContent ?? "", /Refund if transfer failsAfter feesOn BaseAt least 1,611\.342662\sUSDC/);
     assert.deepEqual(Array.from(quote.querySelectorAll("img"), (img) => img.getAttribute("src")), [
-      "/blast-ui/coins/sui.svg", "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/usdc.svg",
+      "/blast-ui/chains/ethereum.svg", "/blast-ui/coins/usdc.svg",
     ]);
     assert.match(card.text(), /Balance 1 SUI/);
     const amount = card.amountInput()!;
@@ -394,7 +394,7 @@ for (const chain of ["base", "ethereum", "polygon", "avalanche"] as const) {
       await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is on the selected network");
       assert.deepEqual(source.steps, [`switch:${chainId}`]);
       await card.enterAmount("1");
-      await waitFor(() => card.text().includes(`Minimum received after slippage0.97025053 ${native}On ${label}`) &&
+      await waitFor(() => card.text().includes(`Minimum received0.97025053 ${native}`) &&
         card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
       await act(async () => card.primary()?.click());
       await waitFor(() => source.steps.includes("prepare"), "the signed bridge request", 3_000);

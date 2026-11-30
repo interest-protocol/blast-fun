@@ -12,8 +12,7 @@ type Asset = Readonly<{ logo: string | null; symbol: string }>;
 export type QuoteAmount = Readonly<{ amount: string; asset: Asset }>;
 
 export type BridgeQuoteDetails = Readonly<{
-  send: QuoteAmount;
-  receive: QuoteAmount & { chain: string; estimate: boolean };
+  receive: QuoteAmount & { estimate: boolean };
   slippageBps?: number;
   sourceSlippageBps?: number;
   refund?: Readonly<{ asset: Asset; amount?: string; label?: string; minimum?: true; afterFees?: true }>;
@@ -24,27 +23,19 @@ export function BridgeQuoteSummary({ quote, notice, refreshing }: Readonly<{
   notice?: ReactNode;
   refreshing?: boolean;
 }>) {
-  const { send, receive, refund, slippageBps, sourceSlippageBps } = quote;
+  const { receive, refund, slippageBps, sourceSlippageBps } = quote;
   return (
     <div className={styles.quoteSummary} data-refreshing={refreshing || undefined}>
       {notice ? <p className={styles.sendNote} role="status">{notice}</p> : null}
-      <div className={styles.quoteTerms} role="status">
-        <div className={styles.quoteRoute}>
-          <div>
-            <div className={styles.quoteLabel}>You send</div>
-            <AmountLine {...send} />
-          </div>
-          <span aria-hidden="true" className={styles.quoteArrow}>→</span>
-          <div>
-            <div className={styles.quoteLabel}>{receive.estimate ? "Estimated after fees" : "Minimum received after slippage"}</div>
-            <AmountLine amount={receive.amount} asset={receive.asset} />
-            <div className={styles.quoteLabel}>On {receive.chain}</div>
-          </div>
-        </div>
+      <div aria-label="Quote terms" className={styles.quoteTerms} role="status">
+        <dl className={styles.quoteFacts}>
+          <dt>{bridgeReceiptLabel(receive.estimate)}</dt>
+          <dd><AmountLine {...receive} /></dd>
+        </dl>
         {refund ? (
           <div className={styles.quoteRefund}>
             <div>
-              <div className={styles.refundTitle}>Refund if the transfer fails</div>
+              <div className={styles.refundTitle}>Refund if transfer fails</div>
               {refund.afterFees ? <div className={styles.quoteLabel}>After fees</div> : null}
             </div>
             <div>
@@ -73,14 +64,17 @@ export function BridgeQuoteSummary({ quote, notice, refreshing }: Readonly<{
   );
 }
 
+export function bridgeReceiptLabel(estimate: boolean) {
+  return estimate ? "Estimated after fees" : "Minimum received";
+}
+
 export function BridgeQuoteLoading() {
   return (
     <SkeletonRegion className={`${styles.quoteSummary} ${styles.loadingWait}`} label="Getting rate">
-      <div aria-hidden="true" className={styles.quoteRoute}>
-        <div><SkeletonText>You send</SkeletonText><div className={styles.quoteAmount}><SkeletonText>0.0000</SkeletonText></div></div>
-        <span className={styles.quoteArrow}>→</span>
-        <div><SkeletonText>Minimum received after slippage</SkeletonText><div className={styles.quoteAmount}><SkeletonText>0.0000</SkeletonText></div></div>
-      </div>
+      <dl aria-hidden="true" className={styles.quoteFacts}>
+        <dt><SkeletonText>Minimum received</SkeletonText></dt>
+        <dd><SkeletonText>0.0000</SkeletonText></dd>
+      </dl>
     </SkeletonRegion>
   );
 }
@@ -89,7 +83,7 @@ export function AmountLine({ amount, asset, minimum }: Readonly<{ amount?: strin
   return (
     <div className={styles.quoteAmount}>
       <BridgeLogo size={16} src={asset.logo} />
-      <span>{amount === undefined ? asset.symbol : `${minimum ? "At least " : ""}${groupDigits(amount)} ${asset.symbol}`}</span>
+      <span>{amount === undefined ? asset.symbol : <>{minimum ? "At least " : ""}{groupDigits(amount)}{" "}<span className={styles.amountTicker}>{asset.symbol}</span></>}</span>
     </div>
   );
 }

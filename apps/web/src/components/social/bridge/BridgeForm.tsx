@@ -7,7 +7,6 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalS
 
 import type { Quote } from "@mayanfinance/swap-sdk";
 
-import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
@@ -662,7 +661,7 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, atoms, action.kind === "wait"), pending };
+  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, action.kind === "wait"), pending };
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -677,24 +676,23 @@ function solanaLine(notice: string | null | undefined, signature: string | null)
   return text ? { tone: "note", text } : null;
 }
 
-function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, atoms: bigint | null, waitingForWallet: boolean) {
-  const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection, atoms) : null;
+function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
+  const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection) : null;
   const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
   return { hasDescription, line, quote };
 }
 
 /** The same summary in both directions, with refunds described by each quote. */
-function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, token, to }: Selection, atoms: bigint | null): BridgeQuoteDetails | null {
+function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, to }: Selection): BridgeQuoteDetails | null {
   const { current, facts, shown } = reads;
-  if (!current || !facts || !shown || atoms === null) return null;
+  if (!current || !facts || !shown) return null;
   const refund = shown.type === "BLINK"
     ? { asset: { logo: info.logo, symbol: `${info.label} wallet` } }
     : shown.hasAuction
       ? { asset: DESTINATIONS[1], label: "To your Blast wallet", afterFees: true as const }
       : undefined;
   return {
-    send: { amount: exactText({ n: atoms, scale: token.decimals }), asset: token },
-    receive: { amount: bridgeInReceiptText(shown, to.decimals), asset: to, chain: "Sui", estimate: estimatesBridgeInReceipt(shown) },
+    receive: { amount: bridgeInReceiptText(shown, to.decimals), asset: to, estimate: estimatesBridgeInReceipt(shown) },
     slippageBps: shown.slippageBps,
     refund,
   };

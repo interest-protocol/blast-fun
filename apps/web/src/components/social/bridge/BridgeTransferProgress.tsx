@@ -1,6 +1,6 @@
-import { groupDigits } from "@blast/core/lib/exact-amount.ts";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 
-import { AmountLine, type QuoteAmount } from "./BridgeQuoteSummary.tsx";
+import { AmountLine, bridgeReceiptLabel, type QuoteAmount } from "./BridgeQuoteSummary.tsx";
 import styles from "./bridge.module.css";
 
 export type BridgeTransferTerms = Readonly<{
@@ -21,7 +21,8 @@ export function BridgeTransferProgress({ terms, stage, instruction, received }: 
   const { send, receive, recipient } = terms;
   const current = (["wallet", "source", "destination", "done"] as const).indexOf(stage);
   const output = stage === "done" ? received : receive.estimated;
-  const floor = `${groupDigits(receive.floor)} ${receive.asset.symbol}`;
+  const showReceipt = stage !== "done" && (!receive.mayChange || receive.floor !== output);
+  const destinationLabel = stage === "done" ? "Received on" : !output ? "To" : showReceipt ? "Estimated on" : "Est. after fees on";
   const steps = ["Approve in wallet", "Landing on-chain", `Receiving ${receive.asset.symbol} on ${receive.chain}`];
   return (
     <section aria-label="Bridge progress" className={styles.transferProgress}>
@@ -32,23 +33,29 @@ export function BridgeTransferProgress({ terms, stage, instruction, received }: 
         </div>
         <span aria-hidden="true" className={styles.quoteArrow}>→</span>
         <div>
-          <div className={styles.quoteLabel}>{stage === "done" ? "Received on" : "Estimated on"} {receive.chain}</div>
-          {output ? <AmountLine amount={output} asset={receive.asset} /> : null}
+          <div className={styles.quoteLabel}>{destinationLabel} {receive.chain}</div>
+          <AmountLine amount={output ?? undefined} asset={receive.asset} />
         </div>
       </div>
-      <p className={styles.transferTerms}>
-        {receive.mayChange ? "Estimated after fees " : "Minimum received after slippage "}
-        <strong>{floor}</strong>. Destination ends in <strong>…{recipient.slice(-4)}</strong>.
-      </p>
+      <dl className={styles.quoteFacts}>
+        {showReceipt ? <>
+          <dt>{bridgeReceiptLabel(receive.mayChange)}</dt>
+          <dd><AmountLine amount={receive.floor} asset={receive.asset} /></dd>
+        </> : null}
+        <dt>Destination wallet</dt>
+        <dd>…{recipient.slice(-4)}</dd>
+      </dl>
       <div role="status">
         <ol aria-label="Transfer steps" className={styles.transferSteps}>
           {steps.map((label, index) => (
             <li aria-current={index === current ? "step" : undefined} data-completed={index < current || undefined} key={label}>
+              <span aria-hidden="true" className={styles.stepMark}>
+                {index < current ? <CheckIcon strong /> : null}
+              </span>
               <span>
                 {index < current ? <span className="sr-only">Complete. </span> : null}
-                {stage === "done" && index === 2 ? `Received on ${receive.chain}` : label}
+                {stage === "done" && index === 2 ? `Received on ${receive.chain}` : index === current && instruction ? instruction : label}
               </span>
-              {index === current && instruction ? <small>{instruction}</small> : null}
             </li>
           ))}
         </ol>

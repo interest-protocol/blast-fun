@@ -13,11 +13,10 @@ export function BridgeFeeSheet({ open, onBack, onSend, onClosed }: Readonly<{
   onClosed: () => void;
 }>) {
   const titleId = useId();
-  const leadId = useId();
   const back = useRef<HTMLButtonElement>(null);
   return (
-    <Sheet describedBy={leadId} hasCta initialFocus={() => back.current} labelledBy={titleId} onClosed={onClosed} onRequestClose={onBack} open={open}>
-      <SheetHeading id={titleId} lead="The final bridge fee can change. Send anyway?" leadId={leadId} title="Final fee may change" />
+    <Sheet hasCta initialFocus={() => back.current} labelledBy={titleId} onClosed={onClosed} onRequestClose={onBack} open={open}>
+      <SheetHeading id={titleId} title="Final fee may change" />
       <SheetCta>
         <Button onClick={onBack} ref={back} size="lg" variant="secondary">Back</Button>
         <Button onClick={onSend} size="lg" variant="primary">Send</Button>
