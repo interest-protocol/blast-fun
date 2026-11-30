@@ -17,7 +17,7 @@ import {
 } from "./kline-model.ts";
 import { BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
-import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
+import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
@@ -80,6 +80,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
+  const people = useBarPeople(traders, bars, coinTrades || exactTraderBucket ? interval : undefined, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
@@ -294,19 +295,23 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = layout.pane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
+  const traderRoom = people.length > 0 ? bubbleHeadroom(BUBBLE_SIZE) : 0;
+  const axisGap = useEffectEvent(() => {
+    // Manual bounds already include the margins from the axis the gesture began on.
+    if (view.priceRange.get()) return { top: 0, bottom: 0 };
+    return paneGaps(12 + traderRoom, floor, priceHeight);
+  });
   useEffect(() => {
     view.priceRange.set(null);
   }, [axisName, interval, view]);
   useEffect(() => {
     const current = chart.current;
     if (!current) return;
-    const room = traders ? bubbleHeadroom(BUBBLE_SIZE) : 0;
     const built: NonNullable<typeof axis.current> = { ticks: [], height: 0, covered: "", build: () => {} };
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: axisName,
-      // Manual bounds already include the margins from the axis the gesture began on.
-      gap: view.priceRange.get() ? { top: 0, bottom: 0 } : paneGaps(12 + room, floor, priceHeight),
+      gap: axisGap(),
       createRange: ({ defaultRange }) => view.priceRange.get()?.range ?? steadyAxisRange(defaultRange),
       createTicks: ({ defaultTicks, bounding }) => {
         const covered = ticksUnderTag(defaultTicks, tag.current, bounding.height);
@@ -320,7 +325,15 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, traders, floor, marketCap, axisName, interval, view]);
+  }, [priceHeight, floor, marketCap, axisName, interval, view]);
+  useEffect(() => {
+    const current = chart.current;
+    if (!current) return;
+    // Updating the existing axis preserves any range set by dragging it with a mouse.
+    current.getYAxes({ paneId: "candle_pane" })[0]?.override({ gap: axisGap() });
+    current.resize();
+    readMarksAfterLayout();
+  }, [traderRoom]);
   // The library builds axis labels only on a new range: the axis is built again only when the tag moves onto another label.
   useEffect(() => {
     const built = axis.current;
@@ -360,7 +373,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Floats hovered={view.hovered} />
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": `${plotHeight}px` } as CSSProperties)} />
-        {traders && <PeopleBubbles chart={chart} bars={bars} interval={coinTrades || exactTraderBucket ? interval : undefined} coinTrades={coinTrades} quoteDecimals={quoteDecimals} quoteUsd={tradeUsd} topInset={8} subscribePriceRange={view.priceRange.subscribe} />}
+        {traders && <PeopleBubbles chart={chart} people={people} allVenues={coinTrades !== null} topInset={8} subscribePriceRange={view.priceRange.subscribe} />}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
       </BubbleStage>
     </div>

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
+import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import type { AxisRange, YAxis } from "klinecharts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { proofThread } from "../../../test/fixtures/workspace/redesign-fixtures.ts";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -11,6 +14,7 @@ const dom = installTestDom();
 installNoopCanvas(dom);
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
 
@@ -68,4 +72,66 @@ test("a graduated presale chart shows public profiles and wallets from its trade
   await show(true);
   await waitFor(() => profileMarker() && walletMarker(), "the restored trader markers", 2_000);
   assert.equal(tradeReads, 1);
+});
+
+test("the chart leaves space above its candles only for trades that can have markers", async (t) => {
+  const { document, window } = dom;
+  t.mock.method(Date, "now", () => FIXTURE_NOW);
+  t.mock.getter(window.HTMLElement.prototype, "clientWidth", () => 840);
+  t.mock.getter(window.HTMLElement.prototype, "clientHeight", () => 420);
+  t.mock.getter(window.HTMLElement.prototype, "offsetWidth", () => 840);
+  t.mock.getter(window.HTMLElement.prototype, "offsetHeight", () => 420);
+  const start = FIXTURE_NOW - 3_600_000;
+  const at = start + 300_000;
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
+    candles: Array.from({ length: 12 }, (_, bar) => ({
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1.93", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+    })),
+  } }];
+  const trader = `0x${"a".repeat(64)}`;
+  const swap: PersonTrade = { id: "swap", timestampMs: at + 1_000, address: trader, side: "buy", usd: 5, labels: [] };
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (traders: boolean, trades: readonly PersonTrade[]) => act(async () => root.render(withQueryClient(client,
+    <ChartPeopleTrades value={trades}>
+      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={traders} />
+    </ChartPeopleTrades>,
+  )));
+  await show(false, []);
+  const host = container.querySelector<HTMLElement>("[data-kline-plot]");
+  assert.ok(host && host.hasAttribute("k-line-chart-id"));
+  const chart = init(host);
+  assert.ok(chart);
+  const high = () => {
+    const point = [chart.convertToPixel({ value: 2 }, { paneId: "candle_pane" })].flat()[0];
+    assert.ok(point?.y !== undefined && Number.isFinite(point.y));
+    return point.y;
+  };
+  const highLabel = () => chart.getStyles().candle.priceMark.high.show;
+  await act(async () => { await waitFor(highLabel, "the high label clear of the last-price tag", 2_000); });
+  const plain = high();
+  await show(true, [{ ...swap, timestampMs: start - 1_000 }]);
+  assert.equal(high(), plain, "a trade outside the candle range leaves the highest wick in place");
+  await show(true, [swap]);
+  await waitFor(() => container.querySelector("[data-side=buy][aria-label]"), "the matching trade marker", 2_000);
+  assert.ok(high() > plain, "the highest wick moves down to make room for the marker");
+  await act(async () => { await waitFor(() => !highLabel(), "the high label to yield to the last-price tag", 2_000); });
+  // Simulate the library's Y-axis mouse drag and reset without browser pointer geometry.
+  const priceAxis = chart.getYAxes({ paneId: "candle_pane" })[0] as YAxis & {
+    setRange: (range: AxisRange) => void;
+    setAutoCalcTickFlag: (enabled: boolean) => void;
+  };
+  const manual = { from: 0, to: 10, range: 10, realFrom: 0, realTo: 10, realRange: 10, displayFrom: 0, displayTo: 10, displayRange: 10 };
+  priceAxis.setRange(manual);
+  chart.resize();
+  await show(true, []);
+  assert.deepEqual(priceAxis.getRange(), manual, "a trader disappearing preserves the manually scaled range");
+  priceAxis.setAutoCalcTickFlag(true);
+  chart.resize();
+  await act(async () => {});
+  assert.equal(high(), plain, "the candle recovers the space once the axis returns to automatic scaling");
 });
