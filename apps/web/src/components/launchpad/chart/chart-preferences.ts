@@ -116,8 +116,8 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     window.history.replaceState(listOriginHistoryState(), "", url);
     return next;
   }
-  // The viewer picked an interval: by link, or saved from an earlier visit.
-  const chosen = saved?.includes("interval") || (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("interval"));
+  // A link is explicit for this coin. A saved interval is a starting point for its activity.
+  const chosen = typeof window !== "undefined" && linkedInterval(window.location.search) !== undefined;
   return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 

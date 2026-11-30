@@ -1,3 +1,5 @@
+import { contextCount } from "#web/components/launchpad/chart/chart-context.ts";
+import { snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
@@ -116,6 +118,9 @@ async function readEntryChart(
   const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
   const bounded = new Map(snapshot.pools);
   if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
+  // The server does not know the viewport. Keep a conservative phone-sized first
+  // view unless widening actually adds context; the client can probe finer detail.
+  if (contextCount(snapshotTrades(wider), wide.initialControls, now, 248) <= contextCount(snapshotTrades(snapshot), chart.initialControls, now, 248)) return { chart, snapshot };
   return { chart: wide, snapshot: wider };
 }
 

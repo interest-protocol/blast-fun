@@ -9,6 +9,9 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -186,7 +189,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
 }
 
 export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
-  return <div {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
+  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
 export function MarketOverview({
@@ -234,11 +237,29 @@ export function CoinChartHeader({ identity, price, stats, metadata, showCurrency
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     <div className={styles.headerIdentity}>{identity}</div>
-    <div className={styles.headerMetadata}>{metadata}</div>
+    <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
     <div className={styles.headerPrice}>{price}</div>
     {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
     {stats && <div className={styles.headerStats}>{stats}</div>}
   </div>;
+}
+
+/** Secondary phone information stays available without taking height from the plot. */
+function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
+  const [open, setOpen] = useState(false);
+  const title = useId();
+  return <>
+    <IconButton variant="ghost" size="touch" aria-label="Token details and price currency" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
+    <Sheet labelledBy={title} open={open} onRequestClose={() => setOpen(false)}>
+      <SheetClose onClick={() => setOpen(false)} />
+      <SheetHeading id={title} title="Token details" />
+      <div className={styles.headerDetails}>
+        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><CoinPriceCurrencyControl /></div>}
+        <div className={styles.detailsStats}>{stats}</div>
+        <div className={styles.detailsMetadata}>{metadata}</div>
+      </div>
+    </Sheet>
+  </>;
 }
 
 /**

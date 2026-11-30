@@ -37,6 +37,9 @@ before release; a gap must be fixed or explicitly accepted by the user.
 
 ### Chart acceptance
 
+- **Decision context is mandatory at every breakpoint.** The first view must show enough real traded history to judge the current price against meaningful recent highs, lows and direction, with holders and 24h volume immediately visible when known. Two isolated candles fail when useful history is available. Evaluate positive-volume candles in the visible window, not only candle thickness or an absence of overflow. Adapt the initial interval to available width and activity; preserve explicit links, manual timeframe choices and inspected views. A genuinely new coin with little history shows that truth, never fabricated candles.
+- **The chart dominates mobile.** Compare plot height with the entire identity/market/control header using a short browser viewport and the real Trade dock. Keep the primary token/value row compact; secondary figures belong in Details. Require the price plot to be larger than its header and controls together on a typical phone. On the shortest screens keep a readable minimum plot and allow normal scrolling instead of collapsing it. Verify the app's computed light/dark theme, not just a media override.
+
 - Default candle bodies are visually distinct from wicks at every supported size.
   Dense histories show a readable recent window, with older data reachable by
   pan/zoom. Do not fit all history by reducing bodies to hairlines. Use the chart

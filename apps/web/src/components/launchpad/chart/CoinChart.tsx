@@ -4,8 +4,11 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartSnapshot, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { afterChartSourceRead, allChartInterval, chartKey, denseInterval, tradedBuckets, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { afterChartSourceRead, allChartInterval, chartKey, tradedBuckets, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { contextCount, contextProbeInterval } from "./chart-context.ts";
+import { readContextCandidate, snapshotTrades } from "./chart-context-read.ts";
+import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
 import { useChartUnits } from "./chart-market-cap";
@@ -65,6 +68,9 @@ export function CoinChart({
   // A saved range this coin barely traded in opens on all history instead, once, as the server does.
   const entryRange = useEntryRange();
   const densityChecked = useRef(false);
+  const host = useRef<HTMLDivElement>(null);
+  const inspected = useRef(false);
+  const gesture = useRef<{ x: number; y: number } | null>(null);
   const change = (choice: ChartControls) => {
     entryRange.picked();
     densityChecked.current = true;
@@ -77,22 +83,28 @@ export function CoinChart({
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const stepToDensity = useEffectEvent(async (reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
-    if (reads.size < pools.length) return;
+    if (reads.size < pools.length || inspected.current) return;
     const sections = [...reads.values()];
+    const now = Date.now();
+    const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
+    const traded = sections.flatMap(section => section.state === "available" ? tradedBuckets(section.data.candles) : []);
     const wide = entryRange.step(controls, sections);
     let next = wide && resolveAuto(wide);
     if (!next) {
-      if (!liveScreen || chosen || densityChecked.current || sections.some(section => section.state === "unavailable" || section.state === "stale")) return;
+      if (!compact || chosen || inspected.current || densityChecked.current || sections.some(section => section.state === "unavailable" || section.state === "stale")) return;
       densityChecked.current = true;
-      const traded = sections.flatMap(section => section.state === "available" ? tradedBuckets(section.data.candles) : []);
-      const interval = denseInterval(traded, controls, Date.now());
+      const interval = contextProbeInterval(traded, controls, now, width);
       if (interval === controls.interval) return;
       next = { ...controls, interval };
     }
     densityChecked.current = true;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
-    const candidate = await readChartSnapshot(route, next, dependencies, Date.now());
-    if (!current()) return;
+    const result = await readContextCandidate(route, next, dependencies, now, width, chosen, () => current() && !inspected.current);
+    if (!result) return;
+    const { snapshot: candidate, controls: fitted } = result;
+    next = fitted;
+    if (!chosen && contextCount(snapshotTrades(candidate), next, now, width) <= contextCount(traded, controls, now, width)) return;
+    if (!current() || inspected.current) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) return;
@@ -104,8 +116,8 @@ export function CoinChart({
     handoff.current = candidate;
     setRequestAt(candidate.readAt);
     applyAuto(next);
-    // After widening, judge the density of the new range once.
-    densityChecked.current = !wide;
+    // The candidate was judged at this width before replacing the initial view.
+    densityChecked.current = true;
   });
 
   useEffect(() => {
@@ -118,6 +130,11 @@ export function CoinChart({
     const plotted = checkpoints.current?.key === key ? checkpoints.current.pools : new Map<string, number>();
     checkpoints.current = { key, pools: plotted };
     const densityReads = new Map<string, Section<ChartCandlePage>>();
+    let layoutVersion = 0;
+    const inspectDensity = () => {
+      const version = layoutVersion;
+      void stepToDensity(densityReads, pools, () => stream.current === client && version === layoutVersion);
+    };
     const start = streamStart(setStreamStatus);
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
@@ -137,7 +154,7 @@ export function CoinChart({
         known.current = marker;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) plotted.set(pool, section.provenance.checkpoint);
         densityReads.set(pool, retainChartHistory(densityReads.get(pool), section));
-        void stepToDensity(densityReads, pools, () => stream.current === client);
+        inspectDensity();
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
         const name = pool === curvePoolKey ? "curve" : "venue";
         setState((shown) => {
@@ -151,7 +168,24 @@ export function CoinChart({
     });
     stream.current = client;
     client.start(seed?.pools);
+    let width = host.current?.clientWidth ?? 0;
+    let resizeTimer = 0;
+    const resize = new ResizeObserver(() => {
+      const nextWidth = host.current?.clientWidth ?? width;
+      if (nextWidth === width) return;
+      width = nextWidth;
+      layoutVersion += 1;
+      window.clearTimeout(resizeTimer);
+      if (inspected.current) return;
+      resizeTimer = window.setTimeout(() => {
+        densityChecked.current = false;
+        inspectDensity();
+      }, 200);
+    });
+    if (host.current) resize.observe(host.current);
     return () => {
+      resize.disconnect();
+      window.clearTimeout(resizeTimer);
       start.stop();
       client.stop();
       if (stream.current === client) stream.current = null;
@@ -169,6 +203,26 @@ export function CoinChart({
 
   return (
     <ChartCoin.Provider value={coinType}>
+    <div ref={host} className={styles.chartHost}
+      onPointerDownCapture={(event) => {
+        if (!(event.target instanceof Element) || !event.target.closest("[data-kline-plot]")) return;
+        if (event.pointerType === "mouse") inspected.current = true;
+        else gesture.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerMoveCapture={(event) => {
+        const start = gesture.current;
+        if (!start) return;
+        const dx = Math.abs(event.clientX - start.x);
+        const dy = Math.abs(event.clientY - start.y);
+        if (Math.max(dx, dy) < 8) return;
+        if (dx > dy) inspected.current = true;
+        else gesture.current = null;
+      }}
+      onPointerUpCapture={() => { gesture.current = null; }}
+      onPointerCancelCapture={() => { gesture.current = null; }}
+      onWheelCapture={(event) => { if (event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspected.current = true; }}
+      onKeyDownCapture={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspected.current = true; }}
+    >
     <ChartView
       compact={compact}
       state={holding || unitHolding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
@@ -190,6 +244,7 @@ export function CoinChart({
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}
       onRefresh={() => void refresh()}
     />
+    </div>
     </ChartCoin.Provider>
   );
 }

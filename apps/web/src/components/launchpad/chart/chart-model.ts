@@ -86,11 +86,11 @@ export function denseInterval(tradeTimes: readonly number[], controls: ChartCont
   return candidates.at(-1) ?? controls.interval;
 }
 
-/** A bounded range with fewer trades than this reads as broken on entry, so the chart opens on all history. */
-const QUIET_RANGE_TRADES = 3;
+/** A bounded range with fewer distinct traded candles than this reads as broken on entry, so the chart opens on all history. */
+const QUIET_RANGE_CANDLES = 3;
 
 /**
- * Whether a bounded range the viewer did not link to holds under `QUIET_RANGE_TRADES` trades while the coin
+ * Whether a bounded range the viewer did not link to holds under `QUIET_RANGE_CANDLES` distinct traded candles while the coin
  * traded before it: a saved 6H on a quiet coin then opens on all history instead of one candle. Only a read trade
  * before the range counts: a coin created earlier whose first trade is in the range has nothing older to show.
  * `reads` are every pool's read of the range (their tail can reach before it, `chartTailRequest`). It judges only
@@ -101,9 +101,9 @@ export function quietRange(controls: ChartControls, reads: readonly Section<Pick
   if (from === undefined || controls.range === "live" || reads.length === 0) return false;
   if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
   const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
-  const trades = candles.reduce((sum, candle) => candle.bucketStart >= from ? sum + candle.trades : sum, 0);
+  const traded = new Set(candles.filter(candle => candle.bucketStart >= from && candle.trades > 0).map(candle => candle.bucketStart));
   const older = candles.some((candle) => candle.bucketStart < from && candle.trades > 0);
-  return trades < QUIET_RANGE_TRADES && older;
+  return traded.size < QUIET_RANGE_CANDLES && older;
 }
 
 /** The one field a link names, or `undefined` when it is absent or doubled. */

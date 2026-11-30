@@ -322,3 +322,42 @@
 @media (pointer: fine) {
   .headerMetadata :global([data-inspect-value]) { min-height: 2rem; }
 }
+
+.mobileDetails { display: none; }
+.headerDetails { display: grid; gap: 1.25rem; padding-block-start: 1rem; }
+.detailsCurrency { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .875rem; }
+.detailsStats .marketStats { padding: 0; background: none; }
+.detailsMetadata { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .8125rem; }
+.detailsMetadata .headerExtra { display: flex; flex-wrap: wrap; gap: .75rem; }
+.detailsMetadata .headerExtra .creator, .detailsMetadata .headerDescription, .detailsMetadata .explorerLabel { display: inline; }
+.detailsMetadata .headerInfo { display: none; }
+
+/* The coin and its value share the first row; the plot owns the phone's height. */
+@media (max-width: 760px) {
+  .terminalHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "identity price" "metadata price" "stats stats";
+    gap: .125rem .5rem;
+    padding-block-end: .25rem;
+  }
+  .terminalHeader .identity h1 { font-size: 1.25rem; }
+  .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
+  .headerPrice .marketPrice { display: grid; justify-items: end; gap: .125rem; text-align: end; }
+  .headerPrice .marketPrice::before { display: none; }
+  .headerPrice .marketPrice > span:first-child { font-size: .75rem; }
+  .headerPrice .marketPrice strong { font-size: 1.375rem; }
+  .headerPrice .capPrice { display: inline-flex; gap: .25rem; font-size: .75rem; }
+  .headerPrice .capPrice strong { font-size: inherit; }
+  .headerPrice .priceChange { order: 2; }
+  .headerPrice .marketPrice > :global([data-chart-last-trade]) { order: 3; min-block-size: 0; }
+  .headerPrice :global([data-chart-last-trade]) > span:first-child { font-size: .75rem; }
+  .headerMetadata { flex-wrap: nowrap; gap: 0; }
+  .headerCurrency, .headerMetadata .headerInfo { display: none; }
+  .mobileDetails { display: inline-flex; }
+  .headerMetadata :global([data-coin-type-tag]) button { min-width: 44px; }
+  .headerMetadata :global([data-coin-type-tag]) button > span:last-child { display: none; }
+  .headerStats .stats { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+  .headerStats .stats > div { display: flex; align-items: baseline; gap: .375rem; }
+  .headerStats .stats > div:is([data-market-fact="FDV"], [data-market-fact="Supply"], [data-market-fact="DEX"]) { display: none; }
+  .headerStats .stats dd { margin: 0; }
+}
