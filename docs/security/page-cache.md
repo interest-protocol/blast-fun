@@ -120,7 +120,9 @@ pass or fail line per check and exits with the number of failures:
   language values, `x-forwarded-host`) never reach a later visitor's copy:
   once against a fresh copy, then once per header on a request that starts a
   rebuild (`STALE`), read back from the rebuilt copy (`HIT`). Pass the twin's
-  `--revalidate` if it is not 10.
+  `--revalidate` if it is not 10. The rebuild pass needs a quiet site: another
+  visitor who starts the rebuild first fails the line, so on production read a
+  failed rebuild line by its `trigger=` value before treating it as a leak.
 
 Before a family goes on, the releasing session runs it against dev.blast.fun
 for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.

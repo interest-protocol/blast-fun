@@ -25,10 +25,15 @@ const { values } = parseArgs({
   },
 });
 if (!values.origin) {
-  console.error("Usage: node scripts/check-page-cache.mjs --origin <https://site> [--family <name>] [--path </page>]");
+  console.error("Usage: node scripts/check-page-cache.mjs --origin <https://site> [--family <name>] [--path </page>] [--revalidate <seconds>]");
   process.exit(2);
 }
 const origin = new URL(values.origin).origin;
+const revalidate = Number(values.revalidate);
+if (!Number.isFinite(revalidate) || revalidate <= 0) {
+  console.error("--revalidate must be the twin's revalidate in seconds.");
+  process.exit(2);
+}
 const path = values.path ?? FAMILY_PATHS[values.family];
 if (!path) {
   console.error(`No default path for ${values.family}; pass --path.`);
@@ -96,7 +101,7 @@ const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.respons
 const api = cookieTwo
   ? await fetch(`${origin}/api/social/feed?limit=1`, { headers: { cookie: cookieTwo } })
   : null;
-report("U3", cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api?.status === 200,
+report("U3", served(one.response) && served(two.response) && cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api?.status === 200,
   `two hits: distinct=${cookieOne !== cookieTwo} api=${api?.status ?? "none"}`);
 
 // U5: a query string always takes the strict page.
@@ -130,15 +135,21 @@ report("U8", leaked === 0, `fresh copy: ${Object.keys(poison).length} headers se
 
 // Each poisoned request arrives after the copy has gone stale, so it starts the
 // rebuild (x-vercel-cache=STALE); clean requests then read the rebuilt copy.
-const staleAfter = (Number(values.revalidate) + 2) * 1000;
+// A young `age` shows the clean read is the copy this rebuild stored.
+const staleAfter = (revalidate + 2) * 1000;
 for (const [name, value] of Object.entries(poison)) {
   await sleep(staleAfter);
   const trigger = await page({ [name]: value });
-  await sleep(3000);
-  const clean = await page();
-  const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT";
+  let clean;
+  for (let poll = 0; poll < 4; poll += 1) {
+    await sleep(2000);
+    clean = await page();
+    if (cache(clean.response) === "HIT") break;
+  }
+  const age = Number(clean.response.headers.get("age") ?? Number.NaN);
+  const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT" && age <= 6;
   report("U8", rebuilt && !carries(clean) && !carries(trigger),
-    `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${clean.response.headers.get("age") ?? "none"} leaked=${carries(clean) || carries(trigger)}`);
+    `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${age} leaked=${carries(clean) || carries(trigger)}`);
 }
 
 const failures = results.filter((pass) => !pass).length;
