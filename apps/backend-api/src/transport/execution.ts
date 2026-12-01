@@ -9,7 +9,11 @@ import { privateRequest } from "./private.ts";
 
 import type { TransportAdmission } from "./admission.ts";
 import { privateWorkBudget, workBudget } from "./budgets.ts";
-import type { BackendHttpOptions, TransportContext } from "./contracts.ts";
+import {
+  ANALYTICS_OVERVIEW_PATH,
+  type BackendHttpOptions,
+  type TransportContext,
+} from "./contracts.ts";
 import { requestLifetime } from "./lifetime.ts";
 import type { RequestTarget } from "./request.ts";
 import { authenticate } from "./request.ts";
@@ -156,6 +160,9 @@ export async function executeOrdinaryRequest(
     );
     if (!transport) {
       return refusal(403, "gateway_forbidden");
+    }
+    if (path === ANALYTICS_OVERVIEW_PATH && options.analyticsOverview) {
+      return options.analyticsOverview.handle();
     }
     if (operator?.workBudgetMs) {
       transportContext.authenticatedWork?.({ workBudgetMs: operator.workBudgetMs });

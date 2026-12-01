@@ -1,3 +1,4 @@
+import { optionalSecret } from "@blast/core/lib/config/secret.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import {
   partnerVerifierPooledUrl,
@@ -42,5 +43,6 @@ export function backendConfig(environment: Environment = process.env) {
   partnerVerifierPooledUrl(environment);
   const runtime = parseRuntimeConfig(environment);
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  return { ...config, ingress, partnerReservedInflight, fleet, runtime, homeRankEnabled };
+  const analyticsOverviewToken = optionalSecret(environment, "BLAST_ANALYTICS_OVERVIEW_TOKEN");
+  return { ...config, ingress, partnerReservedInflight, fleet, runtime, homeRankEnabled, analyticsOverviewToken };
 }

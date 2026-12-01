@@ -23,6 +23,8 @@ export type PartnerPreparation = Readonly<
   | { response?: never; handle: () => Promise<Response>; release: () => void }
 >;
 
+export const ANALYTICS_OVERVIEW_PATH = "/api/internal/analytics/overview";
+
 export type BackendHttpOptions = Readonly<{
   handle: (
     request: Request,
@@ -47,6 +49,10 @@ export type BackendHttpOptions = Readonly<{
   ready: () => Promise<boolean>;
   privateApi?: PrivateApi;
   cronApi?: CronApi;
+  analyticsOverview?: Readonly<{
+    token: string;
+    handle: () => Promise<Response>;
+  }>;
   preparePartner?: (
     request: Request,
     client: ClientAddress,

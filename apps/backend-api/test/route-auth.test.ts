@@ -9,13 +9,14 @@ import {
 } from "@blast/core/modules/backend-api/operator-routes.ts";
 import { createOperatorRoutes } from "@blast/server/operators/routes.ts";
 import { createOperatorHttp } from "../src/app/api/operators.ts";
+import { ANALYTICS_OVERVIEW_PATH, type BackendHttpOptions } from "../src/transport/contracts.ts";
 import { createBackendHttp, createBackendServer } from "../src/app/server.ts";
 
 const ADMIN_TOKEN = "synthetic-operator-admin-token-0123456789";
 const CRON_SECRET = "synthetic-cron-secret-token-0123456789ab";
 const LOGIN_ADMISSION_TOKEN = "synthetic-login-admission-token-01234567";
 
-type Secrets = Readonly<{ adminToken?: string; cronSecret?: string }>;
+type Secrets = Pick<BackendHttpOptions, "adminToken" | "cronSecret" | "analyticsOverview">;
 
 function fixture(secrets: Secrets) {
   const reached: string[] = [];
@@ -240,4 +241,34 @@ test("Effect dispatch preserves native operator methods, raw coin targets and re
     await native.drain();
     await http.dispose();
   }
+});
+
+
+test("dashboard overview accepts only its own bearer and never uses partner transport", async () => {
+  const overviewToken = "synthetic-analytics-overview-token-0123456789";
+  const request = { path: ANALYTICS_OVERVIEW_PATH, method: "GET" };
+  assert.equal(await send(fixture({}).http, request, {}), 404);
+
+  let reads = 0;
+  const { http, reached } = fixture({
+    adminToken: ADMIN_TOKEN,
+    cronSecret: CRON_SECRET,
+    analyticsOverview: {
+      token: overviewToken,
+      handle: async () => {
+        reads++;
+        return Response.json({ through: "2026-11-30" });
+      },
+    },
+  });
+  assert.equal(await send(http, request, {}), 401);
+  assert.equal(await send(http, request, { authorization: `Bearer ${ADMIN_TOKEN}` }), 401);
+  assert.equal(await send(http, request, { authorization: `Bearer ${CRON_SECRET}` }), 401);
+  assert.equal(await send(http, { ...request, method: "POST" }, { authorization: `Bearer ${overviewToken}` }), 405);
+  assert.equal(await send(http, { ...request, path: ANALYTICS_OVERVIEW_PATH + "?date=2026-11-30" }, { authorization: `Bearer ${overviewToken}` }), 400);
+  assert.equal(await send(http, { path: "/api/admin/feedback", method: "GET" }, { authorization: `Bearer ${overviewToken}` }), 401);
+  assert.equal(reads, 0);
+  assert.equal(await send(http, request, { authorization: `Bearer ${overviewToken}` }), 200);
+  assert.equal(reads, 1);
+  assert.deepEqual(reached, []);
 });

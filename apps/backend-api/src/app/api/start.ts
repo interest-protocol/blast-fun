@@ -8,6 +8,7 @@ import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-ru
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
+import { readDailyAnalytics } from "@blast/server/modules/partner-api/v1/daily-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
@@ -59,6 +60,16 @@ export function startBackend() {
       handle: privateHttp.handle,
     },
     cronApi: { handle: cronHttp.handler },
+    analyticsOverview: config.analyticsOverviewToken
+      ? {
+          token: config.analyticsOverviewToken,
+          async handle() {
+            return Response.json(await readDailyAnalytics(), {
+              headers: { "Cache-Control": "private, no-store" },
+            });
+          },
+        }
+      : undefined,
     async ready() {
       await Promise.all([
         redis.execute(["PING"]),
