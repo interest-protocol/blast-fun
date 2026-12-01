@@ -164,7 +164,7 @@ function dailyAmount(volume, quote) {
 }
 
 function renderDailyVolume(rows, quote, scale, unit) {
-  text("daily-unit", unit ? `Volume (${unit})` : "Trades");
+  text("daily-unit", unit ? `Volume (${unit})` : "Volume");
   const body = byId("daily");
   body.replaceChildren();
   byId("daily-scroll").hidden = !rows.length;
@@ -200,7 +200,7 @@ function renderVolume() {
   const volumeLabel = asset && scale === undefined ? `${label} · atoms` : label;
   text(
     "volume-label",
-    volumeLabel ?? (published_days ? "Trades recorded" : ""),
+    volumeLabel ?? (published_days ? "Published volume" : ""),
   );
   text(
     "coverage",

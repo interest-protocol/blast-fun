@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createOverviewReader } from "./overview.ts";
 
-const key = "test-fixture-analytics-partner-key";
+const token = "test-fixture-analytics-overview-token";
 const sui = "0x2::sui::SUI";
 const volume = [{ quote_coin_type: sui, amount_atomic: "9007199254740993" }];
 
@@ -28,17 +28,17 @@ test("shares a single private overview read and caches through the UTC day", asy
   let at = Date.parse("2026-12-01T04:30:00Z");
   let reads = 0;
   let through = "2026-11-30";
-  const read = createOverviewReader(key, {
+  const read = createOverviewReader(token, {
     now: () => at,
     fetcher: async (target, options) => {
       reads++;
       assert.equal(
         String(target),
-        "https://www.blast.fun/api/v1/market/launchpad/daily-stats?overview=latest",
+        "https://blast-backend-api-oqy1.onrender.com/api/internal/analytics/overview",
       );
       assert.equal(
-        new Headers(options?.headers).get("x-blast-partner-key"),
-        key,
+        new Headers(options?.headers).get("authorization"),
+        `Bearer ${token}`,
       );
       assert.equal(options?.redirect, "error");
       return Response.json(snapshot(through));
@@ -59,7 +59,7 @@ test("incomplete days are retried on demand after ten minutes", async () => {
   let at = Date.parse("2026-12-01T01:00:00Z");
   let reads = 0;
   const through = "2026-11-30";
-  const read = createOverviewReader(key, {
+  const read = createOverviewReader(token, {
     now: () => at,
     fetcher: async () => Response.json(snapshot(through, ++reads > 1)),
   });
@@ -78,7 +78,7 @@ test("refuses an outdated or oversized summary and can retry", async () => {
     new Response(" ".repeat(1_000_001)),
     Response.json(snapshot("2026-11-30")),
   ];
-  const read = createOverviewReader(key, {
+  const read = createOverviewReader(token, {
     now: () => Date.parse("2026-12-01T01:00:00Z"),
     fetcher: async () => responses.shift()!,
   });

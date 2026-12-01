@@ -36,7 +36,7 @@ The local server reads only these runtime values:
 | ANALYTICS_API_TOKEN                 | Token required with the legacy aggregate API URL                                    |
 | ANALYTICS_ACCESS_DATABASE_URL       | Direct warehouse login granted only blast_analytics_access; remote TLS verify-full  |
 | ANALYTICS_ACCOUNT_REPORTING_ENABLED | Optional exact `true` to select the v3 account report when available                |
-| ANALYTICS_PARTNER_API_KEY           | Dedicated Blast partner key for the authenticated mainnet snapshot endpoint         |
+| ANALYTICS_OVERVIEW_TOKEN            | Bearer scoped to the mainnet dashboard snapshot endpoint                            |
 | PORT                                | Decimal local port, default 8080                                                    |
 | NODE_ENV                            | Explicit development permits HTTP loopback origins and binds the server to loopback |
 
@@ -57,7 +57,7 @@ Secure, HttpOnly and SameSite=Strict. Signing out clears the browser cookie.
 The existing `blast-analytics` project uses `apps/web/analytics` as its root
 directory, with source files outside that directory available during the build.
 Set `NODEJS_HELPERS=0` so the Vercel Node runtime preserves the raw sign-in body.
-Use a dedicated mainnet partner key and the same restricted warehouse role as
+Use the dedicated overview bearer and the same restricted warehouse role as
 the standalone server. The canonical URL must match
 `ANALYTICS_DASHBOARD_ORIGIN` for cookies and sign-in forms.
 

@@ -59,7 +59,7 @@ try {
       ANALYTICS_DASHBOARD_ORIGIN: `http://127.0.0.1:${port}`,
       ANALYTICS_SESSION_KEY: Buffer.alloc(32, 7).toString("base64url"),
       ANALYTICS_API_URL: "http://127.0.0.1:1",
-      ANALYTICS_PARTNER_API_KEY: "artifact-fixture-token-32-characters",
+      ANALYTICS_OVERVIEW_TOKEN: "artifact-fixture-token-32-characters",
       ANALYTICS_API_TOKEN: "artifact-fixture-token-32-characters",
       ANALYTICS_ACCESS_DATABASE_URL:
         "postgres://disposable@127.0.0.1:1/no_database",

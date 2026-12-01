@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const endpoint =
-  "https://www.blast.fun/api/v1/market/launchpad/daily-stats?overview=latest";
+  "https://blast-backend-api-oqy1.onrender.com/api/internal/analytics/overview";
 const dayMs = 86_400_000;
 const date = z.iso.date();
 const atoms = z.string().regex(/^(0|[1-9][0-9]{0,80})$/);
@@ -46,18 +46,18 @@ const overview = z
 type Overview = z.infer<typeof overview>;
 
 export function createOverviewReader(
-  key: string,
+  token: string,
   { fetcher = fetch, now = Date.now } = {},
 ) {
-  if (key.length < 32 || key.length > 4096 || /\s/.test(key))
-    throw new Error("Invalid analytics partner key");
+  if (token.length < 32 || token.length > 4096 || /\s/.test(token))
+    throw new Error("Invalid analytics overview token");
   let cached: { report: Overview; until: number; day: number } | undefined;
   let pending: { day: number; report: Promise<Overview> } | undefined;
 
   async function load(day: number) {
     const signal = AbortSignal.timeout(4000);
     const response = await fetcher(endpoint, {
-      headers: { "X-Blast-Partner-Key": key },
+      headers: { Authorization: `Bearer ${token}` },
       redirect: "error",
       signal,
     });

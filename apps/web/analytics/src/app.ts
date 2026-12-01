@@ -22,7 +22,7 @@ export function createDashboard(environment: NodeJS.ProcessEnv) {
   });
   const load = () => loadAccounts?.().catch(loadChain) ?? loadChain();
   const readOverview = createOverviewReader(
-    environment.ANALYTICS_PARTNER_API_KEY ?? "",
+    environment.ANALYTICS_OVERVIEW_TOKEN ?? "",
   );
   const loadOverview = async () => {
     const [report, accounts] = await Promise.all([
