@@ -8,6 +8,7 @@ import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-ru
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
+import { readDailyAnalytics } from "@blast/server/modules/partner-api/v1/daily-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
@@ -16,6 +17,7 @@ import * as Scope from "effect/Scope";
 import { startHomeRankPublisher } from "./home-rank.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
+import { createAnalyticsHttp } from "./analytics-http.ts";
 import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
 import { createBackendOperators } from "./operators.ts";
@@ -32,6 +34,7 @@ export function startBackend() {
   const recognition = configuredPartnerRecognition(primaryPool());
   const effectHttp = createEffectHttp({ upstream: marketUpstream });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
+  const analyticsHttp = config.analyticsOverviewToken && createAnalyticsHttp(readDailyAnalytics);
   const privateHttp = createPrivateHttp(PRIVATE_HANDLERS);
   const handle = createBackendApi({
     keys: partnerKeyReader,
@@ -59,6 +62,13 @@ export function startBackend() {
       handle: privateHttp.handle,
     },
     cronApi: { handle: cronHttp.handler },
+    analyticsOverview:
+      config.analyticsOverviewToken && analyticsHttp
+        ? {
+            token: config.analyticsOverviewToken,
+            handle: analyticsHttp.handler,
+          }
+        : undefined,
     async ready() {
       await Promise.all([
         redis.execute(["PING"]),
@@ -96,6 +106,7 @@ export function startBackend() {
           endPartnerVerifierPool(),
           effectHttp.dispose(),
           cronHttp.dispose(),
+          analyticsHttp ? analyticsHttp.dispose() : undefined,
           privateHttp.dispose(),
           handle.dispose(),
         ]);
