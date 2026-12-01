@@ -71,6 +71,9 @@ test("every twin route is built with no request and reads the backend only throu
     assert.match(source, /export const dynamic = "force-static";/, twin);
     assert.match(source, /export const revalidate = \d+;/, twin);
     assert.doesNotMatch(source, /next\/headers|searchParams|cookies\(|headers\(/, `${twin}: reads no request`);
+    assert.doesNotMatch(source, /relay\.ts"/, `${twin}: no relay import; it reads through readShared*`);
+    assert.doesNotMatch(source, /import (?!type )\w|import \* as/, `${twin}: named imports only, so the check below sees every name`);
+    assert.match(source, /throw new Error/, `${twin}: a failed read keeps the last good copy`);
     // Backend reads go through the `readShared*` readers, which sign SHARED_RENDER_ADDRESS.
     for (const [, names] of source.matchAll(/import \{([^}]*)\} from "#web\/lib\/backend-api\//g)) {
       for (const name of names!.split(",").map((part) => part.trim()).filter(Boolean)) {

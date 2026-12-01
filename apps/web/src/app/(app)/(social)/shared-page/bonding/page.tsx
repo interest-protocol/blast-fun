@@ -17,10 +17,12 @@ export const metadata: Metadata = { title: "Bonding curves", alternates: { canon
 
 export default async function SharedBondingPage() {
   const hero = await readSharedBondingHero();
-  // A failed read on a rebuild keeps the last good copy instead of storing an
-  // empty hero for every visitor. The build itself still stores one, so a
-  // backend outage never fails a deploy; the next rebuild replaces it.
-  if (hero === null && !webConfig().building) {
+  // A failed or unavailable read on a rebuild keeps the last good copy instead
+  // of storing an empty hero for every visitor. The build (and `next dev`)
+  // still renders one, so a backend outage never fails a deploy; the next
+  // rebuild replaces it.
+  const usable = hero !== null && hero.answer.section.state !== "unavailable";
+  if (!usable && !webConfig().building && !webConfig().development) {
     throw new Error("The shared /bonding copy kept its last good version: the backend read failed.");
   }
   return <BondingScreen hero={hero} />;

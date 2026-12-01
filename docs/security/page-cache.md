@@ -16,7 +16,8 @@ is anonymous when all of these hold (`isAnonymousPageRequest`):
 - it is a document load: `Sec-Fetch-Dest` is `document` or absent. A client
   navigation or prefetch sends `empty` and always takes the strict page in v1.
   (Next hides `?_rsc=` and its router headers from the proxy, so this header
-  is the one that tells them apart);
+  is the one that tells them apart. A browser below the floor that sends no
+  `Sec-Fetch-Dest` gets the public copy's flight data, which is harmless);
 - there is no query string at all;
 - there is no `Authorization` header;
 - every cookie is on a fixed allowlist: the gate cookie (`__Host-blast_gate`,
@@ -57,9 +58,10 @@ Rules for twins (also in `apps/web/AGENTS.md`):
 - read no viewer data, cookie, request header or query;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
   hand-over page; needed before a coin, profile or post family goes on). A
-  twin throws when its backend read fails, so a rebuild keeps the last good
-  copy; only the build itself stores an empty copy, so an outage never fails a
-  deploy;
+  twin throws when its backend read fails or answers "unavailable", so a
+  rebuild keeps the last good copy; only the build itself stores an empty
+  copy, so an outage never fails a deploy. With no stored copy at all (evicted
+  during an outage), that visitor gets an error page until the backend is back;
 - share the page body with the strict route; only the input differs.
 
 A stored copy can be up to `revalidate` seconds old, and older for the first
