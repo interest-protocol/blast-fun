@@ -7,6 +7,7 @@ import {
 import { defillamaReportingReads } from "@blast/core/modules/defillama/runtime.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
+import { readDailyAnalytics } from "./daily-analytics.ts";
 
 async function readPublishedDailyStats(
   date: string,
@@ -30,18 +31,21 @@ export async function handleDailyStatsRequest(
   request: Request,
   read = readPublishedDailyStats,
   now = Date.now(),
+  readOverview = readDailyAnalytics,
 ): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const date = params.get("date");
-  if (date === null || params.size !== 1) {
+  const overview = params.get("overview") === "latest";
+  if (params.size !== 1 || (date === null && !overview)) {
     return publicErrorResponse(
       "invalid_parameters",
-      "Provide one date in YYYY-MM-DD format.",
+      "Provide a date in YYYY-MM-DD format or overview=latest.",
       400,
     );
   }
 
   try {
+    if (date === null) return Response.json(await readOverview());
     dayInterval(date, now);
     return Response.json({ date, ...(await read(date)) });
   } catch (cause) {

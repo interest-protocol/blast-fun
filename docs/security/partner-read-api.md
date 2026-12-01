@@ -70,6 +70,16 @@ strings in the quote currency's smallest unit. The scope is the canonical Sui
 mainnet bonding-curve deployment. Presales, legacy curves, and trades on DEXs
 after graduation are outside that scope.
 
+Use `overview=latest` in place of `date` for the latest closed UTC window.
+The response includes retained revenue over 1, 7 and 30 days and native
+bonding-curve quote volume, both reported by asset in atomic units. Trade volume
+includes all dates with published launch stats for the current feed profile,
+with the first published date and day count alongside the total. Revenue records
+published-day counts and keeps unknown partner allocations as null. This read
+reuses the existing daily publications and carries no account data. A complete
+latest day is cached per process until the UTC date changes. An incomplete
+latest day can be checked again after ten minutes.
+
 A published day can return zero counts and an empty volume list. A date still
 in progress or in the future returns 409 `day_not_complete`. A day with no
 published stats returns 404 `daily_stats_not_published`. The hourly reporting

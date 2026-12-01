@@ -341,6 +341,11 @@ test(
       graduations: 0,
       volume: [{ quote_coin_type: quote, amount_atomic: "1810447050202939593" }],
     });
+    assert.deepEqual(await reads.analyticsDays(day), [{
+      date: day,
+      volume: latest.summary.daily_launch_stats?.volume,
+      revenue: fees.dailyRevenue,
+    }]);
 
     let cursor = page1.next_cursor;
     let count = 100;

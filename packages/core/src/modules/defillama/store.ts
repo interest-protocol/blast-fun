@@ -24,6 +24,11 @@ export type Publication = { id: string; revision: number; summary: Summary; publ
 export type Selector = { date: string } | { timestamp: number };
 export type PublishedDay = { id: string; date: string; coverage: Coverage; published_at: Date };
 export type Catalogue = { latest: Publication | null; days: PublishedDay[] };
+export type AnalyticsDay = {
+  date: string;
+  volume: NonNullable<Summary["daily_launch_stats"]>["volume"] | null;
+  revenue: DailyFees["dailyRevenue"] | null;
+};
 
 function feedKey(profile: Profile): string {
   return createHash("sha256")
@@ -154,6 +159,24 @@ export function reportingReads(pool: Pool, profile: Profile) {
   const feed = feedKey(profile);
   return {
     feeHours: (starts: readonly number[]) => publishedFeeHours(pool, profile, starts),
+    async analyticsDays(through: string): Promise<AnalyticsDay[]> {
+      const { rows } = await pool.query<AnalyticsDay>(
+        `SELECT to_char(latest.date,'YYYY-MM-DD') AS date,
+           latest.summary->'daily_launch_stats'->'volume' AS volume,
+           CASE WHEN latest.date > $2::date - 30
+             THEN latest.summary->'daily_fees'->'dailyRevenue' END AS revenue
+         FROM (
+           SELECT DISTINCT ON (s.date) s.date,s.summary
+           FROM defillama.snapshots s
+           WHERE s.feed_key=$1 AND s.date<=$2::date
+           ORDER BY s.date DESC,s.revision DESC LIMIT 10001
+         ) latest
+         ORDER BY latest.date DESC`,
+        [feed, through],
+      );
+      if (rows.length > 10_000) throw new Error("Analytics publication history limit exceeded");
+      return rows;
+    },
     async publications(): Promise<Catalogue> {
       const result = await pool.query<PublishedDay>(
         `SELECT DISTINCT ON (s.date) id,to_char(s.date,'YYYY-MM-DD') AS date,summary->'coverage' AS coverage,published_at FROM defillama.snapshots s
