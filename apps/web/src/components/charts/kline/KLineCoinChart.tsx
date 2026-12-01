@@ -60,14 +60,13 @@ export type KLineCoinChartProps = Readonly<{
   label: string;
   /** Show the traders' bubbles on their bars; the page owns the switch. */
   traders: boolean;
-  exactTraderBucket?: boolean;
   trade?: CandleTrade | null;
   /** When the coin left its curve for a pool, marked with a line. */
   migrationAt?: number;
 }>;
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
-export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, exactTraderBucket, trade, migrationAt }: KLineCoinChartProps) {
+export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const onInspect = useContext(ChartTouchInspection);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
@@ -82,7 +81,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const bars = useLiveBars(sources, interval, memeDecimals, quoteDecimals, quoteUsd, trade);
-  const people = useBarPeople(traders, bars, coinTrades || exactTraderBucket ? interval : undefined, coinTrades, quoteDecimals, tradeUsd);
+  const people = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const precision = pricePrecision(bars, marketCap ? 0 : 2);
   const dollar = Boolean(quoteUsd);
   const layout = mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.desktop;
@@ -325,7 +324,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (built && ticksUnderTag(built.ticks, tagAt, built.height).join() !== built.covered) built.build();
   }, [tagAt]);
 
-  const graduationAt = migrationAt === undefined ? undefined : bars.findLast((bar) => bar.timestamp <= migrationAt)?.timestamp;
+  const graduationAt = migrationAt === undefined ? undefined : bars.find((bar) => bar.timestamp === candleBucketStart(interval, migrationAt))?.timestamp;
   useEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -515,7 +514,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     if (trade?.trade.price) setPending((held) => [...held.filter((item) => item.trade.cursor !== trade.trade.cursor), trade].slice(-MAX_PENDING_TRADES));
   }
   return useMemo(() => {
-    if (memeDecimals === null) return fillGaps(history, interval, now);
+    if (memeDecimals === null) return interval === "1s" ? fillGaps(history, interval, now) : history;
     const shown = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
     const quote = poolPrices(memeDecimals, quoteDecimals);
     const unseen = pending.flatMap(({ poolKey, trade: { timestampMs, price, memeAmount } }) => {
@@ -525,7 +524,8 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       const volume = Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * Number(quote.price(price));
       return [{ timestampMs, price: Number(shown.price(price)), volume }];
     });
-    return fillGaps(foldTrades(history, interval, unseen), interval, now);
+    const bars = foldTrades(history, interval, unseen);
+    return interval === "1s" ? fillGaps(bars, interval, now) : bars;
   }, [history, interval, now, memeDecimals, quoteDecimals, quoteUsd, sources, pending]);
 }
 
@@ -534,9 +534,10 @@ function useBucketStart(interval: CandleInterval): number {
   const step = candleIntervalMs(interval);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (interval !== "1s") return;
     const timer = window.setTimeout(() => setNow(Date.now()), step - (Date.now() % step) + 50);
     return () => window.clearTimeout(timer);
-  }, [now, step]);
+  }, [now, step, interval]);
   return candleBucketStart(interval, now);
 }
 

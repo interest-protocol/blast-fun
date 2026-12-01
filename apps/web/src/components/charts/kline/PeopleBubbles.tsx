@@ -306,7 +306,8 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
-  const total = rows?.length ?? people.length;
+  const total = people.length;
+  const cardTotal = rows?.length ?? total;
   const text = `${total} more ${total === 1 ? "trader" : "traders"}`;
   const shown = total > 99 ? "99" : String(total);
   return <Popover.Root onOpenChange={(open) => {
@@ -321,7 +322,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(total, size) })}
     >+{shown}</Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
-      <Popover.Title className={styles.cardName}>{text}</Popover.Title>
+      <Popover.Title className={styles.cardName}>{cardTotal} more {cardTotal === 1 ? "trader" : "traders"}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
         {rows?.map(({ person, who }) => {
           const count = person.buys + person.sells;

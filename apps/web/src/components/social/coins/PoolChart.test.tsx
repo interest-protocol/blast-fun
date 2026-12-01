@@ -98,7 +98,7 @@ test("a page that holds its price to its own rule decides the chart's current pr
   assert.doesNotMatch(chart.text(), /Last close—/, "the page's confirmed price is the chart's current price");
 });
 
-for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", "updated"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
+for (const [kind, outcome] of [["coin", "displaced"], ["pool", "displaced"], ["coin", "fresh"], ["coin", "updated"], ["pool", "updated"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
   test(`the ${kind} chart holds its plotted range during an automatic read (${outcome})`, async t => {
     const saved = window.location.href;
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
@@ -111,7 +111,7 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
     const venueReply = Promise.withResolvers<Response>();
     const discovering = outcome === "venue" || outcome === "venue unavailable";
     let request: MarketStreamRequest | undefined;
-    if (outcome === "recovery" || outcome === "restart" || outcome === "updated") {
+    if (outcome === "recovery" || outcome === "restart" || outcome === "updated" || outcome === "displaced") {
       const socket = installLiveSocket();
       t.after(() => socket.restore());
       t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
@@ -145,7 +145,7 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
         recoveryReads++;
         if (outcome === "recovery") return Response.json({}, { status: 503 });
         const answer = history(interval);
-        if (outcome === "updated") {
+        if (outcome === "updated" || outcome === "displaced") {
           const recent = candleBucketStart("1m", AT);
           answer.candles = Array.from({ length: 12 }, (_, i) => ({ ...answer.candles[0]!, bucket_start: recent - (11 - i) * 60_000 }));
         }
@@ -159,6 +159,13 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
       }
       wideInterval = interval;
       wideReads++;
+      if (outcome === "displaced" && wideReads > 1) {
+        const answer = history(interval);
+        answer.provenance.checkpoint += 2;
+        const recent = [...new Set(Array.from({ length: 12 }, (_, i) => candleBucketStart(interval, AT - i * 60_000)))].sort((a, b) => a - b);
+        answer.candles.push(...recent.map(bucket_start => ({ ...answer.candles[0]!, bucket_start })));
+        return Response.json(answer);
+      }
       return reply.promise;
     }, { kind, wait: false, retry: false });
     await waitFor(() => wideReads, "the automatic wider read", 2000);
@@ -171,14 +178,14 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
       await act(async () => interval.click());
     }
     const wide = history(wideInterval);
-    if (outcome === "updated") {
+    if (outcome === "updated" || outcome === "displaced") {
       const checkpoint = wide.provenance.checkpoint + 1;
       assert.ok(request?.listener.fence);
       await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
       await waitFor(() => recoveryReads > 0, "new activity in the current interval");
       const currentChart = init(plot as HTMLElement)!;
       await waitFor(() => currentChart.getDataList().filter(bar => (bar.volume ?? 0) > 0 && bar.timestamp >= AT - 12 * 60_000).length >= 11, "refreshed candles on the incumbent plot");
-      wide.provenance.checkpoint = checkpoint;
+      if (outcome !== "displaced") wide.provenance.checkpoint = checkpoint;
     }
     if (outcome === "recovery") {
       assert.ok(request?.listener.fence);
@@ -204,6 +211,14 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
       });
       assert.equal(venueReads, 1);
     }
+    if (outcome === "displaced") {
+      assert.match(range() ?? "", /24H/);
+      t.mock.method(Date, "now", () => AT + 16_000);
+      const checkpoint = wide.provenance.checkpoint + 2;
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => wideReads === 2, "the one bounded history retry", 2_000);
+      await waitFor(() => /All/.test(range() ?? ""), "fresh complete history replaces the short range", 2_000);
+    }
     if (outcome === "restart") {
       assert.match(range() ?? "", /All/);
       assert.ok(request?.listener.fence);
@@ -219,65 +234,37 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
       await waitFor(() => /price updates delayed/i.test(chart.text()), "the older read rejected", 2000);
       assert.equal(chart.container.querySelector("[data-kline-plot]"), widePlot);
     }
-    if (outcome === "fresh" || outcome === "venue" || outcome === "restart") assert.match(range() ?? "", /All/);
+    if (outcome === "fresh" || outcome === "venue" || outcome === "restart" || outcome === "displaced") assert.match(range() ?? "", /All/);
     else if (outcome === "picked") assert.match(range() ?? "", /24H · 15m/);
     else {
       assert.match(range() ?? "", /24H/);
       assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
     }
-    assert.equal(wideReads, 1, "the wider read seeds the plot without another entry read");
+    assert.equal(wideReads, outcome === "displaced" ? 2 : 1, "the wider read seeds the plot without another entry read");
   });
 }
 
-for (const outcome of ["phone", "desktop", "picked", "pan", "stale"] as const) {
-  test(`legacy pool fits sparse history to its viewport (${outcome})`, async t => {
+for (const width of [320, 1414]) {
+  test(`legacy history keeps traded candles adjacent without changing interval at ${width}px`, async t => {
     const saved = window.location.href;
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
-    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => outcome === "desktop" ? 1414 : 320);
-    const intervalReads: string[] = [];
-    const gate = Promise.withResolvers<void>();
+    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
+    const intervals: string[] = [];
     const hour = 3_600_000;
     const end = candleBucketStart("1h", AT);
     const times = Array.from({ length: 12 }, (_, i) => end - (23 - i * 2) * hour);
     const chart = await mount(t, async (path, url) => {
       if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
       const interval = url.searchParams.get("interval")!;
-      intervalReads.push(interval);
-      if (interval === "1h") await gate.promise;
-      const lag = outcome === "stale" && interval === "1h" ? hour : 400;
+      intervals.push(interval);
       return Response.json({ ...CANDLES, migration: null, interval,
-        provenance: { ...CANDLES.provenance, timestamp_ms: AT - lag, observed_ms: AT, lag_ms: lag },
+        provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
         candles: times.map(bucket_start => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start, interval })),
       });
     }, { initialControls: { range: "24h", interval: "15m" }, wait: false });
-    t.after(() => { gate.resolve(); });
-    const label = () => chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label");
-    const plot = await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "initial pool plot", 3_000);
-    assert.match(label() ?? "", /15m/);
-    if (outcome === "desktop") {
-      assert.deepEqual(intervalReads, ["15m"]);
-      return;
-    }
-    await waitFor(() => intervalReads.includes("1h"), "coarser legacy candidate", 2_000);
-    if (outcome === "pan") {
-      await act(async () => {
-        plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 40 }));
-        plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 80, clientY: 40 }));
-        plot.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-      });
-    }
-    if (outcome === "picked") {
-      const five = [...chart.container.querySelectorAll("button")].find(button => button.textContent === "5m");
-      assert.ok(five);
-      await act(async () => five.click());
-    }
-    await act(async () => { gate.resolve(); await settleQueries(chart.client); });
-    if (outcome === "stale" || outcome === "pan") {
-      assert.match(label() ?? "", /15m/);
-      assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
-    } else {
-      assert.match(label() ?? "", outcome === "picked" ? /5m/ : /1h/);
-    }
-    assert.equal(intervalReads.filter(interval => interval === "1h").length, 1, "the fetched candidate seeds the next view");
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+    await act(async () => { await settleQueries(chart.client); });
+    assert.deepEqual(intervals, ["15m"], "inactivity does not cause a coarser history request");
+    assert.match(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label") ?? "", /15m/);
   });
 }

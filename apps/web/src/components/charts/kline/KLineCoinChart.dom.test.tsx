@@ -35,10 +35,12 @@ test("quiet history opens on actual activity and corrections preserve an inspect
   await show(history());
   const element = container.querySelector<HTMLElement>("[data-kline-plot]")!;
   const chart = init(element)!;
-  await waitFor(() => chart.getDataList().length > 400, "loaded history", 2_000);
+  await waitFor(() => chart.getDataList().length === 300, "loaded history", 2_000);
   const range = chart.getVisibleRange();
   assert.ok(chart.getDataList().slice(range.from, range.to).some((bar) => (bar.volume ?? 0) > 0));
-  assert.ok(range.to < chart.getDataList().length - 1, "quiet time remains available to the right");
+  assert.equal(chart.getDataList().length, 300, "historical inactivity creates no chart slots");
+  assert.ok(range.to >= 299, "the latest traded candle is visible");
+  assert.ok(chart.getDataList().every(bar => (bar.volume ?? 0) > 0));
   await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(240); });
   const timestamp = chart.getDataList()[220]!.timestamp;
   const x = () => (chart.convertToPixel({ timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
@@ -64,7 +66,7 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     const root = createRoot(container);
     t.after(async () => { await act(async () => root.unmount()); container.remove(); });
     const show = (sources: DrawnSeries[]) => act(async () => root.render(
-      <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+      <KLineCoinChart sources={sources} interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
     ));
     const withTail = (timestamp: number, traded: boolean): DrawnSeries[] => {
       const [source] = history();
@@ -78,7 +80,7 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     await waitFor(() => chart.getDataList().length > 400, "loaded quiet history", 2_000);
     if (manual) await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(240); });
     const spacing = chart.getBarSpace().bar;
-    const timestamp = chart.getDataList()[280]!.timestamp;
+    const timestamp = chart.getDataList()[240]!.timestamp;
     const x = () => (chart.convertToPixel({ timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
     const before = x();
     await show(withTail(NOW, false));
@@ -87,5 +89,28 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     assert.equal(chart.getBarSpace().bar, spacing, "resuming preserves candle width");
     if (manual) assert.ok(Math.abs(x() - before) <= 1, "a trade preserves the inspected timestamp");
     else assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1, "the first live trade becomes visible");
+  });
+}
+
+for (const width of [390, 1414]) {
+  test(`historical gaps consume no slots and real flat-price candles survive at ${width}px`, async t => {
+    t.mock.method(Date, "now", () => NOW);
+    for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => width);
+    for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+    const container = dom.document.body.appendChild(dom.document.createElement("div"));
+    const root = createRoot(container);
+    t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+    const source = history()[0]!;
+    const candles = [source.page.candles[0]!, source.page.candles[100]!, { ...source.page.candles[299]!, open: "1.5", high: "1.5", low: "1.5", close: "1.5" }];
+    await act(async () => root.render(<KLineCoinChart sources={[{ ...source, page: { ...source.page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={candles[0]!.bucketStart + 60_000} />));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length === 3, "three real bars");
+    assert.deepEqual(chart.getDataList().map(bar => bar.timestamp), candles.map(candle => candle.bucketStart));
+    assert.deepEqual(chart.getDataList().map(bar => bar.volume), [1, 1, 1]);
+    const last = chart.getDataList()[2]!;
+    assert.equal(last.open, last.close, "a real flat-price trade remains visible");
+    const xs = chart.getDataList().map(({ timestamp }) => (chart.convertToPixel({ timestamp }, { paneId: "candle_pane" }) as { x: number }).x);
+    assert.ok(Math.abs((xs[1]! - xs[0]!) - (xs[2]! - xs[1]!)) < 1, "unequal time gaps have equal candle spacing");
+    assert.equal(chart.getOverlays({ groupId: "graduation" }).length, 0, "an inactive migration interval is not pinned to a different candle");
   });
 }

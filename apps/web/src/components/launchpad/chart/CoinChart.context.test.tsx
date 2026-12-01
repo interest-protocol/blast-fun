@@ -23,35 +23,18 @@ const source: ChartSource = {
 };
 const hour = 3_600_000;
 const now = Math.floor(sample.provenance.timestamp_ms / hour) * hour;
-function weeklyHistory(interval: string | null, scenario: "weekly" | "intermediate" | "emptyVenue"): number[] {
-  const day = 24 * hour;
-  const week = 7 * day;
-  const monday = Date.UTC(1970, 0, 5);
-  const weekStart = Math.floor((now - monday) / week) * week + monday;
-  if (interval === "1w") return [weekStart - week, weekStart];
-  if (interval === "1d") return scenario === "weekly"
-    ? Array.from({ length: 8 }, (_, i) => weekStart - week + i * day)
-    : [weekStart - week, weekStart - day, weekStart];
-  assert.equal(interval, "4h");
-  const recent = Array.from({ length: 9 }, (_, i) => weekStart + i * 4 * hour);
-  return scenario === "emptyVenue" ? [weekStart - week, weekStart - day, ...recent] : recent;
-}
-
 const cases = [
-  { title: "a narrow seeded coin chart applies a better interval without rewriting the URL", scenario: "fit", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "a manual interval wins over an in-flight automatic context read", scenario: "manual", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "a weekly seed reveals daily trades across both known weeks", scenario: "weekly", controls: { range: "all", interval: "1w" }, candidate: "1d" },
-  { title: "a truncated four-hour detail page preserves the daily intermediate covering both weeks", scenario: "intermediate", controls: { range: "all", interval: "1w" }, candidate: "1d" },
-  { title: "100 trades across two recent buckets open older history when it adds visible context", scenario: "tail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
-  { title: "a settled phone width refits the desktop chart after a slight width rebound", scenario: "resize", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "panning while a resize candidate loads preserves the inspected chart", scenario: "pan", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "a width rebound after the first candidate starts schedules a replacement", scenario: "rebound", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "resizing during automatic All widening retries the same range", scenario: "resizeTail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
-  { title: "two-finger price inspection protects the current chart", scenario: "pinch", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "an empty migrated venue allows a sparse daily candidate to probe four-hour curve history", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
-  { title: "a stationary touch crosshair protects the inspected candle during a pending fit", scenario: "hold", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "opening a trader marker preserves its card and focus across a delayed fit", scenario: "marker", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
+  { title: "a stale seed can widen after a fresh recovery", scenario: "staleSeed" },
+  { title: "a quiet inherited range reveals older activity without rewriting the URL", scenario: "fit" },
+  { title: "a manual interval wins over an in-flight range widening", scenario: "manual" },
+  { title: "many trades in two recent buckets reveal earlier candles", scenario: "tail" },
+  { title: "rotation does not start another interval read", scenario: "resize" },
+  { title: "panning while a wider range loads preserves the inspected chart", scenario: "pan" },
+  { title: "two-finger inspection protects the current chart", scenario: "pinch" },
+  { title: "vertical page scrolling permits the wider history", scenario: "scroll" },
+  { title: "an empty migrated venue preserves sparse curve activity", scenario: "emptyVenue" },
+  { title: "a stationary crosshair protects the inspected candle", scenario: "hold" },
+  { title: "opening a trader marker preserves its card and focus", scenario: "marker" },
 ] as const;
 
 async function openTraderCard(container: HTMLElement) {
@@ -98,15 +81,17 @@ async function inspectPendingChart(container: HTMLElement, scenario: typeof case
   }
 }
 
-for (const { title, scenario, controls, candidate } of cases) {
+for (const { title, scenario } of cases) {
+  const controls = { range: "24h", interval: "5m" } as const;
+  const candidate = "15m";
   test(title, async (t) => {
     t.mock.method(Date, "now", () => now);
-    const tail = scenario === "tail" || scenario === "resizeTail";
-    const resizing = scenario === "resize" || scenario === "pan" || scenario === "rebound";
+    const tail = scenario === "tail";
+    const resizing = scenario === "resize";
     let width = resizing ? 1414 : 320;
     const observers = new Map<Element, () => void>();
     const OriginalObserver = globalThis.ResizeObserver;
-    if (resizing || scenario === "resizeTail") globalThis.ResizeObserver = class {
+    if (resizing) globalThis.ResizeObserver = class {
       readonly callback: () => void;
       constructor(callback: ResizeObserverCallback) { this.callback = () => callback([], this); }
       observe(target: Element) { observers.set(target, this.callback); }
@@ -123,7 +108,6 @@ for (const { title, scenario, controls, candidate } of cases) {
     const gate = Promise.withResolvers<void>();
     let requested = 0;
     let returned = false;
-    let readDetail = false;
     const venueIntervals: string[] = [];
     const fetcher = sameOriginFetch(testMarketRoutes("https://infra.test", { apiKey: null, fetch: async input => {
       const url = new URL(String(input), window.location.origin);
@@ -136,19 +120,12 @@ for (const { title, scenario, controls, candidate } of cases) {
         await gate.promise;
         returned = true;
       }
-      let times = Array.from({ length: 12 }, (_, i) => now - (24 - i * 2) * hour);
-      if (scenario === "weekly" || scenario === "intermediate" || scenario === "emptyVenue") {
-        times = weeklyHistory(interval, scenario);
-        if (interval === "4h") readDetail = true;
-      }
-      if (tail) {
-        const recent = [now - 23.75 * hour, now - 23.5 * hour];
-        const older = Array.from({ length: interval === "15m" ? 4 : 12 }, (_, i) => now - 25 * hour + i * (interval === "15m" ? 15 : 5) * 60_000);
-        times = [...older, ...recent];
-      }
+      const recent = [now - hour, now - hour / 2];
+      const older = Array.from({ length: 12 }, (_, i) => now - (30 - i / 4) * hour);
+      const times = [...older, ...recent];
       const candles = times.map(bucket_start => ({
         ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start,
-        ...(tail && interval === "15m" ? { trades: 50, buys: 50 } : {}),
+        ...(tail && interval === "5m" ? { trades: 50, buys: 50 } : {}),
       }));
       const migration = scenario === "emptyVenue" ? { ...sample.migration, timestamp_ms: now } : null;
       const venue = migration && url.pathname.includes("/cetus/");
@@ -156,48 +133,47 @@ for (const { title, scenario, controls, candidate } of cases) {
       return Response.json({ provenance, candles: venue ? [] : candles, interval, migration });
     } }));
     t.mock.method(globalThis, "fetch", fetcher);
-    const seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
+    let seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
+    if (scenario === "staleSeed") seed = { ...seed, pools: seed.pools.map(([pool, read]) => [pool, { ...read, section: read.section.state === "available" ? { ...read.section, state: "stale", reason: "delayed" } : read.section }] as const) };
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
     t.after(async () => { gate.resolve(); await act(async () => root.unmount()); container.remove(); });
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <ChartPeopleTrades value={scenario === "marker" ? [{ address: "0x1234", id: "marker", timestampMs: now - 2 * hour, side: "buy", usd: 20, labels: [] }] : null}>
+      <ChartPeopleTrades value={scenario === "marker" ? [{ address: "0x1234", id: "marker", timestampMs: now - hour / 2, side: "buy", usd: 20, labels: [] }] : null}>
         <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
       </ChartPeopleTrades>
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
     const selected = () => intervals()?.querySelector('[aria-pressed="true"]')?.textContent;
-    if (resizing) {
-      const resize = await waitFor(() => observers.get(container.firstElementChild!), "chart width observer");
-      assert.equal(requested, 0);
-      width = 320;
-      resize();
-      if (scenario === "resize") { width = 322; resize(); }
+    if (scenario === "staleSeed") {
+      assert.equal(requested, 0, "stale data does not judge the range");
+      const refresh = await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again" || button.textContent === "Refresh chart"), "chart recovery");
+      await act(async () => refresh.click());
     }
-    await waitFor(() => requested, "automatic candidate", 2_000);
-    if (scenario === "rebound" || scenario === "resizeTail") {
-      const firstRead = requested;
-      width = 322;
-      observers.get(container.firstElementChild!)!();
-      await waitFor(() => requested > firstRead, "replacement read at the settled width", 2_000);
+    await waitFor(() => requested, "automatic wider range", 2_000);
+    if (resizing) {
+      const before = requested;
+      width = 320;
+      for (const callback of observers.values()) callback();
+      await act(async () => {});
+      assert.equal(requested, before, "rotation reuses the selected interval");
     }
     assert.equal(selected(), controls.interval, "entry history stays visible until candidate arrives");
     if (scenario === "manual") {
-      const fiveMinutes = [...intervals().querySelectorAll("button")].find(button => button.textContent === "5m");
+      const fiveMinutes = [...intervals().querySelectorAll("button")].find(button => button.textContent === "1m");
       assert.ok(fiveMinutes);
       await act(async () => fiveMinutes.click());
-      assert.equal(selected(), "5m");
+      assert.equal(selected(), "1m");
     }
     const checkCard = scenario === "marker" ? await openTraderCard(container) : null;
     await inspectPendingChart(container, scenario);
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || scenario === "marker" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "1m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || scenario === "marker" ? "5m" : candidate), "winning interval", 2_000);
     checkCard?.();
-    if (scenario === "emptyVenue") assert.ok(["1w", "1d", "4h"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
-    if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
-    if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
-    assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "5m" : null);
+    if (scenario === "emptyVenue") assert.ok(["5m", "15m"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
+    if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 15m"]'));
+    assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "1m" : null);
   });
 }

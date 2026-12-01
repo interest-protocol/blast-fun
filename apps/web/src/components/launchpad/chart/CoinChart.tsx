@@ -1,14 +1,14 @@
 "use client";
 
-import { ChartTouchInspection, useChartInspection, watchChartWidth } from "#web/components/charts/kline/chart-inspection.ts";
+import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
-import { contextImproves, contextProbeInterval } from "./chart-context.ts";
-import { readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
+import { contextImproves } from "./chart-context.ts";
+import { ContextRetry, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -40,7 +40,7 @@ export function CoinChart({
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
   const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, chosen, resolveAuto, applyAuto } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const { controls, ready, commit, resolveAuto, applyAuto } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
   const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
@@ -68,10 +68,12 @@ export function CoinChart({
   const entryRange = useEntryRange();
   const pendingRange = useRef<ChartControls | null>(null);
   const densityChecked = useRef(false);
+  const [contextRetry] = useState(() => new ContextRetry());
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const change = (choice: ChartControls) => {
     entryRange.picked();
+    contextRetry.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
     stream.current?.stop();
@@ -83,34 +85,30 @@ export function CoinChart({
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const stepToDensity = useEffectEvent(async (reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
-    if (reads.size < pools.length || inspectedRef.current || densityChecked.current) return;
+    if (reads.size < pools.length || inspectedRef.current) return;
     const sections = [...reads.values()];
     const now = Date.now();
-    const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
-    const traded = sectionTrades(sections);
+    if (contextRetry.blocks(densityChecked.current, now, sections)) return;
     const wide = pendingRange.current ?? entryRange.step(controls, sections);
     pendingRange.current = wide;
-    let next = wide && resolveAuto(wide);
-    if (!next) {
-      if (!compact || chosen || sections.some(section => section.state === "unavailable" || section.state === "stale")) return;
-      densityChecked.current = true;
-      const interval = contextProbeInterval(traded, controls, now, width);
-      if (interval === controls.interval) return;
-      next = { ...controls, interval };
-    }
+    const next = wide && resolveAuto(wide);
+    if (!next) return;
     densityChecked.current = true;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
-    const result = await readContextCandidate(route, next, dependencies, now, width, chosen, () => current() && !inspectedRef.current);
-    // A superseded width leaves its range choice for the replacement read.
+    const candidate = await readChartSnapshot(route, next, dependencies, now).catch(() => null);
+    // A superseded stream or inspected chart keeps the current view.
     if (!current() || inspectedRef.current) return;
     pendingRange.current = null;
-    if (!result) return;
-    const { snapshot: candidate, controls: fitted } = result;
-    next = fitted;
-    if (!chosen && !contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now(), width)) return;
+    if (!candidate) return;
+    const returnedPools = new Set(candidate.pools.map(([pool]) => pool));
+    if (pools.some(pool => !returnedPools.has(pool))) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
-    if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) return;
+    if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) {
+      if (contextRetry.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
+      return;
+    }
+    if (!contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now())) return;
     stream.current?.stop();
     stream.current = null;
     const nextState = chartFromSnapshot(route, next, candidate);
@@ -119,7 +117,7 @@ export function CoinChart({
     handoff.current = candidate;
     setRequestAt(candidate.readAt);
     applyAuto(next);
-    // The candidate was judged at this width before replacing the initial view.
+    // Widen at most once for this visit.
     densityChecked.current = true;
   });
 
@@ -133,11 +131,7 @@ export function CoinChart({
     const plotted = checkpoints.current?.key === key ? checkpoints.current.pools : new Map<string, number>();
     checkpoints.current = { key, pools: plotted };
     const densityReads = new Map<string, Section<ChartCandlePage>>();
-    let layoutVersion = 0;
-    const inspectDensity = () => {
-      const version = layoutVersion;
-      void stepToDensity(densityReads, pools, () => stream.current === client && version === layoutVersion);
-    };
+    const inspectDensity = () => { void stepToDensity(densityReads, pools, () => stream.current === client); };
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
       pools,
@@ -170,17 +164,11 @@ export function CoinChart({
     stream.current = client;
     if (pendingRange.current) densityChecked.current = false;
     client.start(seed?.pools);
-    const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
-      if (inspectedRef.current) return;
-      densityChecked.current = false;
-      inspectDensity();
-    });
     return () => {
-      stopResizing();
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef]);
+  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry]);
 
   const refresh = () => {
     setPending(true);

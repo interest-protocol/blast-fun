@@ -2,7 +2,7 @@ import { createContext, useCallback, useRef, type DOMAttributes } from "react";
 
 export const ChartTouchInspection = createContext<(() => void) | null>(null);
 
-/** Manual chart navigation wins over automatic entry and resize choices. */
+/** Manual chart navigation wins over automatic entry choices. */
 export function useChartInspection() {
   const inspectedRef = useRef(false);
   const gesture = useRef<{ x: number; y: number } | null>(null);
@@ -34,20 +34,4 @@ export function useChartInspection() {
   };
   const inspectTouch = useCallback(() => { inspectedRef.current = true; }, []);
   return { inspectedRef, gestures, inspectTouch };
-}
-
-/** Cancel a pending fit immediately and reconsider once the width settles. */
-export function watchChartWidth(host: HTMLElement | null, invalidate: () => void, settled: () => void) {
-  let width = host?.clientWidth;
-  let timer = 0;
-  const observer = new ResizeObserver(() => {
-    const next = host?.clientWidth;
-    if (next === width) return;
-    width = next;
-    invalidate();
-    window.clearTimeout(timer);
-    timer = window.setTimeout(settled, 200);
-  });
-  if (host) observer.observe(host);
-  return () => { observer.disconnect(); window.clearTimeout(timer); };
 }

@@ -5,6 +5,8 @@
 .layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 
 .bubble, .more {
+  min-inline-size: 0;
+  min-block-size: 0;
   position: absolute;
   display: grid;
   place-items: center;
