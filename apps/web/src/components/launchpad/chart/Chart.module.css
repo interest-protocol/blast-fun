@@ -3,6 +3,7 @@
   gap: 12px;
   min-width: 0;
 }
+.chartHost { min-width: 0; }
 
 .controls {
   display: flex;
@@ -343,7 +344,7 @@
   .chart[data-compact-chart] {
     --coin-chart-chrome: 23rem;
     /* Leave a gap above the dock. A very short screen can still scroll to the controls. */
-    --coin-chart-dock-grow: calc(clamp(min(10rem, 35svh), 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
+    --coin-chart-dock-grow: calc(clamp(20rem, 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
   .chart[data-compact-chart] > .compactHead { order: 0; }
@@ -377,4 +378,12 @@
 .compactTools .unitChoice { margin-inline-start: auto; }
 @container (max-width: 30rem) {
   .compactTools .unitChoice { margin-inline-start: 0; }
+}
+
+.tradersIcon { display: none; }
+@container (width < 23rem) {
+  .tradersToggle:not([data-all-venues]) .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tradersToggle:not([data-all-venues]) .tradersIcon { display: inline-flex; }
+  .tradersIcon svg { width: 1rem; height: 1rem; }
+  .tradersToggle { gap: .25rem; }
 }

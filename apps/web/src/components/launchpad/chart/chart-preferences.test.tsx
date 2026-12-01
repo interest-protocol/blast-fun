@@ -11,7 +11,7 @@ const { useCoinChartControls, useEntryRange } = await import("./chart-preference
 
 const HOUR = 3_600_000;
 const PROVENANCE = { source: "blast-infra", network: "localnet", deployment: "d", checkpoint: 1, timestampMs: 0, observedAt: 0, lagMs: 0 } as Provenance;
-const candle = (bucketStart: number, trades: number) => ({ bucketStart, trades });
+const candle = (bucketStart: number, trades: number) => ({ bucketStart, trades, volumeQuote: BigInt(trades) });
 const answered = (candles: ReturnType<typeof candle>[]) => ({ state: "available" as const, data: { candles: candles as never[] }, provenance: PROVENANCE });
 
 type Hooks = Readonly<{ controls: ReturnType<typeof useCoinChartControls>; entry: ReturnType<typeof useEntryRange> }>;
@@ -72,4 +72,24 @@ test("the entry steps a quiet range onto all history once, waiting out failed re
   await act(async () => { committed = interval.hooks.controls.commit(wide, false); });
   assert.deepEqual(committed, { interval: "1h", range: "all" }, "the automatic step keeps a linked interval");
   assert.equal(dom.window.location.search, "?interval=1h", "and stays out of the URL");
+});
+
+
+test("a saved interval can adapt to this coin but a link or a new manual choice stays explicit", async (t) => {
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.setItem("blast.coin-chart.controls", "range=all&interval.all=15m");
+  t.after(() => dom.window.localStorage.removeItem("blast.coin-chart.controls"));
+  const chart = harness(t);
+  await chart.render({ range: "all", interval: "15m" }, false);
+  assert.equal(chart.hooks.controls.chosen, false);
+  await act(async () => chart.hooks.controls.applyAuto({ range: "all", interval: "1d" }));
+  assert.equal(chart.hooks.controls.controls.interval, "1d");
+  assert.equal(dom.window.location.search, "");
+  assert.equal(dom.window.localStorage.getItem("blast.coin-chart.controls"), "range=all&interval.all=15m");
+  await act(async () => { chart.hooks.controls.commit({ range: "all", interval: "1h" }); });
+  assert.equal(chart.hooks.controls.chosen, true);
+  assert.equal(chart.hooks.controls.controls.interval, "1h");
+  const linked = harness(t);
+  await linked.render({ range: "all", interval: "1h" });
+  assert.equal(linked.hooks.controls.chosen, true);
 });

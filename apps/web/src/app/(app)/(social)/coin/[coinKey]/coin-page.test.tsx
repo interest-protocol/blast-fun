@@ -244,7 +244,8 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
   try {
     const input = params(encodeURIComponent(coinType));
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(input)));
-    assert.equal(dom.querySelector("h1")?.textContent, "OurBlastBot$BLASTKnown deployerV1");
+    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
+    assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     const badge = dom.querySelector('h1 [role="img"][aria-label="Legacy · Blast V1"]');
     assert.equal(badge?.textContent, "V1");
     assert.equal(badge?.querySelector("svg"), null);
@@ -301,7 +302,10 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
     const badge = heading.querySelector('[role="img"][aria-label="Known deployer"]');
     assert.ok(badge, name);
     const displayName = name.toLowerCase() === symbol.toLowerCase() ? "" : name;
-    assert.equal(heading.textContent, `${displayName}$${symbol}${badge.textContent}V1`);
+    // Static markup includes both responsive labels; the accessible identity is shared.
+    if (displayName) assert.equal(heading.querySelector("button")?.getAttribute("aria-label"), `$${symbol}. ${name}. Show the full name`);
+    else assert.equal(heading.textContent, `$${symbol}${badge.textContent}V1`);
+    assert.equal(heading.querySelector(".ticker")?.textContent, `$${symbol}`);
     assert.equal(badge.nextElementSibling?.textContent, "V1");
     return `${name}/${marketDexName(dom)}`;
   }));

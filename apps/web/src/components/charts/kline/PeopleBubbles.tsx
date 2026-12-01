@@ -20,6 +20,7 @@ import { SocialAccountContext } from "#web/components/social/use-social-account.
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { barPeople, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { ChartTouchInspection } from "./chart-inspection.ts";
 import styles from "./PeopleBubbles.module.css";
 
 /** Bubble size in px: a face you can tell apart, still narrow enough for neighbouring bars; a little smaller on phones. */
@@ -36,12 +37,14 @@ const EDGE = 12;
  * The bar's height changes with the screen and with its notices, so it is measured as the card opens.
  */
 function useCardPosition() {
+  const inspect = useContext(ChartTouchInspection);
   const [top, setTop] = useState(EDGE);
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
+    inspect?.();
     const bar = document.querySelector("[data-shell-topbar]")?.getBoundingClientRect().bottom ?? 0;
     setTop(Math.max(0, bar) + EDGE);
-  }, []);
+  }, [inspect]);
   const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
   return { positioner, onOpenChange };
 }

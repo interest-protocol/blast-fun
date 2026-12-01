@@ -30,6 +30,12 @@ readable real data and verified controls across breakpoints are release criteria
 a polished screenshot alone is insufficient. Record comparisons and remaining gaps
 with the PR evidence.
 
+A coin chart's first view must give price-direction and high/low context at every
+breakpoint, with holders and volume visible. Two isolated candles fail when more
+useful history exists. Compare the plot's height against the complete mobile
+header and controls, including browser chrome and the Trade dock; overflow-only
+checks do not establish readability. Follow the skill's chart acceptance gate.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

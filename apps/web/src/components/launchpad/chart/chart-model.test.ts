@@ -6,7 +6,8 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 
 import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
-import { chartPoolKeys } from "./chart-client.ts";
+import { fitContextCandidate } from "./chart-context-read.ts";
+import { chartPoolKeys, type ChartPoolRead, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
 const NOW = 1_790_338_482_000;
@@ -201,8 +202,10 @@ test("a saved range the coin barely traded in opens on all history, only when ol
   assert.equal(quietRange(sixHours, [answered(page([older]))], now), true, "no trade in 6 hours of a coin that traded before");
   assert.equal(quietRange(sixHours, [answered(page([older, recent(1)]))], now), true, "one trade in range, older ones read");
   assert.equal(quietRange(sixHours, [answered(page([older, recent(3), recent(2), recent(1)]))], now), false, "three trades fill the range");
+  assert.equal(quietRange(sixHours, [answered(page([older, { ...recent(1), trades: 100 }, { ...recent(2), trades: 100 }]))], now), true, "many trades in two candles still lack context");
   assert.equal(quietRange(sixHours, [answered(page([recent(1)]))], now), false, "a coin whose first trade is in range has nothing older to show");
-  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0 }, recent(1)]))], now), false, "a held bucket is no trade");
+  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0, volumeQuote: 0n }, recent(1)]))], now), false, "a held bucket is no trade");
+  assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 1, volumeQuote: 0n }, recent(1)]))], now), false, "zero-volume buckets do not establish older plotted activity");
   assert.equal(quietRange({ interval: "5m", range: "all" }, [answered(page([older, recent(1)]))], now), false, "all history is already all");
   assert.equal(quietRange(sixHours, [{ state: "empty", provenance: PROVENANCE }], now), false, "a pool that never traded has nothing older");
   assert.equal(quietRange(sixHours, [answered(page([older])), { state: "empty", provenance: PROVENANCE }], now), true, "an empty pool beside one that traded before");
@@ -210,3 +213,45 @@ test("a saved range the coin barely traded in opens on all history, only when ol
   assert.equal(quietRange(sixHours, [{ state: "stale", data: page([older]), provenance: PROVENANCE, reason: "not_ready" }], now), false, "a stale read judges nothing");
   assert.equal(quietRange(sixHours, [], now), false, "no read judges nothing");
 });
+
+for (const failure of ["stale", "unavailable", "empty", "rejection"] as const) {
+  test(`unusable optional finer and coarser reads keep the fetched candidate (${failure})`, async () => {
+    const hour = 3_600_000;
+    const end = Math.floor(NOW / hour) * hour;
+    const data = { ...page(Array.from({ length: 12 }, (_, i) => candle(end - (23 - i * 2) * hour, "1", "1"))), interval: "15m" as const };
+    const controls = { range: "24h", interval: data.interval } as const;
+    const first: ChartSnapshot = { key: "15m|24h", readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
+    const intervals: string[] = [];
+    const result = await fitContextCandidate(controls, async choice => {
+      intervals.push(choice.interval);
+      if (choice.interval === data.interval) return first;
+      if (failure === "rejection") throw new Error("read failed");
+      const section: ChartPoolRead["section"] = failure === "stale"
+        ? { ...answered(data), state: "stale", reason: "delayed" }
+        : { state: failure, reason: "no data", provenance: PROVENANCE };
+      return { key: choice.interval + "|24h", readAt: NOW, pools: [[CURVE_KEY, { section, page: null }]] };
+    }, NOW, 248, false, () => true);
+    assert.deepEqual(intervals, ["15m", "5m", "1h"]);
+    assert.deepEqual(result?.controls, controls);
+    assert.equal(result?.snapshot, first);
+  });
+}
+
+for (const spacing of [3, 14]) {
+  test(`keep the daily candidate when its six trades are ${spacing} days apart and finer detail hides history`, async () => {
+    const day = 86_400_000;
+    const end = Math.floor(NOW / day) * day;
+    const candles = Array.from({ length: 6 }, (_, index) => candle(end - (5 - index) * spacing * day, "1", "1"));
+    const controls = { range: "all", interval: "1d" } as const;
+    const intervals: string[] = [];
+    const result = await fitContextCandidate(controls, async choice => {
+      intervals.push(choice.interval);
+      if (intervals.length > 2) throw new Error("third read unavailable");
+      const data = { ...page(candles), interval: choice.interval };
+      return { key: choice.interval + "|all", readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
+    }, NOW, 248, false, () => true);
+    assert.deepEqual(result?.controls, controls);
+    assert.equal(result?.snapshot.key, "1d|all");
+    assert.deepEqual(intervals, spacing === 3 ? ["1d", "4h"] : ["1d", "4h", "1w"]);
+  });
+}
