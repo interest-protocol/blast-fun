@@ -64,7 +64,7 @@ function analyticsTarget(request: Request, search: string, options: BackendHttpO
   if (!options.analyticsOverview) {
     return refusal(404, "not_found");
   }
-  if (request.method !== "GET") {
+  if (request.method !== "GET" || !readOnly(request)) {
     return refusal(405, "method_not_allowed");
   }
   if (search) {
