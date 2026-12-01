@@ -55,7 +55,6 @@
       <div id="error" class="empty" role="alert" hidden>
         <p class="title">Snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
-        <p class="caption">snapshot_unavailable</p>
       </div>
       <div
         id="pending"
@@ -76,7 +75,7 @@
             <h2 id="activity-heading">Active users</h2>
             <p id="account-status" class="caption"></p>
           </div>
-          <div class="kpis">
+          <div id="account-metrics" class="kpis">
             <article class="card kpi">
               <span class="label">Daily users</span
               ><strong id="account-dau" class="amount">—</strong>
@@ -114,13 +113,13 @@
             class="table-scroll"
             tabindex="0"
             role="region"
-            aria-label="Exact revenue by asset"
+            aria-label="Revenue by currency"
             hidden
           >
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Asset</th>
+                  <th scope="col">Currency</th>
                   <th scope="col">
                     Daily <small id="revenue-coverage-1"></small>
                   </th>
@@ -147,7 +146,7 @@
                   id="quote-picker"
                   hidden
                 >
-                  Quote asset
+                  Currency
                   <select
                     class="input"
                     data-ui-input
@@ -166,6 +165,15 @@
                   role="img"
                   aria-label="Daily trading volume. Exact values are in the daily table."
                 ></div>
+                <div
+                  id="chart-tooltip"
+                  class="chart-tooltip"
+                  aria-hidden="true"
+                  hidden
+                >
+                  <span id="chart-date"></span>
+                  <strong id="chart-amount"></strong>
+                </div>
               </div>
               <p id="chart-note" class="caption" hidden></p>
             </article>
@@ -177,17 +185,15 @@
                   <dd id="coverage">—</dd>
                 </div>
                 <div>
+                  <dt>Currencies shown</dt>
+                  <dd>SUI, USDC and USDSUI</dd>
+                </div>
+                <div>
                   <dt>Market</dt>
                   <dd>
                     Mainnet bonding curves<small
                       >Trading before graduation</small
                     >
-                  </dd>
-                </div>
-                <div>
-                  <dt>Units</dt>
-                  <dd>
-                    Native quote assets<small>Totals are per asset</small>
                   </dd>
                 </div>
               </dl>
@@ -196,7 +202,6 @@
           <section class="card daily">
             <div class="section-head">
               <h2>Daily trading volume</h2>
-              <span class="tag">UTC buckets</span>
             </div>
             <p class="caption">
               Up to 30 completed UTC days with published data.
@@ -219,7 +224,9 @@
               </table>
             </div>
             <div id="daily-empty" class="empty compact" hidden>
-              <p class="title">No daily volume has been published</p>
+              <p id="daily-empty-title" class="title">
+                No daily volume available
+              </p>
             </div>
           </section>
         </div>
@@ -242,7 +249,6 @@
         </form>
       </div>
       <p id="exact-value" class="exact-value"></p>
-      <p id="inspection-asset" class="exact-value caption" hidden></p>
       <button
         class="button"
         data-ui-button
