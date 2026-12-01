@@ -170,14 +170,9 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
 }
 
 /**
- * The right column's "Watchlist" (§5.5: own profile and Notifications): the
- * starred presales newest first, then the followed ones not starred (OA-17,
- * the design's `[...new Set([...starred, ...followed])]`; ten rows, the
- * header counts them all), a pending one with its bell, others with a
- * chevron; "No saved presales" when there are none (and for a
- * visitor, whose star asks to sign in). A signed-in viewer's rows come from
- * the watchlist store (live as stars and presale follows change); without
- * one the server’s given `rows` show.
+ * The right column's Watchlist shows up to ten saved presales and their total.
+ * A signed-in viewer's rows come from the watchlist store as saves change.
+ * Outside that context the server-provided rows show.
  */
 export function WatchlistCard({ rows: given, nowMs }: Readonly<{
   rows?: readonly WatchlistRow[] | null;

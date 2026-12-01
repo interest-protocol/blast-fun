@@ -10,6 +10,10 @@ import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
+import { startHomeRankPublisher } from "./home-rank.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createCronHttp } from "./cron-http.ts";
@@ -26,7 +30,6 @@ export function startBackend() {
   // Both connections still use the same durable Redis store and hash slot.
   const privateReplayRedis = configuredRedis("private-replay")!;
   const recognition = configuredPartnerRecognition(primaryPool());
-  const stopRecognitionRecovery = recognition.startRecovery();
   const effectHttp = createEffectHttp({ upstream: marketUpstream });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
   const privateHttp = createPrivateHttp(PRIVATE_HANDLERS);
@@ -66,11 +69,29 @@ export function startBackend() {
     },
   });
 
+  const workerScope = Effect.runSync(Scope.make("parallel"));
+  Effect.runSync(
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => recognition.startRecovery()),
+        (stop) => Effect.promise(stop),
+      );
+      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
+    }).pipe(Scope.provide(workerScope)),
+  );
   logBackendListening("api");
+  let draining = false;
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => {
+    process.on(signal, () => {
+      if (draining) {
+        return;
+      }
+      draining = true;
       const deadline = setTimeout(() => process.exit(1), runtime.drainTimeoutMs).unref();
-      void Promise.all([runtime.drain(), stopRecognitionRecovery()]).then(async () => {
+      void Promise.all([
+        runtime.drain(),
+        Effect.runPromise(Scope.close(workerScope, Exit.void)),
+      ]).then(async () => {
         await Promise.all([
           endPartnerVerifierPool(),
           effectHttp.dispose(),

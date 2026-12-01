@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  COIN_SWAP_TAPE_LIMIT,
+  MARKET_STREAM_BUDGET,
+  marketCoinTapeFrameSchema,
+} from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import {
+  INDEXED_POOL_COINS,
+  SUI_POOL_QUOTE,
+} from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
+import {
+  homeRankSnapshotKey,
+  type HomeRankSnapshot,
+} from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -23,6 +36,7 @@ type Sub = {
   url: string;
   sink: HintSink;
   resume?: ReadonlyMap<string, string>;
+  homeRank?: HomeRankFeed;
   stopped: boolean;
   sets: MarketSet[];
 };
@@ -44,6 +58,8 @@ function harness(
   shared = store(),
   extraSites = [DEV],
   drainMs?: number,
+  homeRank?: HomeRankFeed,
+  homeRankSiteOrigins?: readonly string[],
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -72,6 +88,8 @@ function harness(
     gatewaySecret: SECRET,
     namespace: "test",
     extraSites,
+    homeRank,
+    homeRankSiteOrigins,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -95,7 +113,7 @@ function harness(
         await shared.admitting;
         const [ticketKey, socketsKey, opensKey, , id, socketCap, opensCap] = args.slice(3);
         const site = ticketKey!.split(":")[0]!;
-        assert.match(ticketKey!, /^(test|dev):live-ticket:/);
+        assert.match(ticketKey!, /^(test|dev|staging):live-ticket:/);
         assert.equal(socketsKey!, `${site}:live-ip:sockets:${socketsKey!.split(":").at(-1)}`);
         assert.equal(opensKey!, `${site}:live-ip:opens:${opensKey!.split(":").at(-1)}`);
         const open = ipSet(socketsKey!);
@@ -155,6 +173,7 @@ type Answer = {
     price_coins: string[];
     presale: string | null;
     discovery?: true;
+    home_rank?: true;
     trade_cues?: true;
   };
 };
@@ -206,6 +225,192 @@ test("Discover joins and leaves on the same admitted socket and validates its in
     const invalid = open("activity=true&discovery=maybe");
     assert.equal((await invalid.closed).code, LIVE_CLOSE.query);
   } finally {
+    server.stop(true);
+  }
+});
+
+test("the configured dev origin can request rank while the primary site stays unsubscribed", async () => {
+  const feed = new HomeRankFeed(
+    {
+      async execute() {
+        return "";
+      },
+    },
+    "test",
+  );
+  const { server, open, subs } = harness(undefined, false, store(), [DEV], 0, feed, [
+    DEV.siteOrigin,
+  ]);
+  try {
+    const primary = open("activity=true&home_rank=true");
+    await admitted(primary);
+    const dev = open(
+      "activity=true&home_rank=true",
+      mintLiveTicket(SECRET, DEV.siteOrigin).ticket,
+      DEV.siteOrigin,
+    );
+    await admitted(dev);
+    assert.equal(subs[0]?.homeRank, undefined);
+    assert.equal(new URL(subs[0]!.url).searchParams.get("home_rank"), null);
+    assert.equal(subs[1]?.homeRank, feed);
+    assert.equal(new URL(subs[1]!.url).searchParams.get("home_rank"), "true");
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("Home rank negotiates only on selected sites and replays from one shared cache read", async () => {
+  const fingerprint = "a".repeat(64);
+  const upstream: RelaySocket = {
+    onmessage: null,
+    onerror: null,
+    onclose: null,
+    send() {},
+    close() {},
+  };
+  const relay = new MarketStreamRelay(() => upstream, {
+    network: "mainnet",
+    deployment: fingerprint,
+  });
+  const snapshot: HomeRankSnapshot = {
+    kind: "home_discover_1h",
+    revision: 8,
+    clock_ms: 10,
+    dex_clock_ms: null,
+    market_checkpoint: 4,
+    presale_checkpoint: 0,
+    rows: [],
+    total: 0,
+  };
+  let cacheReads = 0;
+  let answerRead: ((wire: string) => void) | undefined;
+  const feed = new HomeRankFeed(
+    {
+      async execute(args) {
+        assert.deepEqual(args, ["GETRANGE", homeRankSnapshotKey("test"), "0", "16384"]);
+        if (++cacheReads === 1) {
+          return JSON.stringify(snapshot);
+        }
+        return new Promise<string>((resolve) => {
+          answerRead = resolve;
+        });
+      },
+    },
+    "test",
+    5,
+  );
+  const nextRead = async (wire: string) => {
+    await until(() => Boolean(answerRead));
+    answerRead!(wire);
+    answerRead = undefined;
+  };
+  const staging = { siteOrigin: "https://staging.blast.fun", namespace: "staging" };
+  const { server, open } = harness(relay, false, store(), [DEV, staging], 0, feed, [
+    ORIGIN,
+    staging.siteOrigin,
+  ]);
+  const hasRank = (client: Client) =>
+    client.messages.some((frame) => frame.startsWith("event: home_rank\n"));
+  const rankSet = (client: Client, seq: number, enabled: boolean) =>
+    client.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq,
+        pools: [],
+        price_coins: [],
+        presale: null,
+        home_rank: enabled,
+      }),
+    );
+  try {
+    const primary = open("activity=true");
+    const initial = open("activity=true&home_rank=true");
+    const dev = open(
+      "activity=true&home_rank=true",
+      mintLiveTicket(SECRET, DEV.siteOrigin).ticket,
+      DEV.siteOrigin,
+    );
+    const selectedExtra = open(
+      "activity=true&home_rank=true",
+      mintLiveTicket(SECRET, staging.siteOrigin).ticket,
+      staging.siteOrigin,
+    );
+    await Promise.all([primary, initial, dev, selectedExtra].map(admitted));
+    upstream.onmessage?.({
+      data: JSON.stringify({
+        type: "hello",
+        protocol: 1,
+        provenance: {
+          network: "mainnet",
+          deployment_fingerprint: fingerprint,
+          checkpoint: 1,
+          timestamp_ms: 10,
+          observed_ms: 10,
+          lag_ms: 0,
+        },
+      }),
+    } as never);
+    await until(() =>
+      [primary, dev].every((client) =>
+        client.messages.some((block) => block.includes('"type":"hello"')),
+      ),
+    );
+    assert.ok(primary.messages.some((block) => block.includes('"home_rank":true')));
+    assert.ok(!dev.messages.some((block) => block.includes('"home_rank":true')));
+    await until(() => hasRank(initial) && hasRank(selectedExtra));
+    assert.ok(selectedExtra.messages.some((block) => block.includes('"home_rank":true')));
+    assert.ok(
+      initial.messages.findIndex((block) => block.includes('"type":"hello"')) <
+        initial.messages.findIndex((block) => block.startsWith("event: home_rank")),
+    );
+    assert.ok(!hasRank(primary));
+    rankSet(primary, 1, true);
+    rankSet(dev, 1, true);
+    await until(() => hasRank(primary) && answers(dev).length === 1);
+    assert.equal(answers(primary)[0]?.held.home_rank, true);
+    assert.equal(answers(dev)[0]?.held.home_rank, undefined);
+    assert.ok(!hasRank(dev));
+    assert.ok(
+      primary.messages.findIndex((block) => block.startsWith("event: set")) <
+        primary.messages.findIndex((block) => block.startsWith("event: home_rank")),
+    );
+    rankSet(primary, 2, false);
+    await until(() => answers(primary).length === 2);
+    assert.equal(answers(primary)[1]?.held.home_rank, undefined);
+    assert.ok(cacheReads <= 2, "all subscribers shared the first completed read");
+    const lost = (client: Client) =>
+      client.messages.filter((block) => block.startsWith("event: home_rank_unavailable\n")).length;
+    await nextRead("");
+    await until(() => lost(initial) === 1);
+    const late = open("activity=true&home_rank=true");
+    await admitted(late);
+    assert.equal(hasRank(late), false);
+    await nextRead(JSON.stringify({ ...snapshot, revision: 9 }));
+    await until(
+      () => hasRank(late) && initial.messages.some((block) => block.includes('"revision":9')),
+    );
+    assert.equal(lost(initial), 1);
+    assert.equal(lost(primary), 0, "unsubscribed tabs do not receive rank loss");
+    assert.equal(lost(dev), 0, "a different site does not receive rank loss");
+    assert.equal(lost(late), 0, "late tabs have no stale page to discard");
+    late.ws.close();
+    const invalid = open("activity=true&home_rank=true&home_rank=true");
+    assert.equal((await invalid.closed).code, LIVE_CLOSE.query);
+    const malformed = open("activity=true");
+    await admitted(malformed);
+    malformed.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq: 1,
+        pools: [],
+        price_coins: [],
+        presale: null,
+        home_rank: 1,
+      }),
+    );
+    assert.equal((await malformed.closed).code, LIVE_CLOSE.message);
+  } finally {
+    feed.stop();
     server.stop(true);
   }
 });
@@ -540,6 +745,300 @@ test("a set on the real relay is answered before the added pool's catch-up, then
     client.ws.close();
   } finally {
     holder.stop();
+    server.stop(true);
+  }
+});
+
+test("Home and detail share a fenced coin stream and chart frames continue", async () => {
+  const market = INDEXED_POOL_COINS.find(({ poolKey }) => poolKey.startsWith("bluefin:"));
+  assert.ok(market);
+  const topic = `coin_swaps:${market.coinType}`;
+  const fingerprint = "b".repeat(64);
+  const provenance = (checkpoint: number) => ({
+    network: "mainnet",
+    deployment_fingerprint: fingerprint,
+    checkpoint,
+    timestamp_ms: checkpoint * 1_000,
+    observed_ms: checkpoint * 1_000,
+    lag_ms: 0,
+  });
+  const envelope = (checkpoint: number, cursor: string) => ({
+    checkpoint,
+    timestamp_ms: checkpoint * 1_000,
+    cursor,
+    provenance: provenance(checkpoint),
+  });
+  const operations: { op: string; topics?: string[]; request_id?: number }[] = [];
+  const upstream: RelaySocket = {
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+    send(value) {
+      operations.push(JSON.parse(value));
+    },
+    close() {},
+  };
+  const receive = (frame: object) => upstream.onmessage?.({ data: JSON.stringify(frame) } as never);
+  const relay = new MarketStreamRelay(() => upstream, {
+    network: "mainnet",
+    deployment: fingerprint,
+  });
+  const { server, open } = harness(relay);
+  const watching = (client: Client, seq: number, enabled: boolean) => {
+    client.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq,
+        pools: [],
+        price_coins: enabled ? [market.coinType] : [],
+        presale: null,
+        trade_cues: enabled,
+      }),
+    );
+    return until(() => answers(client).some((answer) => answer.seq === seq && answer.ok));
+  };
+  const watchTape = (client: Client, seq: number, swapCoin: string | null) => {
+    client.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq,
+        pools: [],
+        price_coins: [],
+        presale: null,
+        swap_coin: swapCoin,
+      }),
+    );
+    return until(() => answers(client).some((answer) => answer.seq === seq && answer.ok));
+  };
+  const subscriptions = () =>
+    operations.filter(({ op, topics }) => op === "subscribe" && topics?.includes(topic));
+  const coinSnapshot = (request_id: number | undefined, checkpoint: number, swaps: object[] = []) =>
+    receive({
+      type: "snapshot",
+      topic,
+      request_id,
+      ...envelope(checkpoint, swaps.length ? `${checkpoint}:1:0:1` : `${checkpoint}:0:0:0`),
+      applied_checkpoint: checkpoint,
+      coverage: { from_checkpoint: 1, through_checkpoint: checkpoint },
+      swaps,
+    });
+  const swaps = (checkpoint: number, event: number, replayed = false) => {
+    const swap = {
+      cursor: `${checkpoint}:1:${event}:0`,
+      timestamp_ms: checkpoint * 1_000,
+      coin_type: market.coinType,
+      venue: "bluefin",
+      pool_id: market.poolKey.slice("bluefin:".length),
+      digest: "11111111111111111111111111111111",
+      sender: `0x${"a".repeat(64)}`,
+      side: "buy",
+      base_amount: "100",
+      quote_type: SUI_POOL_QUOTE.coinType,
+      quote_amount: "99100000",
+      usd_value: null,
+    };
+    receive({
+      type: "coin_swap",
+      ...envelope(checkpoint, `${checkpoint}:1:${event}:1`),
+      replayed,
+      swap,
+    });
+    return swap;
+  };
+  const poolTrade = (checkpoint: number, event: number, coin_swap_source?: string) => {
+    const cursor = `${checkpoint}:1:${event}:0`;
+    receive({
+      type: "trade",
+      ...envelope(checkpoint, cursor),
+      coin_swap_source,
+      candle: null,
+      summary: null,
+      trade: {
+        ...envelope(checkpoint, cursor),
+        pool_key: market.poolKey,
+        kind: "swap",
+        coin: market.coinType,
+        quote: SUI_POOL_QUOTE.coinType,
+        price: "1",
+        quote_amount: "99100000",
+        meme_amount: "100",
+        volume_usd: "12",
+        side: "buy",
+        ...(coin_swap_source === "alternate" ? { coin_swap_alternate: true } : {}),
+      },
+    });
+  };
+  const tape = (client: Client) =>
+    client.messages
+      .filter((message) => message.startsWith("event: coin_tape\n"))
+      .map((message) => {
+        assert.ok(Buffer.byteLength(message) <= MARKET_STREAM_BUDGET.maxChunkBytes);
+        return marketCoinTapeFrameSchema.parse(
+          JSON.parse(message.slice("event: coin_tape\ndata: ".length)),
+        );
+      });
+  const cues = (client: Client) =>
+    client.messages
+      .filter((message) => message.startsWith("event: trade_cue\n"))
+      .map((message) => JSON.parse(message.slice("event: trade_cue\ndata: ".length)));
+  try {
+    const chart = open(`pool=${market.poolKey}`);
+    const first = open("activity=true");
+    const second = open("activity=true");
+    const detail = open("activity=true");
+    const later = open("activity=true");
+    await Promise.all([
+      admitted(chart),
+      admitted(first),
+      admitted(second),
+      admitted(detail),
+      admitted(later),
+    ]);
+    receive({
+      type: "hello",
+      protocol: 1,
+      coin_swaps: true,
+      coin_swap_coverage: true,
+      provenance: provenance(10),
+    });
+    receive({ type: "pong" });
+    receive({ type: "snapshot", topic: `pool:${market.poolKey}`, ...envelope(10, "10:0:0:0") });
+    await watching(first, 1, true);
+    assert.equal(subscriptions().length, 1);
+    await watching(first, 2, false);
+    await watching(second, 1, true);
+    await watching(first, 3, true);
+    await watchTape(detail, 1, market.coinType);
+    const [old, current] = subscriptions();
+    assert.equal(
+      subscriptions().length,
+      2,
+      "both visible tabs share the active upstream subscription",
+    );
+    assert.ok(old?.request_id && current?.request_id);
+    assert.notEqual(old.request_id, current.request_id);
+
+    coinSnapshot(old.request_id, 10);
+    poolTrade(11, 0, "canonical");
+    const preFence = swaps(11, 0);
+    receive({ type: "error", topics: [topic], request_id: old.request_id });
+    receive({
+      type: "snapshot_unavailable",
+      topic,
+      request_id: old.request_id,
+      reason: "unavailable",
+    });
+    const quote = `${SUI_POOL_QUOTE.coinType}<${"a".repeat(940)}>`;
+    const recent = [
+      preFence,
+      ...Array.from({ length: COIN_SWAP_TAPE_LIMIT - 1 }, (_, index) => ({
+        ...preFence,
+        cursor: `10:1:${COIN_SWAP_TAPE_LIMIT - index}:0`,
+        timestamp_ms: 10_000,
+        quote_type: quote,
+        quote_amount: "9".repeat(128),
+        base_amount: "9".repeat(128),
+        usd_value: "9".repeat(128),
+      })),
+    ];
+    coinSnapshot(current.request_id, 11, recent);
+    swaps(12, 0, true);
+    poolTrade(13, 0, "canonical");
+    swaps(13, 0);
+    poolTrade(13, 1, "alternate");
+    poolTrade(13, 2, "canonical");
+    swaps(13, 2);
+    swaps(13, 2);
+    await watchTape(later, 1, market.coinType);
+    // All reports have the same digest. The new writer's alternate is ignored, but an
+    // untagged legacy fill from a rolled-back writer still produces a cue.
+    poolTrade(14, 0);
+    await until(() => cues(first).length >= 3 && cues(second).length >= 3);
+    await until(
+      () => chart.messages.filter((message) => message.includes("event: market")).length === 5,
+    );
+    for (const client of [first, second]) {
+      assert.deepEqual(
+        cues(client).map(({ cursor, source, usd }) => [cursor, source, usd]),
+        [
+          ["13:1:0:0", "coin_swap", null],
+          ["13:1:2:0", "coin_swap", null],
+          ["14:1:0:0", undefined, "12"],
+        ],
+      );
+      assert.equal(cues(client)[0]?.quote_type, SUI_POOL_QUOTE.coinType);
+    }
+    assert.equal(
+      cues(chart).length,
+      0,
+      "the coin activity does not replace the chart's pool frames",
+    );
+    assert.ok(
+      chart.messages.some((message) => message.includes('"coin_swap_alternate":true')),
+      "the alternate still reaches the chart with its original cursor",
+    );
+    await until(() => tape(detail).length === 6 && tape(later).length === 4);
+    for (const home of [first, second, chart]) {
+      assert.deepEqual(tape(home), []);
+    }
+    assert.deepEqual(cues(detail), []);
+    assert.deepEqual(
+      tape(detail).flatMap((frame) => (frame.kind === "snapshot" ? frame.swaps : [])),
+      recent,
+    );
+    assert.deepEqual(
+      tape(detail)
+        .filter((frame) => frame.kind === "snapshot")
+        .map(({ part, last }) => [part, last]),
+      [
+        [0, false],
+        [1, false],
+        [2, false],
+        [3, true],
+      ],
+    );
+    assert.deepEqual(
+      tape(detail).flatMap((frame) => (frame.kind === "swap" ? [frame.swap.cursor] : [])),
+      ["13:1:0:0", "13:1:2:0"],
+    );
+    assert.deepEqual(
+      tape(later)
+        .flatMap((frame) => (frame.kind === "snapshot" ? frame.swaps.slice(0, 6) : []))
+        .slice(0, 3)
+        .map(({ cursor }) => cursor),
+      ["13:1:2:0", "13:1:0:0", "11:1:0:0"],
+    );
+    assert.deepEqual(
+      tape(later)
+        .filter((frame) => frame.kind === "snapshot")
+        .map(({ checkpoint, complete_checkpoint }) => [checkpoint, complete_checkpoint]),
+      [
+        [13, 11],
+        [13, 11],
+        [13, 11],
+        [13, 11],
+      ],
+      "a late join can see the live tail without claiming its whole checkpoint",
+    );
+    assert.equal(
+      subscriptions().length,
+      2,
+      "both detail tabs use the same upstream coin topic as Home",
+    );
+    await watchTape(detail, 2, null);
+    swaps(15, 0);
+    await until(() =>
+      tape(later).some((frame) => frame.kind === "swap" && frame.swap.cursor === "15:1:0:0"),
+    );
+    assert.equal(tape(detail).length, 6, "leaving a detail drops its coin tape");
+    receive({ type: "pong", market_checkpoint: 16, coin_swap_coverage: null });
+    await until(() => tape(later).at(-1)?.kind === "unavailable");
+    assert.equal(
+      later.ws.readyState,
+      WebSocket.OPEN,
+      "a writer that no longer reports swaps does not disrupt the chart socket",
+    );
+  } finally {
     server.stop(true);
   }
 });

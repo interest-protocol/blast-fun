@@ -228,6 +228,39 @@ test("the compact tape shows a burst one trade at a time, even when history conf
   stop();
 });
 
+test("the curve tape adopts recovery rows and baseline reads quietly, then animates a new trade", async () => {
+  const initial = parseClassifiedActivityPage(LAUNCH, classifiedActivityBody("live", { limit: 100 }, NOW));
+  let newest = page(initial.activity, READ_THROUGH);
+  const feed = createActivityFeed({ start: null, reads: { activity: async () => newest, flow: async () => ({ kind: "failed", reason: "not_ready" }) } });
+  const clock = fakeClock();
+  const { hub, listener } = fakeHub();
+  const stop = followLiveTrades({ hub, launchId: LAUNCH, pools: [CURVE_POOL_KEY], expected: null, feed,
+    onState: () => {}, schedule: clock.schedule, now: () => NOW, random: () => 0, recentOnly: true });
+  const tape = createTradeTape(feed, { instant: () => false, observe: () => () => {}, schedule: clock.schedule });
+  const off = tape.subscribe(() => {});
+  try {
+    await feed.refresh(false);
+    const recovered = frame(CURVE_POOL_KEY, READ_THROUGH + 1);
+    listener().trade!({ ...recovered, historical: true });
+    assert.equal(tape.snapshot().rows[0]?.position, recovered.trade.cursor);
+    assert.equal(tape.snapshot().entering, null, "a replayed frame never animates");
+    const missed = provisionalActivityRow(LAUNCH, frame(CURVE_POOL_KEY, READ_THROUGH + 2))!;
+    newest = page([missed, ...initial.activity], READ_THROUGH + 2);
+    await feed.refresh(false);
+    assert.equal(tape.snapshot().rows[0]?.position, missed.position);
+    assert.equal(tape.snapshot().entering, null, "an HTTP catch-up never animates");
+    tape.hold(true);
+    const quiet = frame(CURVE_POOL_KEY, READ_THROUGH + 3);
+    listener().trade!({ ...quiet, historical: true });
+    const fresh = frame(CURVE_POOL_KEY, READ_THROUGH + 4);
+    listener().trade!(fresh);
+    assert.equal(tape.snapshot().rows[0]?.position, missed.position, "focus holds both arrivals");
+    tape.hold(false);
+    assert.deepEqual(tape.snapshot().rows.slice(0, 2).map((row) => row.position), [fresh.trade.cursor, quiet.trade.cursor]);
+    assert.equal(tape.snapshot().entering, fresh.trade.cursor, "only the new trade animates");
+  } finally { off(); stop(); }
+});
+
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("the compact tape shows a socket trade when the first history read fails", async () => {

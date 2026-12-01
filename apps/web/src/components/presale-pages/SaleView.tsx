@@ -1,5 +1,8 @@
 "use client";
 
+import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { useCommitmentCues } from "./use-commitment-cues.ts";
+
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
@@ -78,7 +81,7 @@ import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./Sale
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
 /** The watchlist hook (a later section): the star shows only when a page passes it. */
-export type SaleWatch = Readonly<{ on: boolean; toggle: () => void }>;
+export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; toggle: () => void }>;
 
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
@@ -263,6 +266,9 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   // The menu mounts on open, so reading the width here cannot shift the server markup.
   const phone = usePhoneLayout();
   const folded = compact && phone;
+  const watchLabel = watch?.pending
+    ? saleWatchPendingLabel(watch)
+    : watch?.on ? "Remove from watchlist" : "Add to watchlist";
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -292,7 +298,13 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
       >
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
-        {folded && watch ? <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={watch.toggle}>{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
+        {folded && watch ? <BlastMenuItem
+          aria-busy={watch.pending || undefined}
+          className={cx("discovery-option")}
+          closeOnClick
+          disabled={watch.pending}
+          onClick={watch.toggle}
+        >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
@@ -301,10 +313,25 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
+function saleWatchPendingLabel(watch: SaleWatch): string {
+  return watch.on ? "Adding to watchlist" : "Removing from watchlist";
+}
+
 function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
   if (!watch) return null;
   const label = watch.on ? "On your watchlist" : "Add to watchlist";
-  return <IconButton aria-label={label} aria-pressed={watch.on} className={cx("watchlist", folds && "not-phone")} onClick={watch.toggle} size="touch" title={label} variant="secondary">
+  const pendingLabel = saleWatchPendingLabel(watch);
+  return <IconButton
+    aria-label={watch.pending ? pendingLabel : label}
+    aria-pressed={watch.on}
+    className={cx("watchlist", folds && "not-phone")}
+    loading={watch.pending === true}
+    loadingLabel={pendingLabel}
+    onClick={watch.toggle}
+    size="touch"
+    title={label}
+    variant="secondary"
+  >
     <StarIcon />
   </IconButton>;
 }
@@ -452,19 +479,27 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
         <b className="num">{pending ? target : tiny?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
         <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
+        {funding.open ? <RaiseCommitmentCue sale={sale} /> : null}
       </span>
-      {pending ? null : (
-        <div className={cx("sale-raise-progress")}>
-          <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
-            {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
-            <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
-          </div>
-          {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
-        </div>
-      )}
+      {pending ? null : <RaiseProgress sale={sale} funding={funding} />}
       <RaiseTiles detail={detail} now={now} />
     </section>
   );
+}
+
+function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+  const commitments = useCommitmentCues([sale]);
+  return <SolidActivity cue={commitments.get(sale.presale_id) ?? null} />;
+}
+
+function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {
+  return <div className={cx("sale-raise-progress")}>
+    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
+      {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
+      <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
+    </div>
+    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
+  </div>;
 }
 
 /** The notice's parts for a sale's state: the stage's facts in order, venues as their icons. */

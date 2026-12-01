@@ -36,6 +36,7 @@ test("daily pages pin revision, selector and integer cursor without losing atomi
   const pins: (string | undefined)[] = [];
   const store: ReportingReads = {
     feeHours: async () => new Map(),
+    analyticsDays: async () => assert.fail("Public reads do not load analytics overviews."),
     publications: async () => ({ latest, days: [] }),
     publication: async (_selector, snapshot) => {
       pins.push(snapshot);

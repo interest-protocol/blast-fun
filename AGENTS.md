@@ -20,7 +20,9 @@
 - **Simplicity.** Start with the framework, an existing project helper, or an
   installed library. Before adding a custom hook or wrapper, name the concrete
   behavior those options miss. For a framework workaround, record what would
-  let us delete it and how to check that behavior.
+  let us delete it and how to check that behavior. Reuse the established
+  implementation for the same behavior across routes and product versions.
+  Treat deviations as bugs unless an explicit product decision calls for them.
 - **Scale.** For endpoints and calls between browsers, servers, Sui nodes and
   third parties, follow [latency and capacity](docs/architecture/latency-and-capacity.md)
   for 10,000 visible tabs. Compute display estimates in the browser and perform
@@ -32,6 +34,9 @@
   post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
+  New and substantially changed screens must pass the Blast UI skill's
+  [competitive benchmark and readability gate](.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate)
+  using real app components and data before release.
 - **UI copy.** Apply copy changes to every direction, variant, and state of the
   component in the same change. Share the rendering for equivalent content.
   Use amounts, familiar icons with text labels, and short rows for facts people

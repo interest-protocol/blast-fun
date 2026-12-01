@@ -420,11 +420,11 @@ test("the price row says it shows the unit only when a visible figure or the cur
   assert.equal(page.querySelector("[data-unit-shown]"), null);
 });
 
-test("before its first trade read, the headline keeps the width of the sale quote's largest trade", () => {
+test("before its first trade read, the headline reserves no pill width", () => {
   const client = createTestQueryClient();
   const sale = fixtureDetail("kstl").presale;
   const html = renderToStaticMarkup(withQueryClient(client, <SaleTradeFeed sale={sale}><ChartLastTrade placement="headline" /></SaleTradeFeed>));
-  assert.match(html, new RegExp(`data-width-sample="Large buy · 8+\\u00a0${sale.quote_symbol}"`));
+  assert.doesNotMatch(html, new RegExp(`data-width-sample="Large buy · 8+\\u00a0${sale.quote_symbol}"`));
   client.clear();
 });
 

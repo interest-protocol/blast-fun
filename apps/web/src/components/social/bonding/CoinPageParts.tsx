@@ -9,6 +9,9 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -27,7 +30,7 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, compact = false }: Readonly<{
+export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
   name: string | null;
   symbol: string | null;
@@ -37,28 +40,32 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   actions?: ReactNode;
   children?: ReactNode;
   compact?: boolean;
+  metadataInChart?: boolean;
 }>) {
-  const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return (
     <div className={styles.identity} data-coin-identity="" data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark coin={coin} size={55} /></span>
       <PageHeader
-        title={<span className={styles.coinName}>
-          {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" triggerLabel={`${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span></InspectValue>}
-          <small className="coinNamed">
-            {symbol && !tickerOnly ? <span className="ticker">${symbol}</span> : null}
-            {mark}
-          </small>
-        </span>}
+        title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
-          {children}
-          <CoinTypeTag coinType={coin.coinType} />
+          {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} /></>}
         </span>}
       />
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}
     </div>
   );
+}
+
+function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
+  const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
+  return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
+    <small className="coinNamed">
+      {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
+      {mark}
+    </small>
+  </span>;
 }
 
 type NumberTiming = Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }>;
@@ -186,15 +193,16 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
 }
 
 export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
-  return <div {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
+  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, venue, tradeId = null, timing,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
   volume?: string | null; volumeFigure?: ReactNode;
+  supply?: ReactNode;
   venue?: string | null; tradeId?: string | null;
   timing?: NumberTiming;
 }>) {
@@ -202,15 +210,60 @@ export function MarketOverview({
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
-  if (fdvValue == null && holdersValue == null && volumeValue == null && !venue) return null;
+  const facts: ReadonlyArray<{ label: string; value: ReactNode; timing?: NumberTiming }> = [
+    { label: "FDV", value: fdvValue, timing: fdvTiming },
+    { label: "Holders", value: holdersValue },
+    { label: "Volume 24h", value: volumeValue },
+    { label: "Supply", value: supply },
+    { label: "DEX", value: venue ? <DexIdentity venue={venue} iconOnly size={18} /> : null },
+  ];
+  const available = facts.filter(({ value }) => value != null);
+  if (available.length === 0) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {fdvValue == null ? null : <Fact label="FDV" timing={fdvTiming}>{fdvValue}</Fact>}
-      {holdersValue == null ? null : <Fact label="Holders">{holdersValue}</Fact>}
-      {volumeValue == null ? null : <Fact label="Volume 24h">{volumeValue}</Fact>}
-      {venue ? <Fact label="DEX"><DexIdentity venue={venue} iconOnly size={18} /></Fact> : null}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value}</Fact>)}
     </dl>
   </section>;
+}
+
+function CoinPriceCurrencyControl() {
+  const currency = useCoinPriceCurrency();
+  if (!currency) return null;
+  return <Segmented label="Price currency" size="sm"
+    options={[["usd", "USD"], ["quote", currency.quoteSymbol]]}
+    value={currency.currency} onChange={currency.setCurrency}
+    optionDisabled={(choice) => choice === "usd" && currency.rate === null && !currency.reading} />;
+}
+
+/** One terminal header: identity, live figures and market facts, with copyable metadata below. */
+export function CoinChartHeader({ identity, price, stats, metadata, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; stats?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+}>) {
+  return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
+    <div className={styles.headerIdentity}>{identity}</div>
+    <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
+    <div className={styles.headerPrice}>{price}</div>
+    {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
+    {stats && <div className={styles.headerStats}>{stats}</div>}
+  </div>;
+}
+
+/** Secondary phone information stays available without taking height from the plot. */
+function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
+  const [open, setOpen] = useState(false);
+  const title = useId();
+  return <>
+    <IconButton variant="ghost" size="touch" aria-label="Token details and price currency" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><InfoIcon /></IconButton>
+    <Sheet labelledBy={title} open={open} onRequestClose={() => setOpen(false)}>
+      <SheetClose onClick={() => setOpen(false)} />
+      <SheetHeading id={title} title="Token details" />
+      <div className={styles.headerDetails}>
+        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><CoinPriceCurrencyControl /></div>}
+        <div className={styles.detailsStats}>{stats}</div>
+        <div className={styles.detailsMetadata}>{metadata}</div>
+      </div>
+    </Sheet>
+  </>;
 }
 
 /**

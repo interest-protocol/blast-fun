@@ -1,6 +1,8 @@
 "use client";
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { SolidActivity } from "../activity/SolidActivity.tsx";
+import { solidLarge, solidNativeAmount } from "../activity/solid-event.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -25,12 +27,13 @@ const CUE_DURATION_MS = FADE_OUT_START_MS + T3;
 const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts are u64.
 
 /** `usd`: the trade's recorded dollar value, when the source has one. */
-type LastTrade = Pick<ChartTradeCue, "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null }>;
+type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
 
 /** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", playSound = false }: Readonly<{
+export function ChartLastTrade({ placement = "chart", playSound = false, showAge = false }: Readonly<{
   placement?: TradePlacement;
   playSound?: boolean;
+  showAge?: boolean;
 }> = {}) {
   const source = useContext(ChartTradeContext);
   const history = useLatestActivityTrade();
@@ -42,6 +45,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false }: Reado
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = placement === "headline" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
+  if (placement === "headline") return <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} showAge={showAge} />;
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
     placement={placement} playSound={playSound} largeBuy={largeBuy} />;
 }
@@ -77,10 +81,12 @@ function streamTrade(shown: ChartTradeSource | null, currency: ReturnType<typeof
 function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observed: ChartTradeCue | null): LastTrade | null {
   if (!history || (observed && compareEventCursors(history.position, observed.cursor) <= 0)) return observed;
   return {
+    cursor: history.position,
     timestampMs: history.timestampMs,
     side: history.kind === "curve_buy" || history.kind === "venue_buy" ? "buy" : "sell",
     quoteAmount: history.amounts.quote!,
     usd: recordedTradeUsd(history.volumeUsd),
+    venue: history.kind === "venue_buy" || history.kind === "venue_sell" ? history.source?.split(":")[0] : undefined,
   };
 }
 
@@ -96,6 +102,29 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   const amount = exactAtoms(cue.quoteAmount, source.decimals);
   const rate = exactDecimal(samePair ? currency.rate : ownQuoteUsd);
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
+}
+
+function SolidHeadline({ trade, source, cue, large, playSound, showAge }: Readonly<{
+  trade: LastTrade | null;
+  source: ChartTradeSource;
+  cue: ChartTradeCue | null;
+  large: boolean;
+  playSound: boolean;
+  showAge: boolean;
+}>) {
+  const { amountsHidden } = useShellPrefs();
+  const status = useTradeNotice(cue, playSound, large && !amountsHidden);
+  const amount = trade && solidNativeAmount(trade.quoteAmount, source.decimals, source.symbol);
+  const sameTrade = trade?.cursor === source.trade?.cursor;
+  return <span data-chart-last-trade="headline">
+    {showAge && trade && <TradeAge at={trade.timestampMs} />}
+    <SolidActivity cue={trade && amount ? {
+      cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,
+      large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
+      venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
+    } : null} />
+    <span className="sr-only" role="status" ref={status} />
+  </span>;
 }
 
 function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound, largeBuy }: Readonly<{

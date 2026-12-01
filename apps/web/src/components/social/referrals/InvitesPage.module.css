@@ -1,0 +1,118 @@
+.layout {
+  display: grid;
+  align-items: start;
+  gap: var(--s6);
+  max-inline-size: 40rem;
+}
+
+.layout > section {
+  min-inline-size: 0;
+}
+
+@media (min-width: 1055px) {
+  .layout {
+    max-inline-size: 64rem;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.inviteLink {
+  grid-column: 1 / -1;
+  max-inline-size: 40rem;
+}
+
+.linkControls,
+.linkActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.linkField[data-ui-resize] {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .linkControls,
+  .linkActions {
+    display: grid;
+  }
+
+  .linkActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .linkField[data-ui-resize] {
+    min-block-size: 2.75rem;
+  }
+}
+
+.heading {
+  margin: 0 0 var(--s2);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.people {
+  padding: var(--s2);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.person, .person[data-ui-button][data-ui-size][data-ui-variant] {
+  --control-height: 3.75rem;
+  --control-pad: .75rem;
+  --control-gap: .75rem;
+  --control-icon: 1rem;
+  display: flex;
+  align-items: center;
+  gap: var(--control-gap);
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding-inline: var(--control-pad);
+  color: var(--ink);
+}
+
+.person > :first-child {
+  flex: none;
+}
+
+.person > svg {
+  color: var(--muted);
+}
+
+.identity {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  gap: .125rem;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.25;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer {
+  display: grid;
+  margin-block-start: var(--s2);
+  border-block-start: 1px solid var(--hair);
+  padding-block-start: var(--s2);
+}

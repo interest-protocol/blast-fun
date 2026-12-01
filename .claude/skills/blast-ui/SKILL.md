@@ -11,6 +11,55 @@ The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYS
 
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 
+## Competitive benchmark gate
+
+Mobile density is a screen-wide hierarchy decision, not a series of exceptions for individual elements. Keep decision-critical figures and controls visible; omit repeated explanations and shorten secondary metadata. Use familiar copy, explorer and information icons where context makes the action clear, with an accessible name and a 44px touch target. An address action can show its label and copy icon without the address value, but must still copy the full value. Keep creator, dates and description available on tap. Do not remove essential metric or unit labels, shrink type, or invent unfamiliar symbols to save space. Compare these choices with the same mobile task in Pump.fun and Fomo; record when a website redirects to its native app instead of claiming mobile coverage. Utility actions use restrained, consistent hover and press feedback with visible keyboard focus.
+
+Treat a trading header as one information hierarchy. Put identity, address and useful links together; group market cap, price and available market facts; place controls directly above the plot. A single secondary fact must not create an otherwise empty row. Trade age belongs beside price context, with full trade details in the chart or activity. On narrow containers, fold secondary metadata into a working Details control before reducing type or touch targets. Verify short screens with the actual fixed Trade dock mounted, including after hydration.
+
+
+Before designing a new or substantially changed screen, inspect at least two leading
+products for the same task. For trading, inspect Axiom, Fomo, Pump.fun and Viper;
+record any inaccessible surface instead of claiming it was checked. Use the
+browser, not remembered screenshots. Match viewport, theme, timeframe, units and
+candle density; explicitly record unavailable assets or incomparable data.
+
+The benchmark establishes a minimum for clarity, legibility and familiar control
+placement, not permission to copy branding. Use Blast's actual components and
+tokens. Depart from a familiar convention only for an observed benefit that can
+be demonstrated with working controls. Do not call a design better based only
+on taste or a static mockup.
+
+Keep a `Before | After | Why` comparison covering hierarchy, typography, density,
+control placement and interactions. Include baseline and candidate captures,
+reference URLs, viewing conditions and unresolved gaps. Recheck the comparison
+before release; a gap must be fixed or explicitly accepted by the user.
+
+### Chart acceptance
+
+- **Decision context is mandatory at every breakpoint.** The first view must show enough real traded history to judge the current price against meaningful recent highs, lows and direction, with holders and 24h volume immediately visible when known. Two isolated candles fail when useful history is available. Evaluate positive-volume candles in the visible window, not only candle thickness or an absence of overflow. Adapt the initial interval to available width and activity; preserve explicit links, manual timeframe choices and inspected views. A genuinely new coin with little history shows that truth, never fabricated candles.
+- **The chart dominates mobile.** Compare plot height with the entire identity/market/control header using a short browser viewport and the real Trade dock. Keep the primary token/value row compact; secondary figures belong in Details. Require the price plot to be larger than its header and controls together on a typical phone. On the shortest screens keep a readable minimum plot and allow normal scrolling instead of collapsing it. Verify the app's computed light/dark theme, not just a media override.
+
+- Default candle bodies are visually distinct from wicks at every supported size.
+  Dense histories show a readable recent window, with older data reachable by
+  pan/zoom. Do not fit all history by reducing bodies to hairlines. Use the chart
+  library's spacing and viewport APIs; never widen candles by changing OHLC data.
+- Check dense, sparse, flat and volatile real histories. Separately verify the
+  small-data and empty/error/loading states. State any unavailable test data.
+- Keep timeframe/range, price or market-cap, and currency choices clearly grouped
+  and discoverable. Keep mobile controls in a predictable position; do not hide
+  essential choices without an accessible menu showing the selected value.
+- Exercise interval/range switches, pan, zoom, reset, resize and live updates.
+  Updates must not repeatedly override the user's viewport. Check the mobile
+  trade sheet and navigation in expanded and collapsed states.
+- Verify real app components and data at 320, 407, 768, 1054 and 1414 px in both
+  themes. Text stays at least 12 px and coarse-pointer targets at least 44 px.
+  Tighten excess gutters and repeated headings without sacrificing readability.
+- After deployment, repeat the breakpoint and interaction checks on the live production URL;
+  a preview or a green build is not proof of the deployed experience.
+- The independent reviewer checks the benchmark evidence and interactions as
+  well as captures. Screenshots alone cannot satisfy acceptance.
+
 ## Steps
 
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.
@@ -104,3 +153,13 @@ For a site-wide pass on concise dates, icons, and semantic color, use [Blast fro
   - An error or an empty result says what happened in one sentence, and offers a retry only when a retry can help.
   - A row that opens nothing is plain text, not a dead button or link.
 - **Data gaps:** when the server lacks data a design needs, omit the element. Add a row to [`docs/design-system/REDESIGN-DATA-GAPS.md`](../../../docs/design-system/REDESIGN-DATA-GAPS.md) and add no new backend read from a UI change.
+
+
+Chart context is judged by the visible move, never a candle-count target. Historical
+candles skip intervals with no trades and retain their actual timestamps, OHLC and
+volume. Inactive time must not consume the viewport or force daily candles. Start
+with readable recent price structure, highs/lows and the latest position; older
+returned history remains available by pan/zoom. Explicit Live mode retains its
+wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
+claim lifetime coverage from a capped history page. Benchmark the actual move on
+mobile and desktop; preserve explicit choices and inspected views.

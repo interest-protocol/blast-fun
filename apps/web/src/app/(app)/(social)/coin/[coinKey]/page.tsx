@@ -1,3 +1,5 @@
+import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
+import { snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
@@ -12,7 +14,7 @@ import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { coinIdentity, pageLifecycle, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
+import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
@@ -115,7 +117,11 @@ async function readEntryChart(
   if (typeof wide === "string") return { chart, snapshot };
   const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
   const bounded = new Map(snapshot.pools);
+  const returnedPools = new Set(wider.pools.map(([pool]) => pool));
+  if (snapshot.pools.some(([pool]) => !returnedPools.has(pool))) return { chart, snapshot };
   if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
+  // Widen only when the new range keeps current trades and reveals older activity.
+  if (!contextImproves(snapshotTrades(wider), wide.initialControls, snapshotTrades(snapshot), chart.initialControls, now)) return { chart, snapshot };
   return { chart: wide, snapshot: wider };
 }
 
@@ -148,7 +154,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
   const [{ trading, liveScreen }, search] = await Promise.all([requestLaunchFlags(), searchParams]);
-  const controls = parseChartControls(search ?? {}, { ...DEFAULT_CHART_CONTROLS, range: "24h" });
+  const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   return (
     <LiveScreen enabled={liveScreen}><LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
@@ -193,8 +199,7 @@ async function renderLaunchCoin(
   };
   const search = query ?? {};
   const identity = coinIdentity(page);
-  const defaults = pageLifecycle(page) === "migrated" ? { interval: "15m", range: "24h" } as const : DEFAULT_CHART_CONTROLS;
-  const urlControls = parseLiveChartControls(search, defaults);
+  const urlControls = parseLiveChartControls(search, DEFAULT_CHART_CONTROLS);
   const savedControls = requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "";
   const chartQuery = new URLSearchParams();
   for (const name of ["interval", "range"]) {

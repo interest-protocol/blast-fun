@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
@@ -11,6 +13,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fix
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { document, window } = dom;
+const { init } = await import("klinecharts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PoolChart } = await import("./PoolChart.tsx");
@@ -28,7 +31,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry }: { price?: Price; kind?: "pool" | "coin"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS }: { initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin"; wait?: boolean; retry?: typeof shouldRetry | false } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -44,13 +47,13 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const view = kind === "coin" ? <CoinChart
     source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
-    initialControls={CONTROLS} compact livePreset coinType="test::coin::KSTL"
+    initialControls={initialControls} compact livePreset coinType="test::coin::KSTL"
   /> : <PoolChart
     poolKey={POOL_KEY}
     symbol="KSTL"
     decimals={9}
     quote={{ symbol: "USDC", decimals: 6 }}
-    initialControls={CONTROLS}
+    initialControls={initialControls}
     live
     uncovered={<p>The earlier sale chart</p>}
     frame={(chart) => <div data-test-frame="">{chart}</div>}
@@ -95,7 +98,7 @@ test("a page that holds its price to its own rule decides the chart's current pr
   assert.doesNotMatch(chart.text(), /Last close—/, "the page's confirmed price is the chart's current price");
 });
 
-for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
+for (const [kind, outcome] of [["coin", "displaced"], ["pool", "displaced"], ["coin", "fresh"], ["coin", "updated"], ["pool", "updated"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
   test(`the ${kind} chart holds its plotted range during an automatic read (${outcome})`, async t => {
     const saved = window.location.href;
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
@@ -107,9 +110,8 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
     let restarted = false;
     const venueReply = Promise.withResolvers<Response>();
     const discovering = outcome === "venue" || outcome === "venue unavailable";
-    const migration = { ...CANDLES.migration, timestamp_ms: AT };
     let request: MarketStreamRequest | undefined;
-    if (outcome === "recovery" || outcome === "restart") {
+    if (outcome === "recovery" || outcome === "restart" || outcome === "updated" || outcome === "displaced") {
       const socket = installLiveSocket();
       t.after(() => socket.restore());
       t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
@@ -117,17 +119,23 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
         return { state: () => "connecting", ready: () => false, stop: () => {} };
       });
     }
-    const history = (interval: string, step: number) => {
-      const recent = Math.floor(AT / step) * step;
+    // One trade just inside 24h, with the preceding burst available in the history tail.
+    const lastTrade = candleBucketStart("5m", AT - 24 * 3_600_000) + 300_000;
+    const migration = { ...CANDLES.migration, timestamp_ms: lastTrade };
+    const trades = Array.from({ length: 10 }, (_, index) => lastTrade - (9 - index) * 300_000);
+    const history = (interval: CandleInterval) => {
+      const starts = [...new Set(trades.map(at => candleBucketStart(interval, at)))];
       return { ...CANDLES, interval, migration: null,
         provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
-        candles: [recent - 2 * 86_400_000, recent].map((bucket_start, index) => ({
-          ...CANDLES.candles[index], bucket_start, interval,
+        candles: starts.map(bucket_start => ({
+          ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start, interval,
         })),
       };
     };
+    let wideInterval: CandleInterval = "5m";
     const chart = await mount(t, (path, url) => {
       if (!path.endsWith("/candles")) return Response.json({}, { status: 404 });
+      const interval = url.searchParams.get("interval") as CandleInterval;
       if (discovering && path === CANDLE_PATH) {
         venueReads++;
         return venueReply.promise;
@@ -136,16 +144,28 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       if (checkpoint !== null) {
         recoveryReads++;
         if (outcome === "recovery") return Response.json({}, { status: 503 });
-        const answer = history("5m", 300_000);
+        const answer = history(interval);
+        if (outcome === "updated" || outcome === "displaced") {
+          const recent = candleBucketStart("1m", AT);
+          answer.candles = Array.from({ length: 12 }, (_, i) => ({ ...answer.candles[0]!, bucket_start: recent - (11 - i) * 60_000 }));
+        }
         answer.provenance.checkpoint = Number(checkpoint);
         return Response.json(answer);
       }
-      if (url.searchParams.get("limit") !== "2000") return Response.json(history(url.searchParams.get("interval")!, 900_000));
+      if (url.searchParams.get("limit") !== "2000") return Response.json(history(interval));
       if (restarted) {
         restartedReads++;
-        return Response.json(history("5m", 300_000));
+        return Response.json(history(interval));
       }
+      wideInterval = interval;
       wideReads++;
+      if (outcome === "displaced" && wideReads > 1) {
+        const answer = history(interval);
+        answer.provenance.checkpoint += 2;
+        const recent = [...new Set(Array.from({ length: 12 }, (_, i) => candleBucketStart(interval, AT - i * 60_000)))].sort((a, b) => a - b);
+        answer.candles.push(...recent.map(bucket_start => ({ ...answer.candles[0]!, bucket_start })));
+        return Response.json(answer);
+      }
       return reply.promise;
     }, { kind, wait: false, retry: false });
     await waitFor(() => wideReads, "the automatic wider read", 2000);
@@ -157,7 +177,16 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       assert.ok(interval);
       await act(async () => interval.click());
     }
-    const wide = history("5m", 300_000);
+    const wide = history(wideInterval);
+    if (outcome === "updated" || outcome === "displaced") {
+      const checkpoint = wide.provenance.checkpoint + 1;
+      assert.ok(request?.listener.fence);
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => recoveryReads > 0, "new activity in the current interval");
+      const currentChart = init(plot as HTMLElement)!;
+      await waitFor(() => currentChart.getDataList().filter(bar => (bar.volume ?? 0) > 0 && bar.timestamp >= AT - 12 * 60_000).length >= 11, "refreshed candles on the incumbent plot");
+      if (outcome !== "displaced") wide.provenance.checkpoint = checkpoint;
+    }
     if (outcome === "recovery") {
       assert.ok(request?.listener.fence);
       const checkpoint = wide.provenance.checkpoint + 1;
@@ -182,6 +211,14 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       });
       assert.equal(venueReads, 1);
     }
+    if (outcome === "displaced") {
+      assert.match(range() ?? "", /24H/);
+      t.mock.method(Date, "now", () => AT + 16_000);
+      const checkpoint = wide.provenance.checkpoint + 2;
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => wideReads === 2, "the one bounded history retry", 2_000);
+      await waitFor(() => /All/.test(range() ?? ""), "fresh complete history replaces the short range", 2_000);
+    }
     if (outcome === "restart") {
       assert.match(range() ?? "", /All/);
       assert.ok(request?.listener.fence);
@@ -197,12 +234,37 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       await waitFor(() => /price updates delayed/i.test(chart.text()), "the older read rejected", 2000);
       assert.equal(chart.container.querySelector("[data-kline-plot]"), widePlot);
     }
-    if (outcome === "fresh" || outcome === "venue" || outcome === "restart") assert.match(range() ?? "", /All/);
+    if (outcome === "fresh" || outcome === "venue" || outcome === "restart" || outcome === "displaced") assert.match(range() ?? "", /All/);
     else if (outcome === "picked") assert.match(range() ?? "", /24H · 15m/);
     else {
       assert.match(range() ?? "", /24H/);
       assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
     }
-    assert.equal(wideReads, 1, "the wider read seeds the plot without another entry read");
+    assert.equal(wideReads, outcome === "displaced" ? 2 : 1, "the wider read seeds the plot without another entry read");
+  });
+}
+
+for (const width of [320, 1414]) {
+  test(`legacy history keeps traded candles adjacent without changing interval at ${width}px`, async t => {
+    const saved = window.location.href;
+    t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
+    const intervals: string[] = [];
+    const hour = 3_600_000;
+    const end = candleBucketStart("1h", AT);
+    const times = Array.from({ length: 12 }, (_, i) => end - (23 - i * 2) * hour);
+    const chart = await mount(t, async (path, url) => {
+      if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+      const interval = url.searchParams.get("interval")!;
+      intervals.push(interval);
+      return Response.json({ ...CANDLES, migration: null, interval,
+        provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+        candles: times.map(bucket_start => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start, interval })),
+      });
+    }, { initialControls: { range: "24h", interval: "15m" }, wait: false });
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+    await act(async () => { await settleQueries(chart.client); });
+    assert.deepEqual(intervals, ["15m"], "inactivity does not cause a coarser history request");
+    assert.match(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label") ?? "", /15m/);
   });
 }

@@ -20,18 +20,87 @@ export const MARKET_STREAM_BUDGET = Object.freeze({
 export const MARKET_STREAM_PATH = "/api/launchpad/market/stream";
 
 export const displayPriceCoinSchema = z.string().max(320).regex(/^[\w:<>,]+$/).regex(COIN_TYPE_WITH_GENERICS);
-export const marketTradeCueSchema = z.object({
+const eventCursor = z.string().regex(EVENT_CURSOR);
+const timestampMs = z.number().int().positive();
+const atomic = z.string().max(128).regex(/^(0|[1-9][0-9]*)$/);
+const side = z.enum(["buy", "sell"]);
+const usd = z.string().max(128).regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
+const quoteType = z.string().max(1024).regex(/^[\w:<>,]+$/).refine((value) => (
+  COIN_TYPE_WITH_GENERICS.test(value) || /^(address|bool|signer|u(8|16|32|64|128|256)|vector<.+>)$/.test(value)
+));
+const poolKey = z.string().regex(POOL_KEY);
+const tradeCue = z.object({
   coin_type: displayPriceCoinSchema,
-  cursor: z.string().regex(EVENT_CURSOR),
-  side: z.enum(["buy", "sell"]),
-  timestamp_ms: z.number().int().positive(),
-  quote_atoms: z.string().max(128).regex(/^[1-9][0-9]*$/),
-  usd: z.string().max(128).refine((value) => {
-    const amount = exactDecimal(value);
-    return amount !== null && compareExact(amount, { n: 1n, scale: 0 }) > 0;
-  }),
+  cursor: eventCursor,
+  side,
+  timestamp_ms: timestampMs,
+  quote_atoms: atomic.refine((value) => value !== "0"),
 });
+export const marketTradeCueSchema = z.union([
+  tradeCue.extend({
+    source: z.literal("coin_swap"),
+    pool_key: poolKey,
+    quote_type: quoteType,
+    usd: usd.nullable(),
+  }),
+  tradeCue.extend({
+    source: z.undefined().optional(),
+    pool_key: poolKey.optional().catch(undefined),
+    quote_type: displayPriceCoinSchema.optional().catch(undefined),
+    usd: z.string().max(128).refine((value) => {
+      const amount = exactDecimal(value);
+      return amount !== null && compareExact(amount, { n: 1n, scale: 0 }) > 0;
+    }),
+  }),
+]);
 export type MarketTradeCue = Readonly<z.infer<typeof marketTradeCueSchema>>;
+
+/** A verified physical fill. The reader's envelope cursor belongs to transport only. */
+export const marketCoinSwapSchema = z.object({
+  coin_type: displayPriceCoinSchema,
+  cursor: eventCursor.refine((cursor) => cursor.endsWith(":0")),
+  timestamp_ms: timestampMs,
+  venue: z.enum(["cetus", "bluefin"]),
+  pool_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  digest: z.string().min(32).max(44).regex(/^[1-9A-HJ-NP-Za-km-z]+$/),
+  sender: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  side,
+  base_amount: atomic,
+  quote_type: quoteType,
+  quote_amount: atomic,
+  usd_value: usd.nullable(),
+});
+export type MarketCoinSwap = Readonly<z.infer<typeof marketCoinSwapSchema>>;
+
+export const marketCoinSwapCoverageSchema = z.object({
+  from_checkpoint: z.number().int().nonnegative(),
+  through_checkpoint: z.number().int().nonnegative(),
+}).refine((coverage) => coverage.from_checkpoint <= coverage.through_checkpoint);
+
+export const marketCoinSwapSnapshotSchema = z.object({
+  applied_checkpoint: z.number().int().nonnegative(),
+  coverage: marketCoinSwapCoverageSchema.nullable(),
+  swaps: z.array(marketCoinSwapSchema).max(50),
+});
+
+/** Same recent window as the present coin trade list. One reset may span several socket messages. */
+export const COIN_SWAP_TAPE_LIMIT = 20;
+export const marketCoinTapeFrameSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("snapshot"),
+    coin: displayPriceCoinSchema,
+    checkpoint: z.number().int().nonnegative(),
+    from_checkpoint: z.number().int().nonnegative(),
+    /** The last whole checkpoint. Live rows above it can be in the snapshot's tail. */
+    complete_checkpoint: z.number().int().nonnegative().optional(),
+    part: z.number().int().min(0).max(COIN_SWAP_TAPE_LIMIT - 1),
+    last: z.boolean(),
+    swaps: z.array(marketCoinSwapSchema).max(COIN_SWAP_TAPE_LIMIT),
+  }),
+  z.object({ kind: z.literal("swap"), swap: marketCoinSwapSchema }),
+  z.object({ kind: z.literal("unavailable"), coin: displayPriceCoinSchema }),
+]);
+export type MarketCoinTapeFrame = Readonly<z.infer<typeof marketCoinTapeFrameSchema>>;
 
 export const displayPriceSchema = z.object({
   coin_type: displayPriceCoinSchema,
@@ -103,6 +172,14 @@ export function marketStreamDiscovery(request: Request): boolean {
   return values.length === 1;
 }
 
+export function marketStreamHomeRank(request: Request): boolean {
+  const values = new URL(request.url).searchParams.getAll("home_rank");
+  if (values.length > 1 || (values.length === 1 && values[0] !== "true")) {
+    throw new Error("Invalid Home rank subscription.");
+  }
+  return values.length === 1;
+}
+
 /** A tab may stream one presale alongside its regular market subscriptions. */
 export function marketStreamPresale(request: Request): string | null {
   const values = new URL(request.url).searchParams.getAll("presale");
@@ -117,18 +194,19 @@ export function marketStreamPools(request: Request): readonly string[] {
   const params = new URL(request.url).searchParams;
   if (
     [...params.keys()].some(
-      (key) => key !== "pool" && key !== "cursor" && key !== "activity" && key !== "price_coin" && key !== "presale" && key !== "discovery",
+      (key) => key !== "pool" && key !== "cursor" && key !== "activity" && key !== "price_coin" && key !== "presale" && key !== "discovery" && key !== "home_rank",
     )
   )
     throw new Error("Invalid market stream query.");
   marketStreamActivity(request);
   const discovery = marketStreamDiscovery(request);
+  const homeRank = marketStreamHomeRank(request);
   const pools = params.getAll("pool");
   const presale = marketStreamPresale(request);
   const cursor = params.getAll("cursor");
   const lastId = request.headers.get("last-event-id");
   if (
-    (!pools.length && !presale && !marketStreamActivity(request) && !discovery) ||
+    (!pools.length && !presale && !marketStreamActivity(request) && !discovery && !homeRank) ||
     pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
     new Set(pools).size !== pools.length ||
     pools.some((pool) => !POOL_KEY.test(pool)) ||

@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 
+import { fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { WatchlistRow } from "./watchlist-model";
 installTestDom();
@@ -12,6 +13,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { WatchlistCard } = await import("./WatchlistCard.tsx");
+const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
 const id = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const coin = (n: number, symbol: string, price: string): WatchlistRow => ({
@@ -80,4 +82,58 @@ test("an open sale's row counts its time left down on its own", async (t) => {
   assert.match(container.textContent!, /73% filled · 1m 30s left/);
   await act(async () => { t.mock.timers.tick(5_000); });
   assert.match(container.textContent!, /73% filled · 1m 25s left/);
+});
+
+test("unsaving a followed presale removes it from the Watchlist card", async (t) => {
+  const presale = fixtureSummaries().find((sale) => sale.phase === "open")!;
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    client.clear();
+  });
+
+  let saved = true;
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "https://blast.test");
+    if (url.pathname === "/api/social/me/watchlist/keys") {
+      return Response.json({ keys: saved ? [presale.presale_id] : [] });
+    }
+    if (url.pathname === `/api/social/me/watchlist/${presale.presale_id}` && init?.method === "DELETE") {
+      saved = false;
+      return new Response(null, { status: 204 });
+    }
+    assert.equal(url.pathname, "/api/social/me/watchlist");
+    reads++;
+    const items = saved || url.searchParams.get("include") === "follows"
+      ? [{ presale, added_ms: 1, starred: saved, followed: true }]
+      : [];
+    return Response.json({ items, total: items.length, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+  });
+
+  function Star() {
+    const star = useWatchStar(presale);
+    return <button aria-pressed={star.on} onClick={star.toggle}>Save presale</button>;
+  }
+
+  await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+    <WatchlistProvider getAccessToken={async () => "test-token"} signedIn viewerKey="test">
+      <Star />
+      <WatchlistCard nowMs={0} />
+    </WatchlistProvider>
+  </AppRouterContext></QueryProvider>));
+
+  const row = () => container.querySelector(`[data-aside-card] a[href*="${presale.presale_id}"]`);
+  const star = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-pressed="true"]'), "the saved star", 1_000);
+  await waitFor(row, "the saved presale row", 1_000);
+  await act(async () => star.click());
+  assert.equal(saved, false);
+  assert.equal(star.getAttribute("aria-pressed"), "false");
+  assert.equal(reads, 2);
+  assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
+  assert.match(container.textContent ?? "", /No saved presales/);
 });

@@ -50,7 +50,7 @@ function flatBar(timestamp: number, close: number): Bar {
 }
 
 /**
- * KLineCharts spaces bars by index, so the chart's series is made continuous: each bar
+ * Explicit Live mode uses a continuous wall-clock series: each bar
  * snaps to its bucket and opens at the previous close (its range widened to match), and
  * a bucket without trades becomes a flat bar at the previous close with no volume, up to
  * the bucket holding `nowMs`. Only the newest `cap` buckets are filled, so a long quiet
@@ -280,14 +280,24 @@ const FEW_BARS_SPACE = 24;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
- * at the right with 12 px to spare, 2 to 12 px each (a longer run scrolls). A few bars widen up to
+ * at the right with 12 px to spare. Dense histories start at 8 px on narrow plots and 10 px on wide ones;
+ * older bars remain available by scrolling or zooming out. A few bars widen up to
  * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
  */
 export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
-  const space = Math.max(2, Math.min(12, (plot - 12) / count));
+  const minimum = plot < 480 ? 8 : 10;
+  const space = Math.max(minimum, Math.min(12, (plot - 12) / count));
   if (space < 12) return { space, offset: 12 };
   const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);
   return { space: wide, offset: Math.max(12, (plot - wide * count) / 2) };
+}
+
+/** Show the last trade when the normal window would contain only inactive buckets. */
+export function initialBarEnd(bars: readonly Readonly<{ volume?: number }>[], capacity: number): number {
+  const end = bars.length - 1;
+  const lastTrade = bars.findLastIndex((bar) => (bar.volume ?? 0) > 0);
+  if (lastTrade < 0 || lastTrade >= bars.length - capacity) return end;
+  return Math.min(end, lastTrade + Math.max(1, Math.floor(capacity / 4)));
 }
 
 /** The current-price tag's height on the price axis, px, with a little room either side. */

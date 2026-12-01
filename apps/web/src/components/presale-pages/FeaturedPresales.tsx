@@ -17,6 +17,7 @@ import { FeaturedCarousel } from "./FeaturedCarousel";
 import { PresaleCover } from "./PresaleCover";
 import type { ViewerPresales } from "./presales-client";
 import styles from "./FeaturedPresales.module.css";
+import { SolidActivity, type SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 
 const CLOSING_SOON_MS = 24 * 60 * 60 * 1000;
 
@@ -43,9 +44,10 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
 }
 
 /** The link names the sale and describes its raise, deadline and backers. */
-export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<{
+export function FeaturedSale({ sale, now, viewer, className, timing, commitment }: Readonly<{
   sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string;
   timing?: Readonly<{ pending: boolean; asOf?: number }>;
+  commitment?: SolidCue;
 }>) {
   const funding = catalogFunding(sale);
   const countdown = catalogCountdown(sale, now);
@@ -76,6 +78,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing }: Readonly<
         <CoinMark coin={coin} size={28} />
         <b>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
         <span className={styles.muted}>of {funding.targetAmount} {sale.quote_symbol}</span>
+        <SolidActivity limitRestarts cue={commitment ?? null} />
       </span>
       <ProgressBar className={styles.progress} label="Funding target progress" pct={funding.progress} />
       <span className={styles.heroDeadline}>{countdown.label ?? "Opens"} <b>{countdown.value}</b></span>

@@ -244,7 +244,8 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
   try {
     const input = params(encodeURIComponent(coinType));
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(input)));
-    assert.equal(dom.querySelector("h1")?.textContent, "OurBlastBot$BLASTKnown deployerV1");
+    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
+    assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     const badge = dom.querySelector('h1 [role="img"][aria-label="Legacy · Blast V1"]');
     assert.equal(badge?.textContent, "V1");
     assert.equal(badge?.querySelector("svg"), null);
@@ -294,14 +295,17 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    assert.match(chart?.querySelector('button[aria-label^="Chart range and interval"]')?.textContent ?? "", /24H.*5m/);
+    assert.match(chart?.querySelector('button[aria-label^="Chart range and interval"]')?.textContent ?? "", /All.*15m/);
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
     const heading = dom.querySelector("h1")!;
     const badge = heading.querySelector('[role="img"][aria-label="Known deployer"]');
     assert.ok(badge, name);
     const displayName = name.toLowerCase() === symbol.toLowerCase() ? "" : name;
-    assert.equal(heading.textContent, `${displayName}$${symbol}${badge.textContent}V1`);
+    // Static markup includes both responsive labels; the accessible identity is shared.
+    if (displayName) assert.equal(heading.querySelector("button")?.getAttribute("aria-label"), `$${symbol}. ${name}. Show the full name`);
+    else assert.equal(heading.textContent, `$${symbol}${badge.textContent}V1`);
+    assert.equal(heading.querySelector(".ticker")?.textContent, `$${symbol}`);
     assert.equal(badge.nextElementSibling?.textContent, "V1");
     return `${name}/${marketDexName(dom)}`;
   }));
@@ -399,20 +403,20 @@ test("a direct link's chart interval and range reach the chart, so a reload read
     assert.deepEqual(linked.props.controls, { interval: "1h", range: "7d" });
     const details = JSDOM.fragment(renderToStaticMarkup(linked)).querySelector('button[aria-label="Source details"]');
     assert.equal(details, null);
-    // Without the relay the chart read fails, and a failed read judges nothing: the default 24 hours stays (`quietRange`).
+    // A failed read preserves the age-based overview, rather than inventing activity.
     const plain = await chart({ interval: "bogus" });
-    assert.deepEqual(plain.props.controls, { interval: "15m", range: "24h" }, "a failed chart read keeps the default 24 hours");
-    assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "1w", range: "all" });
+    assert.deepEqual(plain.props.controls, { interval: "15m", range: "all" }, "a failed chart read keeps the chosen default");
+    assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "15m", range: "all" });
     assert.deepEqual((await chart({ range: "live", interval: "1h" })).props.controls, { interval: "1s", range: "live" });
     Object.assign(fixture.state, { indexed: "live", fresh: "live" });
-    assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" });
+    assert.deepEqual((await chart({})).props.controls, { interval: "15m", range: "all" });
   } finally {
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   }
 });
 
-test("with candles, a quiet default range opens on all history and a linked range stays", async () => {
-  // The fixture's trades are all older than a day, so the migrated default 24 hours holds none of them.
+test("fresh graduated entries start with an overview and a linked range stays", async () => {
+  // Old trades remain in the opening overview; an explicit 24-hour link remains bounded.
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   (globalThis as { coinPageMarket?: string }).coinPageMarket = fixture.origin;
   const chart = async (search: Record<string, string>) => {
@@ -420,7 +424,7 @@ test("with candles, a quiet default range opens on all history and a linked rang
     return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
   };
   try {
-    assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" }, "a quiet 24 hours opens on every trade");
+    assert.deepEqual((await chart({})).props.controls, { interval: "15m", range: "all" }, "the unsaved default retains recent price structure");
     assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
@@ -469,14 +473,17 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
     slots: { ...screen.props.slots, chart: <p>Chart fixture</p>, execution: <p>Trading fixture</p>, activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>, theses: <p>Theses fixture</p> },
   }));
   const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(words, /\$FROGGY\s+Bonding/);
+  const document = JSDOM.fragment(html);
+  const identity = document.querySelector("[data-coin-identity]");
+  assert.equal(identity?.querySelector("h1 .ticker")?.textContent, "$FROGGY");
+  assert.equal(identity?.querySelector(".status")?.textContent, "Bonding");
   assert.match(words, /Created by creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);
   assert.match(html, /href="https:\/\/example.com\/docs"/);
   // Every quote amount names its ticker right after the quote's icon (#1004); no bare ticker, no other quote.
   const suiIconThenTicker = /<span aria-hidden="true" class="mk-sui"[^>]*><svg[^>]*>(?:(?!<\/svg>).)*href="\/blast-ui\/coins\/sui\.svg"(?:(?!<\/svg>).)*<\/svg><\/span><span>SUI<\/span>/g;
-  const currencyOptions = JSDOM.fragment(html).querySelectorAll('[aria-label="Price currency"] button');
+  const currencyOptions = document.querySelectorAll('[aria-label="Price currency"] button');
   const tickerOptions = Array.from(currencyOptions).filter((button) => button.textContent === "SUI").length;
   const tickers = (words.match(/\bSUI\b/g) ?? []).length - tickerOptions;
   assert.ok(tickers > 0);

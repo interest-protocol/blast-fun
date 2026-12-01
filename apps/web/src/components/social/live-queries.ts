@@ -77,7 +77,7 @@ export function hintInvalidation(client: QueryClient, source: FeedFreshnessSourc
   };
   // A hint can beat the CDN's 10 s cache plus 20 s stale-revalidation window.
   const look = (hint?: FreshnessHint) => {
-    const phase = hint?.presaleId !== undefined;
+    const phase = hint?.lifecycle !== undefined;
     const lifecycle = phase || hint?.catchUp === true;
     const sales = namedSales;
     const catchUp = namedCatchUp;
@@ -105,11 +105,11 @@ export function hintInvalidation(client: QueryClient, source: FeedFreshnessSourc
     );
   };
   const signal = (hint?: FreshnessHint) => {
-    const lifecycle = hint?.presaleId !== undefined || hint?.catchUp === true;
+    const lifecycle = hint?.lifecycle !== undefined || hint?.catchUp === true;
     if (hint?.presaleId !== undefined) namedSales.add(hint.presaleId);
     namedCatchUp ||= hint?.catchUp === true;
     if (!(lifecycle ? lifecycleGate.admit(hint) : gate.admit(hint))) return;
-    if (!(scheduledHint?.presaleId || scheduledHint?.catchUp) || lifecycle) scheduledHint = hint;
+    if (!(scheduledHint?.lifecycle || scheduledHint?.catchUp) || lifecycle) scheduledHint = hint;
     if (scheduled !== null) return;
     const delay = Math.floor(random() * 1_000);
     const flush = () => {

@@ -5,6 +5,7 @@ import {
   MARKET_STREAM_PATH,
   marketStreamPools,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -229,6 +230,7 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       trade: {
         ...value.trade,
         coin: coin.coinType,
+        quote: SUI_COIN_TYPE,
         kind: "swap",
         usd: "500",
         volume_usd: usd,
@@ -255,6 +257,14 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
     socket.receive(swap(deep, 11, null));
     socket.receive(swap(deep, 12, "0.99"));
     socket.receive(swap(deep, 13, "1"));
+    const replayed = swap(deep, 13, "8");
+    const replayedCursor = "13:1:2:0";
+    socket.receive({
+      ...replayed,
+      cursor: replayedCursor,
+      replayed: true,
+      trade: { ...replayed.trade, cursor: replayedCursor },
+    });
     const buy = swap(deep, 14, "1.000000000000000001");
     socket.receive(buy);
     socket.receive(buy);
@@ -263,6 +273,8 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       cursor: buy.trade.cursor,
       side: "buy",
       timestamp_ms: buy.trade.timestamp_ms,
+      pool_key: deep.poolKey,
+      quote_type: SUI_COIN_TYPE,
       quote_atoms: buy.trade.quote_amount,
       usd: buy.trade.volume_usd,
     };
@@ -283,6 +295,8 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       cursor: sell.trade.cursor,
       side: "sell",
       timestamp_ms: sell.trade.timestamp_ms,
+      pool_key: wheels.poolKey,
+      quote_type: SUI_COIN_TYPE,
       quote_atoms: sell.trade.quote_amount,
       usd: sell.trade.volume_usd,
     };
@@ -835,6 +849,18 @@ test("one shared stream combines sanitized activity hints with pool updates and 
   await read(hintOnly);
   assert.equal((await read(hintOnly)).data.type, "hello");
   assert.equal((await read(hintOnly)).data.type, "pong");
+  const commitment = {
+    type: "activity",
+    activity_id: "10:2:0:0",
+    kind: "presale_commit",
+    presale_id: "0x" + "a".repeat(64),
+    timestamp_ms: 10_000,
+    quote_atoms: "2000000000",
+    quote_type: SUI_COIN_TYPE,
+  };
+  socket.receive({ ...commitment, actor: "0x" + "b".repeat(64), usd: null });
+  assert.deepEqual((await read(hintOnly)).data, commitment);
+  assert.deepEqual((await read(combined)).data, commitment);
   socket.receive({
     type: "presale_lifecycle",
     presale_id: "0x" + "a".repeat(64),

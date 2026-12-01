@@ -139,12 +139,17 @@ test("a browser that reconnects inside the ring gets a resumed fence and only th
   for (const checkpoint of [11, 12, 13]) sockets[0]!.receive(lifecycle(POOL, checkpoint));
 
   const resumed = join(`pool=${POOL}`, { resume: new Map([[POOL, "11:0:0:0"]]) });
-  assert.deepEqual(resumed.events.map(({ event, data, id }) => event === "status" ? [event, data.state, data.cursor, data.resumed] : [event, id]), [
-    ["status", "connecting", undefined, undefined],
-    ["status", "live", "11:0:0:0", true],
+  assert.deepEqual(resumed.events.map(({ event, data, id }) => event === "status" ? [event, data.state, data.cursor, data.resumed, data.replay_through] : [event, id]), [
+    ["status", "connecting", undefined, undefined, undefined],
+    ["status", "live", "11:0:0:0", true, "13:0:0:0"],
     ["market", "12:0:0:0"],
     ["market", "13:0:0:0"],
   ]);
+
+  const current = join(`pool=${POOL}`, { resume: new Map([[POOL, "13:0:0:0"]]) });
+  assert.equal(current.events.at(-1)?.data.replay_through, "13:0:0:0", "an empty replay stops at its starting cursor");
+  sockets[0]!.receive(lifecycle(POOL, 14));
+  assert.equal(resumed.events.at(-1)?.id, "14:0:0:0", "a subsequent live frame is after the replay range");
 
   const stale = join(`pool=${POOL}`, { resume: new Map([[POOL, "9:0:0:0"]]) });
   assert.deepEqual(stale.events.at(-1)?.data.resumed, undefined, "a cursor before the ring gets a normal fence");

@@ -77,6 +77,17 @@ test("the sale header shows a matching name and ticker once, with its stage, cre
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });
 
+test("the watchlist star announces the pending operation and blocks another press", () => {
+  const detail = fixtureDetail("mrdn");
+  for (const [on, label] of [[true, "Adding to watchlist"], [false, "Removing from watchlist"]] as const) {
+    const html = renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, pending: true, toggle: () => undefined }} />);
+    const document = new JSDOM(html).window.document;
+    const button = document.querySelector<HTMLButtonElement>(`.sale-actions button[aria-label="${label}"]`);
+    assert.equal(button?.getAttribute("aria-busy"), "true");
+    assert.equal(button?.disabled, true);
+  }
+});
+
 test("the presale header copies each full address when its shortened byline is pressed", async (t) => {
   const detail = fixtureDetail("mrdn");
   assert.ok(detail.creator?.wallet);

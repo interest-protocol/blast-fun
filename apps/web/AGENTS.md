@@ -22,6 +22,25 @@ and shortened value are one copy button with shared hover, focus, and feedback.
 Copy the exact underlying wallet or coin tag. Keep profile navigation separate.
 Check hover and clipboard values on both a presale and a bonding coin page.
 
+### Competitive comparison and readability
+
+Follow the Blast UI skill's [competitive benchmark gate](../../.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate).
+Its trading references are Axiom, Fomo, Pump.fun and Viper. Familiar interaction,
+readable real data and verified controls across breakpoints are release criteria;
+a polished screenshot alone is insufficient. Record comparisons and remaining gaps
+with the PR evidence.
+
+A coin chart's first view must give price-direction and high/low context at every
+breakpoint, with holders and volume visible. Two isolated candles fail when more
+useful history exists. Compare the plot's height against the complete mobile
+header and controls, including browser chrome and the Trade dock; overflow-only
+checks do not establish readability. Follow the skill's chart acceptance gate.
+
+Coin detail charts default to USD market cap across launch versions and venues.
+Provide circulating supply to the [shared chart valuation](src/components/launchpad/chart/chart-market-cap.ts).
+Verify that each route with a USD quote rate and circulating supply selects
+market cap for a fresh visitor. Preserve explicit chart-unit choices.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in
@@ -50,3 +69,13 @@ scrolling, viewports and keyboard handling.
 Use shared skeletons for pending content and `LoadingIndicator` with
 accessible status labels for pending actions. Verify success and failure
 transitions. A successful empty read shows the empty state.
+
+
+Chart context is judged by the visible move, never a candle-count target. Historical
+candles skip intervals with no trades and retain their actual timestamps, OHLC and
+volume. Inactive time must not consume the viewport or force daily candles. Start
+with readable recent price structure, highs/lows and the latest position; older
+returned history remains available by pan/zoom. Explicit Live mode retains its
+wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
+claim lifetime coverage from a capped history page. Benchmark the actual move on
+mobile and desktop; preserve explicit choices and inspected views.

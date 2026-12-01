@@ -379,7 +379,7 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
       socialColumns.rows.map((row) => row.grant).sort(),
       [
         "blast_watcher:social_wallet_balance_requests:owner:UPDATE",
-        ...["account_id", "month", "amount_atoms", "digest"].map((column) => `blast_web:social_referral_payments:${column}:SELECT`),
+        ...["account_id", "month", "amount_atoms", "assets", "digest"].map((column) => `blast_web:social_referral_payments:${column}:SELECT`),
         ...["id", "kind", "message"].map((column) => `blast_web:social_product_feedback:${column}:INSERT`),
         "blast_web:social_product_feedback:reviewed_at:UPDATE",
         // 0165: the admin website's verified mark, never the audited flag.

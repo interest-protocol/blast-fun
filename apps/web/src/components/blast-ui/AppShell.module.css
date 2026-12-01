@@ -806,3 +806,19 @@
   .accountBalance > svg { transition: none; }
 }
 :global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
+
+/* Coin terminals use the space beside either rail state for the price chart. */
+@media (min-width: 761px) {
+  .shell[data-no-aside]:has(:global([data-coin-page])) {
+    --lead: 0rem;
+    grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
+  }
+  :global([data-rail="mini"]) .shell[data-no-aside]:has(:global([data-coin-page])) {
+    --lead: 0rem;
+    grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
+  }
+  .shell:has(:global([data-coin-page])) .main { padding-inline: 1rem; }
+}
+@media (max-width: 760px) {
+  .shell:has(:global([data-coin-page])) .main { padding-inline: .5rem; }
+}

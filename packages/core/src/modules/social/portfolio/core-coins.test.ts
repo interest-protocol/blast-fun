@@ -21,3 +21,15 @@ test("SUI's page prices in USDC across its two allowlisted pools; community pool
   assert.equal(INDEXED_POOL_COINS.some((coin) => coin.coinType === SUI_COIN_TYPE), false, "Home's pool list keeps SUI out");
   assert.equal(indexedPoolCoin(USDC_COIN_TYPE), undefined);
 });
+
+test("WAL reads both SUI-paired tapes but uses its canonical pool for price and chart", () => {
+  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
+  const page = indexedPoolCoin(wal.coinType);
+  const second = "cetus:0xf4238fa592c9ed7f148fd091cb2c4147cb15ad81b797115ce42971923ebf6e4c";
+  assert.equal(page?.quote.coinType, SUI_COIN_TYPE);
+  assert.equal(page?.major, false);
+  const canonical = "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17";
+  assert.equal(page?.poolKey, canonical);
+  assert.deepEqual(page?.poolKeys, [canonical, second]);
+  assert.ok(isStandalonePool(second));
+});

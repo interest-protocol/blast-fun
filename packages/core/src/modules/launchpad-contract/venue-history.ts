@@ -112,6 +112,7 @@ export type PoolTrade = Readonly<{
   digest: string;
   trader: string | null;
   whale?: true;
+  coinSwapAlternate?: true;
   side: "buy" | "sell";
   kind: string;
   quoteAmount: bigint;
@@ -361,12 +362,17 @@ function parseVenueSwap(swap: unknown, venue: Venue, field: string): PoolTrade["
   return venueSwap;
 }
 
-function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {
-  const trade = record(value, field);
+function parseTradeIdentity(trade: Record<string, unknown>, poolKey: string, venue: Venue, field: string) {
   if (trade.pool_key !== poolKey) throw new ContractViolation(`${field}.pool_key`, "must be the requested pool");
   if (trade.venue !== venue) throw new ContractViolation(`${field}.venue`, "must be the requested pool's venue");
   if (!matchesSchema(cursorSchema, trade.cursor)) throw new ContractViolation(`${field}.cursor`, "must be a cursor");
   if (!matchesSchema(digestSchema, trade.digest)) throw new ContractViolation(`${field}.digest`, "must be a digest");
+  return { cursor: trade.cursor, digest: trade.digest };
+}
+
+function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {
+  const trade = record(value, field);
+  const identity = parseTradeIdentity(trade, poolKey, venue, field);
   const trader = contractValue(traderSchema, trade.trader, `${field}.trader`, "must be an address or null");
   if (!matchesSchema(z.enum(["buy", "sell"]), trade.side)) throw new ContractViolation(`${field}.side`, "must be buy or sell");
   if (!matchesSchema(z.string(), trade.kind)) throw new ContractViolation(`${field}.kind`, "must be a trade kind");
@@ -380,11 +386,11 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
   const supply = typeof inputs?.currency_supply === "string" ? inputs.currency_supply : null;
   const price = trade.price == null ? null : parsePriceString(trade.price, `${field}.price`);
   return {
-    cursor: trade.cursor,
+    ...identity,
     timestampMs: parseCount(trade.timestamp_ms, `${field}.timestamp_ms`),
-    digest: trade.digest,
     trader,
     ...(Array.isArray(trade.labels) && trade.labels.includes("whale") ? { whale: true as const } : {}),
+    ...(venue === "bluefin" && trade.coin_swap_alternate === true ? { coinSwapAlternate: true as const } : {}),
     side: trade.side,
     kind: trade.kind,
     quoteAmount: parseAtomic(trade.quote_amount, `${field}.quote_amount`, 64),

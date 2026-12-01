@@ -32,3 +32,8 @@ export function authenticatedAction(
   if (!session.signedIn) return { label: signInLabel, disabled: busy };
   return { label, disabled: busy || disabled };
 }
+
+/** The identity that owns a local store, shared by the viewer and watchlist. */
+export function viewerStoreKey(signedIn: boolean, ownerId: string | null, sessionIdentity?: string): string {
+  return signedIn ? JSON.stringify([sessionIdentity ?? "", ownerId ?? ""]) : "";
+}

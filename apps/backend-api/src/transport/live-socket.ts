@@ -5,18 +5,23 @@ import { ingressAddress, type IngressTrust } from "@blast/core/lib/web-security/
 import { EVENT_CURSOR } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { verifyLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
+  displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
   MARKET_STREAM_PATH,
   marketStreamDiscovery,
+  marketStreamHomeRank,
   marketStreamPools,
   marketStreamPresale,
   marketStreamPriceCoins,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import {
   trackedCuePools,
+  trackedSwapCoins,
   type MarketSet,
   type MarketSubscription,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -99,11 +104,15 @@ export type LiveRelay = Readonly<{
   /** A new socket fits the relay's tables. */
   admits(pools: readonly string[], priceCoins: readonly string[]): boolean;
   /** An open socket may add these pools and coins. */
-  fits(pools: readonly string[], priceCoins: readonly string[], tradeCues?: boolean): boolean;
+  fits(
+    pools: readonly string[],
+    priceCoins: readonly string[],
+    activity?: Pick<MarketSet, "tradeCues" | "swapCoin">,
+  ): boolean;
   subscribe(
     request: Request,
     sink: HintSink,
-    options: Readonly<{ resume?: ReadonlyMap<string, string> }>,
+    options: Readonly<{ resume?: ReadonlyMap<string, string>; homeRank?: HomeRankFeed }>,
   ): Response | MarketSubscription;
 }>;
 
@@ -119,6 +128,9 @@ export type LiveSocketOptions = Readonly<{
   redis: RedisCommands;
   ingress: IngressTrust;
   relay: LiveRelay;
+  /** Public rank remains in the publisher namespace and is exposed to selected trusted sites. */
+  homeRank?: HomeRankFeed;
+  homeRankSiteOrigins?: readonly string[];
   /** Drain closes sockets at random moments within this window. */
   drainMs?: number;
 }>;
@@ -144,7 +156,9 @@ export type LiveSocketData = {
   priceCoins: readonly string[];
   presale: string | null;
   discovery?: boolean;
+  homeRank?: boolean;
   tradeCues?: boolean;
+  swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
   relay?: MarketSubscription;
   lifetime?: ReturnType<typeof setTimeout>;
@@ -163,6 +177,7 @@ type Query = Readonly<{
   priceCoins: readonly string[];
   presale: string | null;
   discovery?: boolean;
+  homeRank?: boolean;
   resume: ReadonlyMap<string, string>;
 }>;
 type SetRefusal = "rate" | "per_ip" | "churn" | "busy";
@@ -212,7 +227,18 @@ export function liveSocketQuery(url: URL): Query {
     presale,
     resume,
     ...(marketStreamDiscovery(request) ? { discovery: true } : {}),
+    ...(marketStreamHomeRank(request) ? { homeRank: true } : {}),
   };
+}
+
+function liveSocketQueryForSite(url: URL, rankAllowed: boolean): Query {
+  const query = liveSocketQuery(url);
+  if (rankAllowed || !query.homeRank) {
+    return query;
+  }
+  const allowed = new URL(url);
+  allowed.searchParams.delete("home_rank");
+  return liveSocketQuery(allowed);
 }
 
 const SET_KEYS = ["op", "seq", "pools", "price_coins", "presale"].sort().join();
@@ -224,12 +250,19 @@ const strings = (value: unknown): value is string[] =>
  * cannot drift. `activity` stays as the socket opened. Throws on anything else.
  */
 export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
-  const { discovery, trade_cues: tradeCues, ...required } = frame;
+  const {
+    discovery,
+    home_rank: homeRank,
+    trade_cues: tradeCues,
+    swap_coin: swapCoin,
+    ...required
+  } = frame;
   const { seq, pools, price_coins: coins, presale } = required;
   const keys = Object.keys(required).sort().join();
   if (
     keys !== SET_KEYS ||
     ("discovery" in frame && typeof discovery !== "boolean") ||
+    ("home_rank" in frame && typeof homeRank !== "boolean") ||
     ("trade_cues" in frame && typeof tradeCues !== "boolean") ||
     !Number.isSafeInteger(seq) ||
     !strings(pools) ||
@@ -237,6 +270,13 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     (presale !== null && typeof presale !== "string")
   ) {
     throw new Error("Invalid live set.");
+  }
+  const parsedSwapCoin = displayPriceCoinSchema.optional().safeParse(swapCoin ?? undefined);
+  if (
+    !parsedSwapCoin.success ||
+    (parsedSwapCoin.data !== undefined && !indexedPoolCoin(parsedSwapCoin.data))
+  ) {
+    throw new Error("Invalid live swap coin.");
   }
   const params = new URLSearchParams({ activity: "true" });
   for (const pool of pools) {
@@ -255,7 +295,9 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     priceCoins: marketStreamPriceCoins(request),
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
+    ...(homeRank === true ? { homeRank: true } : {}),
     ...(tradeCues === true ? { tradeCues: true } : {}),
+    ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
 }
 
@@ -270,6 +312,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
+  const rankOrigins = new Set(options.homeRankSiteOrigins ?? [options.siteOrigin]);
+  const siteRank = (site: TrustedSite) =>
+    rankOrigins.has(site.siteOrigin) ? options.homeRank : undefined;
   const sites: readonly TrustedSite[] = [
     { siteOrigin: options.siteOrigin, namespace: options.namespace },
     ...(options.extraSites ?? []),
@@ -451,7 +496,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.priceCoins = next.priceCoins;
     data.presale = next.presale;
     data.discovery = next.discovery;
+    data.homeRank = next.homeRank;
     data.tradeCues = next.tradeCues;
+    data.swapCoin = next.swapCoin;
   };
 
   /** Removes stale topics first so refused additions cannot leave the old page subscribed. */
@@ -465,14 +512,18 @@ export function createLiveSocket(options: LiveSocketOptions) {
       priceCoins: data.priceCoins.filter((coin) => next.priceCoins.includes(coin)),
       presale: next.presale === data.presale ? data.presale : null,
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
+      ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
+      ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
     if (
       kept.pools.length !== data.pools.length ||
       kept.priceCoins.length !== data.priceCoins.length ||
       kept.presale !== data.presale ||
       kept.discovery !== data.discovery ||
-      kept.tradeCues !== data.tradeCues
+      kept.homeRank !== data.homeRank ||
+      kept.tradeCues !== data.tradeCues ||
+      kept.swapCoin !== data.swapCoin
     ) {
       take(data, kept);
       relay.set(kept);
@@ -529,7 +580,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     let query: Query;
     try {
-      query = liveSocketQuery(data.url);
+      query = liveSocketQueryForSite(data.url, Boolean(siteRank(data.site)));
     } catch {
       return shut(ws, LIVE_CLOSE.query);
     }
@@ -553,7 +604,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!options.relay.fits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
     }
-    const result = options.relay.subscribe(query.request, sink(ws), { resume: query.resume });
+    const result = options.relay.subscribe(query.request, sink(ws), {
+      resume: query.resume,
+      homeRank: siteRank(data.site),
+    });
     if (result instanceof Response) {
       if (!data.closing) {
         shut(ws, result.status === 400 ? LIVE_CLOSE.query : LIVE_CLOSE.busy);
@@ -583,6 +637,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     let next: MarketSet;
     try {
       ({ seq, ...next } = liveSetMessage(frame));
+      if (next.homeRank && !siteRank(data.site)) {
+        next = { ...next, homeRank: undefined };
+      }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
     }
@@ -601,7 +658,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
             price_coins: data.priceCoins,
             presale: data.presale,
             ...(data.discovery ? { discovery: true } : {}),
+            ...(data.homeRank ? { home_rank: true } : {}),
             ...(data.tradeCues ? { trade_cues: true } : {}),
+            ...(data.swapCoin ? { swap_coin: data.swapCoin } : {}),
           },
         })}\n\n`,
       );
@@ -632,10 +691,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const keptPoolTopics = new Set([
       ...kept.pools,
       ...trackedCuePools(kept.priceCoins, kept.tradeCues),
+      ...trackedSwapCoins(kept.priceCoins, kept).map((coin) => `coin_swaps:${coin}`),
     ]);
     const nextPoolTopics = new Set([
       ...next.pools,
       ...trackedCuePools(next.priceCoins, next.tradeCues),
+      ...trackedSwapCoins(next.priceCoins, next).map((coin) => `coin_swaps:${coin}`),
     ]);
     const poolJoins = [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool));
     const added = addedPools(data.rateKey, now);
@@ -643,7 +704,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (over > 0) {
       return answer("churn", added[over - 1]! + MINUTE_MS - now);
     }
-    if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next.tradeCues)) {
+    if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next)) {
       return answer("busy", SET_RETRY_MS.busy);
     }
     take(data, next);

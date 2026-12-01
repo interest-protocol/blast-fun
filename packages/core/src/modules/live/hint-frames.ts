@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { EVENT_CURSOR } from "../launchpad-contract/cursor.ts";
+import { VENUES } from "../launchpad-contract/venues.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
@@ -12,9 +13,8 @@ import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * malformed nor a malicious upstream frame can paint anything; the page reads
  * its own route.
  *
- * One exception: a trade's bounded `quote_atoms`, `quote_type` and `usd` feed
- * Home's buy cue without a read. Cue only, never data: the cue is a passing
- * figure on a row, never a balance, a price or an input to a trade.
+ * Bounded trade and commitment details also support activity cues without a
+ * read. A cue does not determine a balance, price, or transaction input.
  */
 
 /** A canonical coin type, as blast-infra names one: `0x<64 hex>::<module>::<Name>`. */
@@ -23,21 +23,25 @@ type LifecycleState = (typeof LIFECYCLE_STATES)[number];
 
 const U64_MAX = 2n ** 64n - 1n;
 
-const presaleTradeHint = z.object({
-  kind: z.enum(["trade_buy", "trade_sell"]),
+const activityCueHint = z.object({
+  kind: z.enum(["trade_buy", "trade_sell", "presale_commit"]),
   presale_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullish().catch(undefined),
   coin_type: z.string().max(320).regex(COIN_TYPE).nullish().catch(undefined),
   /** The trader's wallet: lets a signed-in tab tell a buy by someone it follows without a read. */
   actor: z.string().regex(SUI_OBJECT_ID_PATTERN).nullish().catch(undefined),
-  /** The trade's quote amount in atoms (a u64), its quote coin and its USD value: enough for a buy cue without a read. */
+  venue: z.enum(VENUES).nullish().catch(undefined),
+  timestamp_ms: z.number().int().positive().nullish().catch(undefined),
+  /** The event's quote amount in atoms (a u64), quote coin and USD value. */
   quote_atoms: z.string().regex(/^(?:0|[1-9][0-9]{0,19})$/).refine((value) => BigInt(value) <= U64_MAX).nullish().catch(undefined),
   // Bounded so a hint with every field stays under its 1,024-byte budget.
   quote_type: z.string().max(160).regex(COIN_TYPE).nullish().catch(undefined),
   usd: z.string().max(48).regex(/^(?:0|[1-9][0-9]{0,28})(?:\.[0-9]{1,18})?$/).nullish().catch(undefined),
 });
 
+type Present<T> = { [K in keyof T]?: NonNullable<T[K]> };
+
 export type Hint =
-  | Readonly<{ type: "activity"; activity_id: string } & Partial<{ kind: z.infer<typeof presaleTradeHint>["kind"]; presale_id: string; coin_type: string; actor: string; quote_atoms: string; quote_type: string; usd: string }>>
+  | Readonly<{ type: "activity"; activity_id: string } & Present<z.infer<typeof activityCueHint>>>
   | Readonly<{ type: "presale_lifecycle"; presale_id: string; state: LifecycleState }>
   /** A coin's identity (name, symbol, description, icon) changed: blast-infra's `metadata` state message. */
   | Readonly<{ type: "metadata"; coin: string; cursor: string }>;
@@ -49,8 +53,8 @@ export const hintSchema = z.discriminatedUnion("type", [
 ]);
 
 /** The fields that hold a value. */
-function present<T extends Record<string, string | null | undefined>>(fields: T): { [K in keyof T]?: NonNullable<T[K]> } {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value)) as { [K in keyof T]?: NonNullable<T[K]> };
+function present<T extends Record<string, string | number | null | undefined>>(fields: T): Present<T> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value)) as Present<T>;
 }
 
 /** The hint `frame` becomes in a browser, or null when it carries none. */
@@ -58,13 +62,13 @@ export function hintOf(frame: Readonly<Record<string, unknown>>): Hint | null {
   const parsed = hintSchema.safeParse(frame);
   if (!parsed.success) return null;
   if (parsed.data.type === "activity" && EVENT_CURSOR.test(parsed.data.activity_id)) {
-    const trade = presaleTradeHint.safeParse(frame);
-    if (trade.success) {
-      const { kind, presale_id, coin_type, actor, quote_atoms, quote_type, usd } = trade.data;
-      if (presale_id || coin_type) {
-        // A presale's trade names its coin too: Home matches rows by either.
-        const fields = { presale_id, coin_type, actor, quote_atoms, quote_type, usd };
-        return { ...parsed.data, kind, ...present(fields) };
+    const cue = activityCueHint.safeParse(frame);
+    if (cue.success) {
+      const { kind, presale_id, coin_type, actor, venue, timestamp_ms, quote_atoms, quote_type, usd } = cue.data;
+      const commitment = kind === "presale_commit";
+      if (commitment ? presale_id : presale_id || coin_type) {
+        const fields = { presale_id, coin_type, timestamp_ms, quote_atoms, quote_type, usd };
+        return { ...parsed.data, kind, ...present(fields), ...(!commitment && present({ actor, venue })) };
       }
     }
   }

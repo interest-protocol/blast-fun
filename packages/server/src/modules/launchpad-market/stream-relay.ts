@@ -4,11 +4,19 @@ import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/str
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import {
+  COIN_SWAP_TAPE_LIMIT,
   MARKET_STREAM_BUDGET as B,
   marketTradeCueSchema,
+  marketCoinSwapSchema,
+  marketCoinSwapCoverageSchema,
+  marketCoinSwapSnapshotSchema,
+  type MarketTradeCue,
+  type MarketCoinSwap,
+  type MarketCoinTapeFrame,
   marketStreamPools,
   marketStreamActivity,
   marketStreamDiscovery,
+  marketStreamHomeRank,
   marketStreamPriceCoins,
   marketStreamPresale,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -33,6 +41,7 @@ import {
   type DisplayPriceSubscription,
 } from "./display-price-feed.ts";
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
+import type { HomeRankFeed } from "./home-rank-feed.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
 
 /** Only the upstream operations this read-only relay needs. */
@@ -57,7 +66,9 @@ export type MarketSet = Readonly<{
   priceCoins: readonly string[];
   presale: string | null;
   discovery?: boolean;
+  homeRank?: boolean;
   tradeCues?: boolean;
+  swapCoin?: string;
 }>;
 /** A socket's handle: `set` changes its pools, coins and presale in place; kept pools keep their fence. */
 export type MarketSubscription = Readonly<{
@@ -70,11 +81,31 @@ type Client = {
   priceCoins: readonly string[];
   activity: boolean;
   cuePools: readonly string[];
+  cueCoins: readonly string[];
+  swapCoin?: string;
   presale: string | null;
   prices?: DisplayPriceSubscription;
+  homeRank?: HomeRankFeed;
+  wantsHomeRank: boolean;
+  sendHomeRank: (frame: Uint8Array) => void;
   resume: Map<string, string>;
   sink: HintSink;
   stop: () => void;
+};
+type CoinTape = {
+  checkpoint: number;
+  completeCheckpoint: number;
+  fromCheckpoint: number;
+  swaps: readonly MarketCoinSwap[];
+  encoded?: readonly Uint8Array[];
+};
+type CoinSwapTopic = {
+  clients: Set<Client>;
+  request?: { id: number; sentAt: number };
+  retryAt?: number;
+  transport?: string;
+  tape?: CoinTape;
+  latest?: string;
 };
 type Topic = {
   clients: Set<Client>;
@@ -113,6 +144,7 @@ type Topic = {
 /** Options for a direct socket subscriber. */
 export type MarketSubscribeOptions = Readonly<{
   resume?: ReadonlyMap<string, string>;
+  homeRank?: HomeRankFeed;
 }>;
 /** How long, and how many frames, each pool keeps for browser resume. */
 export const RESUME_RING = Object.freeze({ ms: 120_000, frames: 256, bytes: 65_536, replayBytes: 32_768 });
@@ -138,6 +170,34 @@ const event = (name: string, value: unknown, id?: string) =>
     `${id ? `id: ${id}\n` : ""}event: ${name}\ndata: ${JSON.stringify(value)}\n\n`,
   );
 const HEARTBEAT = event("heartbeat", {});
+const COIN_SWAPS_PREFIX = "coin_swaps:";
+const coinTape = (frame: MarketCoinTapeFrame) => event("coin_tape", frame);
+
+function validTapeRow(swap: MarketCoinSwap, coin: string, from: number, through: number, prior?: MarketCoinSwap): boolean {
+  const checkpoint = Number(swap.cursor.split(":", 1)[0]);
+  return swap.coin_type === coin && checkpoint >= from && checkpoint <= through && (
+    prior === undefined || compareEventCursors(prior.cursor, swap.cursor) > 0
+  );
+}
+
+function tapeSnapshot(coin: string, tape: CoinTape): readonly Uint8Array[] {
+  if (tape.encoded) return tape.encoded;
+  // Six schema-bounded rows fit even at the maximum quote type, cursor and amount sizes.
+  const rowsPerPart = 6;
+  const encode = (swaps: readonly MarketCoinSwap[], part: number, last: boolean) =>
+    coinTape({
+      kind: "snapshot", coin, checkpoint: tape.checkpoint, from_checkpoint: tape.fromCheckpoint,
+      ...(tape.completeCheckpoint < tape.checkpoint ? { complete_checkpoint: tape.completeCheckpoint } : {}),
+      swaps: [...swaps], part, last,
+    });
+  const frames = [];
+  for (let start = 0; start < tape.swaps.length; start += rowsPerPart) {
+    const end = start + rowsPerPart;
+    frames.push(encode(tape.swaps.slice(start, end), frames.length, end >= tape.swaps.length));
+  }
+  tape.encoded = frames.length ? frames : [encode([], 0, true)];
+  return tape.encoded;
+}
 const object = (value: unknown): Frame => {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Invalid market frame.");
@@ -249,7 +309,7 @@ function validateCandle(frame: Frame): void {
 /** One private market socket per process; subscription and downstream byte budgets are finite. */
 function parseSubscription(request: Request): MarketSet | null {
   try {
-    return { pools: marketStreamPools(request), priceCoins: marketStreamPriceCoins(request), presale: marketStreamPresale(request), discovery: marketStreamDiscovery(request) };
+    return { pools: marketStreamPools(request), priceCoins: marketStreamPriceCoins(request), presale: marketStreamPresale(request), discovery: marketStreamDiscovery(request), homeRank: marketStreamHomeRank(request) };
   } catch {
     return null;
   }
@@ -289,6 +349,15 @@ export function trackedCuePools(coins: readonly string[], enabled?: boolean): re
   return enabled ? [...new Set(coins.flatMap((coin) => indexedPoolCoin(coin)?.poolKeys ?? []))] : [];
 }
 
+function trackedCueCoins(coins: readonly string[], enabled?: boolean): readonly string[] {
+  return enabled ? coins.filter((coin) => indexedPoolCoin(coin) !== undefined) : [];
+}
+
+export function trackedSwapCoins(coins: readonly string[], activity?: Pick<MarketSet, "tradeCues" | "swapCoin">): readonly string[] {
+  const cues = trackedCueCoins(coins, activity?.tradeCues);
+  return activity?.swapCoin && !cues.includes(activity.swapCoin) ? [...cues, activity.swapCoin] : cues;
+}
+
 export class MarketStreamRelay {
   readonly #connect: () => RelaySocket;
   readonly #expected: ExpectedDeployment;
@@ -296,6 +365,10 @@ export class MarketStreamRelay {
   /** Live sockets; the process's configured stream count. */
   readonly #maxClients: number;
   readonly #topics = new Map<string, Topic>();
+  readonly #coinSwaps = new Map<string, CoinSwapTopic>();
+  #coinSwapsSupported = false;
+  #coinSwapCoverageSupported = false;
+  #coinSwapRequest = 0;
   readonly #presales = new Map<string, Set<Client>>();
   readonly #clients = new Set<Client>();
   #socket: RelaySocket | null = null;
@@ -345,26 +418,27 @@ export class MarketStreamRelay {
   }
 
   /** Whether an open socket may add these pools and coins: the pool and coin tables only, as it is already a client. */
-  fits(pools: readonly string[], priceCoins: readonly string[], tradeCues?: boolean): boolean {
-    const requested = new Set([...pools, ...trackedCuePools(priceCoins, tradeCues)]);
+  fits(pools: readonly string[], priceCoins: readonly string[], activity?: Pick<MarketSet, "tradeCues" | "swapCoin">): boolean {
+    const requested = new Set([...pools, ...trackedCuePools(priceCoins, activity?.tradeCues)]);
     const added = [...requested].filter((pool) => !this.#topics.has(pool)).length;
-    return this.#topics.size + added <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
+    const addedCoins = trackedSwapCoins(priceCoins, activity).filter((coin) => !this.#coinSwaps.has(coin)).length;
+    return this.#topics.size + this.#coinSwaps.size + added + addedCoins <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
   }
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
     const parsed = parseSubscription(request);
-    if (!parsed) {
+    if (!parsed || (parsed.homeRank && !options.homeRank)) {
       return publicErrorResponse(
         "invalid_parameter",
         "Invalid subscription to market pools or coin prices.",
         400,
       );
     }
-    const { pools, priceCoins, presale, discovery } = parsed;
+    const { pools, priceCoins, presale, discovery, homeRank } = parsed;
     const added = pools.filter((pool) => !this.#topics.has(pool));
     if (
       this.#clients.size >= this.#maxClients ||
-      this.#topics.size + added.length > B.maxTopics
+      this.#topics.size + this.#coinSwaps.size + added.length > B.maxTopics
     )
       return publicErrorResponse(
         "service_unavailable",
@@ -374,19 +448,25 @@ export class MarketStreamRelay {
       );
     const client: Client = {
       pools: [],
+      homeRank: options.homeRank,
+      wantsHomeRank: homeRank === true,
+      sendHomeRank: frame => this.#send(client, frame),
       priceCoins: [],
       activity: marketStreamActivity(request) || presale !== null,
       cuePools: [],
+      cueCoins: [],
       presale: null,
       resume: new Map(options.resume),
       sink,
       stop: () => {
         if (!this.#clients.delete(client)) return;
         client.prices?.stop();
+        client.homeRank?.unsubscribe(client.sendHomeRank);
         this.#setDiscovery(client, false);
         this.#leavePresale(client);
         this.#releaseTopics(client, client.pools);
         this.#setCues(client, []);
+        this.#setCoinSwaps(client, [], undefined);
         sink.close();
         if (!this.#clients.size) this.#disconnect();
       },
@@ -421,6 +501,8 @@ export class MarketStreamRelay {
     if (!this.#clients.has(client)) return;
     this.#setPrices(client, next.priceCoins);
     this.#setDiscovery(client, next.discovery === true);
+    client.wantsHomeRank = next.homeRank === true;
+    this.#syncHomeRank(client);
     if (next.presale !== client.presale) {
       this.#leavePresale(client);
       this.#joinPresale(client, next.presale);
@@ -429,8 +511,9 @@ export class MarketStreamRelay {
     const cuePools = trackedCuePools(next.priceCoins, next.tradeCues);
     const fresh = [...new Set([...added, ...cuePools])].filter((pool) => !this.#topics.has(pool));
     this.#joinTopics(client, added);
+    if (this.#clients.has(client)) this.#setCues(client, cuePools);
     if (this.#clients.has(client)) {
-      this.#setCues(client, cuePools);
+      this.#setCoinSwaps(client, trackedCueCoins(next.priceCoins, next.tradeCues), next.swapCoin);
     }
     this.#subscribeFresh(fresh);
   }
@@ -505,7 +588,10 @@ export class MarketStreamRelay {
       client.prices?.stop();
       client.prices = undefined;
     } else if (client.prices) client.prices.update(coins);
-    else client.prices = this.#prices.subscribe(coins, (frame) => this.#send(client, event("prices", frame)));
+    else client.prices = this.#prices.subscribe(coins,
+      (frame) => this.#send(client, event("prices", frame)),
+      (ready) => this.#send(client, event("price_status", { ready })),
+    );
   }
 
   #joinPresale(client: Client, presale: string | null): void {
@@ -525,10 +611,16 @@ export class MarketStreamRelay {
     if (!clients?.size) this.#presales.delete(presale);
   }
 
+  #syncHomeRank(client: Client): void {
+    if (this.#hello && client.wantsHomeRank && this.#clients.has(client)) client.homeRank?.subscribe(client.sendHomeRank);
+    else client.homeRank?.unsubscribe(client.sendHomeRank);
+  }
+
   #greetHints(client: Client): void {
-    if (!client.activity || !this.#hello) return;
-    this.#send(client, event("hint", this.#hello));
-    if (this.#hintReady) this.#send(client, event("hint", this.#hintPong(client.presale !== null)));
+    if ((!client.activity && !client.wantsHomeRank) || !this.#hello) return;
+    this.#send(client, event("hint", client.homeRank ? { ...this.#hello, home_rank: true } : this.#hello));
+    if (this.#hintReady && client.activity) this.#send(client, event("hint", this.#hintPong(client.presale !== null)));
+    this.#syncHomeRank(client);
   }
 
   /** Each catch-up can drop the client (its sink refused); then it joins nothing more. */
@@ -572,6 +664,174 @@ export class MarketStreamRelay {
     }
   }
 
+  #setCoinSwaps(client: Client, cues: readonly string[], swapCoin: string | undefined): void {
+    const oldDetail = client.swapCoin;
+    const previous = client.cueCoins;
+    const releasedCoins = oldDetail && !previous.includes(oldDetail) ? [...previous, oldDetail] : previous;
+    const coins = swapCoin && !cues.includes(swapCoin) ? [...cues, swapCoin] : cues;
+    client.cueCoins = cues;
+    client.swapCoin = swapCoin;
+    this.#releaseCoinSwaps(client, releasedCoins.filter((coin) => !coins.includes(coin)));
+    if (!this.#clients.has(client)) return;
+    for (const coin of coins) {
+      if (releasedCoins.includes(coin)) continue;
+      const topic = this.#coinSwaps.get(coin) ?? { clients: new Set<Client>() };
+      topic.clients.add(client);
+      this.#coinSwaps.set(coin, topic);
+    }
+    if (swapCoin && oldDetail !== swapCoin) {
+      const tape = this.#coinSwaps.get(swapCoin)?.tape;
+      if (tape) this.#sendTapeSnapshot(client, swapCoin, tape);
+    }
+    this.#syncCoinSwaps();
+  }
+
+  #releaseCoinSwaps(client: Client, coins: readonly string[]): void {
+    const topics: string[] = [];
+    for (const coin of coins) {
+      const topic = this.#coinSwaps.get(coin);
+      if (!topic) continue;
+      topic.clients.delete(client);
+      if (topic.clients.size) continue;
+      this.#coinSwaps.delete(coin);
+      if (topic.request) topics.push(COIN_SWAPS_PREFIX + coin);
+    }
+    this.#sendTopics("unsubscribe", topics);
+  }
+
+  #sendTapeSnapshot(client: Client, coin: string, tape: CoinTape): void {
+    for (const frame of tapeSnapshot(coin, tape)) this.#send(client, frame);
+  }
+
+  #syncCoinSwaps(): void {
+    if (!this.#hintReady || !this.#coinSwapsSupported) return;
+    const now = Date.now();
+    const wanted: string[] = [];
+    const id = this.#coinSwapRequest + 1;
+    for (const [coin, topic] of this.#coinSwaps) {
+      if (topic.request && !topic.transport && now - topic.request.sentAt >= FENCE_MS) {
+        this.#retryCoinSwap(coin, now);
+        if (!this.#hintReady) return;
+      }
+      if (topic.request || (topic.retryAt ?? 0) > now) continue;
+      topic.request = { id, sentAt: now };
+      wanted.push(COIN_SWAPS_PREFIX + coin);
+    }
+    if (!wanted.length) return;
+    this.#coinSwapRequest = id;
+    this.#sendTopics("subscribe", wanted, id);
+  }
+
+  #retryCoinSwap(coin: string, retryAt: number): void {
+    const topic = this.#coinSwaps.get(coin);
+    if (!topic?.request) return;
+    topic.request = undefined;
+    topic.transport = undefined;
+    topic.retryAt = retryAt;
+    this.#clearCoinTape(coin, topic);
+    this.#sendTopics("unsubscribe", [COIN_SWAPS_PREFIX + coin]);
+  }
+
+  #coinSwapSnapshot(frame: Frame, coin: string): void {
+    const topic = this.#coinSwaps.get(coin);
+    if (!topic?.request || frame.request_id !== topic.request.id) return;
+    try {
+      const transport = validateEnvelope(frame, this.#expected);
+      const snapshot = marketCoinSwapSnapshotSchema.parse(frame);
+      if (snapshot.applied_checkpoint !== frame.checkpoint) throw new Error();
+      topic.transport = transport;
+      this.#installCoinTape(coin, topic, snapshot);
+    } catch (error) {
+      if (error instanceof Fatal) throw error;
+      this.#retryCoinSwap(coin, Date.now() + MISSING_RETRY_MS);
+    }
+  }
+
+  #installCoinTape(coin: string, topic: CoinSwapTopic, snapshot: ReturnType<typeof marketCoinSwapSnapshotSchema.parse>): void {
+    const from = snapshot.coverage?.from_checkpoint;
+    const checkpoint = snapshot.applied_checkpoint;
+    if (!this.#coinSwapCoverageSupported || from === undefined || snapshot.coverage?.through_checkpoint !== checkpoint) {
+      this.#clearCoinTape(coin, topic);
+      return;
+    }
+    const swaps = snapshot.swaps.slice(0, COIN_SWAP_TAPE_LIMIT);
+    if (swaps.some((swap, index) => !validTapeRow(swap, coin, from, checkpoint, swaps[index - 1]))) throw new Error();
+    const tape = { checkpoint, completeCheckpoint: checkpoint, fromCheckpoint: from, swaps };
+    topic.tape = tape;
+    for (const client of topic.clients) {
+      if (client.swapCoin === coin) this.#sendTapeSnapshot(client, coin, tape);
+    }
+  }
+
+  #clearCoinTape(coin: string, topic: CoinSwapTopic): void {
+    if (!topic.tape) return;
+    topic.tape = undefined;
+    const bytes = coinTape({ kind: "unavailable", coin });
+    for (const client of topic.clients) {
+      if (client.swapCoin === coin) this.#send(client, bytes);
+    }
+  }
+
+  #appendCoinTape(topic: CoinSwapTopic, swap: MarketCoinSwap, checkpoint: number): void {
+    const tape = topic.tape;
+    if (!tape) return;
+    if (tape.swaps[0] && compareEventCursors(swap.cursor, tape.swaps[0].cursor) <= 0) return;
+    topic.tape = {
+      checkpoint: Math.max(tape.checkpoint, checkpoint),
+      completeCheckpoint: tape.completeCheckpoint,
+      fromCheckpoint: tape.fromCheckpoint,
+      swaps: [swap, ...tape.swaps.slice(0, COIN_SWAP_TAPE_LIMIT - 1)],
+    };
+    let bytes: Uint8Array | undefined;
+    for (const client of topic.clients) {
+      if (client.swapCoin === swap.coin_type) this.#send(client, bytes ??= coinTape({ kind: "swap", swap }));
+    }
+  }
+
+  #coinSwap(frame: Frame): void {
+    const parsed = marketCoinSwapSchema.safeParse(frame.swap);
+    if (!parsed.success) return;
+    const swap = parsed.data;
+    const topic = this.#coinSwaps.get(swap.coin_type);
+    if (!topic?.transport || frame.replayed === true) return;
+    try {
+      const transport = validateEnvelope(frame, this.#expected);
+      if (compareEventCursors(transport, topic.transport) <= 0) return;
+      const slot = (cursor: string) => cursor.slice(0, cursor.lastIndexOf(":"));
+      if (swap.timestamp_ms !== frame.timestamp_ms || slot(swap.cursor) !== slot(transport)) throw new Error();
+      topic.transport = transport;
+      this.#appendCoinTape(topic, swap, Number(frame.checkpoint));
+      const cue = marketTradeCueSchema.safeParse({
+        source: "coin_swap",
+        coin_type: swap.coin_type,
+        cursor: swap.cursor,
+        side: swap.side,
+        timestamp_ms: swap.timestamp_ms,
+        pool_key: `${swap.venue}:${swap.pool_id}`,
+        quote_type: swap.quote_type,
+        quote_atoms: swap.quote_amount,
+        usd: swap.usd_value,
+      });
+      if (cue.success && this.#claimCue(topic, cue.data)) {
+        const bytes = event("trade_cue", cue.data);
+        for (const client of topic.clients) {
+          if (client.cueCoins.includes(swap.coin_type)) this.#send(client, bytes);
+        }
+      }
+    } catch (error) {
+      if (error instanceof Fatal) throw error;
+      this.#retryCoinSwap(swap.coin_type, Date.now() + MISSING_RETRY_MS);
+    }
+  }
+
+  #claimCue(topic: CoinSwapTopic, cue: MarketTradeCue): boolean {
+    // Pool and coin frames for the same fill share the physical transaction and event slots.
+    const cursor = cue.cursor.replace(/:[^:]+$/, ":0");
+    if (topic.latest && compareEventCursors(cursor, topic.latest) <= 0) return false;
+    topic.latest = cursor;
+    return true;
+  }
+
   /** A joining browser gets the pool's fence and what it missed, or `recovering` while the pool has none. */
   #catchUp(client: Client, pool: string, topic: Topic): void {
     if (!topic.fence) {
@@ -583,7 +843,8 @@ export class MarketStreamRelay {
     const missed = this.#missed(topic, topic.resuming ? undefined : cursor);
     if (missed) {
       // The ring holds every frame after the browser's cursor: keep its state, send only what it missed.
-      this.#send(client, event("status", { ...topic.fence, cursor: missed.from, resumed: true }));
+      const replayThrough = missed.frames.at(-1)?.cursor ?? missed.from;
+      this.#send(client, event("status", { ...topic.fence, cursor: missed.from, resumed: true, replay_through: replayThrough }));
       for (const frame of missed.frames) this.#send(client, frame.bytes);
     } else if (topic.resuming && cursor) client.resume.set(pool, cursor);
     else this.#sendTapeFence(client, pool, topic, cursor);
@@ -661,6 +922,7 @@ export class MarketStreamRelay {
       return;
     }
     try {
+      this.#syncCoinSwaps();
       this.#ping();
     } catch {
       this.#end("upstream-unavailable");
@@ -679,22 +941,12 @@ export class MarketStreamRelay {
     pools: readonly string[],
     includeActivity = false,
   ): void {
+    this.#sendTopics(op, [
+      ...(includeActivity ? ["activity"] : []),
+      ...pools.map((pool) => `pool:${pool}`),
+    ]);
+    if (!this.#socket) return;
     try {
-      let topics: string[] = [];
-      for (const topic of [
-        ...(includeActivity ? ["activity"] : []),
-        ...pools.map((pool) => `pool:${pool}`),
-      ]) {
-        if (
-          encoder.encode(JSON.stringify({ op, topics: [...topics, topic] }))
-            .byteLength > 4_096
-        ) {
-          this.#socket?.send(JSON.stringify({ op, topics }));
-          topics = [];
-        }
-        topics.push(topic);
-      }
-      if (topics.length) this.#socket?.send(JSON.stringify({ op, topics }));
       // The snapshot deadline runs from the upstream subscribe, never from a pending handshake.
       if (op === "subscribe")
         for (const pool of pools) {
@@ -703,6 +955,23 @@ export class MarketStreamRelay {
             topic.deadline = setTimeout(() => this.#refence(pool), FENCE_MS);
           }
         }
+    } catch {
+      this.#end("upstream-unavailable");
+    }
+  }
+
+  #sendTopics(op: "subscribe" | "unsubscribe", wanted: readonly string[], requestId?: number): void {
+    const message = (topics: readonly string[]) => JSON.stringify({ op, topics, request_id: requestId });
+    try {
+      let topics: string[] = [];
+      for (const topic of wanted) {
+        if (encoder.encode(message([...topics, topic])).byteLength > 4_096) {
+          this.#socket?.send(message(topics));
+          topics = [];
+        }
+        topics.push(topic);
+      }
+      if (topics.length) this.#socket?.send(message(topics));
     } catch {
       this.#end("upstream-unavailable");
     }
@@ -752,6 +1021,13 @@ export class MarketStreamRelay {
       case "discovery":
         this.#discovery(frame);
         return true;
+      case "snapshot":
+        if (typeof frame.topic !== "string" || !frame.topic.startsWith(COIN_SWAPS_PREFIX)) return false;
+        this.#coinSwapSnapshot(frame, frame.topic.slice(COIN_SWAPS_PREFIX.length));
+        return true;
+      case "coin_swap":
+        this.#coinSwap(frame);
+        return true;
       case "resume_complete":
         // The pool's trailing snapshot ends its resume (`#market`); its deadline runs until then.
         this.#resumes.shift();
@@ -795,8 +1071,15 @@ export class MarketStreamRelay {
     )
       throw new Fatal();
     this.#ready = true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, ...(frame.discovery === true ? { discovery: true } : {}) };
-    this.#hint(this.#hello);
+    this.#coinSwapsSupported = frame.coin_swaps === true;
+    this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
+    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}) };
+    const hello = event("hint", this.#hello);
+    const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
+    for (const client of this.#clients) {
+      if (client.activity || client.wantsHomeRank) this.#send(client, client.homeRank ? homeRankHello : hello);
+      this.#syncHomeRank(client);
+    }
     this.#readyAt = Date.now();
     const fenced = [...this.#topics].filter(([, topic]) => topic.resuming && topic.cursor);
     // Resumes go first: the reader answers in order, so an `error` while resumes are pending is a resume's.
@@ -816,6 +1099,7 @@ export class MarketStreamRelay {
     clearTimeout(this.#pongDeadline);
     this.#pongDeadline = undefined;
     this.#pongProgress(frame.market_checkpoint);
+    if (this.#coinSwapCoverageSupported) this.#checkCoinCoverage(frame);
     // The reader answers in order: the hello subscribe was taken.
     this.#helloPending = false;
     if (this.#reopenAttempt && Date.now() - this.#readyAt >= STABLE_MS) this.#reopenAttempt = 0;
@@ -826,6 +1110,27 @@ export class MarketStreamRelay {
       return;
     }
     this.#finishHandshake(socket, frame.activity_checkpoint);
+  }
+
+  #checkCoinCoverage(frame: Frame): void {
+    const parsed = marketCoinSwapCoverageSchema.safeParse(frame.coin_swap_coverage);
+    const coverage = parsed.success ? parsed.data : null;
+    for (const [coin, topic] of this.#coinSwaps) {
+      if (!topic.transport) continue;
+      if (!coverage) {
+        this.#clearCoinTape(coin, topic);
+      } else if (!topic.tape || topic.tape.fromCheckpoint !== coverage.from_checkpoint) {
+        // A newly visible migration or a changed interval needs a new, same-cut snapshot.
+        this.#retryCoinSwap(coin, Date.now());
+      } else if (typeof frame.market_checkpoint === "number" && safeCount(frame.market_checkpoint)) {
+        // The reader queues every delivered frame through this watermark before the pong.
+        const through = Math.min(frame.market_checkpoint, coverage.through_checkpoint);
+        if (through <= topic.tape.completeCheckpoint) continue;
+        topic.tape.completeCheckpoint = through;
+        topic.tape.checkpoint = Math.max(topic.tape.checkpoint, through);
+        topic.tape.encoded = undefined;
+      }
+    }
   }
 
   #finishHandshake(socket: RelaySocket, activityCheckpoint: unknown): void {
@@ -847,6 +1152,7 @@ export class MarketStreamRelay {
       if (client.activity) this.#send(client, client.presale ? presalePong : pong);
     this.#feedPending = true;
     socket.send(JSON.stringify({ op: "subscribe", topics: ["feed"] }));
+    this.#syncCoinSwaps();
     this.#ping();
   }
 
@@ -961,22 +1267,23 @@ export class MarketStreamRelay {
     else {
       topic.cursor = cursor;
       topic.fence = fenceStatus(pool, at, topic.priceMissing);
-      const bytes = event("market", stampRelay(withoutLabels(frame), Date.now()), cursor);
+      const { coin_swap_source: coinSwapSource, ...marketFrame } = frame;
+      const bytes = event("market", stampRelay(withoutLabels(marketFrame), Date.now()), cursor);
       if (bytes.byteLength > B.maxChunkBytes) throw new Error("frame-too-large");
       this.#remember(topic, cursor, bytes);
       if (frame.type === "trade") {
         const trade = object(frame.trade);
         topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
-        if (topic.cueClients.size) {
-          this.#tradeCue(pool, topic.cueClients, trade);
+        if (topic.cueClients.size && frame.replayed !== true) {
+          this.#tradeCue(pool, topic.cueClients, trade, coinSwapSource);
         }
       }
       for (const client of topic.clients) this.#send(client, bytes);
     }
   }
 
-  #tradeCue(pool: string, clients: ReadonlySet<Client>, trade: Frame): void {
-    if (trade.kind !== "swap") {
+  #tradeCue(pool: string, clients: ReadonlySet<Client>, trade: Frame, source: unknown): void {
+    if (trade.kind !== "swap" || source === "alternate") {
       return;
     }
     const cue = marketTradeCueSchema.safeParse({
@@ -984,12 +1291,18 @@ export class MarketStreamRelay {
       cursor: trade.cursor,
       side: trade.side,
       timestamp_ms: trade.timestamp_ms,
+      pool_key: pool,
+      quote_type: trade.quote,
       quote_atoms: trade.quote_amount,
       usd: trade.volume_usd,
     });
     if (!cue.success || !indexedPoolCoin(cue.data.coin_type)?.poolKeys.some((key) => key === pool)) {
       return;
     }
+    const topic = this.#coinSwaps.get(cue.data.coin_type);
+    // A trade ahead of the current coin snapshot is history for that subscription.
+    if (source === "canonical" && topic?.request) return;
+    if (topic && !this.#claimCue(topic, cue.data)) return;
     const bytes = event("trade_cue", cue.data);
     for (const client of clients) {
       this.#send(client, bytes);
@@ -1104,6 +1417,7 @@ export class MarketStreamRelay {
    * pool subscribes still waiting for a fence. Anything else reconnects the upstream.
    */
   #error(frame: Frame): void {
+    if (frame.request_id !== undefined) return this.#coinSwapError(frame);
     if (Array.isArray(frame.topics)) return this.#topicsError(frame.topics);
     if (this.#feedPending) {
       this.#feedPending = false;
@@ -1118,6 +1432,16 @@ export class MarketStreamRelay {
       return;
     }
     this.#end("upstream-resync");
+  }
+
+  #coinSwapError(frame: Frame): void {
+    const names = Array.isArray(frame.topics) ? new Set(frame.topics) : undefined;
+    const retryAt = Date.now() + MISSING_RETRY_MS;
+    for (const [coin, topic] of this.#coinSwaps) {
+      if (topic.request?.id === frame.request_id && (!names || names.has(COIN_SWAPS_PREFIX + coin))) {
+        this.#retryCoinSwap(coin, retryAt);
+      }
+    }
   }
 
   #topicsError(topics: unknown[]): void {
@@ -1138,7 +1462,16 @@ export class MarketStreamRelay {
 
   /** The reader could not snapshot one pool: `not_found` means it does not know it; otherwise try again. */
   #snapshotUnavailable(frame: Frame): void {
-    if (typeof frame.topic !== "string" || !frame.topic.startsWith("pool:")) return;
+    if (typeof frame.topic !== "string") return;
+    if (frame.topic.startsWith(COIN_SWAPS_PREFIX)) {
+      const coin = frame.topic.slice(COIN_SWAPS_PREFIX.length);
+      const topic = this.#coinSwaps.get(coin);
+      if (topic?.request && frame.request_id === topic.request.id) {
+        this.#retryCoinSwap(coin, Date.now() + MISSING_RETRY_MS);
+      }
+      return;
+    }
+    if (!frame.topic.startsWith("pool:")) return;
     const pool = frame.topic.slice(5);
     if (frame.reason === "not_found") this.#missing(pool);
     else this.#refence(pool);
@@ -1233,6 +1566,7 @@ export class MarketStreamRelay {
       clearTimeout(topic.retry);
     }
     this.#topics.clear();
+    this.#coinSwaps.clear();
     this.#lostAt = undefined;
     this.#closeUpstream();
   }
@@ -1244,7 +1578,17 @@ export class MarketStreamRelay {
     const socket = this.#socket;
     this.#socket = null;
     this.#ready = false;
+    this.#coinSwapsSupported = false;
+    this.#coinSwapCoverageSupported = false;
+    this.#coinSwapRequest = 0;
+    for (const topic of this.#coinSwaps.values()) {
+      topic.tape = undefined;
+      topic.request = undefined;
+      topic.retryAt = undefined;
+      topic.transport = undefined;
+    }
     this.#hello = null;
+    for (const client of this.#clients) this.#syncHomeRank(client);
     this.#hintReady = false;
     this.#discovering = false;
     this.#clearDiscovery();

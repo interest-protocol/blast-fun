@@ -7,7 +7,6 @@ import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialMePresales, SocialProfileCalls } from "@blast/core/web/contracts/profile-page.ts";
 
-import { ProfileInvitesCard } from "./ProfileInvites";
 import { ProfileRailLoading } from "./ProfileRailLoading";
 import { WatchlistCard } from "../watchlist/WatchlistCard";
 import { rowOfProfilePresale } from "../watchlist/watchlist-model";
@@ -59,23 +58,21 @@ export function OwnInRightNowCard({ me, hidden, nowMs }: Readonly<{ me: SocialMe
 /**
  * The profile's right column (the Profile board; the shell's column sets the
  * cards 16px apart), presentational:
- * one's own Invites (with the callsign), "In right now" and "Watchlist", or
+ * one's own "In right now" and "Watchlist", or
  * someone else's "In right now" (their open calls) and "Backed together" (the
  * viewer's positions in presales they called).
  */
 export function ProfileAsideCards({
   own,
-  callsign,
   firstName,
   calls,
   me,
   hidden,
   nowMs,
-}: Readonly<{ own: boolean; callsign?: string; firstName: string; calls: SocialProfileCalls | null; me: SocialMePresales | null; hidden: boolean; nowMs: number }>) {
+}: Readonly<{ own: boolean; firstName: string; calls: SocialProfileCalls | null; me: SocialMePresales | null; hidden: boolean; nowMs: number }>) {
   if (own) {
     return (
       <>
-        {callsign ? <ProfileInvitesCard callsign={callsign} /> : null}
         <OwnInRightNowCard hidden={hidden} me={me} nowMs={nowMs} />
         {me ? <WatchlistCard nowMs={nowMs} rows={me.watchlist.map(rowOfProfilePresale)} /> : null}
       </>
@@ -104,7 +101,6 @@ export function ProfileAside({
   if (pending || (own && me.status === "loading")) return <ProfileRailLoading />;
   return (
     <ProfileAsideCards
-      callsign={callsign}
       calls={calls.status === "ready" ? calls.value : null}
       firstName={firstName}
       hidden={hidden}

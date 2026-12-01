@@ -225,7 +225,7 @@ test("a swap advances the close while the regular history read is in flight", as
   assert.equal(prices.at(-1)?.price, "2", "a periodic answer that raced the trade cannot roll it back");
 
   s.source().emit("error");
-  assert.equal(prices.at(-1), null);
+  assert.equal(prices.at(-1)?.price, "2", "the most recent confirmed swap stays on screen");
   const recoveryRead = s.client.refresh();
   s.loads.shift()!.resolve(answer(11)); await recoveryRead;
   assert.equal(prices.at(-1)?.provenance.checkpoint, 11, "a read as new as the shown trade is the best known price");
@@ -259,10 +259,11 @@ test("an unpriced trade keeps both readouts blank through history reads and a re
   const unpriced = trade(11);
   s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
   assert.equal(prices.at(-1), null);
+  s.source().emit("error");
+  assert.equal(prices.at(-1), null, "a drop before paint cannot restore the preceding close");
   const read = s.client.refresh();
   s.loads.shift()!.resolve(answer(11)); await read;
   assert.equal(prices.at(-1), null, "candles alone can omit the unpriced trade");
-  s.source().emit("error");
   s.timers.find(({ ms }) => ms === 500)!.run();
   s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "12:0:0:0", provenance: wireProvenance(12), price_missing: true });
   s.loads.shift()!.resolve(answer(12)); await settle();
@@ -290,7 +291,7 @@ test("a healthy heartbeat cannot validate a delayed frame or renew old price pro
   assert.equal(s.source().closed, false);
 });
 
-test("a silent market stream clears the shared price nine seconds after its last heartbeat", async (t) => {
+test("a silent market stream retains the proven close while it reconnects", async (t) => {
   const s = setup();
   const prices: (ChartPriceUpdate | null)[] = [];
   t.after(subscribeChartPrice(CURVE, expected, (price) => prices.push(price)));
@@ -319,7 +320,40 @@ test("a silent market stream clears the shared price nine seconds after its last
   s.advance(9_000);
   renewedDeadline.run();
   assert.equal(s.source().closed, true);
-  assert.equal(prices.at(-1), null);
+  assert.equal(prices.at(-1)?.price, "1");
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  const background = s.client.refresh();
+  s.loads.shift()!.reject(new Error("offline"));
+  await background;
+  assert.equal(chartPriceRead(CURVE)?.price, "1", "a failed fallback read keeps the confirmed close");
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  const unavailable = s.client.refresh();
+  s.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "service-unavailable" } });
+  await unavailable;
+  assert.equal(chartPriceRead(CURVE)?.price, "1", "a transient unavailable response keeps the confirmed close");
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+});
+
+test("a price waiting for paint stays quiet if the socket drops", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("market", trade(11));
+  s.source().emit("market", trade(12));
+  const beforeDrop = chartPriceRead(CURVE);
+  assert.ok(beforeDrop && beforeDrop.price !== null);
+  assert.equal(beforeDrop.cursor, "11:1:0:2");
+
+  s.source().emit("error");
+  s.flush();
+  const price = chartPriceRead(CURVE);
+  assert.ok(price && price.price !== null);
+  assert.equal(price.cursor, "12:1:0:2");
+  assert.equal(price.quiet, true);
+  assert.equal(price.behindFence, true);
 });
 
 test("disconnect invalidates prices, settles late reads harmlessly and retries with bounded backoff", async () => {

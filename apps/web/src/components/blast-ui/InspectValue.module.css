@@ -21,7 +21,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .trigger:hover {
-    color: var(--pink-text);
+    color: var(--inspect-hover, var(--pink-text));
   }
   /* The press snaps in; the release eases back. */
   .trigger:active {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { MARKET_STREAM_BUDGET, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
@@ -21,7 +21,7 @@ function trade(checkpoint: number, part = 2, summary: unknown = { holders: check
   return { type: "trade", cursor: `${checkpoint}:1:0:${part}`, checkpoint, timestamp_ms: NOW + checkpoint, provenance: wireProvenance(checkpoint), summary, trade: { cursor: `${checkpoint}:1:0:${part}`, timestamp_ms: NOW + checkpoint, digest: "1".repeat(32), pool_key: CURVE, venue: "blast_curve", trader: null, side: "buy", kind: "buy", quote_amount: "5", meme_amount: "3", price: "2", volume_usd: null, venue_swap: null } };
 }
 
-type SetFrame = { op: "set"; seq: number; pools: string[]; price_coins: string[]; presale: string | null };
+type SetFrame = { op: "set"; seq: number; pools: string[]; price_coins: string[]; presale: string | null; swap_coin?: string | null };
 
 class Source implements MarketEventSource {
   closed = false;
@@ -42,8 +42,8 @@ class Source implements MarketEventSource {
   sets(): SetFrame[] { return this.sent.map((text) => JSON.parse(text) as SetFrame); }
   /** Answers the last `set` as the relay does: `held` is what the socket now holds. */
   answer(refusal?: Readonly<{ reason: string; retry_ms: number; held: Readonly<{ pools: string[]; price_coins: string[]; presale: string | null }> }>): void {
-    const { seq, pools, price_coins, presale } = this.sets().at(-1)!;
-    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { pools, price_coins, presale } });
+    const { seq, pools, price_coins, presale, swap_coin } = this.sets().at(-1)!;
+    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { pools, price_coins, presale, swap_coin: swap_coin ?? undefined } });
   }
 }
 
@@ -52,6 +52,8 @@ function setup() {
   const timers: { run: () => void; ms: number; at: number }[] = [];
   let now = 0;
   let visible = true;
+  let online = true;
+  const connectivity = new Set<() => void>();
   const visibility = new Set<() => void>();
   const onVisibilityChange = (listener: () => void) => {
     visibility.add(listener);
@@ -63,6 +65,13 @@ function setup() {
     schedule,
     defer: queueMicrotask, random: () => 0, visible: () => visible,
     onVisibilityChange,
+    connectivity: {
+      online: () => online,
+      subscribe(listener: () => void) {
+        connectivity.add(listener);
+        return () => { connectivity.delete(listener); };
+      },
+    },
   });
   const fire = (ms: number) => { const timer = timers.find((entry) => entry.ms === ms)!; assert.ok(timer, `a ${ms} ms timer is pending`); timers.splice(timers.indexOf(timer), 1); timer.run(); };
   /** Moves the fake clock on, running each timer that falls due, in order. */
@@ -81,7 +90,11 @@ function setup() {
     visible = value;
     for (const listener of [...visibility]) listener();
   };
-  return { hub, sources, timers, fire, advance, setVisible, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
+  const setOnline = (value: boolean) => {
+    online = value;
+    for (const listener of [...connectivity]) listener();
+  };
+  return { hub, sources, timers, fire, advance, setVisible, setOnline, connectivity, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
 }
 
 function watcher(pools: string[] = [CURVE]) {
@@ -597,6 +610,54 @@ test("the backoff runs 500 ms doubling up to 30 s", async () => {
   assert.deepEqual(waits, [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
 });
 
+test("going offline parks the live stream and coming online resumes the tape once", async () => {
+  const s = setup();
+  const chart = watcher();
+  const subscription = s.hub.subscribe({ pools: chart.pools, expected, listener: chart.listener });
+  const first = s.source();
+  first.hello();
+  first.fence(10);
+  first.emit("market", trade(11));
+
+  s.setOnline(false);
+  s.advance(90_000);
+  assert.equal(first.closed, true);
+  assert.equal(s.sources.length, 1, "no new admission while the browser is offline");
+  assert.equal(chart.states.at(-1), "paused");
+
+  s.setVisible(false);
+  s.setOnline(true);
+  assert.equal(s.sources.length, 1, "a hidden tab still waits");
+  s.setVisible(true);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  assert.equal(s.sources.length, 2, "one visible recovery despite both wake signals");
+  assert.deepEqual(new URL(s.source().url, "https://www.blast.fun").searchParams.getAll("resume"), [`${CURVE}~11:1:0:2`]);
+  first.emit("market", trade(12));
+  assert.deepEqual(chart.trades.map(({ trade }) => trade.cursor), ["11:1:0:2"]);
+
+  subscription.stop();
+  await settle();
+  s.advance(LINGER_MS);
+  assert.equal(s.connectivity.size, 0);
+  s.setOnline(true);
+  assert.equal(s.sources.length, 2);
+});
+
+test("starting Home while offline waits until the browser is online", () => {
+  const s = setup();
+  s.setOnline(false);
+  const chart = watcher([]);
+  s.hub.subscribe({ pools: [], homeRank: true, expected: null, listener: chart.listener });
+  s.advance(90_000);
+  assert.equal(s.sources.length, 0);
+  assert.equal(chart.states.at(-1), "paused");
+  s.setOnline(true);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  assert.equal(s.sources.length, 1);
+});
+
 test("a tab hidden over 15 s pauses; shown during a backoff it reconnects at once", async () => {
   const s = setup();
   const chart = watcher();
@@ -755,7 +816,7 @@ test("hint clients wait for the market hello across a pool change and a long hid
   hints.onclose = () => { disconnected++; };
   s.setVisible(false);
   s.fire(HIDDEN_GRACE_MS);
-  assert.equal(disconnected, 1, "the paused stream's hint clients reconnect and catch up");
+  assert.equal(disconnected, 0, "the hint client waits on the same carrier for its new handshake");
   const returning = marketHintTransport("/hints", fallback.create, queueMicrotask);
   await settle();
   s.setVisible(true);
@@ -1176,6 +1237,76 @@ test("changes while a set is in flight go out as one set with the latest topics 
   assert.equal(s.sources.length, 1);
 });
 
+test("the first Home rank after coming online is quiet and the next revision is fresh", () => {
+  const s = setup();
+  const ranks: [number, boolean][] = [];
+  s.hub.subscribe({
+    pools: [], homeRank: true, expected: null,
+    listener: { state: () => {}, homeRank: ({ revision }, catchUp) => ranks.push([revision, catchUp]) },
+  });
+  const rank = (revision: number) => s.source().emit("home_rank", {
+    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
+  });
+  const join = () => {
+    const source = s.source();
+    source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+    const { seq } = source.sets().at(-1)!;
+    source.emit("set", { seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_rank: true } });
+  };
+  join();
+  rank(10);
+  s.setOnline(false);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  join();
+  rank(9);
+  rank(10);
+  rank(10);
+  rank(11);
+  assert.deepEqual(ranks, [[10, true], [10, true], [11, false]]);
+});
+
+test("a returning rank subscriber replays the held snapshot while another set is pending", async () => {
+  const s = setup();
+  const revisions: { revision: number; catchUp: boolean }[] = [];
+  const watchRank = () => s.hub.subscribe({
+    pools: [], homeRank: true, expected: null,
+    listener: { state: () => {}, homeRank: ({ revision }, catchUp) => revisions.push({ revision, catchUp }) },
+  });
+  const rank = watchRank();
+  const poolWatcher = s.hub.subscribe({ pools: [CURVE], expected, listener: watcher().listener });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+  const answer = (pools: readonly string[]) => {
+    const { seq } = source.sets().at(-1)!;
+    source.emit("set", { seq, ok: true, held: { pools, price_coins: [], presale: null, home_rank: true } });
+  };
+  answer([CURVE]);
+  const frame = (revision: number) => source.emit("home_rank", {
+    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
+  });
+  frame(1);
+  assert.deepEqual(revisions, [{ revision: 1, catchUp: true }]);
+  poolWatcher.stop();
+  const nextPool = s.hub.subscribe({ pools: [OTHER], expected, listener: watcher([OTHER]).listener });
+  await settle();
+  assert.deepEqual(source.sets().at(-1)?.pools, [OTHER]);
+
+  rank.stop();
+  await settle();
+  frame(2);
+  const returned = watchRank();
+  await settle();
+  answer([OTHER]);
+
+  assert.deepEqual(revisions, [{ revision: 1, catchUp: true }, { revision: 2, catchUp: true }]);
+  returned.stop();
+  nextPool.stop();
+});
+
 test("changes before the hello go out as one set after it", async () => {
   const s = setup();
   const a = watcher();
@@ -1440,8 +1571,10 @@ test("a hello without set: true redials for a changed set (an older relay)", asy
 test("a reconnect sends the last applied trade and delivers snapshot recovery in order without repeating it", async () => {
   const s = setup();
   const watched = watcher();
+  const observed: MarketTrade[] = [];
+  s.hub.observe(SUI, { live: () => {}, trade: (frame) => observed.push(frame) });
   const resumes: (true | undefined)[] = [];
-  const sub = s.hub.subscribe({ ...watched, expected, listener: {
+  const sub = s.hub.subscribe({ ...watched, coin: SUI, expected, listener: {
     ...watched.listener,
     fence: (_pool, _checkpoint, detail) => resumes.push(detail.tapeResumed),
   } });
@@ -1458,6 +1591,7 @@ test("a reconnect sends the last applied trade and delivers snapshot recovery in
   s.source().emit("market", trade(13));
   s.source().emit("market", trade(14));
   assert.deepEqual(watched.trades.map((fill) => fill.checkpoint), [11, 12, 13, 14]);
+  assert.deepEqual(observed.map((fill) => [fill.checkpoint, !!fill.historical]), [[11, false], [12, true], [13, true], [14, false]]);
   assert.deepEqual(resumes, [undefined, true]);
   s.source().emit("error");
   s.advance(RECONNECT_MIN_MS * 2);
@@ -1604,4 +1738,232 @@ test("Discover leaves the existing socket usable when the gateway is older", asy
   assert.deepEqual(source.sets(), []);
   assert.equal(states.at(-1), "unavailable");
   assert.equal(chart.states.at(-1), "live");
+});
+
+test("network restoration opens one socket without waiting out an offline failure loop", () => {
+  const s = setup();
+  const chart = watcher();
+  s.hub.subscribe({ pools: chart.pools, expected, listener: chart.listener });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", trade(11));
+  const old = s.source();
+  s.setOnline(false);
+  old.emit("error");
+  s.advance(69_000);
+  assert.equal(s.sources.length, 1, "no ticket attempts while offline");
+  s.setOnline(true);
+  s.setOnline(true);
+  s.advance(1_000);
+  assert.equal(s.sources.length, 2);
+  assert.notEqual(chart.states.at(-1), "live", "network access does not fence the pool");
+  assert.equal(new URL(s.source().url, "https://blast.test").searchParams.get("resume"), CURVE + "~11:1:0:2");
+  s.source().hello();
+  s.source().fence(12);
+  assert.equal(chart.states.at(-1), "live");
+});
+
+test("an auxiliary subscription needs its admitted topic and its own reader baseline", async () => {
+  const sale = `0x${"77".repeat(32)}`;
+  const s = setup();
+  const prices = watcher([]);
+  const presale = watcher([]);
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: prices.listener });
+  s.hub.subscribe({ pools: [], presale: sale, expected: null, listener: presale.listener });
+  await settle();
+  const socket = s.source();
+  socket.hello();
+  assert.notEqual(prices.states.at(-1), "live", "a hello has no usable price");
+  if (socket.sets().length) socket.answer();
+  assert.notEqual(presale.states.at(-1), "live", "admission alone has no sale fence");
+  const price = { coin_type: SUI, as_of_ms: NOW, usd_price: "2" };
+  socket.emit("prices", { checkpoint: 20, prices: [price] });
+  socket.emit("hint", { type: "pong", presale_checkpoint: 20 });
+  assert.deepEqual([prices.states.at(-1), presale.states.at(-1)], ["live", "live"]);
+  socket.emit("status", { state: "recovering" });
+  assert.equal(presale.states.at(-1), "recovering");
+  socket.emit("prices", { checkpoint: 21, prices: [{ ...price, as_of_ms: NOW + 1 }] });
+  assert.equal(prices.states.at(-1), "live", "the separate display-price reader is healthy");
+  socket.emit("status", { state: "fresh" });
+  assert.notEqual(presale.states.at(-1), "live", "the old sale fence expired");
+  socket.emit("hint", { type: "pong", presale_checkpoint: 21 });
+  assert.equal(presale.states.at(-1), "live");
+  socket.emit("price_status", { ready: [] });
+  assert.equal(prices.states.at(-1), "recovering");
+  assert.equal(presale.states.at(-1), "live");
+  socket.emit("price_status", { ready: [SUI] });
+  assert.equal(prices.states.at(-1), "live");
+});
+
+test("a late price listener gets the held value before it is told the stream is live", async () => {
+  const s = setup();
+  const subscribe = () => {
+    const receipts: string[] = [];
+    s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: {
+      state: (state) => { if (state === "live") receipts.push(state); },
+      prices: ({ checkpoint, prices }) => receipts.push(checkpoint + ":" + prices[0]?.usd_price),
+    } });
+    return receipts;
+  };
+  const initial = subscribe();
+  const socket = s.source();
+  socket.hello();
+  socket.emit("prices", { checkpoint: 20, prices: [{ coin_type: SUI, as_of_ms: NOW, usd_price: "2" }] });
+  assert.deepEqual(initial, ["20:2", "live"]);
+
+  const late = subscribe();
+  await settle();
+  assert.deepEqual(late, ["20:2", "live"]);
+  assert.equal(s.sources.length, 1, "the current price is served without a replacement socket");
+  assert.deepEqual(socket.sets(), [], "the late listener does not spend another subscription");
+});
+
+test("shared tape does not accept a listener that pins another deployment", () => {
+  const s = setup();
+  assert.throws(() => s.hub.subscribe({ pools: [], swapCoin: SUI, expected, listener: watcher([]).listener }),
+    /shared coin tape does not support a custom deployment/);
+  assert.equal(s.sources.length, 0);
+});
+
+test("a sale admitted while the reader lags can take the next trade when the same reader advances", async () => {
+  const s = setup();
+  const sale = `0x${"77".repeat(32)}`;
+  s.hub.subscribe({ pools: [CURVE], expected, listener: watcher().listener });
+  const socket = s.source();
+  socket.hello();
+  socket.emit("status", { state: "stale" });
+  const states: MarketStreamState[] = [];
+  const fences: (number | null)[] = [];
+  const trades: string[] = [];
+  s.hub.subscribe({ pools: [], presale: sale, expected, listener: {
+    state: (state) => states.push(state),
+    presaleReady: (checkpoint) => fences.push(checkpoint),
+    presale: (frame) => trades.push(frame.cursor),
+  } });
+  await settle();
+  socket.answer();
+  socket.emit("hint", { type: "pong", presale_checkpoint: 20 });
+  assert.notEqual(states.at(-1), "live");
+  assert.ok(!fences.includes(20));
+  socket.emit("status", { state: "fresh" });
+  assert.equal(states.at(-1), "live");
+  assert.equal(fences.at(-1), 20);
+  socket.emit("presale", { type: "presale_pool_swap", presale_id: sale, cursor: "21:0:0:0",
+    timestamp_ms: NOW, coin_atoms: "10", quote_atoms: "2", pool_key: VENUE, side: "buy" });
+  assert.deepEqual(trades, ["21:0:0:0"]);
+});
+
+test("the coin tape restores recent fills quietly and cues the next visible fill once", async () => {
+  const market = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!;
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  const deliveries: { rows: string[]; fresh: string | null }[] = [];
+  const subscribe = () => s.hub.subscribe({ pools: [], swapCoin: market.coinType, expected: null, listener: {
+    state: (state) => states.push(state),
+    coinTape: (swaps, fresh) => deliveries.push({ rows: swaps.map((swap) => swap.cursor), fresh: fresh?.cursor ?? null }),
+  } });
+  const fill = (checkpoint: number, position: number): MarketCoinSwap => ({
+    coin_type: market.coinType,
+    cursor: [checkpoint, 1, position, 0].join(":"),
+    timestamp_ms: NOW + checkpoint,
+    venue: "cetus",
+    pool_id: "0x" + "2".repeat(64),
+    digest: "1".repeat(32),
+    sender: "0x" + "3".repeat(64),
+    side: "buy",
+    base_amount: "100",
+    quote_type: SUI,
+    quote_amount: "200",
+    usd_value: "2",
+  });
+  const hello = (source: Source) => {
+    source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, coin_tape: true });
+    assert.equal(source.sets().at(-1)?.swap_coin, market.coinType);
+    source.answer();
+  };
+  const snapshot = (socket: Source, checkpoint: number, part: number, last: boolean, swaps: MarketCoinSwap[]) => {
+    socket.emit("coin_tape", { kind: "snapshot", coin: market.coinType, checkpoint, from_checkpoint: 1, part, last, swaps });
+  };
+  const arrived = (socket: Source, swap: MarketCoinSwap) => socket.emit("coin_tape", { kind: "swap", swap });
+
+  subscribe();
+  await settle();
+  const previous = s.source();
+  hello(previous);
+  snapshot(previous, 20, 0, false, [fill(19, 2)]);
+  assert.equal(deliveries.length, 0);
+  assert.notEqual(states.at(-1), "live");
+  snapshot(previous, 20, 1, true, [fill(18, 1)]);
+  assert.deepEqual(deliveries, [{ rows: ["19:1:2:0", "18:1:1:0"], fresh: null }]);
+  assert.equal(states.at(-1), "live");
+
+  const late: string[] = [];
+  const listener = s.hub.subscribe({ pools: [], swapCoin: market.coinType, expected: null, listener: {
+    state: (state) => { if (state === "live") late.push(state); },
+    coinTape: (_swaps, fresh) => { late.push(fresh ? "fresh tape" : "cached tape"); },
+  } });
+  await settle();
+  assert.deepEqual(late, ["cached tape", "live"]);
+  listener.stop();
+
+  arrived(previous, fill(21, 1));
+  arrived(previous, fill(21, 1));
+  assert.equal(deliveries.length, 2);
+  assert.equal(deliveries.at(-1)?.fresh, "21:1:1:0");
+  s.setVisible(false);
+  arrived(previous, fill(22, 1));
+  assert.equal(deliveries.at(-1)?.fresh, null);
+  s.setVisible(true);
+
+  previous.emit("error");
+  assert.notEqual(states.at(-1), "live");
+  s.advance(RECONNECT_MIN_MS);
+  assert.notEqual(s.source(), previous);
+  const current = s.source();
+  hello(current);
+  const before = deliveries.length;
+  arrived(previous, fill(25, 2));
+  arrived(current, fill(25, 2));
+  assert.equal(deliveries.length, before, "the current socket must first restore its baseline");
+  snapshot(current, 25, 0, true, [fill(24, 1), fill(22, 1), fill(21, 1)]);
+  assert.deepEqual(deliveries.at(-1), { rows: ["24:1:1:0", "22:1:1:0", "21:1:1:0"], fresh: null });
+  assert.equal(states.at(-1), "live");
+  arrived(current, fill(24, 1));
+  arrived(current, fill(26, 1));
+  arrived(current, fill(26, 2));
+  arrived(current, fill(26, 2));
+  assert.equal(deliveries.length, before + 3);
+  assert.deepEqual(deliveries.slice(before + 1).map(({ fresh }) => fresh), ["26:1:1:0", "26:1:2:0"]);
+  assert.deepEqual(deliveries.at(-1)?.rows, ["26:1:2:0", "26:1:1:0", "24:1:1:0", "22:1:1:0", "21:1:1:0"]);
+
+  snapshot(current, 27, 1, true, [fill(26, 2)]);
+  assert.equal(states.at(-1), "recovering", "an invalid replacement cannot keep an older tape live");
+  arrived(current, fill(27, 1));
+  assert.equal(deliveries.length, before + 3);
+  snapshot(current, 28, 0, true, [fill(27, 1), fill(26, 2)]);
+  assert.deepEqual(deliveries.at(-1), { rows: ["27:1:1:0", "26:1:2:0"], fresh: null });
+
+  const setBefore = current.sets().length;
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: watcher([]).listener });
+  await settle();
+  assert.equal(current.sets().length, setBefore + 1);
+  const count = deliveries.length;
+  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
+  const walDeliveries: (readonly MarketCoinSwap[])[] = [];
+  const detour = s.hub.subscribe({ pools: [], swapCoin: wal.coinType, expected: null, listener: {
+    state: () => undefined,
+    coinTape: (swaps) => walDeliveries.push(swaps),
+  } });
+  await settle();
+  arrived(current, fill(29, 1));
+  assert.equal(deliveries.length, count, "the route in front is not watching DEEP");
+  detour.stop();
+  await settle();
+  current.answer();
+  assert.deepEqual(deliveries.at(-1), { rows: ["29:1:1:0", "27:1:1:0", "26:1:2:0"], fresh: null });
+  assert.equal(current.sets().length, setBefore + 1, "the held topic never left");
+  assert.deepEqual(walDeliveries, [], "WAL must not receive the held DEEP tape");
+  assert.equal(states.at(-1), "live");
+  arrived(current, fill(30, 1));
+  assert.equal(deliveries.at(-1)?.fresh, "30:1:1:0");
 });

@@ -132,9 +132,9 @@ test("a +N keeps its identity while the chart scrolls, so its open card stays op
 
 test("a wide candle next to a column counts as under it when the chart is zoomed in", () => {
   // The neighbour sits 30 px away: out of reach of a 24 px bubble on thin candles, under it once candles are 40 px wide.
-  const tall = [{ x: 30, top: px(30), bottom: px(25) }];
-  const thin = layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 2 })[0]!;
-  const wide = layoutBubbles([person(A, 0)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 20 })[0]!;
+  const tall = [{ x: 130, top: px(30), bottom: px(25) }];
+  const thin = layoutBubbles([person(A, 10)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 2 })[0]!;
+  const wide = layoutBubbles([person(A, 10)], place, 1_000, 400, SIZE, { spans: tall, halfBar: 20 })[0]!;
   assert.ok(thin.y > px(30), String(thin.y));
   assert.ok(gapOver(wide.y, px(30)) >= SIZE, String(wide.y));
 });
@@ -170,7 +170,7 @@ const overlaps = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.lef
 
 test("no two bubbles ever overlap, rings and +N included, however the trades fall", () => {
   // x = 0, 20, 30, 40: fixed 24 px bins would put bubbles 10 px apart.
-  const few = layoutBubbles([person(A, 0), person(B, 2), person(C, 3), person(D, 4)], place, 1_000, 400, SIZE);
+  const few = layoutBubbles([person(A, 10), person(B, 12), person(C, 13), person(D, 14)], place, 1_000, 400, SIZE);
   assert.equal(few.length, 4);
   // Busy charts: up to 40 wallets per bar on bars 1–12 px apart, prices anywhere on the plot, both bubble sizes.
   let seed = 7;
@@ -192,7 +192,7 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
     const columns = Map.groupBy(bubbles, (bubble) => bubble.x);
     for (const [x, column] of columns) {
       const xs = column.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).map((one) => placeAt(one).x);
-      assert.ok(x >= Math.min(...xs) && x <= Math.max(...xs), `round ${round}: column at ${x} is off its traders (${Math.min(...xs)}–${Math.max(...xs)})`);
+      assert.ok(x >= Math.max(size / 2 + 4, Math.min(...xs)) && x <= Math.max(size / 2 + 4, Math.max(...xs)), `round ${round}: column at ${x} is off its traders (${Math.min(...xs)}–${Math.max(...xs)})`);
     }
   }
 });
@@ -235,4 +235,22 @@ test("profiles build up from the lookup's answers, from the earliest trade they 
   assert.equal(rememberProfiles(seen, [{ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }]), seen);
   const wider = rememberProfiles(seen, [{ [`${A}:${T0}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }]);
   assert.equal(profileAt(wider, A, T0)?.callsign, "pilot");
+});
+
+for (const size of [18, 20]) for (const count of [6, 120]) {
+  test(`edge markers stay inside the plot without collisions (${size}px, ${count} traders)`, () => {
+    const width = 318;
+    const crowd = Array.from({ length: count }, (_, i) => person(`0x${i}`, i));
+    const bubbles = layoutBubbles(crowd, one => ({ x: Number(one.address?.slice(2)) % 3 === 0 ? 1 : Number(one.address?.slice(2)) % 3 === 1 ? width - 1 : width - 30, top: 200, bottom: 250 }), width, 400, size);
+    const boxes = bubbles.map(bubble => box(bubble, size));
+    for (const rect of boxes) assert.ok(rect.left >= 0 && rect.right <= width, JSON.stringify(rect));
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.equal(overlaps(boxes[i]!, boxes[j]!), false);
+    assert.equal(bubbles.flatMap(bubble => bubble.kind === "more" ? bubble.people : [bubble.person]).length, count);
+  });
+}
+
+test("trades in skipped intervals never attach to an earlier candle", () => {
+  const sparse = [bar(0), bar(10)];
+  const people = barPeople([trade(A, 0, "buy"), trade(B, 5, "sell"), trade(C, 10, "buy")], sparse, new Set(), undefined, "1m");
+  assert.deepEqual(new Set(people.map(one => one.address)), new Set([A, C]));
 });

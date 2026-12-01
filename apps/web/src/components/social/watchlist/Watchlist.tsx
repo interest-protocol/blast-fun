@@ -8,18 +8,17 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 
+import { useCaptureViewerScope } from "../SignInGate";
 import { signInHref } from "../sign-in-gate";
 import type { AccessTokenSource } from "../viewer-state-client";
-import { useViewerStateStore } from "../ViewerState";
 import { cachedWatchlistCalls } from "./watchlist-cache";
 import { WatchlistStore, type ToggleOutcome, type WatchlistCalls, type WatchlistRows, type WatchlistSnapshot } from "./watchlist-store";
 
 /**
  * The watchlist in the page (UI-12, OA-11). `SocialShell` mounts the
  * provider once; a signed-in viewer gets a store (a fresh one for another
- * callsign), a visitor none. Stars read the ids once per viewer; the right
- * column's card reads its rows when it mounts, and again after a star or a
- * presale follow changes.
+ * session or account), a visitor none. Stars read the ids once per viewer; the right
+ * column's card reads its rows when it mounts, and again after a star changes.
  */
 const WatchlistContext = createContext<WatchlistStore | null>(null);
 const NO_TOKEN: AccessTokenSource = () => Promise.resolve(null);
@@ -34,21 +33,14 @@ export function WatchlistProvider({
   children,
 }: Readonly<{ signedIn: boolean; viewerKey: string; getAccessToken?: AccessTokenSource; calls?: WatchlistCalls; children: ReactNode }>) {
   const client = useAppQueryClient();
-  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client));
+  const captureViewer = useCaptureViewerScope();
+  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client), captureViewer);
   const [held, setHeld] = useState(() => ({ key: viewerKey, store: make() }));
   // Another viewer: a fresh store, keeping the tree (React's derived-state pattern).
   if (held.key !== viewerKey) setHeld({ key: viewerKey, store: make() });
   useEffect(() => {
     held.store.setOptions({ getAccessToken: getAccessToken ?? NO_TOKEN });
   }, [held.store, getAccessToken]);
-  // The card lists followed presales too (OA-17): every follow written on the page reaches it.
-  const viewerState = useViewerStateStore();
-  useEffect(() => {
-    if (!viewerState) return;
-    return viewerState.subscribeFollowWrites((target, following) => {
-      if (target.kind === "presale") held.store.followChanged(target.presale_id, following);
-    });
-  }, [viewerState, held.store]);
   return <WatchlistContext value={signedIn && held.key === viewerKey ? held.store : null}>{children}</WatchlistContext>;
 }
 
@@ -84,7 +76,7 @@ type StarTarget = Pick<SocialPresaleSummary, "presale_id" | "name"> & Partial<So
  * the sign-in sheet (`/sign-in?next=` without the shell). A refusal puts
  * the star back and says so (OA-13).
  */
-export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; toggle: () => void }> {
+export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; pending: boolean; toggle: () => void }> {
   const store = useContext(WatchlistContext);
   const snapshot = useWatchlistSnapshot();
   const run = useShellActions();
@@ -103,7 +95,7 @@ export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; toggl
       else if (outcome === "failed") toast("Couldn’t update your watchlist", { sub: "Nothing changed. Try again." });
     });
   }, [store, presale, run, router, pathname, toast]);
-  return { on, toggle };
+  return { on, pending: store?.isPending(presale.presale_id) ?? false, toggle };
 }
 
 export type { WatchlistRows, WatchlistSnapshot };

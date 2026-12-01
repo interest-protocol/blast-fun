@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { gateCookieName, mintGateToken, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "server-only")
@@ -8,7 +9,8 @@ registerHooks({
     return next(specifier, context);
   },
 });
-const { bondingHeroRead } = await import("./bonding.ts");
+const { bondingHeroRead, readBondingCatalogSeed } = await import("./bonding.ts");
+const { SITE_ORIGIN } = await import("#web/lib/site.ts");
 const { handleDiscoveryRequest } = await import("@blast/server/modules/launchpad-discovery/resource.ts");
 const { discoveryFixtureEngine } = await import("../../../../../packages/server/test/fixtures/modules/launchpad-discovery/fixture-engine.ts");
 const { FIXTURE_TIMESTAMP_MS } = await import("../../../../../packages/server/test/fixtures/modules/launchpad-contract/fixtures.ts");
@@ -88,4 +90,65 @@ test("a slow backend leaves the hero to the browser instead of holding the page"
   assert.equal(await reads(stalled, 50).read(), null);
   assert.equal(await reads(stalledBody, 50).read(), null);
   assert.ok(Date.now() - started < 1_000);
+});
+
+
+const gateKeys = rotatingGateKeys("fixture-only-key".padEnd(32, "-"), null);
+const gate = { keys: gateKeys, cronSecret: null };
+const cookieName = gateCookieName(new URL(SITE_ORIGIN).protocol === "https:");
+
+function catalogDocument(token = mintGateToken(gateKeys)) {
+  return new Headers({
+    "sec-fetch-dest": "document",
+    "x-vercel-forwarded-for": "192.0.2.1",
+    cookie: `private=value; ${cookieName}=${token}`,
+    authorization: "Bearer private",
+  });
+}
+
+test("the default Bonding seed uses one public catalog read only for gated document visits", async () => {
+  const requests: Request[] = [];
+  const relay = (request: Request) => {
+    requests.push(request);
+    return handleDiscoveryRequest(request, engine);
+  };
+  const document = catalogDocument();
+  for (const [name, value] of [
+    ["rsc", "1"],
+    ["next-router-prefetch", "1"],
+    ["next-router-segment-prefetch", "/bonding"],
+    ["sec-purpose", "prefetch;prerender"],
+  ]) {
+    const prefetch = new Headers(document);
+    prefetch.set(name, value);
+    assert.equal(await readBondingCatalogSeed(prefetch, { relay, gate }), null);
+  }
+  const firstVisit = new Headers(document);
+  firstVisit.delete("cookie");
+  const expired = mintGateToken(gateKeys, Date.now() - 3 * 60 * 60 * 1_000);
+  assert.equal(await readBondingCatalogSeed(new Headers(), { relay, gate }), null);
+  assert.equal(await readBondingCatalogSeed(firstVisit, { relay, gate }), null);
+  assert.equal(await readBondingCatalogSeed(catalogDocument("invalid"), { relay, gate }), null);
+  assert.equal(await readBondingCatalogSeed(catalogDocument(expired), { relay, gate }), null);
+  assert.equal(await readBondingCatalogSeed(document, { relay, gate: { ...gate, keys: null } }), null);
+  assert.equal(requests.length, 0);
+
+  const seed = await readBondingCatalogSeed(document, { relay, gate });
+  assert.equal(seed?.answer.section.state, "available");
+  assert.ok(seed?.answer.section.provenance?.timestampMs);
+  assert.equal(requests.length, 1);
+  const [request] = requests;
+  const url = new URL(request!.url);
+  assert.equal(url.pathname + url.search, "/api/launchpad/discovery?catalog=bonding&sort=progress&q=&limit=12");
+  assert.equal(request!.headers.get("x-vercel-forwarded-for"), "192.0.2.1");
+  assert.equal(request!.headers.has("cookie"), false);
+  assert.equal(request!.headers.has("authorization"), false);
+});
+
+test("the browser retains the catalog read on an unavailable or slow seed", { timeout: 5_000 }, async () => {
+  const document = catalogDocument();
+  const options = { gate, deadlineMs: 50 };
+  assert.equal(await readBondingCatalogSeed(document, { ...options, relay: async () => Response.json({}, { status: 503 }) }), null);
+  assert.equal(await readBondingCatalogSeed(document, { ...options, relay: async () => Response.json({}) }), null);
+  assert.equal(await readBondingCatalogSeed(document, { ...options, relay: () => new Promise<Response>(() => {}) }), null);
 });

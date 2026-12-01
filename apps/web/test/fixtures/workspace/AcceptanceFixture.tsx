@@ -7,7 +7,7 @@ import { queryKeys } from "../../../src/lib/query/keys.ts";
 import { SocialViewerProvider } from "../../../src/components/social/SignInGate.tsx";
 import { CreateVesting } from "../../../src/components/vesting/CreateVesting.tsx";
 import { PortfolioView } from "../../../src/components/social/portfolio/PortfolioView.tsx";
-import { ProfileInvitesLoading } from "../../../src/components/social/profile/ProfileInvites.tsx";
+import { ProfileRailLoading } from "../../../src/components/social/profile/ProfileRailLoading.tsx";
 import { LaunchRewardsSkeleton } from "../../../src/components/social/launch-rewards/LaunchRewardsSkeleton.tsx";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import { Button } from "../../../src/components/blast-ui/Button.tsx";
@@ -36,7 +36,7 @@ export function AcceptanceFixture({ initial }: { initial: Record<string, string 
     <SocialViewerProvider signedIn={phase !== "pending" && phase !== "visitor"} sessionPending={phase === "pending"} callsign={phase === "pending" ? null : "fixture-reader"} getAccessToken={token}>
       <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn viewer={{ accountId: "fixture-reader", callsign: "fixture-reader", displayName: "Fixture reader", avatarUrl: null, verified: false }}>
         <div data-fixture-controls=""><Button onClick={() => setPhase("ready")}>Resolve session</Button><Button onClick={() => setPhase("pending")}>Pending session</Button><Button onClick={() => setShellPref("amountsHidden", true)}>Hide amounts</Button></div>
-        {initial.surface === "portfolio" ? <Portfolio /> : initial.surface === "skeletons" ? <><ProfileInvitesLoading /><LaunchRewardsSkeleton label="Loading launchpad creator fees" line="Creator fees" figures={["Earned", "Claimed", "Unclaimed"]} /></> : <CreateVesting />}
+        {initial.surface === "portfolio" ? <Portfolio /> : initial.surface === "skeletons" ? <><ProfileRailLoading /><LaunchRewardsSkeleton label="Loading launchpad creator fees" line="Creator fees" figures={["Earned", "Claimed", "Unclaimed"]} /></> : <CreateVesting />}
       </AppShell>
     </SocialViewerProvider>
   </div></QueryProvider>;

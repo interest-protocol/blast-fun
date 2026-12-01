@@ -63,9 +63,10 @@ const PAGE_SQL = `
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
   LEFT JOIN social_account_identities i ON i.account_id = n.actor_account_id
-  JOIN ${SHOWN_PRESALES} p ON p.presale_id = n.presale_id
+  LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = n.presale_id
   LEFT JOIN ${displayPriceOf("p.sale_token", "n.kind = 'call_up'")} price ON TRUE
   WHERE n.account_id = $1
+    AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL)
     AND ($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))
     AND ${STILL_NAMED}
   ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
@@ -82,7 +83,7 @@ const UNREAD_ROWS = `social_notifications n
     WHERE n.account_id = $1 AND n.read_at IS NULL
       AND n.notification_id > ${READ_THROUGH}
       AND ${STILL_NAMED}
-      AND EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.presale_id = n.presale_id)`;
+      AND (n.kind = 'referral_paid' OR EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.presale_id = n.presale_id))`;
 
 const UNREAD_SQL = `
   SELECT count(*)::int AS unread FROM (SELECT 1 FROM ${UNREAD_ROWS} LIMIT ${NOTIFICATION_UNREAD_CAP}) AS unread`;
