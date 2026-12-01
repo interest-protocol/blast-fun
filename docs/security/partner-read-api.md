@@ -418,12 +418,13 @@ same response fields, USD units, observation time, and null handling.
 
 ## Automated release gate
 
-Vercel's build command runs `test:partner-live`, builds the candidate, then runs
-`check:partner-live -- --built`. A failed check exits nonzero **before Vercel
+The merge queue runs `test:partner-live`. Vercel's build command builds the
+candidate, then runs `check:partner-live -- --built`. A failed check exits nonzero **before Vercel
 publishes the deployment**. The check starts that exact compiled app on a private
 loopback port using the deployment's real database/indexer configuration. It does
 not test the previous production version and mistake that result for candidate
-coverage. This applies to production and preview builds; unconfigured data
+coverage. This applies to every Vercel build (dev and production; Git-triggered
+previews are off); unconfigured data
 sources fail the gate rather than silently skipping it.
 
 The gate also requires partner-key requests to representative unversioned social

@@ -1,15 +1,15 @@
 # Partner API release check
 
-Vercel's mandatory web build runs `test:partner-live`, compiles Next, then runs
-`check:partner-live -- --built`. Keep all three steps enabled. The live check
+The merge queue runs `test:partner-live`. Vercel's web build compiles Next, then
+runs `check:partner-live -- --built`. Keep both steps enabled. The live check
 issues and revokes UUID-scoped release fixtures, runs primary-database cleanup,
 and exercises the actual reference and playground at `https://docs.blast.fun`.
 Run it only with authorization for that registry and fixture cleanup.
 
 Generic feature previews (deployment target `preview`)
 are always UI-only (#490). They skip the live check, log
-`{"skipped":"ui_only_feature_preview"}` instead of a pass, and publish. Every
-pushed branch builds there with its own build scripts and `next.config.ts`, so a
+`{"skipped":"ui_only_feature_preview"}` instead of a pass, and publish. Git pushes no
+longer build on Vercel, but a branch deployed there on purpose builds with its own build scripts and `next.config.ts`, so a
 preview build can read anything in its environment. A feature preview build
 given `PRESALE_ADMIN_TOKEN` or `CRON_SECRET` (generic or branch-scoped) fails
 with `preview_operator_credential` rather than run with it. That guard only
