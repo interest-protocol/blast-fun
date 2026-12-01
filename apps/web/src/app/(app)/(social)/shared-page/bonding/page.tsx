@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { BondingScreen } from "#web/components/social/bonding/BondingScreen.tsx";
 import { readSharedBondingHero } from "#web/lib/backend-api/bonding.ts";
+import { webConfig } from "#web/lib/server-config.ts";
 
 /**
  * The shared copy of `/bonding` (docs/security/page-cache.md). The proxy sends
@@ -15,5 +16,12 @@ export const revalidate = 10;
 export const metadata: Metadata = { title: "Bonding curves", alternates: { canonical: "/bonding" } };
 
 export default async function SharedBondingPage() {
-  return <BondingScreen hero={await readSharedBondingHero()} />;
+  const hero = await readSharedBondingHero();
+  // A failed read on a rebuild keeps the last good copy instead of storing an
+  // empty hero for every visitor. The build itself still stores one, so a
+  // backend outage never fails a deploy; the next rebuild replaces it.
+  if (hero === null && !webConfig().building) {
+    throw new Error("The shared /bonding copy kept its last good version: the backend read failed.");
+  }
+  return <BondingScreen hero={hero} />;
 }

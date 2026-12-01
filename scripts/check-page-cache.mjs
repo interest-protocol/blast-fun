@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks a deployed site's shared page copies (docs/security/page-cache.md):
 //   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family bonding
+// U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
 import { randomUUID } from "node:crypto";
@@ -65,11 +66,25 @@ report("U1", served(first.response) && !hasNonce(first.response),
 
 // U2: a request with any cookie off the allowlist is never a stored copy and keeps its nonce.
 for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1"]) {
-  const anonymous = await page();
+  await page();
   const personal = await page({ cookie });
-  report("U2", !served(personal.response) && hasNonce(personal.response) && !anonymous.body.includes("synthetic"),
+  report("U2", !served(personal.response) && hasNonce(personal.response),
     `${cookie.split("=")[0]}: x-vercel-cache=${cache(personal.response)} nonce=${hasNonce(personal.response)}`);
 }
+
+// U2: the twin address itself answers 404 to a signed-in visitor, and its flight payload to everyone.
+const twin = `/shared-page${path}`;
+for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["payload", ".rsc", {}]]) {
+  const response = await fetch(origin + twin + suffix, { headers, redirect: "manual" });
+  report("U2", response.status === 404, `${twin}${suffix} ${label}: status=${response.status}`);
+}
+
+// U4: a client navigation or prefetch (the router's fetch says Sec-Fetch-Dest: empty) takes the strict page.
+const navigation = { rsc: "1", "sec-fetch-dest": "empty" };
+await page(navigation, `?_rsc=${randomUUID().slice(0, 5)}`);
+const routed = await page(navigation, `?_rsc=${randomUUID().slice(0, 5)}`);
+report("U4", !served(routed.response) && !routed.body.includes("shared-page"),
+  `navigation: x-vercel-cache=${cache(routed.response)} twin segment=${routed.body.includes("shared-page")}`);
 
 // U3: each stored answer carries its own freshly signed gate cookie, and it opens the API.
 const one = await warm();

@@ -13,6 +13,10 @@ The proxy (`apps/web/src/proxy.ts`, `sharedPageAnswer`) decides. A page request
 is anonymous when all of these hold (`isAnonymousPageRequest`):
 
 - the method is GET or HEAD;
+- it is a document load: `Sec-Fetch-Dest` is `document` or absent. A client
+  navigation or prefetch sends `empty` and always takes the strict page in v1.
+  (Next hides `?_rsc=` and its router headers from the proxy, so this header
+  is the one that tells them apart);
 - there is no query string at all;
 - there is no `Authorization` header;
 - every cookie is on a fixed allowlist: the gate cookie (`__Host-blast_gate`,
@@ -27,8 +31,9 @@ allowlist of request headers to it (`anonymousRequestHeaders`) and answers
 with the nonce-free policy. Every other request goes to today's route
 untouched, with a fresh nonce.
 
-The twin addresses answer 404 to every request that would not have been sent
-there anyway (a signed-in visitor, a query, the switch off, an unknown twin).
+The twin addresses, and their `.rsc` flight payloads, answer the 404 page to
+every request that would not have been sent there anyway (a signed-in visitor,
+a query, a client navigation, the switch off, an unknown twin).
 An anonymous request that asks for a twin address directly gets the same
 stored copy it would get through the rewrite. So it does not matter whether a
 rewrite re-enters the proxy.
@@ -51,8 +56,15 @@ Rules for twins (also in `apps/web/AGENTS.md`):
 
 - read no viewer data, cookie, request header or query;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
-  hand-over page; needed before a coin, profile or post family goes on);
+  hand-over page; needed before a coin, profile or post family goes on). A
+  twin throws when its backend read fails, so a rebuild keeps the last good
+  copy; only the build itself stores an empty copy, so an outage never fails a
+  deploy;
 - share the page body with the strict route; only the input differs.
+
+A stored copy can be up to `revalidate` seconds old, and older for the first
+visitor after a quiet spell. The live numbers on it refetch at once after
+load; check the first paint live before switching a family on.
 
 ## Content Security Policy
 
@@ -72,9 +84,15 @@ signed gate cookie to the answer.
 
 `page_cache.eligible` (one-line JSON log, sampled at 10%) records each request
 for a public page in a family: `family`, `eligible` (anonymous by the rule
-above), and `kind` (`document`, or `rsc` for a client navigation, which carries
-`?_rsc=` and is never anonymous in v1). It runs with the switch off, so the
+above), and `kind` (`document`, or `rsc` for a client navigation or prefetch, which is
+never anonymous in v1). It runs with the switch off, so the
 real anonymous share is known before any family is on.
+
+## Switch values
+
+An unknown name in `BLAST_PAGE_CACHE` throws when the config is read. The
+build prerenders the twin through that config, so a typo fails the deploy, not
+the live site.
 
 ## Rollback
 
@@ -89,9 +107,11 @@ pass or fail line per check and exits with the number of failures:
 
 - U1: a second anonymous request is served from the stored copy, with no nonce;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce;
+  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
+  its `.rsc` payload to everyone;
 - U3: two stored answers carry two different gate cookies, and the cookie opens
   the API;
+- U4 (request rule only): a client navigation is never a stored copy;
 - U5: a query string always takes the strict page;
 - U8: request headers (`referer`, `sec-purpose`, `x-nonce`,
   `content-security-policy`, `x-blast-profile-rewrite`, odd `accept` and

@@ -68,10 +68,23 @@ function cookieNames(header: string): string[] {
 
 type PageRequest = Readonly<{ method: string; search: string; headers: Headers }>;
 
-/** GET or HEAD, no query, no credentials, and only allowlisted cookies. */
+/**
+ * A document load, or a client navigation or prefetch (`rsc`). Next strips
+ * `?_rsc=` and its router headers before the proxy runs and restores them
+ * after, so the proxy tells them apart by the browser's `Sec-Fetch-Dest`: a
+ * router fetch sends `empty`. No header (a crawler, curl) counts as a document.
+ */
+export function pageRequestKind(headers: Headers): "document" | "rsc" {
+  const destination = headers.get("sec-fetch-dest");
+  return destination === null || destination === "document" ? "document" : "rsc";
+}
+
+/** A GET or HEAD document load with no query, no credentials, and only allowlisted cookies. */
 export function isAnonymousPageRequest({ method, search, headers }: PageRequest): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   if (search !== "") return false;
+  // v1: client navigations and prefetches always take the strict page.
+  if (pageRequestKind(headers) !== "document") return false;
   if (headers.has("authorization")) return false;
   return cookieNames(headers.get("cookie") ?? "").every((name) => ANONYMOUS_COOKIES.has(name));
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -40,7 +41,9 @@ test("a page request is anonymous only with no query, no credential and only all
   assert.ok(isAnonymousPageRequest(request({ cookie: "blast_gate=a" })));
   assert.ok(!isAnonymousPageRequest(request({}, "POST")));
   assert.ok(!isAnonymousPageRequest(request({}, "GET", "?ref=kai")));
-  assert.ok(!isAnonymousPageRequest(request({}, "GET", "?_rsc=1")));
+  assert.ok(isAnonymousPageRequest(request({ "sec-fetch-dest": "document" })));
+  // Next hides `?_rsc=` and the router headers from the proxy; a router fetch still says `empty`.
+  assert.ok(!isAnonymousPageRequest(request({ "sec-fetch-dest": "empty" })));
   assert.ok(!isAnonymousPageRequest(request({ authorization: "Bearer x" })));
   for (const cookie of ["privy-token=x", "blast_member=1", "blast_strict=1", "__Host-blast_gate=a; unknown=1", "blast.home=x"]) {
     assert.ok(!isAnonymousPageRequest(request({ cookie })), cookie);
@@ -57,4 +60,22 @@ test("a shared copy's render is forwarded only allowlisted request headers", () 
   assert.deepEqual([...forwarded.keys()].sort(), [
     "accept", "accept-language", "host", "user-agent", "x-forwarded-proto", "x-prerender-revalidate", "x-vercel-forwarded-for",
   ]);
+});
+
+test("every twin route is built with no request and reads the backend only through readShared* readers", () => {
+  const appRoot = new URL("../../app/", import.meta.url);
+  const twins = globSync("**/shared-page/**/page.tsx", { cwd: appRoot });
+  assert.ok(twins.length > 0, "the /bonding twin exists");
+  for (const twin of twins) {
+    const source = readFileSync(new URL(twin, appRoot), "utf8");
+    assert.match(source, /export const dynamic = "force-static";/, twin);
+    assert.match(source, /export const revalidate = \d+;/, twin);
+    assert.doesNotMatch(source, /next\/headers|searchParams|cookies\(|headers\(/, `${twin}: reads no request`);
+    // Backend reads go through the `readShared*` readers, which sign SHARED_RENDER_ADDRESS.
+    for (const [, names] of source.matchAll(/import \{([^}]*)\} from "#web\/lib\/backend-api\//g)) {
+      for (const name of names!.split(",").map((part) => part.trim()).filter(Boolean)) {
+        assert.match(name, /^readShared/, `${twin}: ${name}`);
+      }
+    }
+  }
 });

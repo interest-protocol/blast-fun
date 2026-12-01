@@ -22,6 +22,7 @@ import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
 import {
   anonymousRequestHeaders,
   isAnonymousPageRequest,
+  pageRequestKind,
   pageCacheFamily,
   SHARED_PAGE_PREFIX,
   sharedPagePublicPath,
@@ -173,7 +174,7 @@ const PAGE_DECISIONS: ReadonlySet<MissionControlRouteDecision> = new Set(["allow
  * unless the request would have been sent there anyway, so it does not
  * matter whether a rewrite re-enters the proxy. Null: today's routing.
  */
-function sharedPageAnswer(request: NextRequest, nonce: string): NextResponse | null {
+function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-found" | null {
   const { pathname, search } = request.nextUrl;
   const internal = pathname === SHARED_PAGE_PREFIX || pathname.startsWith(`${SHARED_PAGE_PREFIX}/`);
   const publicPath = internal ? sharedPagePublicPath(pathname) : pathname;
@@ -187,7 +188,7 @@ function sharedPageAnswer(request: NextRequest, nonce: string): NextResponse | n
     observeMetric("page_cache.eligible", {
       family: family!,
       eligible: anonymous,
-      kind: request.headers.has("rsc") ? "rsc" : "document",
+      kind: pageRequestKind(request.headers),
     }, { sampleRate: 0.1 });
   }
   const twin = anonymous ? sharedPageTwin(publicPath!) : null;
@@ -198,12 +199,12 @@ function sharedPageAnswer(request: NextRequest, nonce: string): NextResponse | n
     target.pathname = twin;
     return applyBrowserSecurity(NextResponse.rewrite(target, forwarded), null);
   }
-  return internal ? applyBrowserSecurity(notFound(pathname), nonce) : null;
+  return internal ? "render-not-found" : null;
 }
 
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
-  const shared = sharedPageAnswer(request, nonce);
-  if (shared) return shared;
+  const shared = sharedPageAnswer(request);
+  if (shared instanceof NextResponse) return shared;
   const requestHeaders = new Headers(request.headers);
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
@@ -212,7 +213,8 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", headers["Content-Security-Policy"]);
 
-  const decision = decideMissionControlRoute(
+  // A twin address asked for by anyone the proxy would not send there gets the 404 page.
+  const decision = shared ?? decideMissionControlRoute(
     request.nextUrl.pathname,
     isBlastExperienceEnabled(),
     isSocialEnabled(),
@@ -274,6 +276,8 @@ export const config = {
     "/mission-control/:path*",
     "/card/:path*",
     "/coin/:path*",
+    // A twin's flight payload (`.rsc`) has an extension; it answers 404 like the twin.
+    "/shared-page/:path*",
     "/launch/:path*",
     "/presale/:path*",
     "/sign-in/:path*",

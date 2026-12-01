@@ -56,6 +56,8 @@ export type WebConfig = Readonly<{
   timingDrain: TimingDrainConfig | null;
   /** `BLAST_PAGE_CACHE`: the page families whose anonymous visits get a shared copy. Empty by default. */
   pageCache: ReadonlySet<PageCacheFamily>;
+  /** `next build` is prerendering (`NEXT_PHASE`): a shared copy then stores even a failed read, so an outage never fails a deploy. */
+  building: boolean;
 }>;
 
 /**
@@ -84,6 +86,8 @@ export function parseWebConfig(environment: Environment): WebConfig {
     liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),
     pageCache: parsePageCacheFamilies(environment.BLAST_PAGE_CACHE),
+    // Next's PHASE_PRODUCTION_BUILD, set by `next build` before it prerenders.
+    building: environment.NEXT_PHASE === "phase-production-build",
   };
 }
 
