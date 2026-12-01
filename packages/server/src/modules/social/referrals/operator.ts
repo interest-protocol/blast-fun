@@ -1,6 +1,9 @@
+import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
+import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { SUI_ADDRESS_INPUT_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { referralMonthSchema, referralPaymentAssetSchema } from "@blast/core/modules/social/referrals/contracts.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -10,7 +13,6 @@ import { fullnodeTransferLookup } from "../coins/runtime.ts";
 import type { TransferLookup } from "../coins/route.ts";
 import { transferVerdict } from "../coins/transfers.ts";
 import { socialOperatorCommand } from "../operator/framework.ts";
-import { socialMainnetClient } from "../route-kit/shared-runtime.ts";
 
 const address = z.string().regex(SUI_ADDRESS_INPUT_PATTERN).transform((value) => normalizeSuiAddress(value));
 const digestSchema = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
@@ -221,6 +223,10 @@ export function referralPaymentBatch(lookup: TransferLookup) {
   });
 }
 
-const payoutLookup = fullnodeTransferLookup(() => socialMainnetClient("social.referral-payment"));
+const payoutLookup = fullnodeTransferLookup(() => {
+  const baseUrl = mainnetNodeUrl(process.env);
+  if (!baseUrl) throw new OperatorError("OPERATOR_UNAVAILABLE");
+  return new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", fetch: boundedFetch(8_000) });
+});
 export const REFERRAL_PAYMENT_RECORD = referralPaymentRecord(payoutLookup);
 export const REFERRAL_PAYMENT_BATCH = referralPaymentBatch(payoutLookup);
