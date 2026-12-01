@@ -15,7 +15,10 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { BackBar } from "../profile/BackBar.tsx";
 import { SignInLink, useSocialViewer } from "../SignInGate";
+import { InviteesList } from "./InviteesList.tsx";
 import { MonthlyReferrals } from "./MonthlyReferrals.tsx";
+import styles from "./InvitesPage.module.css";
+
 const UNAVAILABLE = "Referral payments couldn’t load";
 const noToken = async () => null;
 
@@ -29,7 +32,16 @@ export function InvitesPage() {
   } else if (callsign === null) {
     content = <EmptyState action={<ButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</ButtonLink>} framed title="Finish setting up your account" />;
   } else {
-    content = <ReferralStatementView callsign={callsign} getAccessToken={getAccessToken ?? noToken} />;
+    const token = getAccessToken ?? noToken;
+    content = (
+      <div className={styles.layout}>
+        <section aria-labelledby="invite-payments-title">
+          <h2 className={styles.heading} id="invite-payments-title">Payments</h2>
+          <ReferralStatementView callsign={callsign} getAccessToken={token} />
+        </section>
+        <InviteesList callsign={callsign} getAccessToken={token} key={callsign} />
+      </div>
+    );
   }
 
   return (
