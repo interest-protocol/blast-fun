@@ -54,6 +54,47 @@ const overview = z
   );
 type Overview = z.infer<typeof overview>;
 
+const publicCoins = new Set([
+  "0x2::sui::SUI",
+  `0x${"0".repeat(63)}2::sui::SUI`,
+  "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+  "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+]);
+
+export function publicOverview({
+  through,
+  trade_volume,
+  revenue,
+  recorded_accounts,
+}: Overview) {
+  const quoteVolume = (entries: typeof trade_volume.total) =>
+    entries.filter(({ quote_coin_type }) => publicCoins.has(quote_coin_type));
+  const quoteRevenue = <Amount>(entries: Record<string, Amount> = {}) =>
+    Object.fromEntries(
+      Object.entries(entries).filter(([token]) =>
+        publicCoins.has(token.slice(4)),
+      ),
+    );
+  return {
+    through,
+    trade_volume: {
+      ...trade_volume,
+      total: quoteVolume(trade_volume.total),
+      recent_days: trade_volume.recent_days.map(({ date, volume }) => ({
+        date,
+        volume: quoteVolume(volume),
+      })),
+    },
+    revenue: revenue.map(({ days, published_days, assets, asset_ranges }) => ({
+      days,
+      published_days,
+      assets: quoteRevenue(assets),
+      asset_ranges: asset_ranges && quoteRevenue(asset_ranges),
+    })),
+    recorded_accounts,
+  };
+}
+
 export function createOverviewReader(
   token: string,
   { fetcher = fetch, now = Date.now } = {},

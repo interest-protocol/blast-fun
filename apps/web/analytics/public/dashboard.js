@@ -367,13 +367,7 @@ async function refresh() {
   try {
     const response = await fetch("/api/overview", {
       signal: AbortSignal.timeout(8000),
-      cache: "no-store",
     });
-    if (response.status === 401) {
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- This standalone Node app has no Next router.
-      location.assign("/");
-      return;
-    }
     if (!response.ok) throw new Error();
     render(await response.json());
   } catch {
