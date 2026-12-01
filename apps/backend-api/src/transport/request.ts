@@ -45,8 +45,14 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
     return unauthorizedCron();
   }
   if (path === ANALYTICS_OVERVIEW_PATH) {
-    return analyticsTarget(request, search, options) ??
-      { path, operator: null, privateContract, cronContract };
+    return (
+      analyticsTarget(request, search, options) ?? {
+        path,
+        operator: null,
+        privateContract,
+        cronContract,
+      }
+    );
   }
   if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     const operator = operatorTarget(request, path, options);
