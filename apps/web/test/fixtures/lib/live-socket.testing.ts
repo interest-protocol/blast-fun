@@ -55,14 +55,14 @@ export class FakeLiveSocket {
   }
 
   /** The `set` frames the tab sent, parsed. */
-  sets(): { seq: number; pools: string[]; price_coins: string[]; presale: string | null }[] {
+  sets(): { seq: number; pools: string[]; price_coins: string[]; presale: string | null; swap_coin?: string | null }[] {
     return this.sent.map((text) => JSON.parse(text) as { op?: string }).filter((frame) => frame.op === "set") as ReturnType<FakeLiveSocket["sets"]>;
   }
 
   /** Answers the newest `set` with the topics it asked for. */
   answerSet(): void {
-    const { seq, pools, price_coins, presale } = this.sets().at(-1)!;
-    this.emit("set", { seq, ok: true, held: { pools, price_coins, presale } });
+    const { seq, pools, price_coins, presale, swap_coin } = this.sets().at(-1)!;
+    this.emit("set", { seq, ok: true, held: { pools, price_coins, presale, swap_coin: swap_coin ?? undefined } });
   }
 }
 

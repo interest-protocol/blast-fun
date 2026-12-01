@@ -58,3 +58,29 @@ test("only a hint's selecting fields cross, and a malformed frame carries no hin
   assert.equal(hintOf({ type: "metadata", coin: COIN, cursor: "10:2" }), null);
   for (const type of ["trade", "pool_created", "lifecycle", "snapshot", "holders", "coin_market", undefined]) assert.equal(hintOf({ type, coin: COIN, checkpoint: 1, kinds: ["trade"] }), null, String(type));
 });
+
+test("an indexed presale commitment carries the exact quote and time without exposing the actor", () => {
+  const sale = `0x${"a".repeat(64)}`;
+  const sui = `0x${"0".repeat(63)}2::sui::SUI`;
+  const base = {
+    type: "activity",
+    activity_id: "350570128:33:0:0",
+    kind: "presale_commit",
+    presale_id: sale,
+    timestamp_ms: 1795976843167,
+    quote_atoms: "2000000000",
+    quote_type: sui,
+  };
+  assert.deepEqual(hintOf({ ...base, usd: null, actor: sale, venue: "cetus" }), base);
+  assert.deepEqual(
+    hintOf({ ...base, presale_id: null, coin_type: COIN }),
+    { type: "activity", activity_id: base.activity_id },
+  );
+});
+
+test("a trade can carry a known venue and chain event time", () => {
+  const base = { type: "activity", activity_id: "350570128:33:0:0", kind: "trade_buy", coin_type: COIN };
+  const details = { venue: "blast_curve", timestamp_ms: 1795976843167 };
+  assert.deepEqual(hintOf({ ...base, ...details }), { ...base, ...details });
+  assert.deepEqual(hintOf({ ...base, venue: "unknown", timestamp_ms: "1795976843167" }), base);
+});

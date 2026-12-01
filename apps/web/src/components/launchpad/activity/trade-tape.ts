@@ -51,10 +51,10 @@ export function createTradeTape(feed: Pick<ActivityFeed, "state" | "subscribe">,
       const state = feed.state();
       const activity = shownActivity(state);
       const display = listDisplay(activity);
-      if (display.kind === "rows") {
-        return { rows: display.view.rows.filter(isActivityTrade), quiet: Boolean(display.stale || activity.newer) };
-      }
-      return state.live.length ? { rows: state.live.filter(isActivityTrade), quiet: false } : null;
+      const rows = (display.kind === "rows" ? display.view.rows : state.live).filter(isActivityTrade);
+      if (display.kind !== "rows" && !rows.length) return null;
+      return { rows, quiet: rows[0]?.position !== state.latestFreshTrade ||
+        (display.kind === "rows" && Boolean(display.stale || activity.newer)) };
     },
   }, RECENT_TRADES_LIMIT, ports, seedRows);
 }
@@ -74,6 +74,7 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
   let snapshot = initial;
   let ready = false;
   let focused = false;
+  let quietThrough: string | null = null;
   let cancelBeat: (() => void) | null = null;
   let stopWatching: (() => void) | null = null;
   const listeners = new Set<() => void>();
@@ -85,10 +86,28 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
     for (const listener of listeners) listener();
   }
 
+  function publishWithoutSlide(settled: readonly Row[], latest: readonly Row[], quiet: boolean) {
+    ready = true;
+    cancelBeat?.();
+    cancelBeat = null;
+    if (focused) {
+      if (quiet && latest[0]) quietThrough = latest[0].position;
+      publish(settled, null, null, false);
+      return;
+    }
+    quietThrough = null;
+    const head = settled[0];
+    const next = latest[0];
+    const entering = !quiet && next && (!head || compareEventCursors(next.position, head.position) > 0 || snapshot.entering === next.position)
+      ? next.position : null;
+    publish(latest, entering, null, false);
+  }
+
   function sync() {
     const activity = feed.state();
     if (!activity) {
       ready = false;
+      quietThrough = null;
       publish([], null, null, false);
       return;
     }
@@ -98,13 +117,7 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
     const head = settled[0];
     const quiet = !ready || activity.quiet;
     if (quiet || ports.instant()) {
-      ready = true;
-      cancelBeat?.();
-      cancelBeat = null;
-      const entering = !quiet && !focused && latest[0] &&
-        (!head || compareEventCursors(latest[0].position, head.position) > 0 || snapshot.entering === latest[0].position)
-        ? latest[0].position : null;
-      publish(focused ? settled : latest, entering, null, false);
+      publishWithoutSlide(settled, latest, quiet);
       return;
     }
 
@@ -113,8 +126,11 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
       return;
     }
     // Only the newest four can wait. Play those oldest first so a busy feed stays current.
-    const next = latest.slice(0, RECENT_TRADES_LIMIT).findLast((row) => !head || compareEventCursors(row.position, head.position) > 0);
+    const after = quietThrough && (!head || compareEventCursors(quietThrough, head.position) > 0)
+      ? quietThrough : head?.position;
+    const next = latest.slice(0, RECENT_TRADES_LIMIT).findLast((row) => !after || compareEventCursors(row.position, after) > 0);
     if (!next) {
+      quietThrough = null;
       publish(latest, null, null, false);
       return;
     }
@@ -123,7 +139,10 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
       cancelBeat = null;
       sync();
     }, T3);
-    publish([next, ...settled].slice(0, limit), next.position, settled[limit - 1] ?? null, true);
+    const through = quietThrough;
+    const baseline = through ? latest.filter((row) => compareEventCursors(row.position, through) <= 0) : settled;
+    quietThrough = null;
+    publish([next, ...baseline].slice(0, limit), next.position, baseline[limit - 1] ?? null, true);
   }
 
   return {
@@ -145,6 +164,7 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
         cancelBeat?.();
         cancelBeat = null;
         focused = false;
+        quietThrough = null;
         ready = false;
         snapshot = initial;
       };

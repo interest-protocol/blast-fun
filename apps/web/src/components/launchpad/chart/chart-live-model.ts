@@ -9,7 +9,7 @@ import type { StreamChartPage } from "./chart-client.ts";
 import type { ChartRequest } from "./chart-model.ts";
 
 type Envelope = Readonly<{ cursor: string; checkpoint: number; timestampMs: number; poolKey: string; provenance: Provenance }>;
-export type ChartFrame = Envelope & (
+export type ChartFrame = Envelope & { historical?: true } & (
   | Readonly<{ type: "trade"; trade: PoolTrade }>
   | Readonly<{ type: "candle_closed"; candle: Candle; interval: CandleInterval }>
   | Readonly<{ type: "lifecycle" }>

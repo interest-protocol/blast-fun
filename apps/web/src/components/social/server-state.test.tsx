@@ -677,6 +677,19 @@ async function lifecycleHarness(random = 0.5) {
   return { client, reads, pending, due, at, off, stop, signal: (hint: Omit<FreshnessHint, "atMs">) => signal({ atMs: now, ...hint }) };
 }
 
+test("ordinary presale commitments reconcile public data without refreshing a viewer wallet", async () => {
+  const { reads, pending, due, off, stop, signal } = await lifecycleHarness();
+  try {
+    for (let i = 0; i < 20; i++) signal({ cause: "hint", presaleId: OPEN,
+      commitment: { presaleId: OPEN, cursor: `1:0:0:${i}`, quoteAtoms: "2000000000", quoteType: "0x2::sui::SUI", timestampMs: 100_000 } });
+    await due(100_500);
+    assert.deepEqual(reads, { sale: 2, wallet: 1 });
+    assert.ok(![...pending.values()].some((timer) => timer.at === 105_500));
+    await due(133_100);
+    assert.deepEqual(reads, { sale: 3, wallet: 1 });
+  } finally { off(); stop(); }
+});
+
 test("lifecycle bursts coalesce, stagger reads, and clean up every scheduled refresh", async () => {
   const { reads, pending, due, off, stop, signal } = await lifecycleHarness();
   for (let i = 0; i < 20; i++) signal({ cause: "hint", presaleId: OPEN, lifecycle: "migrated" });

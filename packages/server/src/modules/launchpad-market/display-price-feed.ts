@@ -69,6 +69,8 @@ export function committedDisplayPrices(expected: ExpectedDeployment): DisplayPri
 type Subscriber = {
   coins: readonly string[];
   send: (frame: DisplayPriceFrame) => void;
+  status: (ready: readonly string[]) => void;
+  missing: string;
   last: Map<string, DisplayPrice>;
 };
 /** One subscriber's handle: `update` changes its coins in place, so kept coins are not sent again. */
@@ -102,9 +104,9 @@ export class DisplayPriceFeed {
     return new Set(limitedPriceCoins([...this.#coins(), ...coins])).size <= MARKET_STREAM_BUDGET.maxPriceCoins - CREATE_QUOTE_TYPES.size;
   }
 
-  subscribe(coins: readonly string[], send: Subscriber["send"]): DisplayPriceSubscription | undefined {
+  subscribe(coins: readonly string[], send: Subscriber["send"], status: Subscriber["status"]): DisplayPriceSubscription | undefined {
     if (!coins.length || !this.admits(coins)) return;
-    const subscriber: Subscriber = { coins, send, last: new Map() };
+    const subscriber: Subscriber = { coins, send, status, missing: "", last: new Map() };
     this.#subscribers.add(subscriber);
     this.#schedule();
     return {
@@ -132,6 +134,13 @@ export class DisplayPriceFeed {
     }, Math.max(0, this.#nextReadAt - performance.now()));
   }
 
+  #coverage(subscriber: Subscriber, prices: ReadonlyMap<string, DisplayPrice>): void {
+    const missing = subscriber.coins.filter((coin) => !prices.has(coin)).join(",");
+    if (missing === subscriber.missing) return;
+    subscriber.missing = missing;
+    subscriber.status(subscriber.coins.filter((coin) => prices.has(coin)));
+  }
+
   async #sample(): Promise<void> {
     const read = new AbortController();
     this.#read = read;
@@ -144,7 +153,9 @@ export class DisplayPriceFeed {
       if (read.signal.aborted || frame.checkpoint < this.#checkpoint) return;
       this.#checkpoint = frame.checkpoint;
       const current = new Map(frame.prices.map((price) => [price.coin_type, price]));
-      for (const { coins, send, last } of this.#subscribers) {
+      for (const subscriber of this.#subscribers) {
+        const { coins, send, last } = subscriber;
+        this.#coverage(subscriber, current);
         const changed = coins.flatMap((coin) => {
           const price = current.get(coin);
           const previous = last.get(coin);
@@ -157,7 +168,10 @@ export class DisplayPriceFeed {
         if (changed.length) send({ checkpoint: frame.checkpoint, prices: changed });
       }
     } catch {
-      if (!read.signal.aborted) delay = RETRY_INTERVAL_MS;
+      if (!read.signal.aborted) {
+        delay = RETRY_INTERVAL_MS;
+        for (const subscriber of this.#subscribers) this.#coverage(subscriber, new Map());
+      }
     } finally {
       this.#read = undefined;
       this.#nextReadAt = performance.now() + delay;

@@ -4,9 +4,9 @@ import { useEffect, useEffectEvent } from "react";
 import type { PresaleMarketFrame } from "@blast/core/modules/live/presale-market-frames.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 
-export function usePresaleMarketStream(presale: string, receive: (frame: PresaleMarketFrame) => void, onReady?: (checkpoint: number | null) => void) {
-  const accept = useEffectEvent((frame: PresaleMarketFrame) => {
-    if (!document.hidden) receive(frame);
+export function usePresaleMarketStream(presale: string, receive: (frame: PresaleMarketFrame, historical?: boolean) => void, onReady?: (checkpoint: number | null) => void) {
+  const accept = useEffectEvent((frame: PresaleMarketFrame, historical?: boolean) => {
+    if (!document.hidden) receive(frame, historical);
   });
   const ready = useEffectEvent((checkpoint: number | null) => onReady?.(checkpoint));
 
@@ -15,7 +15,7 @@ export function usePresaleMarketStream(presale: string, receive: (frame: Presale
       pools: [],
       presale,
       expected: null,
-      listener: { state: () => {}, presale: (frame) => accept(frame), presaleReady: (live) => ready(live) },
+      listener: { state: () => {}, presale: (frame, historical) => accept(frame, historical), presaleReady: (live) => ready(live) },
     });
     return () => subscription?.stop();
   }, [presale]);

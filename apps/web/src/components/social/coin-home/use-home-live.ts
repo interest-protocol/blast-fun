@@ -106,7 +106,14 @@ export function useHomeLive(
       const trade = hintTrade(hint);
       if (trade) queue(trade);
     }) : undefined;
-    const onVisibility = () => { visibleSince = Date.now(); };
+    const onVisibility = () => {
+      visibleSince = Date.now();
+      if (document.hidden) {
+        window.clearTimeout(flush);
+        flush = undefined;
+        collected = [];
+      }
+    };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       disposed = true;

@@ -199,7 +199,6 @@ function useChartViewControls({
   request: historyRequest,
   hidden,
   pending,
-  updates,
   emptyMessage,
   livePreset = false,
   currentPrice,
@@ -222,8 +221,6 @@ function useChartViewControls({
   request: ChartRequest;
   hidden: readonly ChartSourceName[];
   pending: boolean;
-  /** Current streaming/recovery state, or null for a static chart. */
-  updates: string | null;
   emptyMessage?: string;
   livePreset?: boolean;
   currentPrice?: string | null;
@@ -242,7 +239,7 @@ function useChartViewControls({
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, updates, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
+  return { source, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
 }
 
 function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -328,7 +325,7 @@ function priceSource(
 
 export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Readonly<{ compact?: boolean }>) {
   const view = useChartViewControls(props);
-  const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, updates, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
+  const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
   if (props.compact) return <CompactChart view={view} />;
   return (
     <div className={styles.chart} {...view.timing}>
@@ -346,8 +343,6 @@ export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Re
 
       {geometry && !marketCap && exactDecimal(quoteUsd) ? <p className={styles.note}>USD prices use the current {source.quoteSymbol} rate.</p> : null}
       {missingPriceUnits ? <p className={styles.note}>Price units couldn’t load.</p> : null}
-      {/* The status region stays, empty and with no height, so a screen reader hears the note when it comes. */}
-      <p className={styles.note} role="status">{updates}</p>
 
       <ChartSourcePages view={view} />
     </div>
@@ -420,11 +415,11 @@ function ChartFilters({ view }: Readonly<{ view: ReturnType<typeof useChartViewC
 }
 
 function ChartSourcePages({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
-  const { sources, shown, label, source, quoteUsd, request, controls, updates } = view;
-  return <>{sources.map(({ name, section }) => shown(name) ? <SourceCandles key={name} name={name} section={section} label={label(name)} source={source} quoteUsd={quoteUsd} request={request} range={controls.range} waiting={controls.range === "live" && updates !== null} /> : null)}</>;
+  const { sources, shown, label, source, quoteUsd, request, controls } = view;
+  return <>{sources.map(({ name, section }) => shown(name) ? <SourceCandles key={name} name={name} section={section} label={label(name)} source={source} quoteUsd={quoteUsd} request={request} range={controls.range} /> : null)}</>;
 }
 
-function SourceCandles({ name, section, label, source, quoteUsd, request, range, waiting }: Readonly<{
+function SourceCandles({ name, section, label, source, quoteUsd, request, range }: Readonly<{
   name: ChartSourceName;
   section: SourceState | null;
   label: string;
@@ -432,7 +427,6 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range,
   quoteUsd?: string | null;
   request: ChartRequest;
   range: ChartRange;
-  waiting: boolean;
 }>) {
   const empty = name === "curve" ? "No bonding-curve trades in this range." : `No ${label} swaps in this range.`;
   return (
@@ -442,7 +436,7 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range,
         state={displayState(section, range)}
         subject={`${label} candles`}
         loading={`Loading ${label.toLowerCase()} candles…`}
-        empty={waiting ? "Waiting for trade updates." : empty}
+        empty={empty}
         recovery="Chart history refreshes automatically."
       >
         {(page) => {
@@ -601,15 +595,15 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <Switch checked={traders} onCheckedChange={setTraders} />
         </label>}
       </div>
-    </>} status={<StreamNotice view={view} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>;
 
 }
 
-function CompactChartFrame({ head, notices, status, timing, children }: Readonly<{
-  head?: ReactNode; notices?: ReactNode; status?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
+function CompactChartFrame({ head, notices, timing, children }: Readonly<{
+  head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
 }>) {
   const chart = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -622,7 +616,6 @@ function CompactChartFrame({ head, notices, status, timing, children }: Readonly
       <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
       <div className={styles.plotNotices}>{notices}</div>
     </div>
-    {status}
   </div>;
 }
 
@@ -636,7 +629,6 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     const stage = plot.current;
     const page = frame?.closest("[data-coin-page]");
     if (!phone || !frame || !toolbar || !stage || !page) return;
-    const status = frame.querySelector<HTMLElement>("[data-stream-notice]");
     let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
@@ -647,11 +639,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const before = plotBounds.top + window.scrollY;
       const bar = dock.getBoundingClientRect().height;
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      const statusBounds = status?.getBoundingClientRect();
-      const after = Math.max(0,
-        toolbar.getBoundingClientRect().bottom - plotBounds.bottom,
-        statusBounds && statusBounds.height > 0 ? statusBounds.bottom - plotBounds.bottom : 0,
-      );
+      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom);
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
     const resize = new ResizeObserver(measure);
@@ -667,7 +655,6 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     waiting.observe(page, { childList: true, subtree: true });
     attachDock();
     resize.observe(toolbar);
-    if (status) resize.observe(status);
     if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
     // Headings and other rows before the plot can wrap without resizing the chart itself.
     for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
@@ -704,26 +691,9 @@ function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartCon
   </span>;
 }
 
-/** The live stream's state ("Trade updates delayed." while the tab's socket is refused or reconnecting); an empty Live chart says it in its own empty state instead. */
-function streamNotice({ geometry, updates, controls }: ChartViewControls) {
-  return geometry || controls.range !== "live" ? updates : null;
-}
-
-/**
- * Connection health stays below the plot. A quiet last trade does not establish a healthy stream.
- */
-function StreamNotice({ view }: Readonly<{ view: ChartViewControls }>) {
-  const notice = streamNotice(view);
-  return <p className={`${styles.note} ${styles.streamStatus}`} role="status" data-stream-notice="">{notice}</p>;
-}
-
-/**
- * A source failure and its retry stay above the time axis. Connection health has a separate footer.
- */
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
-  const notice = streamNotice(view);
-  const hint = view.geometry && !alert && !notice ? chartHint(view) : null;
+  const hint = view.geometry && !alert ? chartHint(view) : null;
   return <div className={styles.alertSlot} role="status">
     {alert ? <p className={`${styles.note} ${styles.alertCard}`}>{alert}</p>
       : hint ? <p className={`${styles.note} ${styles.alertCard}`} data-chart-hint="">{hint}</p> : null}
@@ -772,9 +742,6 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
     </EmptyState>
   );
   if (view.emptyMessage) return <EmptyState className={state} title={view.emptyMessage} />;
-  if (view.controls.range === "live" && view.updates) {
-    return <EmptyState className={state} role="status" title={view.updates}>The chart refreshes automatically.</EmptyState>;
-  }
   // Said as the next move: the next trade starts the chart, and a quiet range opens onto every trade in one tap.
   return view.controls.range === "all"
     ? <EmptyState className={state} title="Chart starts with the next trade" />

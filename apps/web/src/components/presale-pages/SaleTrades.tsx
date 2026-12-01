@@ -3,6 +3,7 @@
 import { hashKey, keepPreviousData, replaceEqualDeep, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { PresaleMarketTrade } from "@blast/core/modules/live/presale-market-frames.ts";
 import { n } from "@blast/core/modules/presale/presentation.ts";
@@ -54,6 +55,7 @@ type TradeRead = Readonly<{
   checkpoint: number;
   receivedAt: number | null;
   streamed?: string;
+  venue?: string;
   /** Whether the window holds any trade at all, dust included: the totals are never filtered. */
   traded: boolean;
 }>;
@@ -97,11 +99,10 @@ function tradeArrival(previous: TradeRead | undefined, rows: TradeRead["rows"], 
   const latest = previous?.rows[0];
   const order = latest ? compareEventCursors(head.position, latest.position) : 1;
   if (order === 0 && previous?.receivedAt != null) return previous.receivedAt;
-  if (order < 0 || !hint?.trade || document.hidden) return null;
+  if (order < 0 || !hint?.trade?.timestampMs || !solidFresh(hint.trade.timestampMs, Date.now()) || document.hidden) return null;
   // A poll can paint the trade before its hint is read. Only an indexed row can cue.
   const cursor = hint.trade.cursor;
-  return (head.position === cursor || (order > 0 && rows.some((row) => row.position === cursor)))
-    ? performance.now() : null;
+  return head.position === cursor ? performance.now() : null;
 }
 
 function createSaleTape(client: QueryClient, key: ReturnType<typeof queryKeys.home.presaleTrades>) {
@@ -109,7 +110,7 @@ function createSaleTape(client: QueryClient, key: ReturnType<typeof queryKeys.ho
   return createRecentTradeTape({
     state() {
       const read = client.getQueryData<TradeRead>(key);
-      return read ? { rows: read.rows, quiet: false } : null;
+      return read ? { rows: read.rows, quiet: read.receivedAt === null } : null;
     },
     subscribe(sync) {
       return client.getQueryCache().subscribe((event) => {
@@ -147,7 +148,8 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const rows = tradeRows(page);
       const visibleHint = target && target.atMs > hiddenAt.current ? target : undefined;
       const traded = page.totals.buyers + page.totals.sellers > 0;
-      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded };
+      const venue = rows[0]?.position === target?.trade?.cursor ? target?.trade?.venue : undefined;
+      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded, venue };
     },
     structuralSharing(oldData, newData) {
       const previous = oldData as TradeRead | undefined;
@@ -162,13 +164,15 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const rows = ahead.length
         ? [...next.rows, ...ahead].sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, Math.max(LIMIT, next.rows.length))
         : next.rows;
+      const head = rows[0]?.position;
+      const previousHead = head !== undefined && head === previous.rows[0]?.position;
+      const nextHead = head !== undefined && head === next.rows[0]?.position;
       return replaceEqualDeep(previous, {
         ...next,
         rows,
         streamed: previous.streamed,
-        receivedAt: rows[0] && rows[0].position === previous.rows[0]?.position
-          ? previous.receivedAt ?? next.receivedAt
-          : next.receivedAt,
+        venue: (nextHead ? next.venue : undefined) ?? (previousHead ? previous.venue : undefined),
+        receivedAt: (previousHead ? previous.receivedAt : null) ?? (nextHead ? next.receivedAt : null),
       });
     },
     // Switching the filter keeps the list on screen until the other read answers.
@@ -178,7 +182,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
     retryDelay: NEW_POSTS_MIN_GAP_MS,
   }, client);
 
-  usePresaleMarketStream(presaleId, (frame) => {
+  usePresaleMarketStream(presaleId, (frame, historical) => {
     if (frame.type !== "presale_trade") return;
     client.setQueryData<TradeRead>(key, (previous) => {
       const known = previous?.rows ?? [];
@@ -193,8 +197,11 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
         rows: [row, ...known].sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, Math.max(LIMIT, known.length)),
         clockMs: previous?.clockMs ?? 0,
         checkpoint: previous?.checkpoint ?? -1,
-        receivedAt: newer ? performance.now() : previous?.receivedAt ?? null,
+        receivedAt: newer
+          ? !historical && !document.hidden && solidFresh(frame.timestamp_ms, Date.now()) ? performance.now() : null
+          : previous?.receivedAt ?? null,
         streamed: latest,
+        venue: newer ? frame.venue : previous?.venue,
         traded: true,
       };
     });
@@ -268,6 +275,7 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
   const chart = useMemo(() => {
     // The Last-trade pill skips dust, as the trades list does.
     const event = data?.rows.find((row) => !isHomeTradeUnderDollar(row.event.quote))?.event;
+    const isHead = event?.activity_id === data?.rows[0]?.position;
     const quote = event?.quote;
     return {
       // Coin activity can span venues and cannot price a candle for a specific pool.
@@ -279,9 +287,8 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
         side: event.kind === "trade_buy" ? "buy" as const : "sell" as const,
         quoteAmount: BigInt(quote?.atoms ?? 0),
       } : null,
-      receivedAt: data?.receivedAt ?? null,
-      // Before the first trade, the sale's quote, so the headline reserves its full width. A trade with
-      // an unknown quote shows only its direction.
+      receivedAt: isHead ? data?.receivedAt ?? null : null,
+      venue: isHead ? data?.venue : undefined,
       ...(event ? {
         decimals: quote?.quote_symbol ? quote.quote_decimals : null,
         symbol: quote?.quote_symbol ?? "",

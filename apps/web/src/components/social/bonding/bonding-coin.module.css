@@ -46,7 +46,8 @@
 .priceChange[data-direction="up"] { color: var(--up); }
 .priceChange[data-direction="down"] { color: var(--down); }
 /* The label and the last trade each have their own line, so a price arriving or growing never moves them. */
-.marketPrice > span:first-child, .marketPrice > [data-chart-last-trade="headline"] { flex-basis: 100%; }
+.marketPrice > span:first-child { flex-basis: 100%; }
+.marketPrice > [data-chart-last-trade="headline"] { display: inline-flex; align-self: center; }
 .marketPrice strong { font-family: var(--display); font-size: 2.25rem; font-weight: 650; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .priceHold { display: inline-grid; min-width: 0; }
 .priceHold > * { grid-area: 1 / 1; }
@@ -151,7 +152,7 @@
   .identity[data-compact] .byline { padding-block-start: .125rem; }
   .identity[data-compact] .byline > :not(:global(.status)) { display: none; }
   /* The price explains itself on a phone; the label stays for screen readers, and the currency switch keeps the price's line. */
-  .marketPrice > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .marketPrice > span:first-child:not([data-chart-last-trade], [data-solid-activity]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .marketChart > .marketPriceRow { padding-block-end: .5rem; }
   /*
    * Under the chart's controls, on the same left edge: the move on its own line, the holder's line, then the
@@ -164,7 +165,6 @@
   .chartFoot > .byline :global([data-ui-size]) { --control-height: max(44px, 2.75rem); --control-pad-start: 0; --control-pad-end: 0; color: var(--ink-2); }
   /* The move and holder's line read under the chart here, so the price row's copies step aside and it keeps one line. */
   .marketChart > .marketPriceRow .priceChange, .marketChart > .marketPriceRow .holderLine { display: none; }
-  /* Keep the last trade age visible so an inactive chart cannot look current. */
   .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; grid-template-areas: "market" "details"; }
   .layout[data-no-market] { grid-template-areas: "details"; }
   .market { gap: 0.75rem; }
@@ -311,11 +311,12 @@
   .terminalHeader .coinName { column-gap: .25rem; }
 }
 
-/* Trade age shares the price caption; the full trade belongs in the chart and Trades list. */
+/* The age stays on the caption line while the trade amount sits beside the headline figure. */
 .headerPrice .marketPrice > span:first-child { flex-basis: auto; order: -2; }
-.headerPrice .marketPrice > :global([data-chart-last-trade]) { display: inline-flex; flex: 0 1 auto; order: -1; margin: 0; gap: 0; }
+.headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { display: contents; }
+.headerPrice :global([data-chart-last-trade="headline"]) > time { order: -1; }
 .headerPrice .marketPrice::before { content: ""; flex-basis: 100%; order: 0; }
-.headerPrice .marketPrice > strong, .headerPrice .priceHold { order: 1; }
+.headerPrice .marketPrice > strong, .headerPrice .priceHold, .headerPrice .marketPrice :global([data-solid-activity]) { order: 1; }
 @container (width >= 30rem) and (width < 48rem) {
   .headerExtra .creator { display: none; }
   .headerDescription { display: none; }
