@@ -213,9 +213,10 @@ or malformed client identity is refused at ingress rather than sharing an
 The web app signs the visitor's address into every backend relay call
 (`frontendClientAddress`, `packages/core/src/modules/backend-api/frontend-ingress.ts`).
 It signs `x-vercel-forwarded-for`, the address Vercel saw connect, and nothing
-else. Relays drop every address claim a client can write itself
+else. The two relay gateways drop every address claim a client can write itself
 (`CLIENT_ADDRESS_HEADERS`: `Forwarded`, `X-Forwarded-For`, `X-Real-IP`,
-`CF-Connecting-IP` and `x-blast-cloudflare-key`) before forwarding. The site
+`CF-Connecting-IP` and `x-blast-cloudflare-key`) before forwarding; the
+partner API's anonymous read drops the two Cloudflare names itself. The site
 does not sit behind Cloudflare, so a `CF-Connecting-IP` on a request was
 written by the client.
 

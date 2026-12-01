@@ -156,6 +156,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   const requestHeaders = new Headers(request.headers);
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
+  const plainHeaders = new Headers(requestHeaders);
   const headers = browserSecurityHeaders(nonce);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", headers["Content-Security-Policy"]);
@@ -176,7 +177,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
     );
   }
   if (decision === "allow" && PRERENDERED_PAGES.has(request.nextUrl.pathname)) {
-    return applyBrowserSecurity(NextResponse.next(), null);
+    return applyBrowserSecurity(NextResponse.next({ request: { headers: plainHeaders } }), null);
   }
   if (decision === "allow") {
     return applyBrowserSecurity(
