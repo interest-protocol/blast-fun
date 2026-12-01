@@ -1,48 +1,78 @@
 "use client";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
-import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { compareExact, exactAtoms, fixedExact, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { ButtonLink, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import styles from "./MonthlyReferrals.module.css";
 
 const monthFormatter = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
 const fullMonthFormatter = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
+function payoutAmount(atoms: string, decimals: number) {
+  const amount = exactAtoms(atoms, decimals);
+  if (!amount) return null;
+  const cents = unitsAt(amount, 2, "floor");
+  const rounded = compareExact(amount, { n: cents, scale: 2 }) > 0;
+  return { rounded, text: groupDigits(fixedExact({ n: rounded ? cents + 1n : cents, scale: 2 }, 2)) };
+}
+
 export function MonthlyReferrals({ months }: Readonly<{ months: readonly ReferralReceipt[] }>) {
   const { explorer } = useDevicePrefs();
   if (!months.length) return <EmptyState framed title="No referral payments yet" />;
 
   return (
-    <ul className={`card ${styles.months}`} role="list" aria-label="Monthly referral payments">
+    <ul className={styles.months} role="list" aria-label="Monthly referral payments">
       {months.map(({ month, payment }) => {
-        const assets = payment.assets ?? [{ amount_atoms: payment.amount_atoms, decimals: 9, symbol: "SUI" }];
-        const values = assets.flatMap(({ amount_atoms, decimals, symbol }) => {
-          const amount = exactAtoms(amount_atoms, decimals);
-          return amount ? [`${groupedExact(amount, amount.scale)} ${symbol}`] : [];
-        });
-        if (!values.length) return null;
+        const assets = payment.assets ?? [{
+          coin_type: SUI_COIN_TYPE,
+          amount_atoms: payment.amount_atoms,
+          decimals: 9,
+          symbol: "SUI",
+        }];
         const date = new Date(`${month}-01T00:00:00Z`);
         const label = fullMonthFormatter.format(date);
-        const value = values.join(" · ");
         const href = explorerTransactionUrl(explorer, payment.digest);
         return (
-          <li key={month} className={styles.month}>
-            <time dateTime={month} title={label}>{monthFormatter.format(date)}</time>
-            {href ? (
-              <ButtonLink
-                aria-label={`${label}: ${value} paid. View transaction`}
-                href={href}
-                rel="noopener noreferrer"
-                size="lg"
-                target="_blank"
-                variant="ghost"
-              >
-                {value}
-              </ButtonLink>
-            ) : <span>{value}</span>}
+          <li key={month}>
+            <details className={`card ${styles.month}`}>
+              <DisclosureSummary aria-label={`${label} paid`} className={styles.summary}>
+                <span><time dateTime={month}>{monthFormatter.format(date)}</time> paid</span>
+              </DisclosureSummary>
+              <div className={styles.panel}>
+                <dl className={styles.coins}>
+                  {assets.map(({ coin_type, amount_atoms, decimals, symbol }) => {
+                    const amount = payoutAmount(amount_atoms, decimals);
+                    if (!amount) return null;
+                    return (
+                      <div key={coin_type}>
+                        <dt>{symbol}</dt>
+                        <dd>
+                          {amount.rounded ? <><span aria-hidden="true">≈ </span><span className="sr">Approximately </span></> : null}
+                          {amount.text}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+                {href ? (
+                  <ButtonLink
+                    aria-label={`View ${label} payout transaction`}
+                    className={styles.transaction}
+                    href={href}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                    variant="ghost"
+                  >
+                    View transaction <ExternalIcon />
+                  </ButtonLink>
+                ) : null}
+              </div>
+            </details>
           </li>
         );
       })}

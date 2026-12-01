@@ -1,30 +1,63 @@
 .months {
-  max-inline-size: 40rem;
+  display: grid;
+  gap: var(--s2);
+  max-inline-size: 30rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.month {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .25rem .75rem;
-  min-block-size: 2.75rem;
-  padding: .25rem .875rem;
-  font-variant-numeric: tabular-nums;
+.month .summary[data-ui-button][data-ui-disclosure][data-ui-variant] {
+  --control-height: 3rem;
+  --control-pad-start: 1rem;
+  --control-pad-end: 1rem;
+  inline-size: 100%;
+  color: var(--ink);
+  text-align: start;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.month + .month {
+.panel {
+  margin-inline: 1rem;
   border-block-start: 1px solid var(--hair);
 }
 
-.month a[data-ui-button] {
-  max-inline-size: 100%;
-  block-size: auto;
-  min-block-size: 2.75rem;
-  white-space: normal;
-  text-align: end;
+.coins {
+  margin: 0;
+  padding-block: .375rem;
+  border-block-end: 1px solid var(--hair);
+  font-variant-numeric: tabular-nums;
+}
+
+.coins > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .75rem;
+  padding-block: .4375rem;
+}
+
+.coins dt {
+  color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.coins dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.transaction[data-ui-button] {
+  --control-height: 2.75rem;
+  --control-pad: 0rem;
+  display: flex;
+  justify-content: flex-start;
+  inline-size: 100%;
+}
+
+.transaction > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
