@@ -111,8 +111,7 @@ export function issueGateCookie(request: Request, keys: GateKeys, now: number = 
 /**
  * The `Set-Cookie` a page answer carries: a fresh gate cookie when `request`
  * has none, an invalid one, or one older than `GATE_REFRESH_AFTER_SECONDS`;
- * null otherwise. The proxy calls it for page requests it answers itself, and
- * the page Worker (`apps/edge`) for the pages it serves from the edge cache.
+ * null otherwise. The proxy calls it for every page request it answers.
  */
 export function pageGateSetCookie(request: Request, keys: GateKeys, now: number = Date.now()): string | null {
   const issuedAt = requestGateIssuedAt(request, keys, now);

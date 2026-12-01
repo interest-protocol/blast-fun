@@ -37,7 +37,7 @@ test("production parses to the namespace and site origin the backend signs again
     hints: null,
     quotaNamespace: "b6bde0c65d448fa89f77f3eb6e1b43f7d3d8866f72bde7dd4d18d0b5c0d190b8",
     siteOrigin: "https://www.blast.test",
-    ingress: { vercel: true, localRun: false, cloudflareKey: null },
+    ingress: { vercel: true, localRun: false },
   });
 });
 
@@ -64,7 +64,7 @@ test("outside production every relay value is optional", () => {
     hints: null,
     quotaNamespace: null,
     siteOrigin: "https://www.blast.fun",
-    ingress: { vercel: true, localRun: false, cloudflareKey: null },
+    ingress: { vercel: true, localRun: false },
   });
 });
 
