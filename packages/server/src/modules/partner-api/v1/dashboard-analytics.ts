@@ -1,3 +1,4 @@
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { DAY_SECONDS } from "@blast/core/modules/defillama/contracts.ts";
@@ -40,6 +41,67 @@ type AccountCounts = {
   monthly: string;
   unique_total: string;
 };
+
+const tradingAccountsSql = `SELECT
+    counts.daily, counts.weekly, counts.monthly, counts.repeat_30d
+  FROM chain_read_v1.watermark AS cut
+  CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE latest >= $3::bigint)::text AS daily,
+      count(*) FILTER (WHERE latest >= $4::bigint)::text AS weekly,
+      count(*)::text AS monthly,
+      count(*) FILTER (WHERE trading_days >= 2)::text AS repeat_30d
+    FROM (
+      SELECT max(a.timestamp_ms) AS latest, count(DISTINCT a.timestamp_ms / 86400000) AS trading_days
+      FROM chain_read_v1.activity AS a
+      JOIN public.social_wallet_owners AS owner ON owner.address = a.actor
+      JOIN public.social_accounts AS account ON account.account_id = owner.account_id
+      WHERE a.checkpoint BETWEEN $1::bigint AND cut.market_checkpoint
+        AND a.timestamp_ms >= $5::bigint AND a.timestamp_ms < $2::bigint
+        AND a.kind IN ('trade_buy','trade_sell') AND a.venue = 'blast_curve'
+        AND account.deleted_at IS NULL
+        AND greatest(owner.linked_at, account.created_at) <= to_timestamp(a.timestamp_ms / 1000.0)
+      GROUP BY owner.account_id
+    ) AS accounts
+  ) AS counts
+  WHERE cut.network = 'mainnet' AND cut.market_timestamp_ms >= $2::bigint`;
+
+type TradingAccounts = Pick<AccountCounts, "daily" | "weekly" | "monthly"> & {
+  repeat_30d: string;
+};
+
+assertChainReadThroughViews(tradingAccountsSql);
+
+async function readTradingAccounts(through: string) {
+  const firstCheckpoint = runtimeConfig().defillama?.profile.first_checkpoint;
+  if (!firstCheckpoint) return null;
+  const end = Date.parse(`${through}T00:00:00Z`) + dayMs;
+  const counts = await withTransaction(
+    replicaPool(),
+    async (database) =>
+      (
+        await database.read<TradingAccounts>(tradingAccountsSql, [
+          firstCheckpoint,
+          end,
+          end - dayMs,
+          end - 7 * dayMs,
+          end - 30 * dayMs,
+        ])
+      ).rows[0],
+    {
+      label: "analytics.trading_accounts",
+      timeouts: { statementTimeoutMs: 1_500 },
+      signal: AbortSignal.timeout(2_500),
+    },
+  );
+  return counts
+    ? {
+        daily: Number(counts.daily),
+        weekly: Number(counts.weekly),
+        monthly: Number(counts.monthly),
+        repeat_30d: Number(counts.repeat_30d),
+      }
+    : null;
+}
 
 async function readRecordedAccounts(through: string) {
   const end = Date.parse(`${through}T00:00:00Z`) + dayMs;
@@ -84,7 +146,10 @@ let accountCache:
   | {
       through: string;
       retryAt: number;
-      read: ReturnType<typeof readRecordedAccounts>;
+      read: Promise<{
+        recorded_accounts: Awaited<ReturnType<typeof readRecordedAccounts>>;
+        trading_accounts: Awaited<ReturnType<typeof readTradingAccounts>>;
+      }>;
     }
   | undefined;
 
@@ -94,12 +159,20 @@ export async function readDashboardAnalytics() {
     accountCache?.through !== report.through ||
     Date.now() >= accountCache.retryAt
   ) {
-    const read = readRecordedAccounts(report.through).catch(() => null);
+    const read = Promise.all([
+      readRecordedAccounts(report.through).catch(() => null),
+      readTradingAccounts(report.through).catch(() => null),
+    ]).then(([recorded_accounts, trading_accounts]) => ({
+      recorded_accounts,
+      trading_accounts,
+    }));
     const entry = { through: report.through, retryAt: Infinity, read };
     accountCache = entry;
-    void read.then((counts) => {
-      if (counts === null) entry.retryAt = Date.now() + 60 * 60_000;
+    void read.then(({ recorded_accounts, trading_accounts }) => {
+      if (recorded_accounts === null || trading_accounts === null) {
+        entry.retryAt = Date.now() + 60 * 60_000;
+      }
     });
   }
-  return { ...report, recorded_accounts: await accountCache.read };
+  return { ...report, ...(await accountCache.read) };
 }
