@@ -12,6 +12,7 @@ import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-
 
 import { readPresaleConfig, type PresaleConfig } from "../components/presale/config.ts";
 import { boostsLinkUrl } from "./launchpad/boosts-link.ts";
+import { parsePageCacheFamilies, type PageCacheFamily } from "./web-security/page-cache.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -53,6 +54,8 @@ export type WebConfig = Readonly<{
   liveSocket: LiveSocketConfig | null;
   /** Server-only credentials for accepting Vercel timing logs and writing their projection to Loki. */
   timingDrain: TimingDrainConfig | null;
+  /** `BLAST_PAGE_CACHE`: the page families whose anonymous visits get a shared copy. Empty by default. */
+  pageCache: ReadonlySet<PageCacheFamily>;
 }>;
 
 /**
@@ -80,6 +83,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),
+    pageCache: parsePageCacheFamilies(environment.BLAST_PAGE_CACHE),
   };
 }
 

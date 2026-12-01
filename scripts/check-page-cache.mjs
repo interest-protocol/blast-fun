@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// Checks a deployed site's shared page copies (docs/security/page-cache.md):
+//   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family bonding
+// Prints one pass/fail line per check and exits with the number of failures.
+// It sends only anonymous requests and made-up cookies: no account is needed.
+import { randomUUID } from "node:crypto";
+import { parseArgs } from "node:util";
+
+const FAMILY_PATHS = {
+  home: "/",
+  bonding: "/bonding",
+  presale: "/presale",
+  competitions: "/competitions",
+};
+
+const { values } = parseArgs({
+  options: {
+    origin: { type: "string" },
+    family: { type: "string", default: "bonding" },
+    path: { type: "string" },
+  },
+});
+if (!values.origin) {
+  console.error("Usage: node scripts/check-page-cache.mjs --origin <https://site> [--family <name>] [--path </page>]");
+  process.exit(2);
+}
+const origin = new URL(values.origin).origin;
+const path = values.path ?? FAMILY_PATHS[values.family];
+if (!path) {
+  console.error(`No default path for ${values.family}; pass --path.`);
+  process.exit(2);
+}
+
+const cache = (response) => response.headers.get("x-vercel-cache") ?? "none";
+const hasNonce = (response) => /'nonce-/.test(response.headers.get("content-security-policy") ?? "");
+const gateCookie = (response) =>
+  response.headers.getSetCookie().find((cookie) => /^(__Host-)?blast_gate=/.test(cookie))?.split(";")[0] ?? null;
+const served = (response) => cache(response) === "HIT" || cache(response) === "STALE";
+
+async function page(headers = {}, suffix = "") {
+  const response = await fetch(origin + path + suffix, { headers, redirect: "manual" });
+  return { response, body: await response.text() };
+}
+
+/** Anonymous requests until one is served from a stored copy (at most `tries`). */
+async function warm(tries = 4) {
+  let last;
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    last = await page();
+    if (served(last.response)) return last;
+  }
+  return last;
+}
+
+const results = [];
+function report(id, pass, detail) {
+  results.push(pass);
+  console.log(`${id} ${pass ? "pass" : "FAIL"} ${detail}`);
+}
+
+// U1: a stored copy answers an anonymous request, with the nonce-free policy.
+const first = await warm();
+report("U1", served(first.response) && !hasNonce(first.response),
+  `${path}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)}`);
+
+// U2: a request with any cookie off the allowlist is never a stored copy and keeps its nonce.
+for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1"]) {
+  const anonymous = await page();
+  const personal = await page({ cookie });
+  report("U2", !served(personal.response) && hasNonce(personal.response) && !anonymous.body.includes("synthetic"),
+    `${cookie.split("=")[0]}: x-vercel-cache=${cache(personal.response)} nonce=${hasNonce(personal.response)}`);
+}
+
+// U3: each stored answer carries its own freshly signed gate cookie, and it opens the API.
+const one = await warm();
+const two = await warm();
+const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.response)];
+const api = cookieTwo
+  ? await fetch(`${origin}/api/social/prices`, { headers: { cookie: cookieTwo } })
+  : null;
+report("U3", cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api !== null && api.status !== 401,
+  `two hits: distinct=${cookieOne !== cookieTwo} api=${api?.status ?? "none"}`);
+
+// U5: a query string always takes the strict page.
+for (const suffix of ["?ref=x", `?q=${randomUUID().slice(0, 8)}`]) {
+  await page({}, suffix);
+  const again = await page({}, suffix);
+  report("U5", !served(again.response) && hasNonce(again.response),
+    `${suffix}: x-vercel-cache=${cache(again.response)} nonce=${hasNonce(again.response)}`);
+}
+
+// U8: request headers never change what later visitors get.
+const marker = `poison${randomUUID().replaceAll("-", "")}`;
+const poison = {
+  referer: `https://${marker}.example/`,
+  "sec-purpose": `prefetch;${marker}`,
+  "x-nonce": marker,
+  "content-security-policy": `script-src 'nonce-${marker}'`,
+  "x-blast-profile-rewrite": "1",
+  accept: `text/${marker}`,
+  "accept-language": marker,
+  "x-forwarded-host": `${marker}.example`,
+};
+for (const [name, value] of Object.entries(poison)) await page({ [name]: value });
+let leaked = 0;
+for (let attempt = 0; attempt < 3; attempt += 1) {
+  const clean = await page();
+  if (clean.body.includes(marker) || (clean.response.headers.get("content-security-policy") ?? "").includes(marker)) leaked += 1;
+}
+report("U8", leaked === 0, `${Object.keys(poison).length} headers sent, clean answers carrying them: ${leaked}`);
+
+const failures = results.filter((pass) => !pass).length;
+console.log(`${failures} failure(s)`);
+process.exit(failures);

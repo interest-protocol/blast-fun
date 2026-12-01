@@ -7,6 +7,7 @@ import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import {
   decideMissionControlRoute,
+  type MissionControlRouteDecision,
   notFoundAnswersJson,
   SOCIAL_ENTRY,
   socialProfileTarget,
@@ -18,6 +19,15 @@ import {
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import {
+  anonymousRequestHeaders,
+  isAnonymousPageRequest,
+  pageCacheFamily,
+  SHARED_PAGE_PREFIX,
+  sharedPagePublicPath,
+  sharedPageTwin,
+} from "#web/lib/web-security/page-cache.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { isPartnerRequest, partnerResponseHeaders, PARTNER_KEY_HEADER } from "@blast/core/modules/backend-api/partner-http.ts";
@@ -26,8 +36,8 @@ import { applyPartnerBrowserHeaders } from "#web/lib/web-security/partner-respon
 import { partnerV1Route, isRegionalPartnerRead } from "@blast/server/modules/partner-api/v1/paths.ts";
 
 /**
- * `nonce: null` for the prerendered pages (`PRERENDERED_PAGES`), which the CDN
- * serves without one.
+ * `nonce: null` for the prerendered pages (`PRERENDERED_PAGES`) and the shared
+ * page copies (`sharedPageAnswer`), which the CDN serves without one.
  */
 function browserSecurityHeaders(nonce: string | null): Readonly<Record<string, string>> {
   return securityHeaders({
@@ -152,7 +162,48 @@ function pnlCardRedirect(request: NextRequest): NextResponse | null {
   });
 }
 
+/** Decisions that serve a public page under the address the visitor asked for. */
+const PAGE_DECISIONS: ReadonlySet<MissionControlRouteDecision> = new Set(["allow", "rewrite-social", "rewrite-profile"]);
+
+/**
+ * Shared page copies (docs/security/page-cache.md). An anonymous request for
+ * a page whose family is switched on goes to the family's stored twin, with
+ * only allowlisted request headers and the nonce-free policy (a stored page
+ * cannot carry a per-visit nonce). The twins' internal addresses answer 404
+ * unless the request would have been sent there anyway, so it does not
+ * matter whether a rewrite re-enters the proxy. Null: today's routing.
+ */
+function sharedPageAnswer(request: NextRequest, nonce: string): NextResponse | null {
+  const { pathname, search } = request.nextUrl;
+  const internal = pathname === SHARED_PAGE_PREFIX || pathname.startsWith(`${SHARED_PAGE_PREFIX}/`);
+  const publicPath = internal ? sharedPagePublicPath(pathname) : pathname;
+  const family = publicPath === null ? null : pageCacheFamily(publicPath);
+  const page = family !== null && PAGE_DECISIONS.has(
+    decideMissionControlRoute(publicPath!, isBlastExperienceEnabled(), isSocialEnabled()),
+  );
+  const anonymous = page && isAnonymousPageRequest({ method: request.method, search, headers: request.headers });
+  if (page && !internal) {
+    // The anonymous share, by family, measured before any family is switched on.
+    observeMetric("page_cache.eligible", {
+      family: family!,
+      eligible: anonymous,
+      kind: request.headers.has("rsc") ? "rsc" : "document",
+    }, { sampleRate: 0.1 });
+  }
+  const twin = anonymous ? sharedPageTwin(publicPath!) : null;
+  if (twin !== null && webConfig().pageCache.has(family!)) {
+    const forwarded = { request: { headers: anonymousRequestHeaders(request.headers) } };
+    if (internal) return applyBrowserSecurity(NextResponse.next(forwarded), null);
+    const target = request.nextUrl.clone();
+    target.pathname = twin;
+    return applyBrowserSecurity(NextResponse.rewrite(target, forwarded), null);
+  }
+  return internal ? applyBrowserSecurity(notFound(pathname), nonce) : null;
+}
+
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
+  const shared = sharedPageAnswer(request, nonce);
+  if (shared) return shared;
   const requestHeaders = new Headers(request.headers);
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
