@@ -41,7 +41,7 @@ const cases = [
   { title: "a narrow seeded coin chart applies a better interval without rewriting the URL", scenario: "fit", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "a manual interval wins over an in-flight automatic context read", scenario: "manual", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "a weekly seed reveals daily trades across both known weeks", scenario: "weekly", controls: { range: "all", interval: "1w" }, candidate: "1d" },
-  { title: "a truncated four-hour detail page preserves the daily intermediate covering both weeks", scenario: "intermediate", controls: { range: "all", interval: "1w" }, candidate: "1d" },
+  { title: "a daily overview preserves both weeks without requesting cropped four-hour detail", scenario: "intermediate", controls: { range: "all", interval: "1w" }, candidate: "1d" },
   { title: "100 trades across two recent buckets open older history when it adds visible context", scenario: "tail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
   { title: "a settled phone width refits the desktop chart after a slight width rebound", scenario: "resize", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "panning while a resize candidate loads preserves the inspected chart", scenario: "pan", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
@@ -49,7 +49,7 @@ const cases = [
   { title: "resizing during automatic All widening retries the same range", scenario: "resizeTail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
   { title: "two-finger price inspection protects the current chart", scenario: "pinch", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
-  { title: "an empty migrated venue allows a sparse daily candidate to probe four-hour curve history", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
+  { title: "an empty migrated venue preserves the complete sparse daily curve overview", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
   { title: "a stationary touch crosshair protects the inspected candle during a pending fit", scenario: "hold", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "opening a trader marker preserves its card and focus across a delayed fit", scenario: "marker", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
 ] as const;
@@ -193,10 +193,10 @@ for (const { title, scenario, controls, candidate } of cases) {
     const checkCard = scenario === "marker" ? await openTraderCard(container) : null;
     await inspectPendingChart(container, scenario);
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || scenario === "marker" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || scenario === "marker" ? "15m" : candidate), "winning interval", 2_000);
     checkCard?.();
-    if (scenario === "emptyVenue") assert.ok(["1w", "1d", "4h"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
-    if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
+    if (scenario === "emptyVenue") assert.ok(["1w", "1d"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
+    if (scenario === "intermediate") assert.equal(readDetail, false, "four-hour candles would crop the earlier traded week");
     if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
     assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "5m" : null);
   });

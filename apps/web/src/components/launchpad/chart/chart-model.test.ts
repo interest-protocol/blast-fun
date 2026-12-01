@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Candle, MigratedChart, MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
 import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
@@ -231,14 +231,14 @@ for (const failure of ["stale", "unavailable", "empty", "rejection"] as const) {
         : { state: failure, reason: "no data", provenance: PROVENANCE };
       return { key: choice.interval + "|24h", readAt: NOW, pools: [[CURVE_KEY, { section, page: null }]] };
     }, NOW, 248, false, () => true);
-    assert.deepEqual(intervals, ["15m", "5m", "1h"]);
+    assert.deepEqual(intervals, ["15m", "1h"]);
     assert.deepEqual(result?.controls, controls);
     assert.equal(result?.snapshot, first);
   });
 }
 
 for (const spacing of [3, 14]) {
-  test(`keep the daily candidate when its six trades are ${spacing} days apart and finer detail hides history`, async () => {
+  test(`fit the whole sparse move when its six trades are ${spacing} days apart`, async () => {
     const day = 86_400_000;
     const end = Math.floor(NOW / day) * day;
     const candles = Array.from({ length: 6 }, (_, index) => candle(end - (5 - index) * spacing * day, "1", "1"));
@@ -250,8 +250,60 @@ for (const spacing of [3, 14]) {
       const data = { ...page(candles), interval: choice.interval };
       return { key: choice.interval + "|all", readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
     }, NOW, 248, false, () => true);
-    assert.deepEqual(result?.controls, controls);
-    assert.equal(result?.snapshot.key, "1d|all");
-    assert.deepEqual(intervals, spacing === 3 ? ["1d", "4h"] : ["1d", "4h", "1w"]);
+    assert.deepEqual(result?.controls, { ...controls, interval: spacing === 3 ? "1d" : "1w" });
+    assert.equal(result?.snapshot.key, spacing === 3 ? "1d|all" : "1w|all");
+    assert.deepEqual(intervals, spacing === 3 ? ["1d"] : ["1d", "1w"]);
   });
 }
+
+
+function contextSnapshot(controls: ChartControls, times: readonly number[], truncated = false): ChartSnapshot {
+  const buckets = [...new Set(times.map(at => candleBucketStart(controls.interval, at)))];
+  const data = { ...page(buckets.map(at => candle(at, "1", "2"))), interval: controls.interval, truncated };
+  return { key: `${controls.interval}|${controls.range}`, readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
+}
+
+test("an old coin's single weekly candle reveals its complete twenty-minute move", async () => {
+  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000 + 3_600_000;
+  const times = Array.from({ length: 20 }, (_, i) => start + i * 60_000);
+  const reads: string[] = [];
+  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls => {
+    reads.push(controls.interval);
+    return contextSnapshot(controls, times);
+  }, NOW, 248, false, () => true);
+  assert.equal(result?.controls.interval, "1m");
+  assert.deepEqual(reads, ["1w", "1m"]);
+});
+
+test("a capped minute probe cannot replace its weekly anchor and falls back to daily context", async () => {
+  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000;
+  const times = [start, start + 86_400_000, start + 2 * 86_400_000];
+  const reads: string[] = [];
+  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls => {
+    reads.push(controls.interval);
+    return contextSnapshot(controls, controls.interval === "1m" ? times.slice(-1) : times, controls.interval === "1m");
+  }, NOW, 248, false, () => true);
+  assert.equal(result?.controls.interval, "1d");
+  assert.deepEqual(reads, ["1w", "1m", "1d"]);
+});
+
+test("a full newest page establishes older context before fitting detail within three reads", async () => {
+  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000;
+  const times = Array.from({ length: 10 }, (_, i) => start + i * 86_400_000);
+  const reads: string[] = [];
+  const result = await fitContextCandidate({ range: "all", interval: "1m" }, async controls => {
+    reads.push(controls.interval);
+    return contextSnapshot(controls, controls.interval === "1m" ? times.slice(-1) : times, controls.interval === "1m");
+  }, NOW, 248, false, () => true);
+  assert.equal(result?.controls.interval, "1d");
+  assert.deepEqual(reads, ["1m", "1w", "1d"]);
+});
+
+test("a finer candidate cannot drop a discovered venue hidden by the curve's same-week activity", async () => {
+  const times = [candleBucketStart("1w", NOW) - 7 * 86_400_000];
+  const first = contextSnapshot({ range: "all", interval: "1w" }, times);
+  const both = { ...first, pools: [...first.pools, ["venue", first.pools[0]![1]] as const] };
+  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls =>
+    controls.interval === "1w" ? both : contextSnapshot(controls, [times[0]!, times[0]! + 60_000]), NOW, 248, false, () => true);
+  assert.equal(result?.snapshot, both);
+});

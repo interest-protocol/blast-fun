@@ -1,75 +1,76 @@
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { barFit } from "#web/components/charts/kline/kline-model.ts";
+import { barFit, MAX_FILLED_BARS } from "#web/components/charts/kline/kline-model.ts";
 import { chartRequest, rangeIntervals, type ChartControls } from "./chart-model.ts";
 
-/** Distinct traded candles in the same initial time window the plot draws. */
-export function contextCount(tradeTimes: readonly number[], controls: ChartControls, now: number, plotWidth: number): number {
+/** Real activity in the same capped-gap, readable-bar window as KLine's initial plot. */
+function contextWindow(tradeTimes: readonly number[], controls: ChartControls, now: number, plotWidth: number) {
   const from = chartRequest(controls, now).from ?? -Infinity;
   const step = candleIntervalMs(controls.interval);
   const traded = [...new Set(tradeTimes.filter(at => at >= from).map(at => candleBucketStart(controls.interval, at)))].sort((a, b) => a - b);
-  if (!traded.length) return 0;
-  const { space, offset } = barFit(plotWidth, Number.MAX_SAFE_INTEGER);
-  const capacity = Math.max(2, Math.floor((plotWidth - offset) / space));
-  const latest = candleBucketStart(controls.interval, now);
-  const lastTrade = traded.at(-1)!;
-  const end = lastTrade < latest - (capacity - 1) * step
-    ? Math.min(latest, lastTrade + Math.max(1, Math.floor(capacity / 4)) * step)
-    : latest;
-  const start = end - (capacity - 1) * step;
-  return traded.filter(at => at >= start && at <= end).length;
+  if (!traded.length) return { traded, visible: traded };
+  const last = traded.at(-1)!;
+  const endTime = Math.max(candleBucketStart(controls.interval, now), last);
+  const fillFrom = endTime - (MAX_FILLED_BARS - 1) * step;
+  // Older real bars remain; only the newest empty time slots are materialized by fillGaps.
+  let position = 0;
+  const positions = traded.map((at, index) => {
+    if (index) position += 1 + Math.max(0, Math.round((at - Math.max(traded[index - 1]! + step, fillFrom)) / step));
+    return position;
+  });
+  const tail = Math.max(0, Math.round((endTime - Math.max(last + step, fillFrom)) / step) + 1);
+  const count = position + tail + 1;
+  const { space, offset } = barFit(plotWidth, count);
+  const capacity = Math.max(1, Math.floor((plotWidth - offset) / space));
+  const end = position < count - capacity
+    ? Math.min(count - 1, position + Math.max(1, Math.floor(capacity / 4)))
+    : count - 1;
+  return { traded, visible: traded.filter((_, index) => positions[index]! >= end - capacity + 1 && positions[index]! <= end) };
 }
 
-/** An All view is an overview: preserve most available traded history without collapsing a burst. */
+export function contextCount(tradeTimes: readonly number[], controls: ChartControls, now: number, plotWidth: number): number {
+  return contextWindow(tradeTimes, controls, now, plotWidth).visible.length;
+}
+
+/** Fit the available move first, then keep the finest readable candles that contain it. */
 export function contextInterval(tradeTimes: readonly number[], controls: ChartControls, now: number, plotWidth: number): CandleInterval {
   if (controls.range === "live" || tradeTimes.length === 0) return controls.interval;
-  let best = controls.interval;
-  let mostVisible = 0;
-  let bestCoverage = 0;
-  const from = chartRequest(controls, now).from ?? -Infinity;
-  const times = tradeTimes.filter(at => at >= from);
   for (const interval of rangeIntervals(controls.range)) {
     if (candleIntervalMs(interval) < candleIntervalMs(controls.interval)) continue;
-    const visible = contextCount(times, { ...controls, interval }, now, plotWidth);
-    const total = new Set(times.map(at => candleBucketStart(interval, at))).size;
-    const coverage = total ? visible / total : 0;
-    if (visible >= 8 && (controls.range !== "all" || coverage >= .75)) return interval;
-    if (betterContext(visible, coverage, mostVisible, bestCoverage)) {
-      best = interval;
-      mostVisible = visible;
-      bestCoverage = coverage;
-    }
+    const { traded, visible } = contextWindow(tradeTimes, { ...controls, interval }, now, plotWidth);
+    if (visible.length === traded.length) return interval;
   }
-  return best;
+  return rangeIntervals(controls.range).at(-1)!;
 }
 
-function betterContext(visible: number, coverage: number, previousVisible: number, previousCoverage: number): boolean {
-  if (previousVisible < 8) return visible > previousVisible;
-  return visible >= 8 && coverage > previousCoverage;
-}
-
-/** A coarse inherited interval may need a finer read; aggregation cannot recover that detail. */
+/** Probe finer detail only when the known move would still fit at that resolution. */
 export function contextProbeInterval(tradeTimes: readonly number[], controls: ChartControls, now: number, plotWidth: number): CandleInterval {
   const interval = contextInterval(tradeTimes, controls, now, plotWidth);
-  return interval === controls.interval && contextCount(tradeTimes, controls, now, plotWidth) < 8
-    ? finerContextInterval(controls)
-    : interval;
+  if (interval !== controls.interval || !tradeTimes.length) return interval;
+  const finer = contextWindow(tradeTimes, controls, now, plotWidth).traded.length === 1
+    ? rangeIntervals(controls.range)[0]!
+    : finerContextInterval(controls);
+  return contextInterval(tradeTimes, { ...controls, interval: finer }, now, plotWidth) === finer ? finer : interval;
 }
 
-
-/** An overview may use fewer candles when it reveals more of the move; never replace useful detail with two bars. */
+/** Earlier history beats candle count; equivalent coverage may gain finer real detail. */
 export function contextImproves(nextTimes: readonly number[], next: ChartControls, previousTimes: readonly number[], previous: ChartControls, now: number, width: number): boolean {
   if (!contextRetainsHistory(nextTimes, next, previousTimes, previous)) return false;
-  const shown = contextCount(previousTimes, previous, now, width);
-  const candidate = contextCount(nextTimes, next, now, width);
-  if (previous.range !== "all" || next.range !== "all" || shown < 8) return candidate > shown;
-  if (candidate < 8) return false;
-  const coverage = (times: readonly number[], controls: ChartControls, visible: number) => {
-    const total = new Set(times.map(at => candleBucketStart(controls.interval, at))).size;
-    return total ? visible / total : 0;
-  };
-  return coverage(nextTimes, next, candidate) > coverage(previousTimes, previous, shown);
+  const oldWindow = contextWindow(previousTimes, previous, now, width);
+  const newWindow = contextWindow(nextTimes, next, now, width);
+  const before = oldWindow.visible;
+  const after = newWindow.visible;
+  if (!after.length) return false;
+  if (!before.length) return true;
+  // Compare both views on the same grid: a daily bucket cannot claim precision its source did not provide.
+  const grid = candleIntervalMs(next.interval) > candleIntervalMs(previous.interval) ? next.interval : previous.interval;
+  const bucket = (at: number) => candleBucketStart(grid, at);
+  if (bucket(after.at(-1)!) < bucket(before.at(-1)!)) return false;
+  if (bucket(after[0]!) !== bucket(before[0]!)) return bucket(after[0]!) < bucket(before[0]!);
+  const beforeComplete = before.length === oldWindow.traded.length;
+  const afterComplete = after.length === newWindow.traded.length;
+  if (beforeComplete !== afterComplete) return afterComplete;
+  return after.length > before.length;
 }
-
 
 /** Probe one interval finer so a capped minute page does not discard weeks already read. */
 export function finerContextInterval(controls: ChartControls): CandleInterval {

@@ -64,3 +64,12 @@ scrolling, viewports and keyboard handling.
 Use shared skeletons for pending content and `LoadingIndicator` with
 accessible status labels for pending actions. Verify success and failure
 transitions. A successful empty read shows the empty state.
+
+
+Chart context is judged by the move, never a candle-count target. Automatic entry
+must preserve the available beginning, highs/lows and latest position before
+choosing finer detail. A small complete overview beats many cropped candles.
+Fit the finest readable interval containing the available activity; a capped
+newest history page cannot establish an all-history overview. Benchmark the
+visible move at phone width, and distinguish observed competitor behavior from
+undocumented default-selection algorithms. Preserve explicit choices and inspected views.

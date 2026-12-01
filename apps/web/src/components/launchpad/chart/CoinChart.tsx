@@ -7,8 +7,8 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
-import { contextImproves, contextProbeInterval } from "./chart-context.ts";
-import { readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
+import { contextImproves } from "./chart-context.ts";
+import { contextReadInterval, readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -87,14 +87,13 @@ export function CoinChart({
     const sections = [...reads.values()];
     const now = Date.now();
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
-    const traded = sectionTrades(sections);
     const wide = pendingRange.current ?? entryRange.step(controls, sections);
     pendingRange.current = wide;
     let next = wide && resolveAuto(wide);
     if (!next) {
       if (!compact || chosen || sections.some(section => section.state === "unavailable" || section.state === "stale")) return;
       densityChecked.current = true;
-      const interval = contextProbeInterval(traded, controls, now, width);
+      const interval = contextReadInterval(sections, controls, now, width);
       if (interval === controls.interval) return;
       next = { ...controls, interval };
     }

@@ -295,7 +295,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    assert.match(chart?.querySelector('button[aria-label^="Chart range and interval"]')?.textContent ?? "", /24H.*5m/);
+    assert.match(chart?.querySelector('button[aria-label^="Chart range and interval"]')?.textContent ?? "", /All.*5m/);
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
     const heading = dom.querySelector("h1")!;
@@ -403,9 +403,9 @@ test("a direct link's chart interval and range reach the chart, so a reload read
     assert.deepEqual(linked.props.controls, { interval: "1h", range: "7d" });
     const details = JSDOM.fragment(renderToStaticMarkup(linked)).querySelector('button[aria-label="Source details"]');
     assert.equal(details, null);
-    // Without the relay the chart read fails, and a failed read judges nothing: the default 24 hours stays (`quietRange`).
+    // A failed read preserves the age-based overview, rather than inventing activity.
     const plain = await chart({ interval: "bogus" });
-    assert.deepEqual(plain.props.controls, { interval: "15m", range: "24h" }, "a failed chart read keeps the default 24 hours");
+    assert.deepEqual(plain.props.controls, { interval: "1w", range: "all" }, "a failed chart read keeps the overview");
     assert.deepEqual((await chart({ range: "all" })).props.controls, { interval: "1w", range: "all" });
     assert.deepEqual((await chart({ range: "live", interval: "1h" })).props.controls, { interval: "1s", range: "live" });
     Object.assign(fixture.state, { indexed: "live", fresh: "live" });
@@ -415,8 +415,8 @@ test("a direct link's chart interval and range reach the chart, so a reload read
   }
 });
 
-test("with candles, a quiet default range opens on all history and a linked range stays", async () => {
-  // The fixture's trades are all older than a day, so the migrated default 24 hours holds none of them.
+test("fresh graduated entries start with an overview and a linked range stays", async () => {
+  // Old trades remain in the opening overview; an explicit 24-hour link remains bounded.
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   (globalThis as { coinPageMarket?: string }).coinPageMarket = fixture.origin;
   const chart = async (search: Record<string, string>) => {
@@ -424,7 +424,7 @@ test("with candles, a quiet default range opens on all history and a linked rang
     return terminalOf<{ chart: ReactElement<{ controls: ChartControls }> }>(element).props.chart;
   };
   try {
-    assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" }, "a quiet 24 hours opens on every trade");
+    assert.deepEqual((await chart({})).props.controls, { interval: "1w", range: "all" }, "the unsaved default covers the coin history");
     assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;

@@ -5,6 +5,7 @@
 // stay missing, and the raw OHLC and volume are the engine's.
 
 import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { barFit } from "#web/components/charts/kline/kline-model.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 /** History-only controls retained for existing callers; streaming controls also expose 1s. */
@@ -52,9 +53,10 @@ export function fitControls(controls: ChartControls): ChartControls {
   return rangeIntervals(controls.range).includes(controls.interval) ? controls : { ...controls, interval: rangeInterval(controls.range) };
 }
 
-export function allChartInterval(launchAt: number | undefined, now: number, plotWidth = 360): ChartInterval {
+export function allChartInterval(launchAt: number | undefined, now: number, plotWidth = 248): ChartInterval {
   if (launchAt === undefined) return RANGE_INTERVALS.all;
-  const slots = Math.max(20, Math.floor(plotWidth / 6));
+  const { space, offset } = barFit(plotWidth, Number.MAX_SAFE_INTEGER);
+  const slots = Math.max(1, Math.floor((plotWidth - offset) / space) - 1);
   return CHART_INTERVALS.find((interval) => (now - launchAt) / candleIntervalMs(interval) <= slots) ?? "1w";
 }
 

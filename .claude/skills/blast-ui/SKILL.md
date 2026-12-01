@@ -153,3 +153,12 @@ before release; a gap must be fixed or explicitly accepted by the user.
   - An error or an empty result says what happened in one sentence, and offers a retry only when a retry can help.
   - A row that opens nothing is plain text, not a dead button or link.
 - **Data gaps:** when the server lacks data a design needs, omit the element. Add a row to [`docs/design-system/REDESIGN-DATA-GAPS.md`](../../../docs/design-system/REDESIGN-DATA-GAPS.md) and add no new backend read from a UI change.
+
+
+Chart context is judged by the move, never a candle-count target. Automatic entry
+must preserve the available beginning, highs/lows and latest position before
+choosing finer detail. A small complete overview beats many cropped candles.
+Fit the finest readable interval containing the available activity; a capped
+newest history page cannot establish an all-history overview. Benchmark the
+visible move at phone width, and distinguish observed competitor behavior from
+undocumented default-selection algorithms. Preserve explicit choices and inspected views.
