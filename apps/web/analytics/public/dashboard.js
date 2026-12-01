@@ -62,6 +62,50 @@ function assetInfo(asset) {
   };
 }
 
+function revenueAssetHeading(asset, label) {
+  const name = document.createElement("th");
+  name.scope = "row";
+  if (!asset) {
+    name.textContent = "All assets";
+    return name;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button";
+  button.dataset.uiButton = "";
+  button.dataset.uiSize = "xs";
+  button.dataset.uiVariant = "ghost";
+  button.setAttribute("aria-label", `Inspect ${label} asset identifier`);
+  button.textContent = label;
+  button.addEventListener("click", () =>
+    inspect(`${label} asset identifier`, asset),
+  );
+  name.append(button);
+  return name;
+}
+
+function insertRevenueRow(body, asset, periods) {
+  const row = body.insertRow();
+  const { label, scale } = asset ? assetInfo(asset) : {};
+  row.append(revenueAssetHeading(asset, label));
+  for (const { assets, days, published_days } of periods) {
+    const cell = row.insertCell();
+    const amount =
+      asset && Object.hasOwn(assets, asset)
+        ? assets[asset]
+        : days === published_days
+          ? "0"
+          : null;
+    if (amount === null) {
+      cell.textContent = "—";
+      cell.setAttribute("aria-label", "Unavailable");
+    } else {
+      cell.textContent = decimal(nativeAmount(amount, scale));
+      if (asset && scale === undefined) cell.textContent += " atoms";
+    }
+  }
+}
+
 function renderRevenue({ through, revenue: periods }) {
   const body = byId("revenue-rows");
   body.replaceChildren();
@@ -73,39 +117,6 @@ function renderRevenue({ through, revenue: periods }) {
       Number(nativeAssets.has(right)) - Number(nativeAssets.has(left)) ||
       left.localeCompare(right),
   );
-  for (const asset of assets) {
-    const row = body.insertRow();
-    const name = document.createElement("th");
-    name.scope = "row";
-    const { label: assetLabel, scale } = assetInfo(asset);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "button";
-    button.dataset.uiButton = "";
-    button.dataset.uiSize = "xs";
-    button.dataset.uiVariant = "ghost";
-    button.setAttribute("aria-label", `Inspect ${assetLabel} asset identifier`);
-    button.textContent = assetLabel;
-    button.addEventListener("click", () =>
-      inspect(`${assetLabel} asset identifier`, asset),
-    );
-    name.append(button);
-    row.append(name);
-    for (const { assets: amounts, days, published_days } of periods) {
-      const amount = Object.hasOwn(amounts, asset)
-        ? amounts[asset]
-        : days === published_days
-          ? "0"
-          : null;
-      const cell = row.insertCell();
-      if (amount === null) {
-        cell.textContent = "—";
-        cell.setAttribute("aria-label", "Unavailable");
-      } else {
-        cell.textContent = `${decimal(nativeAmount(amount, scale))}${scale === undefined ? " atoms" : ""}`;
-      }
-    }
-  }
   for (const { days, published_days } of periods) {
     text(
       `revenue-coverage-${days}`,
@@ -118,16 +129,16 @@ function renderRevenue({ through, revenue: periods }) {
   text(
     "revenue-status",
     published
-      ? assets.length
-        ? `Reported through ${through} UTC`
-        : "Published days report zero retained revenue."
+      ? `Reported through ${through} UTC`
       : "Revenue is awaiting publication.",
   );
-  byId("revenue-scroll").hidden = !published || !assets.length;
+  byId("revenue-scroll").hidden = !published;
+  if (!published) return;
+  for (const asset of assets.length ? assets : [null])
+    insertRevenueRow(body, asset, periods);
 }
 
-function renderVolume() {
-  const { first_published_date, published_days, total } = snapshot.trade_volume;
+function selectQuote(total) {
   const choice = byId("quote-asset");
   const selected = choice.value;
   choice.replaceChildren();
@@ -142,22 +153,54 @@ function renderVolume() {
   )
     choice.value = "0x2::sui::SUI";
   byId("quote-picker").hidden = total.length < 2;
-  const asset = total.find(
-    ({ quote_coin_type }) => quote_coin_type === choice.value,
+  return total.find(({ quote_coin_type }) => quote_coin_type === choice.value);
+}
+
+function dailyAmount(volume, quote) {
+  return (
+    volume.find(({ quote_coin_type }) => quote_coin_type === quote)
+      ?.amount_atomic ?? "0"
   );
+}
+
+function renderDailyVolume(rows, quote, scale, unit) {
+  text("daily-unit", unit ? `Volume (${unit})` : "Trades");
+  const body = byId("daily");
+  body.replaceChildren();
+  byId("daily-scroll").hidden = !rows.length;
+  byId("daily-empty").hidden = !!rows.length;
+  for (const { date, volume } of rows) {
+    const cells = body.insertRow();
+    cells.insertCell().textContent = date;
+    cells.insertCell().textContent = decimal(
+      nativeAmount(dailyAmount(volume, quote), scale),
+    );
+  }
+}
+
+function renderVolume() {
+  const { first_published_date, published_days, total, recent_days } =
+    snapshot.trade_volume;
+  const asset = selectQuote(total);
   const { label, scale } = asset
     ? assetInfo(`sui:${asset.quote_coin_type}`)
     : {};
   const unit = scale === undefined ? "atoms" : label;
+  const amount = asset
+    ? nativeAmount(asset.amount_atomic, scale)
+    : published_days
+      ? "0"
+      : null;
   valueInto(
     byId("volume"),
-    asset ? nativeAmount(asset.amount_atomic, scale) : null,
+    amount,
     label ? `Total ${label} trading volume` : "Total trading volume",
     asset ? unit : "",
   );
+  const volumeLabel = asset && scale === undefined ? `${label} · atoms` : label;
   text(
     "volume-label",
-    asset ? (scale === undefined ? `${label} · atoms` : unit) : "",
+    volumeLabel ?? (published_days ? "Trades recorded" : ""),
   );
   text(
     "coverage",
@@ -165,22 +208,12 @@ function renderVolume() {
       ? `${first_published_date} to ${snapshot.through} UTC · ${published_days} published days`
       : "Awaiting publication",
   );
-  text("daily-unit", asset ? `Volume (${unit})` : "Volume");
-  const body = byId("daily");
-  body.replaceChildren();
-  const rows = snapshot.trade_volume.recent_days;
-  byId("daily-scroll").hidden = !asset || !rows.length;
-  byId("daily-empty").hidden = Boolean(asset && rows.length);
-  if (asset)
-    for (const row of rows) {
-      const amount =
-        row.volume.find(
-          ({ quote_coin_type }) => quote_coin_type === asset.quote_coin_type,
-        )?.amount_atomic ?? "0";
-      const cells = body.insertRow();
-      cells.insertCell().textContent = row.date;
-      cells.insertCell().textContent = decimal(nativeAmount(amount, scale));
-    }
+  renderDailyVolume(
+    recent_days,
+    asset?.quote_coin_type,
+    scale,
+    asset ? unit : "",
+  );
   void drawChart(asset?.quote_coin_type);
 }
 
