@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createOverviewReader } from "./overview.ts";
+import { createOverviewReader, publicOverview } from "./overview.ts";
 
 const token = "test-fixture-analytics-overview-token";
 const sui = "0x2::sui::SUI";
@@ -112,4 +112,32 @@ test("refuses an outdated or oversized summary and can retry", async () => {
   await assert.rejects(read, /date mismatch/);
   await assert.rejects(read, /too large/);
   assert.equal((await read()).through, "2026-11-30");
+});
+
+test("the public response contains only quote assets and aggregate account counts", async () => {
+  const source = snapshot("2026-11-30");
+  const other = "0x4::meme::MEME";
+  const hidden = { quote_coin_type: other, amount_atomic: "200" };
+  const trading = { daily: 2, weekly: 4, monthly: 8, repeat_30d: 3 };
+  const read = createOverviewReader(token, {
+    now: () => Date.parse("2026-12-01T04:30:00Z"),
+    fetcher: async () =>
+      Response.json({
+        ...source,
+        accountActivity: { account_id: "unexpected" },
+        trade_volume: { ...source.trade_volume, total: [...volume, hidden] },
+        revenue: source.revenue.map((period) => ({
+          ...period,
+          assets: { ...period.assets, [`sui:${other}`]: "200" },
+        })),
+        trading_accounts: { ...trading, addresses: ["unexpected"] },
+      }),
+  });
+  const published = publicOverview(await read());
+  assert.deepEqual(published.trade_volume.total, volume);
+  assert.deepEqual(published.trading_accounts, trading);
+  assert.ok(
+    published.revenue.every(({ assets }) => !(`sui:${other}` in assets)),
+  );
+  assert.doesNotMatch(JSON.stringify(published), /unexpected/);
 });

@@ -291,40 +291,30 @@ async function drawChart(asset) {
   }
 }
 function renderAccounts(data) {
-  const activity = data.accountActivity;
   const recorded = data.recorded_accounts;
-  const active = activity
-    ? {
-        daily: activity.dau24h,
-        weekly: activity.wau7d,
-        monthly: activity.mau30d,
-      }
-    : recorded;
+  const trading = data.trading_accounts;
+  const active = trading ?? recorded;
   const metrics = {
     "account-dau": active?.daily,
     "account-wau": active?.weekly,
     "account-mau": active?.monthly,
-    "account-unique": recorded?.unique ?? activity?.uniqueSinceCollection,
+    "account-unique": recorded?.unique,
   };
-  text(
-    "account-unique-period",
-    !recorded && activity
-      ? "Since account collection began"
-      : "All registered accounts",
-  );
-  text("account-daily-period", activity ? "Last 24 hours" : "Last full day");
   for (const [id, value] of Object.entries(metrics))
     valueInto(
       byId(id),
       value,
       byId(id).previousElementSibling?.textContent ?? id,
     );
-  if (activity) {
-    const details = [`Since ${activity.collectionStartedAt.slice(0, 10)}`];
-    if (data.accountStale) details.push("Stale");
-    if (activity.partial30d) details.push("Partial coverage");
-    if (activity.wau7d === undefined) details.push("Weekly count pending");
-    text("account-status", details.join(" · "));
+  if (trading) {
+    const repeat =
+      trading.monthly > 0
+        ? ` · ${Math.round((100 * trading.repeat_30d) / trading.monthly)}% traded on 2+ days in the last 30 days`
+        : "";
+    text(
+      "account-status",
+      `Confirmed Blast curve trades · Through ${data.through} UTC${repeat}`,
+    );
   } else {
     text(
       "account-status",

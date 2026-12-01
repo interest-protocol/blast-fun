@@ -44,6 +44,18 @@ const overview = z
         unique: z.int().nonnegative(),
       })
       .nullish(),
+    trading_accounts: z
+      .object({
+        daily: z.int().nonnegative(),
+        weekly: z.int().nonnegative(),
+        monthly: z.int().nonnegative(),
+        repeat_30d: z.int().nonnegative(),
+      })
+      .refine(
+        ({ daily, weekly, monthly, repeat_30d }) =>
+          daily <= weekly && weekly <= monthly && repeat_30d <= monthly,
+      )
+      .nullish(),
   })
   .refine(({ revenue }) =>
     revenue.every(
@@ -66,6 +78,7 @@ export function publicOverview({
   trade_volume,
   revenue,
   recorded_accounts,
+  trading_accounts,
 }: Overview) {
   const quoteVolume = (entries: typeof trade_volume.total) =>
     entries.filter(({ quote_coin_type }) => publicCoins.has(quote_coin_type));
@@ -92,6 +105,7 @@ export function publicOverview({
       asset_ranges: asset_ranges && quoteRevenue(asset_ranges),
     })),
     recorded_accounts,
+    trading_accounts,
   };
 }
 
@@ -138,7 +152,7 @@ export function createOverviewReader(
       report.revenue[0]?.published_days === 1 &&
       report.trade_volume.recent_days[0]?.date === expected;
     const until = ready
-      ? report.recorded_accounts === null
+      ? report.recorded_accounts === null || report.trading_accounts === null
         ? Math.min(day + dayMs, now() + 60 * 60_000)
         : day + dayMs
       : now() + 10 * 60_000;
