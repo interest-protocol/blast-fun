@@ -9,8 +9,8 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { publicErrorMessage } from "#web/lib/errors.ts";
+import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
@@ -97,27 +97,34 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
   }
 
   const url = new URL(referralPath(link.data.referral_code ?? callsign), origin).href;
-  const copyFailure = "Copying is blocked here. Select the link instead.";
+
+  function reportLinkError(message: string, code: string) {
+    toast(message, {
+      tone: "error",
+      titleContent: <DiagnosticText message={diagnosticMessage(message, { code })} />,
+    });
+  }
+
   async function copy() {
-    await navigator.clipboard.writeText(url);
-    return true;
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      reportLinkError("Copying is blocked here. Select the link instead.", "request_failed");
+      return false;
+    }
   }
 
   async function share() {
     if (typeof navigator.share !== "function") {
-      try {
-        await copy();
-        toast("Invite link copied");
-      } catch {
-        toast(copyFailure, { tone: "error" });
-      }
+      if (await copy()) toast("Invite link copied");
       return;
     }
     try {
       await navigator.share({ title: "Join me on Blast", url });
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
-        toast("Sharing is blocked here. Copy the link instead.", { tone: "error" });
+        reportLinkError("Sharing is blocked here. Copy the link instead.", "SHARE_UNAVAILABLE");
       }
     }
   }
@@ -134,7 +141,7 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
         value={url}
       />
       <div className={styles.linkActions}>
-        <CopyButton failureMessage={copyFailure} label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
+        <CopyButton label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
         <Button onClick={() => void share()} variant="primary">Share link</Button>
       </div>
     </div>

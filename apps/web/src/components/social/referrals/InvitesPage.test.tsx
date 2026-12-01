@@ -10,6 +10,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { InvitesPage } = await import("./InvitesPage");
 const { ReferralAccounting } = await import("./ReferralAccounting");
 test("referral amounts hide unavailable figures and copy readable amounts with the full coin type", async (t) => {
@@ -130,7 +131,7 @@ test("Invites shares the owner’s referral link and loads people and receipts i
   const render = (signedIn: boolean, sessionPending = false) => (
     <QueryProvider client={client}>
       <SocialViewerProvider signedIn={signedIn} callsign={signedIn ? "kai_9" : null} sessionPending={sessionPending}>
-        <InvitesPage />
+        <ToastProvider><InvitesPage /></ToastProvider>
       </SocialViewerProvider>
     </QueryProvider>
   );
@@ -168,6 +169,21 @@ test("Invites shares the owner’s referral link and loads people and receipts i
   Reflect.deleteProperty(navigator, "share");
   await act(async () => share.click());
   assert.deepEqual(copied, [expectedLink, expectedLink]);
+  t.mock.method(navigator.clipboard, "writeText", async () => { throw new DOMException("Denied", "NotAllowedError"); });
+  await act(async () => copy.click());
+  const copyError = await waitFor(() => [...container.querySelectorAll(".err-code")].find((code) =>
+    code.textContent?.includes("request_failed")), "clipboard error to show its support code");
+  assert.match(copyError.parentElement!.textContent!, /Copying is blocked here/);
+  assert.equal(copy.getAttribute("aria-label"), "Copy invite link");
+
+  Object.defineProperty(navigator, "share", {
+    configurable: true,
+    value: async () => { throw new DOMException("Denied", "NotAllowedError"); },
+  });
+  await act(async () => share.click());
+  const shareError = await waitFor(() => [...container.querySelectorAll(".err-code")].find((code) =>
+    code.textContent?.includes("SHARE_UNAVAILABLE")), "share error to show its support code");
+  assert.match(shareError.parentElement!.textContent!, /Sharing is blocked here/);
   referralCode = null;
   await act(async () => {
     await client.refetchQueries({ queryKey: queryKeys.me.referralLink("kai_9") });
