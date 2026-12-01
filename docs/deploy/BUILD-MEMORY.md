@@ -44,10 +44,11 @@ npm run typecheck -w @blast/web
 TURBO_TASKS_AVAILABLE_PARALLELISM=1 npm run build -w @blast/web
 ```
 
-Vercel retains the existing full release command from `apps/web/vercel.json`:
+Vercel runs the release command from `apps/web/vercel.json` (the Contributor gate
+runs `test:partner-live` in the merge queue):
 
 ```sh
-npm run test:partner-live && npm run build && npm run check:partner-live -- --built
+npm run build && npm run check:partner-live -- --built
 ```
 
 For a cold-cache measurement, use an owned checkout and remove only its `.next`
