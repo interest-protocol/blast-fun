@@ -109,7 +109,7 @@ export const readBondingHeroFromBackend = bondingHeroRead({
   deadlineMs: 2_000,
 });
 
-/** Both dev arms use the existing featured relay and mark physical origin dispatches. */
+/** The dev arms use the existing featured relay and mark physical origin dispatches. */
 export function readBondingDetailsProbe(requestHeaders: Headers, run: string) {
   return bondingHeroRead({
     origin: SITE_ORIGIN,
@@ -117,5 +117,5 @@ export function readBondingDetailsProbe(requestHeaders: Headers, run: string) {
     publicRelay: backendFirstPartyRead,
     privateRelay: backendPrivateServerRead,
     deadlineMs: 2_000,
-  })(run.startsWith("bdetails-candidate-") ? "browser" : "document");
+  })(run.startsWith("bdetails-control-") ? "document" : "browser");
 }

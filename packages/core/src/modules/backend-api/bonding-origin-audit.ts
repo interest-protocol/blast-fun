@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { recordMetric } from "../../lib/metrics.ts";
 import type { BackendFetch } from "./relay-client.ts";
 
-const auditPattern = /^bdetails-(control|candidate)-(?:prime|[0-9]{2})-[a-z0-9]{6}$/;
+const auditPattern = /^bdetails-(control|candidate|priority)-(?:prime|[0-9]{2})-[a-z0-9]{6}$/;
 const auditReferer = "https://dev.blast.fun/bonding?bonding_details_probe=";
 const auditHeader = "x-blast-internal-bonding-run";
 

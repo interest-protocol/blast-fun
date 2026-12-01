@@ -19,7 +19,10 @@ export default async function BondingPage({ searchParams }: Readonly<{
   await connection();
   const run = bondingAuditRun((await searchParams).bonding_details_probe);
   if (run && detailsProbeEnabled()) {
-    return <BondingScreen hero={await readBondingDetailsProbe(new Headers(await headers()), run)} />;
+    return <BondingScreen
+      hero={await readBondingDetailsProbe(new Headers(await headers()), run)}
+      catalogBeforeDetails={run.startsWith("bdetails-priority-")}
+    />;
   }
   return <BondingScreen hero={await readBondingHeroFromBackend()} />;
 }

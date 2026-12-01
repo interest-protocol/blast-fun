@@ -127,7 +127,10 @@ function deferredSearch(searching: boolean) {
 }
 
 /** Use the server's featured curves in the first paint when available. */
-export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null }> = {}) {
+export function BondingScreen({ hero, catalogBeforeDetails = false }: Readonly<{
+  hero?: BondingHeroSeed | null;
+  catalogBeforeDetails?: boolean;
+}> = {}) {
   const { view, normalized, settled, addresses, address, listRoot, changeView } = useBondingCatalogView();
   const { tab, sort, search, position } = view;
   const phone = usePhoneLayout();
@@ -156,7 +159,17 @@ export function BondingScreen({ hero }: Readonly<{ hero?: BondingHeroSeed | null
     changeView({ search: "", tab: "bonding" });
   }
   const showFeatured = tab === "bonding" && !search.trim();
-  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
+  // Once the first catalog read settles, presentation can load even if the catalog failed.
+  const waitForCatalog = catalogBeforeDetails && sort === "progress" && settled === "" && liveHasRows.isPending;
+  const feature = showFeatured ? <FeaturedCurves
+    key="featured"
+    heroes={heroes}
+    answer={featured.data}
+    pending={discoveryTimingPending(featured)}
+    details={hero?.details}
+    nowMs={hero?.nowMs}
+    detailsEnabled={!waitForCatalog}
+  /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
   // A list left with only carousel coins has nothing to arrange.
@@ -216,17 +229,18 @@ function BondingViewResults({ address, featured, search, searchValid, onViewBond
   />;
 }
 
-function FeaturedCurves({ heroes, answer, details, nowMs, pending }: Readonly<{
+function FeaturedCurves({ heroes, answer, details, nowMs, pending, detailsEnabled }: Readonly<{
   heroes: readonly DiscoveryRow[];
   answer: DiscoveryResponse | undefined;
   pending: boolean;
   details?: BondingHeroSeed["details"];
+  detailsEnabled: boolean;
   nowMs?: number;
 }>) {
   if (heroes.length === 0) return pending ? <template data-timing-state="pending" /> : null;
   return <section aria-label="Selected bonding curves" data-timing-state={pending ? "pending" : "settled"} data-timing-as-of={answer?.section.provenance?.timestampMs ?? undefined}>
     <FeaturedCarousel kind="bonding curves">
-      {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} nowMs={nowMs} openingRound={answer?.openingRounds?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
+      {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} nowMs={nowMs} openingRound={answer?.openingRounds?.[hero.launchId]} seed={details?.[hero.launchId]} detailsEnabled={detailsEnabled} />)}
     </FeaturedCarousel>
   </section>;
 }

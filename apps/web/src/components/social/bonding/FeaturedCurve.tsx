@@ -35,6 +35,7 @@ export function FeaturedCurve({
   openingRound,
   nowMs,
   seed,
+  detailsEnabled = true,
   className,
   timingAsOf,
   timingPending,
@@ -48,6 +49,7 @@ export function FeaturedCurve({
   nowMs?: number;
   /** The server's read of this launch's details; undefined when it has none. */
   seed?: LaunchPageDetails | null;
+  detailsEnabled?: boolean;
   /** Home lays the slide on its carousel's surface. */
   className?: string;
   timingAsOf?: number;
@@ -59,6 +61,7 @@ export function FeaturedCurve({
       queryKey: queryKeys.bonding.launch(row.launchId),
       queryFn: ({ signal }) => readBondingLaunchDetails(row.launchId, signal),
       initialData: seed,
+      enabled: detailsEnabled,
       staleTime: Infinity,
       retry: false,
     },

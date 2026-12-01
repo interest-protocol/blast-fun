@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "codex/bonding-deferred-details-20261201": false,
+      "codex/bonding-details-catalog-first-20261201": false,
       "codex/partner-architecture-audit": false,
       "codex/interaction-consistency": false,
       "codex/mobile-layout-pass": false,
