@@ -7,7 +7,7 @@ function valueInto(element, value, label, unit = "") {
   element.replaceChildren();
   element.removeAttribute("aria-label");
   if (value === null || value === undefined) {
-    element.textContent = "—";
+    element.textContent = "Unavailable";
     element.setAttribute("aria-label", `${label} unavailable`);
     return;
   }
@@ -143,8 +143,12 @@ function selectQuote(totals) {
   return asset;
 }
 
-function renderDailyVolume(rows, { label, scale }) {
-  text("daily-unit", `Volume (${label})`);
+function dailyVolume(totals, { label, scale }) {
+  return decimal(nativeAmount(String(totals.get(label) ?? 0n), scale));
+}
+
+function renderDailyVolume(rows, asset) {
+  text("daily-unit", `Volume (${asset.label})`);
   const body = byId("daily");
   body.replaceChildren();
   byId("daily-scroll").hidden = !rows.length;
@@ -152,9 +156,7 @@ function renderDailyVolume(rows, { label, scale }) {
   for (const { date, totals } of rows) {
     const cells = body.insertRow();
     cells.insertCell().textContent = date;
-    cells.insertCell().textContent = decimal(
-      nativeAmount(String(totals.get(label) ?? 0n), scale),
-    );
+    cells.insertCell().textContent = dailyVolume(totals, asset);
   }
 }
 
@@ -180,35 +182,46 @@ function renderVolume() {
       : "No daily volume available",
   );
   renderDailyVolume(volume.days, asset ?? suiAsset);
-  void drawChart(asset?.label);
+  void drawChart(asset);
 }
 
 let chartDraw = 0;
-async function drawChart(quote = byId("quote-asset").value) {
+const chartDate = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+async function drawChart(asset) {
   const draw = ++chartDraw;
   chart?.remove();
   chart = undefined;
-  const rows = quote
-    ? chartRows(
-        volume.days.map(({ date, totals }) => ({
-          day_ms: String(Date.parse(date)),
-          priced_usd: String(totals.get(quote) ?? 0n),
-        })),
-      )
-    : [];
+  const chartElement = byId("chart");
+  chartElement.onpointerup = null;
+  const tooltip = byId("chart-tooltip");
+  tooltip.hidden = true;
+  const points = new Map(
+    asset
+      ? volume.days.map(({ date, totals }) => [Date.parse(date) / 1000, totals])
+      : [],
+  );
+  const rows = chartRows(
+    Array.from(points, ([time, totals]) => ({
+      day_ms: String(time * 1000),
+      priced_usd: String(totals.get(asset.label) ?? 0n),
+    })),
+  );
   if (!rows?.length) {
-    byId("chart").parentElement.hidden = true;
+    chartElement.parentElement.hidden = true;
     byId("chart-note").hidden = true;
     return;
   }
-  byId("chart").parentElement.hidden = false;
+  chartElement.parentElement.hidden = false;
   try {
     const { createChart, HistogramSeries } = await import(
       "/lightweight-charts.mjs"
     );
     if (draw !== chartDraw) return;
     const styles = getComputedStyle(document.documentElement);
-    chart = createChart(byId("chart"), {
+    chart = createChart(chartElement, {
       autoSize: true,
       layout: {
         background: { color: "transparent" },
@@ -219,7 +232,13 @@ async function drawChart(quote = byId("quote-asset").value) {
       rightPriceScale: { visible: false },
       leftPriceScale: { visible: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-      crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
+      crosshair: {
+        vertLine: {
+          color: styles.getPropertyValue("--muted").trim(),
+          labelVisible: false,
+        },
+        horzLine: { visible: false },
+      },
       handleScroll: false,
       handleScale: false,
       timeScale: { borderVisible: false, lockVisibleTimeRangeOnResize: true },
@@ -231,11 +250,25 @@ async function drawChart(quote = byId("quote-asset").value) {
     });
     series.setData(rows);
     chart.timeScale().fitContent();
+    const showDay = (time) => {
+      const totals = points.get(time);
+      tooltip.hidden = !totals;
+      if (!totals) return;
+      text("chart-date", chartDate.format(time * 1000));
+      text("chart-amount", `${dailyVolume(totals, asset)} ${asset.label}`);
+    };
+    chart.subscribeCrosshairMove(({ time }) => showDay(time));
+    chartElement.onpointerup = (event) => {
+      if (event.pointerType === "touch") {
+        const x = event.clientX - chartElement.getBoundingClientRect().left;
+        showDay(chart.timeScale().coordinateToTime(x));
+      }
+    };
     byId("chart-note").hidden = false;
     text("chart-note", "Daily volume · Last 30 days");
   } catch {
     if (draw !== chartDraw) return;
-    byId("chart").parentElement.hidden = true;
+    chartElement.parentElement.hidden = true;
     byId("chart-note").hidden = false;
     text("chart-note", "Chart unavailable. Daily values are below.");
   }
@@ -262,12 +295,11 @@ function render(data) {
       byId(id).previousElementSibling?.textContent ?? id,
     );
   const activity = data.accountActivity;
-  byId("account-metrics").hidden = !activity;
   text(
     "account-status",
     activity
       ? `Since ${activity.collectionStartedAt.slice(0, 10)}${data.accountStale ? " · Stale" : ""}${activity.partial30d ? " · Partial coverage" : ""}${activity.wau7d === undefined ? " · Weekly count pending" : ""}`
-      : "User counts unavailable",
+      : "No account activity report available.",
   );
   const yesterday = data.trade_volume.recent_days[0]?.date === data.through;
   const status =
@@ -335,7 +367,10 @@ if (byId("password")) {
     }
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (snapshot) void drawChart();
+    if (snapshot)
+      void drawChart(
+        currencies.find(({ label }) => label === byId("quote-asset").value),
+      );
   });
   void refresh();
 }

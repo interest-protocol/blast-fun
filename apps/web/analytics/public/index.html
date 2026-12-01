@@ -75,7 +75,7 @@
             <h2 id="activity-heading">Active users</h2>
             <p id="account-status" class="caption"></p>
           </div>
-          <div id="account-metrics" class="kpis" hidden>
+          <div id="account-metrics" class="kpis">
             <article class="card kpi">
               <span class="label">Daily users</span
               ><strong id="account-dau" class="amount">—</strong>
@@ -165,6 +165,15 @@
                   role="img"
                   aria-label="Daily trading volume. Exact values are in the daily table."
                 ></div>
+                <div
+                  id="chart-tooltip"
+                  class="chart-tooltip"
+                  aria-hidden="true"
+                  hidden
+                >
+                  <span id="chart-date"></span>
+                  <strong id="chart-amount"></strong>
+                </div>
               </div>
               <p id="chart-note" class="caption" hidden></p>
             </article>
