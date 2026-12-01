@@ -63,7 +63,9 @@ function revenueStatus(through, published, hasAssets, failedDays) {
       : "Revenue has not been published for these periods.";
   }
   const status = `Published UTC days through ${through}${hasAssets ? "" : " · No revenue reported in published days"}.`;
-  return failedDays ? `${status} Some publications could not be refreshed.` : status;
+  return failedDays
+    ? `${status} Some publications could not be refreshed.`
+    : status;
 }
 
 function renderRevenue({ through, periods, failedDays }) {
@@ -81,11 +83,22 @@ function renderRevenue({ through, periods, failedDays }) {
     const row = body.insertRow();
     const name = document.createElement("th");
     name.scope = "row";
-    name.title = asset;
     const [label, scale] = nativeRevenueAssets.get(asset) ?? [];
     const [, address, , ticker] = asset.split(":").filter(Boolean);
-    name.textContent =
+    const assetLabel =
       label ?? `${ticker} · ${address.slice(0, 6)}…${address.slice(-4)}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button";
+    button.dataset.uiButton = "";
+    button.dataset.uiSize = "xs";
+    button.dataset.uiVariant = "ghost";
+    button.setAttribute("aria-label", `Inspect ${assetLabel} asset identifier`);
+    button.textContent = assetLabel;
+    button.addEventListener("click", () =>
+      inspect(`${assetLabel} asset identifier`, asset),
+    );
+    name.append(button);
     row.append(name);
     for (const { assets: amounts, days, publishedDays } of periods) {
       const amount = Object.hasOwn(amounts, asset)
@@ -109,16 +122,28 @@ function renderRevenue({ through, periods, failedDays }) {
     "revenue-status",
     revenueStatus(through, published, assets.length > 0, failedDays),
   );
+  showRevenueDiagnostic(failedDays ? "revenue_publication_unavailable" : "");
   byId("revenue-scroll").hidden = !published;
 }
 
+function showRevenueDiagnostic(code) {
+  text("revenue-diagnostic", code);
+  byId("revenue-diagnostic").hidden = !code;
+}
+
 async function refreshRevenue() {
+  let code = "revenue_request_failed";
   try {
     const response = await fetch("/api/revenue", {
       signal: AbortSignal.timeout(14_000),
       cache: "no-store",
     });
-    if (!response.ok) throw new Error();
+    if (!response.ok) {
+      const error = (await response.json().catch(() => null))?.error;
+      if (error === "snapshot_unavailable" || error === "team_access_required")
+        code = error;
+      throw new Error();
+    }
     renderRevenue(await response.json());
   } catch {
     text(
@@ -127,6 +152,7 @@ async function refreshRevenue() {
         ? "Published revenue is unavailable. Use Refresh snapshot to retry."
         : "Revenue refresh failed · Last successful report below.",
     );
+    showRevenueDiagnostic(code);
   }
 }
 

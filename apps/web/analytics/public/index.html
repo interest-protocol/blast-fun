@@ -55,6 +55,7 @@
       <div id="error" class="empty" role="alert" hidden>
         <p class="title">Onchain snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
+        <p class="caption">snapshot_unavailable</p>
       </div>
       <div
         id="pending"
@@ -104,9 +105,10 @@
           <h2 id="revenue-heading">Revenue</h2>
           <span class="tag">Retained by Blast</span>
         </div>
-        <p id="revenue-status" class="caption" role="status">
-          Loading published revenue…
-        </p>
+        <div role="status">
+          <p id="revenue-status" class="caption">Loading published revenue…</p>
+          <p id="revenue-diagnostic" class="caption" hidden></p>
+        </div>
         <div
           id="revenue-scroll"
           class="table-scroll"

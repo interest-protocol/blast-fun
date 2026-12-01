@@ -335,6 +335,11 @@ dd small {
   min-width: 0;
   padding-inline: 0.5rem;
 }
+.revenue tbody .button {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .quote-list {
   display: grid;
   gap: 0.8125rem;
@@ -471,6 +476,9 @@ dialog .caption {
 @media (pointer: coarse) {
   .input {
     font-size: 16px;
+  }
+  .revenue tbody .button[data-ui-size="xs"] {
+    min-width: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
