@@ -7,6 +7,7 @@ import type { ChartSource } from "./chart-client.ts";
 
 const dom = installTestDom();
 installNoopCanvas(dom);
+const { init } = await import("klinecharts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -48,7 +49,40 @@ const cases = [
   { title: "two-finger price inspection protects the current chart", scenario: "pinch", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "an empty migrated venue allows a sparse daily candidate to probe four-hour curve history", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
+  { title: "a stationary touch crosshair protects the inspected candle during a pending fit", scenario: "hold", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
 ] as const;
+
+async function inspectPendingChart(container: HTMLElement, scenario: typeof cases[number]["scenario"]) {
+  if (scenario === "pinch" || scenario === "scroll") {
+    const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
+    const fingers = [{ clientX: 80, clientY: 40, target: plot }];
+    if (scenario === "pinch") fingers.push({ clientX: 80, clientY: 110, target: plot });
+    const touch = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: fingers, targetTouches: fingers, changedTouches: fingers });
+    await act(async () => {
+      plot.dispatchEvent(touch("touchstart"));
+      fingers[0]!.clientY -= 20;
+      plot.dispatchEvent(touch("touchmove"));
+    });
+  }
+  if (scenario === "hold") {
+    const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "interactive chart");
+    const chart = init(plot)!;
+    const target = chart.getDom("candle_pane", "main")!;
+    const finger = { clientX: 80, clientY: 40, pageX: 80, pageY: 40, identifier: 1, target };
+    let crosshair = false;
+    chart.subscribeAction("onCrosshairChange", () => { crosshair = true; });
+    target.dispatchEvent(Object.assign(new Event("touchstart", { bubbles: true }), { touches: [finger], targetTouches: [finger], changedTouches: [finger] }));
+    await waitFor(() => crosshair, "library long-press crosshair", 2_000);
+  }
+  if (scenario === "pan") {
+    const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
+    await act(async () => {
+      plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 40 }));
+      plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 80, clientY: 41 }));
+      plot.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+    });
+  }
+}
 
 for (const { title, scenario, controls, candidate } of cases) {
   test(title, async (t) => {
@@ -67,6 +101,10 @@ for (const { title, scenario, controls, candidate } of cases) {
     };
     t.after(() => { globalThis.ResizeObserver = OriginalObserver; });
     t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
+    if (scenario === "hold") {
+      t.mock.getter(dom.window.HTMLElement.prototype, "offsetWidth", () => width);
+      for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+    }
     window.history.replaceState(null, "", "/coin/test");
     const gate = Promise.withResolvers<void>();
     let requested = 0;
@@ -135,27 +173,9 @@ for (const { title, scenario, controls, candidate } of cases) {
       await act(async () => fiveMinutes.click());
       assert.equal(selected(), "5m");
     }
-    if (scenario === "pinch" || scenario === "scroll") {
-      const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
-      const fingers = [{ clientX: 80, clientY: 40, target: plot }];
-      if (scenario === "pinch") fingers.push({ clientX: 80, clientY: 110, target: plot });
-      const touch = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: fingers, targetTouches: fingers, changedTouches: fingers });
-      await act(async () => {
-        plot.dispatchEvent(touch("touchstart"));
-        fingers[0]!.clientY -= 20;
-        plot.dispatchEvent(touch("touchmove"));
-      });
-    }
-    if (scenario === "pan") {
-      const plot = await waitFor(() => container.querySelector("[data-kline-plot]"), "interactive chart");
-      await act(async () => {
-        plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 40 }));
-        plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 80, clientY: 41 }));
-        plot.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-      });
-    }
+    await inspectPendingChart(container, scenario);
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
     if (scenario === "emptyVenue") assert.ok(["1w", "1d", "4h"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
     if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
     if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));

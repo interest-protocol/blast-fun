@@ -1,6 +1,7 @@
 import type { AxisRange, Chart, Crosshair } from "klinecharts";
 
 type ChartTouchOptions = Readonly<{
+  onInspect: (() => void) | null;
   onCrosshair: (x: number | undefined) => void;
   onPriceRange: (range: AxisRange) => void;
 }>;
@@ -9,7 +10,7 @@ type ChartTouchOptions = Readonly<{
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onCrosshair, onPriceRange }: ChartTouchOptions,
+  { onInspect, onCrosshair, onPriceRange }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -26,7 +27,10 @@ export function bindChartTouch(
   let held = false;
   const crosshair = (data?: unknown) => {
     const x = (data as Crosshair | undefined)?.x;
-    if (x !== undefined && swipe) held = true;
+    if (x !== undefined && swipe && !swipe.vertical && !held) {
+      held = true;
+      onInspect?.();
+    }
     onCrosshair(x);
   };
   chart.subscribeAction("onCrosshairChange", crosshair);

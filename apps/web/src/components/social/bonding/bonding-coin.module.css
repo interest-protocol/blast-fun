@@ -17,6 +17,7 @@
 .identityActions { align-self: start; }
 .identity [data-page-head] { display: block; padding: 0; min-width: 0; }
 .coinName { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; overflow-wrap: anywhere; }
+.mobileCoinSymbol { display: none; }
 .coinName > * { min-width: 0; max-width: 100%; }
 /* The name opens whole on a press; its button keeps the title's line height. */
 .coinName > [data-inspect-value] { padding-block: 0; }
@@ -343,6 +344,9 @@
   }
   .terminalHeader .identity h1 { font-size: 1.25rem; }
   .terminalHeader .coinName { column-gap: .25rem; }
+  .terminalHeader .coinName[data-has-symbol] .coinNameText,
+  .terminalHeader .secondaryCoinSymbol { display: none; }
+  .terminalHeader .mobileCoinSymbol { display: inline; white-space: normal; overflow-wrap: anywhere; }
   .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
   .headerPrice .marketPrice { display: grid; justify-items: end; gap: .125rem; text-align: end; }
   .headerPrice .marketPrice::before { display: none; }

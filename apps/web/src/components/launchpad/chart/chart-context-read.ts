@@ -16,8 +16,19 @@ export async function readContextCandidate(
   explicit: boolean,
   current: () => boolean,
 ): Promise<Readonly<{ snapshot: ChartSnapshot; controls: ChartControls }> | null> {
+  return fitContextCandidate(controls, next => readChartSnapshot(source, next, dependencies, now), now, width, explicit, current);
+}
+
+export async function fitContextCandidate(
+  controls: ChartControls,
+  read: (controls: ChartControls) => Promise<ChartSnapshot>,
+  now: number,
+  width: number,
+  explicit: boolean,
+  current: () => boolean,
+): Promise<Readonly<{ snapshot: ChartSnapshot; controls: ChartControls }> | null> {
   let next = controls;
-  let snapshot = await readChartSnapshot(source, next, dependencies, now);
+  let snapshot = await read(next);
   if (!current()) return null;
   const states = snapshot.pools.map(([, read]) => read.section.state);
   if (explicit || !states.includes("available") || states.includes("stale") || states.includes("unavailable")) return { snapshot, controls: next };
@@ -25,7 +36,7 @@ export async function readContextCandidate(
   const finer = finerContextInterval(next);
   if (contextCount(times, next, now, width) < 8 && next.interval !== finer) {
     const detailControls = { ...next, interval: finer };
-    const detail = await readChartSnapshot(source, detailControls, dependencies, now);
+    const detail = await read(detailControls);
     if (!current()) return null;
     const detailTimes = snapshotTrades(detail);
     if (contextRetainsHistory(detailTimes, detailControls, times, next)) {
@@ -37,7 +48,7 @@ export async function readContextCandidate(
   const interval = contextInterval(times, next, now, width);
   if (interval !== next.interval) {
     next = { ...next, interval };
-    snapshot = await readChartSnapshot(source, next, dependencies, now);
+    snapshot = await read(next);
     if (!current()) return null;
   }
   return { snapshot, controls: next };

@@ -11,7 +11,7 @@ const { useCoinChartControls, useEntryRange } = await import("./chart-preference
 
 const HOUR = 3_600_000;
 const PROVENANCE = { source: "blast-infra", network: "localnet", deployment: "d", checkpoint: 1, timestampMs: 0, observedAt: 0, lagMs: 0 } as Provenance;
-const candle = (bucketStart: number, trades: number) => ({ bucketStart, trades });
+const candle = (bucketStart: number, trades: number) => ({ bucketStart, trades, volumeQuote: BigInt(trades) });
 const answered = (candles: ReturnType<typeof candle>[]) => ({ state: "available" as const, data: { candles: candles as never[] }, provenance: PROVENANCE });
 
 type Hooks = Readonly<{ controls: ReturnType<typeof useCoinChartControls>; entry: ReturnType<typeof useEntryRange> }>;

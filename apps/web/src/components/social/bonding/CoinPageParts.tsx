@@ -47,10 +47,10 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
     <div className={styles.identity} data-coin-identity="" data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark coin={coin} size={55} /></span>
       <PageHeader
-        title={<span className={styles.coinName}>
-          {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" triggerLabel={`${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span></InspectValue>}
+        title={<span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
+          {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
           <small className="coinNamed">
-            {symbol && !tickerOnly ? <span className="ticker">${symbol}</span> : null}
+            {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
             {mark}
           </small>
         </span>}

@@ -21,6 +21,7 @@ import { BUBBLE_SIZE, BubbleStage, PeopleBubbles } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { bubbleHeadroom } from "./people-bubbles.ts";
+import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import styles from "./KLineCoinChart.module.css";
 
@@ -66,6 +67,7 @@ export type KLineCoinChartProps = Readonly<{
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+  const onInspect = useContext(ChartTouchInspection);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
@@ -155,6 +157,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       unsubscribeBar: () => { push.current = null; },
     });
     const unbindTouch = bindChartTouch(created, element, {
+      onInspect,
       onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
       onPriceRange: (range) => {
         view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
@@ -203,7 +206,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       element.dataset.timingState = "pending";
       dispose(element);
     };
-  }, [view]);
+  }, [view, onInspect]);
 
   // A new precision or interval reloads; otherwise new bars arrive as updates so zoom and scroll hold.
   useEffect(() => {

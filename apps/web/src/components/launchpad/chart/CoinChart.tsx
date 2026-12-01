@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartTouchInspection, useChartInspection, watchChartWidth } from "#web/components/charts/kline/chart-inspection.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 
@@ -70,8 +71,7 @@ export function CoinChart({
   const pendingRange = useRef<ChartControls | null>(null);
   const densityChecked = useRef(false);
   const host = useRef<HTMLDivElement>(null);
-  const inspected = useRef(false);
-  const gesture = useRef<{ x: number; y: number } | null>(null);
+  const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const change = (choice: ChartControls) => {
     entryRange.picked();
     pendingRange.current = null;
@@ -85,7 +85,7 @@ export function CoinChart({
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const stepToDensity = useEffectEvent(async (reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
-    if (reads.size < pools.length || inspected.current || densityChecked.current) return;
+    if (reads.size < pools.length || inspectedRef.current || densityChecked.current) return;
     const sections = [...reads.values()];
     const now = Date.now();
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
@@ -102,9 +102,9 @@ export function CoinChart({
     }
     densityChecked.current = true;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
-    const result = await readContextCandidate(route, next, dependencies, now, width, chosen, () => current() && !inspected.current);
+    const result = await readContextCandidate(route, next, dependencies, now, width, chosen, () => current() && !inspectedRef.current);
     // A superseded width leaves its range choice for the replacement read.
-    if (!current() || inspected.current) return;
+    if (!current() || inspectedRef.current) return;
     pendingRange.current = null;
     if (!result) return;
     const { snapshot: candidate, controls: fitted } = result;
@@ -174,29 +174,18 @@ export function CoinChart({
     stream.current = client;
     if (pendingRange.current) densityChecked.current = false;
     client.start(seed?.pools);
-    let width = host.current?.clientWidth ?? 0;
-    let resizeTimer = 0;
-    const resize = new ResizeObserver(() => {
-      const nextWidth = host.current?.clientWidth ?? width;
-      if (nextWidth === width) return;
-      width = nextWidth;
-      layoutVersion += 1;
-      window.clearTimeout(resizeTimer);
-      if (inspected.current) return;
-      resizeTimer = window.setTimeout(() => {
-        densityChecked.current = false;
-        inspectDensity();
-      }, 200);
+    const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
+      if (inspectedRef.current) return;
+      densityChecked.current = false;
+      inspectDensity();
     });
-    if (host.current) resize.observe(host.current);
     return () => {
-      resize.disconnect();
-      window.clearTimeout(resizeTimer);
+      stopResizing();
       start.stop();
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen]);
+  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef]);
 
   const refresh = () => {
     setPending(true);
@@ -209,31 +198,9 @@ export function CoinChart({
 
   return (
     <ChartCoin.Provider value={coinType}>
+    <ChartTouchInspection value={inspectTouch}>
     <div ref={host} className={styles.chartHost}
-      onTouchStartCapture={(event) => {
-        if (event.touches.length < 2 || !(event.target instanceof Element)) return;
-        const plot = event.target.closest("[data-kline-plot]");
-        const fingers = Array.from(event.touches).filter(touch => touch.target instanceof Node && plot?.contains(touch.target));
-        if (fingers.length >= 2) inspected.current = true;
-      }}
-      onPointerDownCapture={(event) => {
-        if (!(event.target instanceof Element) || !event.target.closest("[data-kline-plot]")) return;
-        if (event.pointerType === "mouse") inspected.current = true;
-        else gesture.current = { x: event.clientX, y: event.clientY };
-      }}
-      onPointerMoveCapture={(event) => {
-        const start = gesture.current;
-        if (!start) return;
-        const dx = Math.abs(event.clientX - start.x);
-        const dy = Math.abs(event.clientY - start.y);
-        if (Math.max(dx, dy) < 8) return;
-        if (dx > dy) inspected.current = true;
-        else gesture.current = null;
-      }}
-      onPointerUpCapture={() => { gesture.current = null; }}
-      onPointerCancelCapture={() => { gesture.current = null; }}
-      onWheelCapture={(event) => { if (event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspected.current = true; }}
-      onKeyDownCapture={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspected.current = true; }}
+      {...gestures}
     >
     <ChartView
       compact={compact}
@@ -257,6 +224,7 @@ export function CoinChart({
       onRefresh={() => void refresh()}
     />
     </div>
+    </ChartTouchInspection>
     </ChartCoin.Provider>
   );
 }
