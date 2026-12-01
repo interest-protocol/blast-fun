@@ -60,15 +60,33 @@ test("referral amounts hide unavailable figures and copy readable amounts with t
   assert.ok([...container.querySelectorAll("dt")].some((label) => label.textContent === "Earnings"));
 });
 
-test("the private referral page shows confirmed payments and links each amount to its transaction", async (t) => {
+test("Invites loads private people and receipts independently and can retry a page of people", async (t) => {
   const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
   const reads: string[] = [];
   let failed = true;
   let empty = false;
   let holdRetry = false;
+  let failNextInvitePage = true;
+  const cursor = "a0000000-0000-4000-8000-000000000001";
+  const person = {
+    id: cursor, callsign: "mira", display_name: "Mira Chen", avatar_url: null, x_handle: null,
+    joined_at_ms: Date.UTC(2026, 10, 4),
+  };
+  const lastPerson = {
+    id: "a0000000-0000-4000-8000-000000000002", callsign: null, display_name: null, avatar_url: null, x_handle: "kyro",
+  };
   const pendingRetry = Promise.withResolvers<Response>();
   t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => {
-    reads.push(String(path));
+    const url = new URL(String(path), "https://blast.test");
+    reads.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/me/referrals/invitees")) {
+      if (url.searchParams.has("cursor")) {
+        assert.equal(url.searchParams.get("cursor"), cursor);
+        if (failNextInvitePage) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+        return Response.json({ invitees: [person, lastPerson], next_cursor: null });
+      }
+      return Response.json({ invitees: [person], next_cursor: cursor });
+    }
     if (holdRetry) return pendingRetry.promise;
     if (failed) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
     if (empty) return Response.json({ months: [] });
@@ -108,6 +126,10 @@ test("the private referral page shows confirmed payments and links each amount t
   await act(async () => settleQueries(client));
   assert.match(container.querySelector('[role="alert"]')!.textContent!, /Referral payments couldn’t load/);
   assert.match(container.querySelector(".err-code")!.textContent!, /service_unavailable/);
+  const people = container.querySelector('section[aria-labelledby="invitees-title"]')!;
+  assert.equal(people.querySelector("a")?.getAttribute("href"), "/@mira");
+  assert.match(people.textContent!, /Mira ChenJoined/);
+  assert.equal(people.querySelector("time")?.getAttribute("datetime"), "2026-11-04T00:00:00.000Z");
   failed = false;
   await act(async () => {
     [...container.querySelectorAll("button")].find((button) => button.textContent === "Try again")!.click();
@@ -131,8 +153,20 @@ test("the private referral page shows confirmed payments and links each amount t
   assert.equal(link?.getAttribute("href"), `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(container.querySelector("h1")?.textContent, "Invites");
   assert.equal(container.querySelector('[data-back-bar] a')?.getAttribute("href"), "/@kai_9");
-  assert.ok(reads.every((url) => url.endsWith("/me/referrals?view=receipts")));
-  assert.doesNotMatch(container.textContent!, /People you invited|4,820/);
+  assert.equal(people.querySelector("h2")?.textContent, "People you invited");
+  assert.ok(reads.some((url) => url.endsWith("/me/referrals?view=receipts")));
+  assert.ok(reads.some((url) => url.endsWith("/me/referrals/invitees")));
+  assert.doesNotMatch(container.textContent!, /4,820/);
+  const loadMore = [...people.querySelectorAll("button")].find((button) => button.textContent === "Load more")!;
+  await act(async () => loadMore.click());
+  await waitFor(() => people.querySelector('[role="alert"] button'), "more invites can be retried");
+  assert.equal(people.querySelectorAll("li").length, 1);
+  assert.ok(container.contains(statement));
+  failNextInvitePage = false;
+  await act(async () => people.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  await waitFor(() => people.querySelector('a[href="https://x.com/kyro"]'), "second invite page");
+  assert.equal(people.querySelectorAll("li").length, 2);
+  assert.equal(loadMore.textContent, "All invites loaded");
 
   const refresh = () => act(async () => {
     await client.refetchQueries({ queryKey: queryKeys.me.referralMonths("kai_9") });
@@ -159,5 +193,6 @@ test("the private referral page shows confirmed payments and links each amount t
 
   await act(async () => root.render(render(false)));
   assert.equal(container.querySelector('[aria-label="Monthly referral payments"]'), null);
+  assert.equal(container.querySelector("#invitees-title"), null);
   assert.match(container.textContent!, /Sign in to see your invites/);
 });

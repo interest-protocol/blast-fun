@@ -19,7 +19,7 @@ import {
 import { ProfileAsideCards } from "../../../src/components/social/profile/ProfileAside";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
+import type { ReferralInvitee, ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 const viewer = {
   accountId: "fixture-referrer",
   callsign: "kaleo_on_blast",
@@ -44,6 +44,14 @@ const monthly: readonly ReferralReceipt[] = [{
   },
 }];
 
+const invitees: readonly ReferralInvitee[] = [
+  { id: "10000000-0000-4000-8000-000000000001", callsign: "mira", display_name: "Mira Chen", avatar_url: null, x_handle: null, joined_at_ms: Date.UTC(2026, 10, 28) },
+  { id: "10000000-0000-4000-8000-000000000002", callsign: "sol", display_name: "Sol Rivera", avatar_url: null, x_handle: null, joined_at_ms: Date.UTC(2026, 10, 21) },
+  { id: "10000000-0000-4000-8000-000000000003", callsign: "northstar", display_name: "North Star Trading Collective", avatar_url: null, x_handle: null, joined_at_ms: Date.UTC(2026, 10, 14) },
+  { id: "10000000-0000-4000-8000-000000000004", callsign: null, display_name: "Ari", avatar_url: null, x_handle: "ari", joined_at_ms: Date.UTC(2026, 9, 24) },
+  { id: "10000000-0000-4000-8000-000000000005", callsign: null, display_name: null, avatar_url: null, x_handle: null },
+];
+
 export function ReferralFixture({
   view = "invites",
   theme = "light",
@@ -55,6 +63,10 @@ export function ReferralFixture({
       months: state === "empty" ? [] : state === "precision" ? [
         { month: "2026-12", payment: { ...payment, amount_atoms: "12780000001" } },
       ] : monthly,
+    });
+    client.setQueryData(queryKeys.me.invitees(viewer.callsign), {
+      pages: [{ invitees: state === "empty" ? [] : invitees, next_cursor: state === "empty" ? null : invitees.at(-1)?.id }],
+      pageParams: [null],
     });
     return client;
   });
