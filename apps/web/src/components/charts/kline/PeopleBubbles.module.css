@@ -130,7 +130,7 @@
 .cardTrades li > :last-child { font-weight: 600; text-align: end; }
 .cardTrades [data-side="buy"], .cardPeople [data-side="buy"] { color: var(--coin-chart-up); }
 .cardTrades [data-side="sell"], .cardPeople [data-side="sell"] { color: var(--coin-chart-down); }
-.groupCard { max-inline-size: var(--available-width); }
+.groupCard { max-inline-size: var(--available-width, 100dvw); }
 .cardPeople {
   gap: 0;
   padding-inline: .125rem;
