@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/presales.ts";
 
 import type { ApiResult } from "#web/components/social/social-api.ts";
+import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
 import { WatchlistCardView } from "./WatchlistCard";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
@@ -188,6 +189,58 @@ test("a failed removal restores its row after a separate removal succeeds", asyn
   assert.deepEqual(store.getSnapshot().rows?.items.map((item) => item.presale.presale_id), [id(1)]);
   assert.equal(store.getSnapshot().rows?.total, 1);
   assert.equal(outcome, "failed");
+});
+
+test("a presale accepts one watchlist write at a time", async () => {
+  const { calls, log } = scripted([]);
+  const save = Promise.withResolvers<ApiResult<null>>();
+  const store = new WatchlistStore(options, { ...calls, set: (opts, key, on) => on ? save.promise : calls.set(opts, key, on) });
+  const saving = store.toggle(summary(1), true);
+  assert.equal(store.isPending(id(1)), true);
+  assert.equal(await store.toggle(summary(1), false), "pending");
+  assert.equal(store.has(id(1)), true);
+  assert.deepEqual(log, []);
+  save.resolve({ status: "ok", body: null, httpStatus: 204 });
+  assert.equal(await saving, "on");
+  assert.equal(await store.toggle(summary(1), false), "off");
+  assert.deepEqual(log, [`DELETE ${id(1)}`]);
+});
+
+test("a previous viewer's removal leaves the current viewer's card read alone", async (t) => {
+  const client = createTestQueryClient();
+  t.after(() => client.clear());
+  let viewer = "first";
+  const captureViewer = () => {
+    const captured = viewer;
+    return () => viewer === captured;
+  };
+  const firstWrite = Promise.withResolvers<Response>();
+  const secondRead = Promise.withResolvers<Response>();
+  const secondReadStarted = Promise.withResolvers<void>();
+  const page = (n: number) => Response.json({
+    items: [{ presale: summary(n), added_ms: 1, starred: true, followed: false }],
+    total: 1, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 },
+  });
+  t.mock.method(globalThis, "fetch", async (_: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") return firstWrite.promise;
+    if (new Headers(init?.headers).get("authorization") === "Bearer first") return page(1);
+    secondReadStarted.resolve();
+    return secondRead.promise;
+  });
+
+  const first = new WatchlistStore({ getAccessToken: async () => "first" }, cachedWatchlistCalls(client), captureViewer);
+  await first.loadRows();
+  const removing = first.toggle(summary(1), false);
+  viewer = "second";
+  clearViewerQueries(client);
+  const second = new WatchlistStore({ getAccessToken: async () => "second" }, cachedWatchlistCalls(client), captureViewer);
+  const reading = second.loadRows();
+  await secondReadStarted.promise;
+  firstWrite.resolve(new Response(null, { status: 204 }));
+  assert.equal(await removing, "superseded");
+  secondRead.resolve(page(2));
+  await reading;
+  assert.deepEqual(second.getSnapshot().rows?.items.map((item) => item.presale.presale_id), [id(2)]);
 });
 
 test("a saved curve coin joins the ids at once but never the card's sale rows", async () => {

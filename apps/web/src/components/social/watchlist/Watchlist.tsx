@@ -8,6 +8,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 
+import { useCaptureViewerScope } from "../SignInGate";
 import { signInHref } from "../sign-in-gate";
 import type { AccessTokenSource } from "../viewer-state-client";
 import { cachedWatchlistCalls } from "./watchlist-cache";
@@ -32,7 +33,8 @@ export function WatchlistProvider({
   children,
 }: Readonly<{ signedIn: boolean; viewerKey: string; getAccessToken?: AccessTokenSource; calls?: WatchlistCalls; children: ReactNode }>) {
   const client = useAppQueryClient();
-  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client));
+  const captureViewer = useCaptureViewerScope();
+  const make = () => new WatchlistStore({ getAccessToken: getAccessToken ?? NO_TOKEN }, calls ?? cachedWatchlistCalls(client), captureViewer);
   const [held, setHeld] = useState(() => ({ key: viewerKey, store: make() }));
   // Another viewer: a fresh store, keeping the tree (React's derived-state pattern).
   if (held.key !== viewerKey) setHeld({ key: viewerKey, store: make() });
@@ -74,7 +76,7 @@ type StarTarget = Pick<SocialPresaleSummary, "presale_id" | "name"> & Partial<So
  * the sign-in sheet (`/sign-in?next=` without the shell). A refusal puts
  * the star back and says so (OA-13).
  */
-export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; toggle: () => void }> {
+export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; pending: boolean; toggle: () => void }> {
   const store = useContext(WatchlistContext);
   const snapshot = useWatchlistSnapshot();
   const run = useShellActions();
@@ -93,7 +95,7 @@ export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; toggl
       else if (outcome === "failed") toast("Couldn’t update your watchlist", { sub: "Nothing changed. Try again." });
     });
   }, [store, presale, run, router, pathname, toast]);
-  return { on, toggle };
+  return { on, pending: store?.isPending(presale.presale_id) ?? false, toggle };
 }
 
 export type { WatchlistRows, WatchlistSnapshot };

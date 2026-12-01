@@ -28,7 +28,7 @@ export type WatchlistSnapshot = Readonly<{
   rows: WatchlistRows | null;
 }>;
 
-export type ToggleOutcome = "on" | "off" | "limit" | "failed";
+export type ToggleOutcome = "on" | "off" | "limit" | "failed" | "pending" | "superseded";
 
 type WatchTarget = Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPresaleSummary>;
 
@@ -37,7 +37,7 @@ export type WatchlistCalls = Readonly<{
   keys: typeof fetchWatchlistKeys;
   /** The card's first saved presales. */
   page: (options: SocialApiOptions, limit: number) => Promise<ApiResult<SocialWatchlistPage>>;
-  set: typeof setWatched;
+  set: (options: SocialApiOptions, key: string, on: boolean, sameViewer?: () => boolean) => Promise<ApiResult<null>>;
 }>;
 
 const DEFAULT_CALLS: WatchlistCalls = {
@@ -54,16 +54,18 @@ export class WatchlistStore {
   private readonly listeners = new Set<() => void>();
   private options: SocialApiOptions;
   private readonly calls: WatchlistCalls;
+  private readonly captureViewer: () => () => boolean;
   private rowsRead = 0;
   private confirmedRows: WatchlistRows | null = null;
-  private readonly pendingChanges = new Set<{ presale: WatchTarget; on: boolean }>();
+  private readonly pendingChanges = new Map<string, { presale: WatchTarget; on: boolean }>();
   private refreshRowsAfterWrites = false;
   /** Stars changed while the ids were being read: they win over that read (it may predate them). */
   private readonly changedDuringRead = new Map<string, boolean>();
 
-  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS) {
+  constructor(options: SocialApiOptions, calls: WatchlistCalls = DEFAULT_CALLS, captureViewer = () => () => true) {
     this.options = options;
     this.calls = calls;
+    this.captureViewer = captureViewer;
   }
 
   setOptions(options: SocialApiOptions): void {
@@ -122,6 +124,10 @@ export class WatchlistStore {
     return this.snapshot.ids.has(presaleId);
   }
 
+  isPending(presaleId: string): boolean {
+    return this.pendingChanges.has(presaleId);
+  }
+
   /**
    * Stars or unstars `presale` (`on`): shown at once (the star, and the
    * card's rows: a new star leads and an unstarred row goes), then written;
@@ -130,31 +136,26 @@ export class WatchlistStore {
    */
   async toggle(presale: WatchTarget, on: boolean): Promise<ToggleOutcome> {
     const id = presale.presale_id;
+    if (this.isPending(id)) return "pending";
+    const sameViewer = this.captureViewer();
     const before = this.snapshot;
-    const change = { presale, on };
-    this.pendingChanges.add(change);
+    this.pendingChanges.set(id, { presale, on });
     if (before.status === "loading") this.changedDuringRead.set(id, on);
     this.set({ ids: withKey(before.ids, id, on), rows: before.rows ? optimisticRows(before.rows, presale, on) : null });
-    const result: ApiResult<null> = await this.calls.set(this.options, id, on);
-    this.pendingChanges.delete(change);
+    const result = await this.calls.set(this.options, id, on, sameViewer);
+    this.pendingChanges.delete(id);
+    if (!sameViewer()) return "superseded";
     let ids = this.snapshot.ids;
     let outcome: ToggleOutcome = on ? "on" : "off";
     if (result.status !== "ok") {
-      const was = before.ids.has(id);
       if (this.snapshot.status === "loading") this.changedDuringRead.delete(id);
-      // An unsave put back returns the key to its place, after keys saved meanwhile; a save put back just goes.
-      ids = was
-        ? new Set([
-            ...[...this.snapshot.ids].filter((key) => !before.ids.has(key)),
-            ...[...before.ids].filter((key) => key === id || this.snapshot.ids.has(key)),
-          ])
-        : withKey(this.snapshot.ids, id, false);
+      ids = restoreKey(ids, before.ids, id);
       outcome = result.status === "refused" && result.code === "watchlist_limit" ? "limit" : "failed";
     } else if (this.confirmedRows) {
       this.confirmedRows = optimisticRows(this.confirmedRows, presale, on);
       this.refreshRowsAfterWrites = true;
     }
-    const rows = this.confirmedRows && [...this.pendingChanges].reduce(
+    const rows = this.confirmedRows && [...this.pendingChanges.values()].reduce(
       (page, pending) => optimisticRows(page, pending.presale, pending.on),
       this.confirmedRows,
     );
@@ -170,6 +171,15 @@ export class WatchlistStore {
 /** The keys with `id` saved (newest, so first) or removed. */
 function withKey(ids: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> {
   return on ? new Set([id, ...ids]) : new Set([...ids].filter((key) => key !== id));
+}
+
+/** Restore a removed key to its previous position, after newly saved keys. */
+function restoreKey(ids: ReadonlySet<string>, before: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  if (!before.has(id)) return withKey(ids, id, false);
+  return new Set([
+    ...[...ids].filter((key) => !before.has(key)),
+    ...[...before].filter((key) => key === id || ids.has(key)),
+  ]);
 }
 
 function optimisticRows(rows: WatchlistRows, presale: WatchTarget, on: boolean): WatchlistRows {
