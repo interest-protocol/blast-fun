@@ -38,8 +38,10 @@ function inspect(label, value, coinType = "") {
   byId("inspection").showModal();
 }
 let snapshot, chart;
+const suiAsset = ["SUI", 9];
 const nativeAssets = new Map([
-  ["sui:0x2::sui::SUI", ["SUI", 9]],
+  ["sui:0x2::sui::SUI", suiAsset],
+  [`sui:0x${"0".repeat(63)}2::sui::SUI`, suiAsset],
   [
     "sui:0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
     ["USDC", 6],
@@ -150,14 +152,16 @@ function selectQuote(total) {
     const { label } = assetInfo(`sui:${quote_coin_type}`);
     choice.add(new Option(label, quote_coin_type));
   }
-  if (total.some(({ quote_coin_type }) => quote_coin_type === selected))
-    choice.value = selected;
-  else if (
-    total.some(({ quote_coin_type }) => quote_coin_type === "0x2::sui::SUI")
-  )
-    choice.value = "0x2::sui::SUI";
+  const active =
+    total.find(({ quote_coin_type }) => quote_coin_type === selected) ??
+    total.find(
+      ({ quote_coin_type }) =>
+        nativeAssets.get(`sui:${quote_coin_type}`) === suiAsset,
+    ) ??
+    total[0];
+  if (active) choice.value = active.quote_coin_type;
   byId("quote-picker").hidden = total.length < 2;
-  return total.find(({ quote_coin_type }) => quote_coin_type === choice.value);
+  return active;
 }
 
 function dailyAmount(volume, quote) {
