@@ -18,10 +18,10 @@ test('compiled reads reach the real ingress contract only through the owned loop
   const received = [];
   const origin = await listener(t, (req, res) => {
     const request = new Request(origin + req.url, { headers: req.headers });
-    received.push({ path: req.url, address: frontendClientAddress(request, { vercel: true, localRun: false, cloudflareKey: null }) });
+    received.push({ path: req.url, address: frontendClientAddress(request, { vercel: true, localRun: false }) });
     res.writeHead(401, { 'content-type': 'application/json' }); res.end('{}');
   });
-  assert.equal(frontendClientAddress(new Request(origin), { vercel: true, localRun: false, cloudflareKey: null }), null);
+  assert.equal(frontendClientAddress(new Request(origin), { vercel: true, localRun: false }), null);
   const transport = createCandidateFetch(origin, { compiled: true });
   const response = await transport(new URL('/api/v1/presales', origin)); await response.body.cancel();
   assert.deepEqual(received, [{ path: '/api/v1/presales', address: '127.0.0.1' }]);
