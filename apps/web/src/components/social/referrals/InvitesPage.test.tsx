@@ -123,7 +123,7 @@ test("the private referral page shows confirmed payments and links each amount t
   assert.deepEqual(values(payouts[0]), ["1.74", "≈ Approximately 0.01"]);
   assert.deepEqual(values(payouts[1]), ["0.50"]);
   const coins = [...payouts[0].querySelectorAll("dt")];
-  assert.deepEqual(coins.map((coin) => coin.querySelector(".sr")?.textContent), ["USDC", "DEEP"]);
+  assert.deepEqual(coins.map((coin) => coin.textContent), ["USDC", "DEEP"]);
   assert.ok(coins[0].querySelector('image[href="/blast-ui/coins/usdc.svg"]'));
   assert.ok(coins[1].querySelector('img[src*="/logo/"]'));
   const link = payouts[0].querySelector("a");

@@ -51,9 +51,9 @@ export function MonthlyReferrals({ months }: Readonly<{ months: readonly Referra
                     if (!amount) return null;
                     return (
                       <div key={coin_type}>
-                        <dt title={symbol}>
+                        <dt>
                           <CoinMark coin={{ key: coin_type, coinType: coin_type, iconUrl: null }} size={22} />
-                          <span className="sr">{symbol}</span>
+                          <span>{symbol}</span>
                         </dt>
                         <dd>
                           {amount.rounded ? <><span aria-hidden="true">≈ </span><span className="sr">Approximately </span></> : null}

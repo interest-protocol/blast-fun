@@ -41,6 +41,13 @@
 .coins dt {
   display: flex;
   align-items: center;
+  gap: .625rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.coins dt > [data-coin-mark] {
+  flex: none;
 }
 
 .coins dd {
