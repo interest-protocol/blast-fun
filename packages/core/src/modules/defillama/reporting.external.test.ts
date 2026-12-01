@@ -238,6 +238,11 @@ test(
     await assert.rejects(loadReplayBase(reader, profile, nextDay), /permission denied/);
     const reads = reportingReads(reader, profile);
     assert.equal((await reads.publication({ date: day })).summary.daily_launch_stats, undefined);
+    assert.deepEqual(await reads.analyticsDays(day), [{
+      date: day,
+      volume: [{ quote_coin_type: quote, amount_atomic: "1810447050202939593" }],
+      revenue: null,
+    }]);
     const read = createDefillamaRead(
       () => reads,
       () => end + 1000,

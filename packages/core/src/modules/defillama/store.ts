@@ -162,11 +162,21 @@ export function reportingReads(pool: Pool, profile: Profile) {
     async analyticsDays(through: string): Promise<AnalyticsDay[]> {
       const { rows } = await pool.query<AnalyticsDay>(
         `SELECT to_char(latest.date,'YYYY-MM-DD') AS date,
-           latest.summary->'daily_launch_stats'->'volume' AS volume,
+           CASE WHEN latest.summary #>> '{scope_coverage,launchpad,volume,status}' = 'complete'
+             THEN COALESCE(latest.summary #> '{daily_launch_stats,volume}', (
+               SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                 'quote_coin_type',i.payload->>'coin_type',
+                 'amount_atomic',i.payload #>> '{metrics,volume}'
+               ) ORDER BY i.ordinal),'[]'::jsonb)
+               FROM defillama.items i
+               WHERE i.snapshot_id=latest.id AND i.payload->>'component'='curve_swaps'
+                 AND i.payload #>> '{metrics,volume}' <> '0'
+             ))
+           END AS volume,
            CASE WHEN latest.date > $2::date - 30
              THEN latest.summary->'daily_fees'->'dailyRevenue' END AS revenue
          FROM (
-           SELECT DISTINCT ON (s.date) s.date,s.summary
+           SELECT DISTINCT ON (s.date) s.id,s.date,s.summary
            FROM defillama.snapshots s
            WHERE s.feed_key=$1 AND s.date<=$2::date
            ORDER BY s.date DESC,s.revision DESC LIMIT 10001
