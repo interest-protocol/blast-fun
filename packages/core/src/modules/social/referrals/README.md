@@ -1,13 +1,10 @@
 # Account referrals and revenue tracking
 
-The owner's profile shows lifetime referral activity. `/invites` shows one row
-per UTC month with native SUI collected by Blast from referred bonding-curve
-trades and funded, non-cancelled presales. Revenue belongs to the month Blast
-collected the fee. If the applicable rates differ within a month, the displayed
-share is weighted by each receipt's contribution. Earnings use the applicable
-rates and carry fractions of a mist into later months for each invitee. A dash indicates
-that the figures are still unavailable. The month shows the confirmed amount and
-transaction once a payout is recorded.
+Invites shows the confirmed amount by coin for each paid UTC month. The amount
+links to the transaction. The private legacy monthly statement still calculates
+native SUI earnings using fees from referred bonding-curve trades and funded,
+non-cancelled presales. Revenue belongs to the month Blast collected the fee.
+Rates are weighted within the month and fractions carry over per invitee.
 
 The private APIs derive the owner from the authenticated session. Operators pay
 outside Blast and can record one confirmed native SUI transfer per account and
@@ -20,9 +17,19 @@ npm run social:operator -- referral record <account-id> <YYYY-MM> <sender> <reci
 Use the payout wallet as the sender and a verified wallet on the referral
 account as the recipient. The command checks the executed transaction and the
 recipient's exact SUI balance increase. It is safe to retry the same record.
-The page displays the amount received and a transaction explorer link. Run
-migration `0170_social_referral_payments` and release the API before publishing
-the page.
+For a completed multisig airdrop with one verified destination per account, record
+all recipients in one command:
+
+```text
+npm run social:operator -- referral record-batch <YYYY-MM> <sender> <digest> <recipient-count> --reason "<reason>"
+```
+
+The batch reads the executed balance changes once, requires the specified
+sender and recipient count, checks that wallets were linked when the payout
+was checkpointed, and records the exact amount of each received
+coin. A conflict rejects the whole batch. Identical retries leave existing
+receipts and alerts alone. A new receipt and its in-app alert commit together.
+Deploy the migration and API before recording multi-coin payments.
 
 ## Reserved X identities
 

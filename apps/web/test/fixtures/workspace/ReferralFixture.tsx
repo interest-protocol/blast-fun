@@ -16,11 +16,9 @@ import {
   geistMono,
   bricolage,
 } from "../../../src/components/blast-ui/fonts";
-import {
-  ProfileInvitesCardView,
-} from "../../../src/components/social/profile/ProfileInvites";
+import { ProfileAsideCards } from "../../../src/components/social/profile/ProfileAside";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage";
-import type { ReferralStatement, ReferralSummary } from "@blast/core/modules/social/referrals/contracts.ts";
+import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 const viewer = {
   accountId: "fixture-referrer",
   callsign: "kaleo_on_blast",
@@ -28,12 +26,21 @@ const viewer = {
   avatarUrl: null,
   verified: true,
 };
-const monthly: readonly ReferralStatement[] = [
-  { month: "2026-12", revenue_atoms: "42600000000", earnings_atoms: "12780000000", share_bps: 3000, payment: null },
-  { month: "2026-11", revenue_atoms: "25000000000", earnings_atoms: "7500000000", share_bps: 3000,
-    payment: { amount_atoms: "7500000000", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" } },
-  { month: "2026-10", revenue_atoms: "0", earnings_atoms: "0", share_bps: 3000, payment: null },
-];
+const payment = {
+  amount_atoms: "7500000000",
+  digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+};
+const monthly: readonly ReferralReceipt[] = [{
+  month: "2026-11",
+  payment: {
+    ...payment,
+    assets: [
+      { coin_type: "0x2::sui::SUI", symbol: "SUI", decimals: 9, amount_atoms: "7500000001" },
+      { coin_type: "0x1::usd::USD", symbol: "USDSUI", decimals: 6, amount_atoms: "24356789" },
+      { coin_type: "0x2::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "2629102" },
+    ],
+  },
+}];
 
 export function ReferralFixture({
   view = "invites",
@@ -44,35 +51,12 @@ export function ReferralFixture({
     const client = makeQueryClient({ defaultOptions: { queries: { refetchOnMount: false } } });
     client.setQueryData(queryKeys.me.referralMonths(viewer.callsign), {
       months: state === "empty" ? [] : state === "precision" ? [
-        { month: "2026-12", revenue_atoms: "42600000001", earnings_atoms: "12780000001", share_bps: 3000, payment: null },
+        { month: "2026-12", payment: { ...payment, amount_atoms: "12780000001" } },
       ] : monthly,
     });
     return client;
   });
   const hydrated = useSyncExternalStore(subscribe, clientReady, serverReady);
-  const accounting = {
-    assets: [
-      {
-        coin_type: "0x2::sui::SUI",
-        symbol: "SUI",
-        decimals: 9,
-        volume_atoms: "100000000000",
-        revenue_atoms: "1000000000",
-        earnings_atoms: "300000000",
-      },
-    ],
-    share_bps: 3000 as const,
-    as_of_ms: 1790000000000,
-    pending_events: 0,
-  };
-  if (state === "empty") accounting.assets = [];
-  const summary: ReferralSummary = {
-    invited: state === "empty" ? 0 : 2,
-    volume_usd: "0.00",
-    unvalued_trades: 0,
-    referral_code: "cryptokaleo",
-    accounting,
-  };
   const unavailable = state === "loading" || state === "error";
   return (
     <div
@@ -93,10 +77,13 @@ export function ReferralFixture({
           {view === "profile" || unavailable ? <PageHeader title={view === "profile" ? "Your profile" : "Invites"} /> : null}
           {view === "profile" ? (
             <div style={{ maxWidth: "18.75rem" }}>
-              <ProfileInvitesCardView
-                callsign="kaleo_on_blast"
-                loading={state === "loading"}
-                summary={unavailable ? undefined : summary}
+              <ProfileAsideCards
+                calls={null}
+                firstName={viewer.displayName}
+                hidden={false}
+                me={{ created: [], positions: [], watchlist: [], coins: [], vestings: [] }}
+                nowMs={Date.UTC(2026, 11, 1)}
+                own
               />
             </div>
           ) : state === "loading" ? (

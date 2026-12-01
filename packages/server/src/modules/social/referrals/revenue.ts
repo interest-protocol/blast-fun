@@ -7,6 +7,7 @@ import {
   STANDARD_REFERRAL_SHARE_BPS,
   type ReferralAccounting,
   type ReferralAsset,
+  type ReferralReceipt,
   type ReferralStatement,
 } from "@blast/core/modules/social/referrals/contracts.ts";
 import { RECRUITS_SQL } from "./recruits.ts";
@@ -161,7 +162,7 @@ const MONTHLY_REFERRAL_SQL = `SELECT * FROM (${REFERRAL_RECEIPTS_SQL}, commitmen
      +round(sum(special_atoms)*${SPECIAL_REFERRAL_SHARE_BPS - STANDARD_REFERRAL_SHARE_BPS}/NULLIF(sum(atoms),0)))::int AS share_bps
  FROM invitee_earnings GROUP BY month
 ), payments AS (
- SELECT month,amount_atoms,digest FROM social_referral_payments WHERE account_id=$1
+ SELECT month,amount_atoms,digest FROM social_referral_payments WHERE account_id=$1 AND amount_atoms > 0
 ), calendar AS (
  SELECT generate_series(LEAST((SELECT min(month) FROM totals),(SELECT min(month) FROM payments),current_month),
    current_month,interval '1 month')::date AS month
@@ -217,6 +218,15 @@ async function readReferralRates(db: ReadableDatabase, accountId: string) {
     ? SPECIAL_REFERRAL_SHARE_BPS
     : STANDARD_REFERRAL_SHARE_BPS;
   return { asOf, standardRateFrom, specialRateFrom, specialReservation, shareBps };
+}
+
+export async function readReferralReceipts(db: ReadableDatabase, accountId: string) {
+  const { rows } = await db.read<ReferralReceipt>(`
+    SELECT to_char(month, 'YYYY-MM') AS month,
+      jsonb_strip_nulls(jsonb_build_object('amount_atoms', amount_atoms::text, 'assets', assets, 'digest', digest)) AS payment
+    FROM social_referral_payments WHERE account_id = $1 ORDER BY month DESC
+  `, [accountId]);
+  return { months: rows };
 }
 
 export async function readReferralMonths(db: ReadableDatabase, accountId: string) {

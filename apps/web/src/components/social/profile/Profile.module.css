@@ -175,20 +175,6 @@
 .sec { margin-top: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .secH { display: flex; align-items: center; justify-content: space-between; gap: 0.8125rem; }
 
-/* ---------- the own profile's Invites card (Profile board: padded 18, 12px apart, washed pink) ---------- */
-.invitesCard { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
-:global([data-blast-ui]) .invitesCard:global(.card) { background: linear-gradient(180deg, color-mix(in srgb, var(--pink) 8%, transparent), transparent 60%), var(--card); }
-.invitesCardHead { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.invitesCardHead h3 { margin: 0; font-size: 0.9375rem; font-weight: 650; color: var(--ink); }
-.invitesCardLink { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
-@media (hover: hover) and (pointer: fine) { .invitesCardLink:hover { color: var(--ink); } }
-@media (pointer: coarse) { .invitesCardLink { display: inline-flex; align-items: center; min-height: 44px; } }
-.inviteTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.inviteTiles > div { min-width: 0; padding: 0.75rem 0.875rem; border-radius: var(--r-sm); background: var(--raised); display: flex; flex-direction: column; }
-.inviteTiles span { font-size: 0.75rem; color: var(--muted); }
-.inviteTiles b { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.inviteLink input { color: var(--muted); text-overflow: ellipsis; }
-
 /* ---------- gold card (§6.3, rebuilt as `gold gold2` for R3-08) ---------- */
 .gold {
   position: relative; width: 100%; border-radius: var(--r-md); color: #fff; overflow: hidden; isolation: isolate;
