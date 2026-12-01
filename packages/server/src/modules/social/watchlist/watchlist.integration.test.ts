@@ -275,8 +275,13 @@ test("UI-12b (OA-17): include=follows lists the stars, then followed presales no
     await refused(await send("GET", `/api/social/me/watchlist?cursor=${followedCursor}`, KAI), 400, "invalid_parameter");
     await refused(await send("GET", "/api/social/me/watchlist?include=stars", KAI), 400, "invalid_parameter");
 
-    // Unstarring a followed presale keeps it in the card, among the follows (newest follow first).
+    // Unstarring a followed presale removes it from the saved list and preserves its follow.
     assert.equal((await send("DELETE", item(MRDN!), KAI)).status, 204);
+    const saved = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
+    assert.deepEqual(shown(saved), [["Sable", true, false]]);
+    assert.equal(saved.total, 1);
+    const keys = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
+    assert.deepEqual(keys.keys, [SABL]);
     const unstarred = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
     assert.deepEqual(shown(unstarred), [["Sable", true, false], ["Cobalt", false, true], ["Meridian", false, true]]);
     assert.equal(unstarred.total, 3);

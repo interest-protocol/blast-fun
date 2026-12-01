@@ -25,7 +25,7 @@ import { CelebrationHost } from "./celebration/CelebrationHost";
 import { LiveQueries } from "./LiveQueries";
 import { FollowedBuyAlerts } from "./buy-alerts/FollowedBuyAlerts";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
-import { signInHref } from "./sign-in-gate";
+import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
@@ -80,6 +80,7 @@ function SocialShellContent({
   const viewer = useSocialViewer();
   const { account, status, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
+  const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
   const headerSession = useHeaderSession(initialSession, {
     signedIn: viewer.signedIn,
     viewer: shellViewer,
@@ -118,7 +119,7 @@ function SocialShellContent({
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
-    <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={viewer.callsign ?? ""}>
+    <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>
     <AppShell

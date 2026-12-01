@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { isCancelledError, type QueryClient } from "@tanstack/react-query";
 
 import { apiResultOfError } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -19,11 +19,17 @@ export function cachedWatchlistCalls(client: QueryClient): WatchlistCalls {
   const ok = <Body,>(body: Body) => ({ status: "ok", body, httpStatus: 200 }) as const;
   return {
     keys: (options) => client.fetchQuery(watchlistKeysQuery(options.getAccessToken)).then(ok, apiResultOfError),
-    page: (options, limit) => client.fetchQuery({ ...watchlistCardQuery(options.getAccessToken, limit), staleTime: 0 }).then(ok, apiResultOfError),
-    set: async (options, presaleId, on) => {
+    page: (options, limit) => client.fetchQuery({ ...watchlistCardQuery(options.getAccessToken, limit), staleTime: 0 }).then(ok, (error) =>
+      isCancelledError(error) ? { status: "error", code: "request_cancelled" } : apiResultOfError(error)),
+    set: async (options, presaleId, on, sameViewer = () => true) => {
       const result = await setWatched(options, presaleId, on);
-      if (result.status === "ok") {
-        await client.cancelQueries({ queryKey: queryKeys.me.watchlist.keys() });
+      if (result.status === "ok" && sameViewer()) {
+        await Promise.all([
+          client.cancelQueries({ queryKey: queryKeys.me.watchlist.keys() }),
+          // Reverting would resolve the pending card read with its older cached page.
+          client.cancelQueries({ queryKey: queryKeys.me.watchlist.pages }, { revert: false }),
+        ]);
+        if (!sameViewer()) return result;
         client.setQueryData<SocialWatchlistKeys>(queryKeys.me.watchlist.keys(), (held) => {
           if (!held) return held;
           const others = held.keys.filter((key) => key !== presaleId);

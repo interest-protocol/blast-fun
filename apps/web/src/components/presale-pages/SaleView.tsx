@@ -81,7 +81,7 @@ import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./Sale
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
 /** The watchlist hook (a later section): the star shows only when a page passes it. */
-export type SaleWatch = Readonly<{ on: boolean; toggle: () => void }>;
+export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; toggle: () => void }>;
 
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
@@ -266,6 +266,9 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   // The menu mounts on open, so reading the width here cannot shift the server markup.
   const phone = usePhoneLayout();
   const folded = compact && phone;
+  const watchLabel = watch?.pending
+    ? saleWatchPendingLabel(watch)
+    : watch?.on ? "Remove from watchlist" : "Add to watchlist";
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -295,7 +298,13 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
       >
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
-        {folded && watch ? <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={watch.toggle}>{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
+        {folded && watch ? <BlastMenuItem
+          aria-busy={watch.pending || undefined}
+          className={cx("discovery-option")}
+          closeOnClick
+          disabled={watch.pending}
+          onClick={watch.toggle}
+        >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
@@ -304,10 +313,25 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
+function saleWatchPendingLabel(watch: SaleWatch): string {
+  return watch.on ? "Adding to watchlist" : "Removing from watchlist";
+}
+
 function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
   if (!watch) return null;
   const label = watch.on ? "On your watchlist" : "Add to watchlist";
-  return <IconButton aria-label={label} aria-pressed={watch.on} className={cx("watchlist", folds && "not-phone")} onClick={watch.toggle} size="touch" title={label} variant="secondary">
+  const pendingLabel = saleWatchPendingLabel(watch);
+  return <IconButton
+    aria-label={watch.pending ? pendingLabel : label}
+    aria-pressed={watch.on}
+    className={cx("watchlist", folds && "not-phone")}
+    loading={watch.pending === true}
+    loadingLabel={pendingLabel}
+    onClick={watch.toggle}
+    size="touch"
+    title={label}
+    variant="secondary"
+  >
     <StarIcon />
   </IconButton>;
 }
