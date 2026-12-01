@@ -11,6 +11,7 @@ const { init } = await import("klinecharts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { ChartPeopleTrades } = await import("#web/components/charts/kline/chart-people-trades.ts");
 const { readChartSnapshot } = await import("./chart-client.ts");
 const { CoinChart } = await import("./CoinChart.tsx");
 const { browserMarketDependencies } = await import("../blast-infra-browser.ts");
@@ -50,7 +51,20 @@ const cases = [
   { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "an empty migrated venue allows a sparse daily candidate to probe four-hour curve history", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
   { title: "a stationary touch crosshair protects the inspected candle during a pending fit", scenario: "hold", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
+  { title: "opening a trader marker preserves its card and focus across a delayed fit", scenario: "marker", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
 ] as const;
+
+async function openTraderCard(container: HTMLElement) {
+  const marker = await waitFor(() => container.querySelector<HTMLElement>("[data-anonymous]"), "trader marker", 3_000);
+  await act(async () => { marker.focus(); marker.click(); });
+  const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
+  const focus = document.activeElement;
+  assert.ok(focus === marker || card.contains(focus), "focus belongs to the marker or its card");
+  return () => {
+    assert.equal(document.querySelector('[role="dialog"]'), card);
+    assert.equal(document.activeElement, focus);
+  };
+}
 
 async function inspectPendingChart(container: HTMLElement, scenario: typeof cases[number]["scenario"]) {
   if (scenario === "pinch" || scenario === "scroll") {
@@ -101,7 +115,7 @@ for (const { title, scenario, controls, candidate } of cases) {
     };
     t.after(() => { globalThis.ResizeObserver = OriginalObserver; });
     t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
-    if (scenario === "hold") {
+    if (scenario === "hold" || scenario === "marker") {
       t.mock.getter(dom.window.HTMLElement.prototype, "offsetWidth", () => width);
       for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
     }
@@ -145,10 +159,13 @@ for (const { title, scenario, controls, candidate } of cases) {
     const seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
     assert.equal(seed.pools[0]?.[1].section.state, "available");
     const container = document.body.appendChild(document.createElement("div"));
+    container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
     t.after(async () => { gate.resolve(); await act(async () => root.unmount()); container.remove(); });
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
+      <ChartPeopleTrades value={scenario === "marker" ? [{ address: "0x1234", id: "marker", timestampMs: now - 2 * hour, side: "buy", usd: 20, labels: [] }] : null}>
+        <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
+      </ChartPeopleTrades>
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
     const selected = () => intervals()?.querySelector('[aria-pressed="true"]')?.textContent;
@@ -173,9 +190,11 @@ for (const { title, scenario, controls, candidate } of cases) {
       await act(async () => fiveMinutes.click());
       assert.equal(selected(), "5m");
     }
+    const checkCard = scenario === "marker" ? await openTraderCard(container) : null;
     await inspectPendingChart(container, scenario);
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" || scenario === "hold" || scenario === "marker" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    checkCard?.();
     if (scenario === "emptyVenue") assert.ok(["1w", "1d", "4h"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
     if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
     if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
