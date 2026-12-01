@@ -14,7 +14,7 @@ import {
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { HOME_V1_WINDOWS, HOME_WINDOWS } from "./home.ts";
+import { HOME_V1_WINDOWS } from "./home.ts";
 
 const homeIntegerSchema = z
   .number()
@@ -104,7 +104,7 @@ export const homeParticipantSchema = z.strictObject({
 
 export const homeActivitySchema = z.strictObject({
   scope: z.enum(["pool", "followed"]),
-  window: z.enum(HOME_WINDOWS),
+  window: z.enum(HOME_V1_WINDOWS),
   from_ms: feedItemDefinitions.millis,
   to_ms: feedItemDefinitions.millis,
   participants: homeIntegerSchema.min(0),

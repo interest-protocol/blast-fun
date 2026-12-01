@@ -48,6 +48,20 @@ test("columns split live curves at 40 %, order each column, keep 20 rows and lea
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
 
+test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {
+  // New's base read "crossing" at 39.99 %; Graduating's later base reads it at 40 %. "moved" reads as a
+  // curve in Graduating's base and as migrated in the whole list's.
+  const fresh = Array.from({ length: 21 }, (_, index) => curve(`new-${index + 1}`, 100, index + 1));
+  const columns = appHomeColumns({
+    new: base([...fresh, curve("crossing", 3_999, 50)]),
+    graduating: base([curve("crossing", 4_000, 50), curve("moved", 9_900, 3)]),
+    all: base([traded("moved", 90)]),
+  }, "1h");
+  assert.deepEqual(names(columns.graduated), ["moved"]);
+  assert.deepEqual(names(columns.graduating), ["crossing"]);
+  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${21 - index}`));
+});
+
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");

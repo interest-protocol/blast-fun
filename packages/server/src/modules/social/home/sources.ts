@@ -107,7 +107,8 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  *
  * `progress` narrows the set to the curves at `minBps` or more (and those
  * ready to migrate) and changes the limit: the app Home's Graduating column
- * passes it with `tradedIn` false, so the order is the fill alone.
+ * passes it with `tradedIn` false, so the order is the fill alone, and twice
+ * its 20 rows, so the market-cap dust test can drop some and still leave 20.
  */
 export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ minBps: number; limit: number }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,

@@ -15,6 +15,8 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
+import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import {
   assembleCoins,
   curveOf,
@@ -51,9 +53,12 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
- * New and Graduating split the live curves at `APP_HOME_PROGRESS_CUT_BPS`, so
- * no curve is in both; Graduated is Discover's Graduated stage by Trending.
- * A curve whose target is unknown has no progress and is in neither.
+ * New and Graduating split the live curves at `APP_HOME_PROGRESS_CUT_BPS`;
+ * Graduated is Discover's Graduated stage by Trending. A curve whose target is
+ * unknown has no progress and is in neither. The bases are cached apart, so a
+ * coin can cross the line between two of them: it stays only in its furthest
+ * column (Graduated, then Graduating, then New), and the nearer column fills
+ * from the coins after it.
  */
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
@@ -67,12 +72,17 @@ export function appHomeColumns(
   const graduated = selectHomeDiscoverPage(bases.all, {
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
+  const shown = new Set(graduated.map(keyOf));
+  const graduatingPage = pageOf(graduating.filter((candidate) => !shown.has(keyOf(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page;
+  for (const candidate of graduatingPage) shown.add(keyOf(candidate));
   return {
-    new: pageOf(fresh, "newest", null, APP_HOME_COLUMN_ROWS).page,
-    graduating: pageOf(graduating, "progress", null, APP_HOME_COLUMN_ROWS).page,
+    new: pageOf(fresh.filter((candidate) => !shown.has(keyOf(candidate))), "newest", null, APP_HOME_COLUMN_ROWS).page,
+    graduating: graduatingPage,
     graduated,
   };
 }
+
+const keyOf = (candidate: Candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type;
 
 const NO_LINKS: AppHomeLinks = Object.freeze({ x: null, telegram: null, website: null });
 
@@ -92,6 +102,37 @@ type DraftRow = LinkFields & { launch_id: string };
 /** A row's links and the coin's latest trade, whatever the window. */
 export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null }>;
 
+/** How many of a coin's newest trades the latest-trade probe reads before giving up on tiny ones (ours). */
+export const APP_HOME_LAST_TRADE_SCAN = 50;
+
+/**
+ * The replica's half of the details read. With no visible trade kind the
+ * latest-trade probe is left out. Otherwise it reads at most
+ * `APP_HOME_LAST_TRADE_SCAN` of the coin's newest trades from the activity
+ * `(coin_type, timestamp_ms DESC)` index and keeps the newest that is not
+ * tiny, so a coin whose recent trades are all tiny never walks its history
+ * (its `last_trade_ms` then falls back to the window's newest).
+ */
+const detailsSql = (withTrades: boolean) => `
+    SELECT requested.coin_type, requested.launch_id, sale.site, sale.x_handle, sale.telegram, meta.description,
+           ${withTrades ? "last_trade.timestamp_ms::text" : "NULL::text"} AS last_trade_ms
+    FROM unnest($1::text[], $2::text[], $3::text[]) AS requested(coin_type, launch_id, presale_id)
+    LEFT JOIN social_sale_metadata sale ON sale.presale_id = requested.presale_id
+    LEFT JOIN chain_read_v1.coin_metadata meta ON meta.coin_type = requested.coin_type${withTrades ? `
+    LEFT JOIN LATERAL (
+      SELECT recent.timestamp_ms FROM (
+        SELECT a.* FROM chain_read_v1.activity a
+        WHERE a.coin_type = requested.coin_type AND a.kind = ANY($4::text[]) AND a.checkpoint <= $5::bigint
+        ORDER BY a.timestamp_ms DESC LIMIT ${APP_HOME_LAST_TRADE_SCAN}
+      ) recent
+      WHERE NOT ${tinyTradeSql("recent")}
+      ORDER BY recent.timestamp_ms DESC LIMIT 1
+    ) last_trade ON TRUE` : ""}`;
+const DETAILS_SQL = detailsSql(true);
+const DETAILS_NO_TRADES_SQL = detailsSql(false);
+assertChainReadThroughViews(DETAILS_SQL);
+assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
+
 /**
  * The page coins' links and latest trades (new SQL: no Discover stage carries
  * either; at most three columns' coins, each read by key).
@@ -101,14 +142,15 @@ export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number
  *   sources and normalizers as the coin metadata read
  *   (`partner-api/v1/coin-metadata.ts`).
  * - Latest trade: the coin's newest visible buy or sell at or before the
- *   read's market checkpoint, tiny trades left out as the window counts do;
- *   one probe of the activity `(coin_type, timestamp_ms DESC)` index.
+ *   read's market checkpoint, tiny trades left out as the window counts do
+ *   (`detailsSql`).
  *
  * Two rounds in parallel: the replica for everything but the launch drafts,
  * and the primary for those, by their unique published launch id. The
  * replica role cannot read `social_launch_drafts` (only `blast_web` holds a
  * grant, as `launch/details.ts` reads it), and a draft's other columns are
- * private, so the role stays as it is.
+ * private, so the role stays as it is. The drafts are optional: if the
+ * primary fails, the rows keep their sale and on-chain links.
  */
 export async function readAppHomeDetails(
   db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>,
@@ -118,25 +160,16 @@ export async function readAppHomeDetails(
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
+  const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
   const [{ rows }, drafts] = await Promise.all([
-    db.replica.read<ReplicaDetailsRow>(`
-    SELECT requested.coin_type, requested.launch_id, sale.site, sale.x_handle, sale.telegram, meta.description,
-           last_trade.timestamp_ms::text AS last_trade_ms
-    FROM unnest($1::text[], $2::text[], $3::text[]) AS requested(coin_type, launch_id, presale_id)
-    LEFT JOIN social_sale_metadata sale ON sale.presale_id = requested.presale_id
-    LEFT JOIN chain_read_v1.coin_metadata meta ON meta.coin_type = requested.coin_type
-    LEFT JOIN LATERAL (
-      SELECT a.timestamp_ms FROM chain_read_v1.activity a
-      WHERE a.coin_type = requested.coin_type AND a.kind = ANY($4::text[]) AND a.checkpoint <= $5::bigint
-        AND NOT ${tinyTradeSql("a")}
-      ORDER BY a.timestamp_ms DESC LIMIT 1
-    ) last_trade ON TRUE`,
-    [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id), tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 ? Promise.resolve({ rows: [] as DraftRow[] }) : db.primary.read<DraftRow>(`
+    tradeKinds.length === 0
+      ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
+      : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
+    launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => (await db.primary.read<DraftRow>(`
     SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
-    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds]),
+    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, [] as DraftRow[]),
   ]);
-  const draftOf = new Map(drafts.rows.map((row) => [row.launch_id, row]));
+  const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {
     const draft = row.launch_id === null ? undefined : draftOf.get(row.launch_id);
     const links = linksOf({
@@ -161,9 +194,10 @@ export function linksOf(row: LinkFields & { description: string | null }): AppHo
 
 const usd = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.max(0, value).toFixed(2));
 
-export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: AppHomeDetails | undefined): AppHomeCoin {
+export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: AppHomeDetails | undefined, window: HomeWindow): AppHomeCoin {
   return {
     ...coin,
+    activity: { ...coin.activity, window },
     market_cap_usd: coin.mobile_market?.market_cap_usd ?? usd(candidate.marketCapUsd),
     volume_usd: usd(candidate.inputs.volume) ?? "0.00",
     // A trade the details read missed (newer than its checkpoint) is still the window's newest.
@@ -200,7 +234,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
     return [column, columns[column].flatMap((candidate) => {
       const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
-      return coin ? [appHomeCoinOf(coin, candidate, details.get(coin.coin_type))] : [];
+      return coin ? [appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window)] : [];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

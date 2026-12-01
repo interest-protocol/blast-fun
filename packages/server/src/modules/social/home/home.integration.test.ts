@@ -2153,6 +2153,11 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.equal(row("T45").last_trade_ms, now - MINUTE);
     assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
     // Every window reads; a window off the list is refused.
-    for (const window of ["5m", "6h", "24h"]) assert.equal(appHomeSchema.parse(await ok<AppHome>(await appHome(`?window=${window}`), "app-home")).window, window);
+    assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
+    for (const window of ["5m", "6h", "24h"]) {
+      const other = appHomeSchema.parse(await ok<AppHome>(await appHome(`?window=${window}`), "app-home"));
+      assert.equal(other.window, window);
+      assert.ok(Object.values(other.columns).flat().every((coin) => coin.activity.window === window), `${window} rows carry ${window} activity`);
+    }
     assert.equal((await appHome("?window=7d")).status, 400);
   }));

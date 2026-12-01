@@ -133,7 +133,7 @@ export function recencyOf(latestMs: number | null, window: HomeWindow, toMs: num
 }
 
 /** The rank's inputs of a window (`volume` from the counts row's sum, or the activity's totals). */
-export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "window" | "to_ms"> & Readonly<{ volume_usd?: string | number | null }>): RankInputs {
+export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "to_ms"> & Readonly<{ window: HomeWindow; volume_usd?: string | number | null }>): RankInputs {
   const breadth = Math.max(0, activity.participants);
   return {
     breadth,

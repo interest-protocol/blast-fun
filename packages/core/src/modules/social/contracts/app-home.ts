@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeCoinSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -21,8 +21,9 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * Curves in neither curve column: a curve in its opening round (its price is
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
- * (target or market cap under the dust line, as Discover's Graduating), so
- * that column can end a few short of 20.
+ * (target or market cap under the dust line, as Discover's Graduating).
+ * Graduating reads the 40 fullest curves and keeps 20 after the dust test,
+ * so it ends short of 20 only when fewer than 20 of those 40 pass.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
@@ -62,7 +63,11 @@ export const appHomeLinksSchema = z.strictObject({
   website: z.xor([z.null(), httpsUrlSchema]),
 }).describe("The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none.");
 
+/** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
+export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
+
 export const appHomeCoinSchema = homeCoinSchema.extend({
+  activity: appHomeActivitySchema,
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one."),
