@@ -13,7 +13,7 @@ import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type C
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, tradedBuckets, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { contextImproves, contextProbeInterval } from "#web/components/launchpad/chart/chart-context.ts";
-import { fitContextCandidate, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { fitContextCandidate, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { ChartTouchInspection, useChartInspection, watchChartWidth } from "#web/components/charts/kline/chart-inspection.ts";
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
@@ -115,7 +115,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     const read = snapshot.pools[0]![1];
     const current = currentSection();
     if (!current || !canWidenPool(read.section, current)) return;
-    if (!chosen && !contextImproves(snapshotTrades(snapshot), fitted, times, controls, now, width)) return;
+    if (!chosen && !contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now(), width)) return;
     stream.current?.stop();
     stream.current = null;
     setState(afterChartSourceRead(initialChart(snapshot.key, true), snapshot.key, "venue", read.section, null));

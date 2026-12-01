@@ -6,9 +6,9 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
-import { afterChartSourceRead, allChartInterval, chartKey, tradedBuckets, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { contextImproves, contextProbeInterval } from "./chart-context.ts";
-import { readContextCandidate, snapshotTrades } from "./chart-context-read.ts";
+import { readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -89,7 +89,7 @@ export function CoinChart({
     const sections = [...reads.values()];
     const now = Date.now();
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
-    const traded = sections.flatMap(section => section.state === "available" ? tradedBuckets(section.data.candles) : []);
+    const traded = sectionTrades(sections);
     const wide = pendingRange.current ?? entryRange.step(controls, sections);
     pendingRange.current = wide;
     let next = wide && resolveAuto(wide);
@@ -109,7 +109,7 @@ export function CoinChart({
     if (!result) return;
     const { snapshot: candidate, controls: fitted } = result;
     next = fitted;
-    if (!chosen && !contextImproves(snapshotTrades(candidate), next, traded, controls, now, width)) return;
+    if (!chosen && !contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now(), width)) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) return;

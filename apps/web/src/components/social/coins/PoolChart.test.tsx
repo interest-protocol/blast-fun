@@ -13,6 +13,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fix
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { document, window } = dom;
+const { init } = await import("klinecharts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PoolChart } = await import("./PoolChart.tsx");
@@ -97,7 +98,7 @@ test("a page that holds its price to its own rule decides the chart's current pr
   assert.doesNotMatch(chart.text(), /Last close—/, "the page's confirmed price is the chart's current price");
 });
 
-for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
+for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", "updated"], ["pool", "unavailable"], ["pool", "fresh"], ["coin", "stale"], ["coin", "picked"], ["pool", "picked"], ["coin", "recovery"], ["pool", "recovery"], ["coin", "restart"], ["pool", "restart"], ["coin", "venue"], ["coin", "venue unavailable"]] as const) {
   test(`the ${kind} chart holds its plotted range during an automatic read (${outcome})`, async t => {
     const saved = window.location.href;
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
@@ -110,7 +111,7 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
     const venueReply = Promise.withResolvers<Response>();
     const discovering = outcome === "venue" || outcome === "venue unavailable";
     let request: MarketStreamRequest | undefined;
-    if (outcome === "recovery" || outcome === "restart") {
+    if (outcome === "recovery" || outcome === "restart" || outcome === "updated") {
       const socket = installLiveSocket();
       t.after(() => socket.restore());
       t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
@@ -144,6 +145,10 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
         recoveryReads++;
         if (outcome === "recovery") return Response.json({}, { status: 503 });
         const answer = history(interval);
+        if (outcome === "updated") {
+          const recent = candleBucketStart("1m", AT);
+          answer.candles = Array.from({ length: 12 }, (_, i) => ({ ...answer.candles[0]!, bucket_start: recent - (11 - i) * 60_000 }));
+        }
         answer.provenance.checkpoint = Number(checkpoint);
         return Response.json(answer);
       }
@@ -166,6 +171,15 @@ for (const [kind, outcome] of [["coin", "fresh"], ["pool", "unavailable"], ["poo
       await act(async () => interval.click());
     }
     const wide = history(wideInterval);
+    if (outcome === "updated") {
+      const checkpoint = wide.provenance.checkpoint + 1;
+      assert.ok(request?.listener.fence);
+      await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
+      await waitFor(() => recoveryReads > 0, "new activity in the current interval");
+      const currentChart = init(plot as HTMLElement)!;
+      await waitFor(() => currentChart.getDataList().filter(bar => (bar.volume ?? 0) > 0 && bar.timestamp >= AT - 12 * 60_000).length >= 11, "refreshed candles on the incumbent plot");
+      wide.provenance.checkpoint = checkpoint;
+    }
     if (outcome === "recovery") {
       assert.ok(request?.listener.fence);
       const checkpoint = wide.provenance.checkpoint + 1;
