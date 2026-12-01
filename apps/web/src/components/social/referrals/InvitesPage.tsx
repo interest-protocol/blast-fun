@@ -14,7 +14,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -124,10 +124,18 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
 
   return (
     <div className={styles.linkControls}>
-      <TextField aria-label="Your invite link" className={styles.linkField} onFocus={(event) => event.currentTarget.select()} readOnly value={url} />
+      <TextArea
+        aria-label="Your invite link"
+        className={styles.linkField}
+        onFocus={(event) => event.currentTarget.select()}
+        readOnly
+        resize="none"
+        rows={2}
+        value={url}
+      />
       <div className={styles.linkActions}>
         <CopyButton failureMessage={copyFailure} label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
-        <Button onClick={() => void share()} variant="primary">Share invite link</Button>
+        <Button onClick={() => void share()} variant="primary">Share link</Button>
       </div>
     </div>
   );

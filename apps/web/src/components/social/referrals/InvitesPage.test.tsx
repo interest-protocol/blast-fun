@@ -145,20 +145,23 @@ test("Invites shares the owner’s referral link and loads people and receipts i
   assert.match(payments.querySelector(".err-code")!.textContent!, /service_unavailable/);
   const linkSection = container.querySelector('[aria-labelledby="invite-link-title"]')!;
   assert.match(linkSection.querySelector('[role="alert"]')!.textContent!, /Your invite link couldn’t load/);
-  assert.equal(linkSection.querySelector("input"), null);
+  assert.equal(linkSection.querySelector("textarea"), null);
   failLink = false;
   await act(async () => {
     linkSection.querySelector<HTMLButtonElement>("button")!.click();
     await settleQueries(client);
   });
-  const inviteLink = container.querySelector<HTMLInputElement>('input[aria-label="Your invite link"]');
+  const inviteLink = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your invite link"]');
   const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy invite link"]');
-  const share = [...container.querySelectorAll("button")].find((button) => button.textContent === "Share invite link");
+  const share = [...container.querySelectorAll("button")].find((button) => button.textContent === "Share link");
   assert.ok(inviteLink?.readOnly);
   assert.ok(copy);
   assert.ok(share);
   const expectedLink = `${window.location.origin}/?ref=reserved_kai`;
   assert.equal(inviteLink.value, expectedLink);
+  await act(async () => inviteLink.focus());
+  assert.equal(inviteLink.selectionStart, 0);
+  assert.equal(inviteLink.selectionEnd, expectedLink.length);
   await act(async () => copy.click());
   await act(async () => share.click());
   assert.deepEqual(shared, [{ title: "Join me on Blast", url: expectedLink }]);
@@ -240,6 +243,6 @@ test("Invites shares the owner’s referral link and loads people and receipts i
   await act(async () => root.render(render(false)));
   assert.equal(container.querySelector('[aria-label="Monthly referral payments"]'), null);
   assert.equal(container.querySelector("#invitees-title"), null);
-  assert.equal(container.querySelector('input[aria-label="Your invite link"]'), null);
+  assert.equal(container.querySelector('textarea[aria-label="Your invite link"]'), null);
   assert.match(container.textContent!, /Sign in to see your invites/);
 });
