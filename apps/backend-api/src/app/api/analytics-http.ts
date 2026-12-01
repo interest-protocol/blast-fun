@@ -10,7 +10,7 @@ import { EXACT_ROUTER_CONFIG } from "./routing-request.ts";
 export function createAnalyticsHttp(readOverview: typeof readDailyAnalytics) {
   const overview = analyticsOverview(readOverview);
   const handlers = HttpApiBuilder.group(AnalyticsHttpApi, "analytics", (group) =>
-    group.handle("overview", () => overview),
+    group.handle("overview", () => overview, { uninterruptible: true }),
   );
   const routes = HttpApiBuilder.layer(AnalyticsHttpApi).pipe(
     Layer.provide(handlers),
