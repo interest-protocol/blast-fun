@@ -239,6 +239,7 @@ async function verifyPersonal(call: SocialCall, logs: readonly string[]): Promis
     "me/rewards",
     "me/referrals",
     "me/referrals/invitees",
+    "me/referrals?view=link",
     "me/referrals?view=monthly",
     "me/referrals?view=receipts",
   ]) {
@@ -249,7 +250,9 @@ async function verifyPersonal(call: SocialCall, logs: readonly string[]): Promis
       JSON.stringify({ path, body: await response.clone().text(), logs }),
     );
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    if (path.startsWith("me/referrals?view=")) {
+    if (path === "me/referrals?view=link") {
+      assert.deepEqual(await response.json(), { referral_code: null });
+    } else if (path.startsWith("me/referrals?view=")) {
       assert.ok(Array.isArray((await response.json()).months));
     }
     const head = await call(path, "HEAD");

@@ -60,13 +60,15 @@ test("referral amounts hide unavailable figures and copy readable amounts with t
   assert.ok([...container.querySelectorAll("dt")].some((label) => label.textContent === "Earnings"));
 });
 
-test("Invites loads private people and receipts independently and can retry a page of people", async (t) => {
+test("Invites shares the owner’s referral link and loads people and receipts independently", async (t) => {
   const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
   const reads: string[] = [];
   let failed = true;
   let empty = false;
   let holdRetry = false;
   let failNextInvitePage = true;
+  let failLink = true;
+  let referralCode: string | null = "reserved_kai";
   const cursor = "a0000000-0000-4000-8000-000000000001";
   const person = {
     id: cursor, callsign: "mira", display_name: "Mira Chen", avatar_url: null, x_handle: null,
@@ -79,6 +81,10 @@ test("Invites loads private people and receipts independently and can retry a pa
   t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => {
     const url = new URL(String(path), "https://blast.test");
     reads.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/me/referrals") && url.searchParams.get("view") === "link") {
+      if (failLink) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      return Response.json({ referral_code: referralCode });
+    }
     if (url.pathname.endsWith("/me/referrals/invitees")) {
       if (url.searchParams.has("cursor")) {
         assert.equal(url.searchParams.get("cursor"), cursor);
@@ -108,10 +114,18 @@ test("Invites loads private people and receipts independently and can retry a pa
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
+  const copied: string[] = [];
+  const shared: ShareData[] = [];
+  Object.defineProperties(navigator, {
+    clipboard: { configurable: true, value: { writeText: async (value: string) => { copied.push(value); } } },
+    share: { configurable: true, value: async (data: ShareData) => { shared.push(data); } },
+  });
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
     container.remove();
+    Reflect.deleteProperty(navigator, "clipboard");
+    Reflect.deleteProperty(navigator, "share");
   });
   const render = (signedIn: boolean, sessionPending = false) => (
     <QueryProvider client={client}>
@@ -126,8 +140,37 @@ test("Invites loads private people and receipts independently and can retry a pa
   assert.equal(reads.length, 0);
   await act(async () => root.render(render(true)));
   await act(async () => settleQueries(client));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /Referral payments couldn’t load/);
-  assert.match(container.querySelector(".err-code")!.textContent!, /service_unavailable/);
+  const payments = container.querySelector('[aria-labelledby="invite-payments-title"]')!;
+  assert.match(payments.querySelector('[role="alert"]')!.textContent!, /Referral payments couldn’t load/);
+  assert.match(payments.querySelector(".err-code")!.textContent!, /service_unavailable/);
+  const linkSection = container.querySelector('[aria-labelledby="invite-link-title"]')!;
+  assert.match(linkSection.querySelector('[role="alert"]')!.textContent!, /Your invite link couldn’t load/);
+  assert.equal(linkSection.querySelector("input"), null);
+  failLink = false;
+  await act(async () => {
+    linkSection.querySelector<HTMLButtonElement>("button")!.click();
+    await settleQueries(client);
+  });
+  const inviteLink = container.querySelector<HTMLInputElement>('input[aria-label="Your invite link"]');
+  const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy invite link"]');
+  const share = [...container.querySelectorAll("button")].find((button) => button.textContent === "Share invite link");
+  assert.ok(inviteLink?.readOnly);
+  assert.ok(copy);
+  assert.ok(share);
+  const expectedLink = `${window.location.origin}/?ref=reserved_kai`;
+  assert.equal(inviteLink.value, expectedLink);
+  await act(async () => copy.click());
+  await act(async () => share.click());
+  assert.deepEqual(shared, [{ title: "Join me on Blast", url: expectedLink }]);
+  Reflect.deleteProperty(navigator, "share");
+  await act(async () => share.click());
+  assert.deepEqual(copied, [expectedLink, expectedLink]);
+  referralCode = null;
+  await act(async () => {
+    await client.refetchQueries({ queryKey: queryKeys.me.referralLink("kai_9") });
+    await settleQueries(client);
+  });
+  assert.equal(inviteLink.value, `${window.location.origin}/?ref=kai_9`);
   const people = container.querySelector('section[aria-labelledby="invitees-title"]')!;
   assert.equal(people.querySelector("a")?.getAttribute("href"), "/@mira");
   assert.match(people.textContent!, /Mira ChenJoined/);
@@ -197,5 +240,6 @@ test("Invites loads private people and receipts independently and can retry a pa
   await act(async () => root.render(render(false)));
   assert.equal(container.querySelector('[aria-label="Monthly referral payments"]'), null);
   assert.equal(container.querySelector("#invitees-title"), null);
+  assert.equal(container.querySelector('input[aria-label="Your invite link"]'), null);
   assert.match(container.textContent!, /Sign in to see your invites/);
 });

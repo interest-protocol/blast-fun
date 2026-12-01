@@ -6,6 +6,7 @@ import {
 } from "../contracts/primitives.ts";
 
 export const REFERRALS_PATH = "/api/social/me/referrals";
+export const REFERRAL_LINK_PATH = `${REFERRALS_PATH}?view=link`;
 export const REFERRAL_RECEIPTS_PATH = `${REFERRALS_PATH}?view=receipts`;
 export const REFERRAL_INVITEES_PATH = `${REFERRALS_PATH}/invitees`;
 export const REFERRAL_PAGE_SIZE = 50;
@@ -92,16 +93,21 @@ export function requestReferral(request: Request): string | null {
   return referralCallsign(cookie?.slice(REFERRAL_COOKIE.length + 1));
 }
 
+const referralCodeSchema = z.string().regex(/^[a-z0-9_]{3,20}$/);
+
 export const referralSummarySchema = z.object({
   invited: socialCountSchema,
   volume_usd: z.string().regex(/^\d+\.\d{2}$/),
   unvalued_trades: socialCountSchema,
-  referral_code: z
-    .string()
-    .regex(/^[a-z0-9_]{3,20}$/)
-    .optional(),
+  referral_code: referralCodeSchema.optional(),
   accounting: referralAccountingSchema.optional(),
 });
+
+// Older API deployments return the summary for an unknown view.
+export const referralLinkSchema = z.union([
+  z.object({ referral_code: referralCodeSchema.nullable() }),
+  referralSummarySchema.transform(({ referral_code }) => ({ referral_code: referral_code ?? null })),
+]);
 
 export function isReferralSummary(value: unknown): value is ReferralSummary {
   return referralSummarySchema.safeParse(value).success;

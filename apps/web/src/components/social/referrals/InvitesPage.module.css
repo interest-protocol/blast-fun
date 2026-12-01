@@ -16,6 +16,24 @@
   }
 }
 
+.inviteLink {
+  grid-column: 1 / -1;
+  max-inline-size: 40rem;
+}
+
+.linkControls,
+.linkActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.linkField {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+}
+
 .heading {
   margin: 0 0 var(--s2);
   color: var(--ink);

@@ -64,6 +64,7 @@ export function ReferralFixture({
         { month: "2026-12", payment: { ...payment, amount_atoms: "12780000001" } },
       ] : monthly,
     });
+    client.setQueryData(queryKeys.me.referralLink(viewer.callsign), { referral_code: "cryptokaleo" });
     client.setQueryData(queryKeys.me.invitees(viewer.callsign), {
       pages: [{ invitees: state === "empty" ? [] : invitees, next_cursor: state === "empty" ? null : invitees.at(-1)?.id }],
       pageParams: [null],

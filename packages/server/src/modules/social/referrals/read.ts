@@ -25,6 +25,17 @@ SELECT (SELECT count(*)::int FROM recruits) AS invited,
   count(*) FILTER (WHERE usd_value IS NULL)::int AS unvalued_trades
 FROM volume) summary`;
 
+export async function readReservedReferralCode(
+  database: ReadableDatabase,
+  accountId: string,
+): Promise<string | undefined> {
+  const { rows } = await database.read<{ code: string }>(
+    "SELECT code FROM social_referral_reservations WHERE owner_account_id=$1",
+    [accountId],
+  );
+  return rows[0]?.code;
+}
+
 /** Owner-only aggregate volume, collected revenue and lifetime earnings. */
 export async function readReferralSummary(
   database: ReadableDatabase,
@@ -35,18 +46,15 @@ export async function readReferralSummary(
   ]);
   const row = rows[0];
   if (!row) throw new Error("Referral summary returned no row.");
-  const [accounting, code] = await Promise.all([
+  const [accounting, referralCode] = await Promise.all([
     readReferralAccounting(database, accountId),
-    database.read<{ code: string }>(
-      "SELECT code FROM social_referral_reservations WHERE owner_account_id=$1",
-      [accountId],
-    ),
+    readReservedReferralCode(database, accountId),
   ]);
   return {
     ...row,
     volume_usd: toUsd(row.volume_usd),
     accounting: accounting.total,
-    referral_code: code.rows[0]?.code,
+    referral_code: referralCode,
   };
 }
 
