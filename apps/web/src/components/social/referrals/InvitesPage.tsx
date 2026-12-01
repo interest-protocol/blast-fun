@@ -1,18 +1,23 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { referralReceiptsSchema, REFERRAL_RECEIPTS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
+import { useSyncExternalStore } from "react";
+import { referralLinkSchema, referralPath, referralReceiptsSchema, REFERRAL_LINK_PATH, REFERRAL_RECEIPTS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
-import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { publicErrorMessage } from "#web/lib/errors.ts";
+import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { TextArea } from "#web/components/blast-ui/TextField.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { BackBar } from "../profile/BackBar.tsx";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { InviteesList } from "./InviteesList.tsx";
@@ -20,7 +25,11 @@ import { MonthlyReferrals } from "./MonthlyReferrals.tsx";
 import styles from "./InvitesPage.module.css";
 
 const UNAVAILABLE = "Referral payments couldn’t load";
+const LINK_UNAVAILABLE = "Your invite link couldn’t load";
 const noToken = async () => null;
+const noSubscription = () => () => {};
+const browserOrigin = () => window.location.origin;
+const siteOrigin = () => SITE_ORIGIN;
 
 export function InvitesPage() {
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
@@ -35,6 +44,10 @@ export function InvitesPage() {
     const token = getAccessToken ?? noToken;
     content = (
       <div className={styles.layout}>
+        <section aria-labelledby="invite-link-title" className={styles.inviteLink}>
+          <h2 className={styles.heading} id="invite-link-title">Your invite link</h2>
+          <InviteLink callsign={callsign} getAccessToken={token} key={callsign} />
+        </section>
         <section aria-labelledby="invite-payments-title">
           <h2 className={styles.heading} id="invite-payments-title">Payments</h2>
           <ReferralStatementView callsign={callsign} getAccessToken={token} />
@@ -50,6 +63,88 @@ export function InvitesPage() {
       <PageHeader title="Invites" titleId="invites-title" />
       {content}
     </article>
+  );
+}
+
+function InviteLink({ callsign, getAccessToken }: Readonly<{
+  callsign: string;
+  getAccessToken: () => Promise<string | null>;
+}>) {
+  const toast = useToast();
+  const origin = useSyncExternalStore(noSubscription, browserOrigin, siteOrigin);
+  const link = useQuery({
+    queryKey: queryKeys.me.referralLink(callsign),
+    staleTime: VIEWER_STALE_MS,
+    queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi(
+      { getAccessToken, signal }, REFERRAL_LINK_PATH, { method: "GET" }, referralLinkSchema,
+    )),
+  }, useAppQueryClient());
+
+  if (!link.data) {
+    if (link.isError) {
+      return (
+        <EmptyState
+          action={<Button loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</Button>}
+          framed
+          role="alert"
+          title={LINK_UNAVAILABLE}
+        >
+          <DiagnosticCode generic={LINK_UNAVAILABLE} message={publicErrorMessage(link.error, LINK_UNAVAILABLE)} />
+        </EmptyState>
+      );
+    }
+    return <PendingPanel framed label="Loading your invite link" />;
+  }
+
+  const url = new URL(referralPath(link.data.referral_code ?? callsign), origin).href;
+
+  function reportLinkError(message: string, code: string) {
+    toast(message, {
+      tone: "error",
+      titleContent: <DiagnosticText message={diagnosticMessage(message, { code })} />,
+    });
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      reportLinkError("Copying is blocked here. Select the link instead.", "request_failed");
+      return false;
+    }
+  }
+
+  async function share() {
+    if (typeof navigator.share !== "function") {
+      if (await copy()) toast("Invite link copied");
+      return;
+    }
+    try {
+      await navigator.share({ title: "Join me on Blast", url });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        reportLinkError("Sharing is blocked here. Copy the link instead.", "SHARE_UNAVAILABLE");
+      }
+    }
+  }
+
+  return (
+    <div className={styles.linkControls}>
+      <TextArea
+        aria-label="Your invite link"
+        className={styles.linkField}
+        onFocus={(event) => event.currentTarget.select()}
+        readOnly
+        resize="none"
+        rows={2}
+        value={url}
+      />
+      <div className={styles.linkActions}>
+        <CopyButton label="Copy invite link" onCopy={copy} size="md" variant="secondary">Copy</CopyButton>
+        <Button onClick={() => void share()} variant="primary">Share link</Button>
+      </div>
+    </div>
   );
 }
 
