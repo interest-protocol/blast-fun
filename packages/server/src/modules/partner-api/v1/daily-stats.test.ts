@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DefillamaError } from "@blast/core/modules/defillama/contracts.ts";
+import { createDailyAnalyticsReader } from "./daily-analytics.ts";
 import { handleDailyStatsRequest } from "./daily-stats.ts";
 
 const path = "https://blast.test/api/v1/market/launchpad/daily-stats";
@@ -34,6 +35,8 @@ test("daily stats serve one completed UTC date and preserve exact volume", async
     ["", 400, "invalid_parameters"],
     ["?day=2026-11-23", 400, "invalid_parameters"],
     ["?date=2026-11-23&date=2026-11-22", 400, "invalid_parameters"],
+    ["?date=2026-11-23&overview=latest", 400, "invalid_parameters"],
+    ["?overview=daily", 400, "invalid_parameters"],
     ["?date=2026-11-31", 400, "invalid_date"],
     ["?date=2026-11-24", 409, "day_not_complete"],
   ] as const) {
@@ -78,4 +81,108 @@ test("daily stats distinguish an unpublished day from a reporting outage", async
     );
     assert.equal(unavailable.headers.get("retry-after"), "5");
   }
+});
+
+test("daily overview uses published UTC snapshots and counts each curve quote once", async () => {
+  const sui = "0x2::sui::SUI";
+  const asset = `sui:${sui}`;
+  const revenue = (amount: string | null) => ({
+    curve_swaps: { [asset]: amount },
+  });
+  let reads = 0;
+  const load = createDailyAnalyticsReader(
+    async (through) => {
+      assert.equal(through, "2026-11-23");
+      reads++;
+      return [
+        {
+          date: through,
+          revenue: revenue("9007199254740993"),
+          volume: [{ quote_coin_type: sui, amount_atomic: "9007199254740993" }],
+        },
+        { date: "2026-11-20", revenue: revenue(null), volume: [] },
+        {
+          date: "2026-11-15",
+          revenue: null,
+          volume: [{ quote_coin_type: sui, amount_atomic: "11" }],
+        },
+        {
+          date: "2026-10-01",
+          revenue: null,
+          volume: [{ quote_coin_type: sui, amount_atomic: "3" }],
+        },
+      ];
+    },
+    () => now,
+  );
+  const request = new Request(`${path}?overview=latest`);
+  const unused = async () => assert.fail("This is an overview request.");
+  const [first, second] = await Promise.all([
+    handleDailyStatsRequest(request, unused, now, load),
+    handleDailyStatsRequest(request, unused, now, load),
+  ]);
+  assert.equal(first.status, 200);
+  const report = await first.json();
+  assert.deepEqual(await second.json(), report);
+  assert.equal(reads, 1);
+  assert.equal(report.through, "2026-11-23");
+  assert.equal(report.trade_volume.first_published_date, "2026-10-01");
+  assert.equal(report.trade_volume.published_days, 4);
+  assert.equal(report.trade_volume.recent_days.length, 3);
+  assert.deepEqual(report.trade_volume.total, [
+    { quote_coin_type: sui, amount_atomic: "9007199254741007" },
+  ]);
+  assert.deepEqual(report.revenue, [
+    { days: 1, published_days: 1, assets: { [asset]: "9007199254740993" } },
+    { days: 7, published_days: 2, assets: { [asset]: null } },
+    { days: 30, published_days: 2, assets: { [asset]: null } },
+  ]);
+});
+
+test("the overview retries incomplete publications and changes windows at UTC midnight", async () => {
+  let clock = now;
+  const requests: string[] = [];
+  const load = createDailyAnalyticsReader(
+    async (through) => {
+      requests.push(through);
+      const date = requests.length === 1 ? "2026-11-22" : through;
+      return [{ date, revenue: {}, volume: [] }];
+    },
+    () => clock,
+  );
+  assert.equal((await load()).revenue[0]?.published_days, 0);
+  clock += 9 * 60_000;
+  await load();
+  assert.equal(requests.length, 1);
+  clock += 60_000;
+  assert.equal((await load()).revenue[0]?.published_days, 1);
+  clock = now + 86_400_000;
+  assert.equal((await load()).through, "2026-11-24");
+  assert.deepEqual(requests, ["2026-11-23", "2026-11-23", "2026-11-24"]);
+});
+
+test("the overview holds unpublished and failed reads until their retry times", async () => {
+  let clock = now;
+  let reads = 0;
+  const load = createDailyAnalyticsReader(
+    async (date) => {
+      reads++;
+      if (reads === 1) return [];
+      if (reads === 2) throw new Error("Reporting database unavailable");
+      return [{ date, revenue: {}, volume: [] }];
+    },
+    () => clock,
+  );
+  await assert.rejects(load(), { code: "not_published" });
+  clock += 599_999;
+  await assert.rejects(load(), { code: "not_published" });
+  assert.equal(reads, 1);
+  clock++;
+  await assert.rejects(load(), /Reporting database unavailable/);
+  clock += 4_999;
+  await assert.rejects(load(), /Reporting database unavailable/);
+  assert.equal(reads, 2);
+  clock++;
+  assert.equal((await load()).through, "2026-11-23");
+  assert.equal(reads, 3);
 });
