@@ -153,6 +153,43 @@ test("a page requested before an unsave cannot restore the removed row", async (
   assert.equal(store.getSnapshot().rows?.total, 0);
 });
 
+test("an older page cannot repaint a row while its removal is pending", async () => {
+  const { calls } = scripted([id(1)]);
+  const removing = Promise.withResolvers<ApiResult<null>>();
+  const pendingPage = Promise.withResolvers<Awaited<ReturnType<WatchlistCalls["page"]>>>();
+  const store = new WatchlistStore(options, { ...calls, page: () => pendingPage.promise, set: () => removing.promise });
+  const read = store.loadRows();
+  const removal = store.toggle({ presale_id: id(1) }, false);
+
+  pendingPage.resolve(await calls.page(options, 10));
+  await read;
+  assert.deepEqual(store.getSnapshot().rows?.items.map((item) => item.presale.presale_id), []);
+  removing.resolve({ status: "error" });
+  assert.equal(await removal, "failed");
+});
+
+test("a failed removal restores its row after a separate removal succeeds", async () => {
+  const saved = [id(1), id(2)];
+  const { calls } = scripted(saved);
+  const refused = Promise.withResolvers<ApiResult<null>>();
+  const store = new WatchlistStore(options, {
+    ...calls,
+    set: (opts, key, on) => {
+      if (key === id(1)) return refused.promise;
+      saved.splice(saved.indexOf(key), 1);
+      return calls.set(opts, key, on);
+    },
+  });
+  await store.loadRows();
+  const first = store.toggle({ presale_id: id(1) }, false);
+  assert.equal(await store.toggle({ presale_id: id(2) }, false), "off");
+  refused.resolve({ status: "error" });
+  const outcome = await first;
+  assert.deepEqual(store.getSnapshot().rows?.items.map((item) => item.presale.presale_id), [id(1)]);
+  assert.equal(store.getSnapshot().rows?.total, 1);
+  assert.equal(outcome, "failed");
+});
+
 test("a saved curve coin joins the ids at once but never the card's sale rows", async () => {
   const curve = `${id(3)}::curve::CURVE`;
   const { calls, release } = scripted([id(1)]);

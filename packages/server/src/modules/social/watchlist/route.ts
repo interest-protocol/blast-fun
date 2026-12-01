@@ -28,9 +28,8 @@ const WATCHLIST_KEY_PATTERN = new RegExp(`${SUI_OBJECT_ID_PATTERN.source}|${COIN
 
 /**
  * The watchlist (contract in `contracts/watchlist.ts`; OA-11): an account's
- * starred presales in `social_watchlist` (0072), owned by module `social`;
- * the right column's card adds the presales the account follows (OA-17,
- * `social_follows`).
+ * saved presales and coin types in `social_watchlist`, owned by module `social`.
+ * The optional `include=follows` read adds presales from `social_follows`.
  * Writes run in one primary transaction; reads on `database()`, the primary
  * too (the account reads its own stars right after writing them). Every
  * answer is `private, no-store`.

@@ -30,6 +30,8 @@ export type WatchlistSnapshot = Readonly<{
 
 export type ToggleOutcome = "on" | "off" | "limit" | "failed";
 
+type WatchTarget = Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPresaleSummary>;
+
 export type WatchlistCalls = Readonly<{
   /** Every saved key, newest first. */
   keys: typeof fetchWatchlistKeys;
@@ -52,8 +54,10 @@ export class WatchlistStore {
   private readonly listeners = new Set<() => void>();
   private options: SocialApiOptions;
   private readonly calls: WatchlistCalls;
-  private rowsWanted = false;
   private rowsRead = 0;
+  private confirmedRows: WatchlistRows | null = null;
+  private readonly pendingChanges = new Set<{ presale: WatchTarget; on: boolean }>();
+  private refreshRowsAfterWrites = false;
   /** Stars changed while the ids were being read: they win over that read (it may predate them). */
   private readonly changedDuringRead = new Map<string, boolean>();
 
@@ -96,16 +100,22 @@ export class WatchlistStore {
 
   /** Reads the card's rows (the first page); later changes read them again. */
   async loadRows(): Promise<void> {
-    this.rowsWanted = true;
     const read = ++this.rowsRead;
-    if (!this.snapshot.rows) this.set({ rows: { status: "loading", items: [], total: 0 } });
+    if (!this.confirmedRows) {
+      this.confirmedRows = { status: "loading", items: [], total: 0 };
+      this.set({ rows: this.confirmedRows });
+    }
     const result = await this.calls.page(this.options, WATCHLIST_CARD_ROWS);
     if (read !== this.rowsRead || (result.status === "error" && result.code === "request_cancelled")) return;
-    if (result.status !== "ok") {
-      this.set({ rows: { status: "error", errorMessage: diagnosticMessage(publicErrorCopy(result.code, "Your watchlist could not load. Try again."), result), items: this.snapshot.rows?.items ?? [], total: this.snapshot.rows?.total ?? 0 } });
+    // This read can predate an optimistic change or another write that already succeeded.
+    if (this.pendingChanges.size > 0) {
+      this.refreshRowsAfterWrites = true;
       return;
     }
-    this.set({ rows: { status: "ready", items: result.body.items, total: result.body.total } });
+    this.confirmedRows = result.status === "ok"
+      ? { status: "ready", items: result.body.items, total: result.body.total }
+      : { ...this.confirmedRows, status: "error", errorMessage: diagnosticMessage(publicErrorCopy(result.code, "Your watchlist could not load. Try again."), result) };
+    this.set({ rows: this.confirmedRows });
   }
 
   has(presaleId: string): boolean {
@@ -118,29 +128,42 @@ export class WatchlistStore {
    * a refusal puts everything back. A presale
    * summary lets a new star show in the card before the rows are read again.
    */
-  async toggle(presale: Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPresaleSummary>, on: boolean): Promise<ToggleOutcome> {
+  async toggle(presale: WatchTarget, on: boolean): Promise<ToggleOutcome> {
     const id = presale.presale_id;
     const before = this.snapshot;
-    const ids = withKey(before.ids, id, on);
-    const reading = this.snapshot.status === "loading";
-    if (reading) this.changedDuringRead.set(id, on);
-    this.set({ ids, rows: before.rows ? optimisticRows(before.rows, presale, on) : null });
+    const change = { presale, on };
+    this.pendingChanges.add(change);
+    if (before.status === "loading") this.changedDuringRead.set(id, on);
+    this.set({ ids: withKey(before.ids, id, on), rows: before.rows ? optimisticRows(before.rows, presale, on) : null });
     const result: ApiResult<null> = await this.calls.set(this.options, id, on);
+    this.pendingChanges.delete(change);
+    let ids = this.snapshot.ids;
+    let outcome: ToggleOutcome = on ? "on" : "off";
     if (result.status !== "ok") {
       const was = before.ids.has(id);
       if (this.snapshot.status === "loading") this.changedDuringRead.delete(id);
       // An unsave put back returns the key to its place, after keys saved meanwhile; a save put back just goes.
-      const back = was
+      ids = was
         ? new Set([
             ...[...this.snapshot.ids].filter((key) => !before.ids.has(key)),
             ...[...before.ids].filter((key) => key === id || this.snapshot.ids.has(key)),
           ])
         : withKey(this.snapshot.ids, id, false);
-      this.set({ ids: back, rows: before.rows });
-      return result.status === "refused" && result.code === "watchlist_limit" ? "limit" : "failed";
+      outcome = result.status === "refused" && result.code === "watchlist_limit" ? "limit" : "failed";
+    } else if (this.confirmedRows) {
+      this.confirmedRows = optimisticRows(this.confirmedRows, presale, on);
+      this.refreshRowsAfterWrites = true;
     }
-    if (this.rowsWanted) void this.loadRows();
-    return on ? "on" : "off";
+    const rows = this.confirmedRows && [...this.pendingChanges].reduce(
+      (page, pending) => optimisticRows(page, pending.presale, pending.on),
+      this.confirmedRows,
+    );
+    this.set({ ids, rows });
+    if (this.pendingChanges.size === 0 && this.refreshRowsAfterWrites) {
+      this.refreshRowsAfterWrites = false;
+      void this.loadRows();
+    }
+    return outcome;
   }
 }
 
@@ -149,7 +172,7 @@ function withKey(ids: ReadonlySet<string>, id: string, on: boolean): ReadonlySet
   return on ? new Set([id, ...ids]) : new Set([...ids].filter((key) => key !== id));
 }
 
-function optimisticRows(rows: WatchlistRows, presale: Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPresaleSummary>, on: boolean): WatchlistRows {
+function optimisticRows(rows: WatchlistRows, presale: WatchTarget, on: boolean): WatchlistRows {
   // A curve coin (its key a coin type) is never a card row: the card lists sales.
   if (presale.presale_id.includes("::")) return rows;
   const row = rows.items.find((item) => item.presale.presale_id === presale.presale_id);
