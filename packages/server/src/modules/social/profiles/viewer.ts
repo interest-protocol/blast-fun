@@ -64,10 +64,7 @@ const POSITIONS_SQL = `
   ORDER BY max(pp.last_commit_ms) DESC NULLS LAST, pp.presale_id DESC
   LIMIT 200`;
 
-/**
- * The watchlist's first rows: starred presales newest first, then followed
- * presales not starred (UI-12, OA-11, OA-17; `watchlist/route.ts`).
- */
+/** The profile watchlist's saved presales, newest first. */
 const WATCHLIST_ROWS = 50;
 
 const fixed2 = (value: number) => (Math.round(value * 100) / 100).toFixed(2);
@@ -102,7 +99,7 @@ export async function readMePresales(db: ReadableDatabase, accountId: string, no
   const step = readSteps("me_presales");
   const [addresses, watch] = await step("round_1", () => Promise.all([
     readAccountAddresses(db, accountId),
-    readWatchlistEntries(db, accountId, { limit: WATCHLIST_ROWS, cursor: null, includeFollows: true }),
+    readWatchlistEntries(db, accountId, { limit: WATCHLIST_ROWS, cursor: null, includeFollows: false }),
   ]));
   const [positions, coins, vestings, ledger, created] = await step("round_2", () => Promise.all([
     addresses.length ? step("positions", () => db.read<PositionRow>(POSITIONS_SQL, [addresses])).then((result) => result.rows) : [],

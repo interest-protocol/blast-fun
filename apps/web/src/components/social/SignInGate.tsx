@@ -11,7 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { ButtonLink, type ButtonLinkProps } from "#web/components/blast-ui/Button.tsx";
 
-import { signInHref } from "./sign-in-gate";
+import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
 import { ViewerStateProvider } from "./ViewerState";
 
@@ -78,7 +78,7 @@ export function SocialViewerProvider({
       <ViewerStateProvider
         active={signedIn && !sessionPending}
         getAccessToken={getAccessToken}
-        resetKey={signedIn ? JSON.stringify([sessionIdentity ?? "", accountId ?? callsign ?? ""]) : ""}
+        resetKey={viewerStoreKey(signedIn, accountId ?? callsign, sessionIdentity)}
       >
         <ViewerScopeContext value={captureScope}>{children}</ViewerScopeContext>
       </ViewerStateProvider>

@@ -73,7 +73,6 @@
   "apps/web/src/components/social/trade/trade-quote-query.test.tsx",
   "apps/web/src/components/social/trade/trade-quotes.test.tsx",
   "apps/web/src/components/social/use-header-session.test.tsx",
-  "apps/web/src/components/social/watchlist/watchlist.test.tsx",
   "apps/web/src/components/vesting/VestingDetail.test.tsx",
   "apps/web/src/components/vesting/VestingOverview.test.tsx",
   "apps/web/src/lib/query/query.test.tsx",

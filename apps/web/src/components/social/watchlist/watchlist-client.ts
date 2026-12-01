@@ -27,9 +27,7 @@ export function fetchWatchlistKeys(options: SocialApiOptions): Promise<ApiResult
 }
 
 /**
- * One page of stars (the presale list's Watchlist filter), or with
- * `includeFollows` the right column's card: the stars, then the followed
- * presales not starred (OA-17).
+ * One page of saved presales. `includeFollows` also returns followed presales.
  */
 export function fetchWatchlistPage(
   options: SocialApiOptions,

@@ -281,11 +281,11 @@ export function watchlistKeysQuery(getAccessToken: Token) {
   });
 }
 
-/** The right column's watchlist card: the first `limit` rows, stars then follows. */
+/** The right column's watchlist card: the first `limit` saved presales. */
 export function watchlistCardQuery(getAccessToken: Token, limit: number) {
   return queryOptions({
     queryKey: queryKeys.me.watchlist.page(`card:${limit}`),
-    queryFn: async () => unwrapApiResult(await fetchWatchlistPage({ getAccessToken }, limit, null, true)),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchWatchlistPage({ getAccessToken, signal }, limit)),
     staleTime: VIEWER_STALE_MS,
   });
 }
