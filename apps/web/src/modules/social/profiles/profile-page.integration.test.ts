@@ -509,7 +509,7 @@ test("profile connections: real counts, keyset pages, search, read-your-writes a
 
 test("UI-06: the viewer's own presales (positions and watchlist) for the right column", { skip }, async () => {
   await withFixture(async ({ admin, get }) => {
-    // UI-12, OA-17: the watchlist is the starred presales, then the followed ones not starred (following is not starring).
+    // The profile rail shows saved presales. A follow alone leaves the watchlist unchanged.
     await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [FEED_STORY_ACCOUNTS.kai, FEED_STORY_PRESALES.pending]);
     await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'presale', $2, 'user')", [FEED_STORY_ACCOUNTS.kai, FEED_STORY_PRESALES.open]);
     const P = FEED_STORY_PRESALES;
@@ -547,7 +547,7 @@ test("UI-06: the viewer's own presales (positions and watchlist) for the right c
     assert.deepEqual(body.positions.map(basis), [migr, { basis_usd: null, basis_complete: true, pnl_usd: null, pnl_multiple: null }]);
     // Vesting: 18 of 180 days, 10% vested (40,000), 10,000 claimed, 30,000 to claim.
     assert.deepEqual(body.vestings.map((v) => [v.schedule_id, v.total, v.claimed, v.claimable, v.claimable_usd, v.vested_pct]), [["vs-1", "400000", "10000", "30000", "126.00", 10]]);
-    assert.deepEqual(body.watchlist.map((presale) => [presale.presale_id, presale.status]), [[FEED_STORY_PRESALES.pending, "pending"], [FEED_STORY_PRESALES.open, "open"]]);
+    assert.deepEqual(body.watchlist.map((presale) => [presale.presale_id, presale.status]), [[P.pending, "pending"]]);
     await refused(await get("/api/social/me/presales"), 401, "unauthorized");
   });
 });
