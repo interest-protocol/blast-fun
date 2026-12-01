@@ -6,8 +6,8 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 
 import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
-import { fitContextCandidate } from "./chart-context-read.ts";
-import { chartPoolKeys, type ChartPoolRead, type ChartSnapshot } from "./chart-client.ts";
+import { ContextRetry, fitContextCandidate } from "./chart-context-read.ts";
+import { canWidenPool, chartPoolKeys, type ChartPoolRead, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
 const NOW = 1_790_338_482_000;
@@ -306,4 +306,65 @@ test("a finer candidate cannot drop a discovered venue hidden by the curve's sam
   const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls =>
     controls.interval === "1w" ? both : contextSnapshot(controls, [times[0]!, times[0]! + 60_000]), NOW, 248, false, () => true);
   assert.equal(result?.snapshot, both);
+});
+
+
+function checkpointSnapshot(checkpoint: number) {
+  const snapshot = contextSnapshot({ range: "all", interval: "1d" }, [T0]);
+  const [pool, read] = snapshot.pools[0]!;
+  return { ...snapshot, pools: [[pool, { ...read, section: { ...read.section, provenance: { ...PROVENANCE, checkpoint } } }]] } as ChartSnapshot;
+}
+
+test("a lagging context read retries on a fresh publication after its cache expires", () => {
+  const retry = new ContextRetry();
+  const shown = checkpointSnapshot(100).pools[0]![1].section;
+  const lagging = checkpointSnapshot(99);
+  assert.equal(canWidenPool(lagging.pools[0]![1].section, shown), false);
+  assert.equal(retry.defer(lagging.pools, new Map([[CURVE_KEY, shown]]), NOW), true);
+  assert.equal(retry.take(NOW + 14_999, [shown]), false);
+  assert.equal(retry.take(NOW + 15_000, [down("offline")]), false);
+  assert.equal(retry.take(NOW + 15_001, [shown]), true);
+  assert.equal(canWidenPool(checkpointSnapshot(101).pools[0]![1].section, shown), true);
+  assert.equal(retry.take(NOW + 30_000, [shown]), false, "one publication spends the allowance");
+});
+
+test("two lagging responses cannot start an ongoing context retry loop", () => {
+  const retry = new ContextRetry();
+  const shown = checkpointSnapshot(100).pools[0]![1].section;
+  const lagging = checkpointSnapshot(99).pools;
+  assert.equal(retry.defer(lagging, new Map([[CURVE_KEY, shown]]), NOW), true);
+  assert.equal(retry.take(NOW + 15_000, [shown]), true);
+  assert.equal(retry.defer(lagging, new Map([[CURVE_KEY, shown]]), NOW + 15_001), false);
+  assert.equal(retry.take(NOW + 60_000, [shown]), false);
+});
+
+test("manual selection cancels a pending context retry", () => {
+  const retry = new ContextRetry();
+  const shown = checkpointSnapshot(100).pools[0]![1].section;
+  retry.defer(checkpointSnapshot(99).pools, new Map([[CURVE_KEY, shown]]), NOW);
+  retry.cancel();
+  assert.equal(retry.take(NOW + 30_000, [shown]), false);
+  assert.equal(retry.defer(checkpointSnapshot(99).pools, new Map([[CURVE_KEY, shown]]), NOW + 30_000), false);
+});
+
+test("missing and unavailable sources do not masquerade as retryable cache lag", () => {
+  const retry = new ContextRetry();
+  const shown = checkpointSnapshot(100).pools[0]![1].section;
+  assert.equal(retry.defer(checkpointSnapshot(99).pools, new Map(), NOW), false);
+  assert.equal(retry.defer([[CURVE_KEY, { section: down("offline"), page: null }]], new Map([[CURVE_KEY, shown]]), NOW), false);
+});
+
+
+test("rotation can refit immediately without renewing the cache retry allowance", () => {
+  const retry = new ContextRetry();
+  const shown = checkpointSnapshot(100).pools[0]![1].section;
+  const lagging = checkpointSnapshot(99).pools;
+  const previous = new Map([[CURVE_KEY, shown]]);
+  retry.defer(lagging, previous, NOW);
+  retry.resized();
+  assert.equal(retry.pending, false, "the independent width fit is not blocked for 15 seconds");
+  assert.equal(retry.defer(lagging, previous, NOW + 5_000), true);
+  assert.equal(retry.take(NOW + 20_000, [shown]), true);
+  retry.resized();
+  assert.equal(retry.defer(lagging, previous, NOW + 21_000), false, "rotation does not renew a spent retry");
 });

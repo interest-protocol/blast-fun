@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { contextImproves } from "./chart-context.ts";
-import { contextReadInterval, readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
+import { ContextRetry, contextReadControls, readContextCandidate, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -68,10 +68,12 @@ export function CoinChart({
   const entryRange = useEntryRange();
   const pendingRange = useRef<ChartControls | null>(null);
   const densityChecked = useRef(false);
+  const contextRetry = useRef(new ContextRetry());
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const change = (choice: ChartControls) => {
     entryRange.picked();
+    contextRetry.current.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
     stream.current?.stop();
@@ -83,21 +85,18 @@ export function CoinChart({
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const stepToDensity = useEffectEvent(async (reads: ReadonlyMap<string, Section<ChartCandlePage>>, pools: readonly string[], current: () => boolean) => {
-    if (reads.size < pools.length || inspectedRef.current || densityChecked.current) return;
+    if (reads.size < pools.length || inspectedRef.current) return;
     const sections = [...reads.values()];
     const now = Date.now();
+    if (contextRetry.current.blocks(densityChecked.current, now, sections)) return;
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
     const wide = pendingRange.current ?? entryRange.step(controls, sections);
     pendingRange.current = wide;
     let next = wide && resolveAuto(wide);
-    if (!next) {
-      if (!compact || chosen || sections.some(section => section.state === "unavailable" || section.state === "stale")) return;
-      densityChecked.current = true;
-      const interval = contextReadInterval(sections, controls, now, width);
-      if (interval === controls.interval) return;
-      next = { ...controls, interval };
-    }
+    if (!next && (!compact || chosen || sections.some(section => section.state === "unavailable" || section.state === "stale"))) return;
+    next ||= contextReadControls(sections, controls, now, width);
     densityChecked.current = true;
+    if (!next) return;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
     const result = await readContextCandidate(route, next, dependencies, now, width, chosen, () => current() && !inspectedRef.current);
     // A superseded width leaves its range choice for the replacement read.
@@ -109,7 +108,10 @@ export function CoinChart({
     if (!chosen && !contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now(), width)) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
-    if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) return;
+    if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) {
+      if (contextRetry.current.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
+      return;
+    }
     stream.current?.stop();
     stream.current = null;
     const nextState = chartFromSnapshot(route, next, candidate);
@@ -171,6 +173,7 @@ export function CoinChart({
     client.start(seed?.pools);
     const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
       if (inspectedRef.current) return;
+      contextRetry.current.resized();
       densityChecked.current = false;
       inspectDensity();
     });

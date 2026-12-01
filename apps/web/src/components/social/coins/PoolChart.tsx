@@ -12,7 +12,7 @@ import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type C
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
-import { contextReadInterval, fitContextCandidate, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { ContextRetry, contextReadControls, fitContextCandidate, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { ChartTouchInspection, useChartInspection, watchChartWidth } from "#web/components/charts/kline/chart-inspection.ts";
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
@@ -75,9 +75,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const checked = useRef(false);
+  const contextRetry = useRef(new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
   const change = (choice: ChartControls) => {
     entryRange.picked();
+    contextRetry.current.cancel();
     inspectedRef.current = true;
     pendingRange.current = null;
     stream.current?.stop();
@@ -94,15 +96,16 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     }).then(read => ({ key, readAt: read.readAt, pools: [[poolKey, read]] }));
   };
   const fitContext = useEffectEvent(async (section: Section<ChartCandlePage>, currentSection: () => Section<ChartCandlePage> | null) => {
-    if (checked.current || inspectedRef.current || section.state !== "available") return;
+    if (inspectedRef.current || section.state !== "available") return;
     const now = Date.now();
+    if (contextRetry.current.blocks(checked.current, now, [section])) return;
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
     const wide = pendingRange.current ?? entryRange.step(controls, [section]);
     pendingRange.current = wide;
     checked.current = true;
     if (!wide && chosen) return;
-    const next = wide ?? { ...controls, interval: contextReadInterval([section], controls, now, width) };
-    if (chartKey(next) === key) return;
+    const next = wide ?? contextReadControls([section], controls, now, width);
+    if (!next || chartKey(next) === key) return;
     const eligible = () => !inspectedRef.current && currentSection() !== null;
     const result = await fitContextCandidate(next, readCandidate, now, width, chosen, eligible).catch(() => null);
     if (!eligible()) return;
@@ -111,8 +114,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     const { controls: fitted, snapshot } = result;
     const read = snapshot.pools[0]![1];
     const current = currentSection();
-    if (!current || !canWidenPool(read.section, current)) return;
+    if (!current) return;
     if (!chosen && !contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now(), width)) return;
+    if (!canWidenPool(read.section, current)) {
+      if (contextRetry.current.defer(snapshot.pools, new Map([[poolKey, current]]), Date.now())) pendingRange.current = wide;
+      return;
+    }
     stream.current?.stop();
     stream.current = null;
     setState(afterChartSourceRead(initialChart(snapshot.key, true), snapshot.key, "venue", read.section, null));
@@ -168,6 +175,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
     const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
+      contextRetry.current.resized();
       checked.current = false;
       inspect();
     });

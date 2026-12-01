@@ -39,6 +39,7 @@ export function contextInterval(tradeTimes: readonly number[], controls: ChartCo
     const { traded, visible } = contextWindow(tradeTimes, { ...controls, interval }, now, plotWidth);
     if (visible.length === traded.length) return interval;
   }
+  // Beyond the coarsest interval, retain older bars for pan/zoom and open on recent readable activity.
   return rangeIntervals(controls.range).at(-1)!;
 }
 

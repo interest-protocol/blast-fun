@@ -121,3 +121,16 @@ test("a complete overview wins even when a cropped peak shares its first hour", 
   assert.equal(contextImproves(hourly, overview, times, detail, now, 248), true);
   assert.equal(contextImproves(times, detail, hourly, overview, now, 248), false);
 });
+
+
+test("history beyond the weekly phone capacity stays available behind a readable recent view", () => {
+  const end = candleBucketStart("1w", NOW);
+  const times = Array.from({ length: 40 }, (_, i) => end - (39 - i) * 7 * 24 * HOUR);
+  const controls = { range: "all", interval: "1w" } as const;
+  assert.equal(contextInterval(times, controls, end, 248), "1w");
+  assert.equal(contextCount(times, controls, end, 248), 29);
+  const bars = fillGaps(times.map(timestamp => ({ timestamp, open: 1, high: 1, low: 1, close: 1, volume: 1 })), "1w", end);
+  assert.equal(bars.length, 40, "older history is retained for panning");
+  assert.equal(bars.at(-1)!.timestamp, end);
+  assert.equal(contextCount(times, controls, end, 850), 40);
+});

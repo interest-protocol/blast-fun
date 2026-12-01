@@ -17,6 +17,11 @@ export function contextReadInterval(sections: readonly Section<ChartCandlePage>[
   return contextProbeInterval(sectionTrades(sections), controls, now, width);
 }
 
+export function contextReadControls(sections: readonly Section<ChartCandlePage>[], controls: ChartControls, now: number, width: number): ChartControls | null {
+  const interval = contextReadInterval(sections, controls, now, width);
+  return interval === controls.interval ? null : { ...controls, interval };
+}
+
 function incompleteOverview(sections: readonly Section<ChartCandlePage>[], controls: ChartControls, now: number) {
   return controls.range === "all" && sections.some(section => section.state === "available" && pageTruncated(section.data, chartRequest(controls, now)));
 }
@@ -89,4 +94,45 @@ function nextContextInterval(snapshot: ChartSnapshot, controls: ChartControls, n
   // A capped minute probe inside one weekly candle can still recover daily context.
   return tried.has(interval) && interval === "1w" && incompleteOverview(sections, controls, now)
     ? finerContextInterval({ ...controls, interval }) : interval;
+}
+
+/** One cache-lag retry on an existing fresh publication, never an extra polling loop. */
+export class ContextRetry {
+  private after: number | null = null;
+  private spent = false;
+
+  get pending(): boolean { return this.after !== null; }
+
+  defer(pools: ChartSnapshot["pools"], shown: ReadonlyMap<string, Section<ChartCandlePage>>, now: number): boolean {
+    if (this.spent || this.pending) return false;
+    let behind = false;
+    for (const [pool, read] of pools) {
+      const previous = shown.get(pool);
+      if (canWidenPool(read.section, previous)) continue;
+      const next = read.section;
+      if (!previous || (next.state !== "available" && next.state !== "empty")
+        || (next.state === "empty" && previous.state !== "empty")
+        || next.provenance.checkpoint === null || previous.provenance?.checkpoint == null
+        || next.provenance.checkpoint >= previous.provenance.checkpoint) return false;
+      behind = true;
+    }
+    if (behind) this.after = now + 15_000;
+    return behind;
+  }
+
+  take(now: number, sections: readonly Section<ChartCandlePage>[]): boolean {
+    if (this.after === null || now < this.after || !sections.some(section => section.state === "available")
+      || sections.some(section => section.state !== "available" && section.state !== "empty")) return false;
+    this.after = null;
+    this.spent = true;
+    return true;
+  }
+
+  blocks(checked: boolean, now: number, sections: readonly Section<ChartCandlePage>[]): boolean {
+    return this.take(now, sections) ? false : checked || this.pending;
+  }
+
+  resized(): void { this.after = null; }
+
+  cancel(): void { this.after = null; this.spent = true; }
 }
