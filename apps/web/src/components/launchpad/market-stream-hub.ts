@@ -831,15 +831,15 @@ export class MarketStreamHub {
       this.notifyFence(subscriber, key, pool);
       if (pool.stats) safely(() => request.listener.stats?.(pool.stats!));
     }
-    if (!only && subscriber.priceCoins.size) this.publish();
+    if (!only && (subscriber.priceCoins.size || request.swapCoin !== undefined)) this.publish();
   }
 
   private replaySubscriberLists(subscriber: Subscriber, connection: Connection | null): void {
     const { request } = subscriber;
     const serves = connection?.source && fitsExpected(request, connection.expected);
     if (serves) this.replayPrices(subscriber, connection);
-    subscriber.pending = false;
     if (serves && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
+    subscriber.pending = false;
   }
 
   private replayPrices(subscriber: Subscriber, connection: Connection): void {
@@ -930,7 +930,8 @@ export class MarketStreamHub {
 
   private publishSummary(subscriber: Subscriber, states: readonly MarketStreamState[]): void {
     const state = this.summaryState(subscriber, states);
-    if (subscriber.state === state || (state === "live" && subscriber.pending && subscriber.priceCoins.size)) return;
+    const waitsForReplay = subscriber.pending && (subscriber.priceCoins.size > 0 || subscriber.request.swapCoin !== undefined);
+    if (subscriber.state === state || (state === "live" && waitsForReplay)) return;
     subscriber.state = state;
     safely(() => subscriber.request.listener.state(state));
   }
@@ -1511,8 +1512,15 @@ export class MarketStreamHub {
   private coinTapeFrame(connection: Connection, data: string): void {
     const coin = connection.held.swapCoin;
     if (!coin || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-    const parsed = marketCoinTapeFrameSchema.safeParse(readObject(data));
-    if (!parsed.success) return;
+    const wire = readObject(data);
+    const parsed = marketCoinTapeFrameSchema.safeParse(wire);
+    if (!parsed.success) {
+      if (wire?.kind === "snapshot" && wire.coin === coin) {
+        this.clearCoinTape(connection);
+        this.publish();
+      }
+      return;
+    }
     const frame = parsed.data;
     if (frame.kind === "swap") {
       if (frame.swap.coin_type === coin) this.coinTapeSwap(connection, coin, frame.swap);
@@ -1525,8 +1533,13 @@ export class MarketStreamHub {
       return;
     }
     const assembly = assembleCoinTape(frame, connection.coinTapeAssembly);
-    connection.coinTapeAssembly = assembly && !frame.last ? assembly : undefined;
-    if (!assembly || !frame.last) return;
+    if (!assembly) {
+      this.clearCoinTape(connection);
+      this.publish();
+      return;
+    }
+    connection.coinTapeAssembly = frame.last ? undefined : assembly;
+    if (!frame.last) return;
     connection.coinTape = assembly;
     this.notifyCoinTape(connection, coin, connection.coinTape, null);
     this.publish();

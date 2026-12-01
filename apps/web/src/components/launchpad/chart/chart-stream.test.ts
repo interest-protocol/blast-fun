@@ -259,10 +259,11 @@ test("an unpriced trade keeps both readouts blank through history reads and a re
   const unpriced = trade(11);
   s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
   assert.equal(prices.at(-1), null);
+  s.source().emit("error");
+  assert.equal(prices.at(-1), null, "a drop before paint cannot restore the preceding close");
   const read = s.client.refresh();
   s.loads.shift()!.resolve(answer(11)); await read;
   assert.equal(prices.at(-1), null, "candles alone can omit the unpriced trade");
-  s.source().emit("error");
   s.timers.find(({ ms }) => ms === 500)!.run();
   s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "12:0:0:0", provenance: wireProvenance(12), price_missing: true });
   s.loads.shift()!.resolve(answer(12)); await settle();

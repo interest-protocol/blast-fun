@@ -285,7 +285,7 @@ export class ChartStream {
     const hadPublication = this.pending.delete(key);
     this.pendingPrices.delete(key);
     if (hadPublication && pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
-    if (!read || read.price === null) return this.invalidatePrice(key);
+    if (pool.priceMissing || !read || read.price === null) return this.invalidatePrice(key);
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;
     publishChartPrice(key, { ...read, behindFence: true, quiet: true });

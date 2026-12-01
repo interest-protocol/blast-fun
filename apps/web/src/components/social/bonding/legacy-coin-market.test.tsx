@@ -451,7 +451,9 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   };
   let history: { checkpoint: number; rows: (typeof earlier | typeof markedAlternate)[] } = { checkpoint: 39, rows: [earlier] };
   const poolReads: string[] = [];
+  const busyPage = Array.from({ length: 20 }, (_, i) => ({ ...earlier, cursor: `46:${20 - i}:0:0` }));
   let behindGapReads = 0;
+  let refuseGapRead = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
     const url = new URL(String(input), window.location.origin);
@@ -461,7 +463,12 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
       behindGapReads++;
       return Response.json({ trades: [earlier], provenance: provenance(39) });
     }
-    const rows = history.rows.filter((row) => url.pathname.endsWith("/" + row.pool_key.split(":")[1] + "/trades"));
+    if (refuseGapRead && url.pathname.endsWith("/" + primary.split(":")[1] + "/trades") && url.searchParams.get("at") === "45")
+      return Response.json({}, { status: 503 });
+    const before = url.searchParams.get("before");
+    const page = history.checkpoint === 46 && !before ? busyPage : history.rows;
+    const rows = page.filter((row) => url.pathname.endsWith("/" + row.pool_key.split(":")[1] + "/trades")
+      && (!before || Number(row.cursor.split(":")[0]) < Number(before.split(":")[0])));
     return Response.json({ trades: rows, provenance: provenance(history.checkpoint) });
   });
   await act(async () => root.render(withQueryClient(client,
@@ -525,12 +532,18 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.equal(cached.checkpoint, 39);
   const oldPoll = Promise.withResolvers<typeof cached>();
   const pending = client.fetchQuery({ queryKey, queryFn: () => oldPoll.promise, staleTime: 0 });
+  const denseHead = { ...cached, checkpoint: 46, rows: busyPage.map((trade) => ({ ...cached.rows[0]!, checkpoint: 46, position: trade.cursor })) };
   await snapshot(46, [], 46);
   await act(async () => {
-    oldPoll.resolve(cached);
+    oldPoll.resolve(denseHead);
     await pending;
     await settleQueries(client, 5_000);
   });
+  const retryHistory = await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
+    "an insufficient pinned response leaves the older-history retry available", 3_000);
+  assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
+  refuseGapRead = false;
+  await act(async () => { retryHistory.click(); await settleQueries(client); });
   await waitFor(() => /\+4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
   assert.equal(rows().length, 4, "the gap fill and all three previous canonical fills stay visible");
@@ -539,8 +552,8 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.doesNotMatch(recent(), /9\.5\sSUI/, "an alternate cursor from previously covered history stays out");
   const pinnedReads = poolReads.slice(startedReads);
   assert.equal(behindGapReads, 2, "the reader answered successfully twice without reaching the gap");
-  assert.equal(pinnedReads.filter((path) => path.endsWith("/" + primary.split(":")[1] + "/trades")).length, 3,
-    "only the still-behind pool makes bounded retries");
+  assert.equal(pinnedReads.filter((path) => path.endsWith("/" + primary.split(":")[1] + "/trades")).length, 4,
+    "only the unresolved pool retries, including the manual retry");
   assert.equal(pinnedReads.filter((path) => path.endsWith("/" + secondary.split(":")[1] + "/trades")).length, 1);
   assert.equal(flashes().length, 1);
   assert.equal(notes, before + 1);
@@ -557,6 +570,9 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const unfinished = { ...earlier, cursor: "47:1:2:0", quote_amount: "4400000000" };
   history = { checkpoint: 47, rows: [unfinished, markedAlternate, gap, alternate, earlier] };
   await emit({ kind: "unavailable", coin: wal.coinType });
+  assert.equal(flashes().at(-1)?.playState, "idle", "losing the live source cancels the last flash");
+  assert.match(recent(), /4\.25\sSUI/, "the recovered gap fill survives reconnect");
+  assert.ok(!container.querySelector('[role="alert"]'), "transport loss alone offers no retry");
   await act(async () => {
     socket.emit("status", { state: "live", pool_key: primary, checkpoint: 47, cursor: unfinished.cursor, provenance: provenance(47) });
     socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 47, cursor: markedAlternate.cursor, provenance: provenance(47) });

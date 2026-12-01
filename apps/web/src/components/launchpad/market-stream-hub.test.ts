@@ -1896,6 +1896,16 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   snapshot(previous, 20, 1, true, [fill(18, 1)]);
   assert.deepEqual(deliveries, [{ rows: ["19:1:2:0", "18:1:1:0"], fresh: null }]);
   assert.equal(states.at(-1), "live");
+
+  const late: string[] = [];
+  const listener = s.hub.subscribe({ pools: [], swapCoin: market.coinType, expected: null, listener: {
+    state: (state) => { if (state === "live") late.push(state); },
+    coinTape: (_swaps, fresh) => { late.push(fresh ? "fresh tape" : "cached tape"); },
+  } });
+  await settle();
+  assert.deepEqual(late, ["cached tape", "live"]);
+  listener.stop();
+
   arrived(previous, fill(21, 1));
   arrived(previous, fill(21, 1));
   assert.equal(deliveries.length, 2);
@@ -1926,8 +1936,8 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   assert.deepEqual(deliveries.slice(before + 1).map(({ fresh }) => fresh), ["26:1:1:0", "26:1:2:0"]);
   assert.deepEqual(deliveries.at(-1)?.rows, ["26:1:2:0", "26:1:1:0", "24:1:1:0", "22:1:1:0", "21:1:1:0"]);
 
-  current.emit("coin_tape", { kind: "unavailable", coin: market.coinType });
-  assert.equal(states.at(-1), "recovering");
+  snapshot(current, 27, 1, true, [fill(26, 2)]);
+  assert.equal(states.at(-1), "recovering", "an invalid replacement cannot keep an older tape live");
   arrived(current, fill(27, 1));
   assert.equal(deliveries.length, before + 3);
   snapshot(current, 28, 0, true, [fill(27, 1), fill(26, 2)]);

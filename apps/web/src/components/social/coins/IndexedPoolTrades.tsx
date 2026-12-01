@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useQueries, type QueryClient } from "@tanstack/react-query";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -33,9 +33,11 @@ const NO_STREAMED_TRADES: ReadonlyMap<VenuePoolKey, readonly ActivityRow[]> = ne
 type TradeView = Readonly<{ rows: readonly ActivityRow[]; quotes?: ReadonlyMap<string, TradeQuoteUnits> }>;
 
 /** One pool's newest swaps; `at`: a checkpoint the read must reach (the pool's stream fence), or null for a poll. */
-async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, at: number | null): Promise<PoolTradesRead> {
-  const read = await readIndexedPool(UNAVAILABLE, signal, (market) => readPoolTrades(poolKey, { limit: POOL_TRADES_LOOKBACK }, atCheckpoint(market, at)));
+async function readRecentPoolTrades(poolKey: VenuePoolKey, signal: AbortSignal, at: number | null, before?: string): Promise<PoolTradesRead> {
+  const read = await readIndexedPool(UNAVAILABLE, signal, (market) => readPoolTrades(poolKey, { limit: POOL_TRADES_LOOKBACK, before }, atCheckpoint(market, at)));
   if (read.status === "unavailable" || read.data.kind === "refused") throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
+  if (before && read.data.value.trades.some(trade => compareEventCursors(trade.cursor, before) >= 0))
+    throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
   return {
     stale: read.status === "stale",
     rows: read.data.value.trades.filter((trade) => !trade.coinSwapAlternate).map((trade) => venueTradeRow(trade, poolKey)),
@@ -89,45 +91,37 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
   };
 }
 
-function reachesHistory(read: PoolTradesRead | undefined, through: number): boolean {
-  return read !== undefined && !read.stale && (read.checkpoint ?? -1) >= through;
-}
-
-function backfillPoolTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], through: number, cancelled?: AbortSignal) {
-  for (const poolKey of poolKeys) {
-    const queryKey = poolTradesKey(poolKey);
-    const reached = () => reachesHistory(client.getQueryData<PoolTradesRead>(queryKey), through);
-    if (reached()) continue;
-    const fetchStatus = client.getQueryState(queryKey)?.fetchStatus;
-    const alreadyFetching = fetchStatus === "fetching" || fetchStatus === "paused";
-    const fetch = () => client.fetchQuery({
-      queryKey,
-      queryFn: async ({ signal }) => {
-        const read = await readRecentPoolTrades(poolKey, signal, through);
-        if (!reachesHistory(read, through)) throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
-        const newest = newestRead(client, poolKey, read);
-        return reachesHistory(newest, through) ? newest : read;
-      },
-      staleTime: 0,
-      retry: (count, error) => count === 0 && shouldRetry(count, error),
-      retryDelay,
-    }).catch(() => undefined);
-    void fetch().then(() => {
-      // A joined poll may predate this coverage window. Only a read at its boundary can close the gap.
-      if (alreadyFetching && !cancelled?.aborted && !reached()) return fetch();
-    });
-  }
-}
-
-function useSharedHistoryBackfill(client: QueryClient, poolKeys: readonly VenuePoolKey[], through: number | null) {
-  const pools = poolKeys.join(",");
-  const backfill = useEffectEvent((at: number, cancelled: AbortSignal) => backfillPoolTrades(client, poolKeys, at, cancelled));
-  useEffect(() => {
-    if (through === null) return;
-    const pending = new AbortController();
-    backfill(through, pending.signal);
-    return () => pending.abort();
-  }, [client, pools, through]);
+/** A coverage boundary is immutable. Keep its page separate from the chart's advancing head. */
+function useSharedHistoryBackfill(client: QueryClient, poolKeys: readonly VenuePoolKey[], through: number | null, enabled: boolean) {
+  return useQueries({
+    queries: through === null ? [] : poolKeys.map((poolKey) => {
+      const before = `${through + 1}:0:0:0`;
+      return {
+        queryKey: ["indexed-pool-trade-history", poolKey, before],
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+          const read = await readRecentPoolTrades(poolKey, signal, through, before);
+          if (read.stale || (read.checkpoint ?? -1) < through)
+            throw new PublicError(UNAVAILABLE, { code: "service_unavailable" });
+          return read;
+        },
+        initialData: () => {
+          const head = client.getQueryData<PoolTradesRead>(poolTradesKey(poolKey));
+          return head && !head.stale && head.checkpoint === through ? head : undefined;
+        },
+        enabled,
+        staleTime: Infinity,
+        retry: (count: number, error: Error) => count === 0 && shouldRetry(count, error),
+        retryDelay,
+      };
+    }),
+    combine: (results) => ({
+      rows: results.flatMap(result => result.data?.rows ?? []),
+      pending: results.some(result => result.isPending),
+      unavailable: results.some(result => result.isError),
+      error: results.find(result => result.isError)?.error,
+      retry: () => Promise.all(results.filter(result => result.isError).map(result => result.refetch())),
+    }),
+  }, client);
 }
 
 function outsideSharedTape(rows: readonly ActivityRow[], data: SharedCoinTape["data"], live: boolean) {
@@ -136,12 +130,11 @@ function outsideSharedTape(rows: readonly ActivityRow[], data: SharedCoinTape["d
     !data.coverage.some((span) => coveredCheckpoint(span, row.checkpoint)));
 }
 
-function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, through, live }: Readonly<{
+function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, live }: Readonly<{
   client: QueryClient;
   poolKeys: readonly VenuePoolKey[];
   chartPoolKey: VenuePoolKey;
   sharedLive: boolean;
-  through: number | null;
   live: ReadonlySet<string>;
 }>) {
   const polling = indexedPoolPolling(LIVE_POLL_MS);
@@ -158,12 +151,11 @@ function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, t
     })),
     // Keep the usable rows while each pool catches up independently.
     combine: (results) => {
-      const unresolved = through === null ? results : results.filter((result) => !reachesHistory(result.data, through));
-      const failed = unresolved.find((result) => result.isError || result.data?.stale);
+      const failed = results.find((result) => result.isError || result.data?.stale);
       const reads = results.flatMap((result) => result.data ? [result.data] : []);
       return {
         chartRows: results[chartPoolIndex]?.data?.rows ?? NO_TRADES,
-        isPending: unresolved.some((result) => result.isPending || (through !== null && result.fetchStatus !== "idle")),
+        isPending: results.some((result) => result.isPending),
         unavailable: failed !== undefined,
         error: failed?.error,
         rows: reads.flatMap((read) => read.rows).sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, POOL_TRADES_LOOKBACK),
@@ -174,7 +166,7 @@ function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, t
 }
 
 function missingHistoryThrough(tape: SharedCoinTape): number | null {
-  if (!tape.live || !tape.data) return null;
+  if (!tape.data) return null;
   const from = tape.data.coverage[0].fromCheckpoint;
   if (from === 0) return null;
   const oldest = tape.data.swaps[POOL_TRADES_LOOKBACK - 1];
@@ -193,9 +185,9 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
   const chart = useLiveTrades(client, chartPools, liveScreen && (withinBudget || sharedLive));
   const other = useLiveTrades(client, otherPools, liveScreen && withinBudget && !sharedLive);
   const through = missingHistoryThrough(tape);
-  useSharedHistoryBackfill(client, poolKeys, through);
+  const history = useSharedHistoryBackfill(client, poolKeys, through, sharedLive);
   const query = useHistoricalPoolTrades({
-    client, poolKeys, chartPoolKey, sharedLive, through, live: new Set([...chart.live, ...other.live]),
+    client, poolKeys, chartPoolKey, sharedLive, live: new Set([...chart.live, ...other.live]),
   });
   const shared = useMemo((): TradeView | null => swaps ? {
     rows: swaps.map(coinSwapRow),
@@ -207,17 +199,17 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
     return withLiveRows(poolRows, sharedChartRows);
   }, [query.chartRows, chart.streamed, chartPoolKey, sharedChartRows]);
   const fallback = withLiveRows(query.rows, [...chart.streamed.values(), ...other.streamed.values()].flat());
-  const pinned = outsideSharedTape(fallback, data, sharedLive);
+  const pinned = withLiveRows(outsideSharedTape(fallback, data, sharedLive), outsideSharedTape(history.rows, data, sharedLive));
   const recent = shared ? { rows: withLiveRows(shared.rows, pinned), quotes: shared.quotes } : { rows: pinned };
-  const needsHistory = !sharedLive || through !== null;
+  const unavailable = sharedLive ? history.unavailable : query.unavailable;
   return {
     recent,
     chartRows,
     historyHead: pinned[0] ?? null,
-    unavailable: needsHistory && query.unavailable,
-    pending: needsHistory && query.isPending,
-    error: query.error,
-    retry: () => through === null ? void query.refetch() : backfillPoolTrades(client, poolKeys, through),
+    unavailable,
+    pending: sharedLive ? history.pending : query.isPending,
+    error: sharedLive ? history.error : query.error,
+    retry: sharedLive ? history.retry : query.refetch,
   };
 }
 
@@ -230,14 +222,14 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
   const [held, setHeld] = useState<TradeView | null>(null);
   const view = held ?? trades.recent;
   const { rows, quotes } = view;
-  if (!rows.length && trades.unavailable) {
-    return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={trades.retry}>Try again</Button>}>
-      <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
-    </EmptyState>;
+  const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
+    action={<Button size="sm" onClick={trades.retry}>Try again</Button>}>
+    <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
+  </EmptyState>;
+  if (!rows.length) {
+    if (failure) return failure;
+    return trades.pending ? <TradeListSkeleton /> : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
   }
-  if (!rows.length && trades.pending) return <TradeListSkeleton />;
-  return rows.length
-    ? <TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
-      units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />
-    : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
+  return <><TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
+    units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;
 }

@@ -25,10 +25,16 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
     const hub = enabled ? tabMarketStream() : null;
     if (!hub) return;
     const stop = hub.observe(coin, { live: () => {}, trade: (frame) => receive(frame) });
-    return () => stop();
+    return () => {
+      stop();
+      setLatest((prior) => prior?.coin === coin && prior.cue.fresh
+        ? { coin, cue: { ...prior.cue, fresh: false } }
+        : prior);
+    };
   }, [enabled, coin]);
 
-  return latest?.coin === coin ? latest.cue : null;
+  if (latest?.coin !== coin) return null;
+  return enabled ? latest.cue : { ...latest.cue, fresh: false };
 }
 
 export function indexedHistoryCue(row: ActivityRow | null, quote: PoolQuote): SolidCue | null {

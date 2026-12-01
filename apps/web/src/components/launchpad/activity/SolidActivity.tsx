@@ -40,14 +40,16 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
 
   useLayoutEffect(() => {
     const layer = fill.current;
-    if (!cursor || (newest.current && compareEventCursors(cursor, newest.current) <= 0)) return;
+    if (!cursor) return;
+    const order = newest.current ? compareEventCursors(cursor, newest.current) : 1;
+    if (order < 0) return;
     newest.current = cursor;
     if (!fresh) {
       animation.current?.cancel();
       animation.current = null;
       return;
     }
-    if (!layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
+    if (order === 0 || !layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
 
     const now = performance.now();
     if (limitRestarts && now - lastStart.current < 500) return;

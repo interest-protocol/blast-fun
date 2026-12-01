@@ -455,7 +455,7 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
         {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
         <b className="num">{pending ? target : tiny?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
         <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
-        <RaiseCommitmentCue sale={sale} />
+        {funding.open ? <RaiseCommitmentCue sale={sale} /> : null}
       </span>
       {pending ? null : <RaiseProgress sale={sale} funding={funding} />}
       <RaiseTiles detail={detail} now={now} />
@@ -465,7 +465,7 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
 
 function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const commitments = useCommitmentCues([sale]);
-  return <SolidActivity cue={sale.phase === "open" ? commitments.get(sale.presale_id) ?? null : null} />;
+  return <SolidActivity cue={commitments.get(sale.presale_id) ?? null} />;
 }
 
 function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {

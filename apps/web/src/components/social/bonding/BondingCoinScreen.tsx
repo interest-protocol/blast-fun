@@ -504,7 +504,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
-        price={<MarketPrice units={units} read={priceRead} tradeId={price?.cursor && !price.quiet ? tradeId : null}
+        price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
         foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
