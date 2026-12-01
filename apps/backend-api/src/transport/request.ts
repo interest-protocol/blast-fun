@@ -1,3 +1,4 @@
+import { ANALYTICS_OVERVIEW_PATH } from "@blast/core/modules/backend-api/analytics-routes.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { ingressAddress } from "@blast/core/lib/web-security/ingress.ts";
 import { cronRoute } from "@blast/core/modules/backend-api/cron-routes.ts";
@@ -15,7 +16,7 @@ import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts"
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
 import { unauthorizedCron } from "./cron.ts";
 
-import { ANALYTICS_OVERVIEW_PATH, TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
+import { TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
 import { operatorRefusal, refusal } from "./responses.ts";
 
 export type RequestTarget = Exclude<ReturnType<typeof requestTarget>, Response>;
