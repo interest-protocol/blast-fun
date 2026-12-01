@@ -112,12 +112,15 @@ pass or fail line per check and exits with the number of failures:
   keeps its nonce; the twin address answers 404 to a signed-in visitor, and
   its `.rsc` payload to everyone;
 - U3: two stored answers carry two different gate cookies, and the cookie opens
-  the API;
+  the API (a 200 from the feed);
 - U4 (request rule only): a client navigation is never a stored copy;
 - U5: a query string always takes the strict page;
 - U8: request headers (`referer`, `sec-purpose`, `x-nonce`,
   `content-security-policy`, `x-blast-profile-rewrite`, odd `accept` and
-  language values, `x-forwarded-host`) never reach a later visitor's copy.
+  language values, `x-forwarded-host`) never reach a later visitor's copy:
+  once against a fresh copy, then once per header on a request that starts a
+  rebuild (`STALE`), read back from the rebuilt copy (`HIT`). Pass the twin's
+  `--revalidate` if it is not 10.
 
 Before a family goes on, the releasing session runs it against dev.blast.fun
 for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.

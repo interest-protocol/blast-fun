@@ -4,7 +4,9 @@
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
+// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes.
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 const FAMILY_PATHS = {
@@ -19,6 +21,7 @@ const { values } = parseArgs({
     origin: { type: "string" },
     family: { type: "string", default: "bonding" },
     path: { type: "string" },
+    revalidate: { type: "string", default: "10" },
   },
 });
 if (!values.origin) {
@@ -91,9 +94,9 @@ const one = await warm();
 const two = await warm();
 const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.response)];
 const api = cookieTwo
-  ? await fetch(`${origin}/api/social/prices`, { headers: { cookie: cookieTwo } })
+  ? await fetch(`${origin}/api/social/feed?limit=1`, { headers: { cookie: cookieTwo } })
   : null;
-report("U3", cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api !== null && api.status !== 401,
+report("U3", cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api?.status === 200,
   `two hits: distinct=${cookieOne !== cookieTwo} api=${api?.status ?? "none"}`);
 
 // U5: a query string always takes the strict page.
@@ -116,13 +119,27 @@ const poison = {
   "accept-language": marker,
   "x-forwarded-host": `${marker}.example`,
 };
+const carries = ({ response, body }) =>
+  body.includes(marker) || (response.headers.get("content-security-policy") ?? "").includes(marker);
+
+// Control: poisoned requests against a fresh stored copy.
 for (const [name, value] of Object.entries(poison)) await page({ [name]: value });
 let leaked = 0;
-for (let attempt = 0; attempt < 3; attempt += 1) {
+for (let attempt = 0; attempt < 3; attempt += 1) if (carries(await page())) leaked += 1;
+report("U8", leaked === 0, `fresh copy: ${Object.keys(poison).length} headers sent, clean answers carrying them: ${leaked}`);
+
+// Each poisoned request arrives after the copy has gone stale, so it starts the
+// rebuild (x-vercel-cache=STALE); clean requests then read the rebuilt copy.
+const staleAfter = (Number(values.revalidate) + 2) * 1000;
+for (const [name, value] of Object.entries(poison)) {
+  await sleep(staleAfter);
+  const trigger = await page({ [name]: value });
+  await sleep(3000);
   const clean = await page();
-  if (clean.body.includes(marker) || (clean.response.headers.get("content-security-policy") ?? "").includes(marker)) leaked += 1;
+  const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT";
+  report("U8", rebuilt && !carries(clean) && !carries(trigger),
+    `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${clean.response.headers.get("age") ?? "none"} leaked=${carries(clean) || carries(trigger)}`);
 }
-report("U8", leaked === 0, `${Object.keys(poison).length} headers sent, clean answers carrying them: ${leaked}`);
 
 const failures = results.filter((pass) => !pass).length;
 console.log(`${failures} failure(s)`);
