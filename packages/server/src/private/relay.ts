@@ -1,6 +1,6 @@
 import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
-import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
+import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import {
   privateRoute,
   type PrivatePurpose,
@@ -86,9 +86,9 @@ export function privateBackendRelay(
 }
 
 /** A config that does not parse answers 503, as a missing upstream does. */
-function configuredRelay(): ReturnType<typeof privateBackendRelay> | null {
+function configuredRelay(dependencies: Dependencies = {}): ReturnType<typeof privateBackendRelay> | null {
   try {
-    return privateBackendRelay(relayConfig());
+    return privateBackendRelay(relayConfig(), dependencies);
   } catch {
     return null;
   }
@@ -100,6 +100,11 @@ export async function backendPrivateRequest(request: Request): Promise<Response>
 
 export async function backendPrivateServerRead(request: Request): Promise<Response> {
   return (await configuredRelay()?.(request, "ssr-read")) ?? unavailable();
+}
+
+/** A server read for a shared page copy's render, which has no visitor (`SHARED_RENDER_ADDRESS`). */
+export async function backendSharedPageServerRead(request: Request): Promise<Response> {
+  return (await configuredRelay({ clientAddress: () => SHARED_RENDER_ADDRESS })?.(request, "ssr-read")) ?? unavailable();
 }
 
 async function readBody(
