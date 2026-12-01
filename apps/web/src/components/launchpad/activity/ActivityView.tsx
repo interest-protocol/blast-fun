@@ -57,6 +57,8 @@ export type ActivityUnits = Readonly<{
   quoteUsd?: string | null;
 }>;
 
+export type TradeQuoteUnits = Pick<ActivityUnits, "quoteType" | "quoteSymbol" | "quoteDecimals">;
+
 export type ActivityPending = "refresh" | "more-activity" | null;
 
 export type ActivityViewProps = Readonly<{
@@ -455,7 +457,12 @@ type TradeListProps = Readonly<{
 
 const NO_CONFIRMED_ACTIVITY = initialList<ActivityRow>();
 
-export const TradeList = memo(function TradeList({ rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter }: TradeListProps & Readonly<{
+function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnits {
+  if (!quote || quote.quoteType === units.quoteType) return units;
+  return { ...units, ...quote, quoteUsd: null };
+}
+
+export const TradeList = memo(function TradeList({ rows, availableRows, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
   entering?: string | null;
@@ -463,18 +470,22 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
   slide?: boolean;
   hold?: (hold: boolean) => void;
   filter?: SmallTradeFilter;
+  quotes?: ReadonlyMap<string, TradeQuoteUnits>;
 }>) {
   const currency = useCoinPriceCurrency();
-  const quoteUsd = dustQuoteUsd(units.quoteType, currency, units.quoteUsd);
   const ownFilter = useState(true);
   const visibility = useTradeVisibility(rows, availableRows,
-    (row, floor) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: units.quoteDecimals, quoteUsd }, floor),
+    (row, floor) => {
+      const quote = tradeUnits(units, quotes?.get(row.position));
+      const quoteUsd = dustQuoteUsd(quote.quoteType, currency, quote.quoteUsd);
+      return isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: quote.quoteDecimals, quoteUsd }, floor);
+    },
     filter ?? ownFilter,
   );
   const profiles = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);
   if (!rows.length) return <EmptyState title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
   return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={units} explorer={explorer}
+    {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
   </CompactTradeList>;

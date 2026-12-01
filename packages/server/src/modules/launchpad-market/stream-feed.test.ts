@@ -154,8 +154,11 @@ test("the relay reads subscribed prices in one batch and sends each client only 
 
     const freshSecond = { ...secondPrice, usd_price: "0.04", as_of_ms: 11_000 };
     readPrices(firstPrice, freshSecond);
-    assert.deepEqual(await read(second), { event: "prices", data: { checkpoint: 13, prices: [freshSecond] } });
 
+
+    assert.deepEqual(await read(second), { event: "price_status", data: { ready: [] } }, "missing price is scoped to its reader");
+    assert.deepEqual(await read(second), { event: "price_status", data: { ready: [secondPrice.coin_type] } });
+    assert.deepEqual(await read(second), { event: "prices", data: { checkpoint: 13, prices: [freshSecond] } });
     const freshFirst = { ...firstPrice, usd_price: "0.06", as_of_ms: 12_000 };
     readPrices(freshFirst);
     assert.deepEqual(await read(first), { event: "prices", data: { checkpoint: 14, prices: [freshFirst] } });

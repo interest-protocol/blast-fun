@@ -293,9 +293,6 @@
 /* "All venues" sits under "Traders", so the row stays short enough for a 320 px phone. */
 .tradersLabel { display: grid; justify-items: end; line-height: 1.2; }
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
-/* Takes only the room left beside the title and tools (a zero basis, so its text never wraps the row), on one line. */
-.streamStatus { margin: 0; padding-inline: var(--coin-chart-heading-inset, 0); font-size: .75rem; text-align: end; }
-.streamStatus:empty { position: absolute; width: 0; height: 0; overflow: hidden; }
 /* One-tap intervals once the chart is wider than about 640 px; the range button then names only the range. */
 .intervalPicker { display: none; }
 @container (width >= 40rem) {
@@ -308,8 +305,6 @@
  * (screen readers keep it); otherwise the title stays to name the unit.
  */
 :global([data-unit-shown]) ~ * .compactHead h2, :global([data-coin-chart-header]):has(:global([data-unit-shown])) ~ * .compactHead h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* A narrow chart's head has no room for the stream's notice, so the card over the plot reads it whole; only one of the two is ever shown (and announced). */
-
 @container (max-width: 30rem) {
   /* The row fills the head: the range at the start, Traders at the end. */
   .compactTools { flex-grow: 1; margin-inline-start: 0; }

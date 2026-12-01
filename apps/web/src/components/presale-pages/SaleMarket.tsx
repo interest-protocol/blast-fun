@@ -599,17 +599,24 @@ function PresaleMarketPrice({ market, move, activity }: Readonly<{ market: HomeC
     maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs,
   };
   // While the rate is read on a page with a supply, the market cap leads as a dash.
-  const cap: CapFigure | null = caps ? {
-    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={shown.cursor} /> : NO_VALUE,
-    reserve: held ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
-  } : leads ? { figure: NO_VALUE, reserve: null } : null;
+  const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
+  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
   return <MarketPriceRow showCurrency={currency != null} priceNamesUnit={shown != null}
     activity={activity}
     timing={timing}
-    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={shown.cursor} /> : NO_VALUE}
+    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
     holder={<HolderLine coinType={market.coin_type} capUsd={caps && shown ? caps.price(shown.price) : null} />} />;
+}
+
+function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: boolean,
+  shown: ReturnType<typeof usePresaleHeadline>["live"], heldPrice: string | null, tradeId: string | null): CapFigure | null {
+  if (!caps) return leads ? { figure: NO_VALUE, reserve: null } : null;
+  return {
+    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={tradeId} /> : NO_VALUE,
+    reserve: heldPrice !== null ? <CoinCapFigure cap={caps.price(heldPrice)} tradeId={null} /> : null,
+  };
 }
 
 /** The 24h move and the holder's line under a phone's chart, so the figure line above it stays one line. */

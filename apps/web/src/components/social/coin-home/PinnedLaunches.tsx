@@ -8,6 +8,7 @@ import type { FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts
 import { CspStyles } from "#web/components/presale-pages/csp-style.tsx";
 import { eligibleFeatured, shuffleFeaturedBy } from "#web/components/presale-pages/featured-model.ts";
 import { FeaturedCarousel } from "#web/components/presale-pages/FeaturedCarousel.tsx";
+import { useCommitmentCues } from "#web/components/presale-pages/use-commitment-cues.ts";
 import { FeaturedSale } from "#web/components/presale-pages/FeaturedPresales.tsx";
 import carousel from "#web/components/presale-pages/FeaturedPresales.module.css";
 import styles from "./PinnedLaunches.module.css";
@@ -60,6 +61,7 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
   const curves = useSeededQuery({ ...bondingFeaturedQuery(), refetchInterval: (query) => pollInterval(PIN_POLL_MS, query) }, seededCurves?.answer, seededCurves?.nowMs ?? nowMs, client);
   const [seed] = useState(() => initialPinSeed);
   const sales = eligibleFeatured(presales.data?.presales ?? [], now);
+  const commitments = useCommitmentCues(sales);
   const pinnedCurves = curves.data?.featured === true ? (pageOf(curves.data)?.rows ?? []) : [];
   const curvesPending = discoveryTimingPending(curves);
   const { row: nearest, answer: closestRead, pending: closestPending } = useClosestLiveCurve(curves.data, curvesPending, client);
@@ -79,7 +81,7 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} viewer={null} timing={fundingTiming} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} commitment={commitments.get(slide.sale.presale_id)} viewer={null} timing={fundingTiming} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;

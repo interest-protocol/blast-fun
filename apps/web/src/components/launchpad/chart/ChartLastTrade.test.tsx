@@ -99,6 +99,27 @@ test("a trade holds once, a burst stays quiet and remounting historical data can
   assert.equal(host.querySelector("[data-chart-last-trade]"), null, "a chart without a live market has no empty strip");
 });
 
+test("a newer unpriced history trade cannot inherit the previous trade's size", async t => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(() => root.unmount()));
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 100_000_000_000n } as MarketTrade["trade"];
+  const render = (position: string) => act(() => root.render(
+    <WalletTradesProvider deployer={null}>
+      <PublishedHistory position={position} timestampMs={TRADE_TIME} />
+      <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI", tradeUsd: "250", placement: "headline" }}>
+        <ChartLastTrade placement="headline" />
+      </ChartTradeContext>
+    </WalletTradesProvider>,
+  ));
+  await render("9:0:1:0");
+  assert.ok(host.querySelector('[data-solid-activity="buy"][data-large]'));
+  await render("11:0:1:0");
+  const quiet = host.querySelector('[data-solid-activity="sell"]');
+  assert.equal(quiet?.textContent, "Sell −0.25 SUI");
+  assert.equal(quiet?.hasAttribute("data-large"), false);
+});
+
 test("the pill names the trade the chart drew: a tiny trade never, a trade under a dollar quietly", async t => {
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const host = dom.document.createElement("div");

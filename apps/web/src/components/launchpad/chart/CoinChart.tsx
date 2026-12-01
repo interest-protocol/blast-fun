@@ -11,7 +11,6 @@ import { useCoinPriceCurrency } from "./CoinPriceCurrency";
 import { useChartUnits } from "./chart-market-cap";
 import { sameChartMigration } from "./chart-live-model";
 import { ChartStream } from "./chart-stream";
-import { streamNotice, streamStart, type ChartNoticeStatus } from "./chart-stream-notice";
 import { useChartPrice } from "./chart-live-price";
 import { useCoinChartControls, useEntryRange } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
@@ -45,7 +44,6 @@ export function CoinChart({
   const expected = useMemo(() => network && deployment ? { network, deployment } : null, [network, deployment]);
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const stream = useRef<ChartStream | null>(null);
-  const [streamStatus, setStreamStatus] = useState<ChartNoticeStatus>("starting");
   const liveScreen = useLiveScreen();
   const known = useRef(state.migration);
   const [requestAt, setRequestAt] = useState(entry?.readAt ?? 0);
@@ -118,7 +116,6 @@ export function CoinChart({
     const plotted = checkpoints.current?.key === key ? checkpoints.current.pools : new Map<string, number>();
     checkpoints.current = { key, pools: plotted };
     const densityReads = new Map<string, Section<ChartCandlePage>>();
-    const start = streamStart(setStreamStatus);
     // The tab's market stream hub keeps the connection through short hides and closes it after longer ones.
     const client = new ChartStream({
       pools,
@@ -146,13 +143,11 @@ export function CoinChart({
         });
         setRequestAt(Date.now());
       },
-      onStatus: (status) => { if (stream.current === client) start.status(status); },
       livePolls: !liveScreen,
     });
     stream.current = client;
     client.start(seed?.pools);
     return () => {
-      start.stop();
       client.stop();
       if (stream.current === client) stream.current = null;
     };
@@ -164,7 +159,6 @@ export function CoinChart({
   };
 
   const key = chartKey(controls);
-  const updates = streamNotice(streamStatus);
   const { shown, plotCurve } = plotForControls(state, source, controls, committed, venuePoolKey, requestAt);
 
   return (
@@ -184,7 +178,6 @@ export function CoinChart({
       request={chartRequest(controls, requestAt)}
       hidden={hidden}
       pending={pending}
-      updates={updates}
       livePreset={livePreset}
       onControls={change}
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}

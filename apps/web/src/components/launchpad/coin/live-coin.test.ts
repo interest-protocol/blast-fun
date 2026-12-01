@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LIVE_STALE_MS, liveCoinStats, newerStats, reconnecting, statsAfterRead } from "./live-coin.ts";
+import { liveCoinStats, newerStats, statsAfterRead } from "./live-coin.ts";
 
 const POOL = "cetus:0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab";
 
@@ -34,14 +34,4 @@ test("the newest stats win, and a stats frame never shows behind the page's own 
   assert.equal(statsAfterRead(newer, 8), newer);
   assert.equal(statsAfterRead(newer, null), newer);
   assert.equal(statsAfterRead(null, 8), null);
-});
-
-test("the screen says Reconnecting only after the stream has not been live for 10 s", () => {
-  assert.equal(reconnecting("reconnecting", 0, LIVE_STALE_MS - 1), false);
-  assert.equal(reconnecting("reconnecting", 0, LIVE_STALE_MS), true);
-  assert.equal(reconnecting("connecting", 0, LIVE_STALE_MS), true);
-  assert.equal(reconnecting("live", 0, LIVE_STALE_MS * 9), false);
-  assert.equal(reconnecting("paused", 0, LIVE_STALE_MS * 9), false);
-  assert.equal(reconnecting("unavailable", 0, LIVE_STALE_MS * 9), false);
-  assert.equal(reconnecting(null, 0, LIVE_STALE_MS * 9), false);
 });

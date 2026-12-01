@@ -49,7 +49,7 @@ export function beginMarketHints(onDemandLost?: () => void) {
           if (first) announce({ type: "changed" });
         } else if (hint.type === "pong" && owner.hello !== null) {
           owner.pong = data;
-        } else if (!owner.pong || !["activity", "presale_lifecycle", "metadata"].includes(String(hint.type))) return;
+        } else if (!owner.hello || !["activity", "presale_lifecycle", "metadata"].includes(String(hint.type))) return;
         announce({ type: "frame", data });
       } catch { /* Invalid hints cannot change transport ownership or paint data. */ }
     },
@@ -137,8 +137,11 @@ export function marketHintTransport(
       if (event.type !== "frame") choose("notice");
     } else if (event.type === "frame") {
       if (selected !== null && carrier === selected) socket.onmessage?.({ data: event.data });
-    } else if (selected === null ? carrier !== null : selected !== carrier || !carrier.hello) {
-      // A market stream began (close the activity-only socket and wait for its hello), or the carrier dropped or changed.
+    } else if (selected && selected === carrier && event.type === "disconnected") {
+      // The owner retries its reader and socket. Keep this listener for the first event after its new pong.
+      socket.onmessage?.({ data: '{"type":"reader_lost"}' });
+    } else if (selected !== carrier) {
+      // A market stream began, stopped, or was replaced.
       disconnect();
     }
   };

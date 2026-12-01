@@ -75,7 +75,7 @@ export type HomeCueBuy = Pick<HomeRecentBuy, "coin_key" | "activity_id" | "occur
   Readonly<{ quote_symbol: string | null; quote_decimals: number | null }>;
 
 /** A trade a row can pop: a read's buy, or a priced buy or sell hint. */
-export type HomeCueTrade = HomeCueBuy & Readonly<{ side: HomeTradeSide }>;
+export type HomeCueTrade = HomeCueBuy & Readonly<{ side: HomeTradeSide; quoteType?: string; venue?: string; timestampMs?: number }>;
 
 /**
  * A live buy as its row flashes it, short enough to read in a glance: dollars
@@ -177,7 +177,9 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
   if (!coinKey || !usd || !/[1-9]/.test(trade.quoteAtoms ?? "") || compareExact(usd, MIN_CUE_USD) < 0) return null;
   return {
     coin_key: coinKey, activity_id: trade.cursor, occurred_at_ms: hint.atMs, quote_atoms: trade.quoteAtoms!, usd: trade.usd!,
-    quote_symbol: null, quote_decimals: null, side: trade.kind === "trade_buy" ? "buy" : "sell",
+    quote_symbol: null, quote_decimals: null, ...(trade.quoteType ? { quoteType: trade.quoteType } : {}),
+    ...(trade.venue ? { venue: trade.venue } : {}), ...(trade.timestampMs ? { timestampMs: trade.timestampMs } : {}),
+    side: trade.kind === "trade_buy" ? "buy" : "sell",
   };
 }
 

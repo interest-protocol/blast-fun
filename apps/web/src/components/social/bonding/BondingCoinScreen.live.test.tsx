@@ -7,6 +7,7 @@ import { curvePoolSummary, CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../..
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -200,10 +201,13 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
       <BondingCoinScreen page={data} details={null} slots={slots} />
     </QueryProvider>,
   ));
+  const tradeTime = Date.now();
+  const tradeIso = new Date(tradeTime).toISOString();
+  const tradeTitle = tradeIso.slice(0, 19).replace("T", " ") + " UTC";
   const summary = curvePoolSummary("live");
   const after = { ...summary, price: "1", market_cap: "5000000000000", inputs: { ...summary.inputs as object, quote_reserve: "1500000000000" } };
   const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n) => act(async () => listener.trade({
-    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: 1_800_000_000_000, side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
+    checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side: "buy", kind: "buy", price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
   const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
   const figures = () => {
@@ -228,18 +232,21 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const baseline = figures();
   const headline = () => container.querySelector('[data-chart-last-trade="headline"]');
   const tradeAge = () => headline()?.querySelector("time") ?? null;
+  const tradeCue = () => headline()?.querySelector("[data-solid-activity]") ?? null;
   const status = () => headline()?.querySelector('[role="status"]')?.textContent;
   assert.ok(headline(), "the price header reserves space before the first event");
   assert.equal(status(), "");
   assert.equal(tradeAge(), null);
+  assert.equal(tradeCue(), null);
+  assert.equal(container.querySelectorAll('[role="group"][aria-label="Price currency"]').length, 1);
   await send(9, summary);
   await send(10, after);
   assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
   const firstAge = tradeAge();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
-  // The inline age replaces the standalone Buy/Sell amount badge.
-  assert.equal(container.querySelectorAll("[data-trade-cue]").length, 0, "the header has only age; trade amounts stay in the chart and activity");
-  assert.equal(firstAge?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
+  assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
+  assert.equal(container.querySelectorAll("[data-solid-activity]").length, 1);
+  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
   assert.equal(status(), "New buy");
   await send(9, summary);
   await send(10, summary);
@@ -250,6 +257,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge()?.getAttribute("datetime"), firstAge!.getAttribute("datetime"));
   assert.equal(tradeAge(), firstAge, "equal-size trades reuse the headline readout");
   const secondAge = tradeAge();
+  const secondCue = tradeCue();
   await send(11, null);
   await send(12, summary, "another-pool");
   const otherId = "0x" + "aa".repeat(32);
@@ -265,16 +273,18 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await act(async () => listener.live(false));
   assert.equal(tradeAge(), secondAge, "a disconnected stream keeps the last trade readable");
   assert.ok(container.querySelector("[data-chart-last-trade] time"), "the observed trade time survives a disconnect");
+  assert.equal(tradeCue(), secondCue);
   await render(page);
   assert.notDeepEqual(figures(), baseline);
   const animations = recordAnimations();
   await send(15, summary);
   assert.deepEqual(figures(), baseline, "catch-up updates the summary");
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
+  assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(animations.all.length, 0, "catch-up can change the figures without cueing any of them");
   await act(async () => listener.live(true));
   await send(16, after);
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
+  assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
+  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: checkpoint + 1 } } });
   assert.deepEqual(figures(), baseline, "a newer authoritative page takes over the figures");
   const whileDelayed = animations.all.length;
@@ -284,10 +294,13 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(17, summary);
   assert.deepEqual(figures(), baseline, "a rejected stale receipt cannot consume the cursor of a later valid trade");
   await send(18, summary, CURVE_POOL_KEY, 500_000_000_000n);
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString(), "large trades retain the inline age");
+  assert.equal(tradeCue()?.textContent, "Buy +500\u00a0SUI");
+  assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
-  assert.equal(tradeAge()?.getAttribute("title"), "2027-01-15 08:00:00 UTC", "hiding amounts keeps the exact trade time inspectable");
+  assert.equal(tradeCue()?.textContent, `Buy ${HIDDEN_AMOUNT}`);
+  assert.equal(tradeCue()?.hasAttribute("title"), false);
+  assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
+  assert.equal(tradeAge()?.getAttribute("title"), tradeTitle, "hiding amounts keeps the exact trade time inspectable");
   await act(async () => setShellPref("amountsHidden", false));
   const graduated = coinScreenFixture("migrated");
   const venueCheckpoint = graduated.venue?.provenance?.checkpoint;
@@ -305,7 +318,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const baselineVenue = headlines();
   const swap = (position: number, side: "buy" | "sell", poolKey: string = VENUE_POOL_KEY, at = checkpoint, price = "0.5", fdvUsd: string | null = "37200") => act(async () => listener.trade({
     poolKey, checkpoint: at, summary: null,
-    trade: { cursor: `${at}:0:${position}:0`, timestampMs: 1_800_000_000_000, kind: "swap", side, price, fdvUsd, trader: "0x1", quoteAmount: 1_000_000_000n } as MarketTrade["trade"],
+    trade: { cursor: `${at}:0:${position}:0`, timestampMs: tradeTime, kind: "swap", side, price, fdvUsd, trader: "0x1", quoteAmount: 1_000_000_000n } as MarketTrade["trade"],
   }));
   await swap(19, "sell", VENUE_POOL_KEY, venueCheckpoint);
   assert.equal(tradeAge(), null, "a swap already covered by the initial venue snapshot stays quiet");
@@ -318,21 +331,26 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(price(), "—");
   await act(async () => findCurrency("SUI").click());
   const sellAge = tradeAge();
-  assert.equal(sellAge?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
+  assert.equal(sellAge?.getAttribute("datetime"), tradeIso);
+  const sellCue = tradeCue();
+  assert.equal(sellCue?.getAttribute("data-solid-activity"), "sell");
   await swap(21, "sell");
-  assert.equal(tradeAge(), sellAge, "a second receipt for the same swap cannot flash twice");
+  assert.equal(tradeAge(), sellAge);
+  assert.equal(tradeCue(), sellCue, "a second receipt for the same swap cannot flash twice");
   await swap(22, "buy", VENUE_POOL_KEY, checkpoint, "0.6", "38100");
   assert.deepEqual(headlines(), ["—", "$38.1K"]);
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString());
+  assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
+  assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "buy");
   await swap(23, "buy", VENUE_POOL_KEY, checkpoint, "0.7", null);
   assert.deepEqual(headlines(), ["—", undefined], "a missing USD rate cannot label an older cap as current");
   assert.ok(graduated.venue);
   await render({ ...graduated, venue: { ...graduated.venue, provenance: { ...graduated.venue.provenance!, checkpoint } } });
   assert.deepEqual(headlines(), baselineVenue, "the complete venue snapshot takes over once it catches up");
   await act(async () => listener.live(false));
-  assert.equal(tradeAge()?.getAttribute("datetime"), new Date(1_800_000_000_000).toISOString(), "the latest venue trade stays readable across the disconnect");
+  assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso, "the latest venue trade stays readable across the disconnect");
+  assert.equal(tradeCue()?.textContent, "BluefinBuy +1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
   await act(async () => findCurrency("USD").click());
   await act(async () => {
     client.setQueryData(priceQuery(ask).queryKey, null);
@@ -413,6 +431,15 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  await act(async () => {
+    for (const listener of listeners) listener.pool?.(CURVE_POOL_KEY, "reconnecting");
+    t.mock.timers.tick(12_000);
+  });
+  assert.doesNotMatch(container.textContent ?? "", /reconnecting/i);
+  assert.match(progress(), /Holders1,204/);
+  assert.equal(rate(), "USD 3.42");
+  t.mock.timers.reset();
 });
 
 // This fails if a quiet curve coin's page shows no 24h move while Home has one, if that move ignores the live price,
