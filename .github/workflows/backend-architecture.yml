@@ -2,6 +2,8 @@ name: Backend architecture
 
 on:
   pull_request:
+    # Retargeting main to another branch must restore full PR validation.
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   workflow_dispatch:
 
@@ -53,7 +55,8 @@ jobs:
           node --test --test-concurrency=1 scripts/dependency-security.test.mjs scripts/zod-collection-limits.test.mjs 2>&1 | tee ci-artifacts/backend-architecture/dependency-regressions.log
       - name: Check backend code style
         run: npm run format:check --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/style.log
-      # Contributor gate already runs these commands for pull requests.
+      # Contributor gate runs these commands in the required merge queue.
+      # Manual backend runs must remain self-contained.
       - name: Check backend types and unit tests for manual runs
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -72,11 +75,13 @@ jobs:
           node --test --test-concurrency=1 scripts/backend-image-contract.test.mjs 2>&1 | tee ci-artifacts/backend-architecture/image-contract-tests.log
           npm run test:context --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/context.log
       - name: Check real PostgreSQL and Valkey admission
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         run: |
           docker version
           npm run test:integration --workspace @blast/server 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log
           npm run test:integration --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/physical.log
       - name: Check database roles and signing workers
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         run: |
           npm run test:integration --workspace @blast/core -- \
             src/modules/database/runtime-roles.integration.test.ts \
@@ -89,12 +94,14 @@ jobs:
             src/modules/vault-buyback/buyback.integration.test.ts \
             2>&1 | tee ci-artifacts/backend-architecture/signing-workers.log
       - name: Build the actual production image with BuildKit
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         env:
           DOCKER_BUILDKIT: "1"
         run: |
           docker build --progress=plain --file apps/backend-api/Dockerfile --tag blast-backend-api:ci . 2>&1 | tee ci-artifacts/backend-architecture/image-build.log
           docker image inspect blast-backend-api:ci --format '{{.Id}} {{.Size}}' > ci-artifacts/backend-architecture/image.txt
       - name: Verify native production imports without network or secrets
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         run: |
           node scripts/backend-image-contract.mjs blast-backend-api:ci ci-artifacts/backend-architecture/image-startup.log
       - name: Retain scoped verification evidence
