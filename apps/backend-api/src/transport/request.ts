@@ -15,14 +15,14 @@ import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts"
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
 import { unauthorizedCron } from "./cron.ts";
 
-import { TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
+import { ANALYTICS_OVERVIEW_PATH, TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
 import { operatorRefusal, refusal } from "./responses.ts";
 
 export type RequestTarget = Exclude<ReturnType<typeof requestTarget>, Response>;
 
 /** Classify and authenticate capabilities before any transport admission or owner work. */
 export function requestTarget(request: Request, options: BackendHttpOptions) {
-  const path = new URL(request.url).pathname;
+  const { pathname: path, search } = new URL(request.url);
   if (exceedsHeaderLimit(request)) {
     return refusal(431, "headers_too_large");
   }
@@ -44,6 +44,10 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
   if (cronContract && !(options.cronApi && bearerMatches(request, options.cronSecret))) {
     return unauthorizedCron();
   }
+  if (path === ANALYTICS_OVERVIEW_PATH) {
+    return analyticsTarget(request, search, options) ??
+      { path, operator: null, privateContract, cronContract };
+  }
   if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     const operator = operatorTarget(request, path, options);
     return operator instanceof Response
@@ -54,6 +58,22 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
     return refusal(405, "read_only");
   }
   return { path, operator: null, privateContract, cronContract };
+}
+
+function analyticsTarget(request: Request, search: string, options: BackendHttpOptions) {
+  if (!options.analyticsOverview) {
+    return refusal(404, "not_found");
+  }
+  if (request.method !== "GET") {
+    return refusal(405, "method_not_allowed");
+  }
+  if (search) {
+    return refusal(400, "invalid_parameters");
+  }
+  if (!bearerMatches(request, options.analyticsOverview.token)) {
+    return refusal(401, "analytics_access_required");
+  }
+  return null;
 }
 
 function operatorTarget(request: Request, path: string, options: BackendHttpOptions) {
