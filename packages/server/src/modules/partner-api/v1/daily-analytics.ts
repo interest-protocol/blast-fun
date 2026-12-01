@@ -2,6 +2,7 @@ import {
   DAY_SECONDS,
   DefillamaError,
 } from "@blast/core/modules/defillama/contracts.ts";
+import { dailyFeeToken } from "@blast/core/modules/defillama/daily-fees.ts";
 import { defillamaReportingReads } from "@blast/core/modules/defillama/runtime.ts";
 import type { AnalyticsDay } from "@blast/core/modules/defillama/store.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -48,8 +49,18 @@ export function summarizeDailyAnalytics(
         ({ date, revenue }) => date >= from && revenue !== null,
       );
       const assets = new Map<string, bigint | null>();
-      for (const { revenue } of publications) {
-        for (const amounts of Object.values(revenue ?? {})) {
+      const bounds = new Map<
+        string,
+        { lower: bigint; upper: bigint; complete: boolean }
+      >();
+      for (const { revenue, unresolved_protocol } of publications) {
+        const deferred = new Map(
+          unresolved_protocol?.map(({ source, coin_type, amount }) => [
+            `${source}:${dailyFeeToken(coin_type)}`,
+            BigInt(amount),
+          ]),
+        );
+        for (const [source, amounts] of Object.entries(revenue ?? {})) {
           for (const [asset, amount] of Object.entries(amounts)) {
             const previous = assets.get(asset);
             assets.set(
@@ -58,9 +69,36 @@ export function summarizeDailyAnalytics(
                 ? null
                 : (previous ?? 0n) + BigInt(amount),
             );
+            const bound = bounds.get(asset) ?? {
+              lower: 0n,
+              upper: 0n,
+              complete: true,
+            };
+            const confirmed = BigInt(amount ?? "0");
+            const maximum =
+              amount === null ? deferred.get(`${source}:${asset}`) : confirmed;
+            bound.lower += confirmed;
+            bound.upper += maximum ?? 0n;
+            bound.complete &&= maximum !== undefined;
+            bounds.set(asset, bound);
           }
         }
       }
+      const assetRanges = Object.fromEntries(
+        [...bounds].flatMap(([asset, bound]) =>
+          assets.get(asset) === null && bound.complete
+            ? [
+                [
+                  asset,
+                  {
+                    lower: bound.lower.toString(),
+                    upper: bound.upper.toString(),
+                  },
+                ],
+              ]
+            : [],
+        ),
+      );
       return {
         days: period,
         published_days: publications.length,
@@ -70,6 +108,9 @@ export function summarizeDailyAnalytics(
             amount === null ? null : amount.toString(),
           ]),
         ),
+        ...(Object.keys(assetRanges).length
+          ? { asset_ranges: assetRanges }
+          : {}),
       };
     }),
   };

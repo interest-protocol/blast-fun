@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DefillamaError } from "@blast/core/modules/defillama/contracts.ts";
-import { createDailyAnalyticsReader } from "./daily-analytics.ts";
+import {
+  createDailyAnalyticsReader,
+  summarizeDailyAnalytics,
+} from "./daily-analytics.ts";
 import { handleDailyStatsRequest } from "./daily-stats.ts";
 
 const path = "https://blast.test/api/v1/market/launchpad/daily-stats";
@@ -159,6 +162,44 @@ test("the overview retries incomplete publications and changes windows at UTC mi
   clock = now + 86_400_000;
   assert.equal((await load()).through, "2026-11-24");
   assert.deepEqual(requests, ["2026-11-23", "2026-11-23", "2026-11-24"]);
+});
+
+test("private revenue bounds retain confirmed fees and cap only the matching unresolved item", () => {
+  const sui = "0x2::sui::SUI";
+  const asset = `sui:${sui}`;
+  const report = summarizeDailyAnalytics("2026-11-23", [
+    {
+      date: "2026-11-23",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "10" } },
+    },
+    {
+      date: "2026-11-22",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: null }, cetus: { [asset]: "7" } },
+      unresolved_protocol: [
+        { source: "curve_swaps", coin_type: sui, amount: "70" },
+      ],
+    },
+    {
+      date: "2026-11-08",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: null } },
+      unresolved_protocol: [
+        { source: "migration", coin_type: sui, amount: "80" },
+      ],
+    },
+  ]);
+  assert.deepEqual(report.revenue, [
+    { days: 1, published_days: 1, assets: { [asset]: "10" } },
+    {
+      days: 7,
+      published_days: 2,
+      assets: { [asset]: null },
+      asset_ranges: { [asset]: { lower: "17", upper: "87" } },
+    },
+    { days: 30, published_days: 3, assets: { [asset]: null } },
+  ]);
 });
 
 test("the overview holds unpublished and failed reads until their retry times", async () => {
