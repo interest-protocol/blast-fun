@@ -36,6 +36,11 @@ useful history exists. Compare the plot's height against the complete mobile
 header and controls, including browser chrome and the Trade dock; overflow-only
 checks do not establish readability. Follow the skill's chart acceptance gate.
 
+Coin detail charts default to USD market cap across launch versions and venues.
+Provide circulating supply to the [shared chart valuation](src/components/launchpad/chart/chart-market-cap.ts).
+Verify that each route with a USD quote rate and circulating supply selects
+market cap for a fresh visitor. Preserve explicit chart-unit choices.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

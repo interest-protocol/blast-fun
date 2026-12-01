@@ -599,6 +599,8 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     hasVolumeSource: coin !== null || stats?.volumeUsd != null,
     holders: shownHolders(stats, coin?.holders),
     fdvUsd,
+    circulatingAtoms: coin?.live_inputs?.circulating_supply ?? discovery?.market?.circulatingSupplyAtoms,
+    supplyLoading: isLoading || discovery?.isLoading === true,
     pending: sourcePending || fdvPending !== undefined,
     asOf,
   };
@@ -745,6 +747,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
+  const { circulatingAtoms, supplyLoading } = homeMarket;
+  const supply = circulatingAtoms !== undefined ? { atoms: circulatingAtoms, decimals } : supplyLoading ? undefined : null;
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
@@ -752,13 +756,15 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <div className={styles.market}>
-            <ChartCard head={<CoinChartHeader
-              identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-              price={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
-              stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
-                volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-              metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
-              foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+            <ChartMarketCapSupply value={supply}>
+              <ChartCard head={<CoinChartHeader
+                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+                price={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
+                stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
+                  volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
+                metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
+                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+            </ChartMarketCapSupply>
             <Card title="Trades">
               <SectionBoundary subject="trades" key={poolKeys.join()}>
                 <IndexedPoolTrades trades={trades} units={units} />
