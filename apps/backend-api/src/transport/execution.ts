@@ -1,3 +1,4 @@
+import { ANALYTICS_OVERVIEW_PATH } from "@blast/core/modules/backend-api/analytics-routes.ts";
 import { ingressAddress } from "@blast/core/lib/web-security/ingress.ts";
 import {
   type createAfterResponseScheduler,
@@ -156,6 +157,9 @@ export async function executeOrdinaryRequest(
     );
     if (!transport) {
       return refusal(403, "gateway_forbidden");
+    }
+    if (path === ANALYTICS_OVERVIEW_PATH && options.analyticsOverview) {
+      return options.analyticsOverview.handle(transport.request);
     }
     if (operator?.workBudgetMs) {
       transportContext.authenticatedWork?.({ workBudgetMs: operator.workBudgetMs });

@@ -47,6 +47,10 @@ export type BackendHttpOptions = Readonly<{
   ready: () => Promise<boolean>;
   privateApi?: PrivateApi;
   cronApi?: CronApi;
+  analyticsOverview?: Readonly<{
+    token: string;
+    handle: (request: Request) => Promise<Response>;
+  }>;
   preparePartner?: (
     request: Request,
     client: ClientAddress,
