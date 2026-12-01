@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks a deployed site's shared page copies (docs/security/page-cache.md):
-//   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family bonding
+//   node scripts/check-page-cache.mjs --origin https://blast-v2-<id>-interest-protocol.vercel.app --family bonding
+// Use the dev build's own vercel.app address: dev.blast.fun's password page answers no-store.
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
@@ -81,12 +82,19 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
 }
 
 // U2: the twin address and its flight payload answer 404 to a signed-in visitor.
-// (Next drops `.rsc` before the proxy, so an anonymous visitor gets the public copy's payload.)
 const twin = `/shared-page${path}`;
 for (const suffix of ["", ".rsc"]) {
   const response = await fetch(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
   report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
 }
+// U2: the stored HTML carries no session marker (it is built with no request).
+report("U2", !/privy-token|did:privy:|blast_member/.test(first.body), `${path} stored HTML: session marker=${/privy-token|did:privy:|blast_member/.test(first.body)}`);
+// Next drops `.rsc` before the proxy, so an anonymous request for the twin's
+// payload gets the public copy's flight data. Pinned so a Next upgrade that
+// changes it shows up here.
+const payload = await fetch(origin + twin + ".rsc", { redirect: "manual" });
+report("U2", payload.status === 200 && !hasNonce(payload) && (payload.headers.get("content-type") ?? "").startsWith("text/x-component"),
+  `${twin}.rsc anonymous: status=${payload.status} type=${payload.headers.get("content-type")} nonce=${hasNonce(payload)}`);
 
 // U4: a client navigation or prefetch (the router's fetch says Sec-Fetch-Dest: empty) takes the strict page.
 const navigation = { rsc: "1", "sec-fetch-dest": "empty" };
@@ -99,14 +107,22 @@ report("U4", !served(routed.response) && !routed.body.includes("shared-page"),
 const one = await warm();
 const two = await warm();
 const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.response)];
-// The gate refuses with 401; the same request with the cookie must get past it.
-// Any other status is the route's own answer (a backend outage is not a gate failure).
+// The gate refuses with 401 and `X-Blast-Gate`; the same request with each cookie
+// must get past it. Any other route answer counts (a backend outage is not a gate
+// failure), but not a platform refusal (403, 429) or a gate error body.
 const apiPath = `${origin}/api/social/feed?limit=1`;
 const refused = await fetch(apiPath);
-const api = cookieTwo ? await fetch(apiPath, { headers: { cookie: cookieTwo } }) : null;
+async function opens(cookie) {
+  if (!cookie) return { pass: false, status: "none" };
+  const response = await fetch(apiPath, { headers: { cookie } });
+  const body = await response.text();
+  const pass = ![401, 403, 429].includes(response.status) && !response.headers.has("x-blast-gate") && !body.includes("gate_");
+  return { pass, status: response.status };
+}
+const [apiOne, apiTwo] = [await opens(cookieOne), await opens(cookieTwo)];
 report("U3", served(one.response) && served(two.response) && cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo
-  && refused.status === 401 && api !== null && api.status !== 401,
-  `two hits: distinct=${cookieOne !== cookieTwo} api without cookie=${refused.status} with=${api?.status ?? "none"}`);
+  && refused.status === 401 && refused.headers.get("x-blast-gate") === "required" && apiOne.pass && apiTwo.pass,
+  `two hits: distinct=${cookieOne !== cookieTwo} api without cookie=${refused.status} with=${apiOne.status},${apiTwo.status}`);
 
 // U5: a query string always takes the strict page.
 for (const suffix of ["?ref=x", `?q=${randomUUID().slice(0, 8)}`]) {
@@ -127,14 +143,21 @@ const poison = {
   accept: `text/${marker}`,
   "accept-language": marker,
   "x-forwarded-host": `${marker}.example`,
+  // Router headers Next restores after the proxy: a rebuild they start must not
+  // store the flight payload as the page.
+  rsc: "1",
 };
 const carries = ({ response, body }) =>
   body.includes(marker) || (response.headers.get("content-security-policy") ?? "").includes(marker);
+const isPage = ({ response }) => (response.headers.get("content-type") ?? "").startsWith("text/html");
 
 // Control: poisoned requests against a fresh stored copy.
 for (const [name, value] of Object.entries(poison)) await page({ [name]: value });
 let leaked = 0;
-for (let attempt = 0; attempt < 3; attempt += 1) if (carries(await page())) leaked += 1;
+for (let attempt = 0; attempt < 3; attempt += 1) {
+  const clean = await page();
+  if (carries(clean) || !isPage(clean)) leaked += 1;
+}
 report("U8", leaked === 0, `fresh copy: ${Object.keys(poison).length} headers sent, clean answers carrying them: ${leaked}`);
 
 // Each poisoned request arrives after the copy has gone stale, so it starts the
@@ -152,8 +175,9 @@ for (const [name, value] of Object.entries(poison)) {
   }
   const age = Number(clean.response.headers.get("age") ?? Number.NaN);
   const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT" && age <= 6;
-  report("U8", rebuilt && !carries(clean) && !carries(trigger),
-    `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${age} leaked=${carries(clean) || carries(trigger)}`);
+  const leaked = carries(clean) || carries(trigger) || !isPage(clean);
+  report("U8", rebuilt && !leaked,
+    `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${age} leaked=${leaked}`);
 }
 
 const failures = results.filter((pass) => !pass).length;
