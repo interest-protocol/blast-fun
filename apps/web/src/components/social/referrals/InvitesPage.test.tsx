@@ -82,7 +82,9 @@ test("Invites loads private people and receipts independently and can retry a pa
     if (url.pathname.endsWith("/me/referrals/invitees")) {
       if (url.searchParams.has("cursor")) {
         assert.equal(url.searchParams.get("cursor"), cursor);
-        if (failNextInvitePage) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+        if (failNextInvitePage) return Response.json({ error: { code: "service_unavailable" } }, {
+          status: 503, headers: { "x-request-id": "invitees-page-2" },
+        });
         return Response.json({ invitees: [person, lastPerson], next_cursor: null });
       }
       return Response.json({ invitees: [person], next_cursor: cursor });
@@ -161,6 +163,7 @@ test("Invites loads private people and receipts independently and can retry a pa
   await act(async () => loadMore.click());
   await waitFor(() => people.querySelector('[role="alert"] button'), "more invites can be retried");
   assert.equal(people.querySelectorAll("li").length, 1);
+  assert.match(people.querySelector(".err-code")!.textContent!, /service_unavailable.*invitees-page-2/);
   assert.ok(container.contains(statement));
   failNextInvitePage = false;
   await act(async () => people.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());

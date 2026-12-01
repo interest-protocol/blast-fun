@@ -5,17 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon, ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { NavPending } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { Avatar } from "../profile/parts.tsx";
 import styles from "./InvitesPage.module.css";
+
+const INVITEES_UNAVAILABLE = "Invites couldn’t load";
 
 function InviteeRow({ person }: Readonly<{ person: ReferralInvitee }>) {
   const xHandle = person.x_handle ? `@${person.x_handle}` : null;
@@ -117,8 +121,10 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
             action={<Button loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</Button>}
             compact
             role="alert"
-            title="Invites couldn’t load"
-          />
+            title={INVITEES_UNAVAILABLE}
+          >
+            <DiagnosticCode generic={INVITEES_UNAVAILABLE} message={publicErrorMessage(list.error, INVITEES_UNAVAILABLE)} />
+          </EmptyState>
         ) : null}
         {list.hasNextPage || requestedMore ? (
           <div className={styles.footer}>
