@@ -2,7 +2,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
+import { suiNodeUrl } from "@blast/server/config/runtime-config.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { SUI_ADDRESS_INPUT_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { referralMonthSchema, referralPaymentAssetSchema } from "@blast/core/modules/social/referrals/contracts.ts";
@@ -223,10 +223,11 @@ export function referralPaymentBatch(lookup: TransferLookup) {
   });
 }
 
-const payoutLookup = fullnodeTransferLookup(() => {
-  const baseUrl = mainnetNodeUrl(process.env);
-  if (!baseUrl) throw new OperatorError("OPERATOR_UNAVAILABLE");
-  return new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", fetch: boundedFetch(8_000) });
-});
+const payoutLookup = fullnodeTransferLookup(() => new SuiGrpcClient({
+  network: "mainnet",
+  baseUrl: suiNodeUrl(),
+  format: "text",
+  fetch: boundedFetch(8_000),
+}));
 export const REFERRAL_PAYMENT_RECORD = referralPaymentRecord(payoutLookup);
 export const REFERRAL_PAYMENT_BATCH = referralPaymentBatch(payoutLookup);
