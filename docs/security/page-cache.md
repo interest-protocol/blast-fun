@@ -60,8 +60,8 @@ A stored page cannot carry a per-visit nonce. Shared copies get the same
 policy as the legal pages: `'unsafe-inline'` in place of the nonce and
 `'strict-dynamic'`. Script files still load only from this site, Privy and
 Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
-shared copies until PR 4 is live. If the SRI spike (U7) is clean, shared copies
-use hashes instead.
+shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
+script files only, not the inline flight scripts every page carries (U7).
 
 ## Gate cookie
 
@@ -114,7 +114,7 @@ Each item is pass or fail. A failed U2 or U8 with no fix stops the work.
 | U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | pending |
 | U5 | Any query string takes the strict page | pending |
 | U6 | A Firewall `log` rule counts hits | pending |
-| U7 | SRI build: CSP violations in a browser | pending |
+| U7 | SRI build: CSP violations in a browser | **fail** (1 Dec 2026, Next 16.4.6, local build, Chromium). With `experimental.sri` and `script-src` without `'unsafe-inline'`: 6 violations, the page never hydrates. SRI adds `integrity` to script files only; the two inline flight scripts (`self.__next_f.push`) carry no hash. Control with `'unsafe-inline'`: 0 violations, hydrates. Shared copies keep `'unsafe-inline'`. |
 | U8 | Poisoning headers never reach a clean answer | pending |
 | U9 | Anonymous to strict and back: zero CSP reports | pending |
 | U10 | Failed backend read keeps the last good copy; no stored 404 | pending |
