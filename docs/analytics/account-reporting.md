@@ -4,7 +4,7 @@ The account reporting code adds a version 3 snapshot and an authenticated
 `GET /v3/summary`. Collection, reporting and the consumer choice are off by default.
 
 Version 2 remains strict: its account values are null. The existing singleton
-`snapshots`, publisher, `/v1/summary` and selected dashboard reader/rendering
+`snapshots`, publisher, `/v1/summary` and default dashboard reader
 continue to use version 2. The sole authored `contract.ts` adds explicit v3
 exports. Dashboard preparation copies that same pure file into its server-only
 generated directory; no second authored schema or public contract asset exists.
@@ -25,9 +25,9 @@ activity close to a window boundary may be undercounted. The field
 `samplingIntervalMs` records that limit; it promises no heartbeat.
 
 Each publication gets one millisecond observation timestamp `T` from the
-warehouse, independently of chain checkpoint time. Rolling counts use
-`last_seen > T - 24 hours` or `last_seen > T - 720 hours`, and `last_seen <= T`.
-The fixed 720 hours avoids session-timezone DST changes. Future first-seen rows
+warehouse, independently of chain checkpoint time. Rolling counts use a
+strict lower edge at 24, 168 or 720 hours before `T`, and `last_seen <= T`.
+Fixed-hour intervals avoid session-timezone DST changes. Future first-seen rows
 do not enter the collected total. Rows preceding collection start are excluded.
 All counts and millisecond timestamps remain exact decimal integer strings.
 
@@ -83,13 +83,13 @@ does not install a v3 loader. An unupgraded warehouse still serves v2. Enabling
 v3 against missing/revoked v3 storage yields a v3 failure; v2 storage and reads
 remain independent. Logs and responses do not expose database errors or URLs.
 
-The standalone server keeps `createSummaryReader` and the v2 UI. The isolated
-`createAccountSummaryReader` returns null unless passed `{ enabled: true }`.
+The standalone server selects v3 only when its own reporting flag is on.
+The isolated `createAccountSummaryReader` returns null unless passed `{ enabled: true }`.
 It then uses only the fixed `/v3/summary` endpoint, server-side bearer token,
 strict generated schema, one concurrent request, one-million-byte streamed
 limit and a whole-request deadline of at most three seconds. A last good report
 can be returned with explicit delivery degradation for less than 24 hours; then
-delivery failure is unavailable. This helper is not wired to a browser route.
+delivery failure falls back to v2 and the dashboard marks account counts unavailable.
 
 Before real collection or reporting is enabled, the owner must settle retention,
 erasure and merge treatment, keys/roles, controlled collection and the latency
