@@ -25,7 +25,7 @@ export function fullnodeTransferLookup(client: () => Pick<SuiGrpcClient, "core">
       const transaction = result.Transaction ?? result.FailedTransaction;
       const sender = transaction?.transaction?.sender;
       if (!transaction || transaction.digest !== digest || typeof sender !== "string") return null;
-      return { success: transaction.status.success, sender, balanceChanges: transaction.balanceChanges ?? [] };
+      return { success: transaction.status.success, sender, timestampMs: transaction.timestampMs, balanceChanges: transaction.balanceChanges ?? [] };
     },
   };
 }

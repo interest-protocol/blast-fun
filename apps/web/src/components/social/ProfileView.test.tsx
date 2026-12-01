@@ -224,5 +224,5 @@ test("UI-06 (§5.5): the right column: someone's open calls and the presales bac
   assert.match(text(others), /Backed together1KestrelYou \$100 · Luca \$15,000Open/);
   const own = at(<ProfileAsideCards calls={null} firstName="Kai" hidden={false} me={{ created: [], positions: [], watchlist: [], coins: [], vestings: [] }} nowMs={FIXTURE_NOW} own />);
   assert.match(text(own), /WatchlistNo saved presales/);
-  assert.doesNotMatch(text(own), /In right now/);
+  assert.doesNotMatch(text(own), /In right now|Invites|Referred volume/);
 });

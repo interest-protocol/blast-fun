@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { referralMonthsSchema, REFERRAL_MONTHS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
+import { referralReceiptsSchema, REFERRAL_RECEIPTS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -50,9 +50,9 @@ function ReferralStatementView({ callsign, getAccessToken }: Readonly<{
     staleTime: VIEWER_STALE_MS,
     queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi(
       { getAccessToken, signal },
-      REFERRAL_MONTHS_PATH,
+      REFERRAL_RECEIPTS_PATH,
       { method: "GET" },
-      referralMonthsSchema,
+      referralReceiptsSchema,
     )),
   }, useAppQueryClient());
 

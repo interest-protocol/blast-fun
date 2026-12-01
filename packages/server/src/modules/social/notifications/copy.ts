@@ -19,8 +19,8 @@ const MONTH = (365.25 * DAY) / 12;
 
 export type NotificationRow = Readonly<{
   id: string;
-  kind: NotificationKind;
-  presale_id: string;
+  kind: NotificationKind | "referral_paid";
+  presale_id: string | null;
   occurred_at_ms: string | number;
   data: Readonly<Record<string, unknown>>;
   read: boolean;
@@ -220,13 +220,14 @@ function lines(row: NotificationRow, nowMs: number): NotificationLines {
     case "soon": return soonLines(row, name, youHave, nowMs);
     case "unlock": return unlockLines(row, name, nowMs);
     case "call_up": return callUpLines(row, name, nowMs);
+    case "referral_paid": return { title: "We contributed your share", sub: "" };
   }
 }
 
 /** The published notification for a stored row. */
 export function renderNotification(row: NotificationRow, nowMs: number): SocialNotification {
   const presale: NotificationPresale | null =
-    row.sale_name === null
+    row.presale_id === null || row.sale_name === null
       ? null
       : { presale_id: row.presale_id, coin_type: row.sale_token, name: row.sale_name, symbol: row.sale_symbol ?? "", icon_url: row.sale_icon_url ?? "" };
   const actor: NotificationActor | null =
@@ -236,12 +237,13 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
   const { title, sub } = lines(row, nowMs);
   return {
     id: row.id,
-    kind: row.kind,
+    // The existing funded badge also represents a completed referral payout.
+    kind: row.kind === "referral_paid" ? "funded" : row.kind,
     title,
     sub,
     occurred_at_ms: Number(row.occurred_at_ms),
     read: row.read,
-    href: `/presale/${row.presale_id}`,
+    href: row.kind === "referral_paid" ? "/invites" : `/presale/${row.presale_id}`,
     presale,
     actor,
   };
