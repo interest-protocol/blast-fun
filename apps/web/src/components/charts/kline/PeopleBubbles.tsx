@@ -8,6 +8,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
+import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -96,7 +97,7 @@ export function PeopleBubbles({ chart, people, allVenues, subscribePriceRange, t
   return <div ref={layer} className={styles.layer}>
     {bubbles.map((bubble) => bubble.kind === "person"
       ? <PersonBubble key={bubble.key} person={bubble.person} x={bubble.x} y={bubble.y} size={size} profile={profile(bubble.person)} allVenues={allVenues} />
-      : <MoreBubble key={bubble.key} bubble={bubble} size={size} profile={profile} allVenues={allVenues} />)}
+      : <MoreBubble key={bubble.key} bubble={bubble} size={size} profile={profile} />)}
   </div>;
 }
 
@@ -301,32 +302,45 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
 }
 
 /** The people one column has no room for, as a "+N" that lists them on hover or tap. */
-function MoreBubble({ bubble: { people, x, y }, size, profile, allVenues }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null; allVenues: boolean }>) {
-  const text = `${people.length} more ${people.length === 1 ? "trader" : "traders"}`;
-  const shown = people.length > 99 ? "99" : String(people.length);
+function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
-  return <Popover.Root onOpenChange={onOpenChange}>
+  // Keep the wallet under the pointer stable while live trades change the group.
+  const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
+  const total = rows?.length ?? people.length;
+  const text = `${total} more ${total === 1 ? "trader" : "traders"}`;
+  const shown = total > 99 ? "99" : String(total);
+  return <Popover.Root onOpenChange={(open) => {
+    onOpenChange(open);
+    setRows(open ? people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })) : null);
+  }}>
     <Popover.Trigger
       openOnHover
       delay={80}
       className={styles.more}
       aria-label={`+${shown}, ${text}`}
-      {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(people.length, size) })}
+      {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: moreWidth(total, size) })}
     >+{shown}</Popover.Trigger>
-    <PopoverSurface positioner={positioner} popup={{ className: styles.card }}>
+    <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{text}</Popover.Title>
-      <ul className={styles.cardPeople} tabIndex={scrollable(people.length)} aria-label="Traders">
-        {people.map((person) => {
+      <ul className={styles.cardPeople} aria-label="Traders">
+        {rows?.map(({ person, who }) => {
           const count = person.buys + person.sells;
           const spent = person.side === "buy" ? person.bought : person.sold;
           return <li key={`${person.bar}:${traderKey(person)}`}>
-            <span>{personIdentity(person.address, profile(person)).name}</span>
-            <span data-side={person.side}>{person.side === "buy" ? "Bought" : "Sold"}{count > 1 ? ` · ${tradeCount(count)}` : ""}</span>
-            <span>{tradeUsd(spent)}</span>
+            <div className={styles.groupIdentity}>
+              {!who.anonymous && <ButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="ghost">
+                <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
+                <span className={styles.groupProfileName}>{who.name}</span>
+              </ButtonLink>}
+              {person.address !== null && <TraderWallet address={person.address} />}
+            </div>
+            <div className={styles.groupTrade}>
+              <strong data-side={person.side}>{tradeUsd(spent)}</strong>
+              <span>{person.side === "buy" ? "Bought" : "Sold"}{count > 1 ? ` · ${tradeCount(count)}` : ""}</span>
+            </div>
           </li>;
         })}
       </ul>
-      {allVenues && <TradeScope />}
     </PopoverSurface>
   </Popover.Root>;
 }

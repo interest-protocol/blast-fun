@@ -204,7 +204,7 @@ function requiredDeployment(environment: Environment): ExpectedDeployment {
 }
 
 /** A refused `PRESALE_SUI_GRPC_URL` stops boot: the public node never stands in for it. */
-function suiNodeUrl(environment: Environment): string {
+export function suiNodeUrl(environment: Environment = process.env): string {
   const url = mainnetNodeUrl(environment);
   if (url === null) {
     throw new Error("PRESALE_SUI_GRPC_URL must be an https URL.");

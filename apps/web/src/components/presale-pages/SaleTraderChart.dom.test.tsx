@@ -135,3 +135,78 @@ test("the chart leaves space above its candles only for trades that can have mar
   await act(async () => {});
   assert.equal(high(), plain, "the candle recovers the space once the axis returns to automatic scaling");
 });
+
+test("the grouped trader marker opens wallet actions and public profiles", async (t) => {
+  const { document, window } = dom;
+  t.mock.getter(window.HTMLElement.prototype, "clientWidth", () => 840);
+  t.mock.getter(window.HTMLElement.prototype, "clientHeight", () => 420);
+  t.mock.getter(window.HTMLElement.prototype, "offsetWidth", () => 840);
+  t.mock.getter(window.HTMLElement.prototype, "offsetHeight", () => 420);
+  const start = FIXTURE_NOW - 3_600_000;
+  const at = start + 300_000;
+  const address = `0x${"f1".repeat(32)}`;
+  const trade = { timestampMs: at, side: "buy", usd: 120, labels: [] } satisfies Omit<PersonTrade, "id" | "address" | "profile">;
+  const trades: PersonTrade[] = [
+    { ...trade, id: "profile", address: null, profile: { callsign: "maralin", avatarUrl: null } },
+    { ...trade, id: "wallet", address },
+    ...["a", "b", "c"].map((digit, index) => ({ ...trade, id: digit, address: `0x${digit.repeat(64)}`, timestampMs: at + index + 1 })),
+  ];
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
+    candles: Array.from({ length: 12 }, (_, bar) => ({
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1.93", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+    })),
+  } }];
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+
+  const show = (currentTrades: readonly PersonTrade[]) => act(async () => root.render(withQueryClient(client, (
+    <ChartPeopleTrades value={currentTrades}>
+      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders />
+    </ChartPeopleTrades>
+  ))));
+  await show(trades);
+  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label^="+"]'), "the grouped trader marker", 2_000);
+  assert.ok(group);
+  await act(async () => group.click());
+  const list = await waitFor(() => document.querySelector('ul[aria-label="Traders"]'), "the trader list", 2_000);
+  assert.ok(list);
+  const profile = list.querySelector('a[href="/@maralin"]')?.closest("li");
+  assert.ok(profile);
+  assert.equal(profile.querySelector('button[aria-label*="Copy wallet address"]'), null);
+  const wallet = list.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${address}"]`)?.closest("li");
+  assert.ok(wallet);
+  const copy = wallet.querySelector<HTMLButtonElement>('button[aria-label*="Copy wallet address"]');
+  assert.ok(copy);
+  const recent = `0x${"ef".repeat(32)}`;
+  const refreshedTrades: PersonTrade[] = [...trades, { ...trade, id: "recent", address: recent, timestampMs: at + 1 }];
+  const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
+  const initialWallets = wallets();
+  copy.focus();
+  await show(refreshedTrades);
+  assert.deepEqual(wallets(), initialWallets);
+  assert.equal(document.activeElement, copy);
+  const clipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+  const copies: string[] = [];
+  const writeText = async (value: string) => { copies.push(value); };
+  Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
+  t.after(() => {
+    if (clipboard) Object.defineProperty(window.navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(window.navigator, "clipboard");
+  });
+  await act(async () => copy.click());
+  assert.deepEqual(copies, [address]);
+  assert.equal(copy.getAttribute("aria-label"), "Copied");
+  const dialog = list.closest('[role="dialog"]');
+  assert.ok(dialog);
+  assert.doesNotMatch(dialog.textContent ?? "", /Coin trades across all venues/);
+
+  await act(async () => group.click());
+  await waitFor(() => !document.querySelector('ul[aria-label="Traders"]'), "the trader list to close", 2_000);
+  await act(async () => group.click());
+  await waitFor(() => document.querySelector(`ul[aria-label="Traders"] a[href="https://suiscan.xyz/mainnet/account/${recent}"]`), "the refreshed trader list", 2_000);
+});

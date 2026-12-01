@@ -6,7 +6,7 @@ import {
 } from "../contracts/primitives.ts";
 
 export const REFERRALS_PATH = "/api/social/me/referrals";
-export const REFERRAL_MONTHS_PATH = `${REFERRALS_PATH}?view=monthly`;
+export const REFERRAL_RECEIPTS_PATH = `${REFERRALS_PATH}?view=receipts`;
 export const REFERRAL_INVITEES_PATH = `${REFERRALS_PATH}/invitees`;
 export const REFERRAL_PAGE_SIZE = 50;
 export const REFERRAL_COOKIE = "__Host-blast_referral";
@@ -33,15 +33,30 @@ export type ReferralAsset = z.infer<typeof referralAssetSchema>;
 export type ReferralAccounting = z.infer<typeof referralAccountingSchema>;
 
 export const referralMonthSchema = z.string().regex(/^[2-9][0-9]{3}-(0[1-9]|1[0-2])$/);
+export const referralPaymentAssetSchema = z.object({
+  coin_type: z.string().min(1),
+  symbol: z.string().min(1).max(32),
+  decimals: z.number().int().min(0).max(255),
+  amount_atoms: z.string().regex(/^[1-9][0-9]{0,19}$/)
+    .refine((value) => BigInt(value) <= 18446744073709551615n),
+});
+const payment = z.object({
+  amount_atoms: atomicTotal,
+  digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/),
+});
+const receiptSchema = z.object({
+  month: referralMonthSchema,
+  payment: payment.extend({ assets: z.array(referralPaymentAssetSchema).min(1).max(8).optional() }),
+});
+export type ReferralReceipt = z.infer<typeof receiptSchema>;
+export const referralReceiptsSchema = z.object({ months: z.array(receiptSchema) });
+
 const referralStatementSchema = z.object({
   month: referralMonthSchema,
   revenue_atoms: atomicTotal.nullable(),
   earnings_atoms: atomicTotal.nullable(),
   share_bps: z.number().int().min(STANDARD_REFERRAL_SHARE_BPS).max(SPECIAL_REFERRAL_SHARE_BPS).nullable(),
-  payment: z.object({
-    amount_atoms: atomicTotal,
-    digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/),
-  }).nullable(),
+  payment: payment.nullable(),
 });
 export type ReferralStatement = z.infer<typeof referralStatementSchema>;
 export const referralMonthsSchema = z.object({ months: z.array(referralStatementSchema) });
