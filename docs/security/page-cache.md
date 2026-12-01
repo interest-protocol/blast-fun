@@ -35,8 +35,9 @@ untouched, with a fresh nonce.
 The twin addresses, and their `.rsc` flight payloads, answer the 404 page to
 every request that would not have been sent there anyway (a signed-in visitor,
 a query, a client navigation, the switch off, an unknown twin).
-An anonymous request that asks for a twin address directly gets the same
-stored copy it would get through the rewrite. So it does not matter whether a
+An anonymous request that asks for a twin address or its `.rsc` payload
+directly gets the same stored copy it would get through the rewrite (Next
+drops `.rsc` before the proxy runs). So it does not matter whether a
 rewrite re-enters the proxy.
 
 ## The twin
@@ -109,10 +110,11 @@ pass or fail line per check and exits with the number of failures:
 
 - U1: a second anonymous request is served from the stored copy, with no nonce;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
-  its `.rsc` payload to everyone;
+  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  signed-in visitor;
 - U3: two stored answers carry two different gate cookies, and the cookie opens
-  the API (a 200 from the feed);
+  the API: the feed refuses a request without it (401) and lets the same
+  request with it past the gate;
 - U4 (request rule only): a client navigation is never a stored copy;
 - U5: a query string always takes the strict page;
 - U8: request headers (`referer`, `sec-purpose`, `x-nonce`,
@@ -124,8 +126,9 @@ pass or fail line per check and exits with the number of failures:
   visitor who starts the rebuild first fails the line, so on production read a
   failed rebuild line by its `trigger=` value before treating it as a leak.
 
-Before a family goes on, the releasing session runs it against dev.blast.fun
-for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.
+Before a family goes on, the releasing session runs it against the dev
+build's own `vercel.app` address (dev.blast.fun's password page answers
+`no-store`) for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.
 It runs again after every production deploy that touches `proxy.ts`,
 `next.config.ts` or a twin route.
 
@@ -133,18 +136,23 @@ It runs again after every production deploy that touches `proxy.ts`,
 
 Each item is pass or fail. A failed U2 or U8 with no fix stops the work.
 
+`check-page-cache.mjs` ran against the dev build's own address
+(`blast-v2-<id>-interest-protocol.vercel.app`): dev.blast.fun sits behind a
+password, and its answers carry `no-store`, so it cannot show stored copies.
+Result: 0 failures.
+
 | Item | What | Result |
 | --- | --- | --- |
-| U1 | Rewrite to a `force-static` twin is a `HIT` on the second request; does the rewrite re-enter the proxy | pending |
-| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | pending |
-| U3 | Gate cookie differs on two hits and verifies | pending |
-| U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | pending |
-| U5 | Any query string takes the strict page | pending |
-| U6 | A Firewall `log` rule counts hits | pending |
+| U1 | Rewrite to a `force-static` twin is a `HIT` on the second request; does the rewrite re-enter the proxy | **pass** (1 Dec 2026, dev build `e14c13ba`, `BLAST_PAGE_CACHE=bonding`). `x-matched-path: /shared-page/bonding`, `HIT`, nonce-free policy. Re-entry does not matter: direct twin requests are judged by the same rule (U2). |
+| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | **pass**. Three off-list cookies: `MISS` with a nonce. Twin and its `.rsc` payload: 404 with a nonce to a signed-in request. An anonymous `.rsc` request gets the public copy's payload (Next drops `.rsc` before the proxy), which is what anonymous visitors get anyway. |
+| U3 | Gate cookie differs on two hits and verifies | **pass**. Two stored answers carry distinct gate cookies; the feed answers 401 without one and gets past the gate with it (dev's feed backend answered 503 to server requests; production 200). |
+| U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | Request rule **pass**: a navigation (`Sec-Fetch-Dest: empty`) is never a stored copy and carries no twin segment. Browser part **not run**: it needs a sign-in and a trade on dev, which only Jose can do. |
+| U5 | Any query string takes the strict page | **pass**. `?ref=x` and a random `?q=`: `MISS` with a nonce. |
+| U6 | A Firewall `log` rule counts hits | **not run**. The Firewall is project-wide (production too); counting comes from `x-vercel-cache` in request logs instead. |
 | U7 | SRI build: CSP violations in a browser | **fail** (1 Dec 2026, Next 16.4.6, local build, Chromium). With `experimental.sri` and `script-src` without `'unsafe-inline'`: 6 violations, the page never hydrates. SRI adds `integrity` to script files only; the two inline flight scripts (`self.__next_f.push`) carry no hash. Control with `'unsafe-inline'`: 0 violations, hydrates. Shared copies keep `'unsafe-inline'`. |
-| U8 | Poisoning headers never reach a clean answer | pending |
-| U9 | Anonymous to strict and back: zero CSP reports | pending |
-| U10 | Failed backend read keeps the last good copy; no stored 404 | pending |
-| U11 | ISR write units and function runs over 24 h | pending |
-| U12 | Purge steps and how long they take | pending |
-| U13 | Cookies a first-time visitor holds after one page and after ten minutes | pending |
+| U8 | Poisoning headers never reach a clean answer | **pass**. 8 headers against a fresh copy: 0 leaks. Each header again on a request that started a rebuild (`STALE`), read back from the rebuilt copy (`HIT`, age 1 s): 0 leaks. |
+| U9 | Anonymous to strict and back: zero CSP reports | **not run**: needs a signed-out browser and a sign-in (Jose). |
+| U10 | Failed backend read keeps the last good copy; no stored 404 | **not run live** (needs a backend outage on dev). Code: the twin throws on a failed or unavailable read and Next keeps the stale copy on a throwing rebuild. |
+| U11 | ISR write units and function runs over 24 h | **pending**: read the Vercel usage for dev on 2 Dec 2026. |
+| U12 | Purge steps and how long they take | **pass**. Stored copies belong to a deployment: a redeploy (or Instant Rollback) drops them. A dev redeploy took 126 s. An env change needs a redeploy started after the variable is saved; a build started 7 s after saving did not see it. |
+| U13 | Cookies a first-time visitor holds after one page and after ten minutes | After one page: only `__Host-blast_gate` (HttpOnly, 2 h). After ten minutes in a browser: **not run** (needs a signed-out browser). |

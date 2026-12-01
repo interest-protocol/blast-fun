@@ -80,11 +80,12 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
     `${cookie.split("=")[0]}: x-vercel-cache=${cache(personal.response)} nonce=${hasNonce(personal.response)}`);
 }
 
-// U2: the twin address itself answers 404 to a signed-in visitor, and its flight payload to everyone.
+// U2: the twin address and its flight payload answer 404 to a signed-in visitor.
+// (Next drops `.rsc` before the proxy, so an anonymous visitor gets the public copy's payload.)
 const twin = `/shared-page${path}`;
-for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["payload", ".rsc", {}]]) {
-  const response = await fetch(origin + twin + suffix, { headers, redirect: "manual" });
-  report("U2", response.status === 404, `${twin}${suffix} ${label}: status=${response.status}`);
+for (const suffix of ["", ".rsc"]) {
+  const response = await fetch(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
+  report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
 }
 
 // U4: a client navigation or prefetch (the router's fetch says Sec-Fetch-Dest: empty) takes the strict page.
@@ -98,11 +99,14 @@ report("U4", !served(routed.response) && !routed.body.includes("shared-page"),
 const one = await warm();
 const two = await warm();
 const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.response)];
-const api = cookieTwo
-  ? await fetch(`${origin}/api/social/feed?limit=1`, { headers: { cookie: cookieTwo } })
-  : null;
-report("U3", served(one.response) && served(two.response) && cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo && api?.status === 200,
-  `two hits: distinct=${cookieOne !== cookieTwo} api=${api?.status ?? "none"}`);
+// The gate refuses with 401; the same request with the cookie must get past it.
+// Any other status is the route's own answer (a backend outage is not a gate failure).
+const apiPath = `${origin}/api/social/feed?limit=1`;
+const refused = await fetch(apiPath);
+const api = cookieTwo ? await fetch(apiPath, { headers: { cookie: cookieTwo } }) : null;
+report("U3", served(one.response) && served(two.response) && cookieOne !== null && cookieTwo !== null && cookieOne !== cookieTwo
+  && refused.status === 401 && api !== null && api.status !== 401,
+  `two hits: distinct=${cookieOne !== cookieTwo} api without cookie=${refused.status} with=${api?.status ?? "none"}`);
 
 // U5: a query string always takes the strict page.
 for (const suffix of ["?ref=x", `?q=${randomUUID().slice(0, 8)}`]) {
