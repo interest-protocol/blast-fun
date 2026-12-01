@@ -31,6 +31,8 @@ export type RelayConfig = Readonly<{
   /** `NEXT_PUBLIC_SITE_URL`, normalized and signed as text; the backend compares it. */
   siteOrigin: string;
   ingress: FrontendIngress;
+  /** Deployment-specific scope for the temporary Bonding dev audit. */
+  bondingAuditScope?: string;
 }>;
 
 /** The web process's relay config, parsed from `process.env` on first use. */
@@ -48,12 +50,17 @@ export function parseRelayConfig(environment: Environment): RelayConfig {
     throw new Error("BLAST_BACKEND_HINTS_GATEWAY_SECRET must differ from BLAST_BACKEND_GATEWAY_SECRET.");
   }
 
+  const siteOrigin = signedSiteOrigin(environment, identity.production);
+  const bondingAuditScope = environment.VERCEL === "1" && identity.target === "dev" && !identity.production && siteOrigin === "https://dev.blast.fun"
+    ? environment.VERCEL_DEPLOYMENT_ID ?? environment.VERCEL_GIT_COMMIT_SHA ?? "dev"
+    : null;
   return {
+    ...(bondingAuditScope && { bondingAuditScope }),
     apiOrigin: backendOrigin(environment, "BLAST_BACKEND_API_ORIGIN", identity.production),
     gatewaySecret,
     hints,
     quotaNamespace: relayQuotaNamespace(environment, identity),
-    siteOrigin: signedSiteOrigin(environment, identity.production),
+    siteOrigin,
     ingress: frontendIngress(environment),
   };
 }

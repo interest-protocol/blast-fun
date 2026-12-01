@@ -11,6 +11,8 @@ export type BackendSigning =
   | Readonly<{ scheme: "private"; secret: string; context: PrivateSigningContext }>
   | Readonly<{ scheme: "unsigned" }>;
 
+export type BackendFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
 type BackendCall = Readonly<{
   url: URL;
   method: string;
@@ -23,7 +25,7 @@ type BackendCall = Readonly<{
   timeoutMs: number;
   redirect: "error" | "manual";
   cache?: "no-store";
-  fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  fetch?: BackendFetch;
 }>;
 
 /**

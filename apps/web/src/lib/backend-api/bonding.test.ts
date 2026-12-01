@@ -55,6 +55,18 @@ test("the Bonding hero reads the featured answer and every slide's details the b
   assert.ok(seen.every(({ forwarded }) => forwarded === "192.0.2.1"));
 });
 
+test("deferring details returns the same featured answer after one public read", async () => {
+  const { read, seen } = reads((path) => {
+    assert.equal(path, "/api/launchpad/discovery?catalog=featured");
+    return featured();
+  });
+  const seed = await read("browser");
+  assert.ok(seed);
+  assert.equal(seed.answer.section.state, "available");
+  assert.deepEqual(seed.details, {});
+  assert.deepEqual(seen.map(({ relay }) => relay), ["public"]);
+});
+
 test("a failed details read is left for the browser; a failed featured read seeds nothing", async () => {
   const partial = await reads((path) =>
     path.includes("catalog=featured")

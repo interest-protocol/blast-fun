@@ -1,8 +1,9 @@
+import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { INTERNAL_READ_PREFIX } from "@blast/core/modules/backend-api/gateway.ts";
-import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
+import { callBackend, type BackendFetch } from "@blast/core/modules/backend-api/relay-client.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
   canonicalFirstPartyAlias,
@@ -40,8 +41,9 @@ export function createBackendRelay(
   options: {
     namespace: string;
     firstParty?: boolean;
+    bondingAuditScope?: string;
     clientAddress: (request: Request) => string | null;
-    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    fetch?: BackendFetch;
   },
 ): ReadHandler {
   return async (request) => {
@@ -88,7 +90,7 @@ export function createBackendRelay(
         signal: request.signal,
         timeoutMs: 5_000,
         redirect: "error",
-        fetch: options.fetch,
+        fetch: bondingOriginAudit(request, options.fetch, options.firstParty === true && options.bondingAuditScope !== undefined),
       });
       // Partners get the published v1 shape whatever the backend's version; first-party reads
       // keep every field (blast-v2#566).
@@ -125,6 +127,7 @@ function configuredRelay(config: RelayConfig, firstParty: boolean): ReadHandler 
   if (config.apiOrigin === null || config.gatewaySecret === null || config.quotaNamespace === null) return null;
   return createBackendRelay(config.apiOrigin, config.gatewaySecret, {
     firstParty,
+    bondingAuditScope: config.bondingAuditScope,
     namespace: config.quotaNamespace,
     clientAddress: (request) => frontendClientAddress(request, config.ingress),
   });

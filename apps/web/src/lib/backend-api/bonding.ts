@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { bondingAuditHeaders } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
 import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
@@ -58,7 +59,7 @@ export function bondingHeroRead(dependencies: Dependencies) {
       return [];
     }
   }
-  return async (): Promise<BondingHeroSeed | null> => {
+  return async (mode: "document" | "browser" = "document"): Promise<BondingHeroSeed | null> => {
     const nowMs = Date.now();
     const signal = AbortSignal.timeout(dependencies.deadlineMs);
     let answer: DiscoveryResponse;
@@ -67,6 +68,8 @@ export function bondingHeroRead(dependencies: Dependencies) {
     } catch {
       return null;
     }
+    if (mode === "browser") return { answer, details: {}, nowMs };
+
     const { section } = answer;
     const rows = section.state === "available" || section.state === "stale" ? section.data.rows : [];
     const queue = rows.map(({ launchId }) => launchId);
@@ -105,3 +108,14 @@ export const readBondingHeroFromBackend = bondingHeroRead({
   privateRelay: backendPrivateServerRead,
   deadlineMs: 2_000,
 });
+
+/** Both dev arms use the existing featured relay and mark physical origin dispatches. */
+export function readBondingDetailsProbe(requestHeaders: Headers, run: string) {
+  return bondingHeroRead({
+    origin: SITE_ORIGIN,
+    headers: async () => bondingAuditHeaders(requestHeaders, run),
+    publicRelay: backendFirstPartyRead,
+    privateRelay: backendPrivateServerRead,
+    deadlineMs: 2_000,
+  })(run.startsWith("bdetails-candidate-") ? "browser" : "document");
+}
