@@ -19,7 +19,7 @@ test("public relay rejects explicit partner credentials before stripping and sig
     firstParty: true,
     namespace,
     clientAddress: (request) =>
-      frontendClientAddress(request, { vercel: true, localRun: false, cloudflareKey: null }),
+      frontendClientAddress(request, { vercel: true, localRun: false }),
     async fetch(input, init) {
       forwarded++;
       const request = new Request(input, init);

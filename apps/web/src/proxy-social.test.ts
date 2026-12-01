@@ -198,6 +198,7 @@ test("OA-4: with the social feed on, /@<callsign> is the profile page under its 
     const marked = answers["/crew/kai|marked"]!;
     assert.equal(marked.next, true, message);
     assert.equal(marked.location, null, message);
+    assert.equal(marked.forwardedProfileRewrite, null, `${message}: a client-sent marker is never forwarded`);
   }
 });
 

@@ -10,7 +10,7 @@ const partner = createBackendRelay(
   {
     namespace: quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)),
     clientAddress: (request) =>
-      frontendClientAddress(request, { vercel: true, localRun: false, cloudflareKey: null }),
+      frontendClientAddress(request, { vercel: true, localRun: false }),
   },
 );
 const firstParty = createBackendRelay(
@@ -20,7 +20,7 @@ const firstParty = createBackendRelay(
     firstParty: true,
     namespace: quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)),
     clientAddress: (request) =>
-      frontendClientAddress(request, { vercel: true, localRun: false, cloudflareKey: null }),
+      frontendClientAddress(request, { vercel: true, localRun: false }),
   },
 );
 const server = createServer(async (incoming, outgoing) => {
