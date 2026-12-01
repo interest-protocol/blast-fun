@@ -32,9 +32,8 @@ import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   with each presale's list summary and the total. Saved curve coins are
  *   not on the page (it lists sales) and not in its total. A star whose presale
  *   blast-infra no longer lists is left out. Bucket `social_read`. Schema
- *   `watchlist-page`. `include=follows` (OA-17, the right column's Watchlist
- *   card) adds the presales the account follows: every star first (newest
- *   first), then each followed presale not starred (newest follow first); the
+ *   `watchlist-page`. `include=follows` returns saved presales first (newest
+ *   save first), followed by the remaining followed presales (newest follow first). The
  *   total counts that union. Without it the page is the stars only (the
  *   presale list's Watchlist filter). A cursor belongs to its own kind of
  *   read.

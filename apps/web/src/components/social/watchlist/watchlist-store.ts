@@ -11,9 +11,7 @@ import { fetchWatchlistKeys, fetchWatchlistPage, setWatched } from "./watchlist-
  * right column's card (read when a card asks, again after a change), and
  * star toggles that show at once and roll back when the server refuses. A
  * star's key is a presale id, or a bonding-curve coin's type (in `ids`,
- * newest first, never in the card's rows). The card lists the stars, then
- * the followed presales not starred (OA-17); a follow written elsewhere on
- * the page reaches it through `followChanged`.
+ * newest first, never in the card's rows). The card lists saved presales.
  * Framework-free; `WatchlistProvider` binds it to React.
  */
 export type WatchlistRows = Readonly<{
@@ -35,14 +33,14 @@ export type ToggleOutcome = "on" | "off" | "limit" | "failed";
 export type WatchlistCalls = Readonly<{
   /** Every saved key, newest first. */
   keys: typeof fetchWatchlistKeys;
-  /** The card's first rows: stars, then followed presales not starred. */
+  /** The card's first saved presales. */
   page: (options: SocialApiOptions, limit: number) => Promise<ApiResult<SocialWatchlistPage>>;
   set: typeof setWatched;
 }>;
 
 const DEFAULT_CALLS: WatchlistCalls = {
   keys: fetchWatchlistKeys,
-  page: (options, limit) => fetchWatchlistPage(options, limit, null, true),
+  page: fetchWatchlistPage,
   set: setWatched,
 };
 
@@ -102,7 +100,7 @@ export class WatchlistStore {
     const read = ++this.rowsRead;
     if (!this.snapshot.rows) this.set({ rows: { status: "loading", items: [], total: 0 } });
     const result = await this.calls.page(this.options, WATCHLIST_CARD_ROWS);
-    if (read !== this.rowsRead) return;
+    if (read !== this.rowsRead || (result.status === "error" && result.code === "request_cancelled")) return;
     if (result.status !== "ok") {
       this.set({ rows: { status: "error", errorMessage: diagnosticMessage(publicErrorCopy(result.code, "Your watchlist could not load. Try again."), result), items: this.snapshot.rows?.items ?? [], total: this.snapshot.rows?.total ?? 0 } });
       return;
@@ -116,8 +114,8 @@ export class WatchlistStore {
 
   /**
    * Stars or unstars `presale` (`on`): shown at once (the star, and the
-   * card's rows: a new star leads, an unstarred row goes unless the presale
-   * is followed), then written; a refusal puts everything back. A presale
+   * card's rows: a new star leads and an unstarred row goes), then written;
+   * a refusal puts everything back. A presale
    * summary lets a new star show in the card before the rows are read again.
    */
   async toggle(presale: Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPresaleSummary>, on: boolean): Promise<ToggleOutcome> {
@@ -144,25 +142,6 @@ export class WatchlistStore {
     if (this.rowsWanted) void this.loadRows();
     return on ? "on" : "off";
   }
-
-  /**
-   * The viewer followed or unfollowed a presale (a write that succeeded):
-   * the card's row keeps its place while starred, an unfollowed row that is
-   * not starred goes, and the rows are read again (a new follow's row comes
-   * with that read).
-   */
-  followChanged(presaleId: string, on: boolean): void {
-    const rows = this.snapshot.rows;
-    if (!rows || !this.rowsWanted) return;
-    const row = rows.items.find((item) => item.presale.presale_id === presaleId);
-    if (row) {
-      const items = !on && !row.starred
-        ? rows.items.filter((item) => item !== row)
-        : rows.items.map((item) => (item === row ? { ...item, followed: on } : item));
-      this.set({ rows: { ...rows, items, total: items.length < rows.items.length ? Math.max(rows.total - 1, 0) : rows.total } });
-    }
-    void this.loadRows();
-  }
 }
 
 /** The keys with `id` saved (newest, so first) or removed. */
@@ -177,11 +156,9 @@ function optimisticRows(rows: WatchlistRows, presale: Pick<SocialPresaleSummary,
   const others = rows.items.filter((item) => item !== row);
   if (!on) {
     if (!row) return rows;
-    // Still followed: it stays (the next read moves it among the follows).
-    if (row.followed) return { ...rows, items: rows.items.map((item) => (item === row ? { ...item, starred: false } : item)) };
     return { ...rows, items: others, total: Math.max(rows.total - 1, 0) };
   }
-  // Already listed as a follow: it moves up among the stars, counted once.
+  // Keep the row counted once if a save overlaps the page read.
   if (row) return { ...rows, items: [{ ...row, starred: true, added_ms: Date.now() }, ...others] };
   const full = isSummary(presale) ? presale : null;
   return {

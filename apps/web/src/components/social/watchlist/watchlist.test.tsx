@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/presales.ts";
 
 import type { ApiResult } from "#web/components/social/social-api.ts";
+import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
 import { WatchlistCardView } from "./WatchlistCard";
+import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
 import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, type WatchlistRow } from "./watchlist-model";
 import { WatchlistStore, type WatchlistCalls } from "./watchlist-store";
@@ -24,8 +26,8 @@ function summary(n: number, over: Partial<SocialPresaleSummary> = {}): SocialPre
   };
 }
 
-/** Scripted calls: keys (the stars, newest first), a page (the stars, then `followed` not starred) and writes answered in order (`writes` default ok). */
-function scripted(ids: string[], writes: ApiResult<null>[] = [], followed: string[] = []) {
+/** Scripted calls: keys (the stars, newest first), a page of saved presales and writes answered in order (`writes` default ok). */
+function scripted(ids: string[], writes: ApiResult<null>[] = []) {
   const log: string[] = [];
   let release: (() => void) | null = null;
   const calls: WatchlistCalls = {
@@ -36,8 +38,7 @@ function scripted(ids: string[], writes: ApiResult<null>[] = [], followed: strin
     },
     page: async () => {
       log.push("page");
-      const entries = [...ids.filter((key) => !key.includes("::")).map((presale) => ({ presale, starred: true })), ...followed.filter((presale) => !ids.includes(presale)).map((presale) => ({ presale, starred: false }))];
-      const items = entries.map(({ presale, starred }) => ({ presale: summary(Number.parseInt(presale.slice(2), 16)), added_ms: 1, starred, followed: followed.includes(presale) }));
+      const items = ids.filter((key) => !key.includes("::")).map((presale) => ({ presale: summary(Number.parseInt(presale.slice(2), 16)), added_ms: 1, starred: true, followed: false }));
       return { status: "ok", body: { items, total: items.length, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } }, httpStatus: 200 };
     },
     set: async (_options, presaleId, on) => {
@@ -49,8 +50,6 @@ function scripted(ids: string[], writes: ApiResult<null>[] = [], followed: strin
     calls,
     log,
     release: () => (release ? release() : (release = () => undefined)),
-    /** What the server holds now (the next page read answers it). */
-    server: { stars: ids, followed },
   };
 }
 
@@ -119,29 +118,39 @@ test("UI-12: a refused star goes back; a full watchlist says so; the card's rows
   assert.equal(await starring, "on");
 });
 
-test("UI-12b (OA-17): the card lists stars then follows; unstarring a followed row keeps it, starring one moves it up", async () => {
-  const { calls, release, server } = scripted([id(1)], [], [id(1), id(2)]);
-  release();
-  const store = new WatchlistStore(options, calls);
+test("a page requested before an unsave cannot restore the removed row", async (t) => {
+  const client = createTestQueryClient();
+  t.after(() => client.clear());
+  const store = new WatchlistStore(options, cachedWatchlistCalls(client));
+  const saved = new Set([1, 2]);
+  const started = Promise.withResolvers<void>();
+  const stale = Promise.withResolvers<void>();
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      saved.delete(input.endsWith(id(1)) ? 1 : 2);
+      return new Response(null, { status: 204 });
+    }
+    if (input.endsWith("/keys")) return Response.json({ keys: [...saved].map(id) });
+    const items = [...saved].map((n) => ({ presale: summary(n), added_ms: 1, starred: true, followed: false }));
+    if (++reads === 2) {
+      started.resolve();
+      await stale.promise;
+    }
+    return Response.json({ items, total: items.length, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+  });
+
   await store.loadIds();
   await store.loadRows();
-  const shown = () => store.getSnapshot().rows?.items.map((item) => [item.presale.presale_id, item.starred, item.followed]);
-  assert.deepEqual(shown(), [[id(1), true, true], [id(2), false, true]]);
   assert.equal(store.getSnapshot().rows?.total, 2);
-  // Unstar 1: still followed, so it stays (counted once) until the read moves it among the follows.
-  server.stars.splice(0);
-  const off = store.toggle({ presale_id: id(1) }, false);
-  assert.deepEqual(shown(), [[id(1), false, true], [id(2), false, true]]);
-  assert.equal(store.getSnapshot().rows?.total, 2);
-  assert.equal(await off, "off");
-  // Star 2 (a follow): it leads at once and is not counted twice.
-  server.stars.push(id(2));
-  const on = store.toggle(summary(2), true);
-  assert.deepEqual(shown()?.[0], [id(2), true, true]);
-  assert.equal(store.getSnapshot().rows?.total, 2);
-  assert.equal(await on, "on");
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(shown(), [[id(2), true, true], [id(1), false, true]]);
+  assert.equal(await store.toggle({ presale_id: id(1) }, false), "off");
+  await started.promise;
+  assert.equal(await store.toggle({ presale_id: id(2) }, false), "off");
+  assert.deepEqual(store.getSnapshot().rows?.items, []);
+  stale.resolve();
+  await settleQueries(client);
+  assert.deepEqual(store.getSnapshot().rows?.items, []);
+  assert.equal(store.getSnapshot().rows?.total, 0);
 });
 
 test("a saved curve coin joins the ids at once but never the card's sale rows", async () => {
@@ -157,36 +166,6 @@ test("a saved curve coin joins the ids at once but never the card's sale rows", 
   assert.deepEqual(store.getSnapshot().rows?.items.map((item) => item.presale.presale_id), [id(1)]);
   assert.equal(store.getSnapshot().rows?.total, 1);
   assert.equal(await pending, "on");
-});
-
-test("UI-12b (OA-17): a presale follow written on the page reaches the card live", async () => {
-  const { calls, release, server, log } = scripted([id(1)], [], [id(2)]);
-  release();
-  const store = new WatchlistStore(options, calls);
-  await store.loadIds();
-  // Before the card asks for rows, a follow changes nothing and reads nothing.
-  store.followChanged(id(3), true);
-  assert.equal(store.getSnapshot().rows, null);
-  await store.loadRows();
-  const shown = () => store.getSnapshot().rows?.items.map((item) => item.presale.presale_id);
-  // Unfollow 2 (not starred): it goes at once.
-  server.followed.splice(0);
-  store.followChanged(id(2), false);
-  assert.deepEqual(shown(), [id(1)]);
-  assert.equal(store.getSnapshot().rows?.total, 1);
-  // Follow 3: it comes with the read that follows the write.
-  server.followed.push(id(3));
-  store.followChanged(id(3), true);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(shown(), [id(1), id(3)]);
-  assert.equal(store.getSnapshot().rows?.total, 2);
-  // Unfollow a starred row: it stays, no longer followed.
-  server.followed.push(id(1));
-  await store.loadRows();
-  server.followed.splice(0, 2);
-  store.followChanged(id(1), false);
-  assert.deepEqual(store.getSnapshot().rows?.items[0] && [store.getSnapshot().rows!.items[0]!.presale.presale_id, store.getSnapshot().rows!.items[0]!.followed], [id(1), false]);
-  assert.ok(log.filter((entry) => entry === "page").length >= 4);
 });
 
 test("UI-12 (§5.5): the watchlist lines and the card", () => {

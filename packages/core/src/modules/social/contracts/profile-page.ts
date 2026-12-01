@@ -32,9 +32,8 @@ import type {
  *   accounts the viewer follows that follow this one, and how many there are.
  *   Schema `schemas/profile-mutuals-response.schema.json`.
  * - `GET /api/social/me/presales` (viewer, primary): the viewer's own presale
- *   positions, watchlist (starred presales, then followed ones not starred;
- *   UI-12, OA-17), sale coins held and vesting schedules, each with its
- *   presale's summary: the profile's holdings card
+ *   positions, watchlist (saved presales), sale coins held and vesting
+ *   schedules, each with its presale's summary: the profile's holdings card
  *   and right column. Each position and coin carries its sale coin's cost
  *   basis and P&L (R3-32, `CostBasisFigures`: the same figures as
  *   `/me/portfolio`). Owner-only, never cached. Schema

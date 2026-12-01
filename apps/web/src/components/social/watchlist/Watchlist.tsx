@@ -10,7 +10,6 @@ import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts
 
 import { signInHref } from "../sign-in-gate";
 import type { AccessTokenSource } from "../viewer-state-client";
-import { useViewerStateStore } from "../ViewerState";
 import { cachedWatchlistCalls } from "./watchlist-cache";
 import { WatchlistStore, type ToggleOutcome, type WatchlistCalls, type WatchlistRows, type WatchlistSnapshot } from "./watchlist-store";
 
@@ -18,8 +17,7 @@ import { WatchlistStore, type ToggleOutcome, type WatchlistCalls, type Watchlist
  * The watchlist in the page (UI-12, OA-11). `SocialShell` mounts the
  * provider once; a signed-in viewer gets a store (a fresh one for another
  * callsign), a visitor none. Stars read the ids once per viewer; the right
- * column's card reads its rows when it mounts, and again after a star or a
- * presale follow changes.
+ * column's card reads its rows when it mounts, and again after a star changes.
  */
 const WatchlistContext = createContext<WatchlistStore | null>(null);
 const NO_TOKEN: AccessTokenSource = () => Promise.resolve(null);
@@ -41,14 +39,6 @@ export function WatchlistProvider({
   useEffect(() => {
     held.store.setOptions({ getAccessToken: getAccessToken ?? NO_TOKEN });
   }, [held.store, getAccessToken]);
-  // The card lists followed presales too (OA-17): every follow written on the page reaches it.
-  const viewerState = useViewerStateStore();
-  useEffect(() => {
-    if (!viewerState) return;
-    return viewerState.subscribeFollowWrites((target, following) => {
-      if (target.kind === "presale") held.store.followChanged(target.presale_id, following);
-    });
-  }, [viewerState, held.store]);
   return <WatchlistContext value={signedIn && held.key === viewerKey ? held.store : null}>{children}</WatchlistContext>;
 }
 
