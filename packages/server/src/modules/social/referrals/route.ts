@@ -1,7 +1,7 @@
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { isReferralCursor } from "@blast/core/modules/social/referrals/contracts.ts";
-import { readReferralInvitees, readReferralSummary } from "./read.ts";
+import { readReferralInvitees, readReferralSummary, readReservedReferralCode } from "./read.ts";
 import { readReferralMonths, readReferralReceipts } from "./revenue.ts";
 
 export function createReferralRoute(kit: SocialRouteKit) {
@@ -11,6 +11,13 @@ export function createReferralRoute(kit: SocialRouteKit) {
       async (context) => {
         const view = new URL(context.request.url).searchParams.get("view");
         const accountId = context.account!.account_id;
+        if (view === "link") {
+          const code = await context.transaction(
+            (social) => readReservedReferralCode(social, accountId),
+            { label: "social.referrals.link" },
+          );
+          return context.json({ referral_code: code ?? null });
+        }
         if (view === "receipts") {
           return context.json(await context.transaction((social) => readReferralReceipts(social, accountId), {
             label: "social.referrals.receipts",
