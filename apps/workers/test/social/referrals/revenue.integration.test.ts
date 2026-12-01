@@ -20,8 +20,9 @@ import {
 import { insertNewAccount } from "@blast/server/modules/social/accounts/creation.ts";
 import { readReferralInviter } from "@blast/server/modules/social/referrals/share-read.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
-import { readReferralMonths } from "@blast/server/modules/social/referrals/revenue.ts";
-import { referralPaymentRecord } from "@blast/server/modules/social/referrals/operator.ts";
+import { readNotificationPage } from "@blast/server/modules/social/notifications/store.ts";
+import { readReferralMonths, readReferralReceipts } from "@blast/server/modules/social/referrals/revenue.ts";
+import { referralPaymentBatch, referralPaymentRecord } from "@blast/server/modules/social/referrals/operator.ts";
 import { parseSocialOperatorInvocation, runSocialOperatorInvocation } from "@blast/server/modules/social/operator/framework.ts";
 import {
   urlAs,
@@ -612,12 +613,14 @@ test(
       "INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES ($1,$2,now())",
       [payoutRecipient, owner],
     );
+    let payoutExecutedAt = Date.now();
     let balanceCoin = USDC_COIN_TYPE;
     let lookupAvailable = true;
     const command = referralPaymentRecord({
       executed: async () => lookupAvailable ? ({
         success: true,
         sender: payoutSender,
+        timestampMs: payoutExecutedAt,
         balanceChanges: [{ address: payoutRecipient, coinType: balanceCoin, amount: "1140000000" }],
       }) : null,
     });
@@ -631,6 +634,9 @@ test(
     await assert.rejects(payment("2026-10"), { code: "OPERATOR_INPUT_INVALID" });
     balanceCoin = quote;
     await assert.rejects(payment("2026-10", impersonator), { code: "OPERATOR_INPUT_INVALID" });
+    payoutExecutedAt -= 60_000;
+    await assert.rejects(payment("2026-10"), { code: "OPERATOR_INPUT_INVALID" });
+    payoutExecutedAt = Date.now();
     const recorded = { month: "2026-10", recipient: payoutRecipient, digest: payoutDigest, amount_atoms: "1140000000" };
     assert.deepEqual((await payment("2026-10")).result, { ...recorded, recorded: true });
     lookupAvailable = false;
@@ -644,6 +650,59 @@ test(
     assert.ok((await readReferralMonths(db, impersonator)).months.every(({ payment }) => payment === null));
     await assert.rejects(web.query("SELECT recipient FROM social_referral_payments"), { code: "42501" });
     await assert.rejects(web.query("DELETE FROM social_referral_payments"), { code: "42501" });
+
+    const secondRecipient = `0x${"61".repeat(32)}`;
+    await admin.query("INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES ($1,$2,now())",
+      [secondRecipient, impersonator]);
+    await admin.query(
+      "INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6) ON CONFLICT DO NOTHING",
+      [USDC_COIN_TYPE],
+    );
+    const batchDigest = "B".repeat(44);
+    const batchExecutedAt = Date.now();
+    const batchCommand = referralPaymentBatch({
+      executed: async () => ({
+        success: true,
+        sender: payoutSender,
+        timestampMs: batchExecutedAt,
+        balanceChanges: [
+          { address: payoutSender, coinType: quote, amount: "-304000000" },
+          { address: payoutRecipient, coinType: quote, amount: "300000000" },
+          { address: payoutRecipient, coinType: USDC_COIN_TYPE, amount: "1000" },
+          { address: secondRecipient, coinType: USDC_COIN_TYPE, amount: "2000" },
+        ],
+      }),
+    });
+    const batch = (month: string, count = "2") => runSocialOperatorInvocation(
+      parseSocialOperatorInvocation([
+        "referral", "record-batch", month, payoutSender, batchDigest, count, "--reason", "Verified distribution",
+      ], [batchCommand]), ADMIN_CONSOLE_OPERATOR, (operation, options) => withTransaction(admin, operation, options),
+    );
+    await assert.rejects(batch("2026-09", "1"), { code: "OPERATOR_INPUT_INVALID" });
+    await assert.rejects(batch("2026-10"), { code: "OPERATOR_CONFLICT" });
+    assert.ok((await readReferralMonths(db, impersonator)).months.every(({ payment }) => payment === null));
+    await admin.query("UPDATE social_account_wallets SET verified_at = $2 WHERE address = $1",
+      [secondRecipient, new Date(batchExecutedAt + 1_000)]);
+    await assert.rejects(batch("2026-09"), { code: "OPERATOR_INPUT_INVALID" });
+    await admin.query("UPDATE social_account_wallets SET verified_at = $2 WHERE address = $1",
+      [secondRecipient, new Date(batchExecutedAt - 1_000)]);
+    assert.deepEqual((await batch("2026-09")).result, {
+      month: "2026-09", digest: batchDigest, recipients: 2, recorded: 2,
+    });
+    await admin.query("DELETE FROM social_account_wallets WHERE address = $1", [secondRecipient]);
+    assert.deepEqual((await batch("2026-09")).result, {
+      month: "2026-09", digest: batchDigest, recipients: 2, recorded: 0,
+    });
+    assert.ok((await readReferralMonths(db, impersonator)).months.every(({ payment }) => payment === null));
+    assert.deepEqual((await readReferralReceipts(db, impersonator)).months.find(({ month }) => month === "2026-09")?.payment, {
+      amount_atoms: "0", digest: batchDigest,
+      assets: [{ coin_type: USDC_COIN_TYPE, amount_atoms: "2000", symbol: "USDC", decimals: 6 }],
+    });
+    const alerts = await readNotificationPage(db, impersonator, { limit: 30, before: null }, Date.now());
+    assert.equal(alerts.unread_count, 1);
+    assert.deepEqual(alerts.items.map(({ kind, title, sub, href }) => ({ kind, title, sub, href })), [
+      { kind: "funded", title: "We contributed your share", sub: "", href: "/invites" },
+    ]);
 
     const november = Date.UTC(2026, 10, 1);
     const nextCurve = objectId("9");

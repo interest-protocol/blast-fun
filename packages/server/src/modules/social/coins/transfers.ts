@@ -167,6 +167,7 @@ export async function logTransfer(social: ModuleTransaction<"social">, row: Tran
 export type ExecutedTransfer = Readonly<{
   success: boolean;
   sender: string;
+  timestampMs?: number | null;
   balanceChanges: readonly Readonly<{ address: string; coinType: string; amount: string }>[];
 }>;
 
