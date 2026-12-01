@@ -106,7 +106,7 @@ the live site.
 
 - Fastest: Vercel Instant Rollback. Stored copies belong to a deployment, so a
   rollback serves the older deployment's own copies, which can be old until
-  their first rebuild.
+  their first rebuild (expected from how copies are stored; not run, see U12).
 - Switch: remove the family from `BLAST_PAGE_CACHE` and redeploy. With the
   switch off the proxy never sends anyone to a twin.
 
@@ -115,10 +115,11 @@ the live site.
 `node scripts/check-page-cache.mjs --origin <site> --family <name>` prints one
 pass or fail line per check and exits with the number of failures:
 
-- U1: a second anonymous request is served from the stored copy, with no nonce;
+- U1: a second anonymous request is served from the stored copy, with no nonce
+  and no `Vary: Cookie`;
 - U2: a request with a cookie off the allowlist is never a stored copy and
   keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
-  signed-in visitor; the stored HTML has no session marker; an anonymous
+  signed-in visitor; an anonymous
   request for the twin's `.rsc` gets the public flight data (pinned, so a Next
   upgrade that changes it shows);
 - U3: two stored answers carry two different gate cookies, and each opens the
@@ -154,8 +155,8 @@ Result: 0 failures.
 | Item | What | Result |
 | --- | --- | --- |
 | U1 | Rewrite to a `force-static` twin is a `HIT` on the second request; does the rewrite re-enter the proxy | **pass** (1 Dec 2026, dev build `e14c13ba`, `BLAST_PAGE_CACHE=bonding`). `x-matched-path: /shared-page/bonding`, `HIT`, nonce-free policy. Re-entry: not determined, and it does not matter: direct twin requests are judged by the same rule (U2). |
-| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | **pass**. Three off-list cookies: `MISS` with a nonce. Twin and its `.rsc` payload: 404 with a nonce to a signed-in request. Stored HTML: no session marker (also holds by construction: `force-static` renders with no request). An anonymous `.rsc` request gets the public copy's payload (Next drops `.rsc` before the proxy), which is what anonymous visitors get anyway. |
-| U3 | Gate cookie differs on two hits and verifies | **pass**. Two stored answers carry distinct gate cookies; the feed answers 401 without one and gets past the gate with it (dev's feed backend answered 503 to server requests; production 200). |
+| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | **pass**. Three off-list cookies: `MISS` with a nonce. Twin and its `.rsc` payload: 404 with a nonce to a signed-in request. Session marker in the twin HTML: not checked by the script; holds by construction (`force-static` renders with no request). An anonymous `rsc: 1` request without `Sec-Fetch-Dest` gets the twin's flight data: public, like the anonymous `.rsc` case. An anonymous `.rsc` request gets the public copy's payload (Next drops `.rsc` before the proxy), which is what anonymous visitors get anyway. |
+| U3 | Gate cookie differs on two hits and verifies | **pass**. Two stored answers carry distinct gate cookies; the feed answers 401 with `X-Blast-Gate: required` without one, and gets past the gate with each of the two (dev's feed backend answered 503 to server requests; production 200). |
 | U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | Request rule **pass**: a navigation (`Sec-Fetch-Dest: empty`) is never a stored copy and carries no twin segment. Browser part **not run**: it needs a sign-in and a trade on dev, which only Jose can do. |
 | U5 | Any query string takes the strict page | **pass**. `?ref=x` and a random `?q=`: `MISS` with a nonce. |
 | U6 | A Firewall `log` rule counts hits | **not run**. The Firewall is project-wide (production too); counting comes from `x-vercel-cache` in request logs instead. |

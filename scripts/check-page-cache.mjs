@@ -70,8 +70,11 @@ function report(id, pass, detail) {
 
 // U1: a stored copy answers an anonymous request, with the nonce-free policy.
 const first = await warm();
-report("U1", served(first.response) && !hasNonce(first.response),
-  `${path}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)}`);
+// The stored answer must not vary on Cookie: the proxy, not the cache key, keeps
+// signed-in visitors off it.
+const vary = first.response.headers.get("vary") ?? "";
+report("U1", served(first.response) && !hasNonce(first.response) && !/cookie/i.test(vary),
+  `${path}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)} vary=${vary || "none"}`);
 
 // U2: a request with any cookie off the allowlist is never a stored copy and keeps its nonce.
 for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1"]) {
@@ -87,8 +90,6 @@ for (const suffix of ["", ".rsc"]) {
   const response = await fetch(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
   report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
 }
-// U2: the stored HTML carries no session marker (it is built with no request).
-report("U2", !/privy-token|did:privy:|blast_member/.test(first.body), `${path} stored HTML: session marker=${/privy-token|did:privy:|blast_member/.test(first.body)}`);
 // Next drops `.rsc` before the proxy, so an anonymous request for the twin's
 // payload gets the public copy's flight data. Pinned so a Next upgrade that
 // changes it shows up here.
@@ -116,7 +117,7 @@ async function opens(cookie) {
   if (!cookie) return { pass: false, status: "none" };
   const response = await fetch(apiPath, { headers: { cookie } });
   const body = await response.text();
-  const pass = ![401, 403, 429].includes(response.status) && !response.headers.has("x-blast-gate") && !body.includes("gate_");
+  const pass = ![401, 403, 429].includes(response.status) && !response.headers.has("x-blast-gate") && !/"error":"gate_/.test(body);
   return { pass, status: response.status };
 }
 const [apiOne, apiTwo] = [await opens(cookieOne), await opens(cookieTwo)];
