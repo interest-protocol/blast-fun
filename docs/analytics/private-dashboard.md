@@ -32,6 +32,7 @@ The local server reads only these runtime values:
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
 | ANALYTICS_DASHBOARD_ORIGIN          | Exact HTTPS origin, without credentials, path, query or fragment                    |
 | ANALYTICS_SESSION_KEY               | Canonical base64url encoding of a random 32-byte AES key                            |
+| ANALYTICS_TEAM_PASSWORD_SHA256      | Optional lowercase SHA-256 digest of a random 32-byte base64url team password       |
 | ANALYTICS_API_URL                   | Optional HTTPS origin of the legacy private aggregate API                           |
 | ANALYTICS_API_TOKEN                 | Token required with the legacy aggregate API URL                                    |
 | ANALYTICS_ACCESS_DATABASE_URL       | Direct warehouse login granted only blast_analytics_access; remote TLS verify-full  |
@@ -44,7 +45,13 @@ Configuration and operational errors use fixed messages. Never log the values,
 access codes, hashes or cookies. Neither database availability nor API availability
 is needed by public `GET /live`; it certifies process liveness only.
 
-Access codes come from the existing operator-only warehouse mint function. They
+The reusable team password is a base64url encoding of 32 random bytes. Set only
+its SHA-256 digest as a production secret. A matching password opens a session
+without querying the warehouse. It works again after sign-out or session expiry
+and remains valid until the digest is replaced and the application redeployed.
+Existing sessions expire within four hours.
+
+One-time recovery codes come from the existing operator-only warehouse mint function. They
 contain 256 random bits and expire after one database hour. The dashboard hashes
 the submitted code once and calls the existing atomic redemption function. Its
 login role has no table, mint or aggregate-read rights. The encrypted session

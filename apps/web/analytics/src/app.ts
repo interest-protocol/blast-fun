@@ -38,6 +38,7 @@ export function createDashboard(environment: NodeJS.ProcessEnv) {
   };
   const access = createAccessRedeemer(
     environment.ANALYTICS_ACCESS_DATABASE_URL ?? "",
+    environment.ANALYTICS_TEAM_PASSWORD_SHA256,
   );
   return {
     handler: createDashboardHandler(config, load, access.redeem, {

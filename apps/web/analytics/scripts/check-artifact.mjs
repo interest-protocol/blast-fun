@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,6 +50,7 @@ try {
     output += value;
   });
   assert.equal((await once(child, "exit"))[0], 0, output);
+  const teamPassword = randomBytes(32).toString("base64url");
   child = spawn(process.execPath, ["src/server.ts"], {
     cwd: scratch,
     stdio: "pipe",
@@ -58,6 +60,9 @@ try {
       PORT: String(port),
       ANALYTICS_DASHBOARD_ORIGIN: `http://127.0.0.1:${port}`,
       ANALYTICS_SESSION_KEY: Buffer.alloc(32, 7).toString("base64url"),
+      ANALYTICS_TEAM_PASSWORD_SHA256: createHash("sha256")
+        .update(teamPassword)
+        .digest("hex"),
       ANALYTICS_API_URL: "http://127.0.0.1:1",
       ANALYTICS_OVERVIEW_TOKEN: "artifact-fixture-token-32-characters",
       ANALYTICS_API_TOKEN: "artifact-fixture-token-32-characters",
@@ -79,7 +84,7 @@ try {
   const signIn = await fetch(`http://127.0.0.1:${port}/`);
   if (signIn.status !== 200)
     throw new Error("Standalone sign-in must return 200");
-  assert.match(await signIn.text(), /One-time password/);
+  assert.match(await signIn.text(), /Team password/);
   assert.equal(
     (await fetch(`http://127.0.0.1:${port}/api/summary`)).status,
     401,
@@ -97,8 +102,32 @@ try {
     (await fetch(`http://127.0.0.1:${port}/fonts/geist.woff2`)).status,
     200,
   );
+  const origin = `http://127.0.0.1:${port}`;
+  const signInWith = (password) =>
+    fetch(origin + "/auth/login", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ password }).toString(),
+      redirect: "manual",
+    });
+  const otherPassword =
+    (teamPassword[0] === "A" ? "B" : "A") + teamPassword.slice(1);
+  const denied = await signInWith(otherPassword);
+  assert.equal(denied.status, 503);
+  assert.equal(denied.headers.get("set-cookie"), null);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const login = await signInWith(teamPassword);
+    assert.equal(login.status, 303);
+    assert.equal(login.headers.get("location"), "/");
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const page = await fetch(origin, { headers: { Cookie: cookie } });
+    assert.match(await page.text(), /Total trading volume/);
+  }
   console.log(
-    "PASS: isolated prepared artifact starts and gates private content without workspace paths or a database",
+    "PASS: isolated artifact protects private content and accepts the team password twice without database access",
   );
 } finally {
   if (child && child.exitCode === null) {
