@@ -42,18 +42,11 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   compact?: boolean;
   metadataInChart?: boolean;
 }>) {
-  const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return (
     <div className={styles.identity} data-coin-identity="" data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark coin={coin} size={55} /></span>
       <PageHeader
-        title={<span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-          {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
-          <small className="coinNamed">
-            {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
-            {mark}
-          </small>
-        </span>}
+        title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
           {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} /></>}
@@ -62,6 +55,17 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}
     </div>
   );
+}
+
+function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
+  const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
+  return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
+    <small className="coinNamed">
+      {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
+      {mark}
+    </small>
+  </span>;
 }
 
 type NumberTiming = Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }>;
