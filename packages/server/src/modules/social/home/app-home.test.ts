@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { appHomeColumns, linksOf, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
+import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
+
+const bounds = { clockMs: 10_000_000 };
+const active = { breadth: 1, activity: 1, recency: 1, volume: 1 };
+const facts = { presale_id: null, tracked_pool_only: false, verified_team: false, venue: "cetus", pool_id: "0xpool" };
+const curve = (coinType: string, progressBps: number | null, launchedMs: number, over: Partial<Candidate> = {}) => ({
+  coinType, score: 0, inputs: active, latestMs: null, launchedMs, progressBps,
+  facts: { ...facts, coin_type: coinType, lifecycle: "live", curve_lifecycle: progressBps === 10_000 ? "migration_ready" : "live" },
+  ...over,
+}) as unknown as Candidate;
+const traded = (coinType: string, score: number, over: Record<string, unknown> = {}) => ({
+  coinType, score, inputs: active, latestMs: 1, launchedMs: 1, progressBps: null,
+  facts: { ...facts, coin_type: coinType, lifecycle: "migrated", curve_lifecycle: "migrated", ...over },
+}) as unknown as Candidate;
+const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
+const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
+
+test("columns split live curves at 40 %, order each column, keep 20 rows and leave presales out", () => {
+  // 25 live curves under the cut, launched 1..25: New keeps the 20 newest.
+  const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
+  const columns = appHomeColumns({
+    new: base([...fresh, curve("at-cut", 4_000, 99), curve("unknown-target", null, 98)]),
+    almost: base([
+      curve("under-cut", 3_999, 1),
+      curve("at-cut", 4_000, 99, { recentlyTraded: true }),
+      curve("ready", 10_000, 2),
+      curve("almost", 9_900, 3),
+    ]),
+    all: base([
+      traded("low", 10),
+      traded("high", 90),
+      curve("live", 9_000, 5),
+      traded("presale", 99, { presale_id: "0xsale", lifecycle: "open", curve_lifecycle: null }),
+      traded("catalog", 95, { tracked_pool_only: true, curve_lifecycle: null }),
+    ]),
+  }, "1h");
+  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
+  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut"], "a recently traded curve does not jump the progress order");
+  assert.deepEqual(names(columns.graduated), ["high", "low"]);
+});
+
+test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
+  assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
+  assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
+  assert.equal(parseAppHomeWindow(new URLSearchParams("")), "1h");
+  for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest"]) {
+    assert.throws(() => parseAppHomeWindow(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
+  }
+});
+
+test("links: the creator's own first, else the on-chain description's https links; junk is dropped", () => {
+  const description = `A coin||${JSON.stringify({ twitter: "https://x.com/chain", telegram: "http://t.me/insecure", website: "https://chain.example/" })}`;
+  assert.deepEqual(linksOf({ site: "https://own.example/", x_handle: "@own_handle", telegram: "", description }), {
+    x: "https://x.com/own_handle", telegram: null, website: "https://own.example/",
+  });
+  assert.deepEqual(linksOf({ site: null, x_handle: "not a handle!", telegram: null, description }), {
+    x: "https://x.com/chain", telegram: null, website: "https://chain.example/",
+  });
+});

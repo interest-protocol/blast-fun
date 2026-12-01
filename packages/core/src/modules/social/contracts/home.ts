@@ -142,12 +142,19 @@ export function withHomeDiscoverDetails(path: string): string {
   return `${withHomeMarketDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
 }
 
-/** The activity window every count, total and preview is scoped to. */
-export const HOME_WINDOWS = ["1h", "24h"] as const;
+/**
+ * The activity window every count, total and preview is scoped to. `5m` and
+ * `6h` serve the app Home (`APP_HOME_PATH`); the social Home's picker offers
+ * only `HOME_V1_WINDOWS`.
+ */
+export const HOME_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindow = (typeof HOME_WINDOWS)[number];
-export const HOME_DEFAULT_WINDOW: HomeWindow = "24h";
+export const HOME_DEFAULT_WINDOW: HomeV1Window = "24h";
 export const HOME_WINDOW_MS: Readonly<Record<HomeWindow, number>> =
-  Object.freeze({ "1h": 3_600_000, "24h": 86_400_000 });
+  Object.freeze({ "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 });
+/** The windows the social Home's picker offers. */
+export const HOME_V1_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeWindow[];
+export type HomeV1Window = (typeof HOME_V1_WINDOWS)[number];
 
 export const homeWindowSchema = z.enum(HOME_WINDOWS);
 

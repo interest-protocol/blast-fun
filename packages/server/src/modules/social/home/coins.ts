@@ -629,7 +629,7 @@ const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) 
  * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
  * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
  */
-const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
+export const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
   facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
@@ -645,7 +645,7 @@ const saleFieldsOf = (facts: FactsRow, savers: number | undefined) => facts.pres
 };
 
 /** Whether the coin carries the Known deployer badge: a verified team, or a Blast v1 coin marked as one. Discover's `known_deployer` filter reads the same value. */
-const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
+export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
 
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
@@ -784,7 +784,8 @@ function saleTractionOf(facts: FactsRow, commits: WindowCountsRow | undefined, w
     latestCommitMs: commits?.latest_ms == null ? null : Number(commits.latest_ms),
     allCommitters: Number(facts.participants) || 0,
     savers: facts.savers ?? 0,
-    saversGained: (window === "1h" ? facts.savers_1h : facts.savers_24h) ?? 0,
+    // The facts count savers over 1h and 24h only: a shorter window reads the smallest one that covers it.
+    saversGained: (HOME_WINDOW_MS[window] <= HOME_WINDOW_MS["1h"] ? facts.savers_1h : facts.savers_24h) ?? 0,
   };
 }
 
