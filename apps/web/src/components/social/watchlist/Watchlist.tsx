@@ -17,7 +17,7 @@ import { WatchlistStore, type ToggleOutcome, type WatchlistCalls, type Watchlist
 /**
  * The watchlist in the page (UI-12, OA-11). `SocialShell` mounts the
  * provider once; a signed-in viewer gets a store (a fresh one for another
- * callsign), a visitor none. Stars read the ids once per viewer; the right
+ * session or account), a visitor none. Stars read the ids once per viewer; the right
  * column's card reads its rows when it mounts, and again after a star changes.
  */
 const WatchlistContext = createContext<WatchlistStore | null>(null);

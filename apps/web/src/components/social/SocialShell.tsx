@@ -80,6 +80,7 @@ function SocialShellContent({
   const viewer = useSocialViewer();
   const { account, status, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
+  const watchlistViewerKey = viewer.signedIn ? JSON.stringify([viewer.sessionIdentity ?? "", shellViewer?.accountId ?? viewer.callsign ?? ""]) : "";
   const headerSession = useHeaderSession(initialSession, {
     signedIn: viewer.signedIn,
     viewer: shellViewer,
@@ -118,7 +119,7 @@ function SocialShellContent({
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
-    <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={viewer.callsign ?? ""}>
+    <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>
     <AppShell

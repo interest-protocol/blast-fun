@@ -295,7 +295,14 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
       >
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
-        {folded && watch ? <BlastMenuItem className={cx("discovery-option")} closeOnClick disabled={watch.pending} onClick={watch.toggle}>{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
+        {folded && watch ? <BlastMenuItem
+          aria-busy={watch.pending || undefined}
+          aria-label={watch.pending ? saleWatchPendingLabel(watch) : undefined}
+          className={cx("discovery-option")}
+          closeOnClick
+          disabled={watch.pending}
+          onClick={watch.toggle}
+        >{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
@@ -304,10 +311,25 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
+function saleWatchPendingLabel(watch: SaleWatch): string {
+  return watch.on ? "Adding to watchlist" : "Removing from watchlist";
+}
+
 function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
   if (!watch) return null;
   const label = watch.on ? "On your watchlist" : "Add to watchlist";
-  return <IconButton aria-label={label} aria-pressed={watch.on} className={cx("watchlist", folds && "not-phone")} disabled={watch.pending} onClick={watch.toggle} size="touch" title={label} variant="secondary">
+  const pendingLabel = saleWatchPendingLabel(watch);
+  return <IconButton
+    aria-label={watch.pending ? pendingLabel : label}
+    aria-pressed={watch.on}
+    className={cx("watchlist", folds && "not-phone")}
+    loading={watch.pending === true}
+    loadingLabel={pendingLabel}
+    onClick={watch.toggle}
+    size="touch"
+    title={label}
+    variant="secondary"
+  >
     <StarIcon />
   </IconButton>;
 }
