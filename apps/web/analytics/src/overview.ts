@@ -5,6 +5,9 @@ const endpoint =
 const dayMs = 86_400_000;
 const date = z.iso.date();
 const atoms = z.string().regex(/^(0|[1-9][0-9]{0,80})$/);
+const revenueAsset = z
+  .string()
+  .regex(/^sui:0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/);
 const coin = z
   .string()
   .regex(/^0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/);
@@ -26,15 +29,21 @@ const overview = z
         z.object({
           days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
           published_days: z.number().int().min(0).max(30),
-          assets: z.record(
-            z
-              .string()
-              .regex(/^sui:0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/),
-            atoms.nullable(),
-          ),
+          assets: z.record(revenueAsset, atoms.nullable()),
+          asset_ranges: z
+            .record(revenueAsset, z.object({ lower: atoms, upper: atoms }))
+            .optional(),
         }),
       )
       .length(3),
+    recorded_accounts: z
+      .object({
+        daily: z.int().nonnegative(),
+        weekly: z.int().nonnegative(),
+        monthly: z.int().nonnegative(),
+        unique: z.int().nonnegative(),
+      })
+      .nullish(),
   })
   .refine(({ revenue }) =>
     revenue.every(
@@ -87,7 +96,12 @@ export function createOverviewReader(
     const ready =
       report.revenue[0]?.published_days === 1 &&
       report.trade_volume.recent_days[0]?.date === expected;
-    cached = { report, day, until: ready ? day + dayMs : now() + 10 * 60_000 };
+    const until = ready
+      ? report.recorded_accounts === null
+        ? Math.min(day + dayMs, now() + 60 * 60_000)
+        : day + dayMs
+      : now() + 10 * 60_000;
+    cached = { report, day, until };
     return report;
   }
 

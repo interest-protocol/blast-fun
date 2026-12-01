@@ -72,6 +72,33 @@ test("incomplete days are retried on demand after ten minutes", async () => {
   assert.equal(reads, 2);
 });
 
+test("preserves private counts and revenue ranges, and retries missing account data hourly", async () => {
+  let at = Date.parse("2026-12-01T04:30:00Z");
+  let reads = 0;
+  const through = "2026-11-30";
+  const counts = { daily: 8, weekly: 12, monthly: 28, unique: 40 };
+  const report = snapshot(through);
+  const range = { [`sui:${sui}`]: { lower: "42", upper: "55" } };
+  const revenue = report.revenue.map((period) =>
+    period.days === 30 ? { ...period, asset_ranges: range } : period,
+  );
+  const read = createOverviewReader(token, {
+    now: () => at,
+    fetcher: async () =>
+      Response.json({
+        ...report,
+        revenue,
+        recorded_accounts: ++reads === 1 ? null : counts,
+      }),
+  });
+  assert.deepEqual((await read()).revenue[2]?.asset_ranges, range);
+  at += 3_599_999;
+  assert.equal((await read()).recorded_accounts, null);
+  at += 1;
+  assert.deepEqual((await read()).recorded_accounts, counts);
+  assert.equal(reads, 2);
+});
+
 test("refuses an outdated or oversized summary and can retry", async () => {
   const responses = [
     Response.json(snapshot("2026-11-29")),

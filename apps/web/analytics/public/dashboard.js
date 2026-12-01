@@ -76,20 +76,35 @@ function insertRevenueRow(body, asset, periods) {
   heading.scope = "row";
   heading.textContent = asset.label;
   row.append(heading);
-  for (const { assets, days, published_days } of periods) {
+  for (const { assets, asset_ranges, days, published_days } of periods) {
     const cell = row.insertCell();
-    const amounts = Object.entries(assets)
-      .filter(([id]) => nativeAssets.get(id.slice(4)) === asset)
-      .map(([, amount]) => amount);
+    const amounts = Object.entries(assets).filter(
+      ([id]) => nativeAssets.get(id.slice(4)) === asset,
+    );
     if (
-      amounts.includes(null) ||
-      (!amounts.length && days !== published_days)
+      (!amounts.length && days !== published_days) ||
+      amounts.some(([id, amount]) => amount === null && !asset_ranges?.[id])
     ) {
       cell.textContent = "Unavailable";
       continue;
     }
-    const total = amounts.reduce((sum, amount) => sum + BigInt(amount), 0n);
-    cell.textContent = decimal(nativeAmount(String(total), asset.scale));
+    let lower = 0n;
+    let upper = 0n;
+    for (const [id, amount] of amounts) {
+      lower += BigInt(amount ?? asset_ranges[id].lower);
+      upper += BigInt(amount ?? asset_ranges[id].upper);
+    }
+    if (lower === upper) {
+      cell.textContent = decimal(nativeAmount(String(lower), asset.scale));
+      continue;
+    }
+    const cent = 10n ** BigInt(asset.scale - 2);
+    const displayLower = decimal(nativeAmount(String(lower / cent), 2));
+    const displayUpper = decimal(
+      nativeAmount(String((upper + cent - 1n) / cent), 2),
+    );
+    cell.textContent = `${displayLower}–${displayUpper}`;
+    cell.dataset.estimate = "true";
   }
 }
 
@@ -105,15 +120,17 @@ function renderRevenue({ through, revenue: periods }) {
     );
   }
   const published = periods.some(({ published_days }) => published_days > 0);
+  byId("revenue-scroll").hidden = !published;
+  if (published) {
+    for (const asset of currencies) insertRevenueRow(body, asset, periods);
+  }
+  const estimated = body.querySelector("[data-estimate]");
   text(
     "revenue-status",
     published
-      ? `Reported through ${through} UTC`
+      ? `Through ${through} UTC${estimated ? " · Ranges reflect pending partner payouts" : ""}`
       : "Revenue is awaiting publication.",
   );
-  byId("revenue-scroll").hidden = !published;
-  if (!published) return;
-  for (const asset of currencies) insertRevenueRow(body, asset, periods);
 }
 
 function groupVolume(entries) {
@@ -273,6 +290,51 @@ async function drawChart(asset) {
     text("chart-note", "Chart unavailable. Daily values are below.");
   }
 }
+function renderAccounts(data) {
+  const activity = data.accountActivity;
+  const recorded = data.recorded_accounts;
+  const active = activity
+    ? {
+        daily: activity.dau24h,
+        weekly: activity.wau7d,
+        monthly: activity.mau30d,
+      }
+    : recorded;
+  const metrics = {
+    "account-dau": active?.daily,
+    "account-wau": active?.weekly,
+    "account-mau": active?.monthly,
+    "account-unique": recorded?.unique ?? activity?.uniqueSinceCollection,
+  };
+  text(
+    "account-unique-period",
+    !recorded && activity
+      ? "Since account collection began"
+      : "All registered accounts",
+  );
+  text("account-daily-period", activity ? "Last 24 hours" : "Last full day");
+  for (const [id, value] of Object.entries(metrics))
+    valueInto(
+      byId(id),
+      value,
+      byId(id).previousElementSibling?.textContent ?? id,
+    );
+  if (activity) {
+    const details = [`Since ${activity.collectionStartedAt.slice(0, 10)}`];
+    if (data.accountStale) details.push("Stale");
+    if (activity.partial30d) details.push("Partial coverage");
+    if (activity.wau7d === undefined) details.push("Weekly count pending");
+    text("account-status", details.join(" · "));
+  } else {
+    text(
+      "account-status",
+      recorded
+        ? `Based on sign-ups and recorded actions · Through ${data.through} UTC`
+        : "Account counts are temporarily unavailable.",
+    );
+  }
+}
+
 function render(data) {
   snapshot = data;
   volume = {
@@ -282,25 +344,7 @@ function render(data) {
       totals: groupVolume(day),
     })),
   };
-  const metrics = {
-    "account-dau": data.accountActivity?.dau24h,
-    "account-wau": data.accountActivity?.wau7d,
-    "account-mau": data.accountActivity?.mau30d,
-    "account-unique": data.accountActivity?.uniqueSinceCollection,
-  };
-  for (const [id, value] of Object.entries(metrics))
-    valueInto(
-      byId(id),
-      value,
-      byId(id).previousElementSibling?.textContent ?? id,
-    );
-  const activity = data.accountActivity;
-  text(
-    "account-status",
-    activity
-      ? `Since ${activity.collectionStartedAt.slice(0, 10)}${data.accountStale ? " · Stale" : ""}${activity.partial30d ? " · Partial coverage" : ""}${activity.wau7d === undefined ? " · Weekly count pending" : ""}`
-      : "No account activity report available.",
-  );
+  renderAccounts(data);
   const yesterday = data.trade_volume.recent_days[0]?.date === data.through;
   const status =
     yesterday && data.revenue[0].published_days === 1
