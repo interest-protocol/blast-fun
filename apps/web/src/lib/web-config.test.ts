@@ -58,6 +58,8 @@ test("production parses every server setting the web process uses", () => {
   assert.equal(config.signingChain?.network, "mainnet");
   assert.equal(config.presaleDeployment.status, "ready");
   assert.equal(config.development, false);
+  assert.equal(config.building, false);
+  assert.equal(parseWebConfig({ ...production, NEXT_PHASE: "phase-production-build" }).building, true);
 });
 
 // This fails if production boots without one of its five required values, or

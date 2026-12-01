@@ -7,8 +7,8 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { apiGateVerdict } from "#web/lib/web-security/api-gate.ts";
 import type { GateConfig } from "#web/lib/web-config.ts";
-import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
-import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
+import { backendFirstPartyRead, backendSharedPageRead } from "#web/modules/partner-api/v1/relay.ts";
+import { backendPrivateServerRead, backendSharedPageServerRead } from "@blast/server/private/relay.ts";
 import { boundedPageText } from "#web/lib/backend-api/private-page-read.ts";
 import {
   parseDiscoveryResponse,
@@ -150,6 +150,15 @@ export const readBondingHeroFromBackend = bondingHeroRead({
   headers: async () => new Headers(await headers()),
   publicRelay: backendFirstPartyRead,
   privateRelay: backendPrivateServerRead,
+  deadlineMs: 2_000,
+});
+
+/** The hero of the shared `/bonding` copy: no visitor, so no request headers (docs/security/page-cache.md). */
+export const readSharedBondingHero = bondingHeroRead({
+  origin: SITE_ORIGIN,
+  headers: async () => new Headers(),
+  publicRelay: backendSharedPageRead,
+  privateRelay: backendSharedPageServerRead,
   deadlineMs: 2_000,
 });
 

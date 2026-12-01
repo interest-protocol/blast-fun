@@ -60,8 +60,10 @@ function assertPlainSources(sources: readonly string[]): void {
 
 /**
  * `nonce: null` is for prerendered pages, which cannot carry a per-request
- * nonce, so they allow inline scripts and styles. Only pages built entirely
- * from source content (the legal pages) may use it. Inline sources replace
+ * nonce, so they allow inline scripts and styles: the legal pages, and the
+ * shared page copies while their family is switched on (`BLAST_PAGE_CACHE`,
+ * docs/security/page-cache.md), which show user text under React's escaping
+ * by an owner decision of 1 Dec 2026. Inline sources replace
  * the nonce in script-src and style-src, and allow style attributes; every
  * other directive is the same.
  */

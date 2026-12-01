@@ -64,6 +64,13 @@ scrolling, viewports and keyboard handling.
   Chrome, Edge and Firefox 111+ and Safari 16.4+.
 - Record `Modern Web Guidance: <guide ids used>` or `none` in the PR.
 
+## Shared page copies
+
+A twin route under `src/app/**/shared-page/` is a stored copy many visitors
+get. It must not read viewer data, cookies, request headers or the query; its
+backend reads sign `SHARED_RENDER_ADDRESS`. See
+[page cache](../../docs/security/page-cache.md).
+
 ## Loading UI
 
 Use shared skeletons for pending content and `LoadingIndicator` with
