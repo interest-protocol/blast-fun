@@ -75,11 +75,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const checked = useRef(false);
-  const contextRetry = useRef(new ContextRetry());
+  const [contextRetry] = useState(() => new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
   const change = (choice: ChartControls) => {
     entryRange.picked();
-    contextRetry.current.cancel();
+    contextRetry.cancel();
     inspectedRef.current = true;
     pendingRange.current = null;
     stream.current?.stop();
@@ -98,7 +98,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const fitContext = useEffectEvent(async (section: Section<ChartCandlePage>, currentSection: () => Section<ChartCandlePage> | null) => {
     if (inspectedRef.current || section.state !== "available") return;
     const now = Date.now();
-    if (contextRetry.current.blocks(checked.current, now, [section])) return;
+    if (contextRetry.blocks(checked.current, now, [section])) return;
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
     const wide = pendingRange.current ?? entryRange.step(controls, [section]);
     pendingRange.current = wide;
@@ -117,7 +117,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (!current) return;
     if (!chosen && !contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now(), width)) return;
     if (!canWidenPool(read.section, current)) {
-      if (contextRetry.current.defer(snapshot.pools, new Map([[poolKey, current]]), Date.now())) pendingRange.current = wide;
+      if (contextRetry.defer(snapshot.pools, new Map([[poolKey, current]]), Date.now())) pendingRange.current = wide;
       return;
     }
     stream.current?.stop();
@@ -175,7 +175,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
     const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
-      contextRetry.current.resized();
+      contextRetry.resized();
       checked.current = false;
       inspect();
     });
@@ -184,7 +184,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
       if (stream.current === client) stream.current = null;
       client.stop();
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry]);
 
   if (unknown) return frame(uncovered);
   const view = <div ref={host} className={styles.chartHost} {...gestures}><ChartView

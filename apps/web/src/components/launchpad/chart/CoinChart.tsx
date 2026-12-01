@@ -68,12 +68,12 @@ export function CoinChart({
   const entryRange = useEntryRange();
   const pendingRange = useRef<ChartControls | null>(null);
   const densityChecked = useRef(false);
-  const contextRetry = useRef(new ContextRetry());
+  const [contextRetry] = useState(() => new ContextRetry());
   const host = useRef<HTMLDivElement>(null);
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const change = (choice: ChartControls) => {
     entryRange.picked();
-    contextRetry.current.cancel();
+    contextRetry.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
     stream.current?.stop();
@@ -88,13 +88,13 @@ export function CoinChart({
     if (reads.size < pools.length || inspectedRef.current) return;
     const sections = [...reads.values()];
     const now = Date.now();
-    if (contextRetry.current.blocks(densityChecked.current, now, sections)) return;
+    if (contextRetry.blocks(densityChecked.current, now, sections)) return;
     const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
     const wide = pendingRange.current ?? entryRange.step(controls, sections);
     pendingRange.current = wide;
     let next = wide && resolveAuto(wide);
     if (!next && (!compact || chosen || sections.some(section => section.state === "unavailable" || section.state === "stale"))) return;
-    next ||= contextReadControls(sections, controls, now, width);
+    next = next || contextReadControls(sections, controls, now, width);
     densityChecked.current = true;
     if (!next) return;
     const route = { ...source, venuePoolKey, migration: committed ?? known.current };
@@ -109,7 +109,7 @@ export function CoinChart({
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) {
-      if (contextRetry.current.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
+      if (contextRetry.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
       return;
     }
     stream.current?.stop();
@@ -173,7 +173,7 @@ export function CoinChart({
     client.start(seed?.pools);
     const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
       if (inspectedRef.current) return;
-      contextRetry.current.resized();
+      contextRetry.resized();
       densityChecked.current = false;
       inspectDensity();
     });
@@ -182,7 +182,7 @@ export function CoinChart({
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef]);
+  }, [coinType, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry]);
 
   const refresh = () => {
     setPending(true);
