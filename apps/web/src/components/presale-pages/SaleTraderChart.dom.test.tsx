@@ -149,7 +149,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const trades: PersonTrade[] = [
     { ...trade, id: "profile", address: null, profile: { callsign: "maralin", avatarUrl: null } },
     { ...trade, id: "wallet", address },
-    ...["a", "b", "c"].map((digit, index) => ({ ...trade, id: digit, address: `0x${digit.repeat(64)}`, timestampMs: at + index + 1 })),
+    ...["a", "b", "c", "d", "e", "1", "2", "3"].map((digit, index) => ({ ...trade, id: digit, address: `0x${digit.repeat(64)}`, timestampMs: at + index + 1 })),
   ];
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
@@ -186,7 +186,15 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const refreshedTrades: PersonTrade[] = [...trades, { ...trade, id: "recent", address: recent, timestampMs: at + 1 }];
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
+  const initialLabel = group.getAttribute("aria-label");
+  assert.match(initialLabel ?? "", /^\+10,/);
   copy.focus();
+  await show(trades.slice(0, -1));
+  await waitFor(() => group.getAttribute("aria-label")?.startsWith("+9,"), "the live group count", 2_000);
+  assert.deepEqual(wallets(), initialWallets, "the open wallet list stays stable when the marker shrinks");
+  assert.equal(document.activeElement, copy);
+  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 more traders/);
+
   await show(refreshedTrades);
   assert.deepEqual(wallets(), initialWallets);
   assert.equal(document.activeElement, copy);

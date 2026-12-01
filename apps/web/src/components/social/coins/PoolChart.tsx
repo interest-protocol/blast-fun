@@ -113,11 +113,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     const read = snapshot.pools[0]![1];
     const current = currentSection();
     if (!current) return;
-    if (!contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now())) return;
     if (!canWidenPool(read.section, current)) {
       if (contextRetry.defer(snapshot.pools, new Map([[poolKey, current]]), Date.now())) pendingRange.current = wide;
       return;
     }
+    if (!contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now())) return;
     stream.current?.stop();
     stream.current = null;
     setState(afterChartSourceRead(initialChart(snapshot.key, true), snapshot.key, "venue", read.section, null));

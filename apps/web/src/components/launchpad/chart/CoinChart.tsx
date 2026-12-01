@@ -102,13 +102,13 @@ export function CoinChart({
     if (!candidate) return;
     const returnedPools = new Set(candidate.pools.map(([pool]) => pool));
     if (pools.some(pool => !returnedPools.has(pool))) return;
-    if (!contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now())) return;
     const marker = committed ?? known.current;
     if (marker && !sameChartMigration(marker, route.migration)) return;
     if (!candidate.pools.every(([pool, read]) => canWidenPool(read.section, reads.get(pool)))) {
       if (contextRetry.defer(candidate.pools, reads, Date.now())) pendingRange.current = wide;
       return;
     }
+    if (!contextImproves(snapshotTrades(candidate), next, sectionTrades(reads.values()), controls, Date.now())) return;
     stream.current?.stop();
     stream.current = null;
     const nextState = chartFromSnapshot(route, next, candidate);
