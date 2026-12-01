@@ -5,6 +5,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 import { compareExact, exactAtoms, fixedExact, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { ButtonLink, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -50,7 +51,10 @@ export function MonthlyReferrals({ months }: Readonly<{ months: readonly Referra
                     if (!amount) return null;
                     return (
                       <div key={coin_type}>
-                        <dt>{symbol}</dt>
+                        <dt title={symbol}>
+                          <CoinMark coin={{ key: coin_type, coinType: coin_type, iconUrl: null }} size={22} />
+                          <span className="sr">{symbol}</span>
+                        </dt>
                         <dd>
                           {amount.rounded ? <><span aria-hidden="true">≈ </span><span className="sr">Approximately </span></> : null}
                           {amount.text}

@@ -18,6 +18,7 @@ import {
 } from "../../../src/components/blast-ui/fonts";
 import { ProfileAsideCards } from "../../../src/components/social/profile/ProfileAside";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 const viewer = {
   accountId: "fixture-referrer",
@@ -36,8 +37,9 @@ const monthly: readonly ReferralReceipt[] = [{
     ...payment,
     assets: [
       { coin_type: "0x2::sui::SUI", symbol: "SUI", decimals: 9, amount_atoms: "7500000001" },
-      { coin_type: "0x1::usd::USD", symbol: "USDSUI", decimals: 6, amount_atoms: "24356789" },
-      { coin_type: "0x2::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "2629102" },
+      { coin_type: "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", symbol: "USDSUI", decimals: 6, amount_atoms: "24356789" },
+      { coin_type: USDC_COIN_TYPE, symbol: "USDC", decimals: 6, amount_atoms: "1740000" },
+      { coin_type: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "2629102" },
     ],
   },
 }];

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -75,8 +76,8 @@ test("the private referral page shows confirmed payments and links each amount t
       months: [
         { month: "2026-11", payment: {
           amount_atoms: "0", digest, assets: [
-            { coin_type: "0x1::usd::USD", symbol: "USDC", decimals: 6, amount_atoms: "1740000" },
-            { coin_type: "0x2::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "175" },
+            { coin_type: USDC_COIN_TYPE, symbol: "USDC", decimals: 6, amount_atoms: "1740000" },
+            { coin_type: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "175" },
           ],
         } },
         { month: "2026-10", payment: { amount_atoms: "500000000", digest } },
@@ -121,7 +122,10 @@ test("the private referral page shows confirmed payments and links each amount t
   const values = (payout: HTMLDetailsElement) => [...payout.querySelectorAll("dd")].map((amount) => amount.textContent?.trim());
   assert.deepEqual(values(payouts[0]), ["1.74", "≈ Approximately 0.01"]);
   assert.deepEqual(values(payouts[1]), ["0.50"]);
-  assert.deepEqual([...payouts[0].querySelectorAll("dt")].map((coin) => coin.textContent), ["USDC", "DEEP"]);
+  const coins = [...payouts[0].querySelectorAll("dt")];
+  assert.deepEqual(coins.map((coin) => coin.querySelector(".sr")?.textContent), ["USDC", "DEEP"]);
+  assert.ok(coins[0].querySelector('image[href="/blast-ui/coins/usdc.svg"]'));
+  assert.ok(coins[1].querySelector('img[src*="/logo/"]'));
   const link = payouts[0].querySelector("a");
   assert.equal(link?.textContent?.trim(), "View transaction");
   assert.equal(link?.getAttribute("href"), `https://suiscan.xyz/mainnet/tx/${digest}`);
