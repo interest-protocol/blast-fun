@@ -14,10 +14,11 @@ import {
   isHomeAge,
   isHomeSort,
   isHomeStage,
-  isHomeWindow,
+  isHomeV1Window,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
+  type HomeV1Query,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -582,12 +583,12 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeQuery {
+export function parseHomeQuery(params: URLSearchParams): HomeV1Query {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
   if (cursor !== null && page > 1) throw invalid("page");
-  const window = parseChoice(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeWindow, "window");
+  const window = parseChoice(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeV1Window, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
   return {
     window,

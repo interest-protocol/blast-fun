@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CoinVerifiedMark, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import type { HomeTapeEvent, HomeWindow } from "@blast/core/web/contracts/home.ts";
+import type { HomeTapeEvent, HomeV1Window } from "@blast/core/web/contracts/home.ts";
 import { bxAgo } from "@blast/core/web/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
@@ -24,7 +24,7 @@ import { firstName, tapeParts } from "./home-model";
  * "are people I trust in it" before a single row is scanned. A visitor,
  * or a viewer whose follows did nothing in the window, sees no tape.
  */
-export function FollowedTape({ window, nowMs }: Readonly<{ window: HomeWindow; nowMs: number }>) {
+export function FollowedTape({ window, nowMs }: Readonly<{ window: HomeV1Window; nowMs: number }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;

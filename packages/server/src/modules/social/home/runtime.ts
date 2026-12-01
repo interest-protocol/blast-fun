@@ -81,8 +81,9 @@ function homeReadCaches() {
     // (57014 at the 2 s statement timeout) does not reach readers while that
     // page is under 30 s old.
     discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
-    // Each holds a whole window's rows: four windows times the few flag sets clients send, and a Graduating and a New set beside each.
-    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 24),
+    // Each holds a whole window's rows. Discover: two windows times the few flag sets clients send, a Graduating and a New set
+    // beside each (about 12). The app Home: four windows times its three bases (12, the 1h and 24h New ones shared with Discover).
+    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
     // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),

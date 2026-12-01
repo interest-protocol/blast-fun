@@ -5,12 +5,7 @@
   "type": "object",
   "properties": {
     "window": {
-      "enum": [
-        "5m",
-        "1h",
-        "6h",
-        "24h"
-      ]
+      "enum": ["1h", "24h"]
     },
     "from_ms": {
       "type": "integer"
@@ -38,11 +33,7 @@
             "pattern": "^a:[0-9]+:[0-9]+:[0-9]+:[0-9]+$"
           },
           "kind": {
-            "enum": [
-              "trade_buy",
-              "trade_sell",
-              "presale_commit"
-            ]
+            "enum": ["trade_buy", "trade_sell", "presale_commit"]
           },
           "occurred_at_ms": {
             "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
@@ -112,12 +103,7 @@
                 "const": "sui"
               },
               "network": {
-                "enum": [
-                  "mainnet",
-                  "testnet",
-                  "devnet",
-                  "localnet"
-                ]
+                "enum": ["mainnet", "testnet", "devnet", "localnet"]
               },
               "coin_type": {
                 "type": "string",

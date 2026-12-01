@@ -1,0 +1,1215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "window": {
+      "type": "string",
+      "enum": [
+        "5m",
+        "1h",
+        "6h",
+        "24h"
+      ]
+    },
+    "clock_ms": {
+      "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+    },
+    "as_of": {
+      "$ref": "https://blast-v2.invalid/social/contracts/as-of.schema.json",
+      "description": "From chain_read_v1.watermark: the slowest pipeline's checkpoint and timestamp, and their age when read."
+    },
+    "columns": {
+      "type": "object",
+      "properties": {
+        "new": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coin"
+          }
+        },
+        "graduating": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coin"
+          }
+        },
+        "graduated": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coin"
+          }
+        }
+      },
+      "required": [
+        "new",
+        "graduating",
+        "graduated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "window",
+    "clock_ms",
+    "as_of",
+    "columns"
+  ],
+  "additionalProperties": false,
+  "description": "GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.",
+  "$defs": {
+    "coin": {
+      "type": "object",
+      "properties": {
+        "presale_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coin_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "icon_url": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "verified_team": {
+          "type": "boolean",
+          "description": "R3-23: Blast checked who is behind the coin (social_sale_trust for a sale, social_coin_trust for a bonding-curve coin); sent only when true."
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "lifecycle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "venue": {
+          "type": "string"
+        },
+        "tradable": {
+          "type": "boolean"
+        },
+        "opened_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ]
+        },
+        "launched_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ]
+        },
+        "launch_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A curve coin's launch, the key of its coin page; null for a sale's coin."
+        },
+        "curve": {
+          "description": "A Blast bonding curve coin's curve: its lifecycle, its progress toward graduation in basis points (10000 once ready to migrate or migrated), and the quote atoms left to its target; progress and remaining are null while the target is unknown. Null for any other coin. Present only when the read asks for it (`curve=1`).",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "lifecycle": {
+                  "type": "string",
+                  "enum": [
+                    "opening_round",
+                    "live",
+                    "migration_ready",
+                    "migrated"
+                  ]
+                },
+                "progress_bps": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "quote_remaining": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "lifecycle",
+                "progress_bps",
+                "quote_remaining"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "graduated_ms": {
+          "description": "When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ]
+        },
+        "quote": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "symbol": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18
+            }
+          },
+          "required": [
+            "type",
+            "symbol",
+            "decimals"
+          ],
+          "additionalProperties": false
+        },
+        "price_usd": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+            }
+          ]
+        },
+        "price_as_of_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ]
+        },
+        "change_24h_bps": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "change_24h_from_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "First priced observation when the comparison covers less than 24 hours.",
+          "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+        },
+        "live_inputs": {
+          "type": "object",
+          "properties": {
+            "price_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total_supply": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "circulating_supply": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "open_1h_usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d+(?:\\.\\d+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "open_24h_usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d+(?:\\.\\d+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "baselines_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "open_24h_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "total_supply",
+            "circulating_supply",
+            "open_1h_usd",
+            "open_24h_usd",
+            "baselines_until_ms"
+          ],
+          "additionalProperties": false
+        },
+        "mobile_market": {
+          "type": "object",
+          "properties": {
+            "market_cap_usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "change_1h_bps": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "market_cap_usd",
+            "change_1h_bps"
+          ],
+          "additionalProperties": false
+        },
+        "spark": {
+          "maxItems": 292,
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+              },
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "The 24 h USD price line a sparkline draws, oldest first: [the price's own time in ms, its USD price]. Empty without two points; a presale has none."
+        },
+        "holders": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "holders_as_of_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ]
+        },
+        "fdv_usd": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]{2}$"
+            }
+          ]
+        },
+        "activity": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "enum": [
+                "pool",
+                "followed"
+              ]
+            },
+            "window": {
+              "type": "string",
+              "enum": [
+                "5m",
+                "1h",
+                "6h",
+                "24h"
+              ]
+            },
+            "from_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "participants": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "events": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "buyers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sellers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "backers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "claimers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bought": {
+              "type": "array",
+              "items": {
+                "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+              }
+            },
+            "sold": {
+              "type": "array",
+              "items": {
+                "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+              }
+            },
+            "committed": {
+              "type": "array",
+              "items": {
+                "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+              }
+            },
+            "latest_ms": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                }
+              ]
+            },
+            "preview": {
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^(c:[a-z0-9_]{3,20}|w:0x[0-9a-f]{64})$"
+                  },
+                  "actor": {
+                    "oneOf": [
+                      {
+                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/accountActor"
+                      },
+                      {
+                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/addressActor"
+                      }
+                    ]
+                  },
+                  "followers": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    ]
+                  },
+                  "buys": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+                            }
+                          },
+                          "tokens": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$",
+                                "description": "Atoms as a decimal string, exact."
+                              }
+                            ]
+                          },
+                          "latest_ms": {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "amounts",
+                          "tokens",
+                          "latest_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "sells": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+                            }
+                          },
+                          "tokens": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$",
+                                "description": "Atoms as a decimal string, exact."
+                              }
+                            ]
+                          },
+                          "latest_ms": {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "amounts",
+                          "tokens",
+                          "latest_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "commits": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+                            }
+                          },
+                          "tokens": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$",
+                                "description": "Atoms as a decimal string, exact."
+                              }
+                            ]
+                          },
+                          "latest_ms": {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "amounts",
+                          "tokens",
+                          "latest_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "claims": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+                            }
+                          },
+                          "tokens": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$",
+                                "description": "Atoms as a decimal string, exact."
+                              }
+                            ]
+                          },
+                          "latest_ms": {
+                            "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                          }
+                        },
+                        "required": [
+                          "count",
+                          "amounts",
+                          "tokens",
+                          "latest_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "latest_ms": {
+                    "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                  },
+                  "latest_kind": {
+                    "type": "string",
+                    "enum": [
+                      "trade_buy",
+                      "trade_sell",
+                      "presale_commit",
+                      "presale_claim"
+                    ]
+                  },
+                  "events_total": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "events": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "activity_id": {
+                          "type": "string",
+                          "pattern": "^[0-9]+:[0-9]+:[0-9]+:[0-9]+$"
+                        },
+                        "entry_id": {
+                          "type": "string",
+                          "pattern": "^a:[0-9]+:[0-9]+:[0-9]+:[0-9]+$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "trade_buy",
+                            "trade_sell",
+                            "presale_commit",
+                            "presale_claim"
+                          ]
+                        },
+                        "occurred_at_ms": {
+                          "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+                        },
+                        "digest": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          ]
+                        },
+                        "quote": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "https://blast-v2.invalid/social/contracts/home-thread-page.schema.json#/$defs/amount"
+                            }
+                          ]
+                        },
+                        "tokens": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]*)$",
+                              "description": "Atoms as a decimal string, exact."
+                            }
+                          ]
+                        },
+                        "refund": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]*)$",
+                              "description": "Atoms as a decimal string, exact."
+                            }
+                          ]
+                        },
+                        "has_why": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "activity_id",
+                        "entry_id",
+                        "kind",
+                        "occurred_at_ms",
+                        "digest",
+                        "quote",
+                        "tokens",
+                        "refund",
+                        "has_why"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "events_more": {
+                    "type": "boolean"
+                  },
+                  "relation": {
+                    "type": "string",
+                    "enum": [
+                      "followed"
+                    ]
+                  }
+                },
+                "required": [
+                  "key",
+                  "actor",
+                  "followers",
+                  "buys",
+                  "sells",
+                  "commits",
+                  "claims",
+                  "latest_ms",
+                  "latest_kind",
+                  "events_total"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "scope",
+            "window",
+            "from_ms",
+            "to_ms",
+            "participants",
+            "events",
+            "buyers",
+            "sellers",
+            "backers",
+            "claimers",
+            "bought",
+            "sold",
+            "committed",
+            "latest_ms",
+            "preview"
+          ],
+          "additionalProperties": false
+        },
+        "dex_volume": {
+          "type": "object",
+          "properties": {
+            "usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usd_complete": {
+              "type": "boolean"
+            },
+            "venues": {
+              "type": "object",
+              "properties": {
+                "cetus": {
+                  "type": "object",
+                  "properties": {
+                    "usd": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "usd_complete": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "usd",
+                    "usd_complete"
+                  ],
+                  "additionalProperties": false
+                },
+                "bluefin": {
+                  "type": "object",
+                  "properties": {
+                    "usd": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "usd_complete": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "usd",
+                    "usd_complete"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "cetus",
+                "bluefin"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "usd",
+            "usd_complete",
+            "venues"
+          ],
+          "additionalProperties": false,
+          "description": "Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown."
+        },
+        "discussion": {
+          "type": "object",
+          "properties": {
+            "posts": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "posts"
+          ],
+          "additionalProperties": false
+        },
+        "rank": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "why": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "score",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        "qualified": {
+          "type": "string",
+          "enum": [
+            "activity",
+            "discussion"
+          ]
+        },
+        "sale": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "raise_target": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)$"
+                },
+                "raised": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]*)$"
+                },
+                "participants": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "savers": {
+                  "description": "Accounts with a verified X link that have the sale saved now. Present only on a Discover read that asks for presales (`presales=1`).",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "raise_target",
+                "raised",
+                "participants"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top_holders": {
+          "type": "object",
+          "properties": {
+            "holders": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "actor": {
+                    "oneOf": [
+                      {
+                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/accountActor"
+                      },
+                      {
+                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/addressActor"
+                      }
+                    ]
+                  },
+                  "balance": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$"
+                  },
+                  "share_bps": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "actor",
+                  "balance",
+                  "share_bps"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "share_bps": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "holders",
+            "share_bps"
+          ],
+          "additionalProperties": false
+        },
+        "market_cap_usd": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+            }
+          ],
+          "description": "Market cap now (circulating supply at the settled price), to the cent; null when unknown."
+        },
+        "volume_usd": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+          "description": "Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."
+        },
+        "last_trade_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          ],
+          "description": "The coin's newest visible buy or sell, in the window or before it; null without one."
+        },
+        "progress_bps": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          ],
+          "description": "Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."
+        },
+        "known_deployer": {
+          "type": "boolean"
+        },
+        "links": {
+          "$ref": "#/$defs/links",
+          "description": "The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none."
+        }
+      },
+      "required": [
+        "presale_id",
+        "coin_type",
+        "symbol",
+        "name",
+        "icon_url",
+        "decimals",
+        "lifecycle",
+        "venue",
+        "tradable",
+        "opened_ms",
+        "launched_ms",
+        "launch_id",
+        "quote",
+        "price_usd",
+        "price_as_of_ms",
+        "change_24h_bps",
+        "spark",
+        "holders",
+        "holders_as_of_ms",
+        "fdv_usd",
+        "activity",
+        "discussion",
+        "rank",
+        "sale",
+        "top_holders",
+        "market_cap_usd",
+        "volume_usd",
+        "last_trade_ms",
+        "progress_bps",
+        "known_deployer",
+        "links"
+      ],
+      "additionalProperties": false
+    },
+    "links": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^https:\\/\\/\\S{1,2040}$"
+            }
+          ]
+        },
+        "telegram": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^https:\\/\\/\\S{1,2040}$"
+            }
+          ]
+        },
+        "website": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^https:\\/\\/\\S{1,2040}$"
+            }
+          ]
+        }
+      },
+      "required": [
+        "x",
+        "telegram",
+        "website"
+      ],
+      "additionalProperties": false,
+      "description": "The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none."
+    }
+  },
+  "$id": "https://blast-v2.invalid/social/contracts/app-home.schema.json"
+}

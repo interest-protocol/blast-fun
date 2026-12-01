@@ -9,11 +9,20 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * columns of Blast coins picked by bonding progress (Jose's ruling,
  * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each.
  *
- * - `new`: live curves under `APP_HOME_PROGRESS_CUT_BPS`, newest launch first.
+ * - `new`: live curves under `APP_HOME_PROGRESS_CUT_BPS`, newest launch first,
+ *   taken from Discover's New: only launches of the last 7 days
+ *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
+ *   so a busy week can leave an older low curve out.
  * - `graduating`: live curves at or over the cut, and curves ready to
- *   migrate, highest progress first.
+ *   migrate, highest progress first (fill alone; trading does not reorder).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
  *   Trending score (`sort=relevant`) for the window.
+ *
+ * Curves in neither curve column: a curve in its opening round (its price is
+ * not public until the round closes), a curve whose graduation target is
+ * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
+ * (target or market cap under the dust line, as Discover's Graduating), so
+ * that column can end a few short of 20.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
@@ -21,6 +30,9 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  *
  * Top-10 holder share and dev share are not on this read: the browser takes
  * them from the indexer's `coin_stats.health` frame (blast-infra 1a).
+ *
+ * `clock_ms` and `as_of` are those of the oldest of the three reads behind
+ * the columns, so no column is newer than the stamp says.
  *
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
@@ -42,7 +54,7 @@ export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): strin
 }
 
 const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
-const httpsUrlSchema = z.url({ protocol: /^https$/ });
+const httpsUrlSchema = z.string().regex(new RegExp("^https://\\S{1,2040}$", "u"));
 
 export const appHomeLinksSchema = z.strictObject({
   x: z.xor([z.null(), httpsUrlSchema]),
@@ -53,7 +65,7 @@ export const appHomeLinksSchema = z.strictObject({
 export const appHomeCoinSchema = homeCoinSchema.extend({
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
-  last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The window's newest buy or sell; null without one."),
+  last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   links: appHomeLinksSchema,

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { appHomeColumns, linksOf, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
-import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
+import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
+import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
+import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
+import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
+import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
+import { parseTradersQuery } from "@blast/server/modules/social/home/traders.ts";
 
 const bounds = { clockMs: 10_000_000 };
 const active = { breadth: 1, activity: 1, recency: 1, volume: 1 };
@@ -24,9 +29,9 @@ test("columns split live curves at 40 %, order each column, keep 20 rows and lea
   const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
   const columns = appHomeColumns({
     new: base([...fresh, curve("at-cut", 4_000, 99), curve("unknown-target", null, 98)]),
-    almost: base([
+    graduating: base([
       curve("under-cut", 3_999, 1),
-      curve("at-cut", 4_000, 99, { recentlyTraded: true }),
+      curve("at-cut", 4_000, 99),
       curve("ready", 10_000, 2),
       curve("almost", 9_900, 3),
     ]),
@@ -39,7 +44,7 @@ test("columns split live curves at 40 %, order each column, keep 20 rows and lea
     ]),
   }, "1h");
   assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
-  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut"], "a recently traded curve does not jump the progress order");
+  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
 
@@ -50,6 +55,23 @@ test("window: 5m and 6h are accepted, 1h is the default, anything else is refuse
   for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest"]) {
     assert.throws(() => parseAppHomeWindow(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
   }
+});
+
+test("the social Home reads still refuse 5m and 6h: only the app Home takes them", () => {
+  const presale = `0x${"a".repeat(64)}`;
+  for (const window of ["5m", "6h"]) {
+    const reads: ReadonlyArray<readonly [string, () => unknown, string]> = [
+      ["/api/social/home", () => parseHomeQuery(new URLSearchParams({ window })), "invalid_parameter"],
+      ["/home/coins", () => parseHomeCoinsWindow(new URLSearchParams({ presale, window })), "invalid_parameter"],
+      ["/home/activity", () => parseThreadQuery(new URLSearchParams({ presale, window })), "invalid_parameter"],
+      ["/home/traders", () => parseTradersQuery(new URLSearchParams({ window })), "invalid_parameter"],
+      ["/home/activity-stream", () => parseActivityStreamQuery(new URLSearchParams({ window })), "invalid_parameter"],
+      // A JSON body: its closed schema refuses the whole request.
+      ["/home/following", () => parseFollowingRequest({ mode: "tape", window }), "invalid_request"],
+    ];
+    for (const [route, read, code] of reads) assert.throws(read, { name: "SocialRouteError", code }, `${route} ${window}`);
+  }
+  assert.equal(parseHomeQuery(new URLSearchParams({ window: "1h" })).window, "1h");
 });
 
 test("links: the creator's own first, else the on-chain description's https links; junk is dropped", () => {

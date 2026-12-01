@@ -32,6 +32,7 @@ import {
   type HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -141,6 +142,7 @@ type Fixture = Readonly<{
   replica: ReadableDatabase;
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
+  appHome(query?: string): Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
   market(query: string): Promise<Response>;
@@ -327,6 +329,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replica,
       replicaPool,
       discover: discoverWith(all, hidden),
+      appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
       discoverInstance: (overrides) => discoverWith(
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(false) }),
@@ -2096,4 +2099,60 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
     // The other stages keep their own lists: no curve still filling, dust off.
     const all = await ok<HomeCoinsPage>(await discover("?sort=newest&limit=50"), "home-coins-page");
     assert.equal(symbols(all.coins).some((symbol) => ["FRESH", "MORNING", "MONDAY"].includes(symbol)), false);
+  }));
+
+test("App Home: Graduating is every curve at 40 % or more by fill, however many low curves trade; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
+  withFixture(async ({ admin, appHome, now }) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
+    // Targets of 8,000 USDC: over the dust line.
+    const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
+      const coinType = coinOf(hex(id), symbol);
+      await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,description,decimals) VALUES ($1,$2,$2,$3,9)", [coinType, symbol, description]);
+      await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$6,$7)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, lifecycle, now - agoMs, String(80_000_000 * percent), { graduation_target: "8000000000" }]);
+      return coinType;
+    };
+    const trade = (coin_type: string, at: number, checkpoint: number) =>
+      activity("trade_buy", W.anon, null, at, { checkpoint, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" });
+    // 95 low curves (10 %), each traded in the last hour, newest LOW0.
+    const low = await Promise.all(Array.from({ length: 95 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
+    // Curves at 60 to 99 % that never traded in the window, and one ready to migrate whatever its reserve reads.
+    const dormant = [99, 95, 90, 85, 80, 75, 70, 65, 60];
+    const coinsByPercent = new Map<number, string>();
+    for (const percent of dormant) {
+      coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, 2 * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
+    }
+    await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
+    // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
+      VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
+    // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
+    const traded = await curve("e45", "T45", 45, DAY);
+    await seedChainRead(admin, {
+      activity: [
+        ...low.map((coin, i) => trade(coin, now - 10 * MINUTE, 49_000 + i)),
+        trade(traded, now - MINUTE, 49_200),
+        // D99's latest trade is 3 hours old: outside the 1h window, still its last trade.
+        trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
+      ],
+    });
+    const response = await appHome("?window=1h");
+    const page = appHomeSchema.parse(await ok<AppHome>(response, "app-home"));
+    assert.equal(page.window, "1h");
+    const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
+    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), "T45"]);
+    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
+    assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
+    assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
+    const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
+    assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });
+    assert.deepEqual(row("D90").links, { x: "https://x.com/d90team", telegram: "https://t.me/d90chat", website: null });
+    assert.deepEqual(row("D85").links, { x: null, telegram: null, website: null });
+    assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
+    assert.equal(row("D90").last_trade_ms, null);
+    assert.equal(row("T45").last_trade_ms, now - MINUTE);
+    assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
+    // Every window reads; a window off the list is refused.
+    for (const window of ["5m", "6h", "24h"]) assert.equal(appHomeSchema.parse(await ok<AppHome>(await appHome(`?window=${window}`), "app-home")).window, window);
+    assert.equal((await appHome("?window=7d")).status, 400);
   }));

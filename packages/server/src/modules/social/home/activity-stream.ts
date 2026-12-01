@@ -2,12 +2,12 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { z } from "zod";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { isHomeWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 
 export type ActivityStreamQuery = Readonly<{
-  window: HomeWindow;
+  window: HomeV1Window;
   limit: number;
   cursor: string | null;
 }>;
@@ -25,7 +25,7 @@ export function parseActivityStreamQuery(
       });
   }
   const window = params.get("window") ?? "24h";
-  if (!isHomeWindow(window))
+  if (!isHomeV1Window(window))
     throw new SocialRouteError("invalid_parameter", {
       extra: { parameter: "window" },
     });
@@ -60,7 +60,7 @@ import { eventOf, type EventRow } from "./thread.ts";
 
 type Position = readonly [number, number, number, number, number];
 type Traversal = Readonly<{
-  window: HomeWindow;
+  window: HomeV1Window;
   issuedMs: number;
   bounds: HomeBounds;
   asOf: Pick<HomeActivityStreamPage["as_of"], "checkpoint" | "timestamp_ms">;
@@ -85,7 +85,7 @@ function cursorOf(traversal: Traversal, after: Position): string {
 
 function traversalOf(
   cursor: string,
-  window: HomeWindow,
+  window: HomeV1Window,
   nowMs: number,
 ): Traversal {
   const values = decodeCursor(TAG, cursor);
