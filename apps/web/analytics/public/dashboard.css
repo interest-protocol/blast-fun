@@ -200,6 +200,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  max-width: 100%;
   font-size: 0.75rem;
   color: var(--muted);
 }
