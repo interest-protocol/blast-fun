@@ -229,55 +229,27 @@ for (const [kind, outcome] of [["coin", "fresh"], ["coin", "updated"], ["pool", 
   });
 }
 
-for (const outcome of ["phone", "desktop", "picked", "pan", "stale"] as const) {
-  test(`legacy pool fits sparse history to its viewport (${outcome})`, async t => {
+for (const width of [320, 1414]) {
+  test(`legacy history keeps traded candles adjacent without changing interval at ${width}px`, async t => {
     const saved = window.location.href;
     t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
-    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => outcome === "desktop" ? 1414 : 320);
-    const intervalReads: string[] = [];
-    const gate = Promise.withResolvers<void>();
+    t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => width);
+    const intervals: string[] = [];
     const hour = 3_600_000;
     const end = candleBucketStart("1h", AT);
     const times = Array.from({ length: 12 }, (_, i) => end - (23 - i * 2) * hour);
     const chart = await mount(t, async (path, url) => {
       if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
       const interval = url.searchParams.get("interval")!;
-      intervalReads.push(interval);
-      if (interval === "1h") await gate.promise;
-      const lag = outcome === "stale" && interval === "1h" ? hour : 400;
+      intervals.push(interval);
       return Response.json({ ...CANDLES, migration: null, interval,
-        provenance: { ...CANDLES.provenance, timestamp_ms: AT - lag, observed_ms: AT, lag_ms: lag },
+        provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
         candles: times.map(bucket_start => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start, interval })),
       });
     }, { initialControls: { range: "24h", interval: "15m" }, wait: false });
-    t.after(() => { gate.resolve(); });
-    const label = () => chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label");
-    const plot = await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "initial pool plot", 3_000);
-    assert.match(label() ?? "", /15m/);
-    if (outcome === "desktop") {
-      assert.deepEqual(intervalReads, ["15m"]);
-      return;
-    }
-    await waitFor(() => intervalReads.includes("1h"), "coarser legacy candidate", 2_000);
-    if (outcome === "pan") {
-      await act(async () => {
-        plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 40 }));
-        plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "touch", clientX: 80, clientY: 40 }));
-        plot.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-      });
-    }
-    if (outcome === "picked") {
-      const five = [...chart.container.querySelectorAll("button")].find(button => button.textContent === "5m");
-      assert.ok(five);
-      await act(async () => five.click());
-    }
-    await act(async () => { gate.resolve(); await settleQueries(chart.client); });
-    if (outcome === "stale" || outcome === "pan") {
-      assert.match(label() ?? "", /15m/);
-      assert.equal(chart.container.querySelector("[data-kline-plot]"), plot);
-    } else {
-      assert.match(label() ?? "", outcome === "picked" ? /5m/ : /1h/);
-    }
-    assert.equal(intervalReads.filter(interval => interval === "1h").length, 1, "the fetched candidate seeds the next view");
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+    await act(async () => { await settleQueries(chart.client); });
+    assert.deepEqual(intervals, ["15m"], "inactivity does not cause a coarser history request");
+    assert.match(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label") ?? "", /15m/);
   });
 }

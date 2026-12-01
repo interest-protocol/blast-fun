@@ -12,8 +12,8 @@ import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type C
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
-import { ContextRetry, contextReadControls, fitContextCandidate, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
-import { ChartTouchInspection, useChartInspection, watchChartWidth } from "#web/components/charts/kline/chart-inspection.ts";
+import { ContextRetry, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -50,7 +50,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit, chosen } = useCoinChartControls(true, initialControls, false);
+  const { controls, ready, commit } = useCoinChartControls(true, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
@@ -99,23 +99,21 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     if (inspectedRef.current || section.state !== "available") return;
     const now = Date.now();
     if (contextRetry.blocks(checked.current, now, [section])) return;
-    const width = Math.max(120, (host.current?.clientWidth ?? 360) - 72);
     const wide = pendingRange.current ?? entryRange.step(controls, [section]);
     pendingRange.current = wide;
     checked.current = true;
-    if (!wide && chosen) return;
-    const next = wide ?? contextReadControls([section], controls, now, width);
+    const next = wide;
     if (!next || chartKey(next) === key) return;
     const eligible = () => !inspectedRef.current && currentSection() !== null;
-    const result = await fitContextCandidate(next, readCandidate, now, width, chosen, eligible).catch(() => null);
+    const snapshot = await readCandidate(next).catch(() => null);
     if (!eligible()) return;
     pendingRange.current = null;
-    if (!result) return;
-    const { controls: fitted, snapshot } = result;
+    if (!snapshot) return;
+    const fitted = next;
     const read = snapshot.pools[0]![1];
     const current = currentSection();
     if (!current) return;
-    if (!chosen && !contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now(), width)) return;
+    if (!contextImproves(snapshotTrades(snapshot), fitted, sectionTrades([current]), controls, Date.now())) return;
     if (!canWidenPool(read.section, current)) {
       if (contextRetry.defer(snapshot.pools, new Map([[poolKey, current]]), Date.now())) pendingRange.current = wide;
       return;
@@ -150,11 +148,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     const previous = checkpoint.current;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
     let lastSection: Section<ChartCandlePage>;
-    let layoutVersion = 0;
-    const inspect = () => {
-      const version = layoutVersion;
-      if (lastSection) void fitContext(lastSection, () => stream.current === client && version === layoutVersion ? lastSection : null);
-    };
+    const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection : null); };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
@@ -174,13 +168,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
     stream.current = client;
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
-    const stopResizing = watchChartWidth(host.current, () => { layoutVersion += 1; }, () => {
-      contextRetry.resized();
-      checked.current = false;
-      inspect();
-    });
     return () => {
-      stopResizing();
       if (stream.current === client) stream.current = null;
       client.stop();
     };

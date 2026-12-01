@@ -5,7 +5,6 @@
 // stay missing, and the raw OHLC and volume are the engine's.
 
 import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { barFit } from "#web/components/charts/kline/kline-model.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 /** History-only controls retained for existing callers; streaming controls also expose 1s. */
@@ -23,8 +22,8 @@ export type ChartRange = HistoryRange | "live";
 export const CHART_RANGES = Object.keys(RANGE_MS) as HistoryRange[];
 
 export type ChartControls = Readonly<{ interval: ChartInterval; range: ChartRange }>;
-export const DEFAULT_CHART_CONTROLS = { interval: "5m", range: "all" } as const satisfies ChartControls;
-const RANGE_INTERVALS = { "1h": "1m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "5m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
+export const DEFAULT_CHART_CONTROLS = { interval: "15m", range: "all" } as const satisfies ChartControls;
+const RANGE_INTERVALS = { "1h": "1m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "15m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
 
 /** A bounded range shows at least this many buckets. */
 const MIN_RANGE_BUCKETS = 12;
@@ -53,39 +52,16 @@ export function fitControls(controls: ChartControls): ChartControls {
   return rangeIntervals(controls.range).includes(controls.interval) ? controls : { ...controls, interval: rangeInterval(controls.range) };
 }
 
-export function allChartInterval(launchAt: number | undefined, now: number, plotWidth = 248): ChartInterval {
+/** Start with recent price structure; inactive time never forces coarser candles. */
+export function allChartInterval(launchAt: number | undefined, now: number): ChartInterval {
   if (launchAt === undefined) return RANGE_INTERVALS.all;
-  const { space, offset } = barFit(plotWidth, Number.MAX_SAFE_INTEGER);
-  const slots = Math.max(1, Math.floor((plotWidth - offset) / space) - 1);
-  return CHART_INTERVALS.find((interval) => (now - launchAt) / candleIntervalMs(interval) <= slots) ?? "1w";
+  const age = Math.max(0, now - launchAt);
+  return age < HOUR ? "1m" : age < 6 * HOUR ? "5m" : "15m";
 }
 
-/** A chart this sparse reads better one interval coarser: under a quarter of its buckets traded. */
-const DENSE_SHARE = 0.25;
-
-/**
- * The finest interval, from `interval` up, where at least a quarter of the buckets from the
- * first trade to `nowMs` traded, so a quiet coin opens on bars rather than a flat line.
- * `tradeTimes` are the starts of the traded candles read at `interval`.
- */
 /** The bucket starts of candles that traded. */
 export function tradedBuckets(candles: ChartCandlePage["candles"]): number[] {
   return candles.filter((candle) => candle.volumeQuote > 0n).map((candle) => candle.bucketStart);
-}
-
-export function denseInterval(tradeTimes: readonly number[], controls: ChartControls, nowMs: number): ChartInterval {
-  if (controls.range === "live" || !tradeTimes.length) return controls.interval;
-  const first = Math.min(...tradeTimes);
-  const span = RANGE_MS[controls.range];
-  const candidates = CHART_INTERVALS.filter((item) => candleIntervalMs(item) >= candleIntervalMs(controls.interval)
-    && (span === null || span / candleIntervalMs(item) >= MIN_RANGE_BUCKETS));
-  for (const item of candidates) {
-    const step = candleIntervalMs(item);
-    const traded = new Set(tradeTimes.map((at) => candleBucketStart(item, at))).size;
-    const buckets = (candleBucketStart(item, nowMs) - candleBucketStart(item, first)) / step + 1;
-    if (traded / buckets >= DENSE_SHARE) return item;
-  }
-  return candidates.at(-1) ?? controls.interval;
 }
 
 /** A bounded range with fewer distinct traded candles than this reads as broken on entry, so the chart opens on all history. */

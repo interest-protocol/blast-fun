@@ -66,12 +66,11 @@ accessible status labels for pending actions. Verify success and failure
 transitions. A successful empty read shows the empty state.
 
 
-Chart context is judged by the move, never a candle-count target. Automatic entry
-should include the available beginning, highs/lows and latest position when a
-readable interval can contain them. A small complete overview beats many cropped
-candles. If even the coarsest supported interval cannot fit, open on the latest
-readable activity with that window's high/low context and retain older returned
-history for pan/zoom. Never squeeze bars below readable width to claim lifetime
-coverage. A capped newest history page cannot establish an all-history overview. Benchmark the
-visible move at phone width, and distinguish observed competitor behavior from
-undocumented default-selection algorithms. Preserve explicit choices and inspected views.
+Chart context is judged by the visible move, never a candle-count target. Historical
+candles skip intervals with no trades and retain their actual timestamps, OHLC and
+volume. Inactive time must not consume the viewport or force daily candles. Start
+with readable recent price structure, highs/lows and the latest position; older
+returned history remains available by pan/zoom. Explicit Live mode retains its
+wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
+claim lifetime coverage from a capped history page. Benchmark the actual move on
+mobile and desktop; preserve explicit choices and inspected views.

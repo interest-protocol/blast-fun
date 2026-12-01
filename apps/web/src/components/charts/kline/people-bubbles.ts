@@ -167,7 +167,13 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   // People arrive own first, then newest: keep the viewer's own and the newest visible ones.
   const ownCount = visible.filter((placed) => placed.person.own).length;
   const kept = visible.slice(0, Math.max(ownCount, MAX_PEOPLE));
-  return placeColumns(columnsOf(kept, bubblePitch(size)), size, (column, least) => stackColumn(column, height, size, least, drawn));
+  // Reserve the widest possible group and its focus ring before resolving collisions.
+  // Only marker placement moves inward; its timestamp and actual candle stay unchanged.
+  const left = size / 2 + 4;
+  const right = width - moreWidth(kept.length, size) + size / 2 - 4;
+  if (right < left) return [];
+  const anchored = kept.map(entry => ({ ...entry, point: { ...entry.point, x: clamp(entry.point.x, left, right) } }));
+  return placeColumns(columnsOf(anchored, bubblePitch(size)), size, (column, least) => stackColumn(column, height, size, least, drawn));
 }
 
 /** People in columns at least one pitch apart: a new one starts once a person sits a pitch past the last one's start. */

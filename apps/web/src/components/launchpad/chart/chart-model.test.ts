@@ -4,20 +4,20 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, denseInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
-import { ContextRetry, fitContextCandidate } from "./chart-context-read.ts";
-import { canWidenPool, chartPoolKeys, type ChartPoolRead, type ChartSnapshot } from "./chart-client.ts";
+import { ContextRetry } from "./chart-context-read.ts";
+import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
 const NOW = 1_790_338_482_000;
 
 test("a direct link's interval and range survive a refresh; anything else is the default", () => {
   assert.deepEqual(parseChartControls({ interval: "1h", range: "7d" }), { interval: "1h", range: "7d" });
-  assert.deepEqual(parseChartControls({}), { interval: "5m", range: "all" });
-  assert.deepEqual(parseChartControls({ interval: "2m", range: ["24h", "7d"] }), { interval: "5m", range: "all" });
+  assert.deepEqual(parseChartControls({}), { interval: "15m", range: "all" });
+  assert.deepEqual(parseChartControls({ interval: "2m", range: ["24h", "7d"] }), { interval: "15m", range: "all" });
   // 1s candles are built on request and never close live: not a chart control.
-  assert.deepEqual(parseChartControls({ interval: "1s", range: "1h" }), { interval: "5m", range: "1h" });
+  assert.deepEqual(parseChartControls({ interval: "1s", range: "1h" }), { interval: "1m", range: "1h" });
   assert.equal(chartSearch({ interval: "15m", range: "24h" }), "?interval=15m&range=24h");
   assert.deepEqual(parseChartControls(Object.fromEntries(new URLSearchParams(chartSearch({ interval: "1d", range: "30d" })))), {
     interval: "1d",
@@ -46,7 +46,7 @@ test("each range is one bounded page per source: whole candles from the range's 
     capped: true,
   });
   // All history: the newest page, no lower bound.
-  assert.deepEqual(chartRequest({ interval: "5m", range: "all" }, NOW), { interval: "5m", limit: 2000, capped: true });
+  assert.deepEqual(chartRequest({ interval: "15m", range: "all" }, NOW), { interval: "15m", limit: 2000, capped: true });
 });
 
 test("a range of weekly candles starts at the Monday 00:00 UTC week that holds its start", () => {
@@ -88,7 +88,7 @@ test("a graduated range omits the curve only after the entire migration bucket",
   const start = chartRequest({ interval: "5m", range: "24h" }, MIGRATION.timestampMs + 86_400_000);
   assert.deepEqual(chartPoolKeys(source, { interval: "5m", range: "24h" }, start.from! + 86_400_000 + 299_999), [CURVE_KEY, VENUE_KEY]);
   assert.deepEqual(chartPoolKeys(source, { interval: "5m", range: "24h" }, start.from! + 86_700_000), [VENUE_KEY]);
-  assert.deepEqual(chartPoolKeys(source, { interval: "5m", range: "all" }, start.from! + 86_700_000), [CURVE_KEY, VENUE_KEY]);
+  assert.deepEqual(chartPoolKeys(source, { interval: "15m", range: "all" }, start.from! + 86_700_000), [CURVE_KEY, VENUE_KEY]);
   assert.deepEqual(chartPoolKeys(source, { interval: "1s", range: "live" }, start.from! + 86_700_000), [CURVE_KEY, VENUE_KEY]);
 });
 
@@ -157,17 +157,15 @@ test("the marker is the committed migration; a page about another migration is n
   assert.equal(learned.venue, null);
 });
 
-test("a quiet coin opens on the finest interval where a quarter of the buckets traded", () => {
-  const M = 60_000;
-  const now = 1_795_188_000_000 + 60 * M;
-  const start = now - 60 * M;
-  const busy = Array.from({ length: 30 }, (_, index) => start + index * 2 * M);
-  assert.equal(denseInterval(busy, { interval: "1m", range: "1h" }, now), "1m", "half the minutes traded");
-  const quiet = [start, start + 20 * M, start + 40 * M];
-  assert.equal(denseInterval(quiet, { interval: "1m", range: "all" }, now), "15m");
-  assert.equal(denseInterval(quiet, { interval: "1m", range: "1h" }, now), "5m", "a bounded range keeps at least 12 buckets");
-  assert.equal(denseInterval([], { interval: "5m", range: "24h" }, now), "5m");
-  assert.equal(denseInterval(quiet, { interval: "1s", range: "live" }, now), "1s");
+test("default history keeps recent structure on old, unknown and young coins", () => {
+  const hour = 3_600_000;
+  assert.equal(allChartInterval(undefined, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 90 * 24 * hour, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 6 * hour, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 6 * hour + 1, NOW), "5m");
+  assert.equal(allChartInterval(NOW - hour, NOW), "5m");
+  assert.equal(allChartInterval(NOW - hour + 1, NOW), "1m");
+  assert.equal(allChartInterval(NOW + 1000, NOW), "1m");
 });
 
 test("each range offers only intervals that draw at least 12 candles and fit one page", () => {
@@ -206,7 +204,7 @@ test("a saved range the coin barely traded in opens on all history, only when ol
   assert.equal(quietRange(sixHours, [answered(page([recent(1)]))], now), false, "a coin whose first trade is in range has nothing older to show");
   assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 0, volumeQuote: 0n }, recent(1)]))], now), false, "a held bucket is no trade");
   assert.equal(quietRange(sixHours, [answered(page([{ ...older, trades: 1, volumeQuote: 0n }, recent(1)]))], now), false, "zero-volume buckets do not establish older plotted activity");
-  assert.equal(quietRange({ interval: "5m", range: "all" }, [answered(page([older, recent(1)]))], now), false, "all history is already all");
+  assert.equal(quietRange({ interval: "15m", range: "all" }, [answered(page([older, recent(1)]))], now), false, "all history is already all");
   assert.equal(quietRange(sixHours, [{ state: "empty", provenance: PROVENANCE }], now), false, "a pool that never traded has nothing older");
   assert.equal(quietRange(sixHours, [answered(page([older])), { state: "empty", provenance: PROVENANCE }], now), true, "an empty pool beside one that traded before");
   assert.equal(quietRange(sixHours, [answered(page([older])), down("not_ready")], now), false, "a failed read judges nothing");
@@ -214,100 +212,11 @@ test("a saved range the coin barely traded in opens on all history, only when ol
   assert.equal(quietRange(sixHours, [], now), false, "no read judges nothing");
 });
 
-for (const failure of ["stale", "unavailable", "empty", "rejection"] as const) {
-  test(`unusable optional finer and coarser reads keep the fetched candidate (${failure})`, async () => {
-    const hour = 3_600_000;
-    const end = Math.floor(NOW / hour) * hour;
-    const data = { ...page(Array.from({ length: 12 }, (_, i) => candle(end - (23 - i * 2) * hour, "1", "1"))), interval: "15m" as const };
-    const controls = { range: "24h", interval: data.interval } as const;
-    const first: ChartSnapshot = { key: "15m|24h", readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
-    const intervals: string[] = [];
-    const result = await fitContextCandidate(controls, async choice => {
-      intervals.push(choice.interval);
-      if (choice.interval === data.interval) return first;
-      if (failure === "rejection") throw new Error("read failed");
-      const section: ChartPoolRead["section"] = failure === "stale"
-        ? { ...answered(data), state: "stale", reason: "delayed" }
-        : { state: failure, reason: "no data", provenance: PROVENANCE };
-      return { key: choice.interval + "|24h", readAt: NOW, pools: [[CURVE_KEY, { section, page: null }]] };
-    }, NOW, 248, false, () => true);
-    assert.deepEqual(intervals, ["15m", "1h"]);
-    assert.deepEqual(result?.controls, controls);
-    assert.equal(result?.snapshot, first);
-  });
-}
-
-for (const spacing of [3, 14]) {
-  test(`fit the whole sparse move when its six trades are ${spacing} days apart`, async () => {
-    const day = 86_400_000;
-    const end = Math.floor(NOW / day) * day;
-    const candles = Array.from({ length: 6 }, (_, index) => candle(end - (5 - index) * spacing * day, "1", "1"));
-    const controls = { range: "all", interval: "1d" } as const;
-    const intervals: string[] = [];
-    const result = await fitContextCandidate(controls, async choice => {
-      intervals.push(choice.interval);
-      if (intervals.length > 2) throw new Error("third read unavailable");
-      const data = { ...page(candles), interval: choice.interval };
-      return { key: choice.interval + "|all", readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
-    }, NOW, 248, false, () => true);
-    assert.deepEqual(result?.controls, { ...controls, interval: spacing === 3 ? "1d" : "1w" });
-    assert.equal(result?.snapshot.key, spacing === 3 ? "1d|all" : "1w|all");
-    assert.deepEqual(intervals, spacing === 3 ? ["1d"] : ["1d", "1w"]);
-  });
-}
-
-
 function contextSnapshot(controls: ChartControls, times: readonly number[], truncated = false): ChartSnapshot {
   const buckets = [...new Set(times.map(at => candleBucketStart(controls.interval, at)))];
   const data = { ...page(buckets.map(at => candle(at, "1", "2"))), interval: controls.interval, truncated };
   return { key: `${controls.interval}|${controls.range}`, readAt: NOW, pools: [[CURVE_KEY, { section: answered(data), page: data }]] };
 }
-
-test("an old coin's single weekly candle reveals its complete twenty-minute move", async () => {
-  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000 + 3_600_000;
-  const times = Array.from({ length: 20 }, (_, i) => start + i * 60_000);
-  const reads: string[] = [];
-  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls => {
-    reads.push(controls.interval);
-    return contextSnapshot(controls, times);
-  }, NOW, 248, false, () => true);
-  assert.equal(result?.controls.interval, "1m");
-  assert.deepEqual(reads, ["1w", "1m"]);
-});
-
-test("a capped minute probe cannot replace its weekly anchor and falls back to daily context", async () => {
-  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000;
-  const times = [start, start + 86_400_000, start + 2 * 86_400_000];
-  const reads: string[] = [];
-  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls => {
-    reads.push(controls.interval);
-    return contextSnapshot(controls, controls.interval === "1m" ? times.slice(-1) : times, controls.interval === "1m");
-  }, NOW, 248, false, () => true);
-  assert.equal(result?.controls.interval, "1d");
-  assert.deepEqual(reads, ["1w", "1m", "1d"]);
-});
-
-test("a full newest page establishes older context before fitting detail within three reads", async () => {
-  const start = candleBucketStart("1w", NOW) - 7 * 86_400_000;
-  const times = Array.from({ length: 10 }, (_, i) => start + i * 86_400_000);
-  const reads: string[] = [];
-  const result = await fitContextCandidate({ range: "all", interval: "1m" }, async controls => {
-    reads.push(controls.interval);
-    return contextSnapshot(controls, controls.interval === "1m" ? times.slice(-1) : times, controls.interval === "1m");
-  }, NOW, 248, false, () => true);
-  assert.equal(result?.controls.interval, "1d");
-  assert.deepEqual(reads, ["1m", "1w", "1d"]);
-});
-
-test("a finer candidate cannot drop a discovered venue hidden by the curve's same-week activity", async () => {
-  const times = [candleBucketStart("1w", NOW) - 7 * 86_400_000];
-  const first = contextSnapshot({ range: "all", interval: "1w" }, times);
-  const both = { ...first, pools: [...first.pools, ["venue", first.pools[0]![1]] as const] };
-  const result = await fitContextCandidate({ range: "all", interval: "1w" }, async controls =>
-    controls.interval === "1w" ? both : contextSnapshot(controls, [times[0]!, times[0]! + 60_000]), NOW, 248, false, () => true);
-  assert.equal(result?.snapshot, both);
-});
-
 
 function checkpointSnapshot(checkpoint: number) {
   const snapshot = contextSnapshot({ range: "all", interval: "1d" }, [T0]);
@@ -352,19 +261,4 @@ test("missing and unavailable sources do not masquerade as retryable cache lag",
   const shown = checkpointSnapshot(100).pools[0]![1].section;
   assert.equal(retry.defer(checkpointSnapshot(99).pools, new Map(), NOW), false);
   assert.equal(retry.defer([[CURVE_KEY, { section: down("offline"), page: null }]], new Map([[CURVE_KEY, shown]]), NOW), false);
-});
-
-
-test("rotation can refit immediately without renewing the cache retry allowance", () => {
-  const retry = new ContextRetry();
-  const shown = checkpointSnapshot(100).pools[0]![1].section;
-  const lagging = checkpointSnapshot(99).pools;
-  const previous = new Map([[CURVE_KEY, shown]]);
-  retry.defer(lagging, previous, NOW);
-  retry.resized();
-  assert.equal(retry.pending, false, "the independent width fit is not blocked for 15 seconds");
-  assert.equal(retry.defer(lagging, previous, NOW + 5_000), true);
-  assert.equal(retry.take(NOW + 20_000, [shown]), true);
-  retry.resized();
-  assert.equal(retry.defer(lagging, previous, NOW + 21_000), false, "rotation does not renew a spent retry");
 });

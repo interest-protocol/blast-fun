@@ -50,7 +50,7 @@ function flatBar(timestamp: number, close: number): Bar {
 }
 
 /**
- * KLineCharts spaces bars by index, so the chart's series is made continuous: each bar
+ * Explicit Live mode uses a continuous wall-clock series: each bar
  * snaps to its bucket and opens at the previous close (its range widened to match), and
  * a bucket without trades becomes a flat bar at the previous close with no volume, up to
  * the bucket holding `nowMs`. Only the newest `cap` buckets are filled, so a long quiet

@@ -117,10 +117,11 @@ async function readEntryChart(
   if (typeof wide === "string") return { chart, snapshot };
   const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
   const bounded = new Map(snapshot.pools);
+  const returnedPools = new Set(wider.pools.map(([pool]) => pool));
+  if (snapshot.pools.some(([pool]) => !returnedPools.has(pool))) return { chart, snapshot };
   if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return { chart, snapshot };
-  // The server does not know the viewport. Keep a conservative phone-sized first
-  // view unless widening actually adds context; the client can probe finer detail.
-  if (!contextImproves(snapshotTrades(wider), wide.initialControls, snapshotTrades(snapshot), chart.initialControls, now, 248)) return { chart, snapshot };
+  // Widen only when the new range keeps current trades and reveals older activity.
+  if (!contextImproves(snapshotTrades(wider), wide.initialControls, snapshotTrades(snapshot), chart.initialControls, now)) return { chart, snapshot };
   return { chart: wide, snapshot: wider };
 }
 
