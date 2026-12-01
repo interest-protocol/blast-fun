@@ -21,7 +21,7 @@ export function startupReport(error, stage) {
 
 /**
  * A generic Vercel feature preview (target `preview`, not the custom develop environment) is UI-only:
- * it publishes without the live check. Every pushed branch builds there with its own code, so it never
+ * it publishes without the live check. A branch deployed there builds with its own code, so it never
  * holds an operator credential; check a preview from a trusted context with `--origin` instead.
  * develop and production run the full check.
  */
