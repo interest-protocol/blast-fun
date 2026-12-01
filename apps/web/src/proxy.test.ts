@@ -6,13 +6,6 @@ import { promisify } from "node:util";
 // Next 16.3.1 ships the matcher check under its middleware name; the docs call it unstable_doesProxyMatch.
 import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimental/testing/server";
 
-import {
-  EDGE_CACHE_HEADER,
-  EDGE_KEY_HEADER,
-  EDGE_PAGE_CACHE,
-  EDGE_PAGE_HEADER,
-} from "@blast/core/lib/web-security/edge-page.ts";
-
 import { config } from "./proxy.ts";
 
 const WEB_ROOT = new URL("../", import.meta.url);
@@ -31,7 +24,7 @@ const PNL_WITH_REFERRAL = `${PNL_PAGE}?ref=nova&utm_source=x`;
 const PNL_IMAGE = `${PNL_PAGE}/image`;
 // Reached on the bare apex: the proxy must send it to the canonical host.
 const APEX_COIN = `/coin/${LAUNCH_ID}?ref=nova`;
-// Edge-cached public reads: the proxy must leave them without a cookie or its own Cache-Control.
+// CDN-cached public reads: the proxy must leave them without a cookie or its own Cache-Control.
 const PUBLIC_READS = [`/api/launchpad/launch-details/${LAUNCH_ID}?ref=abc`, "/api/launchpad/market/status"];
 const PATHS = ["/", ROOT_WITH_QUERY, PNL_PAGE, PNL_WITH_REFERRAL, PNL_IMAGE, "/presale", "/api/presale/presales", "/team", "/privacy", ...LAUNCHPAD_PAGES, ...LAUNCHPAD_APIS, ...REMOVED_DEV_PAGES, ...PUBLIC_READS];
 
@@ -48,9 +41,6 @@ type Answer = Readonly<{
   rewrite: string | null;
   forwardedNonce: string | null;
   forwardedCsp: string | null;
-  forwardedEdgeKey: string | null;
-  edgePage: string | null;
-  edgeCache: string | null;
 }>;
 
 // Runs in the child: `server-only` is a bundler marker with no Node entry.
@@ -67,8 +57,6 @@ const { proxy } = await import(${JSON.stringify(PROXY.href)});
 // API calls carry a valid gate cookie, as a browser's do after a page load (WP3).
 const { gateCookieHeader } = await import(${JSON.stringify(GATE_FIXTURES.href)});
 const gate = (path, headers) => path.startsWith("/api/") ? { ...headers, cookie: gateCookieHeader(${JSON.stringify(ORIGIN)} + path) } : headers;
-// The page Worker's key, when the run plays the Worker (docs/security/edge-pages.md).
-const edgeKey = process.env.TEST_EDGE_KEY ? { ${JSON.stringify(EDGE_KEY_HEADER)}: process.env.TEST_EDGE_KEY } : {};
 const answers = {};
 const paths = ${JSON.stringify(PATHS.map((path) => ({ key: path, path })))};
 paths.push({ key: "pnl-preview", path: ${JSON.stringify(PNL_WITH_REFERRAL)}, userAgent: "Twitterbot/1.0" });
@@ -78,7 +66,7 @@ paths.push({ key: "home-with-authorization", path: "/", extra: { authorization: 
 paths.push({ key: "apex-root", path: "/", host: "blast.fun" });
 paths.push({ key: "apex-coin", path: ${JSON.stringify(APEX_COIN)}, host: "blast.fun" });
 for (const { key, path, userAgent, host, extra } of paths) {
-  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0", ...(host ? { host } : {}), ...edgeKey, ...extra });
+  const headers = gate(path, { "user-agent": userAgent ?? "Mozilla/5.0", ...(host ? { host } : {}), ...extra });
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + path, { headers }));
   answers[key] = {
     status: response.status,
@@ -93,23 +81,16 @@ for (const { key, path, userAgent, host, extra } of paths) {
     rewrite: response.headers.get("x-middleware-rewrite"),
     forwardedNonce: response.headers.get("x-middleware-request-x-nonce"),
     forwardedCsp: response.headers.get("x-middleware-request-content-security-policy"),
-    forwardedEdgeKey: response.headers.get(${JSON.stringify(`x-middleware-request-${EDGE_KEY_HEADER}`)}),
-    edgePage: response.headers.get(${JSON.stringify(EDGE_PAGE_HEADER)}),
-    edgeCache: response.headers.get(${JSON.stringify(EDGE_CACHE_HEADER)}),
   };
 }
 process.stdout.write(JSON.stringify(answers));
 `;
 
-type Flags = Readonly<{ experience?: string; edgeSecret?: string; edgeKey?: string }>;
-
-const EDGE_SECRET = "edge-secret-for-the-proxy-tests-0123456789";
+type Flags = Readonly<{ experience?: string }>;
 
 async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
   const environment: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "test", MISSION_CONTROL_METRICS: "off" };
   if (flags.experience !== undefined) environment.BLAST_EXPERIENCE_ENABLED = flags.experience;
-  if (flags.edgeSecret !== undefined) environment.BLAST_EDGE_SECRET = flags.edgeSecret;
-  if (flags.edgeKey !== undefined) environment.TEST_EDGE_KEY = flags.edgeKey;
   const { stdout } = await promisify(execFile)(
     process.execPath,
     ["--no-warnings", "--import", HOOKS.href, "--experimental-strip-types", "--input-type=module", "--eval", CHILD],
@@ -119,16 +100,12 @@ async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
 }
 
 const COMBINATIONS: Flags[] = [{}, { experience: "true" }];
-const EDGE = { edgeSecret: EDGE_SECRET, edgeKey: EDGE_SECRET } as const;
-// A key the proxy cannot check, and a wrong key, must both leave the answer exactly as without one.
-const UNKEYED: Flags[] = [{ edgeKey: EDGE_SECRET }, { edgeSecret: EDGE_SECRET, edgeKey: `${EDGE_SECRET}-wrong` }];
-const label = (flags: Flags) =>
-  `experience=${flags.experience ?? "unset"} edge=${flags.edgeSecret === undefined ? "off" : flags.edgeKey === flags.edgeSecret ? "keyed" : "wrong"}${flags.edgeKey !== undefined && flags.edgeSecret === undefined ? "+key" : ""}`;
+const label = (flags: Flags) => `experience=${flags.experience ?? "unset"}`;
 const outcomes = new Map<string, Record<string, Answer>>();
 
 before(async () => {
   // One child at a time keeps verification within the host memory budget.
-  for (const flags of [...COMBINATIONS, EDGE, ...UNKEYED]) {
+  for (const flags of COMBINATIONS) {
     outcomes.set(label(flags), await throughProxy(flags));
   }
 });
@@ -158,7 +135,7 @@ test("public launchpad and presale routes reach their handlers with the page non
   }
 });
 
-test("gated public reads pass the proxy with no Set-Cookie and no Cache-Control of its own, so the edge may share the handler's answer", () => {
+test("gated public reads pass the proxy with no Set-Cookie and no Cache-Control of its own, so the CDN may share the handler's answer", () => {
   for (const flags of COMBINATIONS) {
     const answers = outcome(flags);
     for (const path of PUBLIC_READS) {
@@ -233,53 +210,21 @@ test("PnL share links work without a referral and serve social previews and imag
   assert.equal(answers[PNL_IMAGE]!.next, true);
 });
 
-test("with the Worker's key, pages keep a random strict nonce, set no gate cookie and are marked for the edge", () => {
-  const answers = outcome(EDGE);
-  const nonces = new Set<string>();
-  for (const path of ["/", "/presale", ...LAUNCHPAD_PAGES]) {
-    const answer = answers[path]!;
-    assert.ok(answer.forwardedNonce, path);
-    assert.equal(nonceOf(answer.csp), answer.forwardedNonce, path);
-    nonces.add(answer.forwardedNonce);
-    assert.match(answer.csp ?? "", /'strict-dynamic'/, path);
-    assert.doesNotMatch(answer.csp ?? "", /'unsafe-inline'/, path);
-    assert.equal(answer.cookies, null, path);
-    assert.equal(answer.edgePage, "1", path);
-    assert.equal(answer.edgeCache, EDGE_PAGE_CACHE, path);
-    assert.equal(answer.forwardedEdgeKey, null, `${path}: the page never sees the key`);
-  }
-  assert.equal(nonces.size, 2 + LAUNCHPAD_PAGES.length, "every render makes its own nonce, so no value is known before a render");
-  // An invite sets its attribution cookie, so the edge may stamp it but must not share it.
-  assert.equal(answers[ROOT_WITH_QUERY]!.edgePage, "1");
-  assert.equal(answers[ROOT_WITH_QUERY]!.edgeCache, null);
-  assert.match(answers[ROOT_WITH_QUERY]!.cookies ?? "", /__Host-blast_referral=abc/);
-  // A redirect, a 404 and a request with the visitor's own credentials are stamped but never kept.
-  for (const key of [PNL_WITH_REFERRAL, "/team", "home-with-cookie", "home-with-authorization"]) {
-    assert.equal(answers[key]!.edgePage, "1", key);
-    assert.equal(answers[key]!.edgeCache, null, key);
-  }
-  assert.equal(answers[PNL_WITH_REFERRAL]!.status, 307);
-  assert.equal(answers["/team"]!.status, 404);
-  // Prerendered pages and API calls keep today's behaviour.
-  for (const path of ["/privacy", ...LAUNCHPAD_APIS]) {
-    assert.equal(answers[path]!.edgePage, null, path);
-  }
-});
-
-test("without the right key the proxy answers exactly as it does with no Worker", () => {
-  const plain = outcome({});
-  for (const flags of UNKEYED) {
+test("every page gets its own strict nonce and a gate cookie; credentials change neither", () => {
+  for (const flags of COMBINATIONS) {
     const answers = outcome(flags);
-    for (const path of ["/", "/presale", ...LAUNCHPAD_PAGES]) {
+    const nonces = new Set<string>();
+    for (const path of ["/", "/presale", ...LAUNCHPAD_PAGES, "home-with-cookie", "home-with-authorization"]) {
       const answer = answers[path]!;
       assert.ok(answer.forwardedNonce, `${path} ${label(flags)}`);
-      assert.equal(answer.edgePage, null, `${path} ${label(flags)}`);
-      assert.equal(answer.edgeCache, null, `${path} ${label(flags)}`);
-      assert.equal(answer.forwardedEdgeKey, null, `${path} ${label(flags)}`);
-      assert.equal(answer.cookies === null, plain[path]!.cookies === null, `${path} ${label(flags)} gate cookie`);
+      assert.equal(nonceOf(answer.csp), answer.forwardedNonce, `${path} ${label(flags)}`);
+      assert.match(answer.csp ?? "", /'strict-dynamic'/, `${path} ${label(flags)}`);
+      assert.doesNotMatch(answer.csp ?? "", /'unsafe-inline'/, `${path} ${label(flags)}`);
+      assert.match(answer.cookies ?? "", /blast_gate=/, `${path} ${label(flags)}`);
+      nonces.add(answer.forwardedNonce);
     }
+    assert.equal(nonces.size, 4 + LAUNCHPAD_PAGES.length, "every render makes its own nonce");
   }
-  assert.match(plain["/"]!.cookies ?? "", /blast_gate=/);
 });
 
 test("the apex answers a permanent, cacheable redirect to the canonical host, before any cookie", () => {

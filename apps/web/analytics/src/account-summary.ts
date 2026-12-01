@@ -12,7 +12,6 @@ export type AccountSummary = z.infer<typeof accountSummaryEnvelope> & {
   deliveryDegraded?: true;
 };
 
-/** This server-only consumer is dormant; the dashboard keeps its version 2 reader/UI. */
 export function createAccountSummaryReader(
   value: string,
   token: string,

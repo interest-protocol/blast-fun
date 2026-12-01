@@ -95,6 +95,7 @@ WITH observation AS (SELECT $2::timestamptz AS t), collection AS (
   GROUP BY d.day ORDER BY d.day
 ), counts AS (
   SELECT count(*) FILTER(WHERE a.last_seen>o.t-interval '24 hours' AND a.last_seen<=o.t)::text AS dau,
+    count(*) FILTER(WHERE a.last_seen>o.t-interval '168 hours' AND a.last_seen<=o.t)::text AS wau,
     count(*) FILTER(WHERE a.last_seen>o.t-interval '720 hours' AND a.last_seen<=o.t)::text AS mau,
     count(*)::text AS collected
   FROM blast_analytics.accounts a CROSS JOIN observation o CROSS JOIN collection c
@@ -103,7 +104,7 @@ WITH observation AS (SELECT $2::timestamptz AS t), collection AS (
 SELECT c.matches,c.started_at,jsonb_build_object(
   'unit','authenticated-existing-accounts','collectionStartedAt',
     to_char(c.started_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-  'dau24h',counts.dau,'mau30d',counts.mau,'uniqueSinceCollection',counts.collected,
+  'dau24h',counts.dau,'wau7d',counts.wau,'mau30d',counts.mau,'uniqueSinceCollection',counts.collected,
   'partial30d',c.started_at>o.t-interval '720 hours','samplingIntervalMs',900000,
   'daily',(SELECT coalesce(jsonb_agg(daily),'[]'::jsonb) FROM daily)
 ) AS payload FROM collection c CROSS JOIN observation o CROSS JOIN counts`;

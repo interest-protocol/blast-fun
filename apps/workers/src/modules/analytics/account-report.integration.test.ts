@@ -245,6 +245,7 @@ test("null collection is unavailable while a measured empty interval has UTC zer
       unit: "authenticated-existing-accounts",
       collectionStartedAt: "2026-11-14T23:59:59.000Z",
       dau24h: "0",
+      wau7d: "0",
       mau30d: "0",
       uniqueSinceCollection: "0",
       partial30d: true,
@@ -297,7 +298,9 @@ test("one observation cut excludes lower edges and future rows while including t
     ($5,'2026-10-07T12:00:00Z','2026-11-16T12:00:00Z'),
     ($6,'2026-10-07T12:00:00Z','2026-11-16T12:00:00.001Z'),
     ($7,'2026-11-16T12:00:00.001Z','2026-11-16T12:00:00.001Z'),
-    ($8,'2026-10-07T11:59:59.999Z','2026-11-16T12:00:00Z')`,
+    ($8,'2026-10-07T11:59:59.999Z','2026-11-16T12:00:00Z'),
+    ($9,'2026-10-07T12:00:00Z','2026-11-09T12:00:00Z'),
+    ($10,'2026-10-07T12:00:00Z','2026-11-09T12:00:00.001Z')`,
     [
       hash("1"),
       hash("2"),
@@ -307,6 +310,8 @@ test("one observation cut excludes lower edges and future rows while including t
       hash("6"),
       hash("7"),
       hash("8"),
+      hash("9"),
+      hash("a"),
     ],
   );
   await operator.query(
@@ -321,8 +326,9 @@ test("one observation cut excludes lower edges and future rows while including t
     const report = await readAccountReport(client, scope, t);
     assert.ok(report);
     assert.equal(report.dau24h, "2");
-    assert.equal(report.mau30d, "4");
-    assert.equal(report.uniqueSinceCollection, "6");
+    assert.equal(report.wau7d, "4");
+    assert.equal(report.mau30d, "6");
+    assert.equal(report.uniqueSinceCollection, "8");
     assert.equal(report.partial30d, false);
     assert.equal(report.daily.length, 30);
     assert.deepEqual(report.daily[0], {

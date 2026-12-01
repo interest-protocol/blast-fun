@@ -5,7 +5,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { canonicalAddress } from "@blast/core/lib/web-security/ingress.ts";
-import { CLOUDFLARE_KEY_HEADER } from "./frontend-ingress.ts";
+import { CLIENT_ADDRESS_HEADERS } from "./frontend-ingress.ts";
 import {
   privateRoute,
   type PrivatePurpose,
@@ -142,7 +142,8 @@ export function stripPrivateHeaders(headers: Headers): void {
       name.startsWith(PREFIX) ||
       name.startsWith("x-blast-gateway-") ||
       name.startsWith("x-blast-internal-") ||
-      ["forwarded", "x-forwarded-for", "x-real-ip", "cf-connecting-ip", CLOUDFLARE_KEY_HEADER, ...HOP_BY_HOP_HEADERS].includes(name)
+      CLIENT_ADDRESS_HEADERS.includes(name) ||
+      HOP_BY_HOP_HEADERS.includes(name)
     )
       headers.delete(name);
   }
