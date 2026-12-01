@@ -27,8 +27,9 @@ test("gateway proof binds request target, credentials, client address and expiry
     null,
     "A preview proof cannot enter a production quota namespace.",
   );
-  for (const name of ["x-forwarded-for", "cf-connecting-ip", "x-blast-cloudflare-key"])
-    {assert.equal(signed.headers.has(name), false, name);}
+  for (const name of ["x-forwarded-for", "cf-connecting-ip", "x-blast-cloudflare-key"]) {
+    assert.equal(signed.headers.has(name), false, name);
+  }
   assert.equal(verifyGatewayRequest(signed, secret, namespace, now + 20_000), null);
   assert.equal(
     verifyGatewayRequest(new Request(signed.url + "extra", signed), secret, namespace, now),
