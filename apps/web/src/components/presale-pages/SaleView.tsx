@@ -266,6 +266,9 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   // The menu mounts on open, so reading the width here cannot shift the server markup.
   const phone = usePhoneLayout();
   const folded = compact && phone;
+  const watchLabel = watch?.pending
+    ? saleWatchPendingLabel(watch)
+    : watch?.on ? "Remove from watchlist" : "Add to watchlist";
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -297,12 +300,11 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
         {folded && watch ? <BlastMenuItem
           aria-busy={watch.pending || undefined}
-          aria-label={watch.pending ? saleWatchPendingLabel(watch) : undefined}
           className={cx("discovery-option")}
           closeOnClick
           disabled={watch.pending}
           onClick={watch.toggle}
-        >{watch.on ? "Remove from watchlist" : "Add to watchlist"}</BlastMenuItem> : null}
+        >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
