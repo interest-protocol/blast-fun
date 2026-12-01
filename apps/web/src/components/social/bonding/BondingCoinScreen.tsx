@@ -573,13 +573,27 @@ function homeFdvTiming(
   }
 }
 
+type LegacyMarketInput = Readonly<{ discovery: ReturnType<typeof useLegacyMarket>; decimals: number }>;
+
+function legacyChartSupply(
+  { coin, isLoading }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "isLoading">,
+  legacy: LegacyMarketInput | undefined,
+): MarketCapSupply | null | undefined {
+  if (!legacy) return null;
+  const { discovery, decimals } = legacy;
+  const atoms = coin?.live_inputs?.circulating_supply ?? discovery.market?.circulatingSupplyAtoms;
+  if (atoms !== undefined) return { atoms, decimals };
+  return isLoading || discovery.isLoading ? undefined : null;
+}
+
 /**
  * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
  * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
-function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, discovery?: ReturnType<typeof useLegacyMarket>) {
+function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, legacy?: LegacyMarketInput) {
   const source = useHomeCoin(coinType, streamed);
   const { coin, stats, isLoading, pending: sourcePending, asOf } = source;
+  const discovery = legacy?.discovery;
   const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
   const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
@@ -589,6 +603,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     volume: dayVolumeText(coin, stats) ?? (isLoading ? pending : undefined),
     holders: shownHolders(stats, coin?.holders),
     fdvUsd,
+    supply: legacyChartSupply(source, legacy),
     pending: sourcePending || fdvPending !== undefined,
     asOf,
   };
@@ -723,7 +738,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   useReportListening(live.live);
   const discovery = useLegacyMarket(coinType, !major, useLiveListening());
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
-  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, discovery);
+  const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
@@ -732,8 +747,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
         <div className={styles.market}>
           <Reconnecting live={live} />
-          <ChartCard head={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={!major} />}
-            foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+          <ChartMarketCapSupply value={homeMarket.supply}>
+            <ChartCard head={<MarketPrice units={units} read={price} tradeId={price?.price != null ? price.cursor : null} showCurrency={!major} />}
+              foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
+          </ChartMarketCapSupply>
           <MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
             volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />
           <Card title="Trades">

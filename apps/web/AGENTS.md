@@ -22,6 +22,11 @@ and shortened value are one copy button with shared hover, focus, and feedback.
 Copy the exact underlying wallet or coin tag. Keep profile navigation separate.
 Check hover and clipboard values on both a presale and a bonding coin page.
 
+Coin detail charts default to USD market cap across launch versions and venues.
+Provide circulating supply to the [shared chart valuation](src/components/launchpad/chart/chart-market-cap.ts).
+Verify that each route with a USD quote rate and circulating supply selects
+market cap for a fresh visitor. Preserve explicit chart-unit choices.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

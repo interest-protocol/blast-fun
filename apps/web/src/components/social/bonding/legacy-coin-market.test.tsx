@@ -1,13 +1,79 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
+import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
+
+test("a V1 coin opens its shared chart on market cap while circulating supply loads", async (t) => {
+  const dom = installTestDom();
+  installNoopCanvas(dom);
+  const { document, window } = dom;
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { PoolChart } = await import("../coins/PoolChart.tsx");
+  const coin = BLAST_V1_COINS[0];
+  const market = Promise.withResolvers<void>();
+  const now = Date.now();
+  const provenance = { source: "blast-infra", network: null, deployment: null, checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 } as const;
+  const { interval } = DEFAULT_CHART_CONTROLS;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname.endsWith("/candles")) return Response.json({
+      provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 1, timestamp_ms: now, observed_ms: now, lag_ms: 0 },
+      interval, migration: null,
+      candles: [{
+        bucket_start: candleBucketStart(interval, now), interval, open: "1", high: "1", low: "1", close: "1",
+        volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
+      }],
+    });
+    if (url.pathname !== "/api/launchpad/discovery") return Response.json({}, { status: 404 });
+    await market.promise;
+    return Response.json({
+      view: "graduated",
+      section: { state: "available", data: { rows: [], nextCursor: null }, provenance },
+      legacyMarket: { [coin.coinType]: { totalSupplyAtoms: "1000000000000", circulatingSupplyAtoms: "750000000000" } },
+    });
+  });
+  const client = createTestQueryClient();
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: SUI_COIN_TYPE, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: SUI_COIN_TYPE, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: now, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    market.resolve();
+    await act(async () => root.unmount());
+    window.localStorage.removeItem("blast.coin-chart.unit");
+    client.clear();
+  });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
+    <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
+  } />)));
+  const heading = () => container.querySelector("h2")?.textContent;
+  assert.equal(heading(), "Market cap");
+  assert.equal(container.querySelector("[data-kline-plot]"), null);
+  await act(async () => market.resolve());
+  const unit = () => container.querySelector('[aria-label="Chart unit"]');
+  // 750 circulating coins at $2 each. Total supply would yield $2,000.
+  await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
+  assert.equal(unit()?.querySelector('[aria-pressed="true"]')?.textContent, "MCap");
+  assert.match(container.querySelector("[data-kline-plot]")?.getAttribute("aria-label") ?? "", /market cap in USD/);
+  const price = [...unit()?.querySelectorAll<HTMLButtonElement>("button") ?? []].find((button) => button.textContent === "Price");
+  assert.ok(price);
+  await act(async () => price.click());
+  assert.match(heading() ?? "", /^Price/);
+});
 
 test("V1 discovery reads refresh FDV and details while the price waits for its stream", async (t) => {
   const { document, window } = installTestDom();
