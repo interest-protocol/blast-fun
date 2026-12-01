@@ -78,7 +78,7 @@ try {
   const signIn = await fetch(`http://127.0.0.1:${port}/`);
   if (signIn.status !== 200)
     throw new Error("Standalone sign-in must return 200");
-  assert.match(await signIn.text(), /One-time code/);
+  assert.match(await signIn.text(), /One-time password/);
   assert.equal(
     (await fetch(`http://127.0.0.1:${port}/api/summary`)).status,
     401,

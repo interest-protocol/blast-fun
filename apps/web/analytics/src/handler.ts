@@ -150,6 +150,7 @@ async function serveRead(
   respond: Respond,
   config: AuthConfig,
   loadSummary: () => Promise<unknown>,
+  loadRevenue?: () => Promise<unknown>,
 ) {
   const asset = PUBLIC.get(path);
   if (asset) {
@@ -171,9 +172,15 @@ async function serveRead(
     else respond(401, '{"error":"team_access_required"}', "application/json");
     return;
   }
-  if (path === "/api/summary") {
+  const load =
+    path === "/api/summary"
+      ? loadSummary
+      : path === "/api/revenue"
+        ? loadRevenue
+        : undefined;
+  if (load) {
     try {
-      respond(200, JSON.stringify(await loadSummary()), "application/json");
+      respond(200, JSON.stringify(await load()), "application/json");
     } catch {
       respond(503, '{"error":"snapshot_unavailable"}', "application/json");
     }
@@ -249,7 +256,10 @@ export function createDashboardHandler(
   config: AuthConfig,
   loadSummary: () => Promise<unknown>,
   redeem: (code: string) => Promise<string | null>,
-  options: { bodyTimeoutMs?: number } = {},
+  options: {
+    bodyTimeoutMs?: number;
+    loadRevenue?: () => Promise<unknown>;
+  } = {},
 ) {
   const host = new URL(config.origin).host;
   const login = loginHandler(config, redeem, options.bodyTimeoutMs ?? 1000);
@@ -293,7 +303,14 @@ export function createDashboardHandler(
         respond(400, "Invalid request");
         return;
       }
-      await serveRead(request, request.url!, respond, config, loadSummary);
+      await serveRead(
+        request,
+        request.url!,
+        respond,
+        config,
+        loadSummary,
+        options.loadRevenue,
+      );
     } catch {
       respond(
         503,

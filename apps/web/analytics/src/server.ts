@@ -1,16 +1,25 @@
 import { createServer } from "node:http";
 import { createAccessRedeemer } from "./access.ts";
+import { createAccountSummaryReader } from "./account-summary.ts";
 import { authConfig } from "./auth.ts";
 import { createDashboardHandler } from "./handler.ts";
+import { createRevenueReader } from "./revenue.ts";
 import { createSummaryReader } from "./summary.ts";
 
 try {
   const config = authConfig(process.env);
-  const load = createSummaryReader(
-    process.env.ANALYTICS_API_URL ?? "",
-    process.env.ANALYTICS_API_TOKEN ?? "",
-    { development: process.env.NODE_ENV === "development" },
-  );
+  const apiUrl = process.env.ANALYTICS_API_URL ?? "";
+  const apiToken = process.env.ANALYTICS_API_TOKEN ?? "";
+  const development = process.env.NODE_ENV === "development";
+  const loadChain = createSummaryReader(apiUrl, apiToken, { development });
+  const loadAccounts = createAccountSummaryReader(apiUrl, apiToken, {
+    enabled: process.env.ANALYTICS_ACCOUNT_REPORTING_ENABLED === "true",
+    development,
+  });
+  const load = () => loadAccounts?.().catch(loadChain) ?? loadChain();
+  const loadRevenue = createRevenueReader({
+    concurrency: Number(process.env.ANALYTICS_REVENUE_CONCURRENCY ?? "6"),
+  });
   const rawPort = process.env.PORT ?? "8080";
   const port = Number(rawPort);
   if (!/^[0-9]+$/.test(rawPort) || port < 1 || port > 65535)
@@ -20,7 +29,7 @@ try {
   );
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 10_000, headersTimeout: 5000 },
-    createDashboardHandler(config, load, access.redeem),
+    createDashboardHandler(config, load, access.redeem, { loadRevenue }),
   );
   server.maxRequestsPerSocket = 100;
   server.maxConnections = 64;

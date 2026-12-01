@@ -5,6 +5,7 @@ const text = (id, value) => {
 };
 function valueInto(element, value, label, money = false) {
   element.replaceChildren();
+  element.removeAttribute("aria-label");
   if (value === null || value === undefined) {
     element.textContent = "—";
     element.setAttribute("aria-label", `${label} unavailable`);
@@ -34,6 +35,101 @@ function inspect(label, value) {
   byId("inspection").showModal();
 }
 let snapshot, chart;
+const nativeRevenueAssets = new Map([
+  ["sui:0x2::sui::SUI", ["SUI", 9]],
+  [
+    "sui:0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+    ["USDC", 6],
+  ],
+]);
+
+function revenueAmount(cell, amount, scale) {
+  if (amount === null) {
+    cell.textContent = "—";
+    cell.setAttribute("aria-label", "Unavailable");
+  } else if (scale === undefined) {
+    cell.textContent = `${integer(amount)} atoms`;
+  } else {
+    const padded = amount.padStart(scale + 1, "0");
+    const fraction = padded.slice(-scale).replace(/0+$/, "");
+    cell.textContent = decimal(`${padded.slice(0, -scale)}.${fraction}`);
+  }
+}
+
+function revenueStatus(through, published, hasAssets, failedDays) {
+  if (!published) {
+    return failedDays
+      ? "Published revenue is unavailable. Use Refresh snapshot to retry."
+      : "Revenue has not been published for these periods.";
+  }
+  const status = `Published UTC days through ${through}${hasAssets ? "" : " · No revenue reported in published days"}.`;
+  return failedDays ? `${status} Some publications could not be refreshed.` : status;
+}
+
+function renderRevenue({ through, periods, failedDays }) {
+  const body = byId("revenue-rows");
+  body.replaceChildren();
+  const assets = [
+    ...new Set(periods.flatMap(({ assets }) => Object.keys(assets))),
+  ];
+  assets.sort(
+    (left, right) =>
+      Number(nativeRevenueAssets.has(right)) -
+        Number(nativeRevenueAssets.has(left)) || left.localeCompare(right),
+  );
+  for (const asset of assets) {
+    const row = body.insertRow();
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.title = asset;
+    const [label, scale] = nativeRevenueAssets.get(asset) ?? [];
+    const [, address, , ticker] = asset.split(":").filter(Boolean);
+    name.textContent =
+      label ?? `${ticker} · ${address.slice(0, 6)}…${address.slice(-4)}`;
+    row.append(name);
+    for (const { assets: amounts, days, publishedDays } of periods) {
+      const amount = Object.hasOwn(amounts, asset)
+        ? amounts[asset]
+        : days === publishedDays
+          ? "0"
+          : null;
+      revenueAmount(row.insertCell(), amount, scale);
+    }
+  }
+  for (const { days, publishedDays } of periods) {
+    text(
+      `revenue-coverage-${days}`,
+      days === publishedDays
+        ? ""
+        : `${publishedDays} of ${days} days published`,
+    );
+  }
+  const published = periods.some(({ publishedDays }) => publishedDays > 0);
+  text(
+    "revenue-status",
+    revenueStatus(through, published, assets.length > 0, failedDays),
+  );
+  byId("revenue-scroll").hidden = !published;
+}
+
+async function refreshRevenue() {
+  try {
+    const response = await fetch("/api/revenue", {
+      signal: AbortSignal.timeout(14_000),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error();
+    renderRevenue(await response.json());
+  } catch {
+    text(
+      "revenue-status",
+      byId("revenue-scroll").hidden
+        ? "Published revenue is unavailable. Use Refresh snapshot to retry."
+        : "Revenue refresh failed · Last successful report below.",
+    );
+  }
+}
+
 function renderVolume() {
   const period = byId("period").value;
   const total = snapshot.totals.trade_volume;
@@ -49,7 +145,9 @@ function renderVolume() {
       : snapshot.volumeWindows[period];
   valueInto(
     byId("volume"),
-    volume?.priced_usd,
+    period === "coverage"
+      ? (snapshot.auditedTotalTradeVolumeUsd ?? volume?.priced_usd)
+      : volume?.priced_usd,
     "Priced trading turnover",
     true,
   );
@@ -58,7 +156,7 @@ function renderVolume() {
     return;
   }
   const missing = BigInt(volume.receipts) - BigInt(volume.priced_receipts);
-  text("volume-label", "Priced turnover · USD");
+  text("volume-label", missing > 0n ? "Partial USD volume" : "USD volume");
   text(
     "pricing",
     `${integer(volume.priced_receipts)} of ${integer(volume.receipts)} receipts priced${missing > 0n ? ` · ${integer(missing)} unpriced; USD is incomplete` : " · complete pricing for this period"}.`,
@@ -127,7 +225,7 @@ async function drawChart() {
     chart = createChart(byId("chart"), {
       autoSize: true,
       layout: {
-        background: { color: styles.getPropertyValue("--card").trim() },
+        background: { color: "transparent" },
         textColor: styles.getPropertyValue("--muted").trim(),
         fontSize: 12,
         attributionLogo: true,
@@ -160,6 +258,10 @@ function render(data) {
   snapshot = data;
   const count = (name) => data.totals[name]?.count;
   const metrics = {
+    "account-dau": data.accountActivity?.dau24h,
+    "account-wau": data.accountActivity?.wau7d,
+    "account-mau": data.accountActivity?.mau30d,
+    "account-unique": data.accountActivity?.uniqueSinceCollection,
     "wallet-dau": data.users.dau24h,
     "wallet-mau": data.users.mau30d,
     coins: count("launched_coins"),
@@ -176,6 +278,13 @@ function render(data) {
       value,
       byId(id).previousElementSibling?.textContent ?? id,
     );
+  const activity = data.accountActivity;
+  text(
+    "account-status",
+    activity
+      ? `Authenticated accounts · Since ${activity.collectionStartedAt.slice(0, 10)}${data.accountStale ? " · Stale" : ""}${activity.partial30d ? " · Partial coverage" : ""}${activity.wau7d === undefined ? " · Weekly count pending" : ""}`
+      : "Authenticated account activity unavailable",
+  );
   text(
     "coverage",
     `Checkpoint ${integer(data.coverageStartCheckpoint)} → ${integer(data.asOfCheckpoint)}${data.coverageStartTimestampMs !== null ? ` · Since ${utc(data.coverageStartTimestampMs)}` : " · Start time unavailable"}`,
@@ -183,7 +292,9 @@ function render(data) {
   text("window-end", `${utc(data.windowEndExclusiveMs)} · exclusive`);
   const generated = Date.parse(data.generatedAt);
   const warnings = [
-    data.stale ? "Snapshot is stale" : "Snapshot available",
+    (data.chainStale ?? data.stale)
+      ? "Onchain data is stale"
+      : "Mainnet snapshot",
     data.catchingUp ? "Backfill in progress" : null,
     data.deliveryDegraded ? "Last successful delivery" : null,
   ]
@@ -196,7 +307,7 @@ function render(data) {
   renderVolume();
   dailyRows();
   renderQuotes();
-  byId("content").hidden = false;
+  byId("chain-content").hidden = false;
   void drawChart();
 }
 async function refresh() {
@@ -208,9 +319,10 @@ async function refresh() {
   const pending = setTimeout(() => {
     if (!snapshot) byId("pending").hidden = false;
   }, 300);
+  const revenue = refreshRevenue();
   try {
     const response = await fetch("/api/summary", {
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });
     if (response.status === 401) {
@@ -228,9 +340,13 @@ async function refresh() {
         ? "Refresh failed · Last successful snapshot below; it may be out of date."
         : "Snapshot unavailable",
     );
+    if (!snapshot)
+      text("account-status", "Authenticated account activity unavailable");
   } finally {
     clearTimeout(pending);
     byId("pending").hidden = true;
+    byId("content").hidden = false;
+    await revenue;
     button.disabled = false;
     button.removeAttribute("aria-busy");
     button.setAttribute("aria-label", "Refresh snapshot");

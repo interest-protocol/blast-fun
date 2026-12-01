@@ -51,6 +51,7 @@ export const accountActivityReport = z.strictObject({
   unit: z.literal("authenticated-existing-accounts"),
   collectionStartedAt: z.string().datetime(),
   dau24h: integer,
+  wau7d: integer.optional(),
   mau30d: integer,
   uniqueSinceCollection: integer,
   partial30d: z.boolean(),

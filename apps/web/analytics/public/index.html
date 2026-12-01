@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Analytics · Blast</title>
+    <title>Analytics Blast-off · Blast</title>
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/controls.css" />
     <link rel="stylesheet" href="/page-header.css" />
@@ -35,8 +35,8 @@
     <main id="main">
       <header class="phead" data-page-head>
         <div>
-          <h1>The bigger picture</h1>
-          <p class="sub">Tracked onchain activity</p>
+          <h1>Analytics Blast-off</h1>
+          <p class="sub">Sui mainnet · Growth and trading</p>
         </div>
         <div class="actions">
           <button
@@ -53,9 +53,8 @@
       </header>
       <p id="status" class="freshness" role="status" aria-live="polite"></p>
       <div id="error" class="empty" role="alert" hidden>
-        <p class="title">Snapshot could not load</p>
+        <p class="title">Onchain snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
-        <p class="caption">snapshot_unavailable</p>
       </div>
       <div
         id="pending"
@@ -71,28 +70,71 @@
         ><span class="box pending-card" aria-hidden="true"></span>
       </div>
       <div id="content" hidden>
-        <section class="kpis" aria-label="Key metrics">
-          <article class="card kpi">
-            <span class="label">Active wallets · 24h</span
-            ><strong id="wallet-dau" class="amount">—</strong>
-            <p>Onchain addresses</p>
-          </article>
-          <article class="card kpi">
-            <span class="label">Active wallets · 30d</span
-            ><strong id="wallet-mau" class="amount">—</strong>
-            <p>Onchain addresses</p>
-          </article>
-          <article class="card kpi">
-            <span class="label">Coins launched</span
-            ><strong id="coins" class="amount">—</strong>
-            <p>Since coverage began</p>
-          </article>
-          <article class="card kpi">
-            <span class="label">Tracked transactions</span
-            ><strong id="transactions" class="amount">—</strong>
-            <p>Selected launch, presale and trade facts</p>
-          </article>
+        <section aria-labelledby="activity-heading">
+          <div class="section-head metric-heading">
+            <h2 id="activity-heading">Active users</h2>
+            <p id="account-status" class="caption"></p>
+          </div>
+          <div class="kpis">
+            <article class="card kpi">
+              <span class="label">Daily users</span
+              ><strong id="account-dau" class="amount">—</strong>
+              <p>Last 24 hours</p>
+            </article>
+            <article class="card kpi">
+              <span class="label">Weekly users</span
+              ><strong id="account-wau" class="amount">—</strong>
+              <p>Last 7 days</p>
+            </article>
+            <article class="card kpi">
+              <span class="label">Monthly users</span
+              ><strong id="account-mau" class="amount">—</strong>
+              <p>Last 30 days</p>
+            </article>
+            <article class="card kpi">
+              <span class="label">Unique users</span
+              ><strong id="account-unique" class="amount">—</strong>
+              <p>Since account collection began</p>
+            </article>
+          </div>
         </section>
+      </div>
+      <section class="card daily revenue" aria-labelledby="revenue-heading">
+        <div class="section-head">
+          <h2 id="revenue-heading">Revenue</h2>
+          <span class="tag">Retained by Blast</span>
+        </div>
+        <p id="revenue-status" class="caption" role="status">
+          Loading published revenue…
+        </p>
+        <div
+          id="revenue-scroll"
+          class="table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Exact revenue by asset"
+          hidden
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Asset</th>
+                <th scope="col">
+                  Daily <small id="revenue-coverage-1"></small>
+                </th>
+                <th scope="col">
+                  Weekly <small id="revenue-coverage-7"></small>
+                </th>
+                <th scope="col">
+                  Monthly <small id="revenue-coverage-30"></small>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="revenue-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <div id="chain-content" hidden>
         <section class="analysis-grid">
           <article class="card volume">
             <div class="section-head">
@@ -106,8 +148,10 @@
                   id="period"
                 >
                   <option value="24h">24 hours</option>
-                  <option value="30d" selected>30 days</option>
-                  <option value="coverage">Since coverage</option>
+                  <option value="30d">30 days</option>
+                  <option value="coverage" selected>
+                    Total · since coverage
+                  </option>
                 </select></label
               >
             </div>
@@ -160,21 +204,36 @@
         </section>
         <section class="secondary-grid" aria-label="Activity details">
           <article class="card">
-            <h2>Wallets and accounts</h2>
+            <h2>Onchain wallets</h2>
             <dl class="metrics">
+              <div>
+                <dt>Active wallets · 24h</dt>
+                <dd id="wallet-dau">—</dd>
+              </div>
+              <div>
+                <dt>Active wallets · 30d</dt>
+                <dd id="wallet-mau">—</dd>
+              </div>
               <div>
                 <dt>Unique wallets since coverage</dt>
                 <dd id="unique-wallets">—</dd>
               </div>
             </dl>
             <p class="caption">
-              Wallets are addresses, not accounts or unique people.
+              Distinct addresses in tracked onchain activity.
             </p>
-            <p class="unavailable">Account activity is not collected.</p>
           </article>
           <article class="card">
             <h2>Presales and receipts</h2>
             <dl class="metrics">
+              <div>
+                <dt>Coins launched</dt>
+                <dd id="coins">—</dd>
+              </div>
+              <div>
+                <dt>Tracked transactions</dt>
+                <dd id="transactions">—</dd>
+              </div>
               <div>
                 <dt>Presales created</dt>
                 <dd id="presales">—</dd>
@@ -237,9 +296,6 @@
           <div id="quotes" class="quote-list"></div>
         </section>
       </div>
-      <footer>
-        Private aggregate snapshots. No account telemetry is collected here.
-      </footer>
     </main>
     <dialog id="inspection" aria-labelledby="inspection-title">
       <div class="section-head">

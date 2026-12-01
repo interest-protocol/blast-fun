@@ -35,6 +35,8 @@ The local server reads only these runtime values:
 | ANALYTICS_API_URL             | Exact HTTPS origin of the private aggregate API                                     |
 | ANALYTICS_API_TOKEN           | 32–4096 non-whitespace characters, retained on the server                           |
 | ANALYTICS_ACCESS_DATABASE_URL | Direct warehouse login granted only blast_analytics_access; remote TLS verify-full  |
+| ANALYTICS_ACCOUNT_REPORTING_ENABLED | Optional exact `true` to select the v3 account report when available |
+| ANALYTICS_REVENUE_CONCURRENCY | Concurrent fee feed reads per dashboard process, integer 1–6, default 6 |
 | PORT                          | Decimal local port, default 8080                                                    |
 | NODE_ENV                      | Explicit development permits HTTP loopback origins and binds the server to loopback |
 
@@ -78,15 +80,29 @@ through the authenticated handler; no static hosting directory is certified.
 
 ## Data meaning and bounds
 
-The API schema accepts v2 aggregate responses only, with exact string money,
-checkpoints and counts. Account telemetry remains null and the UI states that it
-is not collected. Active wallets are onchain addresses, not accounts or people.
+The dashboard defaults to v2 and can read v3 when the reporting flag is enabled.
+It falls back to the v2 onchain snapshot if v3 delivery fails. The account cards
+show authenticated existing accounts over rolling 24-hour, 7-day and 30-day
+windows and distinct accounts since collection began. Unpublished account counts
+show as unavailable. Older v3 snapshots can still be read while the first weekly
+count is pending. Active wallets are displayed separately as onchain addresses.
 Coverage starts at a configured checkpoint, never at the start of chain history.
 Transactions include only selected launch, presale and trade facts. Registered
 pool turnover counts each swap hop once. Unpriced receipts remain visible and
 priced USD never claims complete coverage when receipts lack prices. Quote atoms
 are distinct by asset and cannot be summed across assets. UTC buckets and the
 exclusive window end remain visible.
+
+The private dashboard's `/api/revenue` route reads `dailyRevenue` from the
+existing Blast DefiLlama fee feed. Each period ends on the last closed UTC date.
+Revenue is retained by Blast and summed exactly by asset across published days.
+The column header shows coverage when some days are missing. Unattributed
+amounts remain unavailable. SUI and native USDC are shown in token units. Other
+assets are shown in atomic units with their coin type available on the row label.
+The reader shares one refresh across viewers, admits up to six feed requests at
+a time, and caches complete reports for 15 minutes and partial reports for five.
+On a delivery failure it keeps same-window values for affected dates, labels the
+delivery degraded, and retries on the first request after one minute.
 
 The server admits at most 32 active requests, two active login requests and 30
 login attempts per minute per process. Login streams have a 1024-byte limit and a

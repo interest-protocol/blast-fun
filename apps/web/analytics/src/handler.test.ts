@@ -18,6 +18,7 @@ function rawStatus(origin: string, headers: string[]): Promise<number> {
 
 test("one-time login gates private HTML and summary; logout clears the encrypted cookie and reuse fails", async () => {
   let used = false;
+  let revenueReads = 0;
   const fixture = await serve((config) =>
     createDashboardHandler(
       config,
@@ -27,6 +28,7 @@ test("one-time login gates private HTML and summary; logout clears the encrypted
         used = true;
         return hash;
       },
+      { loadRevenue: async () => ({ reads: ++revenueReads }) },
     ),
   );
   const post = {
@@ -41,8 +43,10 @@ test("one-time login gates private HTML and summary; logout clears the encrypted
   try {
     const publicPage = await fetch(fixture.origin);
     assert.equal(publicPage.headers.get("referrer-policy"), "same-origin");
-    assert.match(await publicPage.text(), /One-time code/);
+    assert.match(await publicPage.text(), /One-time password/);
     assert.equal((await fetch(fixture.origin + "/api/summary")).status, 401);
+    assert.equal((await fetch(fixture.origin + "/api/revenue")).status, 401);
+    assert.equal(revenueReads, 0);
     assert.equal((await fetch(fixture.origin + "/index.html")).status, 401);
     const login = await fetch(fixture.origin + "/auth/login", post);
     assert.equal(login.status, 303);
@@ -62,6 +66,11 @@ test("one-time login gates private HTML and summary; logout clears the encrypted
       headers: { Cookie: cookie },
     });
     assert.equal((await summary.json()).accountActivity, null);
+    const revenue = await fetch(fixture.origin + "/api/revenue", {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(revenue.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await revenue.json(), { reads: 1 });
     assert.equal(
       (
         await fetch(fixture.origin + "/api/summary", {
