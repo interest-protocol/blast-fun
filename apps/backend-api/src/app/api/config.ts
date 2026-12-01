@@ -44,5 +44,13 @@ export function backendConfig(environment: Environment = process.env) {
   const runtime = parseRuntimeConfig(environment);
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
   const analyticsOverviewToken = optionalSecret(environment, "BLAST_ANALYTICS_OVERVIEW_TOKEN");
-  return { ...config, ingress, partnerReservedInflight, fleet, runtime, homeRankEnabled, analyticsOverviewToken };
+  return {
+    ...config,
+    ingress,
+    partnerReservedInflight,
+    fleet,
+    runtime,
+    homeRankEnabled,
+    analyticsOverviewToken,
+  };
 }

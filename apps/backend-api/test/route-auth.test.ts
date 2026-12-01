@@ -243,7 +243,6 @@ test("Effect dispatch preserves native operator methods, raw coin targets and re
   }
 });
 
-
 test("dashboard overview accepts only its own bearer and never uses partner transport", async () => {
   const overviewToken = "synthetic-analytics-overview-token-0123456789";
   const request = { path: ANALYTICS_OVERVIEW_PATH, method: "GET" };
@@ -264,11 +263,31 @@ test("dashboard overview accepts only its own bearer and never uses partner tran
   assert.equal(await send(http, request, {}), 401);
   assert.equal(await send(http, request, { authorization: `Bearer ${ADMIN_TOKEN}` }), 401);
   assert.equal(await send(http, request, { authorization: `Bearer ${CRON_SECRET}` }), 401);
-  assert.equal(await send(http, { ...request, method: "POST" }, { authorization: `Bearer ${overviewToken}` }), 405);
-  assert.equal(await send(http, { ...request, path: ANALYTICS_OVERVIEW_PATH + "?date=2026-11-30" }, { authorization: `Bearer ${overviewToken}` }), 400);
-  assert.equal(await send(http, { path: "/api/admin/feedback", method: "GET" }, { authorization: `Bearer ${overviewToken}` }), 401);
+  assert.equal(
+    await send(http, { ...request, method: "POST" }, { authorization: `Bearer ${overviewToken}` }),
+    405,
+  );
+  assert.equal(
+    await send(
+      http,
+      { ...request, path: ANALYTICS_OVERVIEW_PATH + "?date=2026-11-30" },
+      { authorization: `Bearer ${overviewToken}` },
+    ),
+    400,
+  );
+  assert.equal(
+    await send(
+      http,
+      { path: "/api/admin/feedback", method: "GET" },
+      { authorization: `Bearer ${overviewToken}` },
+    ),
+    401,
+  );
   const authorization = `Bearer ${overviewToken}`;
-  for (const [name, value] of [["content-length", "1"], ["transfer-encoding", "chunked"]]) {
+  for (const [name, value] of [
+    ["content-length", "1"],
+    ["transfer-encoding", "chunked"],
+  ]) {
     assert.equal(await send(http, request, { authorization, [name]: value }), 405);
   }
   assert.equal(reads, 0);
