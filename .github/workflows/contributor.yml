@@ -2,8 +2,10 @@ name: Contributor checks
 
 on:
   pull_request:
-  # The merge queue tests each batch of PRs on top of main once, instead of
-  # every PR re-running after each merge to stay up to date.
+    # Retargeting main to another branch must restore full PR validation.
+    types: [opened, synchronize, reopened, edited]
+  # PRs to main get fast feedback. The required queue runs the full suites
+  # once against the exact combined revision before merging.
   merge_group:
 
 permissions:
@@ -44,6 +46,7 @@ jobs:
       - name: Check lint and package boundaries
         run: npm run lint
       - name: Run unit and synthetic partner tests
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         run: |
           npm test
           npm run test:partner-live
@@ -57,6 +60,7 @@ jobs:
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$(git rev-parse HEAD^1)" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
       - name: Build web and verify production boundaries
+        if: github.event_name != 'pull_request' || github.base_ref != 'main'
         env:
           BLAST_DEPLOYMENT_TARGET: local
           NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000

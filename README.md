@@ -49,6 +49,22 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
   --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
 ```
 
+### PR and merge queue checks
+
+PRs targeting `main` run lint, workspace types, changed-line React diagnostics,
+backend formatting, dependency regressions and fast transport contracts. The
+required merge queue then runs the full unit, synthetic partner and database
+integration suites, production builds and import checks on the combined revision
+before it can merge. Expensive suites run once in the queue, not again on every
+PR update. A passing PR gate means the change is ready for full queue validation;
+it does not mean every integration test has already passed.
+
+Keep running affected tests locally before requesting review. A full-suite
+failure removes the PR from the queue for correction. Manual backend runs remain
+complete, and PRs targeting other branches retain full checks because those
+branches may not require this merge queue. Both required job names and queue
+triggers must remain intact; this split depends on `main` requiring the queue.
+
 ## Rehearse database migrations
 
 With dependencies installed and Docker running, run this from the repository
