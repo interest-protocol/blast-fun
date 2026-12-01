@@ -9,7 +9,9 @@ import {
 } from "@blast/core/modules/backend-api/operator-routes.ts";
 import { createOperatorRoutes } from "@blast/server/operators/routes.ts";
 import { createOperatorHttp } from "../src/app/api/operators.ts";
-import { ANALYTICS_OVERVIEW_PATH, type BackendHttpOptions } from "../src/transport/contracts.ts";
+import type { BackendHttpOptions } from "../src/transport/contracts.ts";
+import { ANALYTICS_OVERVIEW_PATH } from "@blast/core/modules/backend-api/analytics-routes.ts";
+import { createAnalyticsHttp } from "../src/app/api/analytics-http.ts";
 import { createBackendHttp, createBackendServer } from "../src/app/server.ts";
 
 const ADMIN_TOKEN = "synthetic-operator-admin-token-0123456789";
@@ -249,49 +251,74 @@ test("dashboard overview accepts only its own bearer and never uses partner tran
   assert.equal(await send(fixture({}).http, request, {}), 404);
 
   let reads = 0;
+  const analytics = createAnalyticsHttp(async () => {
+    reads++;
+    return {
+      through: "2026-11-30",
+      trade_volume: {
+        scope: "canonical_mainnet_bonding_curves",
+        first_published_date: null,
+        published_days: 0,
+        total: [],
+        recent_days: [],
+      },
+      revenue: [],
+    };
+  });
   const { http, reached } = fixture({
     adminToken: ADMIN_TOKEN,
     cronSecret: CRON_SECRET,
     analyticsOverview: {
       token: overviewToken,
-      handle: async () => {
-        reads++;
-        return Response.json({ through: "2026-11-30" });
-      },
+      handle: analytics.handler,
     },
   });
-  assert.equal(await send(http, request, {}), 401);
-  assert.equal(await send(http, request, { authorization: `Bearer ${ADMIN_TOKEN}` }), 401);
-  assert.equal(await send(http, request, { authorization: `Bearer ${CRON_SECRET}` }), 401);
-  assert.equal(
-    await send(http, { ...request, method: "POST" }, { authorization: `Bearer ${overviewToken}` }),
-    405,
-  );
-  assert.equal(
-    await send(
-      http,
-      { ...request, path: ANALYTICS_OVERVIEW_PATH + "?date=2026-11-30" },
-      { authorization: `Bearer ${overviewToken}` },
-    ),
-    400,
-  );
-  assert.equal(
-    await send(
-      http,
-      { path: "/api/admin/feedback", method: "GET" },
-      { authorization: `Bearer ${overviewToken}` },
-    ),
-    401,
-  );
-  const authorization = `Bearer ${overviewToken}`;
-  for (const [name, value] of [
-    ["content-length", "1"],
-    ["transfer-encoding", "chunked"],
-  ]) {
-    assert.equal(await send(http, request, { authorization, [name]: value }), 405);
+  try {
+    assert.equal(await send(http, request, {}), 401);
+    assert.equal(await send(http, request, { authorization: `Bearer ${ADMIN_TOKEN}` }), 401);
+    assert.equal(await send(http, request, { authorization: `Bearer ${CRON_SECRET}` }), 401);
+    assert.equal(
+      await send(
+        http,
+        { ...request, method: "POST" },
+        { authorization: `Bearer ${overviewToken}` },
+      ),
+      405,
+    );
+    assert.equal(
+      await send(
+        http,
+        { ...request, path: ANALYTICS_OVERVIEW_PATH + "?date=2026-11-30" },
+        { authorization: `Bearer ${overviewToken}` },
+      ),
+      400,
+    );
+    assert.equal(
+      await send(
+        http,
+        { path: "/api/admin/feedback", method: "GET" },
+        { authorization: `Bearer ${overviewToken}` },
+      ),
+      401,
+    );
+    const authorization = `Bearer ${overviewToken}`;
+    for (const [name, value] of [
+      ["content-length", "1"],
+      ["transfer-encoding", "chunked"],
+    ]) {
+      assert.equal(await send(http, request, { authorization, [name]: value }), 405);
+    }
+    assert.equal(reads, 0);
+    const response = await http.fetch(
+      new Request(`http://backend.test${request.path}`, { headers: { authorization } }),
+      "127.0.0.1",
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    assert.equal((await response.json()).through, "2026-11-30");
+    assert.equal(reads, 1);
+    assert.deepEqual(reached, []);
+  } finally {
+    await analytics.dispose();
   }
-  assert.equal(reads, 0);
-  assert.equal(await send(http, request, { authorization }), 200);
-  assert.equal(reads, 1);
-  assert.deepEqual(reached, []);
 });

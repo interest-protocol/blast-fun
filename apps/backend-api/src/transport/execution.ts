@@ -1,3 +1,4 @@
+import { ANALYTICS_OVERVIEW_PATH } from "@blast/core/modules/backend-api/analytics-routes.ts";
 import { ingressAddress } from "@blast/core/lib/web-security/ingress.ts";
 import {
   type createAfterResponseScheduler,
@@ -9,11 +10,7 @@ import { privateRequest } from "./private.ts";
 
 import type { TransportAdmission } from "./admission.ts";
 import { privateWorkBudget, workBudget } from "./budgets.ts";
-import {
-  ANALYTICS_OVERVIEW_PATH,
-  type BackendHttpOptions,
-  type TransportContext,
-} from "./contracts.ts";
+import type { BackendHttpOptions, TransportContext } from "./contracts.ts";
 import { requestLifetime } from "./lifetime.ts";
 import type { RequestTarget } from "./request.ts";
 import { authenticate } from "./request.ts";
@@ -162,7 +159,7 @@ export async function executeOrdinaryRequest(
       return refusal(403, "gateway_forbidden");
     }
     if (path === ANALYTICS_OVERVIEW_PATH && options.analyticsOverview) {
-      return options.analyticsOverview.handle();
+      return options.analyticsOverview.handle(transport.request);
     }
     if (operator?.workBudgetMs) {
       transportContext.authenticatedWork?.({ workBudgetMs: operator.workBudgetMs });
