@@ -19,7 +19,8 @@
     "pretest:contract": "npm run prepare",
     "test:contract": "node --test --test-concurrency=1 test/contract.test.ts",
     "pretest:artifact": "npm run prepare",
-    "test:artifact": "node scripts/check-artifact.mjs"
+    "test:artifact": "node scripts/check-artifact.mjs",
+    "build:vercel": "npm run typecheck && node scripts/build-vercel.mjs"
   },
   "dependencies": {
     "pg": "8.23.1",

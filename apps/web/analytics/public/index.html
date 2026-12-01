@@ -53,7 +53,7 @@
       </header>
       <p id="status" class="freshness" role="status" aria-live="polite"></p>
       <div id="error" class="empty" role="alert" hidden>
-        <p class="title">Onchain snapshot could not load</p>
+        <p class="title">Snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
         <p class="caption">snapshot_unavailable</p>
       </div>
@@ -99,204 +99,130 @@
             </article>
           </div>
         </section>
-      </div>
-      <section class="card daily revenue" aria-labelledby="revenue-heading">
-        <div class="section-head">
-          <h2 id="revenue-heading">Revenue</h2>
-          <span class="tag">Retained by Blast</span>
-        </div>
-        <div role="status">
-          <p id="revenue-status" class="caption">Loading published revenue…</p>
-          <p id="revenue-diagnostic" class="caption" hidden></p>
-        </div>
-        <div
-          id="revenue-scroll"
-          class="table-scroll"
-          tabindex="0"
-          role="region"
-          aria-label="Exact revenue by asset"
-          hidden
-        >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Asset</th>
-                <th scope="col">
-                  Daily <small id="revenue-coverage-1"></small>
-                </th>
-                <th scope="col">
-                  Weekly <small id="revenue-coverage-7"></small>
-                </th>
-                <th scope="col">
-                  Monthly <small id="revenue-coverage-30"></small>
-                </th>
-              </tr>
-            </thead>
-            <tbody id="revenue-rows"></tbody>
-          </table>
-        </div>
-      </section>
-      <div id="chain-content" hidden>
-        <section class="analysis-grid">
-          <article class="card volume">
-            <div class="section-head">
-              <h2>Trading volume</h2>
-              <label class="period-label" for="period"
-                >Period
-                <select
-                  class="input"
-                  data-ui-input
-                  data-ui-size="lg"
-                  id="period"
-                >
-                  <option value="24h">24 hours</option>
-                  <option value="30d">30 days</option>
-                  <option value="coverage" selected>
-                    Total · since coverage
-                  </option>
-                </select></label
-              >
-            </div>
-            <div class="volume-value">
-              <strong id="volume" class="amount">—</strong
-              ><span id="volume-label">Priced turnover · USD</span>
-            </div>
-            <p id="pricing" class="caption"></p>
-            <div class="chart-wrap">
-              <div
-                id="chart"
-                role="img"
-                aria-label="Daily priced turnover for up to 30 UTC days. Exact values are in the daily table."
-              ></div>
-            </div>
-            <p id="chart-note" class="caption">
-              Chart coordinates are approximate. The daily table keeps exact
-              values.
-            </p>
-          </article>
-          <aside class="card coverage">
-            <h2>What’s counted</h2>
-            <dl>
-              <div>
-                <dt>Onchain coverage</dt>
-                <dd id="coverage">—</dd>
-              </div>
-              <div>
-                <dt>Pricing</dt>
-                <dd>
-                  Historical quote oracle<small
-                    >At most 60s old · 1% uncertainty</small
-                  >
-                </dd>
-              </div>
-              <div>
-                <dt>Volume scope</dt>
-                <dd>
-                  Registered pool executions<small
-                    >Each swap hop counts once</small
-                  >
-                </dd>
-              </div>
-              <div>
-                <dt>Window boundary</dt>
-                <dd id="window-end">—</dd>
-              </div>
-            </dl>
-          </aside>
-        </section>
-        <section class="secondary-grid" aria-label="Activity details">
-          <article class="card">
-            <h2>Onchain wallets</h2>
-            <dl class="metrics">
-              <div>
-                <dt>Active wallets · 24h</dt>
-                <dd id="wallet-dau">—</dd>
-              </div>
-              <div>
-                <dt>Active wallets · 30d</dt>
-                <dd id="wallet-mau">—</dd>
-              </div>
-              <div>
-                <dt>Unique wallets since coverage</dt>
-                <dd id="unique-wallets">—</dd>
-              </div>
-            </dl>
-            <p class="caption">
-              Distinct addresses in tracked onchain activity.
-            </p>
-          </article>
-          <article class="card">
-            <h2>Presales and receipts</h2>
-            <dl class="metrics">
-              <div>
-                <dt>Coins launched</dt>
-                <dd id="coins">—</dd>
-              </div>
-              <div>
-                <dt>Tracked transactions</dt>
-                <dd id="transactions">—</dd>
-              </div>
-              <div>
-                <dt>Presales created</dt>
-                <dd id="presales">—</dd>
-              </div>
-              <div>
-                <dt>Commit events</dt>
-                <dd id="commits">—</dd>
-              </div>
-              <div>
-                <dt>Claim events</dt>
-                <dd id="claims">—</dd>
-              </div>
-              <div>
-                <dt>Swap receipts</dt>
-                <dd id="swaps">—</dd>
-              </div>
-            </dl>
-            <p class="caption">
-              Since coverage. Commit counts do not measure net funds raised.
-            </p>
-          </article>
-        </section>
-        <section class="card daily">
+        <section class="card daily revenue" aria-labelledby="revenue-heading">
           <div class="section-head">
-            <h2>Daily trading activity</h2>
-            <span class="tag">UTC buckets</span>
+            <h2 id="revenue-heading">Revenue</h2>
+            <span class="tag">Retained by Blast</span>
           </div>
-          <p class="caption">
-            Days end at the indexed checkpoint. Partial days remain partial.
-          </p>
+          <div role="status">
+            <p id="revenue-status" class="caption">
+              Loading published revenue…
+            </p>
+          </div>
           <div
-            id="daily-scroll"
+            id="revenue-scroll"
             class="table-scroll"
             tabindex="0"
             role="region"
-            aria-label="Exact daily trading activity"
+            aria-label="Exact revenue by asset"
+            hidden
           >
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Date (UTC)</th>
-                  <th scope="col">Swap receipts</th>
-                  <th scope="col">Priced receipts</th>
-                  <th scope="col">Priced USD turnover</th>
+                  <th scope="col">Asset</th>
+                  <th scope="col">
+                    Daily <small id="revenue-coverage-1"></small>
+                  </th>
+                  <th scope="col">
+                    Weekly <small id="revenue-coverage-7"></small>
+                  </th>
+                  <th scope="col">
+                    Monthly <small id="revenue-coverage-30"></small>
+                  </th>
                 </tr>
               </thead>
-              <tbody id="daily"></tbody>
+              <tbody id="revenue-rows"></tbody>
             </table>
           </div>
-          <div id="daily-empty" class="empty compact" hidden>
-            <p class="title">No daily receipts in this snapshot</p>
-          </div>
         </section>
-        <section class="card native">
-          <h2>Quote asset turnover</h2>
-          <p class="caption">
-            Atomic units since coverage, including unpriced receipts. Never sum
-            across assets.
-          </p>
-          <div id="quotes" class="quote-list"></div>
-        </section>
+        <div id="chain-content" hidden>
+          <section class="analysis-grid">
+            <article class="card volume">
+              <div class="section-head">
+                <h2>Total trading volume</h2>
+                <label
+                  class="period-label"
+                  for="quote-asset"
+                  id="quote-picker"
+                  hidden
+                >
+                  Quote asset
+                  <select
+                    class="input"
+                    data-ui-input
+                    data-ui-size="lg"
+                    id="quote-asset"
+                  ></select>
+                </label>
+              </div>
+              <div class="volume-value">
+                <strong id="volume" class="amount">—</strong
+                ><span id="volume-label"></span>
+              </div>
+              <div class="chart-wrap">
+                <div
+                  id="chart"
+                  role="img"
+                  aria-label="Daily trading volume. Exact values are in the daily table."
+                ></div>
+              </div>
+              <p id="chart-note" class="caption" hidden></p>
+            </article>
+            <aside class="card coverage">
+              <h2>Volume coverage</h2>
+              <dl>
+                <div>
+                  <dt>Published dates</dt>
+                  <dd id="coverage">—</dd>
+                </div>
+                <div>
+                  <dt>Market</dt>
+                  <dd>
+                    Mainnet bonding curves<small
+                      >Trading before graduation</small
+                    >
+                  </dd>
+                </div>
+                <div>
+                  <dt>Units</dt>
+                  <dd>
+                    Native quote assets<small>Totals are per asset</small>
+                  </dd>
+                </div>
+              </dl>
+            </aside>
+          </section>
+          <section class="card daily">
+            <div class="section-head">
+              <h2>Daily trading volume</h2>
+              <span class="tag">UTC buckets</span>
+            </div>
+            <p class="caption">
+              Up to 30 completed UTC days with published data.
+            </p>
+            <div
+              id="daily-scroll"
+              class="table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Exact daily trading activity"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Date (UTC)</th>
+                    <th scope="col" id="daily-unit">Volume</th>
+                  </tr>
+                </thead>
+                <tbody id="daily"></tbody>
+              </table>
+            </div>
+            <div id="daily-empty" class="empty compact" hidden>
+              <p class="title">No daily volume has been published</p>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
     <dialog id="inspection" aria-labelledby="inspection-title">

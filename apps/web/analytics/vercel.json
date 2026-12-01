@@ -5,5 +5,22 @@
       "develop": false,
       "main": false
     }
-  }
+  },
+  "framework": null,
+  "installCommand": "npm ci --include=dev --ignore-scripts --no-audit --no-fund --workspaces=false",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "static",
+  "regions": ["iad1"],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "public/**",
+      "maxDuration": 15
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }

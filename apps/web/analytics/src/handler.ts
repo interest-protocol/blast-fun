@@ -150,7 +150,7 @@ async function serveRead(
   respond: Respond,
   config: AuthConfig,
   loadSummary: () => Promise<unknown>,
-  loadRevenue?: () => Promise<unknown>,
+  loadOverview?: () => Promise<unknown>,
 ) {
   const asset = PUBLIC.get(path);
   if (asset) {
@@ -175,8 +175,8 @@ async function serveRead(
   const load =
     path === "/api/summary"
       ? loadSummary
-      : path === "/api/revenue"
-        ? loadRevenue
+      : path === "/api/overview"
+        ? loadOverview
         : undefined;
   if (load) {
     try {
@@ -258,7 +258,7 @@ export function createDashboardHandler(
   redeem: (code: string) => Promise<string | null>,
   options: {
     bodyTimeoutMs?: number;
-    loadRevenue?: () => Promise<unknown>;
+    loadOverview?: () => Promise<unknown>;
   } = {},
 ) {
   const host = new URL(config.origin).host;
@@ -309,7 +309,7 @@ export function createDashboardHandler(
         respond,
         config,
         loadSummary,
-        options.loadRevenue,
+        options.loadOverview,
       );
     } catch {
       respond(

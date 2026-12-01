@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createOverviewReader } from "./overview.ts";
+
+const key = "test-fixture-analytics-partner-key";
+const sui = "0x2::sui::SUI";
+const volume = [{ quote_coin_type: sui, amount_atomic: "9007199254740993" }];
+
+function snapshot(through: string, complete = true) {
+  return {
+    through,
+    trade_volume: {
+      scope: "canonical_mainnet_bonding_curves",
+      first_published_date: "2026-11-07",
+      published_days: 24,
+      total: volume,
+      recent_days: complete ? [{ date: through, volume }] : [],
+    },
+    revenue: [
+      { days: 1, published_days: complete ? 1 : 0, assets: {} },
+      { days: 7, published_days: 7, assets: { [`sui:${sui}`]: "82" } },
+      { days: 30, published_days: 24, assets: { [`sui:${sui}`]: null } },
+    ],
+  };
+}
+
+test("shares a single private overview read and caches through the UTC day", async () => {
+  let at = Date.parse("2026-12-01T04:30:00Z");
+  let reads = 0;
+  let through = "2026-11-30";
+  const read = createOverviewReader(key, {
+    now: () => at,
+    fetcher: async (target, options) => {
+      reads++;
+      assert.equal(
+        String(target),
+        "https://www.blast.fun/api/v1/market/launchpad/daily-stats?overview=latest",
+      );
+      assert.equal(
+        new Headers(options?.headers).get("x-blast-partner-key"),
+        key,
+      );
+      assert.equal(options?.redirect, "error");
+      return Response.json(snapshot(through));
+    },
+  });
+  const result = await Promise.all([read(), read(), read()]);
+  assert.deepEqual(result, Array(3).fill(snapshot(through)));
+  at = Date.parse("2026-12-01T23:59:59Z");
+  assert.deepEqual(await read(), snapshot(through));
+  assert.equal(reads, 1);
+  at += 1000;
+  through = "2026-12-01";
+  assert.deepEqual(await read(), snapshot(through));
+  assert.equal(reads, 2);
+});
+
+test("incomplete days are retried on demand after ten minutes", async () => {
+  let at = Date.parse("2026-12-01T01:00:00Z");
+  let reads = 0;
+  const through = "2026-11-30";
+  const read = createOverviewReader(key, {
+    now: () => at,
+    fetcher: async () => Response.json(snapshot(through, ++reads > 1)),
+  });
+  assert.equal((await read()).revenue[0]?.published_days, 0);
+  at += 599_999;
+  assert.equal((await read()).revenue[0]?.published_days, 0);
+  assert.equal(reads, 1);
+  at += 1;
+  assert.equal((await read()).revenue[0]?.published_days, 1);
+  assert.equal(reads, 2);
+});
+
+test("refuses an outdated or oversized summary and can retry", async () => {
+  const responses = [
+    Response.json(snapshot("2026-11-29")),
+    new Response(" ".repeat(1_000_001)),
+    Response.json(snapshot("2026-11-30")),
+  ];
+  const read = createOverviewReader(key, {
+    now: () => Date.parse("2026-12-01T01:00:00Z"),
+    fetcher: async () => responses.shift()!,
+  });
+  await assert.rejects(read, /date mismatch/);
+  await assert.rejects(read, /too large/);
+  assert.equal((await read()).through, "2026-11-30");
+});

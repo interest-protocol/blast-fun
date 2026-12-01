@@ -251,34 +251,7 @@ dd small {
   color: var(--muted);
   font-size: 0.75rem;
 }
-.secondary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin-bottom: 2rem;
-}
-.metrics {
-  margin: 1.3125rem 0;
-  display: grid;
-  gap: 0.5rem;
-}
-.metrics > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.metrics dd {
-  max-width: 50%;
-  margin: 0;
-  text-align: right;
-}
-.metrics .button {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.daily,
-.native {
+.daily {
   margin-bottom: 2rem;
 }
 .table-scroll {
@@ -338,28 +311,6 @@ dd small {
 .revenue tbody .button {
   max-width: 100%;
   text-align: left;
-  overflow-wrap: anywhere;
-}
-.quote-list {
-  display: grid;
-  gap: 0.8125rem;
-  margin-top: 1.3125rem;
-}
-.quote-row {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 1rem;
-  align-items: center;
-}
-.quote-row > span {
-  overflow-wrap: anywhere;
-  font: 0.75rem var(--mono);
-}
-.quote-row > span:last-child {
-  text-align: right;
-}
-.quote-row .button {
-  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .skip {
@@ -439,7 +390,6 @@ dialog .caption {
   .private-tag {
     display: none;
   }
-  .secondary-grid,
   .coverage dl {
     grid-template-columns: 1fr;
   }
@@ -464,13 +414,6 @@ dialog .caption {
   }
   .volume-value .amount {
     font-size: 2rem;
-  }
-  .quote-row {
-    grid-template-columns: 1fr;
-    gap: 0.25rem;
-  }
-  .quote-row > span:last-child {
-    text-align: left;
   }
 }
 @media (pointer: coarse) {

@@ -28,17 +28,17 @@ The usual product migration rehearsal is still required before publication.
 
 The local server reads only these runtime values:
 
-| Value                         | Meaning                                                                             |
-| ----------------------------- | ----------------------------------------------------------------------------------- |
-| ANALYTICS_DASHBOARD_ORIGIN    | Exact HTTPS origin, without credentials, path, query or fragment                    |
-| ANALYTICS_SESSION_KEY         | Canonical base64url encoding of a random 32-byte AES key                            |
-| ANALYTICS_API_URL             | Exact HTTPS origin of the private aggregate API                                     |
-| ANALYTICS_API_TOKEN           | 32–4096 non-whitespace characters, retained on the server                           |
-| ANALYTICS_ACCESS_DATABASE_URL | Direct warehouse login granted only blast_analytics_access; remote TLS verify-full  |
-| ANALYTICS_ACCOUNT_REPORTING_ENABLED | Optional exact `true` to select the v3 account report when available |
-| ANALYTICS_REVENUE_CONCURRENCY | Concurrent fee feed reads per dashboard process, integer 1–6, default 6 |
-| PORT                          | Decimal local port, default 8080                                                    |
-| NODE_ENV                      | Explicit development permits HTTP loopback origins and binds the server to loopback |
+| Value                               | Meaning                                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| ANALYTICS_DASHBOARD_ORIGIN          | Exact HTTPS origin, without credentials, path, query or fragment                    |
+| ANALYTICS_SESSION_KEY               | Canonical base64url encoding of a random 32-byte AES key                            |
+| ANALYTICS_API_URL                   | Optional HTTPS origin of the legacy private aggregate API                           |
+| ANALYTICS_API_TOKEN                 | Token required with the legacy aggregate API URL                                    |
+| ANALYTICS_ACCESS_DATABASE_URL       | Direct warehouse login granted only blast_analytics_access; remote TLS verify-full  |
+| ANALYTICS_ACCOUNT_REPORTING_ENABLED | Optional exact `true` to select the v3 account report when available                |
+| ANALYTICS_PARTNER_API_KEY           | Dedicated Blast partner key for the authenticated mainnet snapshot endpoint         |
+| PORT                                | Decimal local port, default 8080                                                    |
+| NODE_ENV                            | Explicit development permits HTTP loopback origins and binds the server to loopback |
 
 Configuration and operational errors use fixed messages. Never log the values,
 access codes, hashes or cookies. Neither database availability nor API availability
@@ -51,6 +51,20 @@ login role has no table, mint or aggregate-read rights. The encrypted session
 stores only the hash subject, expires absolutely after four hours, and binds its
 AES-GCM associated data to the origin. HTTPS cookies use the \_\_Host- prefix,
 Secure, HttpOnly and SameSite=Strict. Signing out clears the browser cookie.
+
+## Vercel deployment
+
+The existing `blast-analytics` project uses `apps/web/analytics` as its root
+directory, with source files outside that directory available during the build.
+Set `NODEJS_HELPERS=0` so the Vercel Node runtime preserves the raw sign-in body.
+Use a dedicated mainnet partner key and the same restricted warehouse role as
+the standalone server. The canonical URL must match
+`ANALYTICS_DASHBOARD_ORIGIN` for cookies and sign-in forms.
+
+The build puts only robots.txt in the static directory. The private HTML stays
+inside the Node function and the existing authentication handler serves it
+after login. Verify sign-in, anonymous denial of `/api/overview` and
+`/index.html`, and logout on the deployed host before directing the team to it.
 
 ## Prepared standalone artifact
 
@@ -93,16 +107,19 @@ priced USD never claims complete coverage when receipts lack prices. Quote atoms
 are distinct by asset and cannot be summed across assets. UTC buckets and the
 exclusive window end remain visible.
 
-The private dashboard's `/api/revenue` route reads `dailyRevenue` from the
-existing Blast DefiLlama fee feed. Each period ends on the last closed UTC date.
-Revenue is retained by Blast and summed exactly by asset across published days.
-The column header shows coverage when some days are missing. Unattributed
-amounts remain unavailable. SUI and native USDC are shown in token units. Other
-assets are shown in atomic units with their coin type available on the row label.
-The reader shares one refresh across viewers, admits up to six feed requests at
-a time, and caches complete reports for 15 minutes and partial reports for five.
-On a delivery failure it keeps same-window values for affected dates, labels the
-delivery degraded, and retries on the first request after one minute.
+The browser makes one authenticated `GET /api/overview` request after sign-in
+and for each manual refresh. The dashboard reads one report from the production
+Blast daily snapshot endpoint. Complete results are cached per process until
+the next UTC day. When yesterday's publication is incomplete, a later request
+can refresh it after ten minutes. The dashboard adds no publisher or polling.
+
+Revenue is retained by Blast and summed exactly by asset over 1, 7 and 30
+completed UTC days, with missing days shown in the column header. Unattributed
+amounts remain unavailable. Lifetime volume starts with the first publication
+and covers mainnet bonding curves before graduation. The table shows up to 30
+days of published volume. SUI and native USDC are shown in token units. Other
+assets use their atomic units. When account reporting is disabled, user
+metrics are unavailable.
 
 The server admits at most 32 active requests, two active login requests and 30
 login attempts per minute per process. Login streams have a 1024-byte limit and a
@@ -114,11 +131,8 @@ for 60 seconds. Cached freshness is recomputed from the source and generated
 timestamps. Delivery failure can retain a last good delivery for less than one
 day, always explicitly stale and degraded. HTML and JSON use no-store and noindex.
 
-The browser retains exact strings/BigInt for displays and copies. Chart values
-are normalized bounded approximate coordinates; their axis does not pretend to
-be exact USD. The exact daily table uses the same receipt rows. Dates are checked
-before conversion to Number/Date. Dates outside the chart range retain an exact
-millisecond fallback in the table and coverage text.
+The browser retains exact strings and BigInts for display and copy. Chart
+coordinates show relative quote-asset volume. The daily table gives exact values.
 
 This source port supplies the dashboard part of #399 and integration work for
 #398. It closes neither release issue. Provider inventory, warehouse/API hosting,
