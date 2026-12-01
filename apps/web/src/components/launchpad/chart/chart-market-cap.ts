@@ -9,31 +9,34 @@ import { saveChartPreference, useChartPreference } from "./chart-preferences";
 /** The coin's supply in circulation, in atoms of a coin with `decimals`. */
 export type MarketCapSupply = Readonly<{ atoms: bigint | string; decimals: number }>;
 
-/** Set by a coin page that knows its supply in circulation; without it, the headline and the chart show the price. */
-export const ChartMarketCapSupply = createContext<MarketCapSupply | null>(null);
+/** Circulating supply, undefined during the initial read, or null when unavailable. */
+export const ChartMarketCapSupply = createContext<MarketCapSupply | null | undefined>(null);
 
 /**
  * USD per quote coin times the whole coins in circulation. A whole-token price in the quote times
  * it is the market cap in USD, whichever currency the price line shows, so the headline and the
- * chart's axis read the same figure. Undefined on a page with no supply, or none in circulation;
- * null while the rate is unknown.
+ * chart's axis read the same figure. Undefined when supply is unavailable or none is in circulation.
+ * Null while supply is loading or the rate is unknown.
  */
 export function useMarketCapRate(): string | null | undefined {
   const supply = useContext(ChartMarketCapSupply);
   const rate = useCoinPriceCurrency()?.rate;
+  if (supply === undefined) return null;
   // No coins in circulation means no market cap to lead with: the price leads, as with no supply.
   if (!supply || !exactAtoms(supply.atoms, supply.decimals)?.n) return undefined;
   return marketCapRate(rate, supply.atoms, supply.decimals);
 }
 
 /**
- * Whether the page leads with the market cap: it knows its supply and has the rate, or is still reading
- * the rate (the cap shows a dash meanwhile, so the labels do not change when it lands). Undefined on a
- * page with no supply, or none in circulation; false once a read ends with no rate, and the price leads.
+ * Whether the page leads with the market cap: it has the inputs or is still reading them.
+ * The cap shows a dash while loading. Returns undefined for unavailable or zero circulating supply
+ * and false when the rate read ends without a rate.
  */
 export function useMarketCapLeads(): boolean | undefined {
   const capRate = useMarketCapRate();
-  const reading = useCoinPriceCurrency()?.reading === true;
+  const currency = useCoinPriceCurrency();
+  const reading = currency?.reading === true;
+  if (useContext(ChartMarketCapSupply) === undefined) return currency?.rate != null || reading;
   return capRate === undefined ? undefined : capRate !== null || reading;
 }
 

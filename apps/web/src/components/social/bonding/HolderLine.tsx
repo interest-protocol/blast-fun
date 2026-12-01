@@ -37,7 +37,7 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   const phone = usePhoneLayout();
   const client = useAppQueryClient();
   const held = useHeldCoin(coinType);
-  const canRead = !!coinType && supply !== null && canReadHolderPnl(viewer, amountsHidden);
+  const canRead = !!coinType && supply != null && canReadHolderPnl(viewer, amountsHidden);
   const phoneHoldsCoin = usePhoneHolderBalance(coinType ?? "", phone && canRead);
   const holdsCoin = phone ? phoneHoldsCoin : held === "holds";
   const { data, isFetching } = useQuery({
