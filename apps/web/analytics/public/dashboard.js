@@ -3,7 +3,7 @@ const byId = (id) => document.getElementById(id);
 const text = (id, value) => {
   byId(id).textContent = value;
 };
-function valueInto(element, value, label, unit = "") {
+function valueInto(element, value, label, unit = "", coinType = "") {
   element.replaceChildren();
   element.removeAttribute("aria-label");
   if (value === null || value === undefined) {
@@ -24,13 +24,15 @@ function valueInto(element, value, label, unit = "") {
     `${label}: ${decimal(value)}${unit ? ` ${unit}` : ""}. Inspect exact value`,
   );
   button.addEventListener("click", () =>
-    inspect(label, `${value}${unit ? ` ${unit}` : ""}`),
+    inspect(label, `${value}${unit ? ` ${unit}` : ""}`, coinType),
   );
   element.append(button);
 }
-function inspect(label, value) {
+function inspect(label, value, coinType = "") {
   text("inspection-title", label);
   text("exact-value", value);
+  text("inspection-asset", coinType);
+  byId("inspection-asset").hidden = !coinType;
   text("copy-status", "");
   text("copy", "Copy value");
   byId("inspection").showModal();
@@ -55,9 +57,11 @@ function nativeAmount(atoms, scale) {
 
 function assetInfo(asset) {
   const [label, scale] = nativeAssets.get(asset) ?? [];
-  const [, address, , ticker] = asset.split(":").filter(Boolean);
+  const [, address, moduleName, ticker] = asset.split(":").filter(Boolean);
   return {
-    label: label ?? `${ticker} · ${address.slice(0, 6)}…${address.slice(-4)}`,
+    label:
+      label ??
+      `${ticker} · ${moduleName} · ${address.slice(0, 6)}…${address.slice(-4)}`,
     scale,
   };
 }
@@ -196,6 +200,7 @@ function renderVolume() {
     amount,
     label ? `Total ${label} trading volume` : "Total trading volume",
     asset ? unit : "",
+    asset?.quote_coin_type,
   );
   const volumeLabel = asset && scale === undefined ? `${label} · atoms` : label;
   text(

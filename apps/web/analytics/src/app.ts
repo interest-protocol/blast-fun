@@ -32,7 +32,8 @@ export function createDashboard(environment: NodeJS.ProcessEnv) {
     return {
       ...report,
       accountActivity: accounts?.accountActivity ?? null,
-      accountStale: accounts?.accountStale ?? false,
+      accountStale:
+        accounts?.accountStale === true || accounts?.deliveryDegraded === true,
     };
   };
   const access = createAccessRedeemer(
