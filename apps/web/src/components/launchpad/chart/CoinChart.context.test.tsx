@@ -21,6 +21,20 @@ const source: ChartSource = {
 };
 const hour = 3_600_000;
 const now = Math.floor(sample.provenance.timestamp_ms / hour) * hour;
+function weeklyHistory(interval: string | null, scenario: "weekly" | "intermediate" | "emptyVenue"): number[] {
+  const day = 24 * hour;
+  const week = 7 * day;
+  const monday = Date.UTC(1970, 0, 5);
+  const weekStart = Math.floor((now - monday) / week) * week + monday;
+  if (interval === "1w") return [weekStart - week, weekStart];
+  if (interval === "1d") return scenario === "weekly"
+    ? Array.from({ length: 8 }, (_, i) => weekStart - week + i * day)
+    : [weekStart - week, weekStart - day, weekStart];
+  assert.equal(interval, "4h");
+  const recent = Array.from({ length: 9 }, (_, i) => weekStart + i * 4 * hour);
+  return scenario === "emptyVenue" ? [weekStart - week, weekStart - day, ...recent] : recent;
+}
+
 const cases = [
   { title: "a narrow seeded coin chart applies a better interval without rewriting the URL", scenario: "fit", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "a manual interval wins over an in-flight automatic context read", scenario: "manual", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
@@ -33,6 +47,7 @@ const cases = [
   { title: "resizing during automatic All widening retries the same range", scenario: "resizeTail", controls: { range: "24h", interval: "15m" }, candidate: "5m" },
   { title: "two-finger price inspection protects the current chart", scenario: "pinch", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
   { title: "single-finger vertical scrolling leaves the automatic fit eligible", scenario: "scroll", controls: { range: "24h", interval: "15m" }, candidate: "1h" },
+  { title: "an empty migrated venue allows a sparse daily candidate to probe four-hour curve history", scenario: "emptyVenue", controls: { range: "all", interval: "1w" }, candidate: "1d" },
 ] as const;
 
 for (const { title, scenario, controls, candidate } of cases) {
@@ -57,6 +72,7 @@ for (const { title, scenario, controls, candidate } of cases) {
     let requested = 0;
     let returned = false;
     let readDetail = false;
+    const venueIntervals: string[] = [];
     const fetcher = sameOriginFetch(testMarketRoutes("https://infra.test", { apiKey: null, fetch: async input => {
       const url = new URL(String(input), window.location.origin);
       const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
@@ -69,20 +85,9 @@ for (const { title, scenario, controls, candidate } of cases) {
         returned = true;
       }
       let times = Array.from({ length: 12 }, (_, i) => now - (24 - i * 2) * hour);
-      if (scenario === "weekly" || scenario === "intermediate") {
-        const week = 7 * 24 * hour;
-        const monday = Date.UTC(1970, 0, 5);
-        const weekStart = Math.floor((now - monday) / week) * week + monday;
-        const day = 24 * hour;
-        if (interval === "1w") times = [weekStart - week, weekStart];
-        else if (interval === "1d") times = scenario === "weekly"
-          ? Array.from({ length: 8 }, (_, i) => weekStart - week + i * day)
-          : [weekStart - week, weekStart - day, weekStart];
-        else {
-          assert.equal(interval, "4h");
-          readDetail = true;
-          times = Array.from({ length: 9 }, (_, i) => weekStart + i * 4 * hour);
-        }
+      if (scenario === "weekly" || scenario === "intermediate" || scenario === "emptyVenue") {
+        times = weeklyHistory(interval, scenario);
+        if (interval === "4h") readDetail = true;
       }
       if (tail) {
         const recent = [now - 23.75 * hour, now - 23.5 * hour];
@@ -93,7 +98,10 @@ for (const { title, scenario, controls, candidate } of cases) {
         ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start,
         ...(tail && interval === "15m" ? { trades: 50, buys: 50 } : {}),
       }));
-      return Response.json({ provenance, candles, interval, migration: null });
+      const migration = scenario === "emptyVenue" ? { ...sample.migration, timestamp_ms: now } : null;
+      const venue = migration && url.pathname.includes("/cetus/");
+      if (venue) venueIntervals.push(interval!);
+      return Response.json({ provenance, candles: venue ? [] : candles, interval, migration });
     } }));
     t.mock.method(globalThis, "fetch", fetcher);
     const seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
@@ -147,7 +155,8 @@ for (const { title, scenario, controls, candidate } of cases) {
       });
     }
     await act(async () => { gate.resolve(); await waitFor(() => returned, "candidate response"); });
-    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" ? "15m" : candidate), "winning interval", 2_000);
+    await waitFor(() => selected() === (scenario === "manual" ? "5m" : scenario === "pan" || scenario === "pinch" ? "15m" : scenario === "emptyVenue" ? "4h" : candidate), "winning interval", 2_000);
+    if (scenario === "emptyVenue") assert.ok(["1w", "1d", "4h"].every(interval => venueIntervals.includes(interval)), "each snapshot checked the empty venue");
     if (scenario === "intermediate") assert.ok(readDetail, "the fetched four-hour page lost the earlier traded week");
     if (tail) assert.ok(container.querySelector('[aria-label="Chart range and interval: All · 5m"]'));
     assert.equal(new URLSearchParams(window.location.search).get("interval"), scenario === "manual" ? "5m" : null);
