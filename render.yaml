@@ -62,6 +62,8 @@ projects:
                 sync: false
               - key: BLAST_INFRA_READ_ORIGIN
                 sync: false
+              - key: BLAST_MAYAN_BRIDGE_OUT_DEV
+                sync: false
               - key: BLAST_NETWORK
                 sync: false
               - key: BLAST_PARTNER_CAPACITY_CONFIG

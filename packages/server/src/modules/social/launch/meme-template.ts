@@ -1,12 +1,12 @@
 import { Worker } from "node:worker_threads";
+import type { MemeCreatorRecipientInput } from "@interest-protocol/blast-sdk/launchpad/template";
 
 import { requestWorkSignal } from "@blast/server/lib/request-work.ts";
 
 /**
  * A launch coin's package: the launchpad's `launch_ticket_template`
  * (`meme.move`) with the draft's name, ticker, line, logo, decimals, supply
- * kind and sell burn patched in, and the creator recipient set to the
- * account's commitment. The SDK patches the bytecode offline; it runs in a
+ * kind, sell burn and creator recipient patched in. The SDK patches the bytecode offline; it runs in a
  * worker thread so a slow WASM build never stalls the request loop.
  */
 export type MemeBytecodeInput = Readonly<{
@@ -17,8 +17,7 @@ export type MemeBytecodeInput = Readonly<{
   iconUrl: string;
   burnable: boolean;
   sellBurnBps: string;
-  /** The account's 32-byte creator commitment, hex. */
-  accountCommitment: string;
+  creatorRecipient: MemeCreatorRecipientInput;
   launchpadOriginalPackageId: string;
   coreOriginalPackageId: string;
 }>;

@@ -350,6 +350,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
       presale_sponsor_global: { scope: "global", version: 1, windows: [{ limit: 20_000, windowSeconds: 86_400 }] },
+      mayan_bridge_out_account_daily: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 86_400 }] },
+      mayan_bridge_out_global_daily: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
       presale_sponsor_exec_global: { scope: "global", version: 1, windows: [{ limit: 5_000, windowSeconds: 86_400 }] },
       // Review H1/H2: one account's share of the daily sponsor cap; wrong signatures per reservation.
       presale_sponsor_account_daily: { scope: "account", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
@@ -374,6 +376,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_create: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_create_logo: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_watchlist: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
+      social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_transfer: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       social_trade_quote: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_claim: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
@@ -418,8 +421,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    30,
-    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), and isolated admin login buckets (30) bump the registry version",
+    31,
+    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), and the reverse Bridge buckets (31) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor_bad_signature, { attemptId: "r-1", ip: "203.0.113.7" }), "attempt:r-1");

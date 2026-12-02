@@ -138,11 +138,11 @@ export function sponsorService(): PresaleSponsorService {
  * after the response. The database is resolved per call, so a missing one
  * fails only the requests that reach it.
  */
-export function presaleSponsorExecuteRoute(): (
+export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
   request: Request,
   client: ClientAddress,
 ) => Promise<Response> {
-  return processSingleton("presale.sponsor-execute-route", () => {
+  return processSingleton(allowMayanBridgeOut ? "presale.sponsor-execute-route-dev" : "presale.sponsor-execute-route", () => {
     const config = runtimeConfig();
     const store = (): SponsorExecutionStore =>
       new PostgresSponsorExecutions(databaseFor("write"));
@@ -173,7 +173,7 @@ export function presaleSponsorExecuteRoute(): (
       outcomes: presaleOutcomeRecorder(),
       reserveBackground: reserveAfterResponse,
       limits: presaleRateLimiter(),
-    });
+    }, { allowMayanBridgeOut });
   });
 }
 

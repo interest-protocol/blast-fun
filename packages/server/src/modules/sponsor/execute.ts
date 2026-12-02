@@ -138,6 +138,7 @@ const privyAccountOf = (accountKey: string): string | null =>
  */
 export function createPresaleSponsorExecuteRoute(
   dependencies: PresaleSponsorExecuteDependencies,
+  options: Readonly<{ allowMayanBridgeOut?: boolean }> = {},
 ): (request: Request, client: ClientAddress) => Promise<Response> {
   const { executions } = dependencies;
   const clock = dependencies.clock ?? (() => new Date());
@@ -485,7 +486,9 @@ export function createPresaleSponsorExecuteRoute(
         await readJsonBody(context.request, { maxBytes: BODY_LIMIT_BYTES }),
       );
       const row = await executions.find(id, did);
-      if (!row) throw new PresaleRouteError("not_found");
+      if (!row || (row.intent === "bridge_out" && options.allowMayanBridgeOut !== true)) {
+        throw new PresaleRouteError("not_found");
+      }
       const work: ExecutionWork = {};
       try {
         return await (row.state !== "reserved"
