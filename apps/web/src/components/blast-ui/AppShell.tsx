@@ -289,7 +289,7 @@ function ShellFrame({
             onAction={runOr("openNotifications")}
           />
           {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
-          <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
+          <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="secondary">
             <PlusIcon />
             Launch
           </ButtonLink>

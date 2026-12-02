@@ -73,7 +73,7 @@ test("the account bar puts the bell, then the wallet pill, Launch and the accoun
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
   assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf(">Launch<") && bar.indexOf(">Launch<") < bar.indexOf("Account menu"));
-  assert.match(bar, /<a(?=[^>]*class="button launchAction")(?=[^>]*data-ui-variant="primary")(?=[^>]*href="\/launch")[^>]*><svg[^>]*>.*?<\/svg>Launch<\/a>/s);
+  assert.match(bar, /<a(?=[^>]*class="button launchAction")(?=[^>]*data-ui-variant="secondary")(?=[^>]*href="\/launch")[^>]*><svg[^>]*>.*?<\/svg>Launch<\/a>/s);
   assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
   for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
