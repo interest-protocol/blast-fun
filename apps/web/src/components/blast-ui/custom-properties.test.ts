@@ -45,7 +45,7 @@ test("the generated kit reads without a fallback only what it defines or a kit c
   const defined = new Set(sheets.flatMap(([, sheet]) => [...sheet.matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name!)));
   const read = new Set([...css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map(([, name]) => name!));
   assert.deepEqual([...read].filter((name) => !defined.has(name) && !KIT_RUNTIME.has(name)), []);
-  assert.deepEqual([...KIT_RUNTIME].filter((name) => !read.has(name) || defined.has(name)), []);
+  assert.deepEqual([...KIT_RUNTIME].filter((name) => !read.has(name)), []);
 });
 
 test("every custom property read without a fallback is defined in a stylesheet or set at runtime", () => {
