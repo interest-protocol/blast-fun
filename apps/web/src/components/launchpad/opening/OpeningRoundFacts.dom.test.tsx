@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactNode } from "react";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -81,6 +81,14 @@ test("only the server's read ends the round; past the end on this device it read
     assert.doesNotMatch(text(), /the round has ended/);
     assert.match(text(), /Time left.*ended by this device's clock as counted here; reading Sui again/);
     assert.equal(refreshes, before + 1, "one read per round, however many views show it");
+    // This device's clock ran fast: the fresh read is still 200 ms before the end. Ask once more just after it.
+    const early = timedOut.endsAtMs - 200;
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={early} />)));
+    assert.match(text(), /reading Sui again/);
+    assert.equal(refreshes, before + 1, "the follow-up waits for the time the server says is left");
+    await waitFor(() => refreshes === before + 2, "one more read once the server's time is up");
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={early} />)));
+    assert.equal(refreshes, before + 2, "never twice for the same read");
     await act(async () => root.render(routed(<OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={timedOut.endsAtMs} />)));
     assert.match(text(), /Opening round ended on .*Anyone can settle it/);
   } finally {

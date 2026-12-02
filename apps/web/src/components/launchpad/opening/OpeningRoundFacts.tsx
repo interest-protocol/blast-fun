@@ -43,23 +43,33 @@ export function useRoundClock(endsAtMs: number | null, readAtMs: number): RoundC
   return device >= endsAtMs ? "ending" : "open";
 }
 
-/** Rounds this page already asked to read again, by end time: one read per round, however many views show it. */
-const readsAsked = new Set<number>();
+/** Per round end, the newest server read this page already asked to replace: one ask per read, however many views. */
+const readsAsked = new Map<number, number>();
 
 /**
  * "Reading Sui again" must be true: once this device's clock passes the end, ask for one fresh read even when the
  * live screen is resting (a round that times out does not change the coin's lifecycle, so nothing else would).
- * A strict page refreshes in place; a shared copy loads the strict page. Mounted only in the "ending" state,
- * which needs the device clock, so it never renders on the server.
+ * A read that comes back still before the end (this device's clock runs fast) says how long is left: ask once
+ * more just after that. A strict page refreshes in place; a shared copy loads the strict page. Mounted only in
+ * the "ending" state, which needs the device clock, so it never renders on the server.
  */
-function ReadOnEnding({ endsAtMs }: Readonly<{ endsAtMs: number }>) {
+function ReadOnEnding({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number; readAtMs: number }>) {
   const router = useRouter();
   useEffect(() => {
-    if (readsAsked.has(endsAtMs)) return;
-    readsAsked.add(endsAtMs);
-    if (sharedCopyBuiltAt() === null) router.refresh();
-    else strictReload();
-  }, [endsAtMs, router]);
+    const asked = readsAsked.get(endsAtMs);
+    if (asked !== undefined && asked >= readAtMs) return;
+    readsAsked.set(endsAtMs, readAtMs);
+    const read = () => (sharedCopyBuiltAt() === null ? router.refresh() : strictReload());
+    if (asked === undefined) {
+      read();
+      return;
+    }
+    const timer = setTimeout(read, endsAtMs - readAtMs + 1_000);
+    return () => {
+      clearTimeout(timer);
+      if (readsAsked.get(endsAtMs) === readAtMs) readsAsked.set(endsAtMs, asked);
+    };
+  }, [endsAtMs, readAtMs, router]);
   return null;
 }
 
@@ -70,7 +80,7 @@ export function OpeningRoundState({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: n
     return <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>;
   }
   if (clock === "ending" && endsAtMs !== null) {
-    return <>Opening round: time is up on this device&apos;s clock; reading Sui again.<ReadOnEnding endsAtMs={endsAtMs} /></>;
+    return <>Opening round: time is up on this device&apos;s clock; reading Sui again.<ReadOnEnding endsAtMs={endsAtMs} readAtMs={readAtMs} /></>;
   }
   return <>Opening round: bids are open.</>;
 }
@@ -164,7 +174,7 @@ export function OpeningRoundUnavailable({
   const ended = clock === "ended";
   return (
     <div className={styles.rail}>
-      {clock === "ending" && round.endsAtMs !== null ? <ReadOnEnding endsAtMs={round.endsAtMs} /> : null}
+      {clock === "ending" && round.endsAtMs !== null ? <ReadOnEnding endsAtMs={round.endsAtMs} readAtMs={round.readAtMs} /> : null}
       <RoundFacts
         startsAtMs={round.startsAtMs}
         endsAtMs={round.endsAtMs}

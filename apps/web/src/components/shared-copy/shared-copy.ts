@@ -13,7 +13,8 @@ import type { StaleTime } from "@tanstack/react-query";
  *    the strict route tree into a tab holding the twin tree and remount the
  *    page. Live reads are the only path for numbers there.
  * 3. A screen-kind flip (bonding to graduated, presale closed) does one full
- *    strict load of the same address (`strictReload`).
+ *    strict load of the same address (`strictReload`). So does an opening
+ *    round that runs out on this device's clock: it needs a fresh read.
  *
  * No React here, so tests and the boot script can import it.
  */

@@ -100,14 +100,17 @@ has been quiet. Three rules keep its numbers honest
    lifecycle other than the page's own (a curve that graduated, a round that
    settled), a shared copy sets the `blast_strict` session cookie and
    replaces the same address. The proxy sends that browser strict pages from
-   then on, so the new kind renders from a fresh server read.
+   then on, so the new kind renders from a fresh server read. An opening
+   round that runs out on this device's clock asks for one fresh read the
+   same way (a refresh on a strict page, this load on a shared copy), and
+   once more if that read is still before the end.
 
 What each kind of coin reads live after load:
 
 | Kind | Price, market cap | Holders | Volume 24h | Kind change |
 | --- | --- | --- | --- | --- |
 | Bonding curve | trade stream | `coin_stats`, then Home's read | `coin_stats`, Home's read | rule 3 |
-| Opening round | round stream | n/a | n/a | rule 3; "ended" needs the server read, this device's clock only says "reading Sui again" |
+| Opening round | round stream | n/a | n/a | rule 3; "ended" needs the server read; past the end on this device's clock it says "reading Sui again" and reads once |
 | Presale | sale poll | sale poll | sale poll | sale poll |
 | Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
 | Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
