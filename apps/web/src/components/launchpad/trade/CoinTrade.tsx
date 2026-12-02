@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation";
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -20,6 +19,7 @@ import {
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import { useSoftRefresh } from "#web/components/shared-copy/SharedCopy.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
@@ -100,11 +100,10 @@ function ConnectedExecution({
   connection: CoinTradeConnection;
   children: ReactNode;
 }>) {
-  const router = useRouter();
+  const refresh = useSoftRefresh();
   const chain = useLaunchpadChain(config);
   const target = tradeTarget(page.availability, page.launchId);
   const [active, setActive] = useState<TradeTarget | null>(target);
-  const refresh = useCallback(() => router.refresh(), [router]);
   if (!active && target) setActive(target);
   const execution = { target, enabled, fallback: children, setActive };
   return (

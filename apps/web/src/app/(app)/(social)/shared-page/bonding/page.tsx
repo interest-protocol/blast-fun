@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { SharedCopyMark } from "#web/components/shared-copy/SharedCopy.tsx";
 import { BondingScreen } from "#web/components/social/bonding/BondingScreen.tsx";
 import { readSharedBondingHero } from "#web/lib/backend-api/bonding.ts";
 import { webConfig } from "#web/lib/server-config.ts";
@@ -25,5 +26,7 @@ export default async function SharedBondingPage() {
   if (!usable && !webConfig().building && !webConfig().development) {
     throw new Error("The shared /bonding copy kept its last good version: the backend read failed.");
   }
-  return <BondingScreen hero={hero} />;
+  // When the seed was read: an old copy holds its seeded numbers until the live reads land. With no hero
+  // there is no seed to hold.
+  return <><SharedCopyMark builtAt={hero?.nowMs ?? 0} /><BondingScreen hero={hero} /></>;
 }

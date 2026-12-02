@@ -2,6 +2,7 @@
 
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
@@ -125,17 +126,19 @@ export function FeaturedCurve({
 }
 
 /** The slide's small title. Bidders still filling an opening round's pot have no curve progress yet. */
-function kickerOf(row: DiscoveryRow, featured: boolean): string {
+function kickerOf(row: DiscoveryRow, featured: boolean): ReactNode {
   if (row.lifecycle === "opening_round") return "Opening round";
   const kicker = featured ? "Featured curve" : "Graduating";
-  return row.progressBps === null ? kicker : `${kicker} · ${bpsPercent(row.progressBps)}${featured ? " to graduation" : ""}`;
+  if (row.progressBps === null) return kicker;
+  // Only the percent is a seeded number: an old shared copy holds it, not the label.
+  return <>{kicker} · <span data-seed-num="">{bpsPercent(row.progressBps)}</span>{featured ? " to graduation" : ""}</>;
 }
 
 function CurveProgress({ row }: Readonly<{ row: DiscoveryRow }>) {
   return (
     <>
       {row.quoteRemaining !== null ? (
-        <span className={styles.featuredRaise}>
+        <span className={styles.featuredRaise} data-seed-num="">
           {compactQuoteAmount(row.quoteRemaining, row.quoteDecimals, row.quoteType)}{" "}
           {quoteSymbol(row.quoteType)} <small>to graduate</small>
         </span>
@@ -157,7 +160,7 @@ function RoundPot({ row, round, nowMs }: Readonly<{ row: DiscoveryRow; round: Di
   const pot = round.potQuote !== "0";
   if (!pot && round.endsAtMs === null) return null;
   return (
-    <span className={`${styles.featuredRaise} ${styles.roundPot}`}>
+    <span className={`${styles.featuredRaise} ${styles.roundPot}`} data-seed-num="">
       {pot ? <>{compactQuoteAmount(round.potQuote, row.quoteDecimals, row.quoteType)} {quoteSymbol(row.quoteType)} <small>in</small></> : null}
       {round.endsAtMs !== null ? <RoundEnds endsAtMs={round.endsAtMs} lead={pot} nowMs={nowMs} /> : null}
     </span>

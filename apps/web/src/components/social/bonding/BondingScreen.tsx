@@ -170,7 +170,7 @@ export function BondingScreen({ hero, catalogSeed }: Readonly<{
     changeView({ search: "", tab: "bonding" });
   }
   const showFeatured = tab === "bonding" && !search.trim();
-  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} /> : null;
+  const feature = showFeatured ? <FeaturedCurves key="featured" heroes={heroes} answer={featured.data} pending={discoveryTimingPending(featured)} details={hero?.details} nowMs={hero?.nowMs} seeded={hero != null && featured.dataUpdatedAt === hero.nowMs} /> : null;
   // A coin in the carousel above is not listed again below it.
   const shownAbove = feature && heroes.length > 0 ? new Set(heroes.map((row) => row.launchId)) : undefined;
   const setSort = (next: BondingSort) => changeView({ sort: next });
@@ -238,15 +238,17 @@ function BondingViewResults({ address, catalogSeed, featured, search, searchVali
   />;
 }
 
-function FeaturedCurves({ heroes, answer, details, nowMs, pending }: Readonly<{
+function FeaturedCurves({ heroes, answer, details, nowMs, pending, seeded }: Readonly<{
   heroes: readonly DiscoveryRow[];
   answer: DiscoveryResponse | undefined;
   pending: boolean;
+  /** Still the server's seed: an old shared copy holds these numbers until the live read (shared-copy.ts). */
+  seeded: boolean;
   details?: BondingHeroSeed["details"];
   nowMs?: number;
 }>) {
   if (heroes.length === 0) return pending ? <template data-timing-state="pending" /> : null;
-  return <section aria-label="Selected bonding curves" data-timing-state={pending ? "pending" : "settled"} data-timing-as-of={answer?.section.provenance?.timestampMs ?? undefined}>
+  return <section aria-label="Selected bonding curves" data-seed={seeded || undefined} data-timing-state={pending ? "pending" : "settled"} data-timing-as-of={answer?.section.provenance?.timestampMs ?? undefined}>
     <FeaturedCarousel kind="bonding curves">
       {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} nowMs={nowMs} openingRound={answer?.openingRounds?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
     </FeaturedCarousel>
@@ -471,7 +473,8 @@ function CatalogResults({
   };
   return (
     <>
-      <div data-timing-state={discoveryTimingPending(read) ? "pending" : "settled"} data-timing-as-of={read.data?.section.provenance?.timestampMs ?? undefined}>
+      <div data-seed={(seed !== null && read.dataUpdatedAt === seed.nowMs) || undefined}
+        data-timing-state={discoveryTimingPending(read) ? "pending" : "settled"} data-timing-as-of={read.data?.section.provenance?.timestampMs ?? undefined}>
         <BondingResults
           answer={read.data}
           error={read.isError}
