@@ -169,6 +169,9 @@ export const RESUME_RING = Object.freeze({
   replayBytes: 32_768,
   openReplayBytes: B.queueBytesPerClient / 4,
 });
+/** Every trade is recent enough for a browser resume. */
+const withinResumeRing = (trades: readonly Frame[]) =>
+  trades.every((trade) => safeCount(trade.timestamp_ms) && Number(trade.timestamp_ms) >= Date.now() - RESUME_RING.ms);
 /** Upstream losses that keep browsers connected while the relay reconnects. */
 const UPSTREAM_LOSS = new Set(["upstream-unavailable", "upstream-silent", "upstream-resync", "upstream-invalid", "handshake-timeout"]);
 /** How long a pool subscribe waits for its fence before the pool re-fences. */
@@ -1059,12 +1062,12 @@ export class MarketStreamRelay {
     if (position >= 0) {
       const missed = trades.slice(0, position);
       const bytes = event("tape", { pool_key: pool, provenance: topic.fence.provenance, trades: missed });
-      const budget = fromOpen ? Math.min(B.maxChunkBytes, client.replayLeft) : B.maxChunkBytes;
-      if (bytes.byteLength <= budget && missed.every((trade) => safeCount(trade.timestamp_ms) && Number(trade.timestamp_ms) >= Date.now() - RESUME_RING.ms)) {
-        if (missed.length) {
-          if (fromOpen) client.replayLeft -= bytes.byteLength;
-          this.#send(client, bytes);
-        }
+      // An up-to-date cursor sends nothing, so it resumes even with the open's replay budget spent.
+      const spend = fromOpen && missed.length > 0;
+      const budget = spend ? Math.min(B.maxChunkBytes, client.replayLeft) : B.maxChunkBytes;
+      if (bytes.byteLength <= budget && withinResumeRing(missed)) {
+        if (spend) client.replayLeft -= bytes.byteLength;
+        if (missed.length) this.#send(client, bytes);
         this.#send(client, event("status", { ...topic.fence, tape_resumed: true }));
         return;
       }
