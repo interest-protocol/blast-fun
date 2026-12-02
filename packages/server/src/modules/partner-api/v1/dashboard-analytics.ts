@@ -51,15 +51,21 @@ const tradingAccountsSql = `SELECT
       count(*)::text AS monthly,
       count(*) FILTER (WHERE trading_days >= 2)::text AS repeat_30d
     FROM (
-      SELECT max(a.timestamp_ms) AS latest, count(DISTINCT a.timestamp_ms / 86400000) AS trading_days
-      FROM chain_read_v1.activity AS a
-      JOIN public.social_wallet_owners AS owner ON owner.address = a.actor
+      SELECT max(trades.latest) AS latest, count(DISTINCT trades.day) AS trading_days
+      FROM public.social_wallet_owners AS owner
       JOIN public.social_accounts AS account ON account.account_id = owner.account_id
-      WHERE a.checkpoint BETWEEN $1::bigint AND cut.market_checkpoint
-        AND a.timestamp_ms >= $5::bigint AND a.timestamp_ms < $2::bigint
-        AND a.kind IN ('trade_buy','trade_sell') AND a.venue = 'blast_curve'
-        AND account.deleted_at IS NULL
-        AND greatest(owner.linked_at, account.created_at) <= to_timestamp(a.timestamp_ms / 1000.0)
+      CROSS JOIN LATERAL (
+        SELECT a.timestamp_ms / 86400000 AS day, max(a.timestamp_ms) AS latest
+        FROM chain_read_v1.activity AS a
+        WHERE a.actor = owner.address
+          AND a.timestamp_ms >= greatest($5::bigint,
+            ceil(extract(epoch FROM greatest(owner.linked_at, account.created_at)) * 1000)::bigint)
+          AND a.timestamp_ms < $2::bigint
+          AND a.checkpoint BETWEEN $1::bigint AND cut.market_checkpoint
+          AND a.kind IN ('trade_buy','trade_sell') AND a.venue = 'blast_curve'
+        GROUP BY 1
+      ) AS trades
+      WHERE account.deleted_at IS NULL AND account.created_at < to_timestamp($2::bigint / 1000.0)
       GROUP BY owner.account_id
     ) AS accounts
   ) AS counts
@@ -89,8 +95,8 @@ async function readTradingAccounts(through: string) {
       ).rows[0],
     {
       label: "analytics.trading_accounts",
-      timeouts: { statementTimeoutMs: 1_500 },
-      signal: AbortSignal.timeout(2_500),
+      timeouts: { statementTimeoutMs: 2_500 },
+      signal: AbortSignal.timeout(3_000),
     },
   );
   return counts
@@ -135,11 +141,14 @@ async function readRecordedAccounts(through: string) {
     : null;
 }
 
-const readSnapshot = createDailyAnalyticsReader((through) =>
-  defillamaReportingReads(runtimeConfig().defillama).analyticsDays(
-    through,
-    true,
-  ),
+const readSnapshot = createDailyAnalyticsReader(
+  (through) =>
+    defillamaReportingReads(runtimeConfig().defillama).analyticsDays(
+      through,
+      true,
+    ),
+  Date.now,
+  true,
 );
 
 let accountCache:
