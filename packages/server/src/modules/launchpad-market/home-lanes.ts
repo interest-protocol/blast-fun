@@ -66,6 +66,7 @@ export class HomeLaneFeed {
     this.#stopped = true;
     clearTimeout(this.#timer);
     this.#listener = undefined;
+    this.#onStale = undefined;
   }
 
   async #poll(): Promise<void> {
@@ -90,7 +91,7 @@ export class HomeLaneFeed {
       this.#seen();
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
-      this.#age();
+      if (!this.#stopped) this.#age();
     } finally {
       if (!this.#stopped) this.#timer = setTimeout(() => void this.#poll(), this.#pollMs).unref();
     }
