@@ -36,6 +36,8 @@ const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account",
 
 const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.portfolio, SOCIAL_PAGE_PATHS.invites, "/competitions"];
 const SOCIAL_API_NAMESPACE = "/api/social";
+/** The new app's reads (`/api/app/home`), served with the social surface whose Home reads them. */
+const APP_API_NAMESPACE = "/api/app";
 
 /** The canonical profile URL (OA-4): `/@<one segment>`, the `@` possibly percent-encoded. */
 const PROFILE_ALIAS = /^\/(?:@|%40)([^/]+)(\/(?:followers|following))?$/i;
@@ -64,7 +66,7 @@ function isWithin(pathname: string, prefix: string): boolean {
 }
 /** A `"not-found"` decision for `pathname` answers the published `not_found` JSON body. */
 export function notFoundAnswersJson(pathname: string): boolean {
-  return isWithin(pathname, SOCIAL_API_NAMESPACE);
+  return isWithin(pathname, SOCIAL_API_NAMESPACE) || isWithin(pathname, APP_API_NAMESPACE);
 }
 
 export function decideMissionControlRoute(
@@ -96,7 +98,7 @@ function isPublicPage(pathname: string): boolean {
 }
 
 function decideApiRoute(pathname: string, experienceEnabled: boolean, socialEnabled: boolean): MissionControlRouteDecision {
-  if (isWithin(pathname, SOCIAL_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
+  if (isWithin(pathname, SOCIAL_API_NAMESPACE) || isWithin(pathname, APP_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
   if (
     experienceEnabled ||
     pathname === "/api/gate" ||

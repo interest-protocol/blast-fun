@@ -87,12 +87,25 @@ type SheetApi = Readonly<{
 
 const SheetContext = createContext<SheetApi>({ swap: (change) => change() });
 
+const SheetOpenContext = createContext(true);
+
+/** False from the moment the sheet starts closing, while its content is still drawn. True outside a sheet. */
+export function useSheetOpen(): boolean {
+  return useContext(SheetOpenContext);
+}
+
 /** The open sheet's controls, for its steps. */
 export function useSheet(): SheetApi {
   return useContext(SheetContext);
 }
 
 const PHONE = "(max-width: 760px)";
+// Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys.
+function privyDialogOwnsKey(event: Event): boolean {
+  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
+    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
+}
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isPhone(): boolean {
@@ -134,7 +147,6 @@ function LiveSheet(props: SheetProps) {
   // px/s a pull handed over to the close, so the sheet leaves at the finger's speed (the gate's `sheetFling`).
   const fling = useRef(0);
   const isOpen = useRef(open);
-  const heardEscape = useRef<Event | null>(null);
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
@@ -198,7 +210,7 @@ function LiveSheet(props: SheetProps) {
   useEffect(() => {
     if (!mounted || !open || sheet === null) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !isTopSheet(sheet)) return;
+      if (event.key !== "Tab" || !isTopSheet(sheet) || privyDialogOwnsKey(event)) return;
       const focusables = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null);
       if (focusables.length === 0) {
         event.preventDefault();
@@ -266,10 +278,8 @@ function LiveSheet(props: SheetProps) {
   const onOpenChange = (next: boolean, details: Dialog.Root.ChangeEventDetails) => {
     details.cancel();
     details.allowPropagation();
-    if (next || details.reason !== "escape-key" || !isOpen.current || sheet === null || !isTopSheet(sheet)) return;
-    // Heard twice when focus is inside (the popup's own key handler, then the document's): asked once.
-    if (heardEscape.current === details.event) return;
-    heardEscape.current = details.event;
+    // The key can reach another sheet after React has closed the top sheet in the same event.
+    if (next || details.reason !== "escape-key" || details.event.defaultPrevented || privyDialogOwnsKey(details.event) || !isOpen.current || sheet === null || !isTopSheet(sheet)) return;
     details.event.preventDefault();
     latest.current.onRequestClose();
   };
@@ -301,7 +311,9 @@ function LiveSheet(props: SheetProps) {
             role="dialog"
             tabIndex={-1}
           >
-            <SheetContext value={api}>{children}</SheetContext>
+            <SheetOpenContext value={open}>
+              <SheetContext value={api}>{children}</SheetContext>
+            </SheetOpenContext>
           </Dialog.Popup>
         </Dialog.Viewport>
       </Dialog.Portal>

@@ -27,10 +27,10 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
+import { LaunchAside, LaunchEditButton, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
+import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, useReopenLaunchDraft } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -54,7 +54,7 @@ function StepBar({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 /** The open step, or the state card that stands in for it. */
-function StepBody({ state, onLogo, onCover, onCoverRemove }: Readonly<{ state: LaunchState; onLogo: (file: File) => void; onCover: (file: File) => void; onCoverRemove: () => void }>) {
+function StepBody({ state, creatorXAvailable, onLogo, onCover, onCoverRemove }: Readonly<{ state: LaunchState; creatorXAvailable?: boolean; onLogo: (file: File) => void; onCover: (file: File) => void; onCoverRemove: () => void }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
@@ -70,7 +70,7 @@ function StepBody({ state, onLogo, onCover, onCoverRemove }: Readonly<{ state: L
   return <>
     {state.step === "coin" ? <CoinStep form={form} onLogo={onLogo} /> : null}
     <AllocationStep active={state.step === "curve"} key={`${state.accountId}:${state.draftId}`}>
-      <CurveStep form={form} />
+      <CurveStep creatorXAvailable={creatorXAvailable} form={form} />
     </AllocationStep>
     {state.step === "details" ? <DetailsStep form={form} onCover={onCover} onCoverRemove={onCoverRemove} /> : null}
     {state.step === "review" ? <ReviewStep state={state} /> : null}
@@ -115,6 +115,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);
+  const reopen = useReopenLaunchDraft(api);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -139,15 +140,18 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
           <>
+            {state.publishing && !state.publishedLaunchId ? <div>
+              <p role="status">Your launch is saved. Resume from Review.</p>
+              <LaunchEditButton onEdit={reopen} state={state} />
+            </div> : null}
             <fieldset disabled={state.publishing} className={lcx("lc-fields")}>
-            {state.publishing ? <p role="status">Launching has started. These settings are saved; resume from Review.</p> : null}
-            <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
+            <StepBody creatorXAvailable={context.creator_x_available} onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
             </fieldset>
             <LaunchAside placement="page" state={state} />
           </>
         )}
       </div>
-      <LaunchSheet onLaunch={launch} state={state} />
+      <LaunchSheet onEdit={reopen} onLaunch={launch} state={state} />
     </div>
   );
 }

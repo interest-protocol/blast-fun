@@ -8,6 +8,7 @@ import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { serverTradeAvailability, type CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { PresaleProviders } from "#web/components/presale/providers/PresaleProviders.tsx";
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
+import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx";
 import { SocialSession } from "#web/components/social/SocialSession.tsx";
 import { SocialShell } from "#web/components/social/SocialShell.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
@@ -26,7 +27,7 @@ export default async function AppLayout({
     return children;
   }
 
-  const { presale: config, presaleDeployment } = webConfig();
+  const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce");
   const initialAccount = await readHeaderSession(
@@ -60,7 +61,9 @@ export default async function AppLayout({
             initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
             accountSeed={initialAccount?.accountSeed}
           >
-            {shell}
+            <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
+              {shell}
+            </BridgeProvider>
           </SocialSession>
         </PresaleProviders>
       </FeelProvider>

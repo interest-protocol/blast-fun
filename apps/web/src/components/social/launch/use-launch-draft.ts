@@ -6,6 +6,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
@@ -13,8 +14,8 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { SocialViewer } from "../SignInGate";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
-import { admittedLaunchDraft, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
+import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
+import { admittedLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
@@ -167,6 +168,39 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
   return { upload, removeCover };
 }
 
+export function useReopenLaunchDraft(api: Api): () => void {
+  const toast = useToast();
+  return useCallback(() => {
+    const { accountId, draftId, version, reopening, publishing, publishedLaunchId } = launchStore.get();
+    if (!accountId || !draftId || !publishing || publishedLaunchId || reopening) return;
+    launchStore.set({ reopening: true });
+    const stillOpen = () => {
+      const current = launchStore.get();
+      return current.accountId === accountId && current.draftId === draftId;
+    };
+    void reopenLaunchDraft(api(), draftId, version)
+      .then((answer) => {
+        if (!stillOpen()) return;
+        if (answer.status === "ok") {
+          adopt(answer.body, false);
+          launchStore.set({ publishError: null, publishStep: null, sheetOpen: false });
+          goToLaunchStep("curve");
+          return;
+        }
+        if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
+          adopt(answer.error.draft as LaunchDraftResponse, false);
+        }
+        const message = answer.status === "refused" && answer.code === "draft_published"
+          ? "This coin may already be on Sui. Resume the launch."
+          : "Your draft couldn’t reopen. Try again.";
+        toast("Couldn’t edit draft", { tone: "error", sub: diagnosticMessage(message, answer) });
+      })
+      .finally(() => {
+        if (stillOpen()) launchStore.set({ reopening: false });
+      });
+  }, [api, toast]);
+}
+
 async function runLaunch(
   api: Api,
   save: () => Promise<void>,
@@ -174,8 +208,13 @@ async function runLaunch(
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
+  const intended = launchStore.get();
   await save();
   const current = launchStore.get();
+  if (current.accountId !== intended.accountId || current.draftId !== intended.draftId ||
+    !sameLaunchDraft(parseLaunchDraft(intended.draft), parseLaunchDraft(current.draft))) {
+    throw new PublicError("Your draft changed. Review who receives the fees, then launch again.", { code: "draft_conflict" });
+  }
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Resuming before a publication exists still starts a new launch.
   const issue = current.publishing ? undefined : issuesOf(current)[0];
@@ -219,7 +258,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
   const launching = useRef(false);
   const captureConfirmation = usePublishConfirmationToast();
   return useCallback(() => {
-    if (launching.current) return;
+    if (launching.current || launchStore.get().reopening) return;
     launching.current = true;
     launchStore.set({ publishError: null, sheetOpen: true, publishStep: "publish_coin" });
     const owner = launchStore.get().accountId;

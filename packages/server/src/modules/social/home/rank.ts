@@ -14,10 +14,11 @@ import {
   isHomeAge,
   isHomeSort,
   isHomeStage,
-  isHomeWindow,
+  isHomeV1Window,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
+  type HomeV1Query,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -132,7 +133,7 @@ export function recencyOf(latestMs: number | null, window: HomeWindow, toMs: num
 }
 
 /** The rank's inputs of a window (`volume` from the counts row's sum, or the activity's totals). */
-export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "window" | "to_ms"> & Readonly<{ volume_usd?: string | number | null }>): RankInputs {
+export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "to_ms"> & Readonly<{ window: HomeWindow; volume_usd?: string | number | null }>): RankInputs {
   const breadth = Math.max(0, activity.participants);
   return {
     breadth,
@@ -148,11 +149,17 @@ export const HOME_DUST_USD = 1_000;
 /** Relevant's weights, out of 100: who joined counts most, then money that stayed, then dollars, new holders and how recent, then how widely held. */
 export const RELEVANCE_WEIGHTS = { breadth: 30, netInflow: 20, volume: 15, newHolders: 15, freshness: 15, holders: 5 } as const;
 /** Where each input stops adding: past these, more of the same no longer lifts a coin. */
+/**
+ * The `1h` and `24h` caps are the documented ones. The `5m` and `6h` caps are
+ * ours: each lies on the log line through its `1h` and `24h` caps
+ * (`cap1h × (cap24h / cap1h) ^ (ln(span / 1h) / ln 24)`, rounded), so a
+ * shorter window saturates sooner without one rule per window.
+ */
 export const RELEVANCE_CAPS = {
-  breadth: { "1h": 10, "24h": 50 },
-  netInflow: { "1h": 1_000, "24h": 10_000 },
-  volume: { "1h": 2_000, "24h": 20_000 },
-  newHolders: { "1h": 10, "24h": 50 },
+  breadth: { "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
+  netInflow: { "5m": 165, "1h": 1_000, "6h": 3_660, "24h": 10_000 },
+  volume: { "5m": 330, "1h": 2_000, "6h": 7_330, "24h": 20_000 },
+  newHolders: { "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
   holders: 1_000,
 } as const satisfies Readonly<{ breadth: Record<HomeWindow, number>; netInflow: Record<HomeWindow, number>; volume: Record<HomeWindow, number>; newHolders: Record<HomeWindow, number>; holders: number }>;
 
@@ -289,13 +296,15 @@ export function upcomingSaleWhy(savers: number, startMs: number | null, toMs: nu
   return `${savers.toLocaleString("en-US")} saved · ${opens}`;
 }
 
+const WINDOW_WORDS: Readonly<Record<HomeWindow, string>> = { "5m": "last 5m", "1h": "last hour", "6h": "last 6h", "24h": "last 24h" };
+
 /**
  * "4 participants · 8 trades in the last 24h", or the honest empty line. A
  * standalone vault coin's line ends "in its pool": its trades elsewhere are
  * not counted. Catalog coins describe the indexed events we have.
  */
 export function whyShown(activity: Pick<HomeActivity, "participants" | "events" | "sellers" | "buyers" | "backers" | "claimers" | "window">, coverage: TradeCoverage): string {
-  const window = activity.window === "1h" ? "last hour" : "last 24h";
+  const window = WINDOW_WORDS[activity.window];
   const where = coverage === "own_pool" ? " in its pool" : "";
   const indexed = coverage === "indexed" ? "indexed " : "";
   if (activity.participants === 0) return `No ${indexed}activity in the ${window}${where}`;
@@ -574,12 +583,12 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeQuery {
+export function parseHomeQuery(params: URLSearchParams): HomeV1Query {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
   if (cursor !== null && page > 1) throw invalid("page");
-  const window = parseChoice(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeWindow, "window");
+  const window = parseChoice(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeV1Window, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
   return {
     window,

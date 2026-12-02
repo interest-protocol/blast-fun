@@ -38,7 +38,6 @@
   "apps/web/src/components/social/bonding/BondingScreen.test.tsx",
   "apps/web/src/components/social/celebration/CelebrationHost.test.tsx",
   "apps/web/src/components/social/coin-home/PostsSection.test.tsx",
-  "apps/web/src/components/social/coin-home/TradersSection.test.tsx",
   "apps/web/src/components/social/coins/CoinSheet.loading.test.tsx",
   "apps/web/src/components/social/coins/CoinSheet.presale.test.tsx",
   "apps/web/src/components/social/coins/CoinsHost.test.tsx",

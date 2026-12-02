@@ -1,0 +1,298 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+
+import { startPrivy, usePrivySession, usePrivySourceWallets, type PrivySourceWallets } from "#web/components/auth/privy-session.ts";
+import { usePreparePrivyWalletPicker } from "#web/components/auth/privy-wallet-picker.ts";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
+
+import { useBalancesContext } from "../coins/balances.tsx";
+
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+
+import { CHAINS, displayAmount } from "./bridge-model.ts";
+import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
+import { useBridgeOutEnabled } from "./bridge-context.tsx";
+import { alignEvmChain, evmChainId, explorerLink, readEvmChain, wrongEvmChain, type BridgeRow, type Eip1193, type EvmWallet, type SolanaWallet } from "./bridge-sdk.ts";
+import { BridgeForm, type BridgeWallets } from "./BridgeForm.tsx";
+import { BridgeOutForm } from "./BridgeOutForm.tsx";
+import { BridgeLoading } from "./BridgeLoading.tsx";
+import { mayanSdk } from "./mayan-sdk.ts";
+import { accountKey, chooseSource, pickWallet, readWalletChoice, removeWallet, saveWalletChoice, subscribeWalletChoice, type SourceAccount, type SourceKind } from "./source-wallets.ts";
+import type { WalletOption } from "./SourceWalletMenu.tsx";
+
+export type BridgeCardProps = Readonly<{
+  blastAddress: string | null;
+  signedIn: boolean;
+  onSignIn: () => void;
+  reverseEnabled?: boolean;
+}>;
+
+/** Privy's chain can lag the connector. Observe the provider that will actually sign. */
+function useEvmNetwork(wallet: EvmWallet | null, connectorChain: string | undefined) {
+  const [observed, setObserved] = useState<Readonly<{ wallet: EvmWallet; id: number | null }> | null>(null);
+  const revision = useRef(0);
+  const binding = useRef<Readonly<{ provider: Eip1193; unsubscribe: () => void }> | null>(null);
+  const observe = useCallback((source: EvmWallet, id: number | null) => {
+    revision.current += 1;
+    setObserved({ wallet: source, id });
+  }, []);
+  const listen = useCallback((source: EvmWallet, provider: Eip1193) => {
+    if (binding.current?.provider === provider) return;
+    binding.current?.unsubscribe();
+    const changed = (id: unknown) => observe(source, evmChainId(id));
+    binding.current = { provider, unsubscribe: () => provider.removeListener?.("chainChanged", changed) };
+    if (provider.removeListener) provider.on?.("chainChanged", changed);
+  }, [observe]);
+
+  useEffect(() => {
+    if (!wallet) return;
+    let cancelled = false;
+    const beforeRead = revision.current;
+    void wallet.provider().then(async (provider) => {
+      if (cancelled || revision.current !== beforeRead) return;
+      listen(wallet, provider);
+      const id = await readEvmChain(provider);
+      if (!cancelled && revision.current === beforeRead) observe(wallet, id);
+    }).catch(() => {
+      if (!cancelled && revision.current === beforeRead) observe(wallet, null);
+    });
+    return () => {
+      cancelled = true;
+      binding.current?.unsubscribe();
+      binding.current = null;
+    };
+  }, [connectorChain, listen, observe, wallet]);
+
+  return { chainId: observed?.wallet === wallet ? observed?.id ?? null : null, listen, observe };
+}
+
+type NetworkSwitch = Readonly<{ wallet: EvmWallet; chain: BridgeChain; signal: AbortSignal }>;
+
+function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | undefined, chain: BridgeChain) {
+  const { chainId, listen, observe } = useEvmNetwork(wallet, connectorChain);
+  const sheetOpen = useSheetOpen();
+  const [switching, setSwitching] = useState<NetworkSwitch | null>(null);
+  const [failed, setFailed] = useState<NetworkSwitch | null>(null);
+  const attempt = useRef<NetworkSwitch | null>(null);
+  const life = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    if (!sheetOpen) return;
+    const controller = new AbortController();
+    life.current = controller;
+    return () => {
+      controller.abort();
+      attempt.current = null;
+    };
+  }, [sheetOpen, wallet]);
+
+  async function switchNetwork(next: BridgeChain) {
+    const target = CHAINS[next].chainId;
+    const signal = life.current?.signal;
+    if (target === null || !wallet || !signal || signal.aborted || attempt.current) return;
+    const change = { wallet, chain: next, signal };
+    const current = () => !signal.aborted && attempt.current === change;
+    attempt.current = change;
+    setSwitching(change);
+    setFailed(null);
+    try {
+      const provider = await alignEvmChain(wallet, next, current);
+      if (provider && current()) {
+        listen(wallet, provider);
+        observe(wallet, target);
+      }
+    } catch {
+      if (current()) setFailed(change);
+    } finally {
+      if (current()) {
+        attempt.current = null;
+        setSwitching(null);
+      }
+    }
+  }
+
+  return {
+    chainId,
+    switchNetwork,
+    switching: sheetOpen && switching !== null && !switching.signal.aborted && switching.wallet === wallet && switching.chain === chain,
+    error: failed !== null && !failed.signal.aborted && failed.wallet === wallet && failed.chain === chain && chainId !== CHAINS[chain].chainId
+      ? wrongEvmChain(chain).message
+      : null,
+  };
+}
+
+/** A connected wallet as Privy reports it, with what Bridge shows of it. */
+type ConnectedSource<W> = SourceAccount & Readonly<{ icon: string | null; wallet: W }>;
+
+function walletOption(source: ConnectedSource<unknown>): WalletOption {
+  return { id: accountKey(source), address: source.address, name: source.app, icon: source.icon };
+}
+
+/** The wallet of one kind that pays, the others that could, and how the person changes it. */
+function useSourceChoice<W extends Readonly<{ disconnect(): void | Promise<void> }>>(kind: SourceKind, connected: readonly ConnectedSource<W>[]) {
+  const [choice, setChoice] = useState(() => readWalletChoice(kind));
+  const latest = useRef(choice);
+  const applyChoice = useCallback((next: typeof choice) => {
+    latest.current = next;
+    setChoice(next);
+  }, []);
+  const saveChoice = (next: typeof choice) => {
+    saveWalletChoice(kind, next);
+    applyChoice(next);
+  };
+  // A wallet picked or disconnected in another tab holds here too.
+  useEffect(() => subscribeWalletChoice(kind, applyChoice), [kind, applyChoice]);
+  const { options, current } = chooseSource(connected, choice);
+  return {
+    wallet: current?.wallet ?? null,
+    shown: { current: current && walletOption(current), options: options.map(walletOption) },
+    pick: (account: SourceAccount) => saveChoice(pickWallet(latest.current, account)),
+    choose: (id: string) => {
+      const next = options.find((source) => accountKey(source) === id);
+      if (next) saveChoice(pickWallet(latest.current, next));
+    },
+    disconnect: () => {
+      if (!current) return;
+      saveChoice(removeWallet(latest.current, current.app));
+      // Privy ends the session where the wallet allows it. Bridge has already stopped using it.
+      Promise.resolve()
+        .then(() => current.wallet.disconnect())
+        .catch((error: unknown) => console.error("Wallet disconnect failed", error));
+    },
+  };
+}
+
+/**
+ * The lazy chunk behind the Bridge to Sui screen: Privy's connected EVM and
+ * Solana wallets, the Mayan SDK, and what happens when a bridge arrives.
+ * Connecting a source wallet never links it to the Blast account.
+ *
+ * Privy's provider is never above the page (`PrivySessionProvider`), so the
+ * card never calls Privy's hooks: it starts the SDK and reads the wallets the
+ * runtime publishes, showing the skeleton until they arrive.
+ */
+export default function BridgeCard(props: BridgeCardProps) {
+  // WalletConnect QR and Coinbase only list once the picker is prepared; this also starts Privy.
+  usePreparePrivyWalletPicker(true);
+  const { load } = usePrivySession();
+  const source = usePrivySourceWallets();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    startPrivy(load).catch(() => setFailed(true));
+  }, [load]);
+  // `BridgeScreen`'s boundary says the card could not load and offers a retry, which starts Privy again.
+  if (!source) return failed ? <BridgeStartupFailure /> : <BridgeLoading />;
+  return <BridgeReady {...props} source={source} />;
+}
+
+function BridgeStartupFailure(): never {
+  throw new Error("Privy did not start for Bridge to Sui.");
+}
+
+const subscribeOrigin = () => () => undefined;
+const noReverse = () => false;
+const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
+
+function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
+  const { evm: evmWallets, solana: solanaWallets, connectWallet, signSolanaMessage: signMessage, signSolanaTransaction: signTransaction } = source;
+  const toast = useToast();
+  const balances = useBalancesContext();
+  const sdk = useMemo(() => mayanSdk(), []);
+  const [outgoing, setOutgoing] = useState(false);
+  const [chain, chooseChain] = useState<BridgeChain>(BRIDGE_CHAINS[0]);
+  const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
+  const configured = useBridgeOutEnabled();
+  const reverse = (configured && dev) || reverseEnabled === true;
+  const restoreFlipFocus = useRef(false);
+  const flipRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !restoreFlipFocus.current) return;
+    restoreFlipFocus.current = false;
+    button.focus({ preventScroll: true });
+  }, []);
+  const onFlip = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    restoreFlipFocus.current = event.currentTarget === document.activeElement;
+    setOutgoing((value) => !value);
+  }, []);
+
+  // The person's own wallets, never a Privy embedded one: that is not where their coins are. The newest EVM one leads until another is picked.
+  const evmChoice = useSourceChoice("evm", evmWallets
+    .filter((wallet) => wallet.walletClientType !== "privy")
+    .sort((a, b) => b.connectedAt - a.connectedAt)
+    .map((wallet) => ({ app: wallet.meta.name, address: wallet.address, icon: typeof wallet.meta.icon === "string" ? wallet.meta.icon : null, wallet })));
+  const solanaChoice = useSourceChoice("solana", solanaWallets
+    .filter(({ standardWallet }) => standardWallet.name !== "Privy" && !("isPrivyWallet" in standardWallet && standardWallet.isPrivyWallet))
+    .map((wallet) => ({ app: wallet.standardWallet.name, address: wallet.address, icon: wallet.standardWallet.icon, wallet })));
+  const evmSource = evmChoice.wallet;
+  const solanaSource = solanaChoice.wallet;
+
+  const evmConnector = useMemo<EvmWallet | null>(() => evmSource && {
+    kind: "evm",
+    address: evmSource.address,
+    chainId: null,
+    switchChain: (chainId) => evmSource.switchChain(chainId),
+    provider: () => evmSource.getEthereumProvider(),
+  }, [evmSource]);
+  const network = useBridgeNetwork(evmConnector, evmSource?.chainId, chain);
+  const evm = evmConnector && { ...evmConnector, chainId: network.chainId };
+
+  const solana = useMemo<SolanaWallet | null>(() => solanaSource && {
+    kind: "solana",
+    address: solanaSource.address,
+    signMessage: "solana:signMessage" in solanaSource.standardWallet.features &&
+      solanaSource.standardWallet.accounts.some((account) =>
+        account.address === solanaSource.address && account.features.includes("solana:signMessage"))
+      ? async (message) => (await signMessage({ message, wallet: solanaSource })).signature
+      : undefined,
+    signTransaction: async (transaction) => (await signTransaction({ transaction, wallet: solanaSource, chain: "solana:mainnet" })).signedTransaction,
+  }, [signMessage, signTransaction, solanaSource]);
+
+  const choices = { evm: evmChoice, solana: solanaChoice };
+  const wallets: BridgeWallets = {
+    evm,
+    solana,
+    sources: { evm: evmChoice.shown, solana: solanaChoice.shown },
+    // The wallet picked in Privy's picker is the one that pays, even when it was already connected.
+    connect: (kind) => connectWallet(
+      {
+        description: outgoing
+          ? `Choose a wallet to receive on ${CHAINS[chain].label}.`
+          : `Choose a wallet to send from ${CHAINS[chain].label}.`,
+        ...(kind === "evm" ? {
+          walletChainType: "ethereum-only",
+          walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "rainbow", "wallet_connect_qr"],
+        } : {
+          walletChainType: "solana-only",
+          walletList: ["detected_solana_wallets", "phantom", "solflare", "backpack", "jupiter", "wallet_connect_qr_solana"],
+        }),
+      },
+      (wallet) => choices[kind].pick({ app: wallet.meta.name, address: wallet.address }),
+    ),
+    choose: (kind, id) => choices[kind].choose(id),
+    disconnect: (kind) => choices[kind].disconnect(),
+  };
+
+  const onArrived = useCallback((row: BridgeRow, toAmount: string | null) => {
+    if (!row.outbound) balances.changed();
+    toast(`Arrived · ${toAmount ? displayAmount(toAmount, row.toSymbol) : row.toSymbol}`, {
+      sub: row.outbound && row.chain ? `In your ${CHAINS[row.chain].label} wallet` : "In your Blast wallet",
+      href: explorerLink(row.hash),
+      link: "View on Mayan",
+    });
+  }, [balances, toast]);
+
+  const chainChoice = {
+    chain,
+    choose: (next: BridgeChain) => {
+      chooseChain(next);
+      void network.switchNetwork(next);
+    },
+    switchNetwork: () => { void network.switchNetwork(chain); },
+    switching: network.switching,
+    networkError: network.error,
+  };
+  const form = { blastAddress, chainChoice, flipRef, onArrived, onSignIn, sdk, signedIn, wallets };
+  return outgoing && reverse
+    ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
+    : <BridgeForm {...form} onFlip={reverse ? onFlip : undefined} />;
+}

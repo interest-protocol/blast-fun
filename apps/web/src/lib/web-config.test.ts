@@ -93,6 +93,23 @@ test("outside production every value is optional and an unset one turns its feat
   assert.equal(parseWebConfig({ ...preview, PRIVY_APP_ID: "  " }).privyAppId, null);
 });
 
+test("Bridge needs its flag and stays off in production", () => {
+  const enabled = { NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
+  assert.equal(parseWebConfig(preview).bridge, false);
+  assert.equal(parseWebConfig({ ...preview, ...enabled }).bridge, true);
+  assert.equal(parseWebConfig({ ...production, ...enabled }).bridge, false);
+});
+
+test("reverse Bridge requires both flags and the exact dev site", () => {
+  const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
+  const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };
+  assert.equal(parseWebConfig(dev).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...dev, ...reverse }).bridgeOut, true);
+  assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: undefined }).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_SITE_URL: "https://blast.fun" }).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...production, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" }).bridgeOut, false);
+});
+
 // This fails if the direct socket can be configured without the secret its
 // tickets are signed with, or on a plain ws:// host.
 test("the live socket needs a wss:// /v1/socket URL and the hints upstream", () => {

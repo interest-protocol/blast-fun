@@ -1,5 +1,14 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { shortAddress } from "@blast/core/lib/format.ts";
+import { launchCreatorFeeRecipient, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+
+export function creatorRecipientLabel(draft: LaunchDraft): string | null {
+  const recipient = launchCreatorFeeRecipient(draft);
+  if (recipient.kind === "address") return shortAddress(recipient.address);
+  if (recipient.kind === "x") return `@${recipient.handle}`;
+  return null;
+}
 
 /** A whole-coin figure, short: `10.2K`, `1.25M`, `840`. */
 export function compact(value: number): string {

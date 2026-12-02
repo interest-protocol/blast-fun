@@ -49,9 +49,10 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
+import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -115,25 +116,30 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
   }
 }
 
-function CreatorByline({ page }: Readonly<{ page: CoinPage }>) {
+function CreatorByline({ page, handle }: Readonly<{ page: CoinPage; handle?: string }>) {
   const creator = coinCreatorAddress(page);
-  if (!creator) {
+  if (!creator && !handle) {
     return page.fresh.status === "read" && page.fresh.launch.creatorRecipient?.kind === "account"
       ? <span className={styles.creator}>Created by a Blast account</span>
       : null;
   }
   return (
     <span className={styles.creator}>
-      <CopyAddress value={creator} label="Created by" copyLabel="Copy creator wallet address" name={page.creatorName} />
+      {creator ? <CopyAddress value={creator} label="Created by" copyLabel="Copy creator wallet address" name={page.creatorName} /> : null}
+      {handle ? (
+        <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost">
+          <XLogo />@{handle} at launch
+        </ButtonLink>
+      ) : null}
     </span>
   );
 }
 
 /** `compact`: a chart shows, and on a phone the creator and the coin's address move under it. */
-function Identity({ page, view, fallbackLogo, verified, compact }: Readonly<{ page: CoinPage; view: View; fallbackLogo?: string; verified: boolean; compact: boolean }>) {
+function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
-    coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || fallbackLogo || null, round: false }}
+    coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || details?.iconUrl || null, round: false }}
     name={identity.name ?? identity.symbol}
     symbol={identity.symbol}
     status={statusLabel(lifecycle, page.confirmed)}
@@ -142,7 +148,7 @@ function Identity({ page, view, fallbackLogo, verified, compact }: Readonly<{ pa
     compact={compact}
     metadataInChart={compact}
   >
-    <CreatorByline page={page} />
+    <CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />
   </CoinIdentityHeader>;
 }
 
@@ -439,7 +445,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
   const origin = useListOrigin(page.launchId);
   return <>
     <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "bonding"} />
-    {!compact && <Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} compact={false} />}
+    {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
@@ -506,7 +512,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
@@ -519,7 +525,7 @@ function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; 
   const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
-    <span className={styles.headerExtra}><CreatorByline page={page} />
+    <span className={styles.headerExtra}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
     </span>
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
@@ -790,6 +796,22 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   </div>;
 }
 
+function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
+  launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
+}>) {
+  const { fresh, identity, memeDecimals, quoteDecimals } = view;
+  if (!fresh || (!fresh.creatorRecipient && !fresh.curveFeeCapId)) return null;
+  return (
+    <CreatorFees
+      launch={{ launchId, name: identity.name ?? identity.symbol }}
+      recipientPending={fresh.creatorRecipient !== null}
+      capId={fresh.curveFeeCapId}
+      expected={expected}
+      units={{ ...identity, iconUrl: identity.iconUrl || details?.iconUrl, memeDecimals, quoteDecimals }}
+    />
+  );
+}
+
 /**
  * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
  * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
@@ -809,7 +831,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
         {showMarket ? (
           <CoinPriceCurrencyProvider key={page.launchId} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol}>
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
-              identity={<Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} compact />}
+              identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
               activity={marketOffline ? null : <CoinTradingActivity key={page.launchId} trades={slots.activity} holders={slots.holders} lazyHolders={liveScreen} />}
             />
@@ -822,6 +844,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             {graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />}
           </details> : null}
           <AboutCard details={details} view={view} />
+          <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
           <Disclosure title="Theses">{slot("theses")}</Disclosure>
         </div>
       </div>

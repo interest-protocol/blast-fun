@@ -37,6 +37,11 @@
   New and substantially changed screens must pass the Blast UI skill's
   [competitive benchmark and readability gate](.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate)
   using real app components and data before release.
+- **UI copy.** Apply copy changes to every direction, variant, and state of the
+  component in the same change. Share the rendering for equivalent content.
+  Use amounts, familiar icons with text labels, and short rows for facts people
+  scan. Use brief sentences for actions or consequences that need explanation.
+  Check each affected variant before marking the change done.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
   the local target and result in the PR.

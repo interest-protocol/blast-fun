@@ -4,6 +4,8 @@ import {
   vestingAttemptRoute,
 } from "../modules/vesting/routes.ts";
 import { socialBridgeWithdrawRoutes } from "../modules/social/bridge-withdraw/runtime.ts";
+import { mayanBridgeOutRoutes } from "../modules/social/mayan-bridge-out/route.ts";
+import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
 import type { PrivateHandler, PrivateHandlers } from "./handler.ts";
 
 /** A verified HEAD follows the existing GET business branch; HTTP owns body settlement. */
@@ -17,10 +19,19 @@ function headAsGet(handler: (request: Request, client: ClientAddress) => Promise
     );
 }
 
+function devBridge(handler: (request: Request, client: ClientAddress) => Promise<Response>): PrivateHandler {
+  return (request, context) => mayanBridgeOutAllowed(context.proof)
+    ? headAsGet(handler)(request, context)
+    : Promise.resolve(new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } }));
+}
+
 export const FINANCIAL_HANDLERS = {
   "social.vesting.mine": headAsGet(myVestingsRoute),
   "social.vesting.attempt.read": headAsGet(vestingAttemptRoute),
   "social.vesting.attempt.prepare": headAsGet(vestingAttemptRoute),
+  "social.bridge.out.recent": devBridge((request, client) => mayanBridgeOutRoutes().recent(request, client)),
+  "social.bridge.out.settle": devBridge((request, client) => mayanBridgeOutRoutes().settle(request, client)),
+  "social.bridge.out.prepare": devBridge((request, client) => mayanBridgeOutRoutes().prepare(request, client)),
   "social.bridge.withdraw.quote": headAsGet((request, client) =>
     socialBridgeWithdrawRoutes().quote.GET(request, client),
   ),

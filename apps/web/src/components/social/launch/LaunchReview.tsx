@@ -8,11 +8,12 @@ import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { atomsValue, fieldNumber, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
-import { firstBuyMemeOut, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { firstBuyMemeOut, launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import { CheckIcon } from "../create/create-icons";
@@ -26,7 +27,7 @@ import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
-import { compact, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, creatorRecipientLabel, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import { launchBlockedReason } from "./launch-review-model";
 
@@ -76,7 +77,8 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  return !ready || state.phase !== "ready" || state.publishing || state.logoPreview !== null || state.coverPreview !== null;
+  return (!ready && !state.publishing) || state.phase !== "ready" || state.reopening || state.publishedLaunchId !== null ||
+    (state.sheetOpen && state.publishError === null) || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -93,7 +95,7 @@ function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: 
   const ids = useId();
   const blocked = launchPublishBlocked(state, issues.length === 0);
   const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
+  const cost = blocked || state.publishing ? null : launchCostSentence(state);
   return (
     <>
       {cost ? <p className={cx("cr-cost num")} id={`${ids}-cost`}><TickerText symbols={[state.draft.symbol]} text={cost} /></p> : null}
@@ -106,7 +108,7 @@ function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: 
         size="lg"
         variant="primary"
       >
-        Launch
+        {state.publishing ? "Resume launch" : "Launch"}
       </Button>
       {reason ? <p className={cx("cr-note")} id={`${ids}-reason`}>{reason}</p> : null}
     </>
@@ -155,10 +157,24 @@ const recipientLine = (row: Readonly<{ address: string; bps: number }>) => `${ro
 /** A Review group: its folded row's short value, the issue sections that open it, and its rows. */
 type LaunchReviewGroup = Readonly<{ title: string; summary: string; sections: readonly LaunchIssue["section"][]; rows: readonly (readonly [string, ReviewValue])[] }>;
 
+function creatorFeeCopy(draft: LaunchState["draft"]) {
+  const recipient = creatorRecipientLabel(draft);
+  return recipient ? { line: `${recipient} gets`, summary: `${recipient} gets` } : { line: "You get", summary: "you get" };
+}
+
+function creatorWalletRow(state: LaunchState): readonly (readonly [string, ReviewValue])[] {
+  const recipient = launchCreatorFeeRecipient(state.draft);
+  if (recipient.kind === "account") return [["Recipient", "Your Blast account"]];
+  const wallet = recipient.kind === "address" ? recipient.address
+    : recipient.kind === "publishing_wallet" ? state.selfAddress : null;
+  return wallet ? [["Recipient", <CopyAddress key={wallet} copyLabel="Copy recipient address" label="Wallet" value={wallet} />]] : [];
+}
+
 /** Review: every setting, grouped (the name and ticker are the hero, not a row); the stepper is the one way back to edit. */
 function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const { draft, rules } = state;
   if (!rules) return [];
+  const creator = creatorFeeCopy(draft);
   const split = launchSplit(draft, rules);
   const figures = launchFigures(draft, rules);
   const unit = quoteLabel(draft.quote_type);
@@ -175,20 +191,21 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
       ["Raise in", unit],
       ["Starting liquidity", `${fieldNumber(draft.virtual_quote)}\u00a0${unit}${figures ? ` · starts at ${compact(figures.opening)}\u00a0${unit}\u00a0FDV` : ""}`],
       ["Raise target", `${fieldNumber(draft.graduation_target)}\u00a0${unit}${figures ? ` · graduates at ~${compact(figures.terminal)}\u00a0${unit}\u00a0FDV` : ""}`],
-      ["Curve trading fee", { text: `You get ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
+      ["Curve trading fee", { text: `${creator.line} ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
     ] },
     { title: "Splits", summary: `Curve ${pct(split.curve_bps)}, pool ${pct(split.pool_bps)}`, sections: ["split"], rows: [
       ["Token", tokenSplitLine(split, draft.recipients.length > 0)],
       [`Raised ${unit}`, `${pct(poolQuoteBps(rules))} pool · ${pct(rules.protocol_quote_bps)} Blast`],
       ...draft.recipients.map((row, index) => [`${index + 1}. ${walletLabel(row.label || "Token recipient")}`, recipientLine(row)] as const),
     ] },
-    { title: "Pool", summary: `${venue}, you get ${pct(draft.creator_fee_bps)} of fees`, sections: ["pool", "fees"], rows: [
+    { title: "Pool", summary: `${venue}, ${creator.summary} ${pct(draft.creator_fee_bps)} of fees`, sections: ["pool", "fees"], rows: [
       ["Venue", `${venue} · ${ppmPct(draft.pool_fee)} pool fee`],
       ...(figures ? [["Liquidity", { text: <>{`${compact(figures.poolTokens)} `}{sym}{` + ${compact(figures.poolQuote)} ${unit}`}</>, detail: "Locked forever" }] as const] : []),
       ...(figures ? [["Opening price vs. curve", poolPriceDifference(figures.poolAtCurveSupply, figures.terminal)] as const] : []),
       // No row holds more than three numbers: your share first, then Blast's, then the rest.
-      ["Pool fees", { text: `You get ${pct(draft.creator_fee_bps)} of pool fees`, detail: "After Blast’s share" }],
+      ["Pool fees", { text: `${creator.line} ${pct(draft.creator_fee_bps)} of pool fees`, detail: "After Blast’s share" }],
       ["Blast’s share", <>{`${pct(rules.pool_fee_quote_bps)} of ${unit} · ${pct(rules.pool_fee_meme_bps)} of `}{sym}</>],
+      ...creatorWalletRow(state),
       ["Other shares", others],
       ...draft.fee_recipients.map((row, index) => [`${index + 1}. ${walletLabel(row.label || "Fee recipient")}`, recipientLine(row)] as const),
     ] },
@@ -342,7 +359,14 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
 }
 
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
-export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; onLaunch: () => void }>) {
+export function LaunchEditButton({ state, onEdit }: Readonly<{ state: LaunchState; onEdit: () => void }>) {
+  if (!state.publishing || state.publishedLaunchId || (state.publishStep && state.publishStep !== "publish_coin")) return null;
+  return <Button disabled={state.reopening} onClick={onEdit}>
+    {state.reopening ? <LoadingIndicator label="Opening your draft">Edit draft</LoadingIndicator> : "Edit draft"}
+  </Button>;
+}
+
+export function LaunchSheet({ state, onEdit, onLaunch }: Readonly<{ state: LaunchState; onEdit?: () => void; onLaunch: () => void }>) {
   const done = state.publishedLaunchId !== null;
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const titleRef = useCallback((node: HTMLHeadingElement | null) => {
@@ -364,7 +388,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={onLaunch} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} note={note} onEdit={onEdit} onLaunch={onLaunch} state={state} /> : null}
     </Sheet>
   );
 }
@@ -388,11 +412,14 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, launchId, note, onLaunch }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void }>) {
+function LaunchSheetFooter({ done, note, onEdit, onLaunch, state }: Readonly<{ done: boolean; note: string | null; onEdit?: () => void; onLaunch: () => void; state: LaunchState }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note ? <p className={cx("snote")}>{note}</p> : null}
-    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">Resume launching</Button> : null}
+    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${state.publishedLaunchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
+      : state.publishError ? <>
+        <Button className={lcx("lc-block")} disabled={state.reopening} onClick={onLaunch} size="lg" variant="primary">Resume launch</Button>
+        {onEdit ? <LaunchEditButton onEdit={onEdit} state={state} /> : null}
+      </> : null}
   </SheetCta>;
 }
 

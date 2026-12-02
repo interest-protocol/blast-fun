@@ -417,6 +417,14 @@ test("OA-48: a sale's Buy and Sell open the trade screen with the sale's coin in
   assert.equal("focus" in tradeOpening(undefined)!.screen, false);
 });
 
+test("Home's ⚡ on a swap opens Buy paying SUI or USDC with its amount and slippage; junk extras are dropped, a Sell carries none", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "kstl" };
+  const opened = tradeOpening(encodeTradeAction({ side: "buy", coin, amount: "2.5", pay: "sui", slippageBps: 300 }))!;
+  assert.deepEqual(opened.screen, { kind: "trade", key: "sui", out: "kstl", focus: "kstl", amount: "2.5", slippageBps: 300 });
+  assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "buy", coin, amount: "1,5", pay: "eth", slippageBps: 9_000 })), { side: "buy", coin });
+  assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "sell", coin, amount: "1", pay: "sui", slippageBps: 100 })), { side: "sell", coin });
+});
+
 test("the SUI page's Buy opens USDC to SUI with SUI in focus, so it reads Buy SUI", () => {
   const coin = { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: "3.1", presale_id: null };
   const screen = tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen;
@@ -516,4 +524,12 @@ test("a Home curve Buy keeps its launch through the shell action and opens the c
   for (const bad of [{ launch_id: 7 }, { in_presale: "yes" }, { quote_symbol: null }]) {
     assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin: { ...coin, ...bad } })), null);
   }
+});
+
+test("Home's ⚡ carries its amount into a curve Buy; a bad amount or a Sell carries none", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: "0xlaunch" };
+  assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount: "2.5" }))), { launchId: "0xlaunch", coin, amount: "2.5" });
+  assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin }))), { launchId: "0xlaunch", coin });
+  for (const amount of ["-1", "1e3", "1.1234567891", "abc"]) assert.equal(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount }))?.amount, undefined, amount);
+  assert.equal(decodeTradeAction(encodeTradeAction({ side: "sell", coin, amount: "1" }))?.amount, undefined);
 });

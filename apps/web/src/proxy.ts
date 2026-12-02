@@ -1,8 +1,9 @@
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
-import { NextResponse, userAgent, type NextRequest } from "next/server";
+import { NextResponse, userAgent, type NextRequest, type ProxyConfig } from "next/server";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { CANONICAL_REDIRECT_MAX_AGE, canonicalHostRedirect } from "@blast/core/lib/site-origin.ts";
 import { presaleConnectSources } from "#web/components/presale/config.ts";
+import { bridgeConnectSources } from "#web/components/social/bridge/bridge-config.ts";
 import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import {
@@ -19,6 +20,7 @@ import {
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import { isDevSite, protectDevSite } from "#web/lib/web-security/dev-site-access.ts";
 import {
   anonymousRequestHeaders,
   isAnonymousPageRequest,
@@ -46,6 +48,7 @@ function browserSecurityHeaders(nonce: string | null): Readonly<Record<string, s
     development: webConfig().development,
     // Every page carries them, so a client-side navigation into the presale keeps working.
     presaleConnectSources: presaleConnectSources(webConfig().presale),
+    bridgeConnectSources: bridgeConnectSources(webConfig().bridge),
     liveSocketOrigin: webConfig().liveSocket?.origin ?? null,
   });
 }
@@ -71,6 +74,8 @@ const PNL_CARD_PAGE = /^\/card\/pnl\/[^/]+$/;
 // instead (`createContentSecurityPolicy`). Only pages built entirely from
 // source content belong here; every other page keeps the nonce.
 const PRERENDERED_PAGES = new Set(["/privacy", "/terms"]);
+const RESERVED_PATH = /^\/(?:api|mission-control|card|coin|launch|presale|sign-in|settings)(?:\/|$)/;
+const PUBLIC_ASSET = /^\/_next\/|\.[a-zA-Z0-9]+$/;
 
 function randomNonce(): string {
   return crypto.randomUUID().replaceAll("-", "");
@@ -93,6 +98,19 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * older than 30 minutes.
  */
 export function proxy(request: NextRequest) {
+  if (isDevSite(request)) {
+    return protectDevSite(request, webConfig().devSitePassword, (admitted) => {
+      const { pathname } = admitted.nextUrl;
+      if (PUBLIC_ASSET.test(pathname) && !RESERVED_PATH.test(pathname)) {
+        return NextResponse.next({ request: { headers: admitted.headers } });
+      }
+      return blastProxy(admitted);
+    });
+  }
+  return blastProxy(request);
+}
+
+function blastProxy(request: NextRequest) {
   // The apex belongs on the canonical host. Answering it here, before anything
   // reads a cookie or a credential, lets the redirect carry a long
   // `Cache-Control`, so a returning visitor spends no round trip on it.
@@ -267,7 +285,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   );
 }
 
-export const config = {
+export const config: ProxyConfig = {
   // Run the policy on retired Mission URLs and reserved app namespaces even
   // when a path has an extension. Public assets and framework chunks bypass it.
   matcher: [
@@ -283,5 +301,6 @@ export const config = {
     "/presale/:path*",
     "/sign-in/:path*",
     "/settings/:path*",
+    { source: "/:path*", has: [{ type: "host", value: "dev\\.blast\\.fun\\.?" }] },
   ],
 };

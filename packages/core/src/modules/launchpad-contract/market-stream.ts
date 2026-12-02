@@ -5,12 +5,16 @@ import { EVENT_CURSOR } from "./cursor.ts";
 import { signedAtomicSchema } from "./decimal.ts";
 import { POOL_KEY } from "./venues.ts";
 
-/** One browser stream covers the chart's curve and optional recorded venue pool. */
+/**
+ * One browser stream covers a coin page's curve and venue pool, or the app Home's shown rows
+ * (the web's `APP_HOME_LIVE_ROWS`: at most 24 pools, so each shown row's `coin_stats` reaches it).
+ * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
+ */
 export const MARKET_STREAM_BUDGET = Object.freeze({
-  maxPoolsPerClient: 2,
+  maxPoolsPerClient: 24,
   maxPriceCoinsPerClient: 20,
   maxPriceCoins: 128,
-  maxTopics: 64,
+  maxTopics: 192,
   maxUpstreamFrameChars: 131_072,
   maxChunkBytes: 16_384,
   queueBytesPerClient: 65_536,
@@ -115,6 +119,15 @@ export const displayPriceFrameSchema = z.object({
 export type DisplayPriceFrame = Readonly<z.infer<typeof displayPriceFrameSchema>>;
 const decimal = z.string().max(80).regex(/^-?\d+(\.\d+)?$/).nullable();
 const count = z.number().int().nonnegative().nullable();
+const bpsCount = z.number().int().min(0).max(10_000).nullable();
+const coinStatsFlowSchema = z.object({
+  volume_usd: decimal, buys: count, sells: count, buy_usd: decimal, sell_usd: decimal, net_usd: decimal,
+  change_bps: signedAtomicSchema.max(80).nullable(),
+}).partial().nullable();
+const coinStatsHealthSchema = z.object({
+  holders: count, top10_bps: bpsCount, dev_bps: bpsCount, dev_sold: z.boolean().nullable(), sniper_bps: bpsCount,
+  reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: z.number().int().min(0).max(10_000) })).max(8).nullable(),
+}).partial().nullable();
 /**
  * `coin_stats` (protocol.md section 4): a coin's numbers after a checkpoint. State, not log:
  * the latest wins, it is never replayed, and the relay sends it outside the cursor order.
@@ -138,6 +151,10 @@ export const coinStatsFrameSchema = z.object({
   holders: count,
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
+  /** Per-window flow (blast-infra 1a): optional, so frames from an older relay still parse. */
+  windows: z.object({ "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema }).partial().nullable().optional(),
+  /** Holder health (blast-infra 1a): optional, so frames from an older relay still parse. */
+  health: coinStatsHealthSchema.optional(),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
 export const displayPriceSnapshotSchema = z.object({

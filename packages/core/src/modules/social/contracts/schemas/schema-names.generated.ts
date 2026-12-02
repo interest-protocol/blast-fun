@@ -2,6 +2,7 @@
 export const SOCIAL_SCHEMA_NAMES = [
   "account-create-request",
   "activity-page",
+  "app-home",
   "as-of",
   "blast-workspace-acknowledgement",
   "blast-workspace-request",

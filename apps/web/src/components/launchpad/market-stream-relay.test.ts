@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { MarketStreamRelay, type MarketSubscription, type RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "./market-stream-hub.ts";
 
@@ -223,9 +224,12 @@ for (const mode of ["silent", "not_ready"] as const) {
   });
 }
 
-test("a third pool is over budget while the other two stream, and streams once a slot frees", async (t) => {
+test("a pool beyond the per-client budget is over budget while the rest stream, and streams once a slot frees", async (t) => {
   const THIRD = `cetus:0x${"3".repeat(64)}`;
-  const h = harness(t, { modes: new Map() });
+  // The older screen fills the budget exactly, so one more pool pushes exactly one of its pools out.
+  const fillers = Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient - 2 }, (_, i) => `blast_curve:0x${(i + 0x100).toString(16).padStart(64, "0")}`);
+  const older = [POOL, ...fillers, OTHER];
+  const h = harness(t, { modes: new Map() }, older);
   const newer = h.subscribe([THIRD]);
   await h.flush();
   assert.equal(h.sources.filter((source) => !source.closed).length, 1);
@@ -233,14 +237,13 @@ test("a third pool is over budget while the other two stream, and streams once a
   await h.flush();
   await h.run(1_000); // the `set` that adds the third pool, and the reader's snapshot for it
   assert.equal(newer.state(THIRD), "live", "the newest subscriber is served first");
-  const served = [POOL, OTHER].filter((pool) => h.subscription.state(pool) === "live");
-  const over = [POOL, OTHER].filter((pool) => h.subscription.state(pool) === "over_budget");
-  assert.equal(served.length, 1);
+  const served = older.filter((pool) => h.subscription.state(pool) === "live");
+  const over = older.filter((pool) => h.subscription.state(pool) === "over_budget");
+  assert.equal(served.length, older.length - 1);
   assert.equal(over.length, 1);
   newer.stop();
   await h.run(5_000);
-  assert.equal(h.subscription.state(POOL), "live");
-  assert.equal(h.subscription.state(OTHER), "live");
+  for (const pool of older) assert.equal(h.subscription.state(pool), "live");
   assert.equal(h.sources.length, 1, "one socket throughout: each change is a `set`");
   h.subscription.stop();
 });

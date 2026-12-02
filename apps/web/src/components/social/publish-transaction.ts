@@ -46,7 +46,7 @@ type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?
 type SavedProgress = Readonly<{ version: number; transactions: Readonly<Record<string, SavedTransaction | undefined>> }>;
 
 /** The errors for saved progress that cannot be read, and for a draft that changed since. */
-type ProgressWords = Readonly<{ invalid: string; changed: string }>;
+type ProgressWords<Progress> = Readonly<{ invalid: string; changed: string; older?: () => Progress }>;
 /** The flow's own words, and how it saves or drops the step in its checkpoint. */
 type PublishSendOptions = Readonly<{
   /** The error when the wallet refused to sign. */
@@ -71,7 +71,7 @@ export function readPublishProgress<Progress extends SavedProgress>(
   raw: string,
   schema: z.ZodType<Progress>,
   version: number,
-  words: ProgressWords,
+  words: ProgressWords<Progress>,
 ): Progress {
   let progress: Progress;
   try {
@@ -85,6 +85,7 @@ export function readPublishProgress<Progress extends SavedProgress>(
     throw new PublicError(words.invalid, { code: "publish_progress_invalid" });
   }
   if (progress.version !== version) {
+    if (progress.version < version && words.older) return words.older();
     throw new PublicError(words.changed);
   }
 

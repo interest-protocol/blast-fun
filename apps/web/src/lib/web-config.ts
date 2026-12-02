@@ -7,10 +7,12 @@ import { configuredSigningChain, type SigningChainConfig } from "@blast/core/mod
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 
 import { readPresaleConfig, type PresaleConfig } from "../components/presale/config.ts";
+import { readBridgeEnabled } from "../components/social/bridge/bridge-config.ts";
 import { boostsLinkUrl } from "./launchpad/boosts-link.ts";
 import { parsePageCacheFamilies, type PageCacheFamily } from "./web-security/page-cache.ts";
 
@@ -37,6 +39,8 @@ export type GateConfig = Readonly<{
 export type WebConfig = Readonly<{
   relay: RelayConfig;
   gate: GateConfig;
+  /** `BLAST_DEV_SITE_PASSWORD`, set only on the Vercel dev environment. */
+  devSitePassword: string | null;
   coinShareImageConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
@@ -48,6 +52,14 @@ export type WebConfig = Readonly<{
   signingChain: SigningChainConfig | null;
   presaleDeployment: PresaleDeploymentState;
   presale: PresaleConfig;
+  /**
+   * `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` off production; false hides Bridge to Sui.
+   * Our hold: production stays off until one small real bridge per call shape arrives.
+   */
+  bridge: boolean;
+  bridgeOut: boolean;
+  /** The dev.blast.fun custom environment stays out of search results. */
+  searchIndexingAllowed: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -70,18 +82,24 @@ type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: s
 
 export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(environment);
-  const { production } = deploymentIdentity(environment);
+  const { production, target } = deploymentIdentity(environment);
+  const presale = readPresaleConfig(environment);
+  const bridge = readBridgeEnabled(environment) && !production;
 
   return {
     relay,
     gate: gateConfig(environment, production),
+    devSitePassword: optionalSecret(environment, "BLAST_DEV_SITE_PASSWORD"),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),
     expectedDeployment: expectedDeployment(environment),
     signingChain: configuredSigningChain(environment),
     presaleDeployment: readPresaleDeploymentIdentity(environment),
-    presale: readPresaleConfig(environment),
+    presale,
+    bridge,
+    bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    searchIndexingAllowed: target !== "dev",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),
