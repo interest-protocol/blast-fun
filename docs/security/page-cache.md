@@ -138,8 +138,9 @@ opening round's pot moves only on a new bid, identity (name, logo, links)
 waits for the next build, a trading sale's "Since launch" figure does not
 poll, and the trade panel's "Try again" still calls `router.refresh()`.
 A kind flip in a browser that refuses cookies keeps the old-kind copy
-silently (no reload loop, no notice): settle what it shows before the coin
-family turns on.
+silently (no reload loop, no notice), and an opening round's end there keeps
+saying "reading Sui again" with no read going out: settle what both show
+before the coin family turns on.
 
 ## Signing and shared copies
 
