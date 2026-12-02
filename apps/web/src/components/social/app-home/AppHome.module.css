@@ -7,6 +7,16 @@
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .viewPick svg { width: 1rem; height: 1rem; margin-right: .375rem; }
 .phoneOnly { display: none; margin-left: auto; }
+.streamSlot { position: fixed; bottom: 4.5rem; left: 50%; z-index: 3; transform: translateX(-50%); pointer-events: none; }
+/* The stream's word: amber while it reconnects, green for a moment once it is back. */
+.stream { display: inline-flex; box-shadow: var(--sh-pop); align-items: center; gap: .375rem; min-height: 1.75rem; padding: 0 .625rem; border-radius: 62.4375rem; background: var(--up-soft); color: var(--up); font-size: .75rem; font-weight: 700; animation: streamIn var(--t2) var(--ease-std); }
+.stream::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: currentColor; }
+.stream[data-down] { background: color-mix(in srgb, var(--c-lane-done) 18%, transparent); color: var(--c-lane-done); }
+.stream[data-down]::before { animation: streamBlink 1s steps(2, jump-none) infinite; }
+@keyframes streamIn { from { opacity: 0; transform: scale(.9); } }
+@keyframes streamBlink { 50% { opacity: .3; } }
+/* Coins waiting while the lane is held. */
+.queued { margin-left: auto; padding: .0625rem .5rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--lane) 18%, transparent); color: var(--lane); font-size: .75rem; font-weight: 800; }
 
 /* Lane tabs: the picked word in its lane colour, the others at 55 %. */
 .laneTabs { --pager: 0; position: relative; display: none; }
@@ -18,7 +28,7 @@
 .underline { position: absolute; bottom: .1875rem; left: .1875rem; width: calc((100% - .375rem) / 3); height: .1875rem; border-radius: 62.4375rem; background: var(--pink); transform: translateX(calc(var(--pager) * 100%)); pointer-events: none; }
 
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
-.lane { display: grid; gap: .5rem; min-width: 0; padding: .75rem; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--sh-1); }
+.lane { container: lane / inline-size; display: grid; gap: .5rem; min-width: 0; padding: .75rem; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--sh-1); }
 .laneHead { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.75rem; }
 .laneTitle { margin: 0; font-size: 1.125rem; font-weight: 750; color: var(--lane); }
 .titleWord { display: inline-block; }
@@ -52,11 +62,14 @@
 .cardSpark { position: absolute; inset: auto 0 0; display: block; height: 33%; padding-top: .25rem; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 70%, transparent)); }
 .cardSpark svg { width: 100%; height: 100%; }
 .cardHot { position: absolute; top: .375rem; left: .375rem; }
-.cardBar { position: absolute; inset: auto 0 0; height: .1875rem; background: linear-gradient(90deg, var(--lane) var(--fill), transparent var(--fill)); }
+/* The bonding bar under the image: a rounded track, filled in the lane colour (gold from 90 %). */
+.cardBar { display: block; height: .25rem; margin-top: .25rem; border-radius: 62.4375rem; background: linear-gradient(90deg, var(--lane) var(--fill), var(--track) var(--fill)); }
 .cardBar[data-gold] { --lane: var(--c-lane-done); }
 .cardName { overflow: hidden; margin-top: .25rem; color: var(--ink); font-size: .9375rem; font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .cardSub { display: flex; align-items: center; gap: .375rem; min-width: 0; color: var(--muted); font-size: .8125rem; }
 .cardSub > :last-child { margin-left: auto; }
+.cardSub > * { flex: none; }
+.cardSub > .cardSymbol { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
   .row:hover, .card:hover { background: var(--raised); }
   .card:hover { box-shadow: var(--sh-2); }
@@ -72,7 +85,10 @@
 .ring[data-gold] .ringFill { stroke: var(--c-lane-done); }
 
 .main { display: grid; gap: .125rem; min-width: 0; overflow: hidden; }
-.line1, .line2 { display: flex; align-items: center; gap: .375rem; min-width: 0; }
+/* One line each: an item that does not fit drops to a hidden second line whole, never clipped mid-figure. */
+.line1, .line2 { display: flex; flex-wrap: wrap; align-items: center; column-gap: .375rem; min-width: 0; height: 1lh; overflow: hidden; line-height: 1.375rem; }
+.line1 > *, .line2 > * { flex: none; }
+.line1 > .ticker { flex: 0 1 auto; }
 .line1 { font-size: .9375rem; }
 .line2 { font-size: .8125rem; color: var(--muted); }
 .ticker { flex: 0 1 auto; min-width: 3rem; max-width: 6.5rem; overflow: hidden; color: var(--ink); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
@@ -88,12 +104,17 @@
 
 .figures { display: grid; justify-items: end; gap: .125rem; }
 .cardFigures { display: flex; align-items: baseline; gap: .375rem; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.price, .volume { color: var(--muted); font-size: .75rem; }
-.mcap { font-size: .9375rem; font-weight: 600; }
+.volume { white-space: nowrap; }
+.mcap { font-size: .9375rem; font-weight: 600; white-space: nowrap; }
 .change { font-size: .8125rem; color: var(--muted); white-space: nowrap; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .spark { display: block; width: 3rem; height: 1.75rem; }
+/* A narrow lane drops the Graduated line before any figure. */
+@container lane (max-width: 26rem) {
+  .spark { display: none; }
+  .row[data-column="graduated"] { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+}
 
 .bolt { width: .875rem; height: .875rem; flex: none; }
 .quick { gap: .25rem; }
@@ -133,7 +154,7 @@
   .viewWord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .viewPick svg { margin-right: 0; }
   /* Three numbers a row: market cap, change, and age or volume. */
-  .holders, .price { display: none; }
+  .holders { display: none; }
   .lanes, .home[data-view="grid"] .lanes { display: flex; gap: 0; margin: 0 calc(var(--page-gutter) * -1); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .lanes::-webkit-scrollbar { display: none; }
   .lane, .home[data-view="grid"] .lane:not([data-picked]) { display: grid; flex: 0 0 100%; padding: 0 var(--page-gutter); border-radius: 0; background: none; box-shadow: none; scroll-snap-align: start; scroll-snap-stop: always; }
@@ -146,6 +167,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .titleWord[data-glow], .laneWord[data-glow], .row[data-glow], .card[data-glow] { animation: none; }
+  .titleWord[data-glow], .laneWord[data-glow], .row[data-glow], .card[data-glow], .stream, .stream::before { animation: none; }
   .ringFill, .laneWord { transition: none; }
 }

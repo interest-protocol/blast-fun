@@ -132,6 +132,9 @@ test("change follows the picked window and names it; volume too", () => {
   assert.deepEqual([six.changeBps, six.changeWindow], [100, "24h"], "without a 6 h figure the 24 h move shows, labelled 24h");
   assert.equal(changeText(1_200, "1h"), "+12% 1h");
   assert.equal(changeText(null, "1h"), "—");
+  assert.equal(changeText(-1_354, "1h"), "\u221213.5% 1h", "one decimal, a real minus");
+  assert.equal(changeText(3, "5m"), "0% 5m");
+  assert.equal(changeText(123_456, "24h"), "+1235% 24h");
 });
 
 test("⚡: each route says whether it spends the saved amount", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -8,11 +8,17 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import { useLiveDiscovery } from "#web/components/launchpad/discovery/discovery-live.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 
-import { advanceLifecycle, launchRowOf, mergeStat, readStage, rowPool, statArrival, statKey, type Arrival, type Board, type LiveStat } from "./app-home-live";
+import {
+  advanceLifecycle, extendTrail, launchRowOf, mergeStat, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey,
+  type Arrival, type Board, type LiveStat, type Trail,
+} from "./app-home-live";
 
 export type CurveLive = Readonly<{ metric?: DiscoveryMetrics; progressBps?: number | null }>;
 
 export type { Arrival } from "./app-home-live";
+
+/** The tab's market stream: `down` while it reconnects or a `set` was refused. */
+export type StreamHealth = "live" | "down";
 
 export type HomeLive = Readonly<{
   /** Live figures per launch from the bonding views' stream pages. */
@@ -20,16 +26,48 @@ export type HomeLive = Readonly<{
   /** Launches the stream's New page brought since the Home opened, newest first, as rows. */
   launches: readonly AppHomeCoin[];
   stats: ReadonlyMap<string, LiveStat>;
+  /** Each coin's live price line (market cap frames, one point per `TRAIL_STEP_MS`). */
+  trails: ReadonlyMap<string, Trail>;
   /** The latest batch of arrivals, and its number (each batch glows and sounds once). */
   arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
+  health: StreamHealth;
+  /** The pools of the rows in view. A change applies after `POOL_SET_DELAY_MS` plus jitter; the first at once. */
+  setPools: (pools: readonly string[]) => void;
 }>;
 
 /** Stats are applied in one batch per flush, so a burst of frames renders the Home once. */
 const FLUSH_MS = 250;
 const MAX_LAUNCHES = 20;
 
-type Flush = Readonly<{ stats: ReadonlyMap<string, LiveStat>; arrivals: Readonly<{ items: readonly Arrival[]; seq: number }> }>;
-const EMPTY_FLUSH: Flush = { stats: new Map(), arrivals: { items: [], seq: 0 } };
+type Flush = Readonly<{ stats: ReadonlyMap<string, LiveStat>; trails: ReadonlyMap<string, Trail>; arrivals: Readonly<{ items: readonly Arrival[]; seq: number }> }>;
+const EMPTY_FLUSH: Flush = { stats: new Map(), trails: new Map(), arrivals: { items: [], seq: 0 } };
+
+/**
+ * The pools to stream, changed at most once per delay: a launch moves rows in every open tab, and
+ * the jitter spreads their `set`s. The first set applies at once.
+ */
+function usePoolSet(): readonly [string, (pools: readonly string[]) => void] {
+  const [applied, setApplied] = useState("");
+  const state = useRef<{ applied: string; wanted: string; timer: number | null }>({ applied: "", wanted: "", timer: null });
+  const setPools = useCallback((pools: readonly string[]) => {
+    const current = state.current;
+    current.wanted = pools.join(",");
+    if (current.timer !== null) return;
+    if (current.wanted === current.applied) return;
+    const apply = () => {
+      current.timer = null;
+      current.applied = current.wanted;
+      setApplied(current.wanted);
+    };
+    if (current.applied === "") return apply();
+    current.timer = window.setTimeout(apply, POOL_SET_DELAY_MS + Math.random() * POOL_SET_JITTER_MS);
+  }, []);
+  useEffect(() => {
+    const current = state.current;
+    return () => { if (current.timer !== null) window.clearTimeout(current.timer); };
+  }, []);
+  return [applied, setPools];
+}
 
 /** The New launches since the first New page this tab saw (that page is the baseline, not arrivals). */
 function useLaunches(newPage: ReturnType<typeof useLiveDiscovery>["pages"]["new"], window: HomeWindow) {
@@ -52,12 +90,13 @@ function useLaunches(newPage: ReturnType<typeof useLiveDiscovery>["pages"]["new"
 }
 
 /**
- * The app Home's live layer. It streams `coin_stats` (and curve lifecycle frames) for `pools`, the
- * pools of the rows a reader can see; follows the bonding views' New and Graduating pages; and
+ * The app Home's live layer. It streams `coin_stats` (and curve lifecycle frames) for the pools set
+ * with `setPools` (the rows in view); follows the bonding views' New and Graduating pages; and
  * reports each real arrival: a launch after the first New page, a curve crossing 40 %, a migration.
- * Rank churn is not an arrival. `board` is the board as shown, to know each coin's column and read state.
+ * Rank churn is not an arrival. `board` is the board as shown, read when a frame lands, to know each
+ * coin's column and read state.
  */
-export function useHomeLive(enabled: boolean, pools: readonly string[], board: Board | null, homeWindow: HomeWindow): HomeLive {
+export function useHomeLive(enabled: boolean, board: RefObject<Board | null>, homeWindow: HomeWindow): HomeLive {
   const { pages } = useLiveDiscovery(enabled);
   const curves = useMemo(() => {
     const map = new Map<string, CurveLive>();
@@ -69,27 +108,35 @@ export function useHomeLive(enabled: boolean, pools: readonly string[], board: B
   }, [pages]);
   const launchState = useLaunches(pages.new, homeWindow);
 
-  const boardRef = useRef(board);
-  useEffect(() => { boardRef.current = board; });
+  const [poolList, setPools] = usePoolSet();
+  const [health, setHealth] = useState<StreamHealth>("live");
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
   const statsRef = useRef(new Map<string, LiveStat>());
-  const poolList = pools.join(",");
+  const trailsRef = useRef(new Map<string, Trail>());
   useEffect(() => {
     const hub = enabled && poolList ? tabMarketStream() : null;
     if (!hub) return;
     const stats = statsRef.current;
+    const trails = trailsRef.current;
     let pending: Arrival[] = [];
+    let trailed = false;
     let timer: number | null = null;
     const schedule = () => {
       timer ??= window.setTimeout(() => {
         timer = null;
         const items = pending;
+        const nextTrails = trailed ? new Map(trails) : null;
         pending = [];
-        setFlush((current) => ({ stats: new Map(stats), arrivals: items.length ? { items, seq: current.arrivals.seq + 1 } : current.arrivals }));
+        trailed = false;
+        setFlush((current) => ({
+          stats: new Map(stats),
+          trails: nextTrails ?? current.trails,
+          arrivals: items.length ? { items, seq: current.arrivals.seq + 1 } : current.arrivals,
+        }));
       }, FLUSH_MS);
     };
     const rowOf = (match: (coin: AppHomeCoin) => boolean): Readonly<{ coin: AppHomeCoin; column: AppHomeColumn }> | null => {
-      const shown = boardRef.current;
+      const shown = board.current;
       if (!shown) return null;
       for (const column of ["new", "graduating", "graduated"] as const) {
         const coin = shown[column].find(match);
@@ -100,6 +147,12 @@ export function useHomeLive(enabled: boolean, pools: readonly string[], board: B
     const update = (key: string, row: Readonly<{ coin: AppHomeCoin; column: AppHomeColumn }> | null, next: LiveStat) => {
       const before = stats.get(key) ?? (row ? readStage(row.coin) : null);
       stats.set(key, next);
+      const trail = trails.get(key);
+      const extended = extendTrail(trail, next.atMs, next.marketCapUsd);
+      if (extended && extended !== trail) {
+        trails.set(key, extended);
+        trailed = true;
+      }
       const column = before ? statArrival(before, next) : null;
       if (column && row && row.column !== column && !(column === "graduating" && row.column === "graduated")) pending.push({ key, column });
       schedule();
@@ -110,7 +163,11 @@ export function useHomeLive(enabled: boolean, pools: readonly string[], board: B
       // Set only so curve lifecycle frames reach this listener; Home draws no candles.
       migration: () => null,
       listener: {
-        state: () => {},
+        // Reconnecting, or a refused `set`, is down; only `live` is back up. Other states keep the last word.
+        state: (state) => {
+          if (state === "reconnecting" || state === "unavailable") setHealth("down");
+          else if (state === "live") setHealth("live");
+        },
         stats: (frame) => {
           const key = statKey(frame.coin);
           update(key, rowOf((coin) => statKey(coin.coin_type) === key), mergeStat(stats.get(key), frame));
@@ -128,7 +185,7 @@ export function useHomeLive(enabled: boolean, pools: readonly string[], board: B
       subscription.stop();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [enabled, poolList]);
+  }, [enabled, poolList, board]);
 
   // A launch is an arrival in New once, in its own batch.
   const [launchSeen, setLaunchSeen] = useState<readonly string[]>([]);
@@ -139,7 +196,7 @@ export function useHomeLive(enabled: boolean, pools: readonly string[], board: B
       setFlush((current) => ({ ...current, arrivals: { items, seq: current.arrivals.seq + 1 } }));
     }
   }
-  return { curves, launches: launchState.launches, stats: flush.stats, arrivals: flush.arrivals };
+  return { curves, launches: launchState.launches, stats: flush.stats, trails: flush.trails, arrivals: flush.arrivals, health, setPools };
 }
 
 const tick = (() => {

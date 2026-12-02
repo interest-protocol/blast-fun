@@ -7,7 +7,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import {
-  advanceLifecycle, launchRowOf, liveBoard, mergeStat, readStage, shownPools, statArrival, statKey, visibleArrivals, type LiveStat,
+  advanceLifecycle, launchRowOf, liveBoard, mergeStat, readStage, heldLane, extendTrail, statArrival, viewedPools, TRAIL_STEP_MS, statKey, visibleArrivals, type LiveStat,
 } from "./app-home-live.ts";
 
 const NOW = 1_800_000_000_000;
@@ -100,11 +100,33 @@ test("the glow: only a visible arrival, never a filtered-out coin or rank churn"
   assert.equal(visibleArrivals([], shown).rows.size, 0, "a reorder brings no arrival, so nothing glows");
 });
 
-test("streamed pools: the first rows of each lane, or of the picked lane on a phone, at most 24", () => {
+test("streamed pools: the rows in view, at most 24, one per pool", () => {
   const lane = (from: number) => Array.from({ length: 20 }, (_, i) => coin(from + i));
   const board = { new: lane(0), graduating: lane(100), graduated: lane(200) };
-  assert.equal(shownPools(board, null).length, 24);
-  assert.equal(shownPools(board, "graduating").length, 12);
-  assert.ok(shownPools(board, "graduating").every((pool) => board.graduating.slice(0, 12).some((row) => row.pool_key === pool)));
-  assert.deepEqual(shownPools({ new: [coin(1, { pool_key: undefined })], graduating: [], graduated: [] }, null), [`blast_curve:${ID(1001)}`], "an older server's row streams from its curve");
+  const all = new Set([...board.new, ...board.graduating, ...board.graduated].map((row) => statKey(row.coin_type)));
+  assert.equal(viewedPools(board, all).length, 24);
+  const seen = new Set(board.graduating.slice(5, 9).map((row) => statKey(row.coin_type)));
+  assert.deepEqual(viewedPools(board, seen), board.graduating.slice(5, 9).map((row) => row.pool_key).toSorted());
+  assert.deepEqual(viewedPools(board, new Set()), []);
+  const old = coin(1, { pool_key: undefined });
+  assert.deepEqual(viewedPools({ new: [old], graduating: [], graduated: [] }, new Set([statKey(old.coin_type)])), [`blast_curve:${ID(1001)}`], "an older server's row streams from its curve");
+});
+
+test("held lane: keeps the order under the pointer with fresh data, and counts what waits", () => {
+  const [a, b, c] = [coin(1), coin(2), coin(3)];
+  const fresher = coin(2, { symbol: "B2" });
+  const held = heldLane([a, b], [c, fresher, a]);
+  assert.deepEqual(held.rows.map((row) => row.symbol), ["C1", "B2"]);
+  assert.equal(held.queued, 1);
+});
+
+test("trail: one point per step, positive caps only, newest 60", () => {
+  let trail = extendTrail(undefined, NOW, "1000");
+  assert.deepEqual(trail, [[NOW, 1000]]);
+  assert.equal(extendTrail(trail, NOW + TRAIL_STEP_MS - 1, "1100"), trail, "under a step: same trail");
+  assert.equal(extendTrail(trail, NOW + TRAIL_STEP_MS, null), trail);
+  trail = extendTrail(trail, NOW + TRAIL_STEP_MS, "1100");
+  assert.equal(trail?.length, 2);
+  for (let i = 2; i < 70; i += 1) trail = extendTrail(trail, NOW + i * TRAIL_STEP_MS, String(1000 + i));
+  assert.equal(trail?.length, 60);
 });

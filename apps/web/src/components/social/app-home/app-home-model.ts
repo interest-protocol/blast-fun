@@ -3,7 +3,7 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { NO_VALUE, signPct } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { homeCoinKey, type HomeBuyRoute } from "../coin-home/home-model.ts";
@@ -282,9 +282,13 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   return { ...figures, ...windowChange(row, figures, live), volumeUsd };
 }
 
-/** The move over its window, labelled with that window ("+12% 1h"). */
+/** The move over its window to one decimal, labelled with that window ("+12% 1h", "−13.5% 1h"); 100 % and over, whole. */
 export function changeText(bps: number | null, window: string): string {
-  return bps === null ? NO_VALUE : `${bps === 0 ? "0%" : signPct(bps / 100)} ${window}`;
+  if (bps === null) return NO_VALUE;
+  const pct = Math.abs(bps) / 100;
+  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1).replace(/\.0$/, "");
+  const sign = digits === "0" ? "" : bps > 0 ? "+" : "\u2212";
+  return `${sign}${digits}% ${window}`;
 }
 
 export type QuickBuy = Readonly<{ amount: string; pay: QuickPay; slippageBps: number }>;

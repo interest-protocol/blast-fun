@@ -7,10 +7,18 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 
 /**
- * How many rows' pools the app Home streams: the rows a reader can see without scrolling.
- * `MARKET_STREAM_BUDGET.maxPoolsPerClient` (24) is the ceiling; the hub drops the oldest past it.
+ * The most pools the app Home streams at once: the rows in view. It equals
+ * `MARKET_STREAM_BUDGET.maxPoolsPerClient` (24), the hub's ceiling.
  */
-export const APP_HOME_LIVE_ROWS = Object.freeze({ total: 24, perLane: 8, phoneLane: 12 });
+export const APP_HOME_LIVE_POOLS = 24;
+
+/** A pool-set change waits this long plus up to `POOL_SET_JITTER_MS`, so a launch does not make every tab send `set` at once. */
+export const POOL_SET_DELAY_MS = 1_500;
+export const POOL_SET_JITTER_MS = 1_000;
+
+/** A row's live price line gains a point at most this often: each redraw restyles the page. */
+export const TRAIL_STEP_MS = 10_000;
+const TRAIL_POINTS = 60;
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
 export type LiveStat = Readonly<{
@@ -164,18 +172,40 @@ export function rowPool(coin: AppHomeCoin): string | null {
 }
 
 /**
- * The pools to stream: the first rows a reader sees in each lane (on a phone, the picked lane only),
- * at most `APP_HOME_LIVE_ROWS.total`, so every visible row's numbers move.
+ * The pools to stream: the rows in view (`inView` holds their stat keys), in board order,
+ * at most `APP_HOME_LIVE_POOLS`, so every row a reader sees has moving numbers.
  */
-export function shownPools(board: Board, phoneLane: AppHomeColumn | null): readonly string[] {
-  const lanes = phoneLane ? [phoneLane] : APP_HOME_COLUMNS;
-  const perLane = phoneLane ? APP_HOME_LIVE_ROWS.phoneLane : APP_HOME_LIVE_ROWS.perLane;
+export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly string[] {
   const pools = new Set<string>();
-  for (const lane of lanes) for (const coin of board[lane].slice(0, perLane)) {
+  for (const lane of APP_HOME_COLUMNS) for (const coin of board[lane]) {
+    if (!inView.has(statKey(coin.coin_type))) continue;
     const pool = rowPool(coin);
     if (pool) pools.add(pool);
   }
-  return [...pools].slice(0, APP_HOME_LIVE_ROWS.total).toSorted();
+  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
+}
+
+/**
+ * A lane held still under the reader's pointer or finger: the rows keep the order shown when the hold
+ * began, each with its newest data; a coin that arrived since waits (`queued`) until the hold ends.
+ */
+export function heldLane(shown: readonly AppHomeCoin[], current: readonly AppHomeCoin[]): Readonly<{ rows: readonly AppHomeCoin[]; queued: number }> {
+  const now = new Map(current.map((coin) => [statKey(coin.coin_type), coin]));
+  const rows = shown.map((coin) => now.get(statKey(coin.coin_type)) ?? coin);
+  const kept = new Set(shown.map((coin) => statKey(coin.coin_type)));
+  return { rows, queued: current.filter((coin) => !kept.has(statKey(coin.coin_type))).length };
+}
+
+/** A live price line from market-cap frames (supply is fixed, so its shape is the price's): one point per `TRAIL_STEP_MS`. */
+export type Trail = readonly (readonly [number, number])[];
+
+/** The trail with this frame's point, or the same trail when its newest point is under a step old. */
+export function extendTrail(trail: Trail | undefined, atMs: number, marketCapUsd: string | null): Trail | undefined {
+  const value = marketCapUsd === null ? NaN : Number(marketCapUsd);
+  if (!Number.isFinite(value) || value <= 0) return trail;
+  const last = trail?.at(-1);
+  if (last && atMs - last[0] < TRAIL_STEP_MS) return trail;
+  return [...(trail ?? []), [atMs, value] as const].slice(-TRAIL_POINTS);
 }
 
 /** A real arrival: a coin entered a column (a new launch, a curve past 40 %, a migration). */

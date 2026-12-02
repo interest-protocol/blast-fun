@@ -14,12 +14,13 @@ import { CoinVerifiedMark, ExternalIcon, PeopleIcon, TelegramIcon, XLogo } from 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SolidActivity, type SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { Sparkline } from "#web/components/charts/Sparkline.tsx";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 
 import { encodeTradeAction } from "../coins/swap-model";
 import { homeBuyRoute, homeCoinHref, homeCoinKey, tradeCoinOf } from "../coin-home/home-model";
 import { usePriceTick } from "../coin-home/use-price-tick";
 import { PresaleMark } from "../post/PostMedia";
+import { statKey, type Trail } from "./app-home-live";
 import { changeText, quickBuyAction, ringOf, type LiveFigures, type QuickBuy, type QuickPay } from "./app-home-model";
 import { useSecondTick } from "./use-home-live";
 import styles from "./AppHome.module.css";
@@ -37,6 +38,10 @@ type RowProps = Readonly<{
   trading: boolean;
   /** A real arrival into this column just now: the row glows once. */
   glow: number | null;
+  /** The coin's live price line, drawn when the read has no history (a launch since the read). */
+  trail: Trail | undefined;
+  /** Watches the row so its pool streams while it is in view. */
+  observe: (node: HTMLElement | null) => void;
 }>;
 
 const PAY_WORD: Readonly<Record<QuickPay, string>> = { sui: "SUI", usdc: "USDC" };
@@ -109,14 +114,14 @@ function QuickBuyButton({ coin, nowMs, quick, trading, card = false }: Readonly<
   </Button>;
 }
 
-/** The read's 24 h line, with the live price as its newest point. */
 /**
- * The read's price history. The live price is the figure beside it, not a new tip: each redraw
- * restyles the page (about 130 ms per chart in a dev build), so a tip per frame froze the Home.
+ * The read's price history, or the live trail when the read has none. The live price is the figure
+ * beside it, not a tip per frame: each redraw restyles the page (about 130 ms per chart in a dev
+ * build), so the trail adds a point at most every `TRAIL_STEP_MS`.
  */
-function useSparkPoints(coin: AppHomeCoin) {
+function useSparkPoints(coin: AppHomeCoin, trail: Trail | undefined) {
   const { spark } = coin;
-  return useMemo(() => spark.map(([at, price]) => [at, Number(price)] as const), [spark]);
+  return useMemo(() => spark.length ? spark.map(([at, price]) => [at, Number(price)] as const) : trail ?? [], [spark, trail]);
 }
 
 /** A coin's age, on Home's one shared second so a fresh launch visibly counts up. */
@@ -125,15 +130,19 @@ function Age({ launchedMs, nowMs: pageNowMs }: Readonly<{ launchedMs: number; no
   return <span className="num"><span className="sr-only">Age </span>{bxAgo(launchedMs, nowMs)}</span>;
 }
 
+/** No market cap and no change yet (a launch before its first frame): the row shows only its ring and age. */
+const unpriced = (figures: LiveFigures) => figures.marketCapUsd === null && figures.changeBps === null;
+
 /**
- * A two-line row: ring, ticker and marks over links, age (New) or volume, and holders; market cap
- * over its small price and its change on the right. A phone keeps three numbers: market cap,
- * change, and age or volume.
+ * A two-line row: ring, ticker and marks over age (New) or volume, holders and links; market cap
+ * over its change on the right. Items that do not fit drop whole, never clipped. A phone keeps
+ * market cap, change, and age or volume.
  */
-export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, trading, glow }: RowProps) {
+export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, trading, glow, trail, observe }: RowProps) {
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
-  const spark = useSparkPoints(coin);
-  return <li className={styles.row} data-column={column} data-glow={glow === null ? undefined : true} key={glow ?? 0}>
+  const key = homeCoinKey(coin);
+  const spark = useSparkPoints(coin, trail);
+  return <li className={styles.row} data-column={column} data-glow={glow === null ? undefined : true} data-list-row={key} data-stat={statKey(coin.coin_type)} key={glow ?? 0} ref={observe}>
     <RingMark coin={coin} column={column} progressBps={figures.progressBps} />
     <span className={styles.main}>
       <span className={styles.line1}>
@@ -142,40 +151,40 @@ export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, tr
         {hot ? <span className={styles.hot}>HOT</span> : null}
       </span>
       <span className={styles.line2}>
-        <Links coin={coin} />
         {column === "new" && coin.launched_ms !== null ? <Age launchedMs={coin.launched_ms} nowMs={nowMs} /> : <Volume figures={figures} />}
         {figures.holders === null ? null : <span className={clsx("num", styles.holders)}>{figures.holders.toLocaleString("en-US")}<span className="sr-only"> holders</span><PeopleIcon className={styles.linkIcon} /></span>}
+        <Links coin={coin} />
         <SolidActivity limitRestarts cue={solid} />
       </span>
     </span>
     {column === "graduated" ? <Sparkline className={styles.spark} height={28} points={spark} width={48} /> : null}
-    <span className={styles.figures}>
+    {unpriced(figures) ? <span /> : <span className={styles.figures}>
       <MarketCap figures={figures} />
-      {figures.priceUsd ? <span className={clsx("num", styles.price)}><span className="sr-only">Price </span>{readableUsdPrice(figures.priceUsd)}</span> : null}
       <Change figures={figures} />
-    </span>
+    </span>}
     <QuickBuyButton coin={coin} nowMs={nowMs} quick={quick} trading={trading} />
   </li>;
 }
 
-/** The grid's card: a square image with the live price line over its lower third; name; ticker; market cap and age; ⚡. */
-export function AppHomeCard({ coin, column, figures, hot, solid, nowMs, quick, trading, glow }: RowProps) {
+/** The grid's card: a square image with the live price line over its lower third; the bonding bar; name; ticker; market cap and age; ⚡. */
+export function AppHomeCard({ coin, column, figures, hot, solid, nowMs, quick, trading, glow, trail, observe }: RowProps) {
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
   const ring = ringOf(figures.progressBps, column);
-  const spark = useSparkPoints(coin);
-  return <li className={styles.card} data-column={column} data-glow={glow === null ? undefined : true} key={glow ?? 0}>
+  const spark = useSparkPoints(coin, trail);
+  const priced = !unpriced(figures);
+  return <li className={styles.card} data-column={column} data-glow={glow === null ? undefined : true} data-list-row={homeCoinKey(coin)} data-stat={statKey(coin.coin_type)} key={glow ?? 0} ref={observe}>
     <span className={styles.cardArt}>
       <span aria-hidden="true" className={styles.cardImage}><CoinArtwork coinType={coin.coin_type} fallbackId={homeCoinKey(coin)} size={160} src={coin.icon_url} /></span>
-      <Sparkline className={styles.cardSpark} height={40} points={spark} width={160} />
+      {spark.length > 1 ? <Sparkline className={styles.cardSpark} height={40} points={spark} width={160} /> : null}
       {hot ? <span className={clsx(styles.hot, styles.cardHot)}>HOT</span> : null}
-      {ring ? <span aria-hidden="true" className={styles.cardBar} data-gold={ring.gold || undefined} style={{ "--fill": `${ring.fill}%` } as CSSProperties} /> : null}
-      {ring ? <span className="sr-only">{Math.floor(ring.fill)}% bonded</span> : null}
     </span>
+    {ring ? <span aria-hidden="true" className={styles.cardBar} data-gold={ring.gold || undefined} style={{ "--fill": `${ring.fill}%` } as CSSProperties} /> : null}
+    {ring ? <span className="sr-only">{Math.floor(ring.fill)}% bonded</span> : null}
     <Link className={clsx(styles.cardName, styles.stretch)} href={href} prefetch={false}>{coin.name}</Link>
-    <span className={styles.cardSub}>{coin.symbol}{coin.verified_team ? <CoinVerifiedMark /> : null}<Change figures={figures} /></span>
+    <span className={styles.cardSub}><span className={styles.cardSymbol}>{coin.symbol}</span>{coin.verified_team ? <CoinVerifiedMark /> : null}{priced ? <Change figures={figures} /> : null}</span>
     <span className={styles.cardFigures}>
-      <MarketCap figures={figures} />
-      {coin.launched_ms !== null ? <><span aria-hidden="true">·</span><Age launchedMs={coin.launched_ms} nowMs={nowMs} /></> : null}
+      {priced ? <MarketCap figures={figures} /> : null}
+      {coin.launched_ms !== null ? <>{priced ? <span aria-hidden="true">·</span> : null}<Age launchedMs={coin.launched_ms} nowMs={nowMs} /></> : null}
     </span>
     <SolidActivity limitRestarts cue={solid} />
     <QuickBuyButton card coin={coin} nowMs={nowMs} quick={quick} trading={trading} />
