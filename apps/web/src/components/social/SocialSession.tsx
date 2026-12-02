@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, type ReactNode } from "react";
 
-import type { PrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
+import { browserPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -24,6 +25,7 @@ import {
 import { useWalletSession, WalletSessionProvider } from "./WalletSession";
 import type { AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+import { clearMemberCookie, setMemberCookie } from "./member-cookie";
 
 type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
 
@@ -87,12 +89,21 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
     });
     return () => controller.abort();
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
+  // Any live session, fresh or restored from local storage, keeps this browser on strict pages from its next load.
+  // Privy's own state, not the active account's: a live Privy session counts while the wallet account is chosen.
+  const rawPrivy = usePrivySession();
+  const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || privy.walletActive;
+  useEffect(() => {
+    // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
+    if (signedIn || browserPrivySession()) setMemberCookie();
+  }, [signedIn]);
   const { end, keepAccount } = wallet;
   const { logout: privyLogout } = privy;
   const logout = useCallback(async () => {
     await end();
     await privyLogout();
     keepAccount(null);
+    clearMemberCookie();
   }, [end, keepAccount, privyLogout]);
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
