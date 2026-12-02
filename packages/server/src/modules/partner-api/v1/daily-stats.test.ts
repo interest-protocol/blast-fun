@@ -227,3 +227,36 @@ test("the overview holds unpublished and failed reads until their retry times", 
   assert.equal((await load()).through, "2026-11-23");
   assert.equal(reads, 3);
 });
+
+test("the dashboard can show the latest reported daily revenue until yesterday publishes", () => {
+  const asset = "sui:0x2::sui::SUI";
+  const days = [
+    { date: "2026-11-23", volume: null, revenue: null },
+    {
+      date: "2026-11-22",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "4500000000" } },
+    },
+    {
+      date: "2026-11-21",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "2000000000" } },
+    },
+  ];
+  assert.equal(
+    summarizeDailyAnalytics("2026-11-23", days).latest_daily_revenue,
+    undefined,
+  );
+  const report = summarizeDailyAnalytics("2026-11-23", days, true);
+  assert.deepEqual(report.latest_daily_revenue, {
+    date: "2026-11-22",
+    assets: { [asset]: "4500000000" },
+  });
+  assert.equal(report.revenue[0]?.published_days, 0);
+  assert.equal(report.revenue[1]?.assets[asset], "6500000000");
+  assert.equal(
+    summarizeDailyAnalytics("2026-11-22", days.slice(1), true)
+      .latest_daily_revenue,
+    undefined,
+  );
+});
