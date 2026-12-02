@@ -1128,6 +1128,18 @@
         "links": {
           "$ref": "#/$defs/links",
           "description": "The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none."
+        },
+        "pool_key": {
+          "description": "The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
+            }
+          ]
         }
       },
       "required": [
