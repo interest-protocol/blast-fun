@@ -1304,6 +1304,36 @@ test("two opens at the edge of the churn budget do not both pass while Redis ans
   }
 });
 
+test("parallel opens of the same new pools reserve them once, and all stream", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  const url = Array.from({ length: 24 }, (_, i) => `pool=${pool(1 + i)}`).join("&");
+  try {
+    let admit!: () => void;
+    shared.admitting = new Promise((resolve) => {
+      admit = resolve;
+    });
+    // Three Home tabs with the same rows, all waiting on Redis at once.
+    const tabs: Client[] = [];
+    for (let i = 1; i <= 3; i++) {
+      tabs.push(open(url));
+      await until(() => live.stats().sockets === i);
+    }
+    admit();
+    shared.admitting = undefined;
+    for (const tab of tabs) {
+      await admitted(tab);
+      assert.equal(tab.ws.readyState, WebSocket.OPEN);
+    }
+    for (const tab of tabs) {
+      tab.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("a relay that refuses the subscribe costs no churn", async () => {
   const relay = { refuse: true };
   const { live, server, open } = harness({
