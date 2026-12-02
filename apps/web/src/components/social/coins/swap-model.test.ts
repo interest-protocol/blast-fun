@@ -417,6 +417,14 @@ test("OA-48: a sale's Buy and Sell open the trade screen with the sale's coin in
   assert.equal("focus" in tradeOpening(undefined)!.screen, false);
 });
 
+test("Home's ⚡ on a swap opens Buy paying SUI or USDC with its amount and slippage; junk extras are dropped, a Sell carries none", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "kstl" };
+  const opened = tradeOpening(encodeTradeAction({ side: "buy", coin, amount: "2.5", pay: "sui", slippageBps: 300 }))!;
+  assert.deepEqual(opened.screen, { kind: "trade", key: "sui", out: "kstl", focus: "kstl", amount: "2.5", slippageBps: 300 });
+  assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "buy", coin, amount: "1,5", pay: "eth", slippageBps: 9_000 })), { side: "buy", coin });
+  assert.deepEqual(decodeTradeAction(JSON.stringify({ side: "sell", coin, amount: "1", pay: "sui", slippageBps: 100 })), { side: "sell", coin });
+});
+
 test("the SUI page's Buy opens USDC to SUI with SUI in focus, so it reads Buy SUI", () => {
   const coin = { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: "3.1", presale_id: null };
   const screen = tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen;

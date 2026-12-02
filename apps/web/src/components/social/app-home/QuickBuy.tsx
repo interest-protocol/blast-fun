@@ -6,17 +6,19 @@ import { useId, useState } from "react";
 
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { portfolioPath } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { coinFigure, pnlText } from "../coin-home/home-model";
 import { PresaleMark } from "../post/PostMedia";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
-import { DEFAULT_QUICK_AMOUNT, isQuickAmount, type QuickPay } from "./app-home-model";
+import { DEFAULT_QUICK_AMOUNT, isQuickAmount, quickAmountOf, SLIPPAGE_CHOICES, type QuickPay } from "./app-home-model";
 import { BoltIcon, type QuickBuy } from "./AppHomeRow";
 import styles from "./AppHome.module.css";
 
@@ -35,19 +37,24 @@ function QuickFields({ quick, onChange }: Readonly<{ quick: QuickBuy; onChange: 
   const id = useId();
   return <div className={styles.quickFields}>
     <Segmented
-      label="Pay with" onChange={(pay: QuickPay) => { setDraft(DEFAULT_QUICK_AMOUNT[pay]); onChange({ pay, amount: DEFAULT_QUICK_AMOUNT[pay] }); }} stretch value={quick.pay}
+      label="Pay with" onChange={(pay: QuickPay) => { setDraft(DEFAULT_QUICK_AMOUNT[pay]); onChange({ ...quick, pay, amount: DEFAULT_QUICK_AMOUNT[pay] }); }} stretch value={quick.pay}
       options={(["sui", "usdc"] as const).map((pay) => [pay, <span className={styles.payChoice} key={pay}>{PAY[pay].symbol}{balances[pay] ? <span className={clsx("num", styles.balance)}>{balances[pay]}</span> : null}</span>] as const)}
     />
     <label className={styles.amountField} htmlFor={id}>Amount
       <TextField
-        aria-invalid={!isQuickAmount(draft) || undefined} autoComplete="off" id={id} inputMode="decimal" value={draft}
+        aria-invalid={!isQuickAmount(quickAmountOf(draft)) || undefined} autoComplete="off" id={id} inputMode="decimal" value={draft}
         onChange={(event) => {
-          const next = event.target.value.trim();
-          setDraft(next);
+          const typed = event.target.value;
+          setDraft(typed);
+          const next = quickAmountOf(typed);
           if (isQuickAmount(next)) onChange({ ...quick, amount: next });
         }}
       />
     </label>
+    <Segmented
+      label="Slippage" onChange={(slippageBps: number) => onChange({ ...quick, slippageBps })} stretch value={quick.slippageBps}
+      options={SLIPPAGE_CHOICES.map((bps) => [bps, <span className="num" key={bps}>{bps / 100}%</span>] as const)}
+    />
   </div>;
 }
 
@@ -74,12 +81,14 @@ export function QuickBuyMenu({ quick, onChange }: Readonly<{ quick: QuickBuy; on
   </Popover.Root>;
 }
 
-/** The desktop footer: the ⚡ amount, then the three largest holdings with their PnL; `+N` opens the portfolio. */
+/** The desktop footer: the ⚡ amount and Swap, then the three largest holdings with their PnL; `+N` opens the portfolio. */
 export function QuickBuyFooter({ quick, onChange }: Readonly<{ quick: QuickBuy; onChange: (quick: QuickBuy) => void }>) {
   const coins = useShellPortfolioContext().portfolio?.coins ?? [];
+  const run = useShellActions();
   const more = coins.length - 3;
   return <footer className={styles.footer}>
     <QuickBuyMenu onChange={onChange} quick={quick} />
+    <Button onClick={() => run("openTrade")} size="chip"><SwapIcon className={styles.bolt} />Swap</Button>
     {coins.length ? <ul className={styles.holdings}>
       {coins.slice(0, 3).map((coin) => {
         const pnl = pnlText(coin.pnl_usd);

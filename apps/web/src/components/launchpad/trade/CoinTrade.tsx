@@ -341,7 +341,7 @@ export function StandaloneCurveTrade({
   onHeldChange?: (held: boolean) => void;
   fallback: ReactNode;
   /** Home's quick buy: start Buy with this amount; a new `seq` sets it again. */
-  prefill?: Readonly<{ amount: string; seq: number }>;
+  prefill?: Readonly<{ amount: string; slippageBps?: number; seq: number }>;
 }>) {
   const chain = useLaunchpadChain(config);
   return (
@@ -364,7 +364,7 @@ function StandaloneCurveSession({
   onHeldChange,
   fallback,
   prefill,
-}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: Readonly<{ amount: string; seq: number }> }>) {
+}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: Readonly<{ amount: string; slippageBps?: number; seq: number }> }>) {
   const session = useCurveTrade();
   const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coin.coinType);
   const live = listed && !mismatched;
@@ -373,13 +373,14 @@ function StandaloneCurveSession({
   const sellState = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const held = sessionHeld(buyState, sellState);
   const prefillAmount = prefill?.amount;
+  const prefillSlippage = prefill?.slippageBps;
   const prefillSeq = prefill?.seq;
   useEffect(() => {
-    // Each quick-buy press starts Buy at the saved amount, unless a buy is already under way.
+    // Each quick-buy press starts Buy at the saved amount and slippage, unless a buy is already under way.
     const state = buy.getState();
     if (prefillAmount === undefined || !["editing", "blocked", "rejected", "failed"].includes(state.phase)) return;
-    buy.edit({ ...state.input, amount: prefillAmount });
-  }, [buy, prefillAmount, prefillSeq]);
+    buy.edit({ ...state.input, amount: prefillAmount, ...(prefillSlippage === undefined ? {} : { slippageBps: BigInt(prefillSlippage) }) });
+  }, [buy, prefillAmount, prefillSlippage, prefillSeq]);
   const rail = useCurveRail(session, {
     enabled: live,
     controllers: { buy: gatedController(buy, live), sell: gatedController(sell, live) },

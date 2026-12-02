@@ -9,16 +9,18 @@ import {
   APP_HOME_PREFS_COOKIE,
   NO_FILTERS,
   activeFilters,
+  changeText,
   appHomePrefsCookieLine,
-  arrivals,
-  columnKeys,
   filterColumn,
   hotKeys,
   liveFigures,
   parseAppHomePrefs,
+  quickAmountOf,
+  quickBuyAction,
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
+import type { LiveStat } from "./app-home-live.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -35,7 +37,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5",
+    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -50,6 +52,14 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "top" }));
+  assert.equal(junk.slippageBps, 100);
+  assert.equal(junk.lane, "new");
+});
+
+test("quick amount: a comma decimal reads as a point", () => {
+  assert.equal(quickAmountOf(" 2,5 "), "2.5");
+  assert.equal(quickAmountOf("10"), "10");
 });
 
 test("filters: each column applies only its own fields; counts what differs", () => {
@@ -66,14 +76,6 @@ test("HOT is the column's top three by priced volume, never a coin without volum
   const rows = [coin("a", { volume_usd: "10.00" }), coin("b", { volume_usd: "500.00" }), coin("c"), coin("d", { volume_usd: "40.00" }), coin("e", { volume_usd: "90.00" })];
   assert.deepEqual([...hotKeys(rows)].sort(), [rows[1], rows[3], rows[4]].map((row) => row.coin_type).sort());
   assert.equal(hotKeys([coin("z")]).size, 0);
-});
-
-test("arrivals: only the same window read again names a column with a new coin", () => {
-  const before = columnKeys({ new: [coin("a")], graduating: [coin("b")], graduated: [] });
-  assert.deepEqual(arrivals(null, before), []);
-  assert.deepEqual(arrivals(before, before), []);
-  const after = columnKeys({ new: [coin("x"), coin("a")], graduating: [], graduated: [coin("g")] });
-  assert.deepEqual(arrivals(before, after), ["new", "graduated"]);
 });
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {
@@ -93,10 +95,52 @@ test("live figures: a newer discovery observation replaces the read's; an older 
   assert.equal(liveFigures(coin("g", { progress_bps: 10_000 }), { progressBps: 9_000 }).progressBps, 10_000, "a graduated curve stays whole");
 });
 
-test("ring: fills with progress, gold from 90 %, whole and plain once graduated", () => {
+test("ring: fills with progress, gold from 90 %, none once graduated", () => {
   assert.deepEqual(ringOf(null, "new"), { fill: 0, gold: false });
   assert.deepEqual(ringOf(4_250, "new"), { fill: 42.5, gold: false });
   assert.deepEqual(ringOf(9_000, "graduating"), { fill: 90, gold: true });
   assert.deepEqual(ringOf(12_000, "graduating"), { fill: 100, gold: true });
-  assert.deepEqual(ringOf(3_000, "graduated"), { fill: 100, gold: false });
+  assert.equal(ringOf(3_000, "graduated"), null, "a graduated row has no ring");
+});
+
+const stat = (over: Partial<LiveStat> = {}): LiveStat => ({
+  checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, progressBps: 3_000, windows: {}, ...over,
+});
+
+test("live figures: a newer coin_stats frame drives cap, change and holders; a frame without holders keeps them", () => {
+  const row = coin("a");
+  const live = liveFigures(row, { stat: stat({ holders: 41 }), window: "24h" });
+  assert.equal(live.marketCapUsd, "50000.00");
+  assert.equal(live.priceUsd, "0.00005");
+  assert.equal(live.changeBps, 900);
+  assert.equal(live.changeWindow, "24h");
+  assert.equal(live.holders, 41);
+  assert.equal(liveFigures(row, { stat: stat() }).holders, 20, "no holders in the frame: the read's stay");
+  assert.equal(liveFigures(row, { stat: stat({ atMs: NOW - 3_600_000 }) }).marketCapUsd, "20000.00", "an older frame never replaces a newer read");
+});
+
+test("change follows the picked window and names it; volume too", () => {
+  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001" }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
+  const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
+  assert.deepEqual([five.changeBps, five.changeWindow, five.volumeUsd], [1_200, "5m", "300.00"]);
+  const hour = liveFigures(row, { window: "1h" });
+  assert.deepEqual([hour.changeBps, hour.changeWindow, hour.volumeUsd], [10_000, "1h", "12.00"], "1 h from the read's baseline and price");
+  const noBase = liveFigures(coin("b", { mobile_market: { market_cap_usd: null, change_1h_bps: 77 } }), { window: "1h" });
+  assert.deepEqual([noBase.changeBps, noBase.changeWindow], [77, "1h"]);
+  const six = liveFigures(row, { window: "6h" });
+  assert.deepEqual([six.changeBps, six.changeWindow], [100, "24h"], "without a 6 h figure the 24 h move shows, labelled 24h");
+  assert.equal(changeText(1_200, "1h"), "+12% 1h");
+  assert.equal(changeText(null, "1h"), "—");
+});
+
+test("⚡: each route says whether it spends the saved amount", () => {
+  const quick = { amount: "2", pay: "sui", slippageBps: 300 } as const;
+  const trade = { coin_type: "0xa::c::C", symbol: "A", name: "A", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
+  const sui = coin("a", { quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } });
+  const usdc = coin("b", { quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 } });
+  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, amount: true });
+  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade }, amount: false }, "a curve cannot pay in another coin");
+  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, amount: true });
+  assert.equal(quickBuyAction(usdc, "join", trade, quick).amount, false);
 });

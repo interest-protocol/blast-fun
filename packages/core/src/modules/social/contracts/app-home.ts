@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { POOL_KEY } from "../../launchpad-contract/venues.ts";
+
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
@@ -74,6 +76,7 @@ export const appHomeCoinSchema = homeCoinSchema.extend({
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   links: appHomeLinksSchema,
+  pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });
 
 export const appHomeSchema = z.strictObject({

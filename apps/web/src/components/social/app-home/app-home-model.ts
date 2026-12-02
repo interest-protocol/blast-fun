@@ -3,9 +3,12 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { NO_VALUE, signPct } from "@blast/core/web/format.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
-import { homeCoinKey } from "../coin-home/home-model.ts";
+import { homeCoinKey, type HomeBuyRoute } from "../coin-home/home-model.ts";
+import type { TradeAction } from "../coins/swap-model.ts";
+import type { LiveStat } from "./app-home-live.ts";
 
 /** The device's Home choices, kept in one cookie so the server paints the first frame as the reader left it. */
 export const APP_HOME_PREFS_COOKIE = "blast.appHome.v1";
@@ -32,6 +35,10 @@ export type AppHomePrefs = Readonly<{
   /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
   amount: string;
   pay: QuickPay;
+  /** The ⚡ buys' max slippage, in basis points. */
+  slippageBps: number;
+  /** The lane a phone shows. */
+  lane: AppHomeColumn;
   filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
 }>;
 
@@ -39,11 +46,15 @@ export const NO_FILTERS: ColumnFilters = Object.freeze({ within: "any", minMarke
 
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "1", usdc: "5" });
 
+export const SLIPPAGE_CHOICES = [50, 100, 300, 1_000] as const;
+
 export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   window: APP_HOME_DEFAULT_WINDOW,
   view: "list",
   amount: DEFAULT_QUICK_AMOUNT.sui,
   pay: "sui",
+  slippageBps: 100,
+  lane: "new",
   filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
 });
 
@@ -84,6 +95,11 @@ export function isQuickAmount(value: string): boolean {
   return AMOUNT.test(value);
 }
 
+/** The amount as typed, with a comma decimal (`2,5`) read as a point. */
+export function quickAmountOf(typed: string): string {
+  return typed.trim().replace(",", ".");
+}
+
 /** The cookie back as choices; anything unreadable is the default, never an error. */
 export function parseAppHomePrefs(value: string | null | undefined): AppHomePrefs {
   if (!value) return APP_HOME_DEFAULT_PREFS;
@@ -103,6 +119,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     pay,
     amount: typeof prefs.amount === "string" && isQuickAmount(prefs.amount) ? prefs.amount : DEFAULT_QUICK_AMOUNT[pay],
+    slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
+    lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
   };
 }
@@ -113,7 +131,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
     return changed.length ? [[column, Object.fromEntries(changed)]] : [];
   }));
-  const value = encodeURIComponent(JSON.stringify({ window: prefs.window, view: prefs.view, amount: prefs.amount, pay: prefs.pay, filters }));
+  const value = encodeURIComponent(JSON.stringify({ window: prefs.window, view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, filters }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
@@ -123,16 +141,20 @@ export function activeFilters(filters: ColumnFilters): number {
 
 const usd = (value: string | null): number => value === null ? 0 : Number(value);
 
-/** A column's rows after its filters, in the read's order. */
-export function filterColumn(rows: readonly AppHomeCoin[], column: AppHomeColumn, filters: ColumnFilters, nowMs: number): readonly AppHomeCoin[] {
+/** A column's rows after its filters, in the board's order, judged by the numbers shown (`figures`). */
+export function filterColumn(
+  rows: readonly AppHomeCoin[], column: AppHomeColumn, filters: ColumnFilters, nowMs: number,
+  figures: (row: AppHomeCoin) => Pick<LiveFigures, "marketCapUsd" | "volumeUsd" | "holders" | "progressBps"> = (row) => liveFigures(row),
+): readonly AppHomeCoin[] {
   const fields = new Set(COLUMN_FILTER_FIELDS[column]);
   const on = (field: keyof ColumnFilters) => fields.has(field) && filters[field] !== NO_FILTERS[field];
   const span = WITHIN_MS[filters.within];
   return rows.filter((row) => {
-    if (on("minMarketCap") && usd(row.market_cap_usd) < filters.minMarketCap) return false;
-    if (on("minVolume") && usd(row.volume_usd) < filters.minVolume) return false;
-    if (on("minHolders") && (row.holders ?? 0) < filters.minHolders) return false;
-    if (on("minProgress") && (row.progress_bps ?? 0) < filters.minProgress * 100) return false;
+    const shown = figures(row);
+    if (on("minMarketCap") && usd(shown.marketCapUsd) < filters.minMarketCap) return false;
+    if (on("minVolume") && usd(shown.volumeUsd) < filters.minVolume) return false;
+    if (on("minHolders") && (shown.holders ?? 0) < filters.minHolders) return false;
+    if (on("minProgress") && (shown.progressBps ?? 0) < filters.minProgress * 100) return false;
     if (on("knownDeployer") && !row.known_deployer) return false;
     if (on("within")) {
       const at = column === "new" ? row.launched_ms : row.last_trade_ms;
@@ -151,30 +173,15 @@ export function hotKeys(rows: readonly AppHomeCoin[]): ReadonlySet<string> {
     .map(homeCoinKey));
 }
 
-export type ColumnKeys = Readonly<Record<AppHomeColumn, readonly string[]>>;
-
-export function columnKeys(columns: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>): ColumnKeys {
-  return Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, columns[column].map(homeCoinKey)])) as Record<AppHomeColumn, string[]>;
-}
-
-/**
- * The columns a fresh read brought a coin into that was not there before. The first read
- * (nothing before), and a read for another window, have no arrivals: only the same view
- * read again can say a coin is new.
- */
-export function arrivals(before: ColumnKeys | null, after: ColumnKeys): readonly AppHomeColumn[] {
-  if (before === null) return [];
-  return APP_HOME_COLUMNS.filter((column) => {
-    const seen = new Set(before[column]);
-    return after[column].some((key) => !seen.has(key));
-  });
-}
-
 /** A row's figures as shown: the read's, replaced by a newer live observation. */
 export type LiveFigures = Readonly<{
   priceUsd: string | null;
   marketCapUsd: string | null;
+  /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
+  changeWindow: HomeWindow;
+  /** Priced volume in the picked window. */
+  volumeUsd: string | null;
   holders: number | null;
   progressBps: number | null;
   asOfMs: number | null;
@@ -187,6 +194,10 @@ export type LiveInputs = Readonly<{
   metric?: DiscoveryMetrics;
   /** The bonding views' live progress for this launch. */
   progressBps?: number | null;
+  /** The coin's newest `coin_stats` (`useHomeLive`). */
+  stat?: LiveStat;
+  /** The picked window: change and volume follow it. */
+  window?: HomeWindow;
 }>;
 
 function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
@@ -196,9 +207,66 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
+type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd">;
+
+function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
+  if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
+  // Only the price fields are read; the row's wider activity window does not matter here.
+  const priced = coinAtPrice(row as unknown as HomeCoin, price);
+  return { ...figures, priceUsd: priced.price_usd, marketCapUsd: priced.mobile_market?.market_cap_usd ?? figures.marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms };
+}
+
+function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics | undefined): Figures {
+  const market = metric?.market;
+  let next = figures;
+  if (market && market.interval_end_ms > (figures.asOfMs ?? 0)) {
+    const cap = market.market_cap_usd;
+    next = {
+      ...next,
+      marketCapUsd: cap ?? next.marketCapUsd,
+      priceUsd: (cap && priceFromCap(row, cap)) ?? next.priceUsd,
+      changeBps: market.change_24h_bps === null ? next.changeBps : Number(market.change_24h_bps),
+      asOfMs: market.interval_end_ms,
+    };
+  }
+  const holders = metric?.holders;
+  if (holders != null && (row.holders_as_of_ms === null || (market?.interval_end_ms ?? 0) >= row.holders_as_of_ms)) next = { ...next, holders };
+  return next;
+}
+
+/** A `coin_stats` frame newer than what is shown replaces its numbers; holders stay when it has none. */
+function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
+  if (!stat) return figures;
+  const progressBps = stat.progressBps ?? figures.progressBps;
+  if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
+  const cap = stat.marketCapUsd;
+  return {
+    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
+    marketCapUsd: cap ?? figures.marketCapUsd,
+    changeBps: stat.changeBps ?? figures.changeBps,
+    holders: stat.holders ?? figures.holders,
+    progressBps,
+    asOfMs: stat.atMs,
+  };
+}
+
+/** The move over the picked window: the stream's, else the read's 1 h baseline, else the 24 h move labelled 24h. */
+function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeWindow }> {
+  const window = live.window ?? "24h";
+  const streamed = live.stat?.windows[window]?.changeBps;
+  if (streamed != null) return { changeBps: streamed, changeWindow: window };
+  if (window === "1h") {
+    const open = Number(row.live_inputs?.open_1h_usd ?? 0);
+    const price = Number(figures.priceUsd ?? 0);
+    if (open > 0 && price > 0) return { changeBps: Math.round((price / open - 1) * 10_000), changeWindow: "1h" };
+    if (row.mobile_market?.change_1h_bps != null) return { changeBps: row.mobile_market.change_1h_bps, changeWindow: "1h" };
+  }
+  return { changeBps: figures.changeBps, changeWindow: "24h" };
+}
+
 /** Newest wins: a live figure replaces the read's only when it was observed after the read's own. */
 export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigures {
-  let figures: LiveFigures = {
+  let figures: Figures = {
     priceUsd: row.price_usd,
     marketCapUsd: row.market_cap_usd,
     changeBps: row.change_24h_bps,
@@ -206,37 +274,36 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     progressBps: row.progress_bps,
     asOfMs: row.price_as_of_ms,
   };
-  if (live.price && live.price.as_of_ms > (row.price_as_of_ms ?? 0)) {
-    // Only the price fields are read; the row's wider activity window does not matter here.
-    const priced = coinAtPrice(row as unknown as HomeCoin, live.price);
-    figures = {
-      ...figures,
-      priceUsd: priced.price_usd,
-      marketCapUsd: priced.mobile_market?.market_cap_usd ?? figures.marketCapUsd,
-      changeBps: priced.change_24h_bps,
-      asOfMs: live.price.as_of_ms,
-    };
-  }
-  const market = live.metric?.market;
-  if (market && market.interval_end_ms > (figures.asOfMs ?? 0)) {
-    const cap = market.market_cap_usd;
-    figures = {
-      ...figures,
-      marketCapUsd: cap ?? figures.marketCapUsd,
-      priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
-      changeBps: market.change_24h_bps === null ? figures.changeBps : Number(market.change_24h_bps),
-      asOfMs: market.interval_end_ms,
-    };
-  }
-  const holders = live.metric?.holders;
-  if (holders != null && (row.holders_as_of_ms === null || (market?.interval_end_ms ?? 0) >= row.holders_as_of_ms)) figures = { ...figures, holders };
+  figures = withMetric(row, withPrice(row, figures, live.price), live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
-  return figures;
+  figures = withStat(row, figures, live.stat);
+  const window = live.window;
+  const volumeUsd = (window && live.stat?.windows[window]?.volumeUsd) ?? row.volume_usd;
+  return { ...figures, ...windowChange(row, figures, live), volumeUsd };
 }
 
-/** The ring's share of its path, 0–100, and its tier: gold from 90 % (the board's `data-t="4"`). */
-export function ringOf(progressBps: number | null, column: AppHomeColumn): Readonly<{ fill: number; gold: boolean }> {
-  if (column === "graduated") return { fill: 100, gold: false };
+/** The move over its window, labelled with that window ("+12% 1h"). */
+export function changeText(bps: number | null, window: string): string {
+  return bps === null ? NO_VALUE : `${bps === 0 ? "0%" : signPct(bps / 100)} ${window}`;
+}
+
+export type QuickBuy = Readonly<{ amount: string; pay: QuickPay; slippageBps: number }>;
+
+/**
+ * What ⚡ opens for a row's buy route. A curve opens its Buy with the amount and slippage when it is
+ * paid in the picked coin; a swap opens Swap from the picked coin with both; a sale opens its join.
+ * `amount` false: the route cannot spend the saved amount, so ⚡ shows no amount.
+ */
+export function quickBuyAction(coin: AppHomeCoin, route: HomeBuyRoute, tradeCoin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; amount: boolean }> {
+  const fill = { amount: quick.amount, slippageBps: quick.slippageBps };
+  if (route === "curve" && coin.quote.symbol.toLowerCase() === quick.pay) return { action: { side: "buy", coin: tradeCoin, ...fill }, amount: true };
+  if (route === "swap") return { action: { side: "buy", coin: tradeCoin, pay: quick.pay, ...fill }, amount: true };
+  return { action: { side: "buy", coin: tradeCoin }, amount: false };
+}
+
+/** The ring's share of its path, 0–100, and its tier: gold from 90 % (the board's `data-t="4"`). None once graduated. */
+export function ringOf(progressBps: number | null, column: AppHomeColumn): Readonly<{ fill: number; gold: boolean }> | null {
+  if (column === "graduated") return null;
   const fill = Math.max(0, Math.min(100, (progressBps ?? 0) / 100));
   return { fill, gold: fill >= 90 };
 }

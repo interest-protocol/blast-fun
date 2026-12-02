@@ -10,6 +10,8 @@
 
 /* Lane tabs: the picked word in its lane colour, the others at 55 %. */
 .laneTabs { --pager: 0; position: relative; display: none; }
+.tabsTrack { position: relative; min-width: 0; }
+.tabFilter { display: none; }
 .laneTabs :global(.seg-ind) { display: none; }
 .laneWord { color: var(--lane); font-weight: 700; opacity: .55; transition: opacity var(--t2) var(--ease-std); }
 .laneTabs [aria-selected="true"] .laneWord { opacity: 1; }
@@ -20,7 +22,13 @@
 .laneHead { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.75rem; }
 .laneTitle { margin: 0; font-size: 1.125rem; font-weight: 750; color: var(--lane); }
 .titleWord { display: inline-block; }
-.titleWord[data-glow] { animation: titleGlow 1s var(--ease-std) 1; }
+.titleWord[data-glow], .laneWord[data-glow] { animation: titleGlow 1s var(--ease-std) 1; }
+/* A real arrival: the row lights in its lane colour once. */
+.row[data-glow], .card[data-glow] { animation: rowGlow 1.2s var(--ease-std) 1; }
+@keyframes rowGlow {
+  0% { box-shadow: inset 0 0 0 .125rem var(--lane); background: color-mix(in srgb, var(--lane) 18%, transparent); }
+  100% { box-shadow: inset 0 0 0 .125rem transparent; background: transparent; }
+}
 @keyframes titleGlow {
   0% { text-shadow: 0 0 0 currentColor; }
   50% { text-shadow: 0 0 .875rem currentColor; }
@@ -37,7 +45,18 @@
 
 .row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .5rem; min-height: 4rem; padding: .5rem; border-radius: var(--r-md); }
 .row[data-column="graduated"] { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
-.card { position: relative; display: grid; justify-items: center; gap: .375rem; padding: .875rem .625rem .625rem; border-radius: 1rem; background: var(--raised); text-align: center; }
+.card { position: relative; display: grid; align-content: start; gap: .25rem; padding: .5rem; border-radius: 1rem; background: var(--raised); }
+.cardArt { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: var(--r-md); background: var(--track); }
+.cardImage, .cardImage > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The live price line over the image's lower third. */
+.cardSpark { position: absolute; inset: auto 0 0; display: block; height: 33%; padding-top: .25rem; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 70%, transparent)); }
+.cardSpark svg { width: 100%; height: 100%; }
+.cardHot { position: absolute; top: .375rem; left: .375rem; }
+.cardBar { position: absolute; inset: auto 0 0; height: .1875rem; background: linear-gradient(90deg, var(--lane) var(--fill), transparent var(--fill)); }
+.cardBar[data-gold] { --lane: var(--c-lane-done); }
+.cardName { overflow: hidden; margin-top: .25rem; color: var(--ink); font-size: .9375rem; font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.cardSub { display: flex; align-items: center; gap: .375rem; min-width: 0; color: var(--muted); font-size: .8125rem; }
+.cardSub > :last-child { margin-left: auto; }
 @media (hover: hover) and (pointer: fine) {
   .row:hover, .card:hover { background: var(--raised); }
   .card:hover { box-shadow: var(--sh-2); }
@@ -46,7 +65,6 @@
 .ringMark { position: relative; display: grid; flex: none; place-items: center; width: 3rem; height: 3rem; }
 /* The mark sits round inside its ring, clear of the stroke. */
 .ringMark > span[aria-hidden] { overflow: hidden; border-radius: 50%; }
-.ringMark[data-size="72"] { width: 5.5rem; height: 5.5rem; }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .ringTrack, .ringFill { fill: none; stroke-width: 3; }
 .ringTrack { stroke: var(--track); }
@@ -69,7 +87,8 @@
 .hot { flex: none; padding: .0625rem .375rem; border-radius: 62.4375rem; background: var(--up-soft); color: var(--up); font-size: .6875rem; font-weight: 800; letter-spacing: .04em; }
 
 .figures { display: grid; justify-items: end; gap: .125rem; }
-.cardFigures { display: flex; align-items: baseline; gap: .375rem; white-space: nowrap; }
+.cardFigures { display: flex; align-items: baseline; gap: .375rem; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.price, .volume { color: var(--muted); font-size: .75rem; }
 .mcap { font-size: .9375rem; font-weight: 600; }
 .change { font-size: .8125rem; color: var(--muted); }
 .up { color: var(--up); }
@@ -107,11 +126,18 @@
   .home { padding-top: .75rem; }
   .phoneOnly { display: inline-flex; }
   .footer { display: none; }
-  .laneTabs, .home[data-view="grid"] .laneTabs { display: block; max-width: none; }
+  /* One row of word tabs with the picked lane's filter at its right; window, view and ⚡ in one row under it. */
+  .laneTabs, .home[data-view="grid"] .laneTabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; max-width: none; }
+  .tabFilter { display: inline-flex; }
+  .toolbar { flex-wrap: nowrap; gap: .375rem; }
+  .viewWord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .viewPick svg { margin-right: 0; }
+  /* Three numbers a row: market cap, change, and age or volume. */
+  .holders, .price { display: none; }
   .lanes, .home[data-view="grid"] .lanes { display: flex; gap: 0; margin: 0 calc(var(--page-gutter) * -1); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .lanes::-webkit-scrollbar { display: none; }
   .lane, .home[data-view="grid"] .lane:not([data-picked]) { display: grid; flex: 0 0 100%; padding: 0 var(--page-gutter); border-radius: 0; background: none; box-shadow: none; scroll-snap-align: start; scroll-snap-stop: always; }
-  .laneHead { display: flex; }
+  .laneHead { display: none; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -120,6 +146,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .titleWord[data-glow] { animation: none; }
+  .titleWord[data-glow], .laneWord[data-glow], .row[data-glow], .card[data-glow] { animation: none; }
   .ringFill, .laneWord { transition: none; }
 }

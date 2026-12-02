@@ -41,7 +41,8 @@ export const LIVE_SOCKET = Object.freeze({
   perIp: Object.freeze({
     sockets: 8,
     opensPerMinute: 20,
-    pools: 4,
+    /** Two app Home tabs' shown rows (24 each); Home's rows are the same for everyone, so tabs share most. */
+    pools: 48,
     /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
     priceCoins: 40,
     /** Pools added by `set` on this instance; each can cost an upstream snapshot. */

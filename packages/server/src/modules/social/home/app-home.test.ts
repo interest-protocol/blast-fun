@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { appHomeColumns, linksOf, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeColumns, linksOf, livePoolKey, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -96,4 +96,14 @@ test("links: the creator's own first, else the on-chain description's https link
   assert.deepEqual(linksOf({ site: null, x_handle: "not a handle!", telegram: null, description }), {
     x: "https://x.com/chain", telegram: null, website: "https://chain.example/",
   });
+});
+
+test("a row streams from its curve until it migrates, then from its DEX pool", () => {
+  const id = (digit: string) => `0x${digit.repeat(64)}`;
+  assert.equal(livePoolKey({ curve_lifecycle: "live", launch_id: id("a"), venue: "blast_curve", pool_id: id("a") }), `blast_curve:${id("a")}`);
+  assert.equal(livePoolKey({ curve_lifecycle: "migration_ready", launch_id: id("a"), venue: "blast_curve", pool_id: id("a") }), `blast_curve:${id("a")}`);
+  assert.equal(livePoolKey({ curve_lifecycle: "migrated", launch_id: id("a"), venue: "cetus", pool_id: id("b") }), `cetus:${id("b")}`);
+  assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "bluefin", pool_id: id("c") }), `bluefin:${id("c")}`);
+  assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "aftermath", pool_id: id("c") }), null, "a venue the stream does not carry");
+  assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "cetus", pool_id: null }), null);
 });

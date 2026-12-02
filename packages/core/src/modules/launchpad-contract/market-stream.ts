@@ -5,12 +5,16 @@ import { EVENT_CURSOR } from "./cursor.ts";
 import { signedAtomicSchema } from "./decimal.ts";
 import { POOL_KEY } from "./venues.ts";
 
-/** One browser stream covers the chart's curve and optional recorded venue pool. */
+/**
+ * One browser stream covers a coin page's curve and venue pool, or the app Home's shown rows
+ * (the web's `APP_HOME_LIVE_ROWS`: at most 24 pools, so each shown row's `coin_stats` reaches it).
+ * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
+ */
 export const MARKET_STREAM_BUDGET = Object.freeze({
-  maxPoolsPerClient: 2,
+  maxPoolsPerClient: 24,
   maxPriceCoinsPerClient: 20,
   maxPriceCoins: 128,
-  maxTopics: 64,
+  maxTopics: 192,
   maxUpstreamFrameChars: 131_072,
   maxChunkBytes: 16_384,
   queueBytesPerClient: 65_536,
