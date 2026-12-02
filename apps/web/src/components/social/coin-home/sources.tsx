@@ -324,7 +324,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
     ...base,
     initialData: initial ?? undefined,
     initialDataUpdatedAt: seedAt,
-    staleTime: seedStaleTime(seedAt, base.staleTime),
+    staleTime: seedStaleTime(seedAt, base.staleTime ?? "static") /* discoverQuery always sets it */,
   }, client);
   const seeded = seedAt !== undefined && read.dataUpdatedAt === seedAt;
   useSortPrefetch(query);

@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ReactNode } from "react";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { publishChartRound } = await import("../chart/chart-live-round");
 const { OpeningRoundState, OpeningRoundUnavailable } = await import("./OpeningRoundFacts");
 const { liveBidderCount } = await import("./opening-round-facts-model");
+
+let refreshes = 0;
+const router = { bfcacheId: "test", back() {}, forward() {}, refresh() { refreshes += 1; }, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
+const routed = (node: ReactNode) => <AppRouterContext value={router}>{node}</AppRouterContext>;
 
 const POOL = `blast_curve:0x${"a1".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
@@ -37,7 +43,7 @@ test("the coin page's bidder count follows the chart stream's newer rounds and i
   const root = createRoot(container);
   const text = () => container.textContent ?? "";
   try {
-    await act(async () => root.render(<OpeningRoundUnavailable round={round} bidders={bidders()} reason="x" />));
+    await act(async () => root.render(routed(<OpeningRoundUnavailable round={round} bidders={bidders()} reason="x" />)));
     assert.match(text(), /Bidders2 \(indexed\)/);
     await act(async () => publishChartRound(pushed(12, 5)));
     assert.match(text(), /Bidders5 \(indexed\)/);
@@ -46,7 +52,7 @@ test("the coin page's bidder count follows the chart stream's newer rounds and i
     await act(async () => publishChartRound(pushed(13, 7, 20, "cd".repeat(32))));
     assert.match(text(), /Bidders5 \(indexed\)/, "a foreign deployment's round is ignored");
     // A refreshed page at a later checkpoint is authoritative again.
-    await act(async () => root.render(<OpeningRoundUnavailable round={round} bidders={{ ...bidders(14), count: 6 }} reason="x" />));
+    await act(async () => root.render(routed(<OpeningRoundUnavailable round={round} bidders={{ ...bidders(14), count: 6 }} reason="x" />)));
     assert.match(text(), /Bidders6 \(indexed\)/);
   } finally {
     await act(async () => root.unmount());
@@ -54,22 +60,28 @@ test("the coin page's bidder count follows the chart stream's newer rounds and i
   }
 });
 
-test("only the server's read ends the round; past the end on this device it says so as an estimate", async () => {
+test("only the server's read ends the round; past the end on this device it reads Sui once and says so as an estimate", async () => {
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
   const text = () => container.textContent ?? "";
-  const future = Date.now() + 3_600_000;
+  const now = Date.now();
+  // A round this file has not rendered yet, ended by this device's clock but read by the server before its end.
+  const timedOut = { ...round, endsAtMs: now - 1_000, readAtMs: now - 5_000 };
+  const before = refreshes;
   try {
-    await act(async () => root.render(<OpeningRoundState endsAtMs={future} readAtMs={Date.now()} />));
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={now + 3_600_000} readAtMs={now} />)));
     assert.match(text(), /bids are open/);
-    // The fixture's end is behind this device's clock, but the server read it before the end.
-    await act(async () => root.render(<OpeningRoundState endsAtMs={round.endsAtMs} readAtMs={round.readAtMs} />));
+    assert.equal(refreshes, before);
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={timedOut.readAtMs} />)));
     assert.match(text(), /time is up on this device's clock; reading Sui again/);
     assert.doesNotMatch(text(), /settle/);
-    await act(async () => root.render(<OpeningRoundUnavailable round={round} bidders={null} reason="x" />));
+    assert.equal(refreshes, before + 1, "one fresh read, even with the live screen resting");
+    await act(async () => root.render(routed(<><OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={timedOut.readAtMs} /><OpeningRoundUnavailable round={timedOut} bidders={null} reason="x" /></>)));
     assert.doesNotMatch(text(), /the round has ended/);
-    await act(async () => root.render(<OpeningRoundState endsAtMs={round.endsAtMs} readAtMs={round.endsAtMs} />));
+    assert.match(text(), /Time left.*ended by this device's clock as counted here; reading Sui again/);
+    assert.equal(refreshes, before + 1, "one read per round, however many views show it");
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={timedOut.endsAtMs} readAtMs={timedOut.endsAtMs} />)));
     assert.match(text(), /Opening round ended on .*Anyone can settle it/);
   } finally {
     await act(async () => root.unmount());

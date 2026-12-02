@@ -1,6 +1,8 @@
 "use client";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { sharedCopyBuiltAt, strictReload } from "#web/components/shared-copy/shared-copy.ts";
+import { useRouter } from "next/navigation";
 import { SUI_COIN_TYPE as SUI_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -41,13 +43,35 @@ export function useRoundClock(endsAtMs: number | null, readAtMs: number): RoundC
   return device >= endsAtMs ? "ending" : "open";
 }
 
+/** Rounds this page already asked to read again, by end time: one read per round, however many views show it. */
+const readsAsked = new Set<number>();
+
+/**
+ * "Reading Sui again" must be true: once this device's clock passes the end, ask for one fresh read even when the
+ * live screen is resting (a round that times out does not change the coin's lifecycle, so nothing else would).
+ * A strict page refreshes in place; a shared copy loads the strict page. Mounted only in the "ending" state,
+ * which needs the device clock, so it never renders on the server.
+ */
+function ReadOnEnding({ endsAtMs }: Readonly<{ endsAtMs: number }>) {
+  const router = useRouter();
+  useEffect(() => {
+    if (readsAsked.has(endsAtMs)) return;
+    readsAsked.add(endsAtMs);
+    if (sharedCopyBuiltAt() === null) router.refresh();
+    else strictReload();
+  }, [endsAtMs, router]);
+  return null;
+}
+
 /** The coin page's opening-round line: open, ending by this device's clock, or ended with its end time. */
 export function OpeningRoundState({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number | null; readAtMs: number }>) {
   const clock = useRoundClock(endsAtMs, readAtMs);
   if (clock === "ended" && endsAtMs !== null) {
     return <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>;
   }
-  if (clock === "ending") return <>Opening round: time is up on this device&apos;s clock; reading Sui again.</>;
+  if (clock === "ending" && endsAtMs !== null) {
+    return <>Opening round: time is up on this device&apos;s clock; reading Sui again.<ReadOnEnding endsAtMs={endsAtMs} /></>;
+  }
   return <>Opening round: bids are open.</>;
 }
 
@@ -136,9 +160,11 @@ export function OpeningRoundUnavailable({
   reason: string;
 }>) {
   // Only the server read ends the round here; past the end on this device, the countdown says so as an estimate.
-  const ended = useRoundClock(round.endsAtMs, round.readAtMs) === "ended";
+  const clock = useRoundClock(round.endsAtMs, round.readAtMs);
+  const ended = clock === "ended";
   return (
     <div className={styles.rail}>
+      {clock === "ending" && round.endsAtMs !== null ? <ReadOnEnding endsAtMs={round.endsAtMs} /> : null}
       <RoundFacts
         startsAtMs={round.startsAtMs}
         endsAtMs={round.endsAtMs}

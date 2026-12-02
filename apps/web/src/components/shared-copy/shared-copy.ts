@@ -49,10 +49,11 @@ export const SEED_STALE_BOOT_SCRIPT =
  * SEED_STALE_MS, so React Query's own refetch-on-mount re-reads an old stored copy once. After the first live
  * read (or with no seed) the query keeps `base`.
  */
-export function seedStaleTime<Q extends { state: { dataUpdatedAt: number } }>(seedAt: number | undefined, base: StaleTime | ((query: Q) => StaleTime) | undefined) {
+export function seedStaleTime<Q extends { state: { dataUpdatedAt: number } }>(seedAt: number | undefined, base: StaleTime | ((query: Q) => StaleTime)) {
+  // Required: a function staleTime replaces the client default, so an omitted base would silently become 0.
   return (query: Q): StaleTime => {
     if (seedAt !== undefined && query.state.dataUpdatedAt === seedAt) return SEED_STALE_MS;
-    return (typeof base === "function" ? base(query) : base) ?? 0;
+    return typeof base === "function" ? base(query) : base;
   };
 }
 
