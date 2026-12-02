@@ -227,6 +227,45 @@ test("the feed takes a newer clock after the revision starts over", async () => 
   assert.deepEqual(seen, [9, 1], "an older clock with a lower revision is ignored; a newer clock is taken");
 });
 
+test("a process that starts with no lanes key is stale at once, and fresh once the key appears", async () => {
+  let value: string | null = null;
+  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 5);
+  const seen: boolean[] = [];
+  feed.subscribe(() => {}, (stale) => seen.push(stale));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  await settle();
+  value = JSON.stringify(membership(1, [1]));
+  await settle();
+  feed.stop();
+  assert.deepEqual(seen, [true, false], "stale with no key, fresh once it is written");
+});
+
+test("Redis down or an unreadable key at start goes stale only after the freshness window", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let reply: () => unknown = () => {
+    throw new Error("redis down");
+  };
+  const redis = { execute: async () => reply() } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 1_000);
+  const seen: boolean[] = [];
+  feed.subscribe(() => {}, (stale) => seen.push(stale));
+  const poll = async (ms: number) => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  for (let s = 0; s < 59; s++) await poll(1_000);
+  assert.deepEqual(seen, [], "a Redis error inside the window is a blip");
+  reply = () => "{not json";
+  for (let s = 0; s < 3; s++) await poll(1_000);
+  assert.deepEqual(seen, [true], "an unreadable key past the window is stale");
+  reply = () => JSON.stringify(membership(1, [1]));
+  await poll(1_000);
+  feed.stop();
+  assert.deepEqual(seen, [true, false], "fresh once a readable key appears");
+});
+
 test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the lanes, and hear it end", async (t) => {
   let value: string | null = JSON.stringify(membership(1, [1]));
   const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];

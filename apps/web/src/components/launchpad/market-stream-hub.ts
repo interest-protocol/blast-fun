@@ -1107,6 +1107,7 @@ export class MarketStreamHub {
     connection.source = null;
     connection.hello = false;
     connection.upstream = "ok";
+    connection.lanesStale = false;
     connection.unavailableLast = false;
     connection.held = NO_TOPICS;
     connection.heldPriceCoins = new Set();
