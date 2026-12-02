@@ -496,7 +496,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           trading={props.trading}
           walletFee={wallet.fee}
           draftSurface={props.walletDraftSurface}
-          slippageBps={props.walletDraft?.slippageBps}
+          slippageBps={props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
         />
         <SwapCompetitionNotice competitions={promotions.competitions} coinTypes={[inCoin.coinType, outCoin.coinType]} onNavigate={props.onClose} />
       </>
@@ -1074,5 +1074,6 @@ function tradeView(trade: TradeState, coins: readonly WalletCoinView[], coinOf: 
 /** The trade pair of the opening screen; navigation retains later edits. */
 function initialTrade(screen: CoinScreen): TradeState {
   const pair = screen.kind === "trade" ? { in: screen.key, out: screen.out ?? pairFor(screen.key).out } : pairFor("usdc");
-  return { pair, field: EMPTY_TRADE_AMOUNT, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
+  const field = screen.kind === "trade" && screen.amount ? { typed: screen.amount, mode: "typed", unit: "token" } as const : EMPTY_TRADE_AMOUNT;
+  return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
 }

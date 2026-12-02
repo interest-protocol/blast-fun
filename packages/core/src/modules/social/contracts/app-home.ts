@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { POOL_KEY } from "../../launchpad-contract/venues.ts";
+
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
@@ -38,7 +40,7 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
  * as of the read; the browser reads again when the tab opens or the window
- * changes. Answers 404 while the web's `BLAST_V2_UI` flag is off.
+ * changes. Answers 404 while the web's social surface is off.
  */
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
@@ -74,6 +76,7 @@ export const appHomeCoinSchema = homeCoinSchema.extend({
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   links: appHomeLinksSchema,
+  pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });
 
 export const appHomeSchema = z.strictObject({

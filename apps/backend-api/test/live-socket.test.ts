@@ -509,17 +509,22 @@ test("admission refuses in order: origin before upgrade, then ticket, query, per
       LIVE_CLOSE.query,
       "resume must name a subscribed pool",
     );
+    // Fill the address's distinct pools with full sockets, then ask for one more pool.
+    const perSocket = MARKET_STREAM_BUDGET.maxPoolsPerClient;
     const sockets = [];
-    for (let i = 0; i < 4; i++) {
-      sockets.push(open(`pool=${pool(i + 1)}`));
+    for (let first = 1; first <= LIVE_SOCKET.perIp.pools; first += perSocket) {
+      const count = Math.min(perSocket, LIVE_SOCKET.perIp.pools - first + 1);
+      sockets.push(
+        open(Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&")),
+      );
     }
     for (const socket of sockets) {
       assert.equal(await socket.opened, true);
     }
     assert.equal(
-      (await open(`pool=${pool(5)}`).closed).code,
+      (await open(`pool=${pool(LIVE_SOCKET.perIp.pools + 1)}`).closed).code,
       LIVE_CLOSE.perIp,
-      "a fifth distinct pool from one address",
+      "one distinct pool past the address's share",
     );
     const shared = open(
       `pool=${pool(1)}&${Array.from({ length: 20 }, (_, i) => `price_coin=${coin(i + 1)}`).join("&")}`,
@@ -1067,14 +1072,18 @@ test("an open whose pools stopped fitting while Redis answered closes busy and h
 test("a set past the per-IP pools is refused after its removals; a full process says busy", async () => {
   const { live, server, subs, open, room } = harness();
   try {
-    // Admitted one at a time, so subs[i] is client i.
-    const one = open(`pool=${pool(1)}&pool=${pool(2)}`);
+    // Admitted one at a time, so subs[i] is client i. Two sockets fill the address's distinct pools.
+    const half = LIVE_SOCKET.perIp.pools / 2;
+    const pools = (from: number) =>
+      Array.from({ length: half }, (_, i) => `pool=${pool(from + i)}`).join("&");
+    const one = open(pools(1));
     await admitted(one);
-    const two = open(`pool=${pool(3)}&pool=${pool(4)}`);
+    const two = open(pools(half + 1));
     await admitted(two);
     const three = open(`activity=true&price_coin=${coin(1)}`);
     await admitted(three);
-    const refused = await set(three, 1, [pool(5)]);
+    const past = LIVE_SOCKET.perIp.pools + 1;
+    const refused = await set(three, 1, [pool(past)]);
     assert.equal(refused.ok, false);
     assert.equal(refused.reason, "per_ip");
     assert.equal(refused.retry_ms, 60_000);
@@ -1088,18 +1097,18 @@ test("a set past the per-IP pools is refused after its removals; a full process 
     assert.equal(subs[0]!.sets.length, 0, "other sockets keep their pools");
 
     // A swap at the per-IP cap is fine: removals come first.
-    assert.equal((await set(two, 1, [pool(3), pool(5)])).ok, true);
+    assert.equal((await set(two, 1, [pool(half + 1), pool(past)])).ok, true);
     assert.deepEqual(subs[1]!.sets.at(-1), {
-      pools: [pool(3), pool(5)],
+      pools: [pool(half + 1), pool(past)],
       priceCoins: [],
       presale: null,
     });
 
     room.fits = false;
-    const busy = await set(two, 2, [pool(3), pool(6)]);
+    const busy = await set(two, 2, [pool(half + 1), pool(past + 1)]);
     assert.deepEqual(
       { ok: busy.ok, reason: busy.reason, retry_ms: busy.retry_ms, held: busy.held.pools },
-      { ok: false, reason: "busy", retry_ms: 5_000, held: [pool(3)] },
+      { ok: false, reason: "busy", retry_ms: 5_000, held: [pool(half + 1)] },
     );
     for (const client of [one, two, three]) {
       client.ws.close();
@@ -1217,7 +1226,15 @@ test("bad set frames close 1008", async () => {
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, extra: 1 },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, trade_cues: 1 },
       { op: "set", seq: 1, pools: ["not-a-pool"], price_coins: [], presale: null },
-      { op: "set", seq: 1, pools: [pool(1), pool(2), pool(3)], price_coins: [], presale: null },
+      {
+        op: "set",
+        seq: 1,
+        pools: Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient + 1 }, (_, i) =>
+          pool(i + 1),
+        ),
+        price_coins: [],
+        presale: null,
+      },
       { op: "set", seq: 1, pools: [pool(1), pool(1)], price_coins: [], presale: null },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: "nope" },
       { op: "set", seq: 1.5, pools: [], price_coins: [], presale: null },

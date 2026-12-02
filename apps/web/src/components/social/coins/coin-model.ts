@@ -32,7 +32,7 @@ export type CoinScreen =
   | Readonly<{ kind: "bridge" }>
   | Readonly<{ kind: "all" }>
   | Readonly<{ kind: "pickt"; side: "in" | "out" }>
-  | Readonly<{ kind: "trade"; key: string; out?: string; focus?: string }>
+  | Readonly<{ kind: "trade"; key: string; out?: string; focus?: string; /** Home's ⚡: the amount Buy starts with, in `key`. */ amount?: string; /** Home's ⚡: the saved max slippage. */ slippageBps?: number }>
   | Readonly<{ kind: "coin" | "wd"; key: string }>;
 
 /** A navigation snapshot restored after OAuth, never a transaction input. */

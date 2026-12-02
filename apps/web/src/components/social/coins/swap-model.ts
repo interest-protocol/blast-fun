@@ -525,7 +525,16 @@ export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{
 // ---------- the shell action ----------
 
 /** `openTrade`'s argument (a sale page's Buy and Sell, R3-34): the side and the sale's coin as its own read names it. */
-export type TradeAction = Readonly<{ side: "buy" | "sell"; coin: SocialTradeCoin }>;
+export type TradeAction = Readonly<{
+  side: "buy" | "sell";
+  coin: SocialTradeCoin;
+  /** Home's quick buy (⚡): the amount to start Buy with, in `pay` (the curve's quote coin on a curve). */
+  amount?: string;
+  /** Home's quick buy on a swap: the wallet coin Buy spends (`sui` or `usdc`); USDC when absent. */
+  pay?: "sui" | "usdc";
+  /** Home's quick buy: the saved max slippage, in basis points. */
+  slippageBps?: number;
+}>;
 
 export function encodeTradeAction(action: TradeAction): string {
   return JSON.stringify(action);
@@ -547,7 +556,17 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
     (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
     optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
     optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
-  return ok ? { side: value.side, coin: coin as unknown as SocialTradeCoin } : null;
+  if (!ok) return null;
+  if (value.side === "sell") return { side: "sell", coin: coin as unknown as SocialTradeCoin };
+  return { side: "buy", coin: coin as unknown as SocialTradeCoin, ...quickBuyOf(value) };
+}
+
+/** Home's quick-buy extras on a Buy: each kept only when valid. */
+function quickBuyOf(value: Record<string, unknown>): Pick<TradeAction, "amount" | "pay" | "slippageBps"> {
+  const amount = typeof value.amount === "string" && /^\d{1,12}(\.\d{1,9})?$/.test(value.amount) ? value.amount : undefined;
+  const pay = value.pay === "sui" || value.pay === "usdc" ? value.pay : undefined;
+  const slippage = Number.isSafeInteger(value.slippageBps) ? value.slippageBps as number : 0;
+  return { ...(amount ? { amount } : {}), ...(pay ? { pay } : {}), ...(slippage > 0 && slippage <= 5_000 ? { slippageBps: slippage } : {}) };
 }
 
 function optional(value: unknown, type: "string" | "boolean"): boolean {
@@ -555,15 +574,15 @@ function optional(value: unknown, type: "string" | "boolean"): boolean {
 }
 
 /** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
-export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin }> | null {
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number }> | null {
   const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
-  return action && launchId ? { launchId, coin: action.coin } : null;
+  return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}) } : null;
 }
 
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */
 export function salePair(action: TradeAction): SwapPair {
   const key = saleKey(action);
-  return action.side === "sell" ? { in: key, out: "usdc" } : { in: "usdc", out: key };
+  return action.side === "sell" ? { in: key, out: "usdc" } : { in: action.pay ?? "usdc", out: key };
 }
 
 /**
@@ -590,7 +609,8 @@ export function tradeOpening(argument: string | undefined): Readonly<{ pair: Swa
   const action = decodeTradeAction(argument);
   if (action === null) return null;
   const pair = salePair(action);
-  return { pair, action, screen: { kind: "trade", key: pair.in, out: pair.out, focus: saleKey(action) } };
+  const quick = action.side === "buy" ? { ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}) } : {};
+  return { pair, action, screen: { kind: "trade", key: pair.in, out: pair.out, focus: saleKey(action), ...quick } };
 }
 
 const PRICES_UNAVAILABLE = "Couldn’t get a price. Try again.";

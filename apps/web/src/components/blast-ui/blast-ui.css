@@ -27,6 +27,8 @@
   --positive-action:#0f7f48; --on-positive-action:#ffffff; --positive-action-hover:#0b6539;
   --coin-chart-up: #086039; --coin-chart-down: #a81f38;
   --up: var(--blast-light-up); --up-soft: #e7f6ee; --down: var(--blast-light-down); --down-soft: #fdecee; --warn: #8f5400; --warn-soft: #fff4dd; --info: #2456c9; --info-soft: #edf2ff;
+  /* Home lanes (Jose, 2026-12-01): New blue, Graduating pink, Graduated gold. */
+  --c-lane-new: #0a5bc4; --c-lane-mid: #c0125e; --c-lane-done: #8f5400;
   /*
    * Data series (the boards' allocation bars, splits and their keys): 1 violet
    * (coins, the pool), 2 pink (presales, buyers), 3 cyan (to claim, recipients),
@@ -92,6 +94,7 @@
     --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
+  --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
     --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
     --field: #16161b; --chip: #1d1d23;
@@ -123,6 +126,7 @@
   --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
+  --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
   --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
   --field: #16161b; --chip: #1d1d23;

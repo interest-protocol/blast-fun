@@ -1,5 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
+import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_DEFAULT_WINDOW,
@@ -205,7 +206,16 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     progress_bps: curveOf(candidate.facts)?.progress_bps ?? null,
     known_deployer: isKnownDeployer(candidate.facts),
     links: details?.links ?? NO_LINKS,
+    pool_key: livePoolKey(candidate.facts),
   };
+}
+
+/** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
+export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; launch_id: string | null; venue: string; pool_id: string | null }>): string | null {
+  const key = facts.launch_id !== null && facts.curve_lifecycle != null && facts.curve_lifecycle !== "migrated"
+    ? `blast_curve:${facts.launch_id}`
+    : facts.pool_id === null ? null : `${facts.venue}:${facts.pool_id}`;
+  return key !== null && POOL_KEY.test(key) ? key : null;
 }
 
 /**
