@@ -64,7 +64,7 @@
 .cardSpark svg { width: 100%; height: 100%; }
 .cardHot { position: absolute; top: .375rem; left: .375rem; }
 /* The bonding bar under the image: a rounded track, filled in the lane colour (gold from 90 %). */
-.cardBar { display: block; height: .25rem; margin-top: .25rem; border-radius: 62.4375rem; background: linear-gradient(90deg, var(--lane) var(--fill), var(--track) var(--fill)); }
+.cardBar { display: block; height: .25rem; margin-top: .25rem; border-radius: 62.4375rem; background: linear-gradient(90deg, var(--lane) var(--fill, 0%), var(--track) var(--fill, 0%)); }
 .cardBar[data-gold] { --lane: var(--c-lane-done); }
 .cardName { overflow: hidden; margin-top: .25rem; color: var(--ink); font-size: .9375rem; font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .cardSub { display: flex; align-items: center; gap: .375rem; min-width: 0; color: var(--muted); font-size: .8125rem; }

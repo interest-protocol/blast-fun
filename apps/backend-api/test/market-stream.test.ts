@@ -336,13 +336,15 @@ test("an unpriced fill reaches live clients and is preserved in the next subscri
   }
 });
 
-test("a market subscription names one or two canonical pools", () => {
+test("a market subscription names one to the budget's count of canonical pools", () => {
+  const full = Array.from({ length: B.maxPoolsPerClient }, (_, i) => pool(i + 1));
   assert.deepEqual(marketStreamPools(request([pool(), pool(2)])), [pool(), pool(2)]);
+  assert.deepEqual(marketStreamPools(request(full)), full);
   for (const query of [
     "",
     "pool=feed",
     `pool=${pool()}&pool=${pool()}`,
-    `pool=${pool()}&pool=${pool(2)}&pool=${pool(3)}`,
+    [...full, pool(B.maxPoolsPerClient + 1)].map((key) => `pool=${key}`).join("&"),
     `pool=${pool()}&wallet=x`,
     `pool=${pool()}&cursor=invalid`,
   ]) {
@@ -709,14 +711,15 @@ test("bad cursor relationships and opening fills re-fence the pool; another depl
 test("topic, subscribe frame and downstream byte bounds refuse work and disconnect slow readers", async () => {
   const socket = new Socket();
   const relay = new MarketStreamRelay(() => socket, expected);
-  const readers = Array.from({ length: 32 }, (_, i) =>
+  // Two pools per reader until the relay holds `maxTopics` pool topics; one more pool is refused.
+  const readers = Array.from({ length: B.maxTopics / 2 }, (_, i) =>
     open(relay, request([pool(i * 2), pool(i * 2 + 1)])).body!.getReader(),
   );
-  assert.equal(open(relay, request([pool(64)])).status, 503);
+  assert.equal(open(relay, request([pool(B.maxTopics)])).status, 503);
   socket.hello();
   const subscriptions = socket.sent.filter((value) => value.op === "subscribe");
   assert.ok(subscriptions.length > 1);
-  assert.equal(subscriptions.flatMap((value) => value.topics).length, 65);
+  assert.equal(subscriptions.flatMap((value) => value.topics).length, B.maxTopics + 1);
   for (const reader of readers) {
     await reader.cancel();
   }

@@ -514,7 +514,9 @@ test("admission refuses in order: origin before upgrade, then ticket, query, per
     const sockets = [];
     for (let first = 1; first <= LIVE_SOCKET.perIp.pools; first += perSocket) {
       const count = Math.min(perSocket, LIVE_SOCKET.perIp.pools - first + 1);
-      sockets.push(open(Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&")));
+      sockets.push(
+        open(Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&")),
+      );
     }
     for (const socket of sockets) {
       assert.equal(await socket.opened, true);
@@ -1072,7 +1074,8 @@ test("a set past the per-IP pools is refused after its removals; a full process 
   try {
     // Admitted one at a time, so subs[i] is client i. Two sockets fill the address's distinct pools.
     const half = LIVE_SOCKET.perIp.pools / 2;
-    const pools = (from: number) => Array.from({ length: half }, (_, i) => `pool=${pool(from + i)}`).join("&");
+    const pools = (from: number) =>
+      Array.from({ length: half }, (_, i) => `pool=${pool(from + i)}`).join("&");
     const one = open(pools(1));
     await admitted(one);
     const two = open(pools(half + 1));
@@ -1223,7 +1226,15 @@ test("bad set frames close 1008", async () => {
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, extra: 1 },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, trade_cues: 1 },
       { op: "set", seq: 1, pools: ["not-a-pool"], price_coins: [], presale: null },
-      { op: "set", seq: 1, pools: Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient + 1 }, (_, i) => pool(i + 1)), price_coins: [], presale: null },
+      {
+        op: "set",
+        seq: 1,
+        pools: Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient + 1 }, (_, i) =>
+          pool(i + 1),
+        ),
+        price_coins: [],
+        presale: null,
+      },
       { op: "set", seq: 1, pools: [pool(1), pool(1)], price_coins: [], presale: null },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: "nope" },
       { op: "set", seq: 1.5, pools: [], price_coins: [], presale: null },
