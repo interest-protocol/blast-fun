@@ -15,7 +15,7 @@ import clsx from "clsx";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useSeededQuery } from "#web/lib/query/seed.ts";
+import { stillSeed, useSeededQuery } from "#web/lib/query/seed.ts";
 import { useWalletSearchSubmit, WALLET_SEARCH_MAX_LENGTH } from "#web/lib/wallet-search.ts";
 import { HOME_DEFAULT_WINDOW, hasPublicPnl, type HomeTradersQuery, type HomeTrader, type HomeTraderHolding, type HomeTradersPage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
@@ -92,8 +92,7 @@ type TraderReadProps = Readonly<{ initial: HomeTradersPage | null; initialMs: nu
 function useTraderRead({ initial, initialMs }: TraderReadProps, selection: HomeTradersQuery) {
   const seed = initial?.search === selection.search && initial.page === selection.page && initial.limit === selection.limit ? initial : null;
   const query = useSeededQuery(tradersQuery(HOME_DEFAULT_WINDOW, selection), seed, initialMs, useAppQueryClient());
-  // Still the server's seed: an old shared copy holds these numbers until the live read (shared-copy.ts).
-  return { ...query, seeded: seed !== null && query.dataUpdatedAt === initialMs };
+  return { ...query, seeded: stillSeed(query, seed, initialMs) };
 }
 
 function TraderList({ traders, globalTotal, search, open, onToggle }: Readonly<{
@@ -191,7 +190,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
       {traderCount(query.data, query.isError)}
     </div>
     <TableCard {...traderTiming(query, issue !== null)}>
-      {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending} data-seed={query.seeded || undefined}>
+      {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending} data-seed={query.seeded}>
         <TraderContent data={query.data} error={query.isError} rows={pagination.rows} open={open}
           onToggle={(key) => setOpen((current) => current === key ? null : key)} onRetry={() => void query.refetch()} />
       </div>}

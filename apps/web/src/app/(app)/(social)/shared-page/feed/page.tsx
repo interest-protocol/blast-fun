@@ -19,8 +19,7 @@ export const revalidate = 10;
 export const metadata: Metadata = { title: { absolute: "Blast" }, alternates: { canonical: "/" } };
 
 export default async function SharedHomePage() {
-  const { trading } = await requestLaunchFlags();
-  const home = await readSharedHome();
+  const [{ trading }, home] = await Promise.all([requestLaunchFlags(), readSharedHome()]);
   // A failed read on a rebuild keeps the last good copy instead of storing an
   // empty section for every visitor. The build (and `next dev`) still renders
   // one, so a backend outage never fails a deploy; the next rebuild replaces it.
