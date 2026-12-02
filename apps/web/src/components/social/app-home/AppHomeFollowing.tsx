@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
@@ -12,6 +12,7 @@ import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
+import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
 import { followingCoinsQuery, tradersQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
@@ -37,6 +38,7 @@ type FollowingProps = Readonly<{
   nowMs: number;
   quick: QuickBuy;
   onQuick: (quick: QuickBuy) => void;
+  onLaunches: () => void;
   trading: boolean;
 }>;
 
@@ -45,7 +47,7 @@ type FollowingProps = Readonly<{
  * first, with live market cap and change. Mounted only while its tab is open, so its signed-in read
  * runs only then. No follows or no trades yet, or signed out: Top traders to follow.
  */
-export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, trading }: FollowingProps) {
+export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunches, trading }: FollowingProps) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
@@ -54,7 +56,7 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, trading }
     ...followingCoinsQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, 1, FOLLOWING_ROWS, true),
     enabled,
   }, client);
-  const rows = useMemo(() => followingRows(read.data?.coins ?? []), [read.data]);
+  const rows = useMemo(() => followingRows(read.data ? withoutTestCoins(read.data).coins : []), [read.data]);
   const nowMs = useNow(serverNowMs, 30_000);
 
   const [inView, observe] = useRowsInView();
@@ -63,10 +65,13 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, trading }
 
   const body = (() => {
     if (viewer.sessionPending) return <FollowingSkeleton />;
-    if (!viewer.signedIn) return <><SignInPrompt /><TopTraders /></>;
+    if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
+    if (!enabled) return <EmptyState listEmpty role="alert" title="Your account is unavailable" />;
     if (read.isError && read.data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Following did not load" />;
     if (read.data === undefined) return <FollowingSkeleton />;
-    if (rows.length === 0) return <TopTraders />;
+    if (rows.length === 0) return <TopTraders empty={<EmptyState
+      action={<Button onClick={onLaunches} size="sm" variant="primary">Launches</Button>} listEmpty title="Follow traders to see their coins"
+    />} />;
     return <ol className={homeStyles.list}>{rows.map((coin) => <AppHomeRow
       coin={coin} column={followingColumn(coin)} figures={figuresOf(coin)} glow={null} hot={false} key={homeCoinKey(coin)}
       nowMs={nowMs} observe={observe} quick={quick} solid={null} trading={trading} trail={undefined}
@@ -92,6 +97,11 @@ function SignInPrompt() {
   return <EmptyState action={<ButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm" variant="primary">Sign in</ButtonLink>} title="Sign in to follow traders" />;
 }
 
+function VisitorFollow({ callsign }: Readonly<{ callsign: string }>) {
+  const gate = useSignInGate();
+  return <ButtonLink aria-label={`Follow @${callsign}`} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm" variant="primary">Follow</ButtonLink>;
+}
+
 function FollowingSkeleton() {
   return <SkeletonRows count={8} label="Loading coins" rowClassName={homeStyles.skeletonRow}>
     <SkeletonBox round className={homeStyles.skeletonMark} /><SkeletonBox className={homeStyles.skeletonLine} />
@@ -100,14 +110,16 @@ function FollowingSkeleton() {
 
 /**
  * Top traders: the one public traders read (default window and size, no search), so every tab shares
- * one cached answer. Only named accounts in profit show, each with Follow.
+ * one cached answer. Only named accounts in profit show, each with Follow; a visitor's Follow opens
+ * sign-in. No trader to show (none in profit, or the read failed): `empty`.
  */
-function TopTraders() {
+function TopTraders({ empty }: Readonly<{ empty: ReactNode }>) {
   const client = useAppQueryClient();
+  const viewer = useSocialViewer();
   const read = useQuery(tradersQuery(HOME_DEFAULT_WINDOW), client);
   const traders = useMemo(() => winningTraders(read.data?.traders ?? []), [read.data]);
-  if (read.data === undefined) return read.isError ? null : <FollowingSkeleton />;
-  if (traders.length === 0) return null;
+  if (read.data === undefined && !read.isError) return <FollowingSkeleton />;
+  if (traders.length === 0) return empty;
   return <div className={styles.traders}>
     <h2 className={styles.heading}>Top traders</h2>
     <ol className={styles.traderList}>{traders.map((trader) => {
@@ -120,7 +132,7 @@ function TopTraders() {
           <span className={styles.handle}>@{actor.callsign}</span>
         </Link>
         <span className={`num ${styles.pnl}`}><span className="sr-only">Profit </span>+{readableUsd(trader.portfolio.pnl_usd!)}</span>
-        <PostFollow callsign={actor.callsign} />
+        {viewer.signedIn ? <PostFollow callsign={actor.callsign} /> : <VisitorFollow callsign={actor.callsign} />}
       </li>;
     })}</ol>
   </div>;

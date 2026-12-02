@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 
@@ -16,10 +16,12 @@ const FLUSH_MS = 250;
 export function usePoolStats(pools: readonly string[]): ReadonlyMap<string, LiveStat> {
   const key = pools.join(",");
   const [stats, setStats] = useState<ReadonlyMap<string, LiveStat>>(() => new Map());
+  // Outlives subscriptions, so a resubscribed pool's frame keeps the holders and progress already carried.
+  const latestRef = useRef(new Map<string, LiveStat>());
   useEffect(() => {
     const hub = key ? tabMarketStream() : null;
     if (!hub) return;
-    const latest = new Map<string, LiveStat>();
+    const latest = latestRef.current;
     let timer: number | null = null;
     const subscription = hub.subscribe({
       pools: key.split(","),

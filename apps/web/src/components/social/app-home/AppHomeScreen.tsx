@@ -52,7 +52,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
       {tab === "launches"
         ? <AppHome initial={initial} nowMs={nowMs} onPrefs={save} prefs={prefs} trading={trading} />
-        : <AppHomeFollowing nowMs={nowMs} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
+        : <AppHomeFollowing nowMs={nowMs} onLaunches={() => save({ ...prefs, tab: "launches" })} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
     </div>
   </div>;
 }
