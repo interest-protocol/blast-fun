@@ -943,3 +943,65 @@ test("a cold gateway catches up a tape from its shared snapshot only when covera
     first.stop();
   }
 });
+
+test("a tape resume never skips a lifecycle frame the ring holds after the cursor", () => {
+  const socket = new Socket();
+  const relay = new MarketStreamRelay(() => socket, expected);
+  const seen: { name: string; data: Record<string, unknown> }[] = [];
+  const sink = {
+    close() {},
+    send(bytes: Uint8Array) {
+      const text = new TextDecoder().decode(bytes);
+      seen.push({
+        name: text.match(/^event: (.+)$/m)![1]!,
+        data: JSON.parse(text.match(/^data: (.+)$/m)![1]!),
+      });
+      return true;
+    },
+  };
+  const from = (cursor: string) =>
+    relay.subscribe(request(), sink, { resume: new Map([[pool(), cursor]]) });
+  const first = relay.subscribe(request(), sink);
+  assert.ok(!(first instanceof Response));
+  const opened: Exclude<ReturnType<typeof from>, Response>[] = [first];
+  const resumeFrom = (cursor: string) => {
+    seen.length = 0;
+    const joined = from(cursor);
+    assert.ok(!(joined instanceof Response));
+    opened.push(joined);
+    return seen.at(-1)?.data;
+  };
+  try {
+    socket.hello();
+    const recent = [13, 12, 11].map((cp) => ({
+      ...trade(cp).trade,
+      timestamp_ms: Date.now() - 500,
+    }));
+    socket.receive({ ...snapshot(pool(), 13), trades: recent });
+    // Only a trade after the cursor: the tape carries it.
+    const at = Date.now() - 400;
+    socket.receive({
+      ...trade(14),
+      timestamp_ms: at,
+      provenance: infraProvenanceFixture({ checkpoint: 14, timestamp_ms: at }),
+      trade: { ...trade(14).trade, timestamp_ms: at },
+    });
+    assert.equal(resumeFrom("12:1:1:0")?.tape_resumed, true);
+    // A stage change after the newest trade: the tape cannot carry it, so the browser refetches.
+    socket.receive(frame("lifecycle", 15, { pool_key: pool(), lifecycle: "migration_ready" }));
+    const fence = resumeFrom("12:1:1:0");
+    assert.equal(
+      seen.some(({ name }) => name === "tape"),
+      false,
+    );
+    assert.deepEqual(
+      [fence?.state, fence?.tape_resumed, fence?.resumed, fence?.cursor],
+      ["live", undefined, undefined, "15:1:1:0"],
+      "a plain history fence through the lifecycle frame",
+    );
+  } finally {
+    for (const joined of opened) {
+      joined.stop();
+    }
+  }
+});

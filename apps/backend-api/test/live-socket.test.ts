@@ -197,15 +197,25 @@ const sendSet = (
   pools: string[],
   priceCoins: string[] = [],
   presale: string | null = null,
-) => client.ws.send(JSON.stringify({ op: "set", seq, pools, price_coins: priceCoins, presale }));
+  extra: Record<string, unknown> = {},
+) =>
+  client.ws.send(
+    JSON.stringify({ op: "set", seq, pools, price_coins: priceCoins, presale, ...extra }),
+  );
 const answers = (client: Client): Answer[] =>
   client.messages
     .filter((message) => message.startsWith("event: set\n"))
     .map((message) => JSON.parse(message.slice("event: set\ndata: ".length)));
 /** Sends one `set` and waits for its answer. */
-const set = async (client: Client, seq: number, pools: string[], priceCoins: string[] = []) => {
+const set = async (
+  client: Client,
+  seq: number,
+  pools: string[],
+  priceCoins: string[] = [],
+  extra: Record<string, unknown> = {},
+) => {
   const before = answers(client).length;
-  sendSet(client, seq, pools, priceCoins);
+  sendSet(client, seq, pools, priceCoins, null, extra);
   await until(() => answers(client).length > before);
   const answer = answers(client).at(-1)!;
   assert.equal(answer.seq, seq);
@@ -1500,7 +1510,6 @@ test("reconnects inside the minute after a paid close are free; the next one aft
   }
 });
 
-/** Seeded random numbers, so a failing run can be replayed. */
 test("a set re-adding cue pools and a tape a sibling socket streams pays nothing for them", async () => {
   const { live, server, open } = harness();
   const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
@@ -1547,6 +1556,48 @@ test("a set re-adding cue pools and a tape a sibling socket streams pays nothing
   }
 });
 
+test("a paid cue pool gets the reconnect minute when its socket closes", async () => {
+  const clock = fakeClock();
+  const { live, server, open } = harness(
+    undefined,
+    false,
+    store(),
+    [DEV],
+    undefined,
+    undefined,
+    undefined,
+    clock.now,
+  );
+  const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
+  const cuePools = trackedCuePools([trackedCoin], true);
+  const topics = cuePools.length + trackedSwapCoins([trackedCoin], { tradeCues: true }).length;
+  try {
+    const watcher = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(watcher);
+    assert.equal(
+      (await set(watcher, 1, [], [trackedCoin], { trade_cues: true })).ok,
+      true,
+      "the cue pools and tape are paid",
+    );
+    const rows = open(rowsUrl(1, 24));
+    await admitted(rows);
+    const more = open(rowsUrl(101, 24 - topics));
+    await admitted(more);
+    clock.at += 5_000;
+    await closeAndWait(live, watcher);
+    // The budget is spent: the cue pools reopen as rows only because the paid close let them go.
+    clock.at += 10_000;
+    const back = open(cuePools.map((key) => `pool=${key}`).join("&"));
+    await admitted(back);
+    assert.match(back.messages[0]!, /^event: status/, "a reconnect inside the minute is free");
+    for (const client of [back, rows, more]) {
+      await closeAndWait(live, client);
+    }
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("an open closed while Redis answers frees its churn reservation at once", async () => {
   const shared = store();
   const { live, server, open } = harness(undefined, false, shared);
@@ -1573,6 +1624,7 @@ test("an open closed while Redis answers frees its churn reservation at once", a
   }
 });
 
+/** Seeded random numbers, so a failing run can be replayed. */
 const mulberry32 = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -1583,6 +1635,8 @@ const union = (...sets: Iterable<string>[]) => new Set(sets.flatMap((items) => [
 type Tab = {
   client: Client;
   pools: string[];
+  /** The coin whose trade cues the socket follows: its cue pools and tape are topics too. */
+  cue?: string;
   /** What the open would have paid for when it reached Redis: its reservation while it waits. */
   reserved: string[];
   paid: Set<string>;
@@ -1594,12 +1648,25 @@ const shutCode = (tab: Tab): number | undefined => {
   return frame && JSON.parse(frame.slice("event: close\ndata: ".length)).code;
 };
 const MINUTE = 60_000;
+const CUE_COINS = INDEXED_POOL_COINS.slice(0, 3).map(({ coinType }) => coinType);
+/** Rows and cue pools: what a paid stamp covers. */
+const creditOf = (tab: Pick<Tab, "pools" | "cue">) =>
+  union(tab.pools, tab.cue ? trackedCuePools([tab.cue], true) : []);
+/** Every upstream topic the socket holds: rows, cue pools and tapes. */
+const topicsOf = (tab: Pick<Tab, "pools" | "cue">) =>
+  union(
+    creditOf(tab),
+    tab.cue
+      ? trackedSwapCoins([tab.cue], { tradeCues: true }).map((coin) => `coin_swaps:${coin}`)
+      : [],
+  );
 
 /**
  * One address on its own instance and Redis, driven at random on a fake clock over several minutes,
  * checked against a plain model of the rule:
- * - nobody pays for a pool a streaming socket of the address holds now;
- * - an open also does not pay for a pool a paying socket let go of within the last minute;
+ * - nobody pays for a topic (row, cue pool or tape) a streaming socket of the address holds now;
+ * - an open also does not pay for a pool a paying socket let go of within the last minute; a socket
+ *   lets go of a row or cue pool once it holds it as neither;
  * - a `set` pays for every other added pool, re-adds included;
  * - a request is refused when payments this minute, plus the distinct pools it and the opens
  *   waiting on Redis would still pay for (each open counting what it reserved), pass 48.
@@ -1651,9 +1718,10 @@ class ChurnRun {
     }
     return [...wanted];
   }
-  /** Pools no streaming socket holds: what a `set` pays for. */
+  /** Topics no streaming socket holds: what a `set` pays for. */
   unheld(pools: Iterable<string>) {
-    return [...pools].filter((id) => !this.streaming.some((tab) => tab.pools.includes(id)));
+    const held = union(...this.streaming.map(topicsOf));
+    return [...pools].filter((id) => !held.has(id));
   }
   /** What an open pays for: unheld, and not let go of by a paying socket within the minute. */
   openJoins(pools: Iterable<string>) {
@@ -1671,11 +1739,14 @@ class ChurnRun {
   }
   pay(tab: Tab, joins: readonly string[]) {
     this.payments.push(...joins.map(() => this.clock.at));
+    const credit = creditOf(tab);
     for (const id of joins) {
-      tab.paid.add(id);
+      if (credit.has(id)) {
+        tab.paid.add(id);
+      }
     }
   }
-  letGo(tab: Tab, pools: readonly string[]) {
+  letGo(tab: Tab, pools: Iterable<string>) {
     for (const id of pools) {
       if (tab.paid.delete(id)) {
         this.stamps.set(id, this.clock.at);
@@ -1725,9 +1796,11 @@ class ChurnRun {
     const sockets = this.harness.live.stats().sockets;
     tab.client.ws.close();
     await until(() => this.harness.live.stats().sockets === sockets - 1);
-    this.letGo(tab, tab.pools);
-    if (tab.pools.length) {
-      this.closedPools.push(tab.pools);
+    const credit = [...creditOf(tab)];
+    this.letGo(tab, credit);
+    if (credit.length) {
+      // Reopened as rows, cue pools included, up to an open's 24.
+      this.closedPools.push(credit.slice(0, 24));
     }
   }
   /** A `set` drops what it no longer wants first, so the socket keeps only that if it is refused. */
@@ -1736,24 +1809,41 @@ class ChurnRun {
       this.random() < 0.3 && this.closedPools.length
         ? this.pick(this.closedPools)
         : this.choosePools();
+    const cue = this.random() < 0.4 ? this.pick(CUE_COINS) : undefined;
     tab.sets.push(this.clock.at);
+    const kept = {
+      pools: tab.pools.filter((id) => next.includes(id)),
+      ...(cue && cue === tab.cue ? { cue } : {}),
+    };
+    const keptCredit = creditOf(kept);
     this.letGo(
       tab,
-      tab.pools.filter((id) => !next.includes(id)),
+      [...creditOf(tab)].filter((id) => !keptCredit.has(id)),
     );
-    tab.pools = tab.pools.filter((id) => next.includes(id));
+    tab.pools = kept.pools;
+    tab.cue = kept.cue;
     const added = next.filter((id) => !tab.pools.includes(id));
-    const joins = this.unheld(added);
+    const keptTopics = topicsOf(kept);
+    const joins = this.unheld(
+      [...topicsOf({ pools: next, cue })].filter((id) => !keptTopics.has(id)),
+    );
     let reason: string | undefined;
     if (this.crowded(added)) {
       reason = "per_ip";
     } else if (this.overBudget(joins)) {
       reason = "churn";
     }
-    const answer = await set(tab.client, tab.sets.length, next);
+    const answer = await set(
+      tab.client,
+      tab.sets.length,
+      next,
+      cue ? [cue] : [],
+      cue ? { trade_cues: true } : {},
+    );
     assert.equal(answer.reason, reason, this.where("set"));
     if (answer.ok) {
       tab.pools = next;
+      tab.cue = cue;
       this.pay(tab, joins);
     }
   }
