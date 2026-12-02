@@ -1,0 +1,92 @@
+import { z } from "zod";
+
+import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
+import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
+import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+
+/**
+ * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
+ * columns of Blast coins picked by bonding progress (Jose's ruling,
+ * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each.
+ *
+ * - `new`: live curves under `APP_HOME_PROGRESS_CUT_BPS`, newest launch first,
+ *   taken from Discover's New: only launches of the last 7 days
+ *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
+ *   so a busy week can leave an older low curve out.
+ * - `graduating`: live curves at or over the cut, and curves ready to
+ *   migrate, highest progress first (fill alone; trading does not reorder).
+ * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
+ *   Trending score (`sort=relevant`) for the window.
+ *
+ * Curves in neither curve column: a curve in its opening round (its price is
+ * not public until the round closes), a curve whose graduation target is
+ * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
+ * (target or market cap under the dust line, as Discover's Graduating).
+ * Graduating reads the 40 fullest curves and keeps 20 after the dust test,
+ * so it ends short of 20 only when fewer than 20 of those 40 pass.
+ *
+ * No presale not trading yet appears; a coin whose presale finished and
+ * migrated is a normal coin in `graduated`. Each row is a Discover
+ * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
+ *
+ * Top-10 holder share and dev share are not on this read: the browser takes
+ * them from the indexer's `coin_stats.health` frame (blast-infra 1a).
+ *
+ * `clock_ms` and `as_of` are those of the oldest of the three reads behind
+ * the columns, so no column is newer than the stamp says.
+ *
+ * Public and the same for every caller: a 200 is cached
+ * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
+ * as of the read; the browser reads again when the tab opens or the window
+ * changes. Answers 404 while the web's `BLAST_V2_UI` flag is off.
+ */
+export const APP_HOME_ROUTE = "GET /api/app/home";
+export const APP_HOME_PATH = "/api/app/home";
+export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
+/** The bonding progress (basis points) that moves a live curve from New to Graduating: 40 %. */
+export const APP_HOME_PROGRESS_CUT_BPS = 4_000;
+export const APP_HOME_COLUMN_ROWS = 20;
+export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
+export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
+
+/** The app Home path for a window; the default window is left out so equal views share one URL. */
+export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): string {
+  return window === APP_HOME_DEFAULT_WINDOW ? APP_HOME_PATH : `${APP_HOME_PATH}?window=${window}`;
+}
+
+const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
+const httpsUrlSchema = z.string().regex(new RegExp("^https://\\S{1,2040}$", "u"));
+
+export const appHomeLinksSchema = z.strictObject({
+  x: z.xor([z.null(), httpsUrlSchema]),
+  telegram: z.xor([z.null(), httpsUrlSchema]),
+  website: z.xor([z.null(), httpsUrlSchema]),
+}).describe("The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none.");
+
+/** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
+export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
+
+export const appHomeCoinSchema = homeCoinSchema.extend({
+  activity: appHomeActivitySchema,
+  market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
+  volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
+  last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one."),
+  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
+  known_deployer: z.boolean(),
+  links: appHomeLinksSchema,
+});
+
+export const appHomeSchema = z.strictObject({
+  window: z.enum(HOME_WINDOWS),
+  clock_ms: feedItemDefinitions.millis,
+  as_of: socialAsOfSchema,
+  columns: z.strictObject({
+    new: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
+    graduating: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
+    graduated: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
+  }),
+}).describe("GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.");
+
+export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
+export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
+export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

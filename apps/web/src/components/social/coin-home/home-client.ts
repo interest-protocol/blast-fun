@@ -22,7 +22,7 @@ import {
   type HomeQuery,
   type HomeThreadPage,
   type HomeTradersPage,
-  type HomeWindow,
+  type HomeV1Window,
 } from "@blast/core/web/contracts/home.ts";
 
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
@@ -65,17 +65,17 @@ export async function readSaleCoins(ids: readonly string[]) {
   return (await fetchHomeCoins(ids, HOME_DEFAULT_WINDOW, AbortSignal.timeout(SALE_LOOKUP_MS), 1)).coins;
 }
 
-export function fetchHomeCoins(presaleIds: readonly string[], window: HomeWindow, signal?: AbortSignal, holderLimit?: number, marketDetails = false): Promise<HomeCoinsByIds> {
+export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, marketDetails = false): Promise<HomeCoinsByIds> {
   const path = socialHomeCoinsPath(presaleIds, window, holderLimit);
   return readHomeJson<HomeCoinsByIds>(marketDetails ? withHomeMarketDetails(path) : path, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
 }
 
-export function fetchHomeTraders(window: HomeWindow, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
+export function fetchHomeTraders(window: HomeV1Window, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
   return readHomeJson<HomeTradersPage>(socialHomeTradersPath(window, query), "The traders", homeTradersPageReadSchema, signal);
 }
 
 /** One coin's thread by its key (`homeCoinKey`): a presale id or a curve coin's type. */
-export function fetchHomeThread(coinKey: string, window: HomeWindow, cursor: string | null, signal?: AbortSignal, options?: Readonly<{ at?: number; exactTradeUsd?: boolean; minTradeUsd?: number }>): Promise<HomeThreadPage> {
+export function fetchHomeThread(coinKey: string, window: HomeV1Window, cursor: string | null, signal?: AbortSignal, options?: Readonly<{ at?: number; exactTradeUsd?: boolean; minTradeUsd?: number }>): Promise<HomeThreadPage> {
   return readHomeJson<HomeThreadPage>(socialHomeActivityPath(coinKey, window, cursor, options?.at, options?.exactTradeUsd, options?.minTradeUsd), "The activity", homeThreadPageReadSchema, signal);
 }
 
@@ -115,7 +115,7 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
 }
 
 /** The Watchlist's items by their saved ids (at most 50 per read; the page chunks). */
-export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeWindow, holderLimit?: number, marketDetails = false) {
+export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, marketDetails = false) {
   const key = queryKeys.home.coins(window, presaleIds, holderLimit);
   return queryOptions({
     queryKey: marketDetails ? [...key, "rolling_market_details"] : key,
@@ -146,7 +146,7 @@ export function homeSaleRowQuery(presaleId: string) {
 }
 
 /** Global PnL since launch, searched and paginated by the server. */
-export function tradersQuery(window: HomeWindow, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY) {
+export function tradersQuery(window: HomeV1Window, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY) {
   return queryOptions({
     queryKey: queryKeys.home.traders(socialHomeTradersPath(window, query)),
     queryFn: ({ signal }) => fetchHomeTraders(window, signal, query),
@@ -180,7 +180,7 @@ async function followingRead<Mode extends HomeFollowingResponse["mode"]>(getAcce
 }
 
 /** The viewer's Following source: every coin a followed account touched in the window, one page at a time. */
-export function followingCoinsQuery(getAccessToken: Token, scope: string, window: HomeWindow, page: number, limit: number, marketDetails = false) {
+export function followingCoinsQuery(getAccessToken: Token, scope: string, window: HomeV1Window, page: number, limit: number, marketDetails = false) {
   const key = queryKeys.me.home.following(scope, window, page, limit);
   return queryOptions({
     queryKey: marketDetails ? [...key, "rolling_market_details"] : key,
@@ -193,7 +193,7 @@ export function followingCoinsQuery(getAccessToken: Token, scope: string, window
 }
 
 /** The followed participation of the sales on screen, in one read per batch. */
-export function followingPreviewQuery(getAccessToken: Token, scope: string, window: HomeWindow, presaleIds: readonly string[]) {
+export function followingPreviewQuery(getAccessToken: Token, scope: string, window: HomeV1Window, presaleIds: readonly string[]) {
   return queryOptions({
     queryKey: queryKeys.me.home.preview(scope, window, presaleIds),
     queryFn: ({ signal }): Promise<FollowingPreview> => followingRead(getAccessToken, { mode: "preview", window, presale_ids: presaleIds }, "preview", signal),
@@ -203,7 +203,7 @@ export function followingPreviewQuery(getAccessToken: Token, scope: string, wind
 }
 
 /** The tape: the newest events by people the viewer follows, across every coin. */
-export function followingTapeQuery(getAccessToken: Token, scope: string, window: HomeWindow) {
+export function followingTapeQuery(getAccessToken: Token, scope: string, window: HomeV1Window) {
   return queryOptions({
     queryKey: queryKeys.me.home.tape(scope, window),
     queryFn: ({ signal }): Promise<FollowingTape> => followingRead(getAccessToken, { mode: "tape", window }, "tape", signal),

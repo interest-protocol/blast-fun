@@ -142,17 +142,30 @@ export function withHomeDiscoverDetails(path: string): string {
   return `${withHomeMarketDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
 }
 
-/** The activity window every count, total and preview is scoped to. */
-export const HOME_WINDOWS = ["1h", "24h"] as const;
+/**
+ * The activity window every count, total and preview is scoped to. Only the
+ * app Home (`APP_HOME_PATH`) accepts `5m` and `6h`; every `/api/social/home`
+ * read and its page schemas accept `HOME_V1_WINDOWS` only.
+ */
+export const HOME_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindow = (typeof HOME_WINDOWS)[number];
-export const HOME_DEFAULT_WINDOW: HomeWindow = "24h";
 export const HOME_WINDOW_MS: Readonly<Record<HomeWindow, number>> =
-  Object.freeze({ "1h": 3_600_000, "24h": 86_400_000 });
+  Object.freeze({ "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 });
+/** The windows the social Home reads accept. */
+export const HOME_V1_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeWindow[];
+export type HomeV1Window = (typeof HOME_V1_WINDOWS)[number];
+export const HOME_DEFAULT_WINDOW: HomeV1Window = "24h";
 
-export const homeWindowSchema = z.enum(HOME_WINDOWS);
+/** A social Home read's `window` (`HOME_V1_WINDOWS`). */
+export const homeV1WindowSchema = z.enum(HOME_V1_WINDOWS);
 
+export function isHomeV1Window(value: unknown): value is HomeV1Window {
+  return homeV1WindowSchema.safeParse(value).success;
+}
+
+/** The app Home's `window` (`HOME_WINDOWS`). */
 export function isHomeWindow(value: unknown): value is HomeWindow {
-  return homeWindowSchema.safeParse(value).success;
+  return (HOME_WINDOWS as readonly unknown[]).includes(value);
 }
 
 /**
@@ -362,7 +375,7 @@ export const HOME_TRADERS_DEFAULT_QUERY: HomeTradersQuery = {
 export const SOCIAL_HOME_TRADERS_ROUTE = "GET /api/social/home/traders";
 export const SOCIAL_HOME_TRADERS_PATH = "/api/social/home/traders";
 export function socialHomeTradersPath(
-  window: HomeWindow,
+  window: HomeV1Window,
   query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY,
 ): string {
   const params = new URLSearchParams({
@@ -423,8 +436,11 @@ export type HomeQuery = Readonly<{
   /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on `sort=relevant` only, so other orders keep one URL. */
   presales?: boolean;
 }>;
+/** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
+export type HomeV1Query = HomeQuery & Readonly<{ window: HomeV1Window }>;
 
-export const HOME_DEFAULT_QUERY: HomeQuery = Object.freeze({
+
+export const HOME_DEFAULT_QUERY: HomeV1Query = Object.freeze({
   window: HOME_DEFAULT_WINDOW,
   sort: HOME_DEFAULT_SORT,
   stage: "all",
@@ -477,7 +493,7 @@ function setPageParams(params: URLSearchParams, query: Partial<HomeQuery>) {
 /** `GET /api/social/home/coins` for these sales (order kept). */
 export function socialHomeCoinsPath(
   presaleIds: readonly string[],
-  window: HomeWindow,
+  window: HomeV1Window,
   holderLimit?: number,
 ): string {
   const params = new URLSearchParams();
@@ -491,7 +507,7 @@ export function socialHomeCoinsPath(
 /** `GET /api/social/home/activity` for one coin: a sale's by its presale id, a curve coin's by its type. */
 export function socialHomeActivityPath(
   coinKey: string,
-  window: HomeWindow,
+  window: HomeV1Window,
   cursor: string | null = null,
   at?: number,
   exactTradeUsd = false,

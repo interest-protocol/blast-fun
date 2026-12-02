@@ -14,7 +14,7 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 
-import { HOME_LAUNCHED_AGES, HOME_NEW_AGES, HOME_NEW_DEFAULT_AGE, HOME_ROWS_CHOICES, HOME_SOURCES, HOME_WINDOWS, isHomeNewAge, type HomeNewAge, type HomeSource } from "@blast/core/web/contracts/home.ts";
+import { HOME_LAUNCHED_AGES, HOME_NEW_AGES, HOME_NEW_DEFAULT_AGE, HOME_ROWS_CHOICES, HOME_SOURCES, HOME_V1_WINDOWS, isHomeNewAge, type HomeNewAge, type HomeSource } from "@blast/core/web/contracts/home.ts";
 
 import styles from "./CoinHome.module.css";
 import { HOME_SECTIONS_MENU_ID, type SectionChange } from "./HomeSections";
@@ -86,7 +86,7 @@ type ViewProps = Readonly<{ state: HomeViewState; onChange: (next: HomeViewState
 
 /** The window (1h, 24h), which applies to every section. */
 export function WindowPick({ state, onChange, size }: Readonly<{ state: HomeViewState; onChange: (next: HomeViewState) => void; size?: ControlSize }>) {
-  return <Pick label="Activity window" labels={WINDOW_LABELS} onPick={(window) => onChange({ ...state, window })} options={HOME_WINDOWS} size={size} value={state.window} />;
+  return <Pick label="Activity window" labels={WINDOW_LABELS} onPick={(window) => onChange({ ...state, window })} options={HOME_V1_WINDOWS} size={size} value={state.window} />;
 }
 
 /** Customize Home's glyph (the Main board's sliders), the chip's 18px, in the current colour. */
@@ -181,7 +181,7 @@ export function CoinsListControls({ state, onChange }: ViewProps) {
       {sorts.map(key => <option key={key} value={key}>{SORT_LABELS[key]}</option>)}
     </SelectField></label> : null}
     <label>Activity window<SelectField aria-label="Activity window" value={state.window} onChange={event => onChange({ ...state, window: event.target.value as HomeViewState["window"] })}>
-      {HOME_WINDOWS.map(key => <option key={key} value={key}>{WINDOW_LABELS[key]}</option>)}
+      {HOME_V1_WINDOWS.map(key => <option key={key} value={key}>{WINDOW_LABELS[key]}</option>)}
     </SelectField></label>
     {discover ? <>
       <label>Participants<SelectField aria-label="Participants" value={state.minParticipants} onChange={event => onChange({ ...state, minParticipants: Number(event.target.value) })}>

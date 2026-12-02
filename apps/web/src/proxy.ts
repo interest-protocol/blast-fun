@@ -4,7 +4,7 @@ import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { CANONICAL_REDIRECT_MAX_AGE, canonicalHostRedirect } from "@blast/core/lib/site-origin.ts";
 import { presaleConnectSources } from "#web/components/presale/config.ts";
 import { bridgeConnectSources } from "#web/components/social/bridge/bridge-config.ts";
-import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
+import { isBlastExperienceEnabled, isBlastV2UiEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import {
   decideMissionControlRoute,
@@ -236,6 +236,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
     request.nextUrl.pathname,
     isBlastExperienceEnabled(),
     isSocialEnabled(),
+    isBlastV2UiEnabled(),
   );
   if (decision === "not-found") {
     return applyBrowserSecurity(notFound(request.nextUrl.pathname), nonce);
