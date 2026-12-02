@@ -84,53 +84,64 @@ export function createRedisConnection(
     if (Date.now() < retryAt) throw new RedisBackoff();
     if (!connecting) {
       connectionEpoch++;
-      client = createClient({
+      connecting = open().finally(() => {
+        connecting = undefined;
+      });
+    }
+    await connecting;
+    if (!client?.isReady) {
+      if (discard(client)) retryAt = Date.now() + 1_000;
+      throw new Error("Redis connection is unavailable.");
+    }
+    return client;
+  }
+
+  // Assigns `client` before its first await, so concurrent callers share one attempt.
+  async function open() {
+    let opening: ReturnType<typeof createClient> | undefined;
+    try {
+      opening = client = createClient({
         url: connectionUrl,
         socket: { connectTimeout: 2_500, reconnectStrategy: false },
         disableOfflineQueue: true,
         commandsQueueMaxLength: 128,
       });
       // Redis errors can contain hostnames or credentials. Record a fixed label only.
-      client.on("error", () =>
+      opening.on("error", () =>
         recordMetric("redis.connection", { purpose, outcome: "error" }),
       );
-      const opening = client;
-      connecting = boundedRedisOperation(
-        opening,
-        () => opening.connect(),
-        2_500,
-      )
-        .then(async () => {
-          if (purpose !== "cache") {
-            await verifyQuotaStorage(
-              {
-                execute: (args) =>
-                  boundedRedisOperation(
-                    opening,
-                    () => opening.sendCommand(args),
-                    500,
-                  ),
-              },
-              new URL(connectionUrl).protocol === "rediss:",
-            );
-          }
-        })
-        .catch(() => {
-          recordMetric("redis.connection", {
-            purpose,
-            outcome: "connect_failed",
-          });
-          if (opening.isOpen) opening.destroy();
-          retryAt = Date.now() + 1_000;
-          throw new Error("Redis connection failed.");
-        })
-        .finally(() => {
-          connecting = undefined;
-        });
+      const active = opening;
+      await boundedRedisOperation(active, () => active.connect(), 2_500);
+      if (purpose !== "cache") {
+        await verifyQuotaStorage(
+          {
+            execute: (args) =>
+              boundedRedisOperation(
+                active,
+                () => active.sendCommand(args),
+                500,
+              ),
+          },
+          new URL(connectionUrl).protocol === "rediss:",
+        );
+      }
+    } catch {
+      recordMetric("redis.connection", { purpose, outcome: "connect_failed" });
+      discard(opening);
+      retryAt = Date.now() + 1_000;
+      throw new Error("Redis connection failed.");
     }
-    await connecting;
-    if (!client?.isReady) throw new Error("Redis connection is unavailable.");
-    return client;
+  }
+
+  // Never reuse a client after a transport failure, even one that still reports ready:
+  // it would fail every later command at once and never reconnect.
+  // Returns whether it was the current client, so a stale failure cannot delay a newer one.
+  function discard(stale: ReturnType<typeof createClient> | undefined) {
+    if (!stale) return false;
+    stale.destroy();
+    if (client !== stale) return false;
+    client = undefined;
+    return true;
   }
 
   // Requests retain the same cold-start promise; ready connections need no PING.
@@ -151,16 +162,19 @@ export function createRedisConnection(
   ): never {
     const failure = redisCommandFailure(error);
     // Only bounded indices and fixed labels: never Redis messages or subject keys.
-    recordMetric("redis.command", { purpose, ...failure });
+    // Class names are fixed labels; many node-redis errors are all named "Error".
+    recordMetric("redis.command", {
+      purpose,
+      ...failure,
+      ...(failure.outcome === "unavailable" && {
+        errorClass: error instanceof Error ? error.constructor.name : typeof error,
+      }),
+    });
     if (error instanceof ErrorReply && failure.outcome !== "replica_or_down") {
       if (failure.outcome === "script_missing") throw new RedisScriptMissing();
       throw new Error("Redis command refused.");
     }
-    // A dead socket must not accumulate timed-out reply waiters indefinitely.
-    if (ready) {
-      if (ready.isOpen) ready.destroy();
-      retryAt = Date.now() + 1_000;
-    }
+    if (discard(ready)) retryAt = Date.now() + 1_000;
     throw new Error("Redis operation unavailable.");
   }
 
@@ -222,7 +236,7 @@ export function createRedisConnection(
     executeAtEpoch: (arguments_: string[], epoch: number) =>
       execute(arguments_, epoch),
     close() {
-      if (client?.isOpen) client.destroy();
+      client?.destroy();
     },
   };
 }
@@ -236,7 +250,7 @@ function boundedRedisOperation<T>(
   let timer: ReturnType<typeof setTimeout>;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      if (client.isOpen) client.destroy();
+      client.destroy();
       reject(new Error("Redis deadline exceeded."));
     }, timeoutMs);
   });
