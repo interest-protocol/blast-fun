@@ -163,8 +163,7 @@ before/after evidence when shared styles affect them.
 
 The owner also requested the Apple design skill (materials, accessibility,
 typography and hierarchy) and the Emil design engineering skill (restraint
-in the frame only,
-responsive controls, purposeful motion and review craft). Apply those principles
+in the frame only, responsive controls, purposeful motion and review craft). Apply those principles
 to the existing product; the image is not a specification for a circular amount
 input, a new payment interaction, financial copy or an animation library.
 

@@ -9,7 +9,7 @@ Every Blast screen is **composed** from one library in `apps/web/src/components/
 
 The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.
 
-**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill](../../../../../.agents/skills/trader-arcade/SKILL.md): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
+**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill (workspace)](../../../../../.agents/skills/trader-arcade/SKILL.md): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
 
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 
@@ -21,8 +21,7 @@ Treat a trading header as one information hierarchy. Put identity, address and u
 
 
 Before designing a new or substantially changed screen, inspect at least two leading
-products for the same task. For trading, inspect at least two leading trading
-products; record any inaccessible surface instead of claiming it was checked. Use the
+products for the same task (for trading, two leading trading products); record any inaccessible surface instead of claiming it was checked. Use the
 browser, not remembered screenshots. Match viewport, theme, timeframe, units and
 candle density; explicitly record unavailable assets or incomparable data.
 
@@ -64,7 +63,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
 
 ## Layers
 
-Pages sit on shared parts: tokens, then Base UI behaviour, then components (`blast-ui/`), then blocks (`blast-ui/blocks/`, trading parts such as a coin row or Quick buy), then screens (`social/<page>/`).
+Pages sit on shared parts: tokens, then Base UI behaviour, then components (`blast-ui/`), then blocks (`blast-ui/blocks/`, from plan step 3; trading parts such as a coin row or Quick buy), then screens (`social/<page>/`).
 
 - **Imports go down only.** A layer never imports a layer above it. A screen never imports another screen's folder; if it wants to, the part is a block that has not been promoted yet.
 - **Blocks do not fetch.** A block takes a view model and callbacks. Live hooks stay in the screen and pass figures down, so each screen makes one live read.
