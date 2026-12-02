@@ -52,6 +52,16 @@ export class HomeLaneFeed {
     this.#onStale?.(stale);
   }
 
+  #seen(): void {
+    this.#seenAt = Date.now();
+    this.#setStale(false);
+  }
+
+  /** No readable key this poll: stale once none has been read for `HOME_LANES_FRESH_MS` (from start, at first). */
+  #age(): void {
+    if (Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
+  }
+
   stop(): void {
     this.#stopped = true;
     clearTimeout(this.#timer);
@@ -65,18 +75,22 @@ export class HomeLaneFeed {
       if (this.#stopped) return;
       // The key lapsed, or was never written: the publisher has not written for `HOME_LANES_FRESH_MS`.
       if (typeof json !== "string" || !json) return this.#setStale(true);
-      this.#seenAt = Date.now();
-      this.#setStale(false);
-      if (json === this.#latest?.json) return;
-      const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
-      // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
-      const latest = this.#latest?.snapshot;
-      if (!result.success || (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms)) return;
-      this.#latest = { json, snapshot: result.data };
-      this.#listener?.(result.data);
+      if (json !== this.#latest?.json) {
+        const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
+        // An unreadable key counts as no publisher: it ages like a Redis error.
+        if (!result.success) return this.#age();
+        this.#seen();
+        // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
+        const latest = this.#latest?.snapshot;
+        if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return;
+        this.#latest = { json, snapshot: result.data };
+        this.#listener?.(result.data);
+        return;
+      }
+      this.#seen();
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
-      if (Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
+      this.#age();
     } finally {
       if (!this.#stopped) this.#timer = setTimeout(() => void this.#poll(), this.#pollMs).unref();
     }
