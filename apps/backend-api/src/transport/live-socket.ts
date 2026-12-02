@@ -15,7 +15,10 @@ import {
   marketStreamPriceCoins,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
-import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import {
+  APP_HOME_COLUMNS,
+  type AppHomeColumn,
+} from "@blast/core/modules/social/contracts/app-home.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
@@ -247,7 +250,10 @@ function liveSocketQueryForSite(url: URL, rankAllowed: boolean): Query {
 }
 
 /** The lanes held now that the next set keeps, in the held order. */
-const lanesKept = (held: readonly AppHomeColumn[] | undefined, next: readonly AppHomeColumn[] | undefined) => {
+const lanesKept = (
+  held: readonly AppHomeColumn[] | undefined,
+  next: readonly AppHomeColumn[] | undefined,
+) => {
   const kept = (held ?? []).filter((lane) => next?.includes(lane));
   return kept.length ? { homeLanes: kept } : {};
 };
@@ -257,8 +263,10 @@ const homeLaneList = (value: unknown): value is AppHomeColumn[] =>
   value.length <= APP_HOME_COLUMNS.length &&
   new Set(value).size === value.length &&
   value.every((lane) => APP_HOME_COLUMNS.includes(lane));
-const sameLanes = (a: readonly AppHomeColumn[] | undefined, b: readonly AppHomeColumn[] | undefined) =>
-  (a ?? []).join() === (b ?? []).join();
+const sameLanes = (
+  a: readonly AppHomeColumn[] | undefined,
+  b: readonly AppHomeColumn[] | undefined,
+) => (a ?? []).join() === (b ?? []).join();
 
 const SET_KEYS = ["op", "seq", "pools", "price_coins", "presale"].sort().join();
 const strings = (value: unknown): value is string[] =>
@@ -540,7 +548,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       presale: next.presale === data.presale ? data.presale : null,
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
-      ...(lanesKept(data.homeLanes, next.homeLanes)),
+      ...lanesKept(data.homeLanes, next.homeLanes),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };

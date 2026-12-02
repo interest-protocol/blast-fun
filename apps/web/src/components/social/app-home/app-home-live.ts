@@ -196,7 +196,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: at, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: s.t, to_ms: s.t, ...NO_ACTIVITY },
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
-    market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: null, progress_bps: s.p, known_deployer: false,
+    market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
   } as AppHomeCoin;
 }
@@ -213,6 +213,7 @@ function fresherRow(row: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): A
     holders_as_of_ms: s.h === null ? row.holders_as_of_ms : s.t, progress_bps: s.p ?? row.progress_bps,
     // The lane carries no price: `price_usd` and its time stay the read's.
     volume_usd: s.w[window]?.[0] ?? row.volume_usd,
+    last_trade_ms: s.a !== undefined && s.a > (row.last_trade_ms ?? -1) ? s.a : row.last_trade_ms,
   };
 }
 

@@ -24,7 +24,7 @@ import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { useRankMotion } from "../coin-home/use-rank-motion";
 import { appHomeQuery } from "./app-home-client";
-import { heldLane, laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board } from "./app-home-live";
+import { heldLane, laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board, type LiveStats } from "./app-home-live";
 import {
   activeFilters, appHomePrefsCookieLine, COLUMN_FILTER_FIELDS, filterColumn, hotKeys, HOLDER_CHOICES, liveFigures,
   MARKET_CAP_CHOICES, NO_FILTERS, PROGRESS_CHOICES, VOLUME_CHOICES, WITHIN_CHOICES,
@@ -62,6 +62,7 @@ function writePrefs(prefs: AppHomePrefs) {
 
 /** How often the read refetches while the stream is down or stale (ours: the stream is the live path; this only keeps a stuck tab moving). */
 const STUCK_REFETCH_MS = 30_000;
+const NO_STATS: LiveStats = new Map();
 /** How long "Live" shows after the stream comes back. */
 const BACK_MS = 2_000;
 /** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
@@ -177,11 +178,17 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools(data !== undefined && laneless, boardRef, prefs.window);
   const live = laneless ? pools : lanesLive;
-  const stats = useMemo(() => laneless ? pools.stats : laneStats(lanesLive.views), [laneless, lanesLive.views, pools.stats]);
+  // While the lanes are down or stale, the 30 s recovery read is the board: kept lanes would hide its coins.
+  const lanesUp = !laneless && lanesLive.health === "live";
+  const stats = useMemo(() => {
+    if (laneless) return pools.stats;
+    return lanesUp ? laneStats(lanesLive.views) : NO_STATS;
+  }, [laneless, lanesUp, lanesLive.views, pools.stats]);
   const board = useMemo(() => {
     if (!data) return null;
-    return laneless ? liveBoard(data.columns, pools.launches, stats) : liveBoard(laneBoard(data.columns, lanesLive.views, prefs.window), [], stats);
-  }, [data, laneless, lanesLive.views, pools.launches, prefs.window, stats]);
+    if (laneless) return liveBoard(data.columns, pools.launches, stats);
+    return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, prefs.window) : data.columns, [], stats);
+  }, [data, laneless, lanesUp, lanesLive.views, pools.launches, prefs.window, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
   if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
   const streamWord = useStreamWord(live.health, () => void read.refetch());

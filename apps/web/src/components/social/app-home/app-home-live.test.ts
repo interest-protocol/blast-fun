@@ -80,6 +80,11 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(row.quote.symbol, "SUI");
   assert.equal(row.market_cap_usd, "5.00");
   assert.equal(row.volume_usd, "7.00");
+  assert.equal(row.known_deployer, false);
+  assert.equal(row.last_trade_ms, null);
+  const known = laneRowOf(laneCoin(4, 0, { kd: 1, s: stat({ k: 0, a: NOW - 5 }) }), "1h")!;
+  assert.equal(known.known_deployer, true, "the read's known deployer rides the lane, so the filter keeps it");
+  assert.equal(known.last_trade_ms, NOW - 5, "and its last trade, for the traded-within filter");
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
 });

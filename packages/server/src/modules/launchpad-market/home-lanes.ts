@@ -6,7 +6,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
-  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
   type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -97,15 +97,22 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
-const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w]);
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w, stat.a]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
 
-/** The read's numbers under the stream's: a streamed coin keeps its own, and takes from the read only what it lacks. */
+/**
+ * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
+ * what it lacks, unless the read is newer (its pool no longer streams): then the read's numbers win,
+ * under the stream's checkpoint so a tab's merge still takes them.
+ */
 function withRead(current: HomeLaneStat, read: HomeLaneStat): HomeLaneStat {
   if (current.k === 0) return read;
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w } };
+  if (read.t > current.t) {
+    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w: { ...current.w, ...read.w }, ...lastTrade(current.a, read.a) };
+  }
+  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
 
 /**
@@ -121,6 +128,10 @@ export class HomeLanes {
   readonly #flushMs: number;
   #pools = "";
   #timer?: ReturnType<typeof setInterval>;
+  /** The last discovery page that came before New first loaded: replayed once it does. */
+  #earlyLaunches?: { rows: readonly DiscoveryRow[]; atMs: number };
+  /** Launch keys at New's `newestBorn`: another launch at the same time still joins, these do not again. */
+  #bornAtNewest = new Set<string>();
 
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
     this.#onPools = onPools;
@@ -180,6 +191,9 @@ export class HomeLanes {
   apply(snapshot: HomeLanesSnapshot): void {
     for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms);
     this.#syncPools();
+    const early = this.#earlyLaunches;
+    this.#earlyLaunches = undefined;
+    if (early) this.launches(early.rows, early.atMs);
   }
 
   /** A `coin_stats` frame from a held pool: each lane holding the coin takes it when it is newer. */
@@ -211,11 +225,16 @@ export class HomeLanes {
   /** The discovery stream's New page: a launch newer than every coin in New joins it at once. */
   launches(rows: readonly DiscoveryRow[], atMs: number): void {
     const lane = this.#lanes.new;
-    if (!lane.loaded) return;
+    if (!lane.loaded) {
+      this.#earlyLaunches = { rows, atMs };
+      return;
+    }
     const fresh: number[] = [];
     for (const row of rows.toSorted((a, b) => a.createdAtMs - b.createdAtMs)) {
       const key = keyOf(row.coinType);
-      if (row.createdAtMs <= lane.newestBorn || lane.ids.has(key)) continue;
+      if (row.createdAtMs < lane.newestBorn || lane.ids.has(key)) continue;
+      // At the watermark, only a launch not already taken (and maybe pushed out since) joins.
+      if (row.createdAtMs === lane.newestBorn && this.#bornAtNewest.has(key)) continue;
       const coin = homeLaneLaunchOf(row, lane.next, atMs);
       if (!coin) continue;
       lane.next++;
@@ -223,7 +242,7 @@ export class HomeLanes {
       lane.coins.set(coin.i, coin);
       lane.launched.set(coin.i, row.createdAtMs);
       lane.added.add(coin.i);
-      lane.newestBorn = row.createdAtMs;
+      this.#bornAt(lane, row.createdAtMs, key);
       fresh.unshift(coin.i);
     }
     if (!fresh.length) return;
@@ -295,7 +314,15 @@ export class HomeLanes {
       window, [...kept, ...membership.order[window].map((index) => byIndex[index]!)].slice(0, APP_HOME_COLUMN_ROWS),
     ])) as Record<HomeWindow, number[]>;
     this.#setOrder(lane, order);
-    for (const coin of lane.coins.values()) lane.newestBorn = Math.max(lane.newestBorn, coin.born ?? 0);
+    for (const [key, id] of lane.ids) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
+  }
+
+  /** Moves the watermark up to `born`, and notes `key` as taken there. */
+  #bornAt(lane: Lane, born: number, key: string): void {
+    if (lane !== this.#lanes.new || born < lane.newestBorn) return;
+    if (born > lane.newestBorn) this.#bornAtNewest.clear();
+    lane.newestBorn = born;
+    this.#bornAtNewest.add(key);
   }
 
   /** The read's coins under their ids (new ones get the next), marked added or changed. */

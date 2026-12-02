@@ -413,6 +413,8 @@ export class MarketStreamRelay {
   #laneWanted: readonly string[] = [];
   readonly #lanePools = new Set<string>();
   #syncingLanes = false;
+  /** Lane demand changed while a lane pass ran: the pass runs again. */
+  #lanesDirty = false;
 
   constructor(
     connect: () => RelaySocket,
@@ -445,7 +447,9 @@ export class MarketStreamRelay {
     const requested = new Set([...pools, ...trackedCuePools(priceCoins, activity?.tradeCues)]);
     const added = [...requested].filter((pool) => !this.#topics.has(pool)).length;
     const addedCoins = trackedSwapCoins(priceCoins, activity).filter((coin) => !this.#coinSwaps.has(coin)).length;
-    return this.#topics.size + this.#coinSwaps.size + added + addedCoins <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
+    // Topics held only for the lanes give way to a client's (`#reclaimLaneTopics`).
+    const spare = this.#laneOnlyTopics(requested).length;
+    return this.#topics.size + this.#coinSwaps.size + added + addedCoins - spare <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
   }
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
@@ -461,7 +465,7 @@ export class MarketStreamRelay {
     const added = pools.filter((pool) => !this.#topics.has(pool));
     if (
       this.#clients.size >= this.#maxClients ||
-      this.#topics.size + this.#coinSwaps.size + added.length > B.maxTopics
+      this.#topics.size + this.#coinSwaps.size + added.length - this.#laneOnlyTopics(new Set(pools)).length > B.maxTopics
     )
       return publicErrorResponse(
         "service_unavailable",
@@ -485,14 +489,17 @@ export class MarketStreamRelay {
       sink,
       stop: () => {
         if (!this.#clients.delete(client)) return;
-        client.prices?.stop();
-        client.homeRank?.unsubscribe(client.sendHomeRank);
-        this.#setLanes(client, []);
-        this.#setDiscovery(client, false);
-        this.#leavePresale(client);
-        this.#releaseTopics(client, client.pools);
-        this.#setCues(client, []);
-        this.#setCoinSwaps(client, [], undefined);
+        // The lanes take freed topics once, after every pool, cue and swap hold is gone.
+        this.#holdingLanes(() => {
+          client.prices?.stop();
+          client.homeRank?.unsubscribe(client.sendHomeRank);
+          this.#setLanes(client, []);
+          this.#setDiscovery(client, false);
+          this.#leavePresale(client);
+          this.#releaseTopics(client, client.pools);
+          this.#setCues(client, []);
+          this.#setCoinSwaps(client, [], undefined);
+        });
         sink.close();
         if (!this.#clients.size) this.#disconnect();
       },
@@ -501,7 +508,10 @@ export class MarketStreamRelay {
     this.#setPrices(client, priceCoins);
     this.#joinPresale(client, presale);
     this.#send(client, event("status", { state: "connecting" }));
-    this.#joinTopics(client, pools);
+    this.#holdingLanes(() => {
+      this.#reclaimLaneTopics(added.length, new Set(pools));
+      this.#joinTopics(client, pools);
+    });
     this.#greetHints(client);
     this.#setDiscovery(client, discovery === true);
     const subscription = { stop: client.stop, set: (next: MarketSet) => this.#set(client, next) };
@@ -521,13 +531,44 @@ export class MarketStreamRelay {
   #set(client: Client, next: MarketSet): void {
     if (!this.#clients.has(client)) return;
     // `fits` counted this socket's own pools: topics it frees go to lane pools only after its own joins.
+    this.#holdingLanes(() => this.#setNow(client, next));
+  }
+
+  /** Runs `work` with lane pools held still, then gives them what is left once (unless an outer pass will). */
+  #holdingLanes(work: () => void): void {
     const syncing = this.#syncingLanes;
     this.#syncingLanes = true;
     try {
-      this.#setNow(client, next);
+      work();
     } finally {
       this.#syncingLanes = syncing;
       if (!syncing) this.#syncLanePools();
+    }
+  }
+
+  /** Topics held only for the lanes (no tab or cue holds them), but none of `except`. */
+  #laneOnlyTopics(except: ReadonlySet<string>): string[] {
+    const spare: string[] = [];
+    for (const pool of this.#lanePools) {
+      const topic = this.#topics.get(pool);
+      if (topic && !topic.clients.size && !topic.cueClients.size && !except.has(pool)) spare.push(pool);
+    }
+    return spare;
+  }
+
+  /**
+   * A tab's pools come before the lanes': frees lane-only topics, worst ranked first, until `need`
+   * new topics fit. The caller holds lane pools still, so a freed one is not taken straight back.
+   */
+  #reclaimLaneTopics(need: number, keep: ReadonlySet<string>): void {
+    const rank = new Map(this.#laneWanted.map((pool, index) => [pool, index]));
+    const spare = this.#laneOnlyTopics(keep).toSorted((a, b) => (rank.get(b) ?? Infinity) - (rank.get(a) ?? Infinity));
+    for (const pool of spare) {
+      if (this.#topics.size + this.#coinSwaps.size + need <= B.maxTopics) return;
+      const topic = this.#topics.get(pool)!;
+      this.#lanePools.delete(pool);
+      topic.lane = false;
+      this.#releaseEmptyTopic(pool, topic);
     }
   }
 
@@ -550,6 +591,8 @@ export class MarketStreamRelay {
     }
     const cuePools = trackedCuePools(next.priceCoins, next.tradeCues);
     const fresh = [...new Set([...added, ...cuePools])].filter((pool) => !this.#topics.has(pool));
+    const freshCoins = trackedSwapCoins(next.priceCoins, next).filter((coin) => !this.#coinSwaps.has(coin));
+    this.#reclaimLaneTopics(fresh.length + freshCoins.length, new Set([...added, ...cuePools]));
     this.#joinTopics(client, added);
     if (this.#clients.has(client)) this.#setCues(client, cuePools);
     if (this.#clients.has(client)) {
@@ -590,10 +633,18 @@ export class MarketStreamRelay {
    * releases them when none does. A pool a tab also holds stays for it.
    */
   #syncLanePools(): void {
-    if (this.#syncingLanes) return;
+    if (this.#syncingLanes) {
+      this.#lanesDirty = true;
+      return;
+    }
     this.#syncingLanes = true;
     try {
-      this.#syncLanePoolsNow();
+      // A release inside a pass can stop the last lane tab; the pass then runs again on the new demand.
+      for (let pass = 0; pass < 3; pass += 1) {
+        this.#lanesDirty = false;
+        this.#syncLanePoolsNow();
+        if (!this.#lanesDirty) break;
+      }
     } finally {
       this.#syncingLanes = false;
     }

@@ -63,7 +63,7 @@ type CurveStage = (typeof CURVE_STAGES)[number];
 /**
  * A coin's numbers: `k` checkpoint (0 when they come from the read), `t` when observed (ms), `l` curve
  * stage, `m` market cap USD, `c` 24 h move (bps), `h` holders, `p` bonding progress (bps), `w` each
- * window's [volume USD, move bps].
+ * window's [volume USD, move bps], `a` the newest trade (ms; the read's, a stream frame names none).
  */
 export const homeLaneStatSchema = z.strictObject({
   k: ms,
@@ -74,6 +74,7 @@ export const homeLaneStatSchema = z.strictObject({
   h: z.number().int().nonnegative().nullable(),
   p: z.number().int().min(0).max(10_000).nullable(),
   w: z.strictObject({ "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  a: ms.optional(),
 });
 export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
@@ -86,7 +87,7 @@ const quote = z.union([
 /**
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
  * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
- * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated.
+ * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  */
 export const homeLaneCoinSchema = z.strictObject({
   i: z.number().int().min(0).max(65_535),
@@ -95,6 +96,7 @@ export const homeLaneCoinSchema = z.strictObject({
   name: z.string().min(1).max(64),
   icon: z.string().max(256).regex(/^https:\/\/\S+$/).optional(),
   v: z.literal(1).optional(),
+  kd: z.literal(1).optional(),
   dec: z.number().int().min(0).max(18),
   x: z.string().min(1).max(32),
   venue: z.string().max(32),
@@ -172,14 +174,14 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
   return {
     i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
-    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}),
+    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}),
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
     born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
-      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] },
+      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
 }
@@ -273,9 +275,17 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     l: later(current.l, next.l),
     h: next.h ?? current.h,
     p: next.p ?? current.p,
+    c: next.c ?? current.c,
     m: next.m ?? current.m,
     w: { ...current.w, ...next.w },
+    ...lastTrade(current.a, next.a),
   };
+}
+
+/** The newer of two last-trade times, as a stat's `a` (absent when neither knows one). */
+export function lastTrade(a: number | undefined, b: number | undefined): { a?: number } {
+  const newest = Math.max(a ?? -1, b ?? -1);
+  return newest < 0 ? {} : { a: newest };
 }
 
 /** A curve lifecycle frame: the next stage after the last known (ready to migrate and migrated fill the ring). */
