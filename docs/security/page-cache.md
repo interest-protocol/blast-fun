@@ -242,7 +242,8 @@ pass or fail line per check and exits with the number of failures:
 - U1: a second anonymous request is served from the stored copy, with no nonce
   and no `Vary: Cookie`;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  keeps its nonce; the twin address (Home: `/shared-page/feed`) and its
+  `.rsc` payload answer 404 to a
   signed-in visitor; an anonymous
   request for the twin's `.rsc` gets the public flight data (pinned, so a Next
   upgrade that changes it shows);
@@ -257,9 +258,14 @@ pass or fail line per check and exits with the number of failures:
   reach a later visitor's copy, which stays `text/html`:
   once against a fresh copy, then once per header on a request that starts a
   rebuild (`STALE`), read back from the rebuilt copy (`HIT`). Pass the twin's
-  `--revalidate` if it is not 10. The rebuild pass needs a quiet site: another
-  visitor who starts the rebuild first fails the line, so on production read a
-  failed rebuild line by its `trigger=` value before treating it as a leak.
+  `--revalidate` if it is not 10. Each poisoned request is timed from the
+  copy's `age` to arrive just after it goes stale, and is retried up to three
+  times when another visitor starts the rebuild first; a line that still fails
+  with `trigger=HIT` and `leaked=false` lost that race, not a leak.
+
+A full run sends more requests than the production firewall allows one address
+per minute. The script waits out each firewall refusal (429 with
+`x-vercel-mitigated: deny`) and asks again, and the last line says how often.
 
 Before a family goes on, the releasing session runs it against the dev
 build's own `vercel.app` address (dev.blast.fun's password page answers
