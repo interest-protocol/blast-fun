@@ -188,20 +188,21 @@ async function rebuildWith(headers) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const probe = await page();
     // A clean read after an earlier poisoned try: a leak here ends the retries.
-    if (carries(probe) || !isPage(probe)) return probe;
+    if (carries(probe) || !isPage(probe)) return { trigger: probe, leaked: true };
     const age = Number(probe.response.headers.get("age") ?? Number.NaN);
     const wait = cache(probe.response) === "HIT" && Number.isFinite(age) ? Math.max(0, revalidate - age) + 0.5 : revalidate + 2;
     await sleep(wait * 1000);
     trigger = await page(headers);
-    if (cache(trigger.response) === "STALE" || carries(trigger)) return trigger;
+    if (cache(trigger.response) === "STALE" || carries(trigger)) break;
   }
-  return trigger;
+  return { trigger, leaked: carries(trigger) };
 }
 for (const [name, value] of Object.entries(poison)) {
-  const trigger = await rebuildWith({ [name]: value });
+  const rebuild = await rebuildWith({ [name]: value });
+  const { trigger } = rebuild;
   let clean;
   // Every clean read counts, not only the last: a visitor who got poison mid-rebuild is a leak.
-  let leaked = carries(trigger);
+  let leaked = rebuild.leaked;
   for (let poll = 0; poll < 4; poll += 1) {
     await sleep(2000);
     clean = await page();
