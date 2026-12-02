@@ -220,9 +220,10 @@ find than two.
 ### Composition: `render` on blocks, links stay links
 
 Base UI composes by a `render` prop and ships `useRender` so your own parts
-can do the same (Appendix A). `useRender` does not merge props by itself:
-the component combines its own props with the caller's through Base UI's
-`mergeProps` and passes refs as an array. Plan:
+can do the same (Appendix A). Per its docs, a
+component combines its own default props with the caller's through
+`mergeProps` before handing them to `useRender`, and `ref` takes one ref or
+an array; PR 5 follows the docs' example rather than assuming more. Plan:
 
 - Blocks whose root changes element by context (`CoinRow.Root`,
   `CoinCard.Root`) take `render` through `useRender`, so the coin page can
@@ -321,22 +322,26 @@ promote on a guess.
 
 ### First promotions
 
+Parts below are functions inside `app-home/AppHomeRow.tsx` (row, card,
+ring, figures, ⚡) and `app-home/QuickBuy.tsx` (menu, fields, footer).
+
 | Part today | Block | Needed by | Helpers to move |
 | --- | --- | --- | --- |
-| `AppHomeRow` (`AppHomeRow.tsx`) | `CoinRow` (Root, Mark, Name, Meta, Figures, Extra, Action) | Home, coin page (holders, similar coins), search, portfolio | `homeCoinHref`, `homeCoinKey`, `homeBuyRoute`, `tradeCoinOf` from `coin-home/home-model` (see note); `ringOf`, `changeText` and the `LiveFigures` type from `app-home-model`; `statKey` and `Trail` from `app-home-live`; `useSecondTick` from `use-home-live`. `Sparkline` (`charts/`) is used as layer 2; `SolidActivity` comes in through `CoinRow.Extra` |
+| `AppHomeRow` | `CoinRow` (Root, Mark, Name, Meta, Figures, Extra, Action) | Home, coin page (holders, similar coins), search, portfolio | `homeCoinHref`, `homeCoinKey`, `homeBuyRoute`, `tradeCoinOf` from `coin-home/home-model` (see note); `ringOf`, `changeText` and the `LiveFigures` type from `app-home-model`; `statKey` and `Trail` from `app-home-live`; `useSecondTick` from `use-home-live`. `Sparkline` (`charts/`) is used as layer 2; `SolidActivity` comes in through `CoinRow.Extra` |
 | `AppHomeCard` | `CoinCard` | Home grid, coin page "more coins" | as above |
 | `RingMark` | `BondingRing` | rows, cards, coin page header | `ringOf` |
 | `MarketCap`, `Change` + `usePriceTick` | `LiveFigure`, `Change` | every live number (ANS-6 headline, rows, portfolio) | `social/coin-home/use-price-tick.ts`, and the `HomeTrade` type it takes from `coin-home/use-home-prices` |
 | `QuickBuyButton` | `QuickBuyButton` | Home rows, coin page header | `quickBuyAction` and the `QuickBuy` / `QuickPay` types (`app-home-model`), `encodeTradeAction` (`coins/swap-model`) |
 | `QuickBuyMenu`, `QuickFields` | `QuickBuyMenu` | Home footer, coin page trade panel | `app-home-model` quick-buy constants; `coinFigure` (`coin-home/home-model`); balances come in as a prop, read by the screen from `useShellPortfolioContext` |
 | `QuickBuyFooter` | stays on Home | Home only | uses `QuickBuyMenu`; `pnlText` stays with it |
-| `PresaleMark` (`post/PostMedia`) | merge into `CoinMark` (its own PR, see step 4b) | every coin icon (15 files, mostly V1) | add `PresaleMark`'s sizes (72, 20) and `badge` to `CoinMark`; V1 captures before and after |
+| `PresaleMark` (`post/PostMedia`) | merge into `CoinMark` (its own PR, see step 4b) | every coin icon (11 files use it, mostly V1) | add `PresaleMark`'s sizes (72, 20) and `badge` to `CoinMark`; V1 captures before and after |
 
 Note on `coin-home/home-model.ts`: it imports from `post/`, `feed-ui/`,
-`home/` and `launchpad/discovery`. Moving `homeBuyRoute` and `tradeCoinOf`
-means splitting the pure route logic and its types out first (into
-`blocks/trade/quick-buy-model.ts` or `@blast/core`), leaving the screen
-imports behind. PR 3 starts with that split.
+`home/` and `launchpad/discovery`. `homeBuyRoute` and `tradeCoinOf` use only
+`@blast/core` and move as they are. `homeCoinHref` needs `presaleHref` from
+`feed-ui/shell-bridge-model`, so PR 3 starts by moving that link helper down
+(into `blocks/coin/` or `@blast/core`) with it, leaving the screen imports
+behind.
 
 Later candidates, promoted when their second user arrives: rank motion
 (`coin-home/use-rank-motion.ts`), buy pops and the tape dot, the stream
