@@ -1,6 +1,7 @@
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
+import { HomeLaneFeed } from "@blast/server/modules/launchpad-market/home-lanes.ts";
 import { committedDisplayPrices } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import { openActivitySocket } from "@blast/server/modules/social/activity/hint-runtime.ts";
@@ -20,6 +21,7 @@ export function createHintsServer(
   privateReplayRedis: OwnedRedis,
 ) {
   const homeRank = config.homeRankEnabled ? new HomeRankFeed(redis, config.namespace) : undefined;
+  const homeLanes = config.homeLanesEnabled ? new HomeLaneFeed(redis, config.namespace) : undefined;
   const expected = config.marketEnabled ? config.marketExpected : null;
   const options: BackendServerOptions = {
     ...config,
@@ -48,6 +50,7 @@ export function createHintsServer(
           redis: privateReplayRedis,
           homeRank,
           homeRankSiteOrigins: config.homeRankSiteOrigins,
+          homeLanes: homeLanes !== undefined,
           ingress: config.ingress,
           relay: processSingleton(
             "launchpad.market-stream",
@@ -57,6 +60,7 @@ export function createHintsServer(
                 expected,
                 committedDisplayPrices(expected),
                 config.maxHintStreams,
+                homeLanes,
               ),
           ),
           drainMs: config.streamDrainMs,
@@ -69,6 +73,7 @@ export function createHintsServer(
     readinessDependencies: HINTS_READINESS_DEPENDENCIES,
     drain() {
       homeRank?.stop();
+      homeLanes?.stop();
       stopped ??= runtime.drain().finally(() => {
         redis.close();
         privateReplayRedis.close();

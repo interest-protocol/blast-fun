@@ -123,6 +123,26 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     observeMetric("social.home_discover_base", { window, outcome: built ? "built" : "reused" }, { sampleRate: READ_STEP_SAMPLE_RATE });
     return value;
   };
+  /**
+   * The app Home (`contracts/app-home.ts`): three bases of the window (New,
+   * the app's Graduating, the whole list), cached like Discover's, and one
+   * answer per window and visibility for the fleet. The flags match the web
+   * Discover's, so a 1h or 24h New base is shared with it.
+   */
+  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"]): readonly [string, ReadLoad<AppHome>] => {
+    const ctxRead: HomeReadContext = {
+      nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
+      includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
+      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false,
+    };
+    const load: ReadLoad<AppHome> = async (readAt) => {
+      const db = database();
+      const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
+    };
+    const key = JSON.stringify([window, hiddenKinds]);
+    return [key, sharedLoad(dependencies.shared, `app.home:v1:${key}`, load, now)];
+  };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
@@ -148,20 +168,18 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const window = parseAppHomeWindow(new URL(ctx.request.url).searchParams);
-      const ctxRead: HomeReadContext = {
-        ...context(ctx), trackedPoolMarket,
-        includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
-        includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false,
-      };
-      const { shared, caches } = dependencies;
-      const load: ReadLoad<AppHome> = async (readAt) => {
-        const db = database();
-        const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
-        return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
-      };
-      const key = JSON.stringify([window, ctxRead.hiddenKinds]);
-      return cachedResponse(ctx, caches?.appHome, key, sharedLoad(shared, `app.home:v1:${key}`, load, now), { now });
+      const [key, load] = appHome(window, ctx.hiddenKinds);
+      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, { now });
     }),
+    /**
+     * The same answer outside a request, as a visitor with every kind visible gets it: the Home lane
+     * publisher (`lanes-publisher.ts`) reads it for each window and shares the lanes with every tab.
+     */
+    readAppHome(window: HomeWindow): Promise<AppHome> {
+      const [key, load] = appHome(window, []);
+      const cache = dependencies.caches?.appHome;
+      return cache ? cache.read(key, load) : load(() => {});
+    },
     COINS: kit.route({ name: SOCIAL_HOME_COINS_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const ids = parsePresaleIds(params);

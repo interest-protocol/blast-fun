@@ -1,0 +1,381 @@
+import { normalizeStructTag } from "@mysten/sui/utils";
+
+import type { RedisCommands } from "@blast/core/lib/redis.ts";
+import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import {
+  HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat,
+  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
+} from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+
+/**
+ * The lanes' membership from the API's publisher (`lanes-publisher.ts`): one bounded Redis read per
+ * poll per hints process, whatever the number of tabs. A snapshot is passed on only when its
+ * revision or its clock is newer; a lost or invalid key keeps the last lanes (their numbers stream on).
+ */
+export class HomeLaneFeed {
+  readonly #redis: RedisCommands;
+  readonly #key: string;
+  readonly #pollMs: number;
+  #listener?: (snapshot: HomeLanesSnapshot) => void;
+  #latest?: { json: string; snapshot: HomeLanesSnapshot };
+  #timer?: ReturnType<typeof setTimeout>;
+  #stopped = false;
+
+  constructor(redis: RedisCommands, namespace: string, pollMs = 2_000) {
+    this.#redis = redis;
+    this.#key = homeLanesSnapshotKey(namespace);
+    this.#pollMs = pollMs;
+    void this.#poll();
+  }
+
+  /** One listener (the process's relay): it gets the latest snapshot now, then each newer one. */
+  subscribe(listener: (snapshot: HomeLanesSnapshot) => void): void {
+    this.#listener = listener;
+    if (this.#latest) listener(this.#latest.snapshot);
+  }
+
+  stop(): void {
+    this.#stopped = true;
+    clearTimeout(this.#timer);
+    this.#listener = undefined;
+  }
+
+  async #poll(): Promise<void> {
+    try {
+      // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
+      const json = await this.#redis.execute(["GETRANGE", this.#key, "0", String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
+      if (this.#stopped || typeof json !== "string" || !json || json === this.#latest?.json) return;
+      const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
+      // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
+      const latest = this.#latest?.snapshot;
+      if (!result.success || (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms)) return;
+      this.#latest = { json, snapshot: result.data };
+      this.#listener?.(result.data);
+    } catch {
+      // Keep the last lanes: a Redis blip must not empty every Home.
+    } finally {
+      if (!this.#stopped) this.#timer = setTimeout(() => void this.#poll(), this.#pollMs).unref();
+    }
+  }
+}
+
+type Send = (bytes: Uint8Array) => void;
+type Lane = {
+  coins: Map<number, HomeLaneCoin>;
+  /** Coin key (normalized type) to id. */
+  ids: Map<string, number>;
+  next: number;
+  order: HomeLaneOrder;
+  seq: number;
+  loaded: boolean;
+  whole: boolean;
+  added: Set<number>;
+  changed: Set<number>;
+  dropped: Set<number>;
+  orderChanged: boolean;
+  /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
+  launched: Map<number, number>;
+  newestBorn: number;
+  listeners: Set<Send>;
+  snapshot?: { seq: number; frames: readonly Uint8Array[] };
+};
+
+const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
+/** Past this, ids start over in a fresh snapshot, so they stay small. */
+const MAX_ID = 60_000;
+/** Pools go 1h first: the window a Home opens on. */
+const POOL_WINDOWS: readonly HomeWindow[] = ["1h", "5m", "6h", "24h"];
+
+const keyOf = (coinType: string) => {
+  try {
+    return normalizeStructTag(coinType);
+  } catch {
+    return coinType;
+  }
+};
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w]);
+// Everything but the id and the numbers (JSON drops the undefined keys).
+const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
+const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
+
+/** The read's numbers under the stream's: a streamed coin keeps its own, and takes from the read only what it lacks. */
+function withRead(current: HomeLaneStat, read: HomeLaneStat): HomeLaneStat {
+  if (current.k === 0) return read;
+  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w } };
+}
+
+/**
+ * The app Home's three lanes on one hints process, shared by every tab on them. It holds each lane's
+ * coins (from the API's lanes, plus New launches from the discovery stream), merges each coin's
+ * newest `coin_stats`, and every `HOME_LANE_FLUSH_MS` sends each changed lane once: the frames are
+ * encoded once and the same bytes go to every listener. A tab that joins gets the lane whole first.
+ * `onPools` hears the pools the lanes want streamed, best first.
+ */
+export class HomeLanes {
+  readonly #lanes: Record<AppHomeColumn, Lane>;
+  readonly #onPools: (pools: readonly string[]) => void;
+  readonly #flushMs: number;
+  #pools = "";
+  #timer?: ReturnType<typeof setInterval>;
+
+  constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
+    this.#onPools = onPools;
+    this.#flushMs = flushMs;
+    const lane = (): Lane => ({
+      coins: new Map(), ids: new Map(), next: 0, order: NO_ORDER, seq: 0, loaded: false, whole: false,
+      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Set(),
+    });
+    this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
+  }
+
+  /** Whether any tab is on a lane. */
+  get listening(): boolean {
+    return APP_HOME_COLUMNS.some((lane) => this.#lanes[lane].listeners.size > 0);
+  }
+
+  /** The pools the lanes want streamed, best first, at most `HOME_LANE_MAX_POOLS`. */
+  pools(): readonly string[] {
+    const pools = new Set<string>();
+    const add = (lane: Lane, window: HomeWindow, rank: number) => {
+      const pool = lane.coins.get(lane.order[window][rank]!)?.pool;
+      if (pool && pools.size < HOME_LANE_MAX_POOLS) pools.add(pool);
+    };
+    for (const name of ["new", "graduating"] as const) {
+      const lane = this.#lanes[name];
+      for (const window of POOL_WINDOWS) for (let rank = 0; rank < lane.order[window].length; rank++) add(lane, window, rank);
+    }
+    const graduated = this.#lanes.graduated;
+    for (let rank = 0; rank < APP_HOME_COLUMN_ROWS; rank++) for (const window of POOL_WINDOWS) add(graduated, window, rank);
+    return [...pools];
+  }
+
+  join(name: AppHomeColumn, send: Send): void {
+    const lane = this.#lanes[name];
+    if (!lane.listeners.size) this.#clean(lane);
+    lane.listeners.add(send);
+    if (lane.loaded) for (const frame of this.#snapshot(name, lane)) send(frame);
+    this.#timer ??= setInterval(() => this.flush(), this.#flushMs);
+    this.#timer.unref?.();
+  }
+
+  leave(name: AppHomeColumn, send: Send): void {
+    this.#lanes[name].listeners.delete(send);
+    if (!this.listening) {
+      clearInterval(this.#timer);
+      this.#timer = undefined;
+    }
+  }
+
+  stop(): void {
+    clearInterval(this.#timer);
+    this.#timer = undefined;
+    for (const lane of APP_HOME_COLUMNS) this.#lanes[lane].listeners.clear();
+  }
+
+  /** The API's lanes: coins keep their ids; new ones are added, gone ones dropped, numbers merged. */
+  apply(snapshot: HomeLanesSnapshot): void {
+    for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms);
+    this.#syncPools();
+  }
+
+  /** A `coin_stats` frame from a held pool: each lane holding the coin takes it when it is newer. */
+  stats(frame: unknown): void {
+    const parsed = coinStatsFrameSchema.safeParse(frame);
+    if (!parsed.success) return;
+    const stat = homeLaneStatOf(parsed.data);
+    const key = keyOf(parsed.data.coin);
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      const id = lane.ids.get(key);
+      const coin = id === undefined ? undefined : lane.coins.get(id);
+      if (!coin) continue;
+      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat));
+    }
+  }
+
+  /** A curve's `lifecycle` frame: the coin on that pool moves to its next stage. */
+  lifecycle(pool: string, checkpoint: number, atMs: number): void {
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      for (const coin of lane.coins.values()) {
+        // A stat that names no stage steps on from the read's curve stage.
+        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, checkpoint, atMs));
+      }
+    }
+  }
+
+  /** The discovery stream's New page: a launch newer than every coin in New joins it at once. */
+  launches(rows: readonly DiscoveryRow[], atMs: number): void {
+    const lane = this.#lanes.new;
+    if (!lane.loaded) return;
+    const fresh: number[] = [];
+    for (const row of rows.toSorted((a, b) => a.createdAtMs - b.createdAtMs)) {
+      const key = keyOf(row.coinType);
+      if (row.createdAtMs <= lane.newestBorn || lane.ids.has(key)) continue;
+      const coin = homeLaneLaunchOf(row, lane.next, atMs);
+      if (!coin) continue;
+      lane.next++;
+      lane.ids.set(key, coin.i);
+      lane.coins.set(coin.i, coin);
+      lane.launched.set(coin.i, row.createdAtMs);
+      lane.added.add(coin.i);
+      lane.newestBorn = row.createdAtMs;
+      fresh.unshift(coin.i);
+    }
+    if (!fresh.length) return;
+    const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
+      window, [...fresh, ...lane.order[window]].slice(0, APP_HOME_COLUMN_ROWS),
+    ])) as Record<HomeWindow, number[]>;
+    this.#setOrder(lane, order);
+    // A launch pushed out of every window's top 20 leaves, so New stays bounded while the API's read is late.
+    const ordered = new Set(HOME_WINDOWS.flatMap((window) => order[window]));
+    for (const [key, id] of lane.ids) {
+      if (!lane.launched.has(id) || ordered.has(id)) continue;
+      lane.ids.delete(key);
+      this.#drop(lane, id);
+    }
+    this.#syncPools();
+  }
+
+  /** Sends each changed lane once. Public for tests; a timer runs it while any tab listens. */
+  flush(): void {
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      if (!lane.listeners.size) {
+        this.#clean(lane);
+        continue;
+      }
+      if (!lane.loaded) continue;
+      const frames = lane.whole ? this.#whole(name, lane) : this.#delta(name, lane);
+      // A delta that cannot be encoded resends the lane whole on the next tick.
+      if (!frames) continue;
+      this.#clean(lane);
+      for (const send of [...lane.listeners]) for (const frame of frames) send(frame);
+    }
+  }
+
+  #whole(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
+    lane.seq++;
+    return this.#snapshot(name, lane);
+  }
+
+  #delta(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] | null {
+    const add = [...lane.added].flatMap((id) => lane.coins.get(id) ?? []);
+    const stat = [...lane.changed].filter((id) => !lane.added.has(id)).flatMap((id) => {
+      const coin = lane.coins.get(id);
+      return coin ? [{ ...coin.s, i: id }] : [];
+    });
+    try {
+      const frames = encodeHomeLaneFrames(name, lane.seq + 1, {
+        add, stat, drop: [...lane.dropped], ...(lane.orderChanged ? { order: lane.order } : {}),
+      });
+      lane.seq += frames.length;
+      return frames;
+    } catch {
+      lane.whole = true;
+      return null;
+    }
+  }
+
+  #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
+    if (lane.next + membership.coins.length > MAX_ID) {
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map() });
+      lane.whole = true;
+    }
+    if (!lane.loaded) lane.whole = true;
+    lane.loaded = true;
+    const { ids, byIndex } = this.#merge(lane, membership);
+    const kept = this.#keepLaunches(lane, ids, clockMs);
+    lane.ids = ids;
+    const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
+      window, [...kept, ...membership.order[window].map((index) => byIndex[index]!)].slice(0, APP_HOME_COLUMN_ROWS),
+    ])) as Record<HomeWindow, number[]>;
+    this.#setOrder(lane, order);
+    for (const coin of lane.coins.values()) lane.newestBorn = Math.max(lane.newestBorn, coin.born ?? 0);
+  }
+
+  /** The read's coins under their ids (new ones get the next), marked added or changed. */
+  #merge(lane: Lane, membership: HomeLaneMembership): { ids: Map<string, number>; byIndex: number[] } {
+    const ids = new Map<string, number>();
+    const byIndex: number[] = [];
+    for (const read of membership.coins) {
+      const key = keyOf(read.coin);
+      const id = lane.ids.get(key) ?? lane.next++;
+      const known = lane.coins.get(id);
+      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s) : read.s };
+      if (!known || identity(known) !== identity(coin)) lane.added.add(id);
+      else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
+      lane.coins.set(id, coin);
+      lane.launched.delete(id);
+      ids.set(key, id);
+      byIndex[read.i] = id;
+    }
+    return { ids, byIndex };
+  }
+
+  /** A launch the API's read predates stays (newest first) until a read after it leaves it out; other missing coins drop. */
+  #keepLaunches(lane: Lane, ids: Map<string, number>, clockMs: number): number[] {
+    const kept: number[] = [];
+    for (const [key, id] of lane.ids) {
+      if (ids.has(key)) continue;
+      const born = lane.launched.get(id);
+      if (born !== undefined && born > clockMs) {
+        ids.set(key, id);
+        kept.push(id);
+      } else {
+        this.#drop(lane, id);
+      }
+    }
+    return kept.sort((a, b) => (lane.coins.get(b)?.born ?? 0) - (lane.coins.get(a)?.born ?? 0));
+  }
+
+  #snapshot(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
+    // One snapshot per seq: a tab that joins later in the tick takes it, and the next delta carries every change since.
+    if (lane.snapshot?.seq === lane.seq) return lane.snapshot.frames;
+    const frames = encodeHomeLaneFrames(name, lane.seq, { whole: true, add: [...lane.coins.values()], order: lane.order });
+    lane.snapshot = { seq: lane.seq, frames };
+    return frames;
+  }
+
+  #setStat(lane: Lane, coin: HomeLaneCoin, next: HomeLaneStat): void {
+    if (next === coin.s) return;
+    lane.coins.set(coin.i, { ...coin, s: next });
+    if (shown(next) !== shown(coin.s)) lane.changed.add(coin.i);
+  }
+
+  #setOrder(lane: Lane, order: HomeLaneOrder): void {
+    if (sameOrder(order, lane.order)) return;
+    lane.order = order;
+    lane.orderChanged = true;
+  }
+
+  #drop(lane: Lane, id: number): void {
+    lane.coins.delete(id);
+    lane.launched.delete(id);
+    lane.added.delete(id);
+    lane.changed.delete(id);
+    lane.dropped.add(id);
+  }
+
+  #clean(lane: Lane): void {
+    // The cached snapshot holds only until the pending changes it may lack are sent or discarded.
+    lane.snapshot = undefined;
+    lane.whole = false;
+    lane.added.clear();
+    lane.changed.clear();
+    lane.dropped.clear();
+    lane.orderChanged = false;
+  }
+
+  #syncPools(): void {
+    const pools = this.pools();
+    const key = pools.join();
+    if (key === this.#pools) return;
+    this.#pools = key;
+    this.#onPools(pools);
+  }
+}

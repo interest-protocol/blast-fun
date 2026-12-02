@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -24,13 +24,14 @@ import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { useRankMotion } from "../coin-home/use-rank-motion";
 import { appHomeQuery } from "./app-home-client";
-import { heldLane, liveBoard, statKey, viewedPools, visibleArrivals, type Board } from "./app-home-live";
+import { heldLane, laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board } from "./app-home-live";
 import {
   activeFilters, appHomePrefsCookieLine, COLUMN_FILTER_FIELDS, filterColumn, hotKeys, HOLDER_CHOICES, liveFigures,
   MARKET_CAP_CHOICES, NO_FILTERS, PROGRESS_CHOICES, VOLUME_CHOICES, WITHIN_CHOICES,
   type AppHomePrefs, type ColumnFilters, type LiveFigures,
 } from "./app-home-model";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
+import { useHomePools } from "./use-home-pools";
 import { AppHomeCard, AppHomeRow } from "./AppHomeRow";
 import { QuickBuyFooter, QuickBuyMenu } from "./QuickBuy";
 import styles from "./AppHome.module.css";
@@ -67,6 +68,19 @@ const BACK_MS = 2_000;
 const TOUCH_RELEASE_MS = 300;
 /** A mouse that stops moving over a lane lets it go after this long (ours). */
 const IDLE_RELEASE_MS = 3_000;
+
+/** The phone layout (one lane on a swipe pager): its width bound matches `AppHome.module.css`. */
+const PHONE_QUERY = "(max-width: 760px)";
+const phone = {
+  subscribe(listener: () => void) {
+    const query = window.matchMedia?.(PHONE_QUERY);
+    query?.addEventListener("change", listener);
+    return () => query?.removeEventListener("change", listener);
+  },
+  get: () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
+  /** Unknown until hydration, so a phone never asks for all three lanes first. */
+  server: () => null,
+};
 
 /**
  * The rows in view, by `data-stat` key: one IntersectionObserver over every row. A lane off screen
@@ -131,8 +145,9 @@ function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting
 }
 
 /**
- * The app Home: New, Graduating and Graduated side by side (a pager on phones). The shown rows'
- * numbers come live from their pools' `coin_stats`; new launches join New, a curve past 40 % joins
+ * The app Home: New, Graduating and Graduated side by side (a pager on phones). Each lane, its order
+ * and its coins' numbers come live from the relay's shared lane feed (or, on a relay without it, the
+ * rows in view stream on their pools); new launches join New, a curve past 40 % joins
  * Graduating and a migration joins Graduated as they happen. Only such an arrival into a coin a
  * reader can see (after filters) glows its row and its column's title and plays one sound.
  */
@@ -152,21 +167,33 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   const nowMs = useNow(serverNowMs, 30_000);
   const lane = prefs.lane;
 
+  // A phone follows the lane it shows; a wider screen shows and follows all three.
+  const onPhone = useSyncExternalStore(phone.subscribe, phone.get, phone.server);
+  const followed = useMemo(() => onPhone === null ? [] : onPhone ? [lane] : APP_HOME_COLUMNS, [onPhone, lane]);
+  const lanesLive = useHomeLive(data !== undefined, followed);
+  const laneless = lanesLive.laneless;
+  // Without lanes (an older relay, or the lane feed off), Home streams as before it: launches from the
+  // bonding views' New page, and each row in view on its pool.
   const boardRef = useRef<Board | null>(null);
-  const live = useHomeLive(data !== undefined, boardRef, prefs.window);
-  const board = useMemo(() => data ? liveBoard(data.columns, live.launches, live.stats) : null, [data, live.launches, live.stats]);
+  const pools = useHomePools(data !== undefined && laneless, boardRef, prefs.window);
+  const live = laneless ? pools : lanesLive;
+  const stats = useMemo(() => laneless ? pools.stats : laneStats(lanesLive.views), [laneless, lanesLive.views, pools.stats]);
+  const board = useMemo(() => {
+    if (!data) return null;
+    return laneless ? liveBoard(data.columns, pools.launches, stats) : liveBoard(laneBoard(data.columns, lanesLive.views, prefs.window), [], stats);
+  }, [data, laneless, lanesLive.views, pools.launches, prefs.window, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
   if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
-  // Stream the rows a reader can see; the pool set changes at most once per delay.
+  // Without lanes, stream the rows a reader can see; the pool set changes at most once per delay.
   const [inView, observe] = useRowsInView();
-  const pools = useMemo(() => board ? viewedPools(board, inView) : [], [board, inView]);
-  const poolKey = pools.join(",");
-  const { setPools } = live;
-  // `pools` is read through its key: a new board with the same pools sets nothing.
+  const viewed = useMemo(() => board && laneless ? viewedPools(board, inView) : [], [board, laneless, inView]);
+  const poolKey = viewed.join(",");
+  const { setPools } = pools;
+  // `viewed` is read through its key: a new board with the same pools sets nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setPools(pools), [poolKey, setPools]);
+  useEffect(() => setPools(viewed), [poolKey, setPools]);
 
   const all = useMemo(() => board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [], [board]);
   const graduated = useMemo(() => board?.graduated ?? [], [board]);
@@ -174,15 +201,15 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], data !== undefined, onTradeCue);
   const figuresOf = (coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
-    ...(coin.launch_id ? live.curves.get(coin.launch_id) : undefined),
-    stat: live.stats.get(statKey(coin.coin_type)),
+    ...(laneless && coin.launch_id ? pools.curves.get(coin.launch_id) : undefined),
+    stat: stats.get(statKey(coin.coin_type)),
     window: prefs.window,
   });
   const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
     board ? filterColumn(board[column], column, prefs.filters[column], nowMs, figuresOf) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
   // `figuresOf` reads the same live inputs listed here.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [board, prefs.filters, nowMs, prices, live.curves, live.stats, prefs.window]);
+  [board, prefs.filters, nowMs, prices, laneless, pools.curves, stats, prefs.window]);
 
   // A lane under the pointer or a finger holds its order; coins that arrive meanwhile wait, then the lane reorders with motion.
   const { held, hold, release, releaseSoon } = useLaneHold(lanes);
@@ -274,7 +301,7 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
               const props = {
                 coin, column, figures: figuresOf(coin), hot: hot.has(key), solid: cues.get(key) ?? null, nowMs, quick, trading,
                 glow: glow.rows.has(statKey(coin.coin_type)) ? glow.seq : null,
-                trail: live.trails.get(statKey(coin.coin_type)), observe,
+                trail: live.trails.get(statKey(coin.coin_type)), observe: laneless ? observe : undefined,
               } as const;
               return prefs.view === "grid" ? <AppHomeCard key={key} {...props} /> : <AppHomeRow key={key} {...props} />;
             }}
