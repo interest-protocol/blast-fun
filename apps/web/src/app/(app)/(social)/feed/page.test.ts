@@ -47,6 +47,13 @@ test("Home reads the app Home for the device's window and paints without it when
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=5m"]);
     assert.equal(saved.props.initialPrefs.view, "grid");
 
+    state.cookie = encodeURIComponent(JSON.stringify({ tab: "following" }));
+    const following = await Home();
+    assert.deepEqual(state.requests.splice(0), [], "Home reopened on Following skips the board read");
+    assert.equal(following.props.initial, null);
+    assert.equal(following.props.initialPrefs.tab, "following");
+
+    state.cookie = undefined;
     state.fail = true;
     const failed = await Home();
     assert.equal(failed.props.initial, null);
