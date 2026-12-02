@@ -161,6 +161,79 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/** The top bar's right side: the wallet pill (or the account's state), Launch and the account. */
+function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
+  account: ShellViewer | null;
+  current: ShellNavKey | null;
+  error: boolean;
+  handle: ReturnType<typeof useMenuHandle<undefined>>;
+  loading: boolean;
+  onRetry?: () => void;
+  onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
+  signInHref: string;
+  signedIn: boolean;
+  wallet: Omit<Parameters<typeof ShellWallet>[0], "size">;
+}) {
+  return (
+    <>
+      {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}
+      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="secondary">
+        <PlusIcon />
+        Launch
+      </ButtonLink>
+      <TopbarAccount
+        handle={handle}
+        loading={loading}
+        signedIn={signedIn}
+        error={error}
+        onRetry={onRetry}
+        onSignIn={onSignIn}
+        profileCurrent={current === "profile"}
+        signInHref={signInHref}
+        viewer={account}
+      />
+    </>
+  );
+}
+
+/** Phone tab bar: Home, Swap, the raised Launch, Search and Profile. */
+function PhoneTabs({ account, current, loading, onSignIn, profileHref, run, signedIn }: {
+  account: ShellViewer | null;
+  current: ShellNavKey | null;
+  loading: boolean;
+  onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
+  profileHref: string;
+  run: ReturnType<typeof useShellActions>;
+  signedIn: boolean;
+}) {
+  const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
+    // A signed-in trader whose account is still loading stays put instead of landing on sign-in.
+    if (signedIn && loading) event.preventDefault();
+    else if (!signedIn && !loading) onSignIn(event);
+  };
+  return (
+    <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
+      <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+      <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
+        <SwapIcon />
+        Swap
+      </button>
+      <Link aria-current={current === "launch" ? "page" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
+        <span aria-hidden="true"><PlusIcon /></span>
+        Launch
+      </Link>
+      <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
+        <SearchIcon />
+        Search
+      </button>
+      <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={profileHref} onClick={profileTab} prefetch={false}>
+        <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>
+        Profile
+      </Link>
+    </nav>
+  );
+}
+
 function ShellFrame({
   accountMenuItems,
   signedIn,
@@ -241,11 +314,6 @@ function ShellFrame({
   const account = signedIn && !viewerLoading ? viewer : null;
   const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
-  const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
-    // A signed-in trader whose account is still loading stays put instead of landing on sign-in.
-    if (signedIn && viewerLoading) event.preventDefault();
-    else if (!signedIn && !viewerLoading) signIn(event);
-  };
 
   return (
     <>
@@ -288,21 +356,17 @@ function ShellFrame({
             href={notificationsHref}
             onAction={runOr("openNotifications")}
           />
-          {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
-          <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="secondary">
-            <PlusIcon />
-            Launch
-          </ButtonLink>
-          <TopbarAccount
+          <TopbarEnd
+            account={account}
+            current={current}
+            error={viewerError}
             handle={accountMenu}
             loading={viewerLoading}
-            signedIn={signedIn}
-            error={viewerError}
             onRetry={onRetryAccount}
             onSignIn={signIn}
-            profileCurrent={current === "profile"}
             signInHref={signInHref}
-            viewer={account}
+            signedIn={signedIn}
+            wallet={wallet}
           />
         </header>
 
@@ -321,25 +385,7 @@ function ShellFrame({
           {aside}
         </PageAside>
 
-        <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
-          <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={runOr("openTrade")} type="button">
-            <SwapIcon />
-            Swap
-          </button>
-          <Link aria-current={current === "launch" ? "page" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
-            <span aria-hidden="true"><PlusIcon /></span>
-            Launch
-          </Link>
-          <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={runOr("openSearch")} type="button">
-            <SearchIcon />
-            Search
-          </button>
-          <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={ownProfile} onClick={profileTab} prefetch={false}>
-            <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>
-            Profile
-          </Link>
-        </nav>
+        <PhoneTabs account={account} current={current} loading={viewerLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
       </div>
       <AccountMenu
         handle={accountMenu}
