@@ -7,7 +7,7 @@
 .tabs :global([role="tablist"]) { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); width: 100%; background: none; box-shadow: none; }
 .word { color: var(--ink); font-size: 1.125rem; font-weight: 800; opacity: .5; transition: opacity var(--t2) var(--ease-std); }
 .tabs [aria-selected="true"] .word { opacity: 1; }
-.underline { position: absolute; bottom: 0; left: 0; width: calc(100% / var(--count)); height: 2px; border-radius: 62.4375rem; background: var(--pink); transform: translateX(0); transition: transform var(--t2) var(--ease-std); pointer-events: none; }
+.underline { position: absolute; bottom: 0; left: 0; width: calc(100% / var(--count)); height: .125rem; border-radius: 62.4375rem; background: var(--pink); transform: translateX(0); transition: transform var(--t2) var(--ease-std); pointer-events: none; }
 
 .tabs[data-tab="following"] .underline { transform: translateX(100%); }
 
