@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { useEffect, useId, useRef, useState } from "react";
 
 import shellStyles from "./AppShell.module.css";
@@ -23,7 +23,7 @@ export function MoreNavigation({ createMenu, onFeedback }: Readonly<{
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const portfolioCurrent = pathname === "/portfolio" || pathname?.startsWith("/portfolio/");
 
   useEffect(() => {

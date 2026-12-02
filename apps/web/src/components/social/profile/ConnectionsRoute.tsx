@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useSelectedLayoutSegment, redirect } from "next/navigation";
+import { useSelectedLayoutSegment, redirect } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import type { ReactNode } from "react";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
@@ -17,6 +18,6 @@ export function ConnectionsRoute({ profile, requestedCallsign }: Readonly<{ prof
 }
 
 export function ProfileRouteLoading({ children }: Readonly<{ children?: ReactNode }>) {
-  const path = usePathname();
+  const path = usePublicPathname();
   return /\/(followers|following)$/.test(path ?? "") ? <ConnectionsLoading /> : children;
 }

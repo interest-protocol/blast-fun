@@ -10,7 +10,8 @@ const { QueryClient } = await import("@tanstack/react-query");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { settleQueries } = await import("#web/lib/query/test-client.ts");
 const { featuredPresalesQuery, presaleListQuery } = await import("../social/queries.ts");
-const { FeaturedPresales } = await import("./FeaturedPresales");
+const { FeaturedPresales, FeaturedSale } = await import("./FeaturedPresales");
+const { unheldSeedFigures } = await import("../../../test/fixtures/social/seed-hold.ts");
 const { FeaturedCarousel } = await import("./FeaturedCarousel");
 const { PresalesList } = await import("./PresalesList");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
@@ -198,6 +199,25 @@ test("featured presales lead with the cover and read the raise in its coin, with
   const descriptions = links.map(link => link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent).join(" "));
   assert.ok(descriptions.every(description => /raised of a .* target, .* funded\. Ends in .*\. [\d,]+ backers?\./.test(description)), descriptions.join("\n"));
   assert.ok(links.every(link => link.querySelector(".heroCover")), "each slide leads with its cover slot");
+  // On Home the slides sit in a seeded section: an old shared copy holds the raise, fill and bar until the live read
+  // (globals.css), and keeps the stage word.
+  for (const link of links) link.setAttribute("data-seed", "");
+  // The target is the sale's terms and the countdown runs on this device's clock: neither is a seeded read.
+  assert.deepEqual(unheldSeedFigures(container, undefined, ".funding .muted, .heroDeadline"), [], "every seeded figure is held");
+  assert.ok(links.every(link => /^(Live|Closing soon|Upcoming)/.test(link.querySelector(".heroKicker")?.textContent ?? "")), "the stage word shows");
+  // Only a slide that still shows its seed drops its description of old figures while the copy holds.
+  const held = document.createElement("div"); document.body.append(held);
+  const heldRoot = createRoot(held);
+  const describes = (link: Element | null) => link?.getAttribute("aria-describedby")?.includes("-funding") ?? false;
+  const renderHeld = (seeded: boolean) => act(async () => heldRoot.render(<FeaturedSale now={FIXTURE_NOW} sale={live[0]!} viewer={null} seeded={seeded} />));
+  await renderHeld(true);
+  await act(async () => document.documentElement.setAttribute("data-seed-stale", ""));
+  assert.equal(describes(held.querySelector("a")), false, "a seeded slide on a held copy does not describe old figures");
+  assert.ok(links.every(describes), "slides with no seed keep their description");
+  await renderHeld(false);
+  assert.equal(describes(held.querySelector("a")), true, "the slide's own live read brings its description back");
+  await act(async () => document.documentElement.removeAttribute("data-seed-stale"));
+  await act(async () => heldRoot.unmount()); held.remove();
   for (const [index, sale] of live.entries()) {
     const funding = links[index]!.querySelector(".funding")!;
     assert.ok(funding.querySelector("img, svg, [aria-hidden]"), "the coin's mark sits beside the raise");

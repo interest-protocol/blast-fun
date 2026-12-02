@@ -4,7 +4,8 @@ import { AudioMenu } from "./AudioMenu.tsx";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
@@ -187,7 +188,7 @@ function ShellFrame({
   overlays,
   children,
 }: AppShellProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const header = topbar.current;

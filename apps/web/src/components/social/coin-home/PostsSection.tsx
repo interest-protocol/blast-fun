@@ -79,8 +79,8 @@ function WorkspacePostRow({ item, summary, nowMs, onRead, assetAction }: Readonl
 }
 
 /** Public posts (the Main board's Posts): Author · Post · Coin · Time in the section's table card, with the shared footer. */
-export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedPage | null; nowMs: number }>) {
-  const query = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, initial), select: viewOf }, useAppQueryClient());
+export function PostsSection({ initial, seededAt, nowMs }: Readonly<{ initial: SocialFeedPage | null; seededAt?: number; nowMs: number }>) {
+  const query = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, initial, seededAt), select: viewOf }, useAppQueryClient());
   const items = query.data?.items ?? [];
   const pagination = useTablePagination("posts", items.length, "feed", query.hasNextPage);
   const turn = useRef(0);

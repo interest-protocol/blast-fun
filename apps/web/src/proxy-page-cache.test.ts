@@ -26,11 +26,17 @@ const CASES: Record<string, Case> = {
   navigation: { path: "/bonding", headers: { "sec-fetch-dest": "empty" } },
   twinDirect: { path: "/shared-page/bonding" },
   twinDirectSignedIn: { path: "/shared-page/bonding", headers: { cookie: "privy-token=x" } },
-  unknownTwin: { path: "/shared-page/feed" },
+  unknownTwin: { path: "/shared-page/coin" },
   // Vercel drops `.rsc` before the proxy; this pins the rule for a runtime that does not.
   twinPayload: { path: "/shared-page/bonding.rsc" },
   prefix: { path: "/shared-page" },
   home: { path: "/" },
+  feed: { path: "/feed" },
+  homeTwinDirect: { path: "/shared-page/feed" },
+  // A saved Home layout is the device's own choice: strict page.
+  homeRows: { path: "/", headers: { cookie: "blast.home.rows=20" } },
+  homeView: { path: "/?src=following" },
+  coin: { path: "/coin/0x2::sui::SUI" },
 };
 
 type Answer = Readonly<{
@@ -97,7 +103,7 @@ function notFoundPage(answer: Answer, name: string) {
 let off: Record<string, Answer>;
 let on: Record<string, Answer>;
 before(async () => {
-  [off, on] = await Promise.all([throughProxy(undefined), throughProxy("bonding,home")]);
+  [off, on] = await Promise.all([throughProxy(undefined), throughProxy("bonding,home,coin")]);
 });
 
 test("with the switch off, every request takes today's strict page and the twin address is 404", () => {
@@ -105,7 +111,7 @@ test("with the switch off, every request takes today's strict page and the twin 
     assert.equal(off[name]!.next, true, name);
     assert.ok(hasNonce(off[name]!), name);
   }
-  for (const name of ["twinDirect", "twinDirectSignedIn", "unknownTwin", "twinPayload", "prefix"]) notFoundPage(off[name]!, name);
+  for (const name of ["twinDirect", "twinDirectSignedIn", "unknownTwin", "twinPayload", "prefix", "homeTwinDirect"]) notFoundPage(off[name]!, name);
 });
 
 test("with bonding on, an anonymous visit is rewritten to the twin with allowlisted headers, no nonce, and a fresh gate cookie", () => {
@@ -134,7 +140,21 @@ test("with bonding on, any credential, cookie off the allowlist, query or client
   for (const name of ["twinDirectSignedIn", "unknownTwin", "twinPayload", "prefix"]) notFoundPage(on[name]!, name);
 });
 
+test("with home on, an anonymous visit to / or /feed is rewritten to Home's one twin; a Home cookie or query keeps the strict page", () => {
+  for (const name of ["home", "feed"]) {
+    assert.equal(on[name]!.rewrite, `${ORIGIN}/shared-page/feed`, name);
+    assert.ok(!hasNonce(on[name]!), name);
+    assert.ok(on[name]!.gateCookie, name);
+  }
+  assert.equal(on.homeTwinDirect!.next, true);
+  for (const name of ["homeRows", "homeView"]) {
+    assert.equal(on[name]!.rewrite, off[name]!.rewrite, name);
+    assert.ok(hasNonce(on[name]!), name);
+  }
+});
+
 test("a family with no twin yet keeps today's routing even when switched on", () => {
-  assert.equal(on.home!.rewrite, off.home!.rewrite);
-  assert.ok(hasNonce(on.home!));
+  assert.equal(on.coin!.rewrite, off.coin!.rewrite);
+  assert.equal(on.coin!.next, off.coin!.next);
+  assert.ok(hasNonce(on.coin!));
 });

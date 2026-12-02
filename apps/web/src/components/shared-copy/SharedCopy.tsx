@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { releaseHeldSeeds, SEED_STALE_BOOT_SCRIPT, setSharedCopy, sharedCopyBuiltAt } from "./shared-copy.ts";
+import { releaseHeldSeeds, SEED_STALE_ATTRIBUTE, SEED_STALE_BOOT_SCRIPT, setSharedCopy, sharedCopyBuiltAt } from "./shared-copy.ts";
 
 const noSubscription = () => () => undefined;
 
@@ -25,6 +25,22 @@ export function SharedCopyMark({ builtAt }: Readonly<{ builtAt: number }>) {
     };
   }, [builtAt]);
   return fromServer ? <script data-built={builtAt} dangerouslySetInnerHTML={{ __html: SEED_STALE_BOOT_SCRIPT }} suppressHydrationWarning /> : null;
+}
+
+function watchHold(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: [SEED_STALE_ATTRIBUTE] });
+  return () => observer.disconnect();
+}
+
+/**
+ * True while an old shared copy holds its seeded numbers. CSS hides held
+ * figures from sight and the accessibility tree, but not hidden text an
+ * `aria-describedby` points at: a describer with seeded figures drops that
+ * reference while this is true.
+ */
+export function useSeedHeld(): boolean {
+  return useSyncExternalStore(watchHold, () => document.documentElement.hasAttribute(SEED_STALE_ATTRIBUTE), () => false);
 }
 
 /**
