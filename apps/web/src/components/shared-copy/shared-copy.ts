@@ -1,3 +1,5 @@
+import type { StaleTime } from "@tanstack/react-query";
+
 /**
  * Shared page copies in the browser (docs/security/page-cache.md, "Live
  * numbers on a shared copy"). A twin page renders `SharedCopyMark` with the
@@ -42,9 +44,16 @@ export const SEED_STALE_BOOT_SCRIPT =
   `if(b>0&&Date.now()-b>${SEED_STALE_MS}){r.setAttribute("${SEED_STALE_ATTRIBUTE}","");` +
   `setTimeout(function(){r.removeAttribute("${SEED_STALE_ATTRIBUTE}")},${SEED_HOLD_MAX_MS})}})()`;
 
-/** True when a seed built at `builtAt` must be held at `now`. */
-export function seedIsStale(builtAt: number, now: number): boolean {
-  return now - builtAt > SEED_STALE_MS;
+/**
+ * A query's `staleTime` while it still shows a server seed read at `seedAt`: the seed goes stale after
+ * SEED_STALE_MS, so React Query's own refetch-on-mount re-reads an old stored copy once. After the first live
+ * read (or with no seed) the query keeps `base`.
+ */
+export function seedStaleTime<Q extends { state: { dataUpdatedAt: number } }>(seedAt: number | undefined, base: StaleTime | ((query: Q) => StaleTime) | undefined) {
+  return (query: Q): StaleTime => {
+    if (seedAt !== undefined && query.state.dataUpdatedAt === seedAt) return SEED_STALE_MS;
+    return (typeof base === "function" ? base(query) : base) ?? 0;
+  };
 }
 
 let builtAt: number | null = null;

@@ -38,7 +38,7 @@ import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
 import { useHomeSolid } from "./use-home-solid.ts";
-import { seedIsStale } from "#web/components/shared-copy/shared-copy.ts";
+import { seedStaleTime } from "#web/components/shared-copy/shared-copy.ts";
 import { solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 
@@ -316,15 +316,17 @@ function useDiscoverRows(
 
 export function DiscoverList({ query, initial, props, freshness }: Readonly<{ query: HomeQuery; initial: HomeCoinsPage | null; props: ListProps; freshness?: FeedFreshnessSource }>) {
   const client = useAppQueryClient();
-  // The seed's age counts from the server's read, so the stream's first connect re-reads an old shared copy at once.
-  const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined, initialDataUpdatedAt: initial ? props.seededAt : undefined }, client);
-  const seeded = initial !== null && props.seededAt !== undefined && read.dataUpdatedAt === props.seededAt;
-  const { refetch } = read;
-  const seededAt = seeded ? props.seededAt! : null;
-  // An old seed (a stored copy) re-reads at hydration, whether or not the hint stream connects.
-  useEffect(() => {
-    if (seededAt !== null && seedIsStale(seededAt, Date.now())) void refetch({ cancelRefetch: false });
-  }, [seededAt, refetch]);
+  // The seed's age counts from the server's read; an old stored copy re-reads once on mount, whether or not the
+  // hint stream connects.
+  const base = discoverQuery(query, true);
+  const seedAt = initial ? props.seededAt : undefined;
+  const read = useQuery({
+    ...base,
+    initialData: initial ?? undefined,
+    initialDataUpdatedAt: seedAt,
+    staleTime: seedStaleTime(seedAt, base.staleTime),
+  }, client);
+  const seeded = seedAt !== undefined && read.dataUpdatedAt === seedAt;
   useSortPrefetch(query);
   const { coins, data, previous, rank, rankings, settled, swapping } = useDiscoverRows(query, read, props.trading);
   useHomeLive(query, settled !== undefined, freshness, undefined, undefined, rank.enabled);

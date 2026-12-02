@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+
 import { isAnonymousPageRequest } from "#web/lib/web-security/page-cache.ts";
 
 import {
@@ -9,6 +11,7 @@ import {
   SEED_STALE_ATTRIBUTE,
   SEED_STALE_BOOT_SCRIPT,
   SEED_STALE_MS,
+  seedStaleTime,
   setSharedCopy,
   sharedCopyBuiltAt,
   STRICT_COOKIE,
@@ -73,4 +76,29 @@ test("a browser that refuses the cookie keeps the copy instead of reloading fore
   let reloads = 0;
   assert.equal(strictReload({ href: "https://blast.fun/coin/0xabc", replace: () => reloads++ }, refused), false);
   assert.equal(reloads, 0);
+});
+
+test("a seed over a minute old re-reads once on mount; a young seed and live data do not", async () => {
+  const mount = async (seedAt: number) => {
+    const client = new QueryClient();
+    let calls = 0;
+    const observer = new QueryObserver(client, {
+      queryKey: ["seed", seedAt],
+      queryFn: async () => (calls += 1, "live"),
+      initialData: "seed",
+      initialDataUpdatedAt: seedAt,
+      staleTime: seedStaleTime(seedAt, "static"),
+    });
+    const stop = observer.subscribe(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop();
+    // The live read replaced the seed: it keeps the base rule, so mounting again reads nothing.
+    const again = new QueryObserver(client, { queryKey: ["seed", seedAt], queryFn: async () => (calls += 1, "live"), staleTime: seedStaleTime(seedAt, "static") });
+    again.subscribe(() => {})();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.clear();
+    return calls;
+  };
+  assert.equal(await mount(Date.now() - SEED_STALE_MS - 1_000), 1, "old stored copy");
+  assert.equal(await mount(Date.now() - 1_000), 0, "fresh seed");
 });
