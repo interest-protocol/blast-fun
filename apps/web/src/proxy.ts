@@ -294,7 +294,8 @@ export const config: ProxyConfig = {
     "/mission-control/:path*",
     "/card/:path*",
     "/coin/:path*",
-    // A twin's flight payload (`.rsc`) has an extension; it answers 404 like the twin.
+    // A twin's `.rsc` payload has an extension. On Vercel, Next drops `.rsc` before
+    // the proxy runs, so this mainly keeps a runtime that does not on the same rule.
     "/shared-page/:path*",
     "/launch/:path*",
     "/presale/:path*",

@@ -55,7 +55,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await connection();
   const { social } = await requestLaunchFlags();
   return (
-    <html lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
+    // A shared copy's boot script may mark the root before hydration (shared-copy.ts).
+    <html lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined} suppressHydrationWarning>
       <body>
         <GateAwareFetch />
         <DisclosureMotion />

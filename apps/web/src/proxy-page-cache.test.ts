@@ -27,6 +27,7 @@ const CASES: Record<string, Case> = {
   twinDirect: { path: "/shared-page/bonding" },
   twinDirectSignedIn: { path: "/shared-page/bonding", headers: { cookie: "privy-token=x" } },
   unknownTwin: { path: "/shared-page/feed" },
+  // Vercel drops `.rsc` before the proxy; this pins the rule for a runtime that does not.
   twinPayload: { path: "/shared-page/bonding.rsc" },
   prefix: { path: "/shared-page" },
   home: { path: "/" },

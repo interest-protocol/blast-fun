@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { sharedCopyBuiltAt, strictReload } from "#web/components/shared-copy/shared-copy.ts";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
@@ -235,13 +236,14 @@ function shownHolders(stats: LiveCoinStats | null, read: number | null | undefin
 }
 
 /**
- * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
- * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
+ * `stats` is the coin's live `coin_stats` newer than the page's read: the holder count's fallback when Home has none.
+ * `streamed` is every frame, so the holders and 24h volume Home shows take the newest one over Home's read.
  */
 function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null }>) {
   const { economics, coin, venue, lifecycle } = view;
-  const holders = shownHolders(stats, coin?.stats.holders);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
+  // Home's live read (or a newer stream frame) before the page's own, so a stored copy's count moves before the next trade.
+  const holders = market.holders ?? shownHolders(stats, coin?.stats.holders);
   const currency = useCoinPriceCurrency();
   const rate = exactDecimal(currency?.rate);
   const fdv = fdvInQuote(economics?.price, economics?.inputs.currencySupply, economics?.inputs.quoteDecimals);
@@ -456,20 +458,20 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 
 
 /**
- * Re-reads the page once when the stream reports a new lifecycle for the coin (a curve that migrated):
- * the live screen has no refresh timer to find it.
+ * Re-reads the page once when the stream reports a lifecycle other than the page's own (a curve that
+ * migrated): the live screen has no refresh timer to find it. The page's own lifecycle is the baseline,
+ * so a shared copy built before the flip reloads on its first live frame.
  */
-function LifecycleRefresh({ lifecycle }: Readonly<{ lifecycle: string | null }>) {
+function LifecycleRefresh({ lifecycle, shown }: Readonly<{ lifecycle: string | null; shown: string | null }>) {
   const router = useRouter();
-  const first = useRef<string | null>(null);
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (lifecycle === null) return;
-    if (first.current === null) first.current = lifecycle;
-    else if (first.current !== lifecycle) {
-      first.current = lifecycle;
-      router.refresh();
-    }
-  }, [lifecycle, router]);
+    if (lifecycle === null || lifecycle === shown || asked.current === lifecycle) return;
+    asked.current = lifecycle;
+    // A shared copy cannot take a soft refresh (it would swap route trees): one strict load instead.
+    if (sharedCopyBuiltAt() === null) router.refresh();
+    else strictReload();
+  }, [lifecycle, shown, router]);
   return null;
 }
 
@@ -507,7 +509,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
-      {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
+      {liveOn ? <LifecycleRefresh lifecycle={stats?.lifecycle ?? null} shown={snapshot.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
@@ -649,7 +651,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, compact
 }>) {
   // Without the venue's read (an outage) the page shows no market figures, the day's volume among them.
   const market = useHomeCoinMarket(view.pool ? view.identity.coinType : null, streamed);
-  return <MarketOverview fdv={stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd)} holders={shownHolders(stats, view.coin?.stats.holders)}
+  return <MarketOverview fdv={stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd)} holders={market.holders ?? shownHolders(stats, view.coin?.stats.holders)}
     volumeFigure={market.volume} volume={!view.pool || market.hasVolumeSource ? null : view.coin?.stats.day.volumeUsd}
     supply={view.coin && view.memeDecimals !== null ? compactFigure(view.coin.supply.toString(), view.memeDecimals) : undefined}
     timing={market} venue={compact ? null : view.venue} tradeId={tradeId} />;

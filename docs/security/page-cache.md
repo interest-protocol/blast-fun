@@ -35,9 +35,15 @@ untouched, with a fresh nonce.
 The twin addresses, and their `.rsc` flight payloads, answer the 404 page to
 every request that would not have been sent there anyway (a signed-in visitor,
 a query, a client navigation, the switch off, an unknown twin).
-An anonymous request that asks for a twin address directly gets the same
-stored copy it would get through the rewrite. So it does not matter whether a
+An anonymous request that asks for a twin address or its `.rsc` payload
+directly gets the same stored copy it would get through the rewrite (Next
+drops `.rsc` before the proxy runs). So it does not matter whether a
 rewrite re-enters the proxy.
+
+This rests on two things. The proxy runs before Vercel's cache on every
+request, and the stored answer has no `Vary: Cookie`: a CDN placed in front of
+Vercel again would break the rule. And "signed in" means "has a cookie off
+the allowlist".
 
 ## The twin
 
@@ -77,6 +83,62 @@ Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
 shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
 script files only, not the inline flight scripts every page carries (U7).
 
+## Live numbers on a shared copy
+
+A shared copy can be up to the revalidate window old, and older when a family
+has been quiet. Three rules keep its numbers honest
+(`apps/web/src/components/shared-copy/`).
+
+1. **Old seeds hold their space.** A twin page renders `SharedCopyMark` with
+   its build time. A boot script, run before first paint, marks the document
+   when the copy is over 60 seconds old. Every seeded number inside a
+   `[data-seed]` container (a `.num`, a progress bar, or a figure marked
+   `data-seed-num`) then keeps its size but stays hidden until the browser's
+   own read replaces it. Ours: the boot script ends the hold after 8 seconds,
+   so a failed read or a slow bundle still shows the seed. The script sits at
+   the top of the twin's body rather than in the head; it runs before every
+   number after it paints.
+2. **No soft refresh.** `router.refresh()` on a shared copy would fetch the
+   strict route and swap the whole tree. Code that refreshes the page uses
+   `useSoftRefresh`, which skips the refresh on a shared copy; live reads
+   carry the numbers instead.
+3. **A kind flip loads the strict page.** When the live stream reports a
+   lifecycle other than the page's own (a curve that graduated, a round that
+   settled), a shared copy sets the `blast_strict` session cookie and
+   replaces the same address. The proxy sends that browser strict pages from
+   then on, so the new kind renders from a fresh server read. An opening
+   round that runs out on this device's clock asks for one fresh read the
+   same way (a refresh on a strict page, this load on a shared copy). Every
+   tab reaches the end on the same second, so the first ask is spread over
+   10 s; a hidden tab waits until it is shown. A read still before the end
+   asks again just after the time it says is left; an ask with no answer is
+   repeated after 15 s, doubling to 2 min, each gap jittered.
+
+What each kind of coin reads live after load:
+
+| Kind | Price, market cap | Holders | Volume 24h | Kind change |
+| --- | --- | --- | --- | --- |
+| Bonding curve | trade stream | `coin_stats`, then Home's read | `coin_stats`, Home's read | rule 3 |
+| Opening round | round stream | n/a | n/a | rule 3; "ended" needs the server read; past the end on this device's clock it says "reading Sui again" and reads Sui until the end is read |
+| Presale | sale poll | sale poll | sale poll | sale poll |
+| Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
+| Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
+
+Home's Discover list and `/bonding`'s featured curves mark their seeds. Each
+re-reads an old seed once on load: Home's Discover list when its seed is over
+60 s old (a strict Home load does not make this read), the featured curves
+because their seed is past its 15 s stale time. The `/bonding` twin passes no
+catalogue seed, so its catalogue is read in the browser as before.
+
+Still read only at render, to fix before the coin and presale families turn
+on: a curve's raised amount and progress move only on a new trade, the
+opening round's pot moves only on a new bid, identity (name, logo, links)
+waits for the next build, a trading sale's "Since launch" figure does not
+poll, and the trade panel's "Try again" still calls `router.refresh()`.
+A kind flip in a browser that refuses cookies keeps the old-kind copy
+silently (no reload loop, no notice): settle what it shows before the coin
+family turns on.
+
 ## Gate cookie
 
 No change. The proxy runs on every request, hit or miss, and adds a freshly
@@ -98,7 +160,9 @@ the live site.
 
 ## Rollback
 
-- Fastest: Vercel Instant Rollback. Stored copies belong to a deployment.
+- Fastest: Vercel Instant Rollback. Stored copies belong to a deployment, so a
+  rollback serves the older deployment's own copies, which can be old until
+  their first rebuild (expected from how copies are stored; not run, see U12).
 - Switch: remove the family from `BLAST_PAGE_CACHE` and redeploy. With the
   switch off the proxy never sends anyone to a twin.
 
@@ -107,25 +171,31 @@ the live site.
 `node scripts/check-page-cache.mjs --origin <site> --family <name>` prints one
 pass or fail line per check and exits with the number of failures:
 
-- U1: a second anonymous request is served from the stored copy, with no nonce;
+- U1: a second anonymous request is served from the stored copy, with no nonce
+  and no `Vary: Cookie`;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
-  its `.rsc` payload to everyone;
-- U3: two stored answers carry two different gate cookies, and the cookie opens
-  the API (a 200 from the feed);
+  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  signed-in visitor; an anonymous
+  request for the twin's `.rsc` gets the public flight data (pinned, so a Next
+  upgrade that changes it shows);
+- U3: two stored answers carry two different gate cookies, and each opens the
+  API: the feed refuses a request without one (401, `X-Blast-Gate`) and lets
+  the same request with it past the gate (no gate error, 403 or 429);
 - U4 (request rule only): a client navigation is never a stored copy;
 - U5: a query string always takes the strict page;
 - U8: request headers (`referer`, `sec-purpose`, `x-nonce`,
   `content-security-policy`, `x-blast-profile-rewrite`, odd `accept` and
-  language values, `x-forwarded-host`) never reach a later visitor's copy:
+  language values, `x-forwarded-host`, and the router header `rsc: 1`) never
+  reach a later visitor's copy, which stays `text/html`:
   once against a fresh copy, then once per header on a request that starts a
   rebuild (`STALE`), read back from the rebuilt copy (`HIT`). Pass the twin's
   `--revalidate` if it is not 10. The rebuild pass needs a quiet site: another
   visitor who starts the rebuild first fails the line, so on production read a
   failed rebuild line by its `trigger=` value before treating it as a leak.
 
-Before a family goes on, the releasing session runs it against dev.blast.fun
-for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.
+Before a family goes on, the releasing session runs it against the dev
+build's own `vercel.app` address (dev.blast.fun's password page answers
+`no-store`) for that family and pastes the output in the PR: U2, U3, U5 and U8 must pass.
 It runs again after every production deploy that touches `proxy.ts`,
 `next.config.ts` or a twin route.
 
@@ -133,18 +203,23 @@ It runs again after every production deploy that touches `proxy.ts`,
 
 Each item is pass or fail. A failed U2 or U8 with no fix stops the work.
 
+`check-page-cache.mjs` ran against the dev build's own address
+(`blast-v2-<id>-interest-protocol.vercel.app`): dev.blast.fun sits behind a
+password, and its answers carry `no-store`, so it cannot show stored copies.
+Result: 0 failures.
+
 | Item | What | Result |
 | --- | --- | --- |
-| U1 | Rewrite to a `force-static` twin is a `HIT` on the second request; does the rewrite re-enter the proxy | pending |
-| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | pending |
-| U3 | Gate cookie differs on two hits and verifies | pending |
-| U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | pending |
-| U5 | Any query string takes the strict page | pending |
-| U6 | A Firewall `log` rule counts hits | pending |
+| U1 | Rewrite to a `force-static` twin is a `HIT` on the second request; does the rewrite re-enter the proxy | **pass** (1 Dec 2026, dev build `e14c13ba`, `BLAST_PAGE_CACHE=bonding`). `x-matched-path: /shared-page/bonding`, `HIT`, nonce-free policy. Re-entry: not determined, and it does not matter: direct twin requests are judged by the same rule (U2). |
+| U2 | Signed-in answers never a `HIT`, carry a nonce; twin HTML has no session marker | **pass**. Three off-list cookies: `MISS` with a nonce. Twin and its `.rsc` payload: 404 with a nonce to a signed-in request. Session marker in the twin HTML: not checked by the script; holds by construction (`force-static` renders with no request). An anonymous `rsc: 1` request without `Sec-Fetch-Dest` gets the twin's flight data: public, like the anonymous `.rsc` case. An anonymous `.rsc` request gets the public copy's payload (Next drops `.rsc` before the proxy), which is what anonymous visitors get anyway. |
+| U3 | Gate cookie differs on two hits and verifies | **pass**. Two stored answers carry distinct gate cookies; the feed answers 401 with `X-Blast-Gate: required` without one, and gets past the gate with each of the two (dev's feed backend answered 503 to server requests; production 200). |
+| U4 | Client navigation and prefetch; tree flip on a new cookie; sign in and trade on a shared copy, then navigate: no remount before the navigation | Request rule **pass**: a navigation (`Sec-Fetch-Dest: empty`) is never a stored copy and carries no twin segment. Browser part **not run**: it needs a sign-in and a trade on dev, which only Jose can do. |
+| U5 | Any query string takes the strict page | **pass**. `?ref=x` and a random `?q=`: `MISS` with a nonce. |
+| U6 | A Firewall `log` rule counts hits | **not run**. The Firewall is project-wide (production too); counting comes from `x-vercel-cache` in request logs instead. |
 | U7 | SRI build: CSP violations in a browser | **fail** (1 Dec 2026, Next 16.4.6, local build, Chromium). With `experimental.sri` and `script-src` without `'unsafe-inline'`: 6 violations, the page never hydrates. SRI adds `integrity` to script files only; the two inline flight scripts (`self.__next_f.push`) carry no hash. Control with `'unsafe-inline'`: 0 violations, hydrates. Shared copies keep `'unsafe-inline'`. |
-| U8 | Poisoning headers never reach a clean answer | pending |
-| U9 | Anonymous to strict and back: zero CSP reports | pending |
-| U10 | Failed backend read keeps the last good copy; no stored 404 | pending |
-| U11 | ISR write units and function runs over 24 h | pending |
-| U12 | Purge steps and how long they take | pending |
-| U13 | Cookies a first-time visitor holds after one page and after ten minutes | pending |
+| U8 | Poisoning headers never reach a clean answer | **pass**. First run: 8 headers against a fresh copy: 0 leaks. Each header again on a request that started a rebuild (`STALE`), read back from the rebuilt copy (`HIT`, age 1 s): 0 leaks. Second run (1 Dec, same build) adds `rsc: 1`: 9 headers, 0 leaks, the rebuilt copy stays `text/html`. |
+| U9 | Anonymous to strict and back: zero CSP reports | **not run**: needs a signed-out browser and a sign-in (Jose). |
+| U10 | Failed backend read keeps the last good copy; no stored 404 | **not run live** (needs a backend outage on dev). Code: the twin throws on a failed or unavailable read and Next keeps the stale copy on a throwing rebuild ([Next ISR guide](https://nextjs.org/docs/app/guides/incremental-static-regeneration#handling-uncaught-exceptions)). |
+| U11 | ISR write units and function runs over 24 h | **pending**: read the Vercel usage for dev on 2 Dec 2026. |
+| U12 | Purge steps and how long they take | Redeploy **pass**: a redeploy drops the stored copies; a dev redeploy took 126 s. Instant Rollback: **not run** (it serves the older deployment's own copies). A purge without a redeploy (`vercel cache purge`): **not run**. An env change needs a redeploy started after the variable is saved; a build started 7 s after saving did not see it. |
+| U13 | Cookies a first-time visitor holds after one page and after ten minutes | After one page: only `__Host-blast_gate` (HttpOnly, 2 h). After ten minutes in a browser: **not run** (needs a signed-out browser). |

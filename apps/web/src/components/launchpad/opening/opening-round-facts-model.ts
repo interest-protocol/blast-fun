@@ -15,3 +15,10 @@ export function liveBidderCount(bidders: BidderCount, pushed: ChartRoundUpdate |
   const { lagMs } = pushed.provenance;
   return { count: pushed.openingRound.bidderCount, stale: lagMs !== null && lagMs > WORKLOAD_ROUTES.market.maxLagMs };
 }
+
+/**
+ * When the round-end reads go out. Every tab on a coin reaches the end on the same second, so the first ask is
+ * spread over `spreadMs`; an ask with no answer (a failed refresh) is repeated after `retryMs`, doubling to
+ * `retryCapMs`, each gap jittered. Tests shorten them.
+ */
+export const roundReadTiming = { spreadMs: 10_000, retryMs: 15_000, retryCapMs: 120_000 };
