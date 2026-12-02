@@ -151,9 +151,8 @@
   /* One row of word tabs with the picked lane's filter at its right; window, view and ⚡ in one row under it. */
   .laneTabs, .home[data-view="grid"] .laneTabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; max-width: none; }
   .tabFilter { display: inline-flex; }
-  /* The tab bar is 3.375rem plus .375rem over max(1.5rem, safe area - .625rem) under it; the word floats .75rem above. */
-  /* Clear of the tab bar's raised Launch circle, which rises about 2 rem above the bar. */
-  .streamSlot { position: fixed; bottom: max(7.25rem, calc(5.75rem + env(safe-area-inset-bottom))); left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); }
+  /* Clear of the tab bar's raised Launch circle: circle and ring rise about 1.6rem over the bar; the word sits about .4rem above them. */
+  .streamSlot { position: fixed; bottom: max(7.25rem, calc(5.125rem + env(safe-area-inset-bottom))); left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); }
   .toolbar { flex-wrap: nowrap; gap: .375rem; }
   .viewWord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .viewPick svg { margin-right: 0; }
