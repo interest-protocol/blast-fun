@@ -83,7 +83,7 @@ test("a coin_stats frame becomes cents, and a missing window stays out", () => {
   const lane = homeLaneStatOf({
     type: "coin_stats", coin: coins[0]!.coin, pool_key: coins[0]!.pool!, checkpoint: 9, timestamp_ms: 10, cursor: "0:0:0", provenance: null,
     market: { market_cap_usd: "1234.56789", change_24h_bps: "-15" }, holders: 3, progress_bps: 100,
-    windows: { "1h": { volume_usd: "99.999", buys: 1, sells: 0, buy_usd: null, sell_usd: null, net_usd: null, change_bps: "7" } },
+    windows: { "1h": { volume_usd: "99.999", buys: 1, sells: 0, buy_quote: "1000", sell_quote: "0", net_quote_flow: null, change_bps: "7" } },
   } as Parameters<typeof homeLaneStatOf>[0]);
   assert.equal(lane.m, "1234.56");
   assert.equal(lane.c, -15);

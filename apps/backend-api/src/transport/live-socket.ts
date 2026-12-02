@@ -49,8 +49,11 @@ export const LIVE_SOCKET = Object.freeze({
     pools: 48,
     /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
     priceCoins: 40,
-    /** Pools added by `set` on this instance; each can cost an upstream snapshot. */
-    addedPoolsPerMinute: 40,
+    /**
+     * Pools a socket's open URL or a `set` adds on this instance; each can cost an upstream snapshot.
+     * The address's whole pool share, so two Home tabs on different windows still open at once.
+     */
+    addedPoolsPerMinute: 48,
   }),
   maxResumes: 2,
   /** Longest client frame per op, in characters. */
@@ -353,7 +356,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     { siteOrigin: options.siteOrigin, namespace: options.namespace },
     ...(options.extraSites ?? []),
   ];
-  // Pools each address added by `set` in the last minute, oldest first. Kept apart from
+  // Pools each address added by an open or a `set` in the last minute, oldest first. Kept apart from
   // `addresses` so closing every socket and reopening does not reset the window.
   const churn = new Map<string, number[]>();
   let churnSweptAt = 0;
@@ -627,6 +630,15 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (draining || !options.relay.admits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
     }
+    // The open's pools share the `set` churn budget; pools the address already holds (another tab's) cost nothing.
+    const now = Date.now();
+    const held = addresses.get(data.rateKey)?.pools;
+    const joins = query.pools.filter((pool) => !held?.has(pool));
+    const added = addedPools(data.rateKey, now);
+    if (added.length + joins.length > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
+      return shut(ws, LIVE_CLOSE.perIp);
+    }
+    added.push(...joins.map(() => now));
     // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
     hold(data, query);
     const refused = await claim(data, ticket);

@@ -119,14 +119,22 @@ export const displayPriceFrameSchema = z.object({
 export type DisplayPriceFrame = Readonly<z.infer<typeof displayPriceFrameSchema>>;
 const decimal = z.string().max(80).regex(/^-?\d+(\.\d+)?$/).nullable();
 const count = z.number().int().nonnegative().nullable();
-const bpsCount = z.number().int().min(0).max(10_000).nullable();
+/** A share in basis points of the live supply: the reader sends a decimal string ("1873"), floored, 0..10000. */
+const bpsShare = z.string().max(5).regex(/^\d+$/).refine((value) => Number(value) <= 10_000).transform(Number);
+/**
+ * One window of a coin's flow, as the reader sends it (blast-infra docs/api.md `coin_stats`): the tape sums,
+ * the launch curve's `net_quote_flow`, `buyers` and `sellers` (null without a curve), and `buy_quote` and
+ * `sell_quote` in quote atoms. Quote is not USD: in USD an amount is amount × `quote_usd.price` ×
+ * 10^(`quote_usd.expo` − `quote_decimals`).
+ */
 const coinStatsFlowSchema = z.object({
-  volume_usd: decimal, buys: count, sells: count, buy_usd: decimal, sell_usd: decimal, net_usd: decimal,
+  volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count,
+  net_quote_flow: decimal, buyers: count, sellers: count, buy_quote: decimal, sell_quote: decimal,
   change_bps: signedAtomicSchema.max(80).nullable(),
 }).partial().nullable();
 const coinStatsHealthSchema = z.object({
-  holders: count, top10_bps: bpsCount, dev_bps: bpsCount, dev_sold: z.boolean().nullable(), sniper_bps: bpsCount,
-  reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: z.number().int().min(0).max(10_000) })).max(8).nullable(),
+  holders: count, top10_bps: bpsShare.nullable(), dev_bps: bpsShare.nullable(), dev_sold: z.boolean().nullable(), sniper_bps: bpsShare.nullable(),
+  reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
 }).partial().nullable();
 /**
  * `coin_stats` (protocol.md section 4): a coin's numbers after a checkpoint. State, not log:
@@ -151,10 +159,10 @@ export const coinStatsFrameSchema = z.object({
   holders: count,
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
-  /** Per-window flow (blast-infra 1a): optional, so frames from an older relay still parse. */
-  windows: z.object({ "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema }).partial().nullable().optional(),
-  /** Holder health (blast-infra 1a): optional, so frames from an older relay still parse. */
-  health: coinStatsHealthSchema.optional(),
+  /** Per-window flow (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
+  windows: z.object({ "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema }).partial().nullable().optional().catch(undefined),
+  /** Holder health (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
+  health: coinStatsHealthSchema.optional().catch(undefined),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
 export const displayPriceSnapshotSchema = z.object({
