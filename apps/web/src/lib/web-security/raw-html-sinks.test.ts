@@ -27,6 +27,20 @@ const KNOWN: Readonly<Record<string, readonly [number, string]>> = {
   "apps/web/src/components/social/blast-mode/workspace/WorkspaceRestoreCover.tsx": [2, "an empty string and a static boot script constant"],
 };
 
+/**
+ * Source with its comments removed, so a comment may name a sink without being one: a block comment closed on its
+ * line (the code after it stays), then whole lines that are `//` comments or inside a block comment. A "//" inside
+ * code (a URL) never hides the rest of its line.
+ */
+function codeOf(source: string): string {
+  return source.replace(/\/\*.*?\*\//g, "").replace(/^\s*(?:\/\/|\/?\*).*$/gm, "");
+}
+
+test("a comment names no sink, and code after a closed block comment is still read", () => {
+  assert.equal(codeOf("// el.innerHTML = html;\n * el.innerHTML = html;").match(SINK), null);
+  assert.equal(codeOf("/* Render preview. */ element.innerHTML = html;").match(SINK)?.length, 1);
+});
+
 test("every raw-HTML sink in web and core is known and reviewed", () => {
   const found: Record<string, number> = {};
   for (const pattern of SOURCES) {
@@ -34,9 +48,7 @@ test("every raw-HTML sink in web and core is known and reviewed", () => {
     assert.ok(files.length > 0, `${pattern} matched no file: a moved source tree would pass unchecked`);
     for (const file of files) {
       if (/\.test\.tsx?$/.test(file)) continue;
-      const source = readFileSync(resolve(ROOT, file), "utf8")
-        // Whole comment lines may name a sink without being one; a "//" inside code (a URL) never hides the rest.
-        .replace(/^\s*(?:\/\/|\/?\*).*$/gm, "");
+      const source = codeOf(readFileSync(resolve(ROOT, file), "utf8"));
       const count = source.match(SINK)?.length ?? 0;
       if (count > 0) found[relative(".", file)] = count;
     }

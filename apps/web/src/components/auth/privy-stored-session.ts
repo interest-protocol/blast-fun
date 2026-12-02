@@ -12,13 +12,14 @@ export function browserPrivySession(): boolean {
   if (params.has("privy_oauth_code") || params.has("privy_oauth_state")) return true;
   // A mobile wallet's in-app browser opens the page with these; it has no cookie or storage yet.
   if (params.has("privy_connector") && params.has("privy_wallet_client")) return true;
-  if (PRIVY_COOKIE.test(document.cookie)) return true;
   try {
+    // An opaque-origin document throws on cookie and storage access.
+    if (PRIVY_COOKIE.test(document.cookie)) return true;
     for (let index = 0; index < window.localStorage.length; index++) {
       if (PRIVY_STORED_TOKEN.test(window.localStorage.key(index) ?? "")) return true;
     }
   } catch {
-    // Blocked storage holds no Privy session.
+    // Blocked cookies and storage hold no Privy session.
   }
   return false;
 }
