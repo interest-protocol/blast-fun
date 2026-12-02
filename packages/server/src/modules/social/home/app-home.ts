@@ -10,6 +10,7 @@ import {
   type AppHomeColumn,
   type AppHomeCoin,
   type AppHomeLinks,
+  httpsUrlSchema,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -75,7 +76,8 @@ export function appHomeColumns(
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
   const graduatingPage = pageOf(graduating.filter((candidate) => !shown.has(keyOf(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page;
-  for (const candidate of graduatingPage) shown.add(keyOf(candidate));
+  // Every coin past the cut leaves New, also one ranked below Graduating's 20 rows.
+  for (const candidate of graduating) shown.add(keyOf(candidate));
   return {
     new: pageOf(fresh.filter((candidate) => !shown.has(keyOf(candidate))), "newest", null, APP_HOME_COLUMN_ROWS).page,
     graduating: graduatingPage,
@@ -180,18 +182,21 @@ export async function readAppHomeDetails(
   }));
 }
 
+/** The row's links; one the response schema would refuse (too long once encoded) is left out, not the whole answer. */
 export function linksOf(row: LinkFields & { description: string | null }): AppHomeLinks {
   const chain = poolCoinMetadata(row.description ?? undefined).links;
-  const onChain = (label: string) => httpsProjectUrl(chain.find((link) => link.label === label)?.url);
+  const onChain = (label: string) => fitting(httpsProjectUrl(chain.find((link) => link.label === label)?.url));
   const website = normalizeSaleLink(row.site ?? "");
   const x = normalizeXHandle(row.x_handle ?? "");
   const telegram = normalizeTelegram(row.telegram ?? "");
   return {
     x: x.ok && x.value ? `https://x.com/${x.value}` : onChain("X"),
     telegram: telegram.ok && telegram.value ? `https://t.me/${telegram.value}` : onChain("Telegram"),
-    website: httpsProjectUrl(website.ok ? website.value : null) ?? onChain("Website"),
+    website: fitting(httpsProjectUrl(website.ok ? website.value : null)) ?? onChain("Website"),
   };
 }
+
+const fitting = (url: string | null | undefined) => (url && httpsUrlSchema.safeParse(url).success ? url : null);
 
 const usd = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.max(0, value).toFixed(2));
 

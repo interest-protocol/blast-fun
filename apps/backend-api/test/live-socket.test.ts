@@ -16,7 +16,11 @@ import {
   type HomeRankSnapshot,
 } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
-import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
+import {
+  MarketStreamRelay,
+  trackedCuePools,
+  trackedSwapCoins,
+} from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { MarketSet } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import {
@@ -48,6 +52,8 @@ const store = () => ({
   failedRemovals: 0,
   /** While set, the admit script waits for it: the socket is still in admission. */
   admitting: undefined as Promise<void> | undefined,
+  /** While set, each admit script answers only when the test calls its resolver, in any order. */
+  claims: undefined as (() => void)[] | undefined,
 });
 
 const DEV = { siteOrigin: "https://dev.blast.fun", namespace: "dev" };
@@ -60,6 +66,7 @@ function harness(
   drainMs?: number,
   homeRank?: HomeRankFeed,
   homeRankSiteOrigins?: readonly string[],
+  now?: () => number,
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -93,6 +100,7 @@ function harness(
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
+    now,
     redis: {
       async execute(args: string[]) {
         if (redisDown) {
@@ -118,16 +126,21 @@ function harness(
         assert.equal(opensKey!, `${site}:live-ip:opens:${opensKey!.split(":").at(-1)}`);
         const open = ipSet(socketsKey!);
         const opens = ipSet(opensKey!);
+        let result = 1;
         if (open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
-          return 2;
+          result = 2;
+        } else if (burned.has(ticketKey!)) {
+          result = 0;
+        } else {
+          burned.add(ticketKey!);
+          open.add(id!);
+          opens.add(id!);
         }
-        if (burned.has(ticketKey!)) {
-          return 0;
+        const claims = shared.claims;
+        if (claims) {
+          await new Promise<void>((resolve) => claims.push(resolve));
         }
-        burned.add(ticketKey!);
-        open.add(id!);
-        opens.add(id!);
-        return 1;
+        return result;
       },
     },
   });
@@ -451,9 +464,10 @@ test("a price watcher can enable and leave trade cues on its existing socket", a
   }
 });
 
-const until = async (check: () => boolean, ms = 1_000) => {
-  for (let i = 0; i < ms / 5 && !check(); i++) {
-    await Bun.sleep(5);
+/** Waits for `check`; 5 s, because the churn property runs 25 sockets at once on a shared host. */
+const until = async (check: () => boolean, ms = 5_000) => {
+  for (const end = Date.now() + ms; !check() && Date.now() < end; ) {
+    await Bun.sleep(1);
   }
   assert.ok(check());
 };
@@ -1072,18 +1086,19 @@ test("an open whose pools stopped fitting while Redis answered closes busy and h
 test("a set past the per-IP pools is refused after its removals; a full process says busy", async () => {
   const { live, server, subs, open, room } = harness();
   try {
-    // Admitted one at a time, so subs[i] is client i. Two sockets fill the address's distinct pools.
+    // Admitted one at a time, so subs[i] is client i. Two sockets hold all but two of the address's
+    // distinct pools, leaving two of the minute's added pools for the swaps below.
     const half = LIVE_SOCKET.perIp.pools / 2;
-    const pools = (from: number) =>
-      Array.from({ length: half }, (_, i) => `pool=${pool(from + i)}`).join("&");
+    const pools = (from: number, length = half) =>
+      Array.from({ length }, (_, i) => `pool=${pool(from + i)}`).join("&");
     const one = open(pools(1));
     await admitted(one);
-    const two = open(pools(half + 1));
+    const two = open(pools(half + 1, half - 2));
     await admitted(two);
     const three = open(`activity=true&price_coin=${coin(1)}`);
     await admitted(three);
     const past = LIVE_SOCKET.perIp.pools + 1;
-    const refused = await set(three, 1, [pool(past)]);
+    const refused = await set(three, 1, [pool(past), pool(past + 1), pool(past + 2)]);
     assert.equal(refused.ok, false);
     assert.equal(refused.reason, "per_ip");
     assert.equal(refused.retry_ms, 60_000);
@@ -1119,7 +1134,7 @@ test("a set past the per-IP pools is refused after its removals; a full process 
   }
 });
 
-test("one address adds at most 40 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
+test("one address adds at most 48 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
   const { live, server, open } = harness();
   try {
     const [one, two, three] = [open("activity=true"), open("activity=true"), open("activity=true")];
@@ -1139,9 +1154,12 @@ test("one address adds at most 40 pools a minute; one socket sends at most 10 se
       assert.equal((await set(two, i, [pool(100 + 2 * i), pool(101 + 2 * i)])).ok, true);
     }
     assert.equal((await set(two, 10, [pool(200)])).ok, true);
-    assert.equal((await set(three, 1, [pool(300)])).ok, true, "the 40th added pool");
-    const churn = await set(three, 2, [pool(301)]);
-    assert.equal(churn.reason, "churn", "the 41st");
+    const last = Array.from({ length: LIVE_SOCKET.perIp.addedPoolsPerMinute - 39 }, (_, i) =>
+      pool(300 + i),
+    );
+    assert.equal((await set(three, 1, last)).ok, true, "the 48th added pool");
+    const churn = await set(three, 2, [pool(399)]);
+    assert.equal(churn.reason, "churn", "the 49th");
     assert.ok(churn.retry_ms! > 0 && churn.retry_ms! <= 60_000);
     assert.deepEqual(churn.held.pools, [], "its removal applied");
     for (const client of [one, two, three]) {
@@ -1176,6 +1194,679 @@ test("one address adds at most 40 pools a minute; one socket sends at most 10 se
     assert.equal(cueChurn.reason, "churn", "a tracked cue join also costs an upstream snapshot");
     assert.deepEqual(cueChurn.held, { pools: [], price_coins: [trackedCoin], presale: null });
     watcher.ws.close();
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("an open's pools share the churn budget; pools the address already holds cost nothing", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    const first = open(url(1, 24));
+    await admitted(first);
+    const sameRows = open(url(1, 24));
+    await admitted(sameRows);
+    const fresh = open(url(101, 24));
+    await admitted(fresh);
+    fresh.ws.close();
+    await until(() => live.stats().sockets === 2);
+    assert.equal(
+      (await open(url(201, 1)).closed).code,
+      LIVE_CLOSE.perIp,
+      "the 49th new pool in a minute, with room in the address's share",
+    );
+    for (const client of [first, sameRows]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+    assert.equal(
+      (await open(url(301, 1)).closed).code,
+      LIVE_CLOSE.perIp,
+      "closing every socket does not reset the window",
+    );
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a reconnect never pays churn or hits a resume cap: set 24, drop twice, and the third open still streams", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  const rows = Array.from({ length: 24 }, (_, i) => pool(1 + i));
+  try {
+    // Another tab spends the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    const other = open(url(101, 24));
+    await admitted(other);
+    let tab = open("activity=true");
+    await admitted(tab);
+    assert.equal((await set(tab, 1, rows)).ok, true, "48 pools added this minute");
+    for (let drop = 1; drop <= 2; drop++) {
+      tab.ws.close();
+      await until(() => live.stats().sockets === 1);
+      // Like the hub, the reconnect resumes every pool that saw a trade.
+      tab = open(`${url(1, 24)}&${rows.map((row) => `resume=${row}~${drop}:0:0:0`).join("&")}`);
+      await admitted(tab);
+      assert.equal(tab.ws.readyState, WebSocket.OPEN, `reconnect ${drop} streams`);
+    }
+    for (const client of [other, tab]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a refused open costs no churn", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    for (const first of [1, 25]) {
+      assert.equal((await open(url(first, 24), "junk").closed).code, LIVE_CLOSE.ticket);
+    }
+    const clients = [open(url(49, 24)), open(url(73, 24))];
+    for (const client of clients) {
+      await admitted(client);
+      assert.equal(client.ws.readyState, WebSocket.OPEN);
+    }
+    for (const client of clients) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("two opens at the edge of the churn budget do not both pass while Redis answers", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    // 40 pools added this minute, 16 still held, so the address's pool share has room for both opens.
+    const tab = open("activity=true");
+    await admitted(tab);
+    const rows = (first: number, count: number) =>
+      Array.from({ length: count }, (_, i) => pool(first + i));
+    assert.equal((await set(tab, 1, rows(1, 24))).ok, true);
+    assert.equal((await set(tab, 2, rows(101, 16))).ok, true);
+    let admit!: () => void;
+    shared.admitting = new Promise((resolve) => {
+      admit = resolve;
+    });
+    // 40 of 48 used: each open alone fits, both together do not.
+    const first = open(url(201, 8));
+    await until(() => live.stats().sockets === 2);
+    const second = open(url(301, 8));
+    assert.equal((await second.closed).code, LIVE_CLOSE.perIp, "the first open's 8 are reserved");
+    admit();
+    shared.admitting = undefined;
+    await admitted(first);
+    assert.equal(first.ws.readyState, WebSocket.OPEN);
+    for (const client of [tab, first]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("parallel opens of the same new pools reserve them once, and all stream", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  const url = Array.from({ length: 24 }, (_, i) => `pool=${pool(1 + i)}`).join("&");
+  try {
+    let admit!: () => void;
+    shared.admitting = new Promise((resolve) => {
+      admit = resolve;
+    });
+    // Three Home tabs with the same rows, all waiting on Redis at once.
+    const tabs: Client[] = [];
+    for (let i = 1; i <= 3; i++) {
+      tabs.push(open(url));
+      await until(() => live.stats().sockets === i);
+    }
+    admit();
+    shared.admitting = undefined;
+    for (const tab of tabs) {
+      await admitted(tab);
+      assert.equal(tab.ws.readyState, WebSocket.OPEN);
+    }
+    for (const tab of tabs) {
+      tab.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a pool paid for first, then three parallel opens of the same new rows: all stream", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  const url = Array.from({ length: 24 }, (_, i) => `pool=${pool(1 + i)}`).join("&");
+  try {
+    const first = open(`pool=${pool(100)}`);
+    await admitted(first);
+    let admit!: () => void;
+    shared.admitting = new Promise((resolve) => {
+      admit = resolve;
+    });
+    const tabs: Client[] = [];
+    for (let i = 1; i <= 3; i++) {
+      tabs.push(open(url));
+      await until(() => live.stats().sockets === 1 + i);
+    }
+    admit();
+    shared.admitting = undefined;
+    for (const tab of tabs) {
+      await admitted(tab);
+      assert.match(
+        tab.messages[0]!,
+        /^event: status/,
+        "streamed rows are paid once, not again as pending",
+      );
+    }
+    assert.equal(live.stats().pending, 0);
+    for (const client of [first, ...tabs]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+const rowsUrl = (first: number, count: number) =>
+  Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+const rowsOf = (first: number, count: number) =>
+  Array.from({ length: count }, (_, i) => pool(first + i));
+/** A churn clock the test moves by hand. */
+const fakeClock = () => {
+  const clock = { at: 1_000_000_000, now: () => clock.at };
+  return clock;
+};
+const closeAndWait = async (live: { stats(): { sockets: number } }, client: Client) => {
+  const sockets = live.stats().sockets;
+  client.ws.close();
+  await until(() => live.stats().sockets === sockets - 1);
+};
+
+test("a socket cycling one pool pays again once its paid stamp is a minute old", async () => {
+  const clock = fakeClock();
+  const { live, server, open } = harness(
+    undefined,
+    false,
+    store(),
+    [DEV],
+    undefined,
+    undefined,
+    undefined,
+    clock.now,
+  );
+  const P = `pool=${pool(1)}`;
+  try {
+    let tab = open(P);
+    await admitted(tab);
+    clock.at += 10_000;
+    await closeAndWait(live, tab);
+    // Free rejoins inside the minute after the paid close; their closes write no stamp.
+    for (const at of [11_000, 60_000]) {
+      clock.at = 1_000_000_000 + at;
+      tab = open(P);
+      await admitted(tab);
+      assert.match(tab.messages[0]!, /^event: status/);
+      clock.at += 15_000;
+      await closeAndWait(live, tab);
+    }
+    // At 76 s the paid stamp from 10 s is gone: spend the budget, then the rejoin must pay and is refused.
+    clock.at = 1_000_000_000 + 76_000;
+    const spender = open(rowsUrl(101, 24));
+    await admitted(spender);
+    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "48 paid this minute");
+    const again = open(P);
+    await admitted(again);
+    assert.match(
+      again.messages[0]!,
+      new RegExp(`^event: close\ndata: {"code":${LIVE_CLOSE.perIp}}`),
+      "a free rejoin never renews the stamp",
+    );
+    await closeAndWait(live, spender);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a set gets no let-go window: flipping between two rows pays every re-add", async () => {
+  const { live, server, open } = harness();
+  try {
+    const tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "48 paid");
+    const flip = await set(tab, 2, rowsOf(1, 24));
+    assert.equal(flip.reason, "churn", "the re-add pays, past 48");
+    await closeAndWait(live, tab);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("reconnects inside the minute after a paid close are free; the next one after it pays", async () => {
+  const clock = fakeClock();
+  const { live, server, open } = harness(
+    undefined,
+    false,
+    store(),
+    [DEV],
+    undefined,
+    undefined,
+    undefined,
+    clock.now,
+  );
+  try {
+    let tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    clock.at += 5_000;
+    await closeAndWait(live, tab);
+    for (let reconnect = 1; reconnect <= 3; reconnect++) {
+      clock.at += 10_000;
+      tab = open(rowsUrl(1, 24));
+      await admitted(tab);
+      assert.match(tab.messages[0]!, /^event: status/, `reconnect ${reconnect} streams`);
+      clock.at += 5_000;
+      await closeAndWait(live, tab);
+    }
+    // Still inside that minute: the budget left is 24, so the reconnects paid nothing.
+    const other = open(rowsUrl(101, 24));
+    await admitted(other);
+    assert.match(other.messages[0]!, /^event: status/);
+    // 66 s after the paid close: the rows pay again, and fit because the first payment expired.
+    clock.at = 1_000_000_000 + 71_000;
+    tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    assert.match(tab.messages[0]!, /^event: status/, "charged, not refused");
+    assert.equal((await set(other, 1, rowsOf(201, 1))).reason, "churn", "the budget is full again");
+    await closeAndWait(live, tab);
+    await closeAndWait(live, other);
+  } finally {
+    server.stop(true);
+  }
+});
+
+/** Seeded random numbers, so a failing run can be replayed. */
+test("a set re-adding cue pools and a tape a sibling socket streams pays nothing for them", async () => {
+  const { live, server, open } = harness();
+  const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
+  const tape = INDEXED_POOL_COINS.find((indexed) => indexed.coinType !== trackedCoin)!.coinType;
+  const watch = (client: Client, seq: number, pools: string[] = []) => {
+    client.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq,
+        pools,
+        price_coins: [trackedCoin],
+        presale: null,
+        trade_cues: true,
+        swap_coin: tape,
+      }),
+    );
+    return until(() => answers(client).length === seq).then(() => answers(client)[seq - 1]!);
+  };
+  try {
+    const first = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(first);
+    assert.equal((await watch(first, 1)).ok, true);
+    // Its cue pools and both tapes are paid; spend the rest of the 48 on rows.
+    const topics =
+      trackedCuePools([trackedCoin], true).length +
+      trackedSwapCoins([trackedCoin], { tradeCues: true, swapCoin: tape }).length;
+    const rows = open(rowsUrl(1, 24));
+    await admitted(rows);
+    const more = open(rowsUrl(101, 24 - topics));
+    await admitted(more);
+    const second = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(second);
+    assert.equal((await watch(second, 1)).ok, true, "the sibling streams every cue pool and tape");
+    assert.equal(
+      (await watch(second, 2, [pool(400)])).reason,
+      "churn",
+      "a topic no socket holds still pays",
+    );
+    for (const client of [first, rows, more, second]) {
+      await closeAndWait(live, client);
+    }
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("an open closed while Redis answers frees its churn reservation at once", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  try {
+    const paid = open(rowsUrl(1, 24));
+    await admitted(paid);
+    shared.claims = [];
+    const waiting = open(rowsUrl(101, 24));
+    await until(() => shared.claims!.length === 1);
+    waiting.ws.close();
+    await until(() => live.stats().sockets === 1);
+    const next = open(rowsUrl(201, 24));
+    await until(() => shared.claims!.length === 2 || next.messages.length > 0);
+    assert.equal(next.messages.length, 0, "the closed open's 24 are no longer reserved");
+    shared.claims[1]!();
+    await admitted(next);
+    assert.match(next.messages[0]!, /^event: status/);
+    shared.claims[0]!();
+    await closeAndWait(live, next);
+    await closeAndWait(live, paid);
+    await until(() => live.stats().pending === 0 && live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+const mulberry32 = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+};
+const union = (...sets: Iterable<string>[]) => new Set(sets.flatMap((items) => [...items]));
+type Tab = {
+  client: Client;
+  pools: string[];
+  /** What the open would have paid for when it reached Redis: its reservation while it waits. */
+  reserved: string[];
+  paid: Set<string>;
+  sets: number[];
+};
+/** The code the server's last frame names before it closes the socket. */
+const shutCode = (tab: Tab): number | undefined => {
+  const frame = tab.client.messages.find((message) => message.startsWith("event: close\n"));
+  return frame && JSON.parse(frame.slice("event: close\ndata: ".length)).code;
+};
+const MINUTE = 60_000;
+
+/**
+ * One address on its own instance and Redis, driven at random on a fake clock over several minutes,
+ * checked against a plain model of the rule:
+ * - nobody pays for a pool a streaming socket of the address holds now;
+ * - an open also does not pay for a pool a paying socket let go of within the last minute;
+ * - a `set` pays for every other added pool, re-adds included;
+ * - a request is refused when payments this minute, plus the distinct pools it and the opens
+ *   waiting on Redis would still pay for (each open counting what it reserved), pass 48.
+ */
+class ChurnRun {
+  readonly random: () => number;
+  readonly clock = fakeClock();
+  readonly shared = store();
+  readonly claims: (() => void)[] = [];
+  readonly harness: ReturnType<typeof harness>;
+  /** When the address paid for each pool, one entry per payment. */
+  readonly payments: number[] = [];
+  /** When a socket that paid for a pool let it go. */
+  readonly stamps = new Map<string, number>();
+  /** Opens waiting on Redis, in the order their claims queued. */
+  readonly waiting: Tab[] = [];
+  readonly streaming: Tab[] = [];
+  readonly closedPools: string[][] = [];
+
+  constructor(
+    readonly seed: number,
+    readonly run: number,
+  ) {
+    this.random = mulberry32(seed + run);
+    this.shared.claims = this.claims;
+    this.harness = harness(
+      undefined,
+      false,
+      this.shared,
+      [DEV],
+      undefined,
+      undefined,
+      undefined,
+      this.clock.now,
+    );
+  }
+
+  where(step: string) {
+    return `seed ${this.seed} run ${this.run}: ${step}`;
+  }
+  pick<T>(items: readonly T[]) {
+    return items[Math.floor(this.random() * items.length)]!;
+  }
+  choosePools() {
+    const wanted = new Set<string>();
+    const size = 1 + Math.floor(this.random() * 24);
+    while (wanted.size < size) {
+      wanted.add(pool(1 + Math.floor(this.random() * 60)));
+    }
+    return [...wanted];
+  }
+  /** Pools no streaming socket holds: what a `set` pays for. */
+  unheld(pools: Iterable<string>) {
+    return [...pools].filter((id) => !this.streaming.some((tab) => tab.pools.includes(id)));
+  }
+  /** What an open pays for: unheld, and not let go of by a paying socket within the minute. */
+  openJoins(pools: Iterable<string>) {
+    const since = this.clock.at - MINUTE;
+    return this.unheld(pools).filter((id) => (this.stamps.get(id) ?? since) <= since);
+  }
+  overBudget(joins: readonly string[]) {
+    const paid = this.payments.filter((at) => at > this.clock.at - MINUTE).length;
+    const pending = this.openJoins(union(...this.waiting.map((tab) => tab.reserved)));
+    return paid + union(pending, joins).size > LIVE_SOCKET.perIp.addedPoolsPerMinute;
+  }
+  crowded(wanted: readonly string[]) {
+    const held = union(...[...this.waiting, ...this.streaming].map((tab) => tab.pools));
+    return union(held, wanted).size > LIVE_SOCKET.perIp.pools;
+  }
+  pay(tab: Tab, joins: readonly string[]) {
+    this.payments.push(...joins.map(() => this.clock.at));
+    for (const id of joins) {
+      tab.paid.add(id);
+    }
+  }
+  letGo(tab: Tab, pools: readonly string[]) {
+    for (const id of pools) {
+      if (tab.paid.delete(id)) {
+        this.stamps.set(id, this.clock.at);
+      }
+    }
+  }
+
+  async open() {
+    const reconnect = this.closedPools.length > 0 && this.random() < 0.4;
+    const pools = reconnect ? this.pick(this.closedPools) : this.choosePools();
+    // Redis's per-IP socket and open caps are not under test.
+    for (const ids of this.shared.ipSets.values()) {
+      ids.clear();
+    }
+    const tab: Tab = {
+      client: this.harness.open(pools.map((id) => `pool=${id}`).join("&")),
+      pools,
+      reserved: this.openJoins(pools),
+      paid: new Set(),
+      sets: [],
+    };
+    const refused = this.crowded(pools) || this.overBudget(tab.reserved);
+    const before = this.claims.length;
+    await until(() => shutCode(tab) !== undefined || this.claims.length > before);
+    assert.equal(shutCode(tab), refused ? LIVE_CLOSE.perIp : undefined, this.where("open"));
+    if (!refused) {
+      this.waiting.push(tab);
+    }
+  }
+  /** Redis answers the open at `index`; it streams unless the recheck finds the budget gone. */
+  async answer(index: number) {
+    const tab = this.waiting.splice(index, 1)[0]!;
+    const joins = this.openJoins(tab.pools);
+    const refused = this.overBudget(joins);
+    this.claims.splice(index, 1)[0]!();
+    const streams = () =>
+      tab.client.messages.some((message) => message.startsWith("event: status"));
+    await until(() => shutCode(tab) !== undefined || streams());
+    assert.equal(shutCode(tab), refused ? LIVE_CLOSE.perIp : undefined, this.where("claim"));
+    if (!refused) {
+      this.pay(tab, joins);
+      this.streaming.push(tab);
+    }
+  }
+  async close() {
+    const tab = this.streaming.splice(Math.floor(this.random() * this.streaming.length), 1)[0]!;
+    const sockets = this.harness.live.stats().sockets;
+    tab.client.ws.close();
+    await until(() => this.harness.live.stats().sockets === sockets - 1);
+    this.letGo(tab, tab.pools);
+    if (tab.pools.length) {
+      this.closedPools.push(tab.pools);
+    }
+  }
+  /** A `set` drops what it no longer wants first, so the socket keeps only that if it is refused. */
+  async set(tab: Tab) {
+    const next =
+      this.random() < 0.3 && this.closedPools.length
+        ? this.pick(this.closedPools)
+        : this.choosePools();
+    tab.sets.push(this.clock.at);
+    this.letGo(
+      tab,
+      tab.pools.filter((id) => !next.includes(id)),
+    );
+    tab.pools = tab.pools.filter((id) => next.includes(id));
+    const added = next.filter((id) => !tab.pools.includes(id));
+    const joins = this.unheld(added);
+    let reason: string | undefined;
+    if (this.crowded(added)) {
+      reason = "per_ip";
+    } else if (this.overBudget(joins)) {
+      reason = "churn";
+    }
+    const answer = await set(tab.client, tab.sets.length, next);
+    assert.equal(answer.reason, reason, this.where("set"));
+    if (answer.ok) {
+      tab.pools = next;
+      this.pay(tab, joins);
+    }
+  }
+  async step() {
+    const roll = this.random();
+    const since = this.clock.at - MINUTE;
+    const settable = this.streaming.filter(
+      (tab) => tab.sets.filter((at) => at > since).length < LIVE_SOCKET.setsPerMinute,
+    );
+    if (roll < 0.1) {
+      this.clock.at += Math.floor(this.random() * 40_000);
+    } else if (roll < 0.45 || (!this.waiting.length && !this.streaming.length)) {
+      await this.open();
+    } else if (roll < 0.65 && this.waiting.length) {
+      await this.answer(Math.floor(this.random() * this.waiting.length));
+    } else if (roll < 0.8 && this.streaming.length) {
+      await this.close();
+    } else if (settable.length) {
+      await this.set(this.pick(settable));
+    }
+    if (!this.waiting.length) {
+      assert.equal(this.harness.live.stats().pending, 0, this.where("pending once all settled"));
+    }
+  }
+  async play(steps: number) {
+    try {
+      for (let step = 0; step < steps; step++) {
+        await this.step();
+      }
+      while (this.waiting.length) {
+        await this.answer(0);
+      }
+      assert.equal(this.harness.live.stats().pending, 0, this.where("pending at the end"));
+    } finally {
+      this.harness.server.stop(true);
+    }
+  }
+}
+
+test(
+  "churn property: random opens, Redis answers, closes, reconnects, sets and clock moves follow the rule",
+  { timeout: 60_000 },
+  async () => {
+    // Replay a failure with LIVE_CHURN_SEED and LIVE_CHURN_RUNS; run n draws from seed + n.
+    const seed = Number(process.env.LIVE_CHURN_SEED ?? 20261202);
+    const runs = Number(process.env.LIVE_CHURN_RUNS ?? 300);
+    // Runs share nothing, so 25 overlap at a time.
+    for (let first = 0; first < runs; first += 25) {
+      await Promise.all(
+        Array.from({ length: Math.min(25, runs - first) }, (_, i) =>
+          new ChurnRun(seed, first + i).play(32),
+        ),
+      );
+    }
+  },
+);
+
+test("a relay that refuses the subscribe costs no churn", async () => {
+  const relay = { refuse: true };
+  const { live, server, open } = harness({
+    admits: () => true,
+    fits: () => true,
+    subscribe(_request, sink) {
+      if (relay.refuse) {
+        return new Response(null, { status: 503 });
+      }
+      sink.send(new TextEncoder().encode('event: status\ndata: {"state":"connecting"}\n\n'));
+      return { stop: () => {}, set: () => {} };
+    },
+  });
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    for (const first of [1, 25]) {
+      assert.equal((await open(url(first, 24)).closed).code, LIVE_CLOSE.busy);
+    }
+    relay.refuse = false;
+    const clients = [open(url(49, 24)), open(url(73, 24))];
+    for (const client of clients) {
+      await admitted(client);
+      assert.equal(client.ws.readyState, WebSocket.OPEN, "the whole budget is left");
+    }
+    for (const client of clients) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("after the relay closes a socket, its reconnect is free", async () => {
+  const { live, server, open, subs } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    const other = open(url(101, 24));
+    await admitted(other);
+    const tab = open(url(1, 24));
+    await admitted(tab);
+    // 48 added this minute; the relay ends the tab's stream (slow, or its own stop).
+    subs[1]!.sink.close();
+    assert.equal((await tab.closed).code, LIVE_CLOSE.done);
+    const again = open(url(1, 24));
+    await admitted(again);
+    assert.equal(
+      again.ws.readyState,
+      WebSocket.OPEN,
+      "its pools were let go, so the reconnect is free",
+    );
+    for (const client of [other, again]) {
+      client.ws.close();
+    }
     await until(() => live.stats().addresses === 0);
   } finally {
     server.stop(true);

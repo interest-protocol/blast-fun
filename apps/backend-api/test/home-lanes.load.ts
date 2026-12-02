@@ -11,9 +11,13 @@ import {
   APP_HOME_COLUMNS,
   type AppHomeColumn,
 } from "@blast/core/modules/social/contracts/app-home.ts";
-import type {
-  HomeLaneCoin,
-  HomeLanesSnapshot,
+import {
+  applyHomeLaneFrame,
+  EMPTY_HOME_LANE,
+  type HomeLaneCoin,
+  type HomeLaneFrame,
+  type HomeLaneState,
+  type HomeLanesSnapshot,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { HomeLaneFeed } from "@blast/server/modules/launchpad-market/home-lanes.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -228,8 +232,9 @@ if (process.argv[2] === "server") {
     frames: number;
     bytes: number;
     largest: number;
-    /** Lanes that arrived whole, and lanes that sent a delta while measured. */
-    snapshots: Set<string>;
+    /** Each lane as the browser would apply it, lanes whose frames broke the sequence, and lanes that sent a delta while measured. */
+    state: Map<string, HomeLaneState>;
+    broken: Set<string>;
     deltas: Set<string>;
   };
   const tabs: Tab[] = [];
@@ -248,7 +253,8 @@ if (process.argv[2] === "server") {
         frames: 0,
         bytes: 0,
         largest: 0,
-        snapshots: new Set(),
+        state: new Map(),
+        broken: new Set(),
         deltas: new Set(),
       };
       tabs.push(tab);
@@ -257,11 +263,19 @@ if (process.argv[2] === "server") {
         const lanes = text.split("event: home_lane\n").length - 1;
         if (lanes) {
           for (const part of text.split("event: home_lane\n").slice(1)) {
-            const frame = JSON.parse(part.slice(part.indexOf("data: ") + 6).split("\n")[0]!) as {
-              lane: string;
-              part?: unknown;
-            };
-            (frame.part ? tab.snapshots : tab.deltas).add(frame.lane);
+            const frame = JSON.parse(
+              part.slice(part.indexOf("data: ") + 6).split("\n")[0]!,
+            ) as HomeLaneFrame;
+            // Applied as the browser does: every part in order, same sequence and count, then deltas.
+            const next = applyHomeLaneFrame(tab.state.get(frame.lane) ?? EMPTY_HOME_LANE, frame);
+            if (!next) {
+              tab.broken.add(frame.lane);
+            } else {
+              tab.state.set(frame.lane, next);
+              if (!frame.part) {
+                tab.deltas.add(frame.lane);
+              }
+            }
           }
           tab.frames += lanes;
           tab.bytes += text.length;
@@ -297,13 +311,15 @@ if (process.argv[2] === "server") {
   await Bun.sleep(seconds * 1_000);
   const during = await stats("/stats");
   await stats("/stop");
-  // A run where a tab's lane did not arrive whole, or sent no live delta, measures idle sockets: refuse it.
+  // A run where a tab's lane did not arrive whole and in order, or sent no live delta, measures idle
+  // sockets: refuse it.
   const missing = tabs.flatMap((tab, index) =>
-    tab.lanes.flatMap((lane) =>
-      tab.snapshots.has(lane) && tab.deltas.has(lane)
+    tab.lanes.flatMap((lane) => {
+      const snapshot = !!tab.state.get(lane)?.view && !tab.broken.has(lane);
+      return snapshot && tab.deltas.has(lane)
         ? []
-        : [{ tab: index, lane, snapshot: tab.snapshots.has(lane), delta: tab.deltas.has(lane) }],
-    ),
+        : [{ tab: index, lane, snapshot, delta: tab.deltas.has(lane) }];
+    }),
   );
   const updating = tabs.filter((tab) => tab.lanes.every((lane) => tab.deltas.has(lane))).length;
   if (missing.length || during.sockets < sockets) {

@@ -95,6 +95,8 @@ type Client = {
   lanes: readonly AppHomeColumn[];
   sendLane: (frame: Uint8Array) => void;
   resume: Map<string, string>;
+  /** Ring bytes this socket's resumes may still replay; past it, a pool gets a fresh fence instead. */
+  replayLeft: number;
   sink: HintSink;
   stop: () => void;
 };
@@ -145,7 +147,8 @@ type Topic = {
   /** The reader does not know the pool: its browsers were told `unavailable`. */
   missing?: boolean;
   /** The latest `coin_stats` (state, not log): sent after each fence, never in the ring. */
-  stats?: { checkpoint: number; bytes: Uint8Array; unsent?: boolean };
+  /** The latest `coin_stats`: encoded for tabs, and as received for lanes that take the topic later. */
+  stats?: { checkpoint: number; bytes: Uint8Array; frame: Frame; unsent?: boolean };
   /** Held for the app Home lanes: their coins' numbers come from it, with or without a client. */
   lane?: boolean;
 };
@@ -154,8 +157,21 @@ export type MarketSubscribeOptions = Readonly<{
   resume?: ReadonlyMap<string, string>;
   homeRank?: HomeRankFeed;
 }>;
-/** How long, and how many frames, each pool keeps for browser resume. */
-export const RESUME_RING = Object.freeze({ ms: 120_000, frames: 256, bytes: 65_536, replayBytes: 32_768 });
+/**
+ * How long, and how many frames, each pool keeps for browser resume. `replayBytes` bounds one pool's
+ * replay; `openReplayBytes` bounds all of one socket's, a quarter of its send queue, so a tab that
+ * resumes 24 busy pools is fenced, not closed as slow.
+ */
+export const RESUME_RING = Object.freeze({
+  ms: 120_000,
+  frames: 256,
+  bytes: 65_536,
+  replayBytes: 32_768,
+  openReplayBytes: B.queueBytesPerClient / 4,
+});
+/** Every trade is recent enough for a browser resume. */
+const withinResumeRing = (trades: readonly Frame[]) =>
+  trades.every((trade) => safeCount(trade.timestamp_ms) && Number(trade.timestamp_ms) >= Date.now() - RESUME_RING.ms);
 /** Upstream losses that keep browsers connected while the relay reconnects. */
 const UPSTREAM_LOSS = new Set(["upstream-unavailable", "upstream-silent", "upstream-resync", "upstream-invalid", "handshake-timeout"]);
 /** How long a pool subscribe waits for its fence before the pool re-fences. */
@@ -492,6 +508,7 @@ export class MarketStreamRelay {
       cueCoins: [],
       presale: null,
       resume: new Map(options.resume),
+      replayLeft: RESUME_RING.openReplayBytes,
       sink,
       stop: () => {
         if (!this.#clients.delete(client)) return;
@@ -676,16 +693,35 @@ export class MarketStreamRelay {
       this.#releaseEmptyTopic(pool, topic);
     }
     const fresh: string[] = [];
-    for (const pool of wanted) {
+    const rank = new Map(wanted.map((pool, index) => [pool, index]));
+    for (const [index, pool] of wanted.entries()) {
       if (this.#lanePools.has(pool)) continue;
       const known = this.#topics.has(pool);
       // A full table skips only a pool that needs a new topic: one a tab already holds is still the lanes'.
-      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics) continue;
-      this.#topic(pool).lane = true;
+      // It first frees the worst-ranked topic held only for the lanes, if that one ranks below this pool.
+      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics && !this.#freeLaneTopicBelow(index, rank)) continue;
+      const topic = this.#topic(pool);
+      topic.lane = true;
       this.#lanePools.add(pool);
       if (!known) fresh.push(pool);
+      // A topic a tab already holds sends no new snapshot: give the lanes the numbers it has.
+      else if (topic.stats) this.#lanes?.stats(topic.stats.frame);
     }
     this.#subscribeFresh(fresh);
+  }
+
+  /** Frees the worst-ranked lane-only topic ranked below `index`; false when there is none. */
+  #freeLaneTopicBelow(index: number, rank: ReadonlyMap<string, number>): boolean {
+    let worst: string | undefined;
+    for (const pool of this.#laneOnlyTopics(new Set())) {
+      if ((rank.get(pool) ?? -1) > index && (!worst || rank.get(pool)! > rank.get(worst)!)) worst = pool;
+    }
+    if (!worst) return false;
+    const topic = this.#topics.get(worst)!;
+    this.#lanePools.delete(worst);
+    topic.lane = false;
+    this.#releaseEmptyTopic(worst, topic);
+    return true;
   }
 
   #syncDiscovery(): void {
@@ -1002,29 +1038,35 @@ export class MarketStreamRelay {
     const cursor = client.resume.get(pool);
     client.resume.delete(pool);
     const missed = this.#missed(topic, topic.resuming ? undefined : cursor);
-    if (missed) {
+    if (missed && missed.bytes <= client.replayLeft) {
+      client.replayLeft -= missed.bytes;
       // The ring holds every frame after the browser's cursor: keep its state, send only what it missed.
       const replayThrough = missed.frames.at(-1)?.cursor ?? missed.from;
       this.#send(client, event("status", { ...topic.fence, cursor: missed.from, resumed: true, replay_through: replayThrough }));
       for (const frame of missed.frames) this.#send(client, frame.bytes);
     } else if (topic.resuming && cursor) client.resume.set(pool, cursor);
-    else this.#sendTapeFence(client, pool, topic, cursor);
+    else this.#sendTapeFence(client, pool, topic, cursor, true);
     if (topic.stats) this.#send(client, topic.stats.bytes);
   }
 
   /**
    * Another gateway can recover when the committed snapshot contains the last applied trade.
    * Membership, not age or a checkpoint guess, proves coverage. Use the normal history fence
-   * after expiry, an incomplete snapshot, or a replay that exceeds the output budget.
+   * after expiry, an incomplete snapshot, or a replay that exceeds the output budget. A browser's
+   * own resume cursor also spends its open's replay budget (`fromOpen`).
    */
-  #sendTapeFence(client: Client, pool: string, topic: Topic, cursor: string | undefined): void {
+  #sendTapeFence(client: Client, pool: string, topic: Topic, cursor: string | undefined, fromOpen = false): void {
     if (!topic.fence) return;
     const trades = topic.trades ?? [];
     const position = cursor ? trades.findIndex((trade) => trade.cursor === cursor) : -1;
     if (position >= 0) {
       const missed = trades.slice(0, position);
       const bytes = event("tape", { pool_key: pool, provenance: topic.fence.provenance, trades: missed });
-      if (bytes.byteLength <= B.maxChunkBytes && missed.every((trade) => safeCount(trade.timestamp_ms) && Number(trade.timestamp_ms) >= Date.now() - RESUME_RING.ms)) {
+      // An up-to-date cursor sends nothing, so it resumes even with the open's replay budget spent.
+      const spend = fromOpen && missed.length > 0;
+      const budget = spend ? Math.min(B.maxChunkBytes, client.replayLeft) : B.maxChunkBytes;
+      if (bytes.byteLength <= budget && withinResumeRing(missed)) {
+        if (spend) client.replayLeft -= bytes.byteLength;
         if (missed.length) this.#send(client, bytes);
         this.#send(client, event("status", { ...topic.fence, tape_resumed: true }));
         return;
@@ -1042,7 +1084,7 @@ export class MarketStreamRelay {
     if (bytes.byteLength > B.maxChunkBytes) return;
     const send = topic.fence !== undefined && !topic.resuming;
     // Held during a resume: the trailing snapshot sends it, or #endResume does when nothing changed.
-    topic.stats = { checkpoint: frame.checkpoint as number, bytes, unsent: !send };
+    topic.stats = { checkpoint: frame.checkpoint as number, bytes, frame, unsent: !send };
     if (send) for (const client of topic.clients) this.#send(client, bytes);
   }
 
@@ -1417,9 +1459,10 @@ export class MarketStreamRelay {
     topic.floor = at.cursor;
     if (topic.stats) topic.stats.unsent = false;
     for (const client of topic.clients) {
-      const from = client.resume.get(pool) ?? (typeof previousTrade === "string" ? previousTrade : undefined);
+      const resumed = client.resume.get(pool);
+      const from = resumed ?? (typeof previousTrade === "string" ? previousTrade : undefined);
       client.resume.delete(pool);
-      this.#sendTapeFence(client, pool, topic, from);
+      this.#sendTapeFence(client, pool, topic, from, resumed !== undefined);
       if (topic.stats) this.#send(client, topic.stats.bytes);
     }
   }
@@ -1436,7 +1479,7 @@ export class MarketStreamRelay {
       if (bytes.byteLength > B.maxChunkBytes) throw new Error("frame-too-large");
       this.#remember(topic, cursor, bytes);
       if (topic.lane && frame.type === "lifecycle" && pool.startsWith("blast_curve:") && frame.replayed !== true && safeCount(frame.checkpoint) && safeCount(frame.timestamp_ms))
-        this.#lanes?.lifecycle(pool, Number(frame.checkpoint), Number(frame.timestamp_ms));
+        this.#lanes?.lifecycle(pool, frame.lifecycle, Number(frame.checkpoint), Number(frame.timestamp_ms));
       if (frame.type === "trade") {
         const trade = object(frame.trade);
         topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
@@ -1497,7 +1540,7 @@ export class MarketStreamRelay {
     const frames = topic.ring.filter((frame) => compareEventCursors(frame.cursor, from) > 0);
     if (frames.some((frame) => frame.at < Date.now() - RESUME_RING.ms)) return null;
     const bytes = frames.reduce((total, frame) => total + frame.bytes.byteLength, 0);
-    return bytes > RESUME_RING.replayBytes ? null : { from, frames };
+    return bytes > RESUME_RING.replayBytes ? null : { from, frames, bytes };
   }
 
   /** Resume one fenced pool from its cursor; the reader answers each cursor subscribe in order. */

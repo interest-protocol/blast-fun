@@ -2,7 +2,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { homeLaneLaunchId, homeLaneRows, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { bpsOrNull, homeLaneLaunchId, homeLaneRows, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -41,7 +41,6 @@ export function statKey(coinType: string): string {
 const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 const stage = (lifecycle: string | null | undefined) => LIFECYCLES.indexOf(lifecycle as (typeof LIFECYCLES)[number]);
 const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : a;
-const bps = (value: string | null | undefined) => value == null ? null : Number(value);
 
 /**
  * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
@@ -52,12 +51,12 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
   for (const window of HOME_WINDOWS) {
     const flow = frame.windows?.[window];
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bps(flow.change_bps) };
+    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps) };
   }
   return {
     checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
-    marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bps(frame.market?.change_24h_bps),
+    marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
     holders: frame.holders ?? current?.holders ?? null, progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
   };
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MarketStreamRelay } from "./stream-relay.ts";
 import type { RelaySocket } from "./stream-relay.ts";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
 const fingerprint = "a".repeat(64);
 const POOL = `cetus:0x${"1".repeat(64)}`;
@@ -153,6 +154,25 @@ test("a browser that reconnects inside the ring gets a resumed fence and only th
 
   const stale = join(`pool=${POOL}`, { resume: new Map([[POOL, "9:0:0:0"]]) });
   assert.deepEqual(stale.events.at(-1)?.data.resumed, undefined, "a cursor before the ring gets a normal fence");
+});
+
+// This fails if one open replays every pool's ring in full: 24 busy pools overrun the socket's queue.
+test("a 24-pool resume after many trades replays within the open's budget and fences the rest", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const pools = Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient }, (_, index) => `cetus:0x${(index + 1).toString(16).padStart(64, "0")}`);
+  join(pools.map((pool) => `pool=${pool}`).join("&"));
+  hello(sockets[0]!);
+  for (const pool of pools) sockets[0]!.receive(snapshot(pool, 10));
+  for (let checkpoint = 11; checkpoint < 21; checkpoint++) for (const pool of pools) sockets[0]!.receive(lifecycle(pool, checkpoint));
+
+  let bytes = 0;
+  const resumed = join(pools.map((pool) => `pool=${pool}`).join("&"), { resume: new Map(pools.map((pool) => [pool, "10:0:0:0"])) });
+  for (const { data } of resumed.events) bytes += JSON.stringify(data).length;
+  const replays = resumed.events.filter(({ data }) => data.resumed === true).length;
+  assert.ok(replays > 0 && replays < pools.length, `some pools replay, the rest are fenced (${replays})`);
+  assert.equal(resumed.events.filter(({ event, data }) => event === "status" && data.state === "live").length, pools.length, "every pool gets a fence");
+  assert.ok(bytes < MARKET_STREAM_BUDGET.queueBytesPerClient, `the open sends ${bytes} bytes, under the queue`);
 });
 
 // This fails if the relay's strict frame check drops frames carrying engine hops, or delivers them without relay_ms.
