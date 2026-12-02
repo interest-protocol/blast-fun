@@ -116,7 +116,7 @@ main {
   margin: auto;
   padding: 0 var(--page-gutter);
 }
-.phead .sub {
+.phead .freshness {
   margin-top: 0.5rem;
 }
 .phead[data-page-head] h1 {
@@ -128,9 +128,8 @@ main {
 }
 .freshness {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   min-height: 1.25rem;
-  margin-bottom: 1.25rem;
   overflow-wrap: anywhere;
 }
 #error {
@@ -157,6 +156,10 @@ main {
 .metric-heading h2,
 .section-head h2 {
   margin: 0;
+}
+.metric-heading .caption {
+  max-width: 48ch;
+  text-wrap: pretty;
 }
 .kpis {
   display: grid;
@@ -230,25 +233,23 @@ main {
 }
 .chart-wrap {
   position: relative;
-  height: 14rem;
-  margin-top: 1.3125rem;
+  padding-top: 2rem;
+  margin-top: 0.5rem;
 }
 #chart {
   isolation: isolate;
   width: 100%;
-  height: 100%;
+  height: 14rem;
+  border-radius: var(--r-inner);
+  touch-action: pan-y pinch-zoom;
 }
 .chart-tooltip {
   position: absolute;
-  z-index: 1;
-  inset: 0.375rem auto auto 0.375rem;
-  display: grid;
-  gap: 0.25rem;
-  max-width: calc(100% - 0.75rem);
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-inner);
-  background: var(--card);
+  inset: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.625rem;
   color: var(--muted);
   font-size: 0.75rem;
   pointer-events: none;
@@ -330,6 +331,9 @@ dd small {
   display: block;
   font: inherit;
   color: var(--warn);
+}
+.revenue thead #revenue-coverage-1 {
+  color: var(--muted);
 }
 .revenue th,
 .revenue td {
@@ -446,6 +450,18 @@ dialog .caption {
 @media (pointer: coarse) {
   .input {
     font-size: 16px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .topbar,
+  .card.volume,
+  .sign-in .card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-blast-ui] .card {
+    background: var(--card);
+    border-color: var(--hair-2);
   }
 }
 @media (prefers-reduced-motion: reduce) {

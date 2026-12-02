@@ -14,6 +14,12 @@ const coin = z
 const volume = z.array(
   z.object({ quote_coin_type: coin, amount_atomic: atoms }),
 );
+const revenueAmounts = z.object({
+  assets: z.record(revenueAsset, atoms.nullable()),
+  asset_ranges: z
+    .record(revenueAsset, z.object({ lower: atoms, upper: atoms }))
+    .optional(),
+});
 const overview = z
   .object({
     through: date,
@@ -26,16 +32,13 @@ const overview = z
     }),
     revenue: z
       .array(
-        z.object({
+        revenueAmounts.extend({
           days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
           published_days: z.number().int().min(0).max(30),
-          assets: z.record(revenueAsset, atoms.nullable()),
-          asset_ranges: z
-            .record(revenueAsset, z.object({ lower: atoms, upper: atoms }))
-            .optional(),
         }),
       )
       .length(3),
+    latest_daily_revenue: revenueAmounts.extend({ date }).optional(),
     recorded_accounts: z
       .object({
         daily: z.int().nonnegative(),
@@ -57,12 +60,14 @@ const overview = z
       )
       .nullish(),
   })
-  .refine(({ revenue }) =>
-    revenue.every(
-      (period, index) =>
-        period.days === [1, 7, 30][index] &&
-        period.published_days <= period.days,
-    ),
+  .refine(
+    ({ revenue, latest_daily_revenue, through }) =>
+      (!latest_daily_revenue || latest_daily_revenue.date < through) &&
+      revenue.every(
+        (period, index) =>
+          period.days === [1, 7, 30][index] &&
+          period.published_days <= period.days,
+      ),
   );
 type Overview = z.infer<typeof overview>;
 
@@ -77,6 +82,7 @@ export function publicOverview({
   through,
   trade_volume,
   revenue,
+  latest_daily_revenue,
   recorded_accounts,
   trading_accounts,
 }: Overview) {
@@ -88,6 +94,13 @@ export function publicOverview({
         publicCoins.has(token.slice(4)),
       ),
     );
+  const amounts = ({
+    assets,
+    asset_ranges,
+  }: z.infer<typeof revenueAmounts>) => ({
+    assets: quoteRevenue(assets),
+    asset_ranges: asset_ranges && quoteRevenue(asset_ranges),
+  });
   return {
     through,
     trade_volume: {
@@ -98,12 +111,15 @@ export function publicOverview({
         volume: quoteVolume(volume),
       })),
     },
-    revenue: revenue.map(({ days, published_days, assets, asset_ranges }) => ({
+    revenue: revenue.map(({ days, published_days, ...period }) => ({
       days,
       published_days,
-      assets: quoteRevenue(assets),
-      asset_ranges: asset_ranges && quoteRevenue(asset_ranges),
+      ...amounts(period),
     })),
+    latest_daily_revenue: latest_daily_revenue && {
+      date: latest_daily_revenue.date,
+      ...amounts(latest_daily_revenue),
+    },
     recorded_accounts,
     trading_accounts,
   };

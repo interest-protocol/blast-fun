@@ -130,12 +130,19 @@ test("the public response contains only quote assets and aggregate account count
           ...period,
           assets: { ...period.assets, [`sui:${other}`]: "200" },
         })),
+        latest_daily_revenue: {
+          date: "2026-11-29",
+          assets: { [`sui:${sui}`]: "4500000000", [`sui:${other}`]: "200" },
+        },
         trading_accounts: { ...trading, addresses: ["unexpected"] },
       }),
   });
   const published = publicOverview(await read());
   assert.deepEqual(published.trade_volume.total, volume);
   assert.deepEqual(published.trading_accounts, trading);
+  assert.deepEqual(published.latest_daily_revenue?.assets, {
+    [`sui:${sui}`]: "4500000000",
+  });
   assert.ok(
     published.revenue.every(({ assets }) => !(`sui:${other}` in assets)),
   );

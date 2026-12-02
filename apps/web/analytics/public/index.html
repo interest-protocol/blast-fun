@@ -25,7 +25,7 @@
       <header class="phead" data-page-head>
         <div>
           <h1>Analytics Blast-off</h1>
-          <p class="sub">Sui mainnet · Growth and trading</p>
+          <p id="status" class="freshness" role="status" aria-live="polite"></p>
         </div>
         <div class="actions">
           <button
@@ -33,14 +33,13 @@
             class="button"
             data-ui-button
             data-ui-size="lg"
-            data-ui-variant="primary"
+            data-ui-variant="secondary"
             type="button"
           >
             Refresh snapshot
           </button>
         </div>
       </header>
-      <p id="status" class="freshness" role="status" aria-live="polite"></p>
       <div id="error" class="empty" role="alert" hidden>
         <p class="title">Snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
@@ -110,7 +109,7 @@
                 <tr>
                   <th scope="col">Currency</th>
                   <th scope="col">
-                    Daily <small id="revenue-coverage-1"></small>
+                    Daily average <small id="revenue-coverage-1"></small>
                   </th>
                   <th scope="col">
                     Weekly <small id="revenue-coverage-7"></small>
@@ -136,12 +135,29 @@
                   hidden
                 >
                   Currency
-                  <select
-                    class="input"
-                    data-ui-input
-                    data-ui-size="lg"
-                    id="quote-asset"
-                  ></select>
+                  <span class="selectField" data-ui-select>
+                    <select
+                      class="input selectInput"
+                      data-ui-input
+                      data-ui-size="lg"
+                      id="quote-asset"
+                    ></select>
+                    <span
+                      class="disclosureIcon"
+                      data-ui-chevron
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" focusable="false">
+                        <path
+                          d="m6 9 6 6 6-6"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </span>
                 </label>
               </div>
               <div class="volume-value">
@@ -149,11 +165,6 @@
                 ><span id="volume-label"></span>
               </div>
               <div class="chart-wrap">
-                <div
-                  id="chart"
-                  role="img"
-                  aria-label="Daily trading volume. Exact values are in the daily table."
-                ></div>
                 <div
                   id="chart-tooltip"
                   class="chart-tooltip"
@@ -163,6 +174,7 @@
                   <span id="chart-date"></span>
                   <strong id="chart-amount"></strong>
                 </div>
+                <div id="chart" aria-label="Daily trading volume"></div>
               </div>
               <p id="chart-note" class="caption" hidden></p>
             </article>
@@ -172,10 +184,6 @@
                 <div>
                   <dt>Published dates</dt>
                   <dd id="coverage">—</dd>
-                </div>
-                <div>
-                  <dt>Currencies shown</dt>
-                  <dd>SUI, USDC and USDSUI</dd>
                 </div>
                 <div>
                   <dt>Market</dt>
@@ -200,7 +208,7 @@
               class="table-scroll"
               tabindex="0"
               role="region"
-              aria-label="Exact daily trading activity"
+              aria-label="Daily trading activity"
             >
               <table>
                 <thead>
