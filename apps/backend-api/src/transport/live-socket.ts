@@ -53,7 +53,7 @@ export const LIVE_SOCKET = Object.freeze({
      * New pools an address adds on this instance in a minute, by `set` or by a socket's open URL; each
      * can cost an upstream snapshot. Nobody pays for a pool another of the address's streaming sockets
      * holds now. Only an open also gets a let-go window: it does not pay for a pool a socket that paid
-     * for it let go of within the last minute, so reconnects inside that minute are free and the next
+     * for it (as a row or a cue pool) let go of within the last minute, so reconnects inside that minute are free and the next
      * one pays. A `set` pays for every other added pool, re-adds included. The address's whole pool
      * share, so two Home tabs on different windows still open at once.
      */
@@ -184,7 +184,7 @@ export type LiveSocketData = {
   relay?: MarketSubscription;
   /** The relay took this socket; its pools are let go however it closes. */
   streamed?: boolean;
-  /** Pools this socket paid churn for; only these get a let-go stamp when it drops them or closes. */
+  /** Pools (rows or cue pools) this socket paid churn for; only these get a let-go stamp when it stops holding them or closes. */
   paid?: Set<string>;
   /** Pools this open reserved in the churn budget while Redis answers; cleared once, by close or settle. */
   reserved?: readonly string[];
@@ -356,11 +356,16 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   };
 }
 
+/**
+ * The pools a set holds, as rows or trade-cue pools: what its socket's paid stamps cover. Tapes stay
+ * out, since an open cannot ask for one, so a reconnect could never use their stamp.
+ */
+const creditTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues">) =>
+  new Set([...set.pools, ...trackedCuePools(set.priceCoins, set.tradeCues)]);
 /** The upstream topics a set holds, each of which can cost a snapshot: pools, trade-cue pools and tapes. */
 const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | "swapCoin">) =>
   new Set([
-    ...set.pools,
-    ...trackedCuePools(set.priceCoins, set.tradeCues),
+    ...creditTopics(set),
     ...trackedSwapCoins(set.priceCoins, set).map((coin) => `coin_swaps:${coin}`),
   ]);
 
@@ -445,11 +450,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
   const churnUsed = (rateKey: string, now: number, joins: readonly string[]) =>
     addedPools(rateKey, now).length +
     new Set([...joinsOf(rateKey, [...(pending.get(rateKey)?.keys() ?? [])]), ...joins]).size;
-  /** Charges new pools to the address's minute; the socket's own pools it paid for go in `paid`. */
+  /** Charges new topics to the address's minute; the rows and cue pools it paid for go in `paid`. */
   const charge = (data: LiveSocketData, joins: readonly string[], now: number) => {
     addedPools(data.rateKey, now).push(...joins.map(() => now));
+    const held = creditTopics(data);
     for (const pool of joins) {
-      if (data.pools.includes(pool)) {
+      if (held.has(pool)) {
         data.paid?.add(pool);
       }
     }
@@ -478,7 +484,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       table.set(pool, now);
     }
   };
-  /** Pools no streaming socket of the address holds now, as pools, cue pools or tape topics: what a `set` pays for. */
+  /** Pools no streaming socket of the address holds now, as pools, cue pools or tape topics: what a `set` or open pays for. */
   const unheld = (rateKey: string, pools: readonly string[]) => {
     const held = new Set(
       [...(addresses.get(rateKey)?.streams ?? [])].flatMap((other) => [...poolTopics(other)]),
@@ -597,7 +603,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       entry.streams.delete(data);
       if (data.streamed) {
         // Only a socket that streamed, however it closed: a refused open's pools stay unpaid, so new.
-        letPoolsGo(data.rateKey, data.pools, data.paid);
+        letPoolsGo(data.rateKey, [...creditTopics(data)], data.paid);
       }
       if (--entry.sockets === 0) {
         addresses.delete(data.rateKey);
@@ -654,7 +660,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const entry = address(data.rateKey);
     count(entry.pools, data.pools, -1);
     count(entry.priceCoins, data.priceCoins, -1);
-    const dropped = data.pools.filter((pool) => !next.pools.includes(pool));
+    // Stamped only once the socket holds a pool neither as a row nor as a cue pool.
+    const nextHeld = creditTopics(next);
+    const dropped = [...creditTopics(data)].filter((pool) => !nextHeld.has(pool));
     letPoolsGo(data.rateKey, dropped, data.paid);
     for (const pool of dropped) {
       data.paid?.delete(pool);

@@ -127,6 +127,12 @@ type Topic = {
   ringBytes: number;
   /** Recent committed fills from the reader's shared pool snapshot and later frames. */
   trades?: readonly Frame[];
+  /**
+   * The newest stage frame (`lifecycle` or `opening_round`) this process saw: delivered, or replayed
+   * while upstream was away. A tape from an older cursor would skip it. Kept across fences: a cursor
+   * older than it missed it whichever fence came since.
+   */
+  untaped?: string;
   floor?: string;
   /**
    * An upstream resume from `cursor` is in flight. The reader answers
@@ -189,6 +195,17 @@ const LOSS_HEARTBEAT_MS = 30_000;
 /** Ends every browser: a bad hello or another deployment's frame. Any other upstream fault is per pool or an upstream loss. */
 class Fatal extends Error {}
 const encoder = new TextEncoder();
+/** Frames that change a coin's stage. A tape skips them; a missed `candle_closed` is repaired by the chart's read at every fence. */
+const STAGE_FRAMES: ReadonlySet<unknown> = new Set(["lifecycle", "opening_round"]);
+/** Raises the topic's newest stage cursor to `cursor` when `type` is a stage frame. */
+function markUntaped(topic: Topic, cursor: string, type: unknown): void {
+  if (STAGE_FRAMES.has(type) && (!topic.untaped || compareEventCursors(cursor, topic.untaped) > 0)) topic.untaped = cursor;
+}
+/** Where `cursor` sits in the topic's tape; -1 when absent or a stage frame came after it, since a tape carries trades only. */
+function tapePosition(topic: Topic, cursor: string | undefined): number {
+  if (!cursor || (topic.untaped !== undefined && compareEventCursors(topic.untaped, cursor) > 0)) return -1;
+  return (topic.trades ?? []).findIndex((trade) => trade.cursor === cursor);
+}
 const event = (name: string, value: unknown, id?: string) =>
   encoder.encode(
     `${id ? `id: ${id}\n` : ""}event: ${name}\ndata: ${JSON.stringify(value)}\n\n`,
@@ -1053,12 +1070,15 @@ export class MarketStreamRelay {
    * Another gateway can recover when the committed snapshot contains the last applied trade.
    * Membership, not age or a checkpoint guess, proves coverage. Use the normal history fence
    * after expiry, an incomplete snapshot, or a replay that exceeds the output budget. A browser's
-   * own resume cursor also spends its open's replay budget (`fromOpen`).
+   * own resume cursor also spends its open's replay budget (`fromOpen`). A tape carries trades
+   * only: after a stage frame newer than the cursor (`untaped`), the browser
+   * gets the plain fence and reloads its history instead. A stage it missed arrives with a later
+   * `coin_stats`, not with this fence.
    */
   #sendTapeFence(client: Client, pool: string, topic: Topic, cursor: string | undefined, fromOpen = false): void {
     if (!topic.fence) return;
     const trades = topic.trades ?? [];
-    const position = cursor ? trades.findIndex((trade) => trade.cursor === cursor) : -1;
+    const position = tapePosition(topic, cursor);
     if (position >= 0) {
       const missed = trades.slice(0, position);
       const bytes = event("tape", { pool_key: pool, provenance: topic.fence.provenance, trades: missed });
@@ -1430,7 +1450,10 @@ export class MarketStreamRelay {
   #endResume(pool: string, topic: Topic, frame: Frame, cursor: string): boolean {
     if (frame.type !== "snapshot") {
       // Replayed frames lack their state; the browser gets them through the snapshot's new fence.
-      if (!topic.cursor || compareEventCursors(cursor, topic.cursor) > 0) topic.resumeChanged = true;
+      if (!topic.cursor || compareEventCursors(cursor, topic.cursor) > 0) {
+        topic.resumeChanged = true;
+        markUntaped(topic, cursor, frame.type);
+      }
       return false;
     }
     const changed = topic.resumeChanged;
@@ -1477,7 +1500,7 @@ export class MarketStreamRelay {
       const { coin_swap_source: coinSwapSource, ...marketFrame } = frame;
       const bytes = event("market", stampRelay(withoutLabels(marketFrame), Date.now()), cursor);
       if (bytes.byteLength > B.maxChunkBytes) throw new Error("frame-too-large");
-      this.#remember(topic, cursor, bytes);
+      this.#remember(topic, cursor, bytes, frame.type);
       if (topic.lane && frame.type === "lifecycle" && pool.startsWith("blast_curve:") && frame.replayed !== true && safeCount(frame.checkpoint) && safeCount(frame.timestamp_ms))
         this.#lanes?.lifecycle(pool, frame.lifecycle, Number(frame.checkpoint), Number(frame.timestamp_ms));
       if (frame.type === "trade") {
@@ -1518,7 +1541,8 @@ export class MarketStreamRelay {
     }
   }
 
-  #remember(topic: Topic, cursor: string, bytes: Uint8Array): void {
+  #remember(topic: Topic, cursor: string, bytes: Uint8Array, type: unknown): void {
+    markUntaped(topic, cursor, type);
     const now = Date.now();
     topic.ring.push({ cursor, bytes, at: now });
     topic.ringBytes += bytes.byteLength;
