@@ -37,6 +37,7 @@ const FOLLOWING_WINDOW = HOME_DEFAULT_WINDOW;
 const FOLLOWING_ROWS = 20;
 /** The read pages before presales drop out, so it reads the most it allows and shows the first rows that qualify. */
 const FOLLOWING_READ_LIMIT = 50;
+const ACCOUNT_UNAVAILABLE = "Your account is unavailable";
 const FOLLOWING_UNAVAILABLE = "Following did not load";
 const TRADERS_UNAVAILABLE = "Top traders did not load";
 
@@ -72,7 +73,9 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   const body = (() => {
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
-    if (!enabled) return <EmptyState listEmpty role="alert" title="Your account is unavailable" />;
+    if (!enabled) return <EmptyState action={<Button onClick={() => window.location.reload()} size="sm">Retry</Button>} listEmpty role="alert" title={ACCOUNT_UNAVAILABLE}>
+      <DiagnosticCode generic={ACCOUNT_UNAVAILABLE} message={ACCOUNT_UNAVAILABLE} />
+    </EmptyState>;
     if (read.isError && read.data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
       <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
     </EmptyState>;

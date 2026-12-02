@@ -1,7 +1,7 @@
 /* Home's word tabs: big words on a solid sticky row, the open one under a 2 px pink underline that slides.
    The tab rides on `data-tab`, not an inline style: the page's CSP drops style attributes in server HTML. */
 .screen { min-width: 0; }
-.tabs { --count: 2; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height, 0rem)); z-index: 2; padding: .5rem var(--page-gutter) 0; background: var(--bg); }
+.tabs { --count: 2; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--shell-topbar-height, 3.5rem)); z-index: 2; padding: .5rem var(--page-gutter) 0; background: var(--bg); }
 .track { position: relative; width: 16rem; max-width: 100%; }
 .tabs .track :global(.seg-ind) { display: none; }
 .tabs .track :global([role="tablist"]) { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); width: 100%; background: none; box-shadow: none; }
