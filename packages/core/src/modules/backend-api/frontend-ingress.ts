@@ -21,6 +21,14 @@ export const CLIENT_ADDRESS_HEADERS: readonly string[] = [
   "x-blast-cloudflare-key",
 ];
 
+/**
+ * The address a shared page copy's render signs (docs/security/page-cache.md).
+ * No visitor is behind that render: Vercel runs it at build or on a rebuild,
+ * with no request headers. All such renders share this one backend rate bucket.
+ * Only server code that builds a stored copy uses it; no request can select it.
+ */
+export const SHARED_RENDER_ADDRESS = "127.0.0.2";
+
 /** Where the frontend's requests arrive: behind Vercel's edge, or a local run that may use loopback fixtures. */
 export type FrontendIngress = Readonly<{ vercel: boolean; localRun: boolean }>;
 

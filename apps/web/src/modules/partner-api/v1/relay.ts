@@ -1,5 +1,5 @@
 import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
-import { frontendClientAddress } from "@blast/core/modules/backend-api/frontend-ingress.ts";
+import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { INTERNAL_READ_PREFIX } from "@blast/core/modules/backend-api/gateway.ts";
@@ -135,6 +135,7 @@ function configuredRelay(
   config: RelayConfig,
   firstParty: boolean,
   bondingSnapshotFill?: BondingSnapshotFill,
+  clientAddress: (request: Request) => string | null = (request) => frontendClientAddress(request, config.ingress),
 ): ReadHandler | null {
   if (config.apiOrigin === null || config.gatewaySecret === null || config.quotaNamespace === null) return null;
   return createBackendRelay(config.apiOrigin, config.gatewaySecret, {
@@ -142,7 +143,7 @@ function configuredRelay(
     bondingAuditScope: config.bondingAuditScope,
     bondingSnapshotFill,
     namespace: config.quotaNamespace,
-    clientAddress: (request) => frontendClientAddress(request, config.ingress),
+    clientAddress,
   });
 }
 
@@ -192,4 +193,16 @@ export async function backendFirstPartyRead(
       firstPartyCanonicalPath(new URL(request.url).pathname) ?? "",
     ).unavailable,
   );
+}
+
+/** A first-party read for a shared page copy's render, which has no visitor (`SHARED_RENDER_ADDRESS`). */
+export async function backendSharedPageRead(request: Request): Promise<Response> {
+  let relay: ReadHandler | null;
+  try {
+    relay = configuredRelay(relayConfig(), true, undefined, () => SHARED_RENDER_ADDRESS);
+  } catch {
+    relay = null;
+  }
+  if (relay) return relay(request);
+  return unavailable(firstPartyReadCodes(firstPartyCanonicalPath(new URL(request.url).pathname) ?? "").unavailable);
 }
