@@ -99,28 +99,19 @@ function insertRevenueRow(body, asset, periods) {
   }
 }
 
-function renderRevenue({ through, revenue, latest_daily_revenue: lastDaily }) {
-  const [daily, weekly, monthly] = revenue;
-  const lastReported = daily.published_days ? daily : lastDaily;
-  const firstColumn = weekly.published_days
-    ? { ...weekly, average: true }
-    : lastReported
-      ? { ...lastReported, published_days: 1 }
-      : daily;
-  const body = byId("revenue-rows");
-  body.replaceChildren();
-  text(
-    "revenue-daily-label",
-    weekly.published_days ? "Daily average" : "Latest daily",
-  );
-  text(
-    "revenue-coverage-1",
-    weekly.published_days
-      ? "Last 7 days"
-      : lastReported
+function renderRevenueCoverage(weekly, monthly, lastReported, through) {
+  if (weekly.published_days) {
+    text("revenue-daily-label", "Daily average");
+    text("revenue-coverage-1", "Last 7 days");
+  } else {
+    text("revenue-daily-label", "Latest daily");
+    text(
+      "revenue-coverage-1",
+      lastReported
         ? chartDate.format(Date.parse(lastReported.date ?? through)) + " UTC"
         : "",
-  );
+    );
+  }
   for (const { days, published_days } of [weekly, monthly]) {
     text(
       `revenue-coverage-${days}`,
@@ -129,6 +120,19 @@ function renderRevenue({ through, revenue, latest_daily_revenue: lastDaily }) {
         : `${published_days} of ${days} days reported`,
     );
   }
+}
+
+function renderRevenue({ through, revenue, latest_daily_revenue: lastDaily }) {
+  const [daily, weekly, monthly] = revenue;
+  const lastReported = daily.published_days ? daily : lastDaily;
+  const firstColumn = weekly.published_days
+    ? { ...weekly, average: true }
+    : lastReported
+      ? { ...lastReported, published_days: 1 }
+      : daily;
+  renderRevenueCoverage(weekly, monthly, lastReported, through);
+  const body = byId("revenue-rows");
+  body.replaceChildren();
   const periods = [firstColumn, weekly, monthly];
   const published = periods.some(({ published_days }) => published_days > 0);
   byId("revenue-scroll").hidden = !published;
