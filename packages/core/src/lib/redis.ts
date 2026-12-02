@@ -67,7 +67,7 @@ export function createRedisConnection(
   if (typeof window !== "undefined") throw new Error("Redis is server-only.");
   validateRedisUrl(connectionUrl);
   let client: ReturnType<typeof createClient> | undefined;
-  let connecting: Promise<void> | undefined;
+  let connecting: Promise<ReturnType<typeof createClient>> | undefined;
   let warming: Promise<void> | undefined;
   let retryAt = 0;
   let pending = 0;
@@ -88,12 +88,13 @@ export function createRedisConnection(
         connecting = undefined;
       });
     }
-    await connecting;
-    if (!client?.isReady) {
-      if (discard(client)) retryAt = Date.now() + 1_000;
-      throw new Error("Redis connection is unavailable.");
+    // Check the client this attempt opened, never a newer one started since.
+    const opened = await connecting;
+    if (!opened.isReady) {
+      if (discard(opened)) retryAt = Date.now() + 1_000;
+      throw new RedisConnectNotReady("Redis connection is unavailable.");
     }
-    return client;
+    return opened;
   }
 
   // Assigns `client` before its first await, so concurrent callers share one attempt.
@@ -125,11 +126,12 @@ export function createRedisConnection(
           new URL(connectionUrl).protocol === "rediss:",
         );
       }
+      return active;
     } catch {
       recordMetric("redis.connection", { purpose, outcome: "connect_failed" });
       discard(opening);
       retryAt = Date.now() + 1_000;
-      throw new Error("Redis connection failed.");
+      throw new RedisConnectFailed("Redis connection failed.");
     }
   }
 
@@ -251,7 +253,7 @@ function boundedRedisOperation<T>(
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       client.destroy();
-      reject(new Error("Redis deadline exceeded."));
+      reject(new RedisDeadlineExceeded("Redis deadline exceeded."));
     }, timeoutMs);
   });
   return Promise.race([Promise.resolve().then(operation), deadline]).finally(
@@ -303,6 +305,16 @@ class RedisBackoff extends Error {
 }
 class RedisScriptMissing extends Error {
   override name = "RedisScriptMissing";
+}
+// Distinct classes so the `errorClass` metric label names the failing step.
+class RedisDeadlineExceeded extends Error {
+  override name = "RedisDeadlineExceeded";
+}
+class RedisConnectFailed extends Error {
+  override name = "RedisConnectFailed";
+}
+class RedisConnectNotReady extends Error {
+  override name = "RedisConnectNotReady";
 }
 
 function redisCommandFailure(error: unknown): {

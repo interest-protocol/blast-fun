@@ -253,7 +253,11 @@ test("a client that reports ready but refuses every command is replaced after ba
   assert.ok(stuck);
   Object.defineProperty(stuck, "isOpen", { get: () => false });
   Object.defineProperty(stuck, "sendCommand", { value: () => Promise.reject(new ClientClosedError()) });
+  const metrics: Array<Record<string, unknown>> = [];
+  const info = t.mock.method(console, "info", (line: string) => { metrics.push(JSON.parse(line)); });
   await assert.rejects(replay.execute(["PING"]), /Redis operation unavailable/);
+  info.mock.restore();
+  assert.ok(metrics.some((metric) => metric.outcome === "unavailable" && metric.errorClass === "ClientClosedError"));
   await delay(1_100);
 
   assert.equal(await replay.execute(["PING"]), "PONG");
