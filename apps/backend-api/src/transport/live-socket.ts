@@ -186,6 +186,8 @@ export type LiveSocketData = {
   streamed?: boolean;
   /** Pools this socket paid churn for; only these get a let-go stamp when it drops them or closes. */
   paid?: Set<string>;
+  /** Pools this open reserved in the churn budget while Redis answers; cleared once, by close or settle. */
+  reserved?: readonly string[];
   lifetime?: ReturnType<typeof setTimeout>;
 };
 
@@ -354,6 +356,14 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   };
 }
 
+/** The upstream topics a set holds, each of which can cost a snapshot: pools, trade-cue pools and tapes. */
+const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | "swapCoin">) =>
+  new Set([
+    ...set.pools,
+    ...trackedCuePools(set.priceCoins, set.tradeCues),
+    ...trackedSwapCoins(set.priceCoins, set).map((coin) => `coin_swaps:${coin}`),
+  ]);
+
 export function createLiveSocket(options: LiveSocketOptions) {
   const sockets = new Set<Socket>();
   const addresses = new Map<string, Address>();
@@ -468,10 +478,19 @@ export function createLiveSocket(options: LiveSocketOptions) {
       table.set(pool, now);
     }
   };
-  /** Pools no streaming socket of the address holds now: what a `set` pays for. */
+  /** Pools no streaming socket of the address holds now, as pools, cue pools or tape topics: what a `set` pays for. */
   const unheld = (rateKey: string, pools: readonly string[]) => {
-    const streams = [...(addresses.get(rateKey)?.streams ?? [])];
-    return pools.filter((pool) => !streams.some((other) => other.pools.includes(pool)));
+    const held = new Set(
+      [...(addresses.get(rateKey)?.streams ?? [])].flatMap((other) => [...poolTopics(other)]),
+    );
+    return pools.filter((pool) => !held.has(pool));
+  };
+  /** Frees an open's churn reservation; safe to call twice, so both close and settle call it. */
+  const unreserve = (data: LiveSocketData) => {
+    if (data.reserved) {
+      reserve(data.rateKey, data.reserved, -1);
+      data.reserved = undefined;
+    }
   };
   /** The pools an open would pay for: unheld, and not let go of by a paying socket within the minute. */
   const joinsOf = (rateKey: string, pools: readonly string[]) => {
@@ -562,6 +581,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const release = (ws: Socket) => {
     const data = ws.data;
+    // A socket closed while Redis answers frees its reservation now, not when the claim settles.
+    unreserve(data);
     if (!sockets.delete(ws)) {
       return;
     }
@@ -750,11 +771,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
     let refused: number | null;
     try {
       reserve(data.rateKey, reserving, 1);
+      data.reserved = reserving;
       // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
       hold(data, query);
       refused = await claim(data, ticket);
     } finally {
-      reserve(data.rateKey, reserving, -1);
+      unreserve(data);
     }
     if (refused) {
       return shut(ws, refused);
@@ -871,16 +893,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (crowded(data.rateKey, pools, coins)) {
       return answer("per_ip", SET_RETRY_MS.per_ip);
     }
-    const keptPoolTopics = new Set([
-      ...kept.pools,
-      ...trackedCuePools(kept.priceCoins, kept.tradeCues),
-      ...trackedSwapCoins(kept.priceCoins, kept).map((coin) => `coin_swaps:${coin}`),
-    ]);
-    const nextPoolTopics = new Set([
-      ...next.pools,
-      ...trackedCuePools(next.priceCoins, next.tradeCues),
-      ...trackedSwapCoins(next.priceCoins, next).map((coin) => `coin_swaps:${coin}`),
-    ]);
+    const keptPoolTopics = poolTopics(kept);
+    const nextPoolTopics = poolTopics(next);
     // Only a pool a streaming socket of the address holds now is free: a `set` gets no let-go window,
     // so a socket flipping between two sets pays for every re-add.
     const poolJoins = unheld(

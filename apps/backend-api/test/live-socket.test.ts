@@ -16,7 +16,11 @@ import {
   type HomeRankSnapshot,
 } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
-import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
+import {
+  MarketStreamRelay,
+  trackedCuePools,
+  trackedSwapCoins,
+} from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { MarketSet } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import {
@@ -460,7 +464,8 @@ test("a price watcher can enable and leave trade cues on its existing socket", a
   }
 });
 
-const until = async (check: () => boolean, ms = 1_000) => {
+/** Waits for `check`; 5 s, because the churn property runs 25 sockets at once on a shared host. */
+const until = async (check: () => boolean, ms = 5_000) => {
   for (const end = Date.now() + ms; !check() && Date.now() < end; ) {
     await Bun.sleep(1);
   }
@@ -1496,6 +1501,78 @@ test("reconnects inside the minute after a paid close are free; the next one aft
 });
 
 /** Seeded random numbers, so a failing run can be replayed. */
+test("a set re-adding cue pools and a tape a sibling socket streams pays nothing for them", async () => {
+  const { live, server, open } = harness();
+  const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
+  const tape = INDEXED_POOL_COINS.find((indexed) => indexed.coinType !== trackedCoin)!.coinType;
+  const watch = (client: Client, seq: number, pools: string[] = []) => {
+    client.ws.send(
+      JSON.stringify({
+        op: "set",
+        seq,
+        pools,
+        price_coins: [trackedCoin],
+        presale: null,
+        trade_cues: true,
+        swap_coin: tape,
+      }),
+    );
+    return until(() => answers(client).length === seq).then(() => answers(client)[seq - 1]!);
+  };
+  try {
+    const first = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(first);
+    assert.equal((await watch(first, 1)).ok, true);
+    // Its cue pools and both tapes are paid; spend the rest of the 48 on rows.
+    const topics =
+      trackedCuePools([trackedCoin], true).length +
+      trackedSwapCoins([trackedCoin], { tradeCues: true, swapCoin: tape }).length;
+    const rows = open(rowsUrl(1, 24));
+    await admitted(rows);
+    const more = open(rowsUrl(101, 24 - topics));
+    await admitted(more);
+    const second = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(second);
+    assert.equal((await watch(second, 1)).ok, true, "the sibling streams every cue pool and tape");
+    assert.equal(
+      (await watch(second, 2, [pool(400)])).reason,
+      "churn",
+      "a topic no socket holds still pays",
+    );
+    for (const client of [first, rows, more, second]) {
+      await closeAndWait(live, client);
+    }
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("an open closed while Redis answers frees its churn reservation at once", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  try {
+    const paid = open(rowsUrl(1, 24));
+    await admitted(paid);
+    shared.claims = [];
+    const waiting = open(rowsUrl(101, 24));
+    await until(() => shared.claims!.length === 1);
+    waiting.ws.close();
+    await until(() => live.stats().sockets === 1);
+    const next = open(rowsUrl(201, 24));
+    await until(() => shared.claims!.length === 2 || next.messages.length > 0);
+    assert.equal(next.messages.length, 0, "the closed open's 24 are no longer reserved");
+    shared.claims[1]!();
+    await admitted(next);
+    assert.match(next.messages[0]!, /^event: status/);
+    shared.claims[0]!();
+    await closeAndWait(live, next);
+    await closeAndWait(live, paid);
+    await until(() => live.stats().pending === 0 && live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
 const mulberry32 = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
