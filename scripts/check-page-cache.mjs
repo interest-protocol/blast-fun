@@ -5,7 +5,7 @@
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
-// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes.
+// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes, plus any firewall waits.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -16,6 +16,10 @@ const FAMILY_PATHS = {
   presale: "/presale",
   competitions: "/competitions",
 };
+// The twin route of a public path; `sharedPageTwin` in apps/web/src/lib/web-security/page-cache.ts
+// is the source. Home's `/` and `/feed` share one twin; `/bonding` is its own. A family with no
+// twin yet gets `/shared-page<path>`, which must answer 404 like any unknown twin.
+const twinPath = (publicPath) => `/shared-page${publicPath === "/" ? "/feed" : publicPath}`;
 
 const { values } = parseArgs({
   options: {
@@ -47,8 +51,21 @@ const gateCookie = (response) =>
   response.headers.getSetCookie().find((cookie) => /^(__Host-)?blast_gate=/.test(cookie))?.split(";")[0] ?? null;
 const served = (response) => cache(response) === "HIT" || cache(response) === "STALE";
 
+// The production firewall rate-limits one address (429, `x-vercel-mitigated: deny`),
+// and a full run sends more than its limit: wait it out and ask again.
+let throttled = 0;
+async function request(url, init) {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || response.headers.get("x-vercel-mitigated") !== "deny" || attempt === 10) return response;
+    throttled += 1;
+    await response.body?.cancel();
+    await sleep(Math.min(Number(response.headers.get("retry-after")) || 15, 60) * 1000);
+  }
+}
+
 async function page(headers = {}, suffix = "") {
-  const response = await fetch(origin + path + suffix, { headers, redirect: "manual" });
+  const response = await request(origin + path + suffix, { headers, redirect: "manual" });
   return { response, body: await response.text() };
 }
 
@@ -85,15 +102,15 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
 }
 
 // U2: the twin address and its flight payload answer 404 to a signed-in visitor.
-const twin = `/shared-page${path}`;
+const twin = twinPath(path);
 for (const suffix of ["", ".rsc"]) {
-  const response = await fetch(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
+  const response = await request(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
   report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
 }
 // Next drops `.rsc` before the proxy, so an anonymous request for the twin's
 // payload gets the public copy's flight data. Pinned so a Next upgrade that
 // changes it shows up here.
-const payload = await fetch(origin + twin + ".rsc", { redirect: "manual" });
+const payload = await request(origin + twin + ".rsc", { redirect: "manual" });
 report("U2", payload.status === 200 && !hasNonce(payload) && (payload.headers.get("content-type") ?? "").startsWith("text/x-component"),
   `${twin}.rsc anonymous: status=${payload.status} type=${payload.headers.get("content-type")} nonce=${hasNonce(payload)}`);
 
@@ -112,10 +129,10 @@ const [cookieOne, cookieTwo] = [gateCookie(one.response), gateCookie(two.respons
 // must get past it. Any other route answer counts (a backend outage is not a gate
 // failure), but not a platform refusal (403, 429) or a gate error body.
 const apiPath = `${origin}/api/social/feed?limit=1`;
-const refused = await fetch(apiPath);
+const refused = await request(apiPath);
 async function opens(cookie) {
   if (!cookie) return { pass: false, status: "none" };
-  const response = await fetch(apiPath, { headers: { cookie } });
+  const response = await request(apiPath, { headers: { cookie } });
   const body = await response.text();
   const pass = ![401, 403, 429].includes(response.status) && !response.headers.has("x-blast-gate") && !/"error":"gate_/.test(body);
   return { pass, status: response.status };
@@ -161,26 +178,43 @@ for (let attempt = 0; attempt < 3; attempt += 1) {
 }
 report("U8", leaked === 0, `fresh copy: ${Object.keys(poison).length} headers sent, clean answers carrying them: ${leaked}`);
 
-// Each poisoned request arrives after the copy has gone stale, so it starts the
+// Each poisoned request arrives just after the copy goes stale, so it starts the
 // rebuild (x-vercel-cache=STALE); clean requests then read the rebuilt copy.
 // A young `age` shows the clean read is the copy this rebuild stored.
-const staleAfter = (revalidate + 2) * 1000;
+// On a busy page another visitor can start the rebuild first (trigger=HIT), so
+// the request is timed from the copy's `age` and retried up to three times.
+async function rebuildWith(headers) {
+  let trigger;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const probe = await page();
+    // A clean read after an earlier poisoned try: a leak here ends the retries.
+    if (carries(probe) || !isPage(probe)) return { trigger: probe, leaked: true };
+    const age = Number(probe.response.headers.get("age") ?? Number.NaN);
+    const wait = cache(probe.response) === "HIT" && Number.isFinite(age) ? Math.max(0, revalidate - age) + 0.5 : revalidate + 2;
+    await sleep(wait * 1000);
+    trigger = await page(headers);
+    if (cache(trigger.response) === "STALE" || carries(trigger)) break;
+  }
+  return { trigger, leaked: carries(trigger) };
+}
 for (const [name, value] of Object.entries(poison)) {
-  await sleep(staleAfter);
-  const trigger = await page({ [name]: value });
+  const rebuild = await rebuildWith({ [name]: value });
+  const { trigger } = rebuild;
   let clean;
+  // Every clean read counts, not only the last: a visitor who got poison mid-rebuild is a leak.
+  let leaked = rebuild.leaked;
   for (let poll = 0; poll < 4; poll += 1) {
     await sleep(2000);
     clean = await page();
+    leaked ||= carries(clean) || !isPage(clean);
     if (cache(clean.response) === "HIT") break;
   }
   const age = Number(clean.response.headers.get("age") ?? Number.NaN);
   const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT" && age <= 6;
-  const leaked = carries(clean) || carries(trigger) || !isPage(clean);
   report("U8", rebuilt && !leaked,
     `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${age} leaked=${leaked}`);
 }
 
 const failures = results.filter((pass) => !pass).length;
-console.log(`${failures} failure(s)`);
+console.log(`${failures} failure(s)${throttled ? `; waited out the firewall rate limit ${throttled} time(s)` : ""}`);
 process.exit(failures);
