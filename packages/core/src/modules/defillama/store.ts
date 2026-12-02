@@ -28,6 +28,7 @@ export type AnalyticsDay = {
   date: string;
   volume: NonNullable<Summary["daily_launch_stats"]>["volume"] | null;
   revenue: DailyFees["dailyRevenue"] | null;
+  unresolved_protocol?: { source: string; coin_type: string; amount: string }[] | null;
 };
 
 function feedKey(profile: Profile): string {
@@ -159,7 +160,7 @@ export function reportingReads(pool: Pool, profile: Profile) {
   const feed = feedKey(profile);
   return {
     feeHours: (starts: readonly number[]) => publishedFeeHours(pool, profile, starts),
-    async analyticsDays(through: string): Promise<AnalyticsDay[]> {
+    async analyticsDays(through: string, includeProtocolBounds = false): Promise<AnalyticsDay[]> {
       const { rows } = await pool.query<AnalyticsDay>(
         `SELECT to_char(latest.date,'YYYY-MM-DD') AS date,
            CASE WHEN latest.summary #>> '{scope_coverage,launchpad,volume,status}' = 'complete'
@@ -175,6 +176,18 @@ export function reportingReads(pool: Pool, profile: Profile) {
            END AS volume,
            CASE WHEN latest.date > $2::date - 30
              THEN latest.summary->'daily_fees'->'dailyRevenue' END AS revenue
+           ${includeProtocolBounds ? `, CASE WHEN latest.date > $2::date - 30 THEN (
+               SELECT jsonb_agg(jsonb_build_object(
+                 'source',i.payload->>'component',
+                 'coin_type',i.payload->>'coin_type',
+                 'amount',i.payload #>> '{evidence,protocol_accrued}'
+               ))
+               FROM defillama.items i
+               WHERE i.snapshot_id=latest.id
+                 AND i.payload @> '{"included_in_totals":true,"metrics":{"revenue":null}}'
+                 AND i.payload->>'underlying_venue_overlap' IS DISTINCT FROM 'true'
+                 AND i.payload #>> '{evidence,protocol_accrued}' IS NOT NULL
+             ) END AS unresolved_protocol` : ""}
          FROM (
            SELECT DISTINCT ON (s.date) s.id,s.date,s.summary
            FROM defillama.snapshots s
