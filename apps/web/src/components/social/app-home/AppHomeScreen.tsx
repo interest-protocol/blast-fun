@@ -34,7 +34,7 @@ export type AppHomeScreenProps = Readonly<{
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
   const [prefs, setPrefs] = useState(initialPrefs);
-  // Following, opened later, starts its clock from the switch. Launches keeps the server time: it also dates the server board.
+  // A panel opened later starts its clock from the switch; the server board stays dated by the server time.
   const [switchedAt, setSwitchedAt] = useState<number | null>(null);
   const clock = switchedAt ?? nowMs;
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
@@ -54,7 +54,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     </div>
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
       {tab === "launches"
-        ? <AppHome initial={initial} nowMs={nowMs} onPrefs={save} prefs={prefs} trading={trading} />
+        ? <AppHome initial={initial} initialAt={nowMs} nowMs={clock} onPrefs={save} prefs={prefs} trading={trading} />
         : <AppHomeFollowing nowMs={clock} onLaunches={() => save({ ...prefs, tab: "launches" })} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
     </div>
   </div>;

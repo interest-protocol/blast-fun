@@ -49,7 +49,10 @@ export type AppHomeProps = Readonly<{
   /** The device's choices; `onPrefs` saves a change (state and cookie, held by the screen). */
   prefs: AppHomePrefs;
   onPrefs: (prefs: AppHomePrefs) => void;
+  /** The display clock's start: the server time on first paint, the switch time when the tab opens later. */
   nowMs: number;
+  /** When the server read `initial` (the server time), so a remount after a long stay still refetches a stale board. */
+  initialAt: number;
   trading: boolean;
 }>;
 
@@ -130,13 +133,13 @@ function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting
  * Graduating and a migration joins Graduated as they happen. Only such an arrival into a coin a
  * reader can see (after filters) glows its row and its column's title and plays one sound.
  */
-export function AppHome({ initial, prefs, onPrefs: save, nowMs: serverNowMs, trading }: AppHomeProps) {
+export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serverNowMs, trading }: AppHomeProps) {
   const client = useAppQueryClient();
   const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
     ...appHomeQuery(prefs.window),
     initialData: initial?.window === prefs.window ? initial : undefined,
-    initialDataUpdatedAt: serverNowMs,
+    initialDataUpdatedAt: initialAt,
     // Only while the stream is down or stale: then the read is the one source that still moves.
     refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
   }, client);
