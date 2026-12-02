@@ -369,9 +369,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     { siteOrigin: options.siteOrigin, namespace: options.namespace },
     ...(options.extraSites ?? []),
   ];
-  // Pools each address added by an open or a `set` in the last minute, oldest first. Kept apart from
-  // `addresses` so closing every socket and reopening does not reset the window.
-  const churn = new Map<string, number[]>();
+  // Pools each address paid for (added by an open or a `set`) in the last minute, by when, oldest first:
+  // each pool once. Kept apart from `addresses` so closing every socket and reopening does not reset it.
+  const churn = new Map<string, Map<string, number>>();
   // Pools each address let go of (a socket closed or a `set` dropped them), by when, for one minute:
   // an open that asks for them again is a reconnect, not churn.
   const letGo = new Map<string, Map<string, number>>();
@@ -397,21 +397,30 @@ export function createLiveSocket(options: LiveSocketOptions) {
       }
     }
   };
-  const addedPools = (rateKey: string, now: number) => {
+  const recentPaid = (paid: Map<string, number>, now: number) => {
+    for (const [pool, at] of paid) {
+      if (at > now - MINUTE_MS) {
+        break;
+      }
+      paid.delete(pool);
+    }
+    return paid;
+  };
+  const paidPools = (rateKey: string, now: number) => {
     if (now - churnSweptAt >= MINUTE_MS) {
       churnSweptAt = now;
-      for (const [key, times] of churn) {
-        if (!recent(times, now).length) {
+      for (const [key, paid] of churn) {
+        if (!recentPaid(paid, now).size) {
           churn.delete(key);
         }
       }
       sweepLetGo(now);
     }
-    let times = churn.get(rateKey);
-    if (!times) {
-      churn.set(rateKey, (times = []));
+    let paid = churn.get(rateKey);
+    if (!paid) {
+      churn.set(rateKey, (paid = new Map()));
     }
-    return recent(times, now);
+    return recentPaid(paid, now);
   };
 
   const reserve = (rateKey: string, pools: readonly string[], step: 1 | -1) => {
@@ -424,21 +433,35 @@ export function createLiveSocket(options: LiveSocketOptions) {
       pending.delete(rateKey);
     }
   };
-  /** Charged pools this minute plus the distinct pending and new ones, so the same pool counts once. */
-  const churnUsed = (rateKey: string, now: number, joins: readonly string[]) =>
-    addedPools(rateKey, now).length +
-    new Set([...(pending.get(rateKey)?.keys() ?? []), ...joins]).size;
-  /** Charges this socket's new pools to its address's minute. */
-  const charge = (data: LiveSocketData, pools: readonly string[], now: number) => {
-    addedPools(data.rateKey, now).push(...pools.map(() => now));
-    for (const pool of pools) {
-      data.paid?.add(pool);
+  /**
+   * Pools paid for this minute, plus the distinct ones still to pay: pending pools no other socket has
+   * started streaming since, and `joins`. A pool counts once however many opens or `set`s ask for it.
+   */
+  const churnUsed = (rateKey: string, now: number, joins: readonly string[]) => {
+    const paid = paidPools(rateKey, now);
+    const owed = new Set([
+      ...joinsOf(rateKey, [...(pending.get(rateKey)?.keys() ?? [])]),
+      ...joins,
+    ]);
+    return paid.size + [...owed].filter((pool) => !paid.has(pool)).length;
+  };
+  /** Charges new pools to the address's minute; the socket's own pools it paid for go in `paid`. */
+  const charge = (data: LiveSocketData, joins: readonly string[], now: number) => {
+    const paid = paidPools(data.rateKey, now);
+    for (const pool of joins) {
+      if (paid.has(pool)) {
+        continue;
+      }
+      paid.set(pool, now);
+      if (data.pools.includes(pool)) {
+        data.paid?.add(pool);
+      }
     }
   };
-  /** When `over` entries free: past the charged ones, the rest is an open's reservation, which settles in seconds. */
+  /** When `over` entries free: past the paid ones, the rest is an open's reservation, which settles in seconds. */
   const churnRetryMs = (rateKey: string, over: number, now: number) => {
-    const charged = addedPools(rateKey, now)[over - 1];
-    return charged === undefined ? SET_RETRY_MS.busy : charged + MINUTE_MS - now;
+    const paidAt = [...paidPools(rateKey, now).values()][over - 1];
+    return paidAt === undefined ? SET_RETRY_MS.busy : paidAt + MINUTE_MS - now;
   };
 
   /**
@@ -739,11 +762,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (churnUsed(data.rateKey, Date.now(), reserving) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
       return shut(ws, LIVE_CLOSE.perIp);
     }
-    reserve(data.rateKey, reserving, 1);
-    // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
-    hold(data, query);
     let refused: number | null;
     try {
+      reserve(data.rateKey, reserving, 1);
+      // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
+      hold(data, query);
       refused = await claim(data, ticket);
     } finally {
       reserve(data.rateKey, reserving, -1);
@@ -873,7 +896,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
       ...trackedCuePools(next.priceCoins, next.tradeCues),
       ...trackedSwapCoins(next.priceCoins, next).map((coin) => `coin_swaps:${coin}`),
     ]);
-    const poolJoins = [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool));
+    // Like an open: pools another socket streams, or let go of lately, are free.
+    const poolJoins = joinsOf(
+      data.rateKey,
+      [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool)),
+    );
     const over = churnUsed(data.rateKey, now, poolJoins) - LIVE_SOCKET.perIp.addedPoolsPerMinute;
     if (over > 0) {
       return answer("churn", churnRetryMs(data.rateKey, over, now));
@@ -1001,7 +1028,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
         ? undefined
         : new Response(null, { status: 426, headers: NO_STORE });
     },
-    stats: () => ({ sockets: sockets.size, addresses: addresses.size }),
+    stats: () => ({ sockets: sockets.size, addresses: addresses.size, pending: pending.size }),
     /** Close every socket with 1012 at a random moment within the drain window. */
     drain(): Promise<void> {
       draining = true;
