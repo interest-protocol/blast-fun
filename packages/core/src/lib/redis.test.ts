@@ -4,6 +4,7 @@ import net, { createServer, type Socket } from "node:net";
 import { once } from "node:events";
 import { Duplex } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
+import { ClientClosedError, RedisClient } from "@redis/client";
 
 import { configuredRedis, createRedisConnection, RedisNotReady, redisNamespace, verifyQuotaStorage } from "./redis.ts";
 import { OperationalRateLimited, RedisRateLimitEnforcer } from "./web-security/redis-rate-limits.ts";
@@ -213,6 +214,56 @@ test("quota commands recover when a socket connects after its deadline", { timeo
   assert.equal(await quota.execute(["PING"]), "PONG");
   assert.equal(sockets.length, 2);
 });
+
+test("a client that reports ready but refuses every command is replaced after backoff", { timeout: 8_000 }, async (t) => {
+  const sockets: Duplex[] = [];
+  const memoryInfo = "maxmemory_policy:noeviction\r\n";
+  t.mock.method(net, "createConnection", () => {
+    const socket = new Duplex({
+      read() {},
+      writev(chunks, callback) {
+        const batch = Buffer.concat(chunks.map(({ chunk }) => chunk)).toString();
+        for (const command of batch.split(/\*(?=\d+\r\n)/).slice(1)) {
+          const [, , name] = command.split("\r\n");
+          const reply = name === "INFO" ? `$${Buffer.byteLength(memoryInfo)}\r\n${memoryInfo}\r\n`
+            : name === "PING" ? "+PONG\r\n" : "+OK\r\n";
+          setImmediate(() => socket.push(reply));
+        }
+        callback();
+      },
+    });
+    sockets.push(socket);
+    queueMicrotask(() => socket.emit("connect"));
+    return Object.assign(socket, { setTimeout: () => socket });
+  });
+  const clients: object[] = [];
+  const connect = RedisClient.prototype.connect;
+  t.mock.method(RedisClient.prototype, "connect", function (this: RedisClient<never, never, never, 3, never>) {
+    clients.push(this);
+    return connect.call(this);
+  });
+
+  const replay = createRedisConnection("redis://127.0.0.1:1", "private-replay");
+  t.after(() => { replay.close(); for (const socket of sockets) socket.destroy(); });
+  assert.equal(await replay.execute(["PING"]), "PONG");
+
+  // The hints copy restarted by Render on 2026-11-27 and 2026-11-28 kept a client that
+  // still reported ready but refused every command at once, with no error event.
+  const [stuck] = clients;
+  assert.ok(stuck);
+  Object.defineProperty(stuck, "isOpen", { get: () => false });
+  Object.defineProperty(stuck, "sendCommand", { value: () => Promise.reject(new ClientClosedError()) });
+  const metrics: Array<Record<string, unknown>> = [];
+  const info = t.mock.method(console, "info", (line: string) => { metrics.push(JSON.parse(line)); });
+  await assert.rejects(replay.execute(["PING"]), /Redis operation unavailable/);
+  info.mock.restore();
+  assert.ok(metrics.some((metric) => metric.outcome === "unavailable" && metric.errorClass === "ClientClosedError"));
+  await delay(1_100);
+
+  assert.equal(await replay.execute(["PING"]), "PONG");
+  assert.equal(clients.length, 2);
+});
+
 
 test("private replay has a distinct durable connection using the existing quota URL", (t) => {
   const purposes = ["quota", "private-replay"] as const;
