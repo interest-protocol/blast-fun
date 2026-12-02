@@ -159,6 +159,8 @@ type Connection = {
   pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Map<string, DisplayPriceFrame>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: number; rankSnapshot?: HomeRankSnapshot;
   homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
+  /** The relay said the lanes' membership stopped updating (`status` with `home_lanes`). */
+  lanesStale?: boolean;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
   tradeCues?: boolean; tradeCuesSupported?: boolean;
   swapCoin?: string; coinTapeSupported?: boolean; coinTape?: CoinTape; coinTapeAssembly?: TapeAssembly;
@@ -296,6 +298,15 @@ function readObject(data: string): Record<string, unknown> | null {
   }
 }
 
+/** A `status` for the lanes: their membership stopped (`stale`) or is current (`fresh`). False when it changes nothing. */
+function lanesStatus(connection: Connection, state: unknown): boolean {
+  if (state !== "stale" && state !== "fresh") return false;
+  const stale = state === "stale";
+  if (!!connection.lanesStale === stale) return false;
+  connection.lanesStale = stale;
+  return true;
+}
+
 /** A `status` without a pool: the relay's upstream. False when it changes nothing. */
 function upstreamStatus(connection: Connection, state: unknown): boolean {
   switch (state) {
@@ -356,10 +367,10 @@ function topicStates(connection: Connection, request: MarketStreamRequest, price
   return states;
 }
 
-/** The lanes are live once each is whole on a socket that holds it; `stale` while the relay's upstream lags. */
+/** The lanes are live once each is whole on a socket that holds it; `stale` while the relay's upstream lags or their membership stopped. */
 function homeLanesState(connection: Connection, lanes: readonly AppHomeColumn[]): MarketStreamState {
   if (!connection.homeLanesSupported) return "unavailable";
-  if (connection.upstream === "stale") return "stale";
+  if (connection.upstream === "stale" || connection.lanesStale) return "stale";
   const held = new Set(connection.held.homeLanes ?? []);
   if (connection.upstream !== "ok" || lanes.some((lane) => !held.has(lane) || !connection.laneStates.get(lane)?.view)) return "recovering";
   return "live";
@@ -1393,7 +1404,10 @@ export class MarketStreamHub {
       connection.leavingPresale = null;
     }
     const previous = connection.upstream;
-    const changed = typeof status.pool_key === "string" ? this.poolStatus(connection, status.pool_key, status) : upstreamStatus(connection, status.state);
+    let changed: boolean;
+    if (typeof status.pool_key === "string") changed = this.poolStatus(connection, status.pool_key, status);
+    else if (status.home_lanes === true) changed = lanesStatus(connection, status.state);
+    else changed = upstreamStatus(connection, status.state);
     if (previous !== connection.upstream && connection.presaleFence !== null) this.notifyPresale(connection);
     if (changed && this.connection === connection) this.publish();
   }

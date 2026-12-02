@@ -5,7 +5,7 @@ import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/mar
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
-  HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
+  HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
   homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
   type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
@@ -14,14 +14,20 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
 /**
  * The lanes' membership from the API's publisher (`lanes-publisher.ts`): one bounded Redis read per
  * poll per hints process, whatever the number of tabs. A snapshot is passed on only when its
- * revision or its clock is newer; a lost or invalid key keeps the last lanes (their numbers stream on).
+ * revision or its clock is newer; a lost or invalid key keeps the last lanes (their numbers stream on),
+ * but marks them stale: the key lapses `HOME_LANES_FRESH_MS` after the publisher's last pass, and a
+ * Redis that fails that long is no better. Tabs then show their recovery read until the key is back.
  */
 export class HomeLaneFeed {
   readonly #redis: RedisCommands;
   readonly #key: string;
   readonly #pollMs: number;
   #listener?: (snapshot: HomeLanesSnapshot) => void;
+  #onStale?: (stale: boolean) => void;
   #latest?: { json: string; snapshot: HomeLanesSnapshot };
+  /** When the key was last there (ms); stale once it is gone, or unread for `HOME_LANES_FRESH_MS`. */
+  #seenAt = 0;
+  #stale = false;
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
 
@@ -32,10 +38,18 @@ export class HomeLaneFeed {
     void this.#poll();
   }
 
-  /** One listener (the process's relay): it gets the latest snapshot now, then each newer one. */
-  subscribe(listener: (snapshot: HomeLanesSnapshot) => void): void {
+  /** One listener (the process's relay): it gets the latest snapshot now, then each newer one, and each change of staleness. */
+  subscribe(listener: (snapshot: HomeLanesSnapshot) => void, onStale?: (stale: boolean) => void): void {
     this.#listener = listener;
+    this.#onStale = onStale;
     if (this.#latest) listener(this.#latest.snapshot);
+    if (this.#stale) onStale?.(true);
+  }
+
+  #setStale(stale: boolean): void {
+    if (stale === this.#stale) return;
+    this.#stale = stale;
+    this.#onStale?.(stale);
   }
 
   stop(): void {
@@ -48,7 +62,12 @@ export class HomeLaneFeed {
     try {
       // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
       const json = await this.#redis.execute(["GETRANGE", this.#key, "0", String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
-      if (this.#stopped || typeof json !== "string" || !json || json === this.#latest?.json) return;
+      if (this.#stopped) return;
+      // The key lapsed: the publisher has not written for `HOME_LANES_FRESH_MS`.
+      if (typeof json !== "string" || !json) return this.#setStale(this.#latest !== undefined);
+      this.#seenAt = Date.now();
+      this.#setStale(false);
+      if (json === this.#latest?.json) return;
       const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
       // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
       const latest = this.#latest?.snapshot;
@@ -56,7 +75,8 @@ export class HomeLaneFeed {
       this.#latest = { json, snapshot: result.data };
       this.#listener?.(result.data);
     } catch {
-      // Keep the last lanes: a Redis blip must not empty every Home.
+      // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
+      if (this.#latest && Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
     } finally {
       if (!this.#stopped) this.#timer = setTimeout(() => void this.#poll(), this.#pollMs).unref();
     }
@@ -175,6 +195,8 @@ export class HomeLanes {
     if (!lane.listeners.size) this.#clean(lane);
     lane.listeners.add(send);
     if (lane.loaded) for (const frame of this.#snapshot(name, lane)) send(frame);
+    // A refused send can stop the tab (and leave) while the snapshot goes out.
+    if (!this.listening) return;
     this.#timer ??= setInterval(() => this.flush(), this.#flushMs);
     this.#timer.unref?.();
   }

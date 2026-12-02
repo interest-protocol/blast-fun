@@ -415,6 +415,8 @@ export class MarketStreamRelay {
   #syncingLanes = false;
   /** Lane demand changed while a lane pass ran: the pass runs again. */
   #lanesDirty = false;
+  /** The lanes' membership stopped updating (`HomeLaneFeed`): lane tabs are told `stale`, scoped by `home_lanes`. */
+  #lanesStale = false;
 
   constructor(
     connect: () => RelaySocket,
@@ -433,7 +435,11 @@ export class MarketStreamRelay {
         this.#syncLanePools();
       });
       this.#lanes = home;
-      lanes.subscribe((snapshot) => home.apply(snapshot));
+      lanes.subscribe((snapshot) => home.apply(snapshot), (stale) => {
+        this.#lanesStale = stale;
+        const bytes = this.#lanesStatus();
+        for (const client of this.#clients) if (client.lanes.length) this.#send(client, bytes);
+      });
     }
   }
 
@@ -619,6 +625,8 @@ export class MarketStreamRelay {
     const wanted = this.#clients.has(client) ? lanes : [];
     for (const lane of client.lanes) if (!wanted.includes(lane)) home.leave(lane, client.sendLane);
     const added = wanted.filter((lane) => !client.lanes.includes(lane));
+    // A tab that starts on the lanes hears whether their membership is current (a tab may have heard `stale` before).
+    if (!client.lanes.length && wanted.length) this.#send(client, this.#lanesStatus());
     client.lanes = wanted;
     for (const lane of added) {
       if (!this.#clients.has(client)) break;
@@ -651,6 +659,11 @@ export class MarketStreamRelay {
     }
   }
 
+  /** The lanes' `status`: `stale` while their membership stopped updating, scoped by `home_lanes`. */
+  #lanesStatus(): Uint8Array {
+    return event("status", { state: this.#lanesStale ? "stale" : "fresh", home_lanes: true });
+  }
+
   #syncLanePoolsNow(): void {
     const wanted = this.#lanes?.listening ? this.#laneWanted : [];
     const keep = new Set(wanted);
@@ -666,7 +679,8 @@ export class MarketStreamRelay {
     for (const pool of wanted) {
       if (this.#lanePools.has(pool)) continue;
       const known = this.#topics.has(pool);
-      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics) break;
+      // A full table skips only a pool that needs a new topic: one a tab already holds is still the lanes'.
+      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics) continue;
       this.#topic(pool).lane = true;
       this.#lanePools.add(pool);
       if (!known) fresh.push(pool);

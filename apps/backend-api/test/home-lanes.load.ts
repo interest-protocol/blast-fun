@@ -7,7 +7,10 @@
  */
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
-import { APP_HOME_COLUMNS } from "@blast/core/modules/social/contracts/app-home.ts";
+import {
+  APP_HOME_COLUMNS,
+  type AppHomeColumn,
+} from "@blast/core/modules/social/contracts/app-home.ts";
 import type {
   HomeLaneCoin,
   HomeLanesSnapshot,
@@ -218,7 +221,17 @@ if (process.argv[2] === "server") {
       sockets: number;
     }>;
   const before = await stats("/stats");
-  type Tab = { ws: WebSocket; phone: boolean; frames: number; bytes: number; largest: number };
+  type Tab = {
+    ws: WebSocket;
+    phone: boolean;
+    lanes: readonly AppHomeColumn[];
+    frames: number;
+    bytes: number;
+    largest: number;
+    /** Lanes that arrived whole, and lanes that sent a delta while measured. */
+    snapshots: Set<string>;
+    deltas: Set<string>;
+  };
   const tabs: Tab[] = [];
   const open = (index: number) =>
     new Promise<void>((resolve, reject) => {
@@ -227,17 +240,33 @@ if (process.argv[2] === "server") {
         headers: { Origin: ORIGIN, "X-Forwarded-For": ip },
         protocols: ["blast-live.v1", `blast-ticket.${mintLiveTicket(SECRET, ORIGIN).ticket}`],
       } as unknown as string[]);
-      const tab: Tab = { ws, phone: index % 4 === 0, frames: 0, bytes: 0, largest: 0 };
+      const phone = index % 4 === 0;
+      const tab: Tab = {
+        ws,
+        phone,
+        lanes: phone ? [APP_HOME_COLUMNS[index % 3]!] : APP_HOME_COLUMNS,
+        frames: 0,
+        bytes: 0,
+        largest: 0,
+        snapshots: new Set(),
+        deltas: new Set(),
+      };
       tabs.push(tab);
       ws.onmessage = ({ data }) => {
         const text = String(data);
         const lanes = text.split("event: home_lane\n").length - 1;
         if (lanes) {
+          for (const part of text.split("event: home_lane\n").slice(1)) {
+            const frame = JSON.parse(part.slice(part.indexOf("data: ") + 6).split("\n")[0]!) as {
+              lane: string;
+              part?: unknown;
+            };
+            (frame.part ? tab.snapshots : tab.deltas).add(frame.lane);
+          }
           tab.frames += lanes;
           tab.bytes += text.length;
           tab.largest = Math.max(tab.largest, text.length);
         } else if (text.includes('"type":"hello"')) {
-          const lanes = tab.phone ? [APP_HOME_COLUMNS[index % 3]] : APP_HOME_COLUMNS;
           ws.send(
             JSON.stringify({
               op: "set",
@@ -245,7 +274,7 @@ if (process.argv[2] === "server") {
               pools: [],
               price_coins: [],
               presale: null,
-              home_lanes: lanes,
+              home_lanes: tab.lanes,
             }),
           );
         }
@@ -262,21 +291,31 @@ if (process.argv[2] === "server") {
   const joined = tabs.filter((tab) => tab.frames > 0).length;
   for (const tab of tabs) {
     Object.assign(tab, { frames: 0, bytes: 0 });
+    tab.deltas.clear();
   }
   await stats("/start");
   await Bun.sleep(seconds * 1_000);
   const during = await stats("/stats");
   await stats("/stop");
-  // A run where tabs did not join, or got no live frames, measures idle sockets: refuse to report it.
-  const updating = tabs.filter((tab) => tab.frames > 0).length;
-  if (joined < sockets || during.sockets < sockets || updating < sockets) {
+  // A run where a tab's lane did not arrive whole, or sent no live delta, measures idle sockets: refuse it.
+  const missing = tabs.flatMap((tab, index) =>
+    tab.lanes.flatMap((lane) =>
+      tab.snapshots.has(lane) && tab.deltas.has(lane)
+        ? []
+        : [{ tab: index, lane, snapshot: tab.snapshots.has(lane), delta: tab.deltas.has(lane) }],
+    ),
+  );
+  const updating = tabs.filter((tab) => tab.lanes.every((lane) => tab.deltas.has(lane))).length;
+  if (missing.length || during.sockets < sockets) {
     console.error(
       JSON.stringify({
-        error: "not every tab joined and updated",
+        error: "not every tab's lanes arrived whole and updated",
         sockets,
         joined,
         open: during.sockets,
         updating,
+        missing: missing.slice(0, 50),
+        missing_count: missing.length,
       }),
     );
     for (const tab of tabs) {

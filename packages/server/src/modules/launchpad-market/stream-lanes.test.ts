@@ -45,7 +45,8 @@ class Socket implements RelaySocket {
 function harness() {
   const sockets: Socket[] = [];
   let listener: ((snapshot: HomeLanesSnapshot) => void) | undefined;
-  const feed = { subscribe: (fn: typeof listener) => { listener = fn; } } as unknown as HomeLaneFeed;
+  let staleness: ((stale: boolean) => void) | undefined;
+  const feed = { subscribe: (fn: typeof listener, onStale: typeof staleness) => { listener = fn; staleness = onStale; } } as unknown as HomeLaneFeed;
   const relay = new MarketStreamRelay(() => {
     sockets.push(new Socket());
     return sockets.at(-1)!;
@@ -67,7 +68,7 @@ function harness() {
     socket.receive({ type: "pong", activity_checkpoint: 3 });
   };
   const topics = (socket: Socket, op: string) => socket.sent.filter((each) => each.op === op).flatMap((each) => each.topics as string[]);
-  return { relay, sockets, join, hello, topics, publish: (snapshot: HomeLanesSnapshot) => listener!(snapshot) };
+  return { relay, sockets, join, hello, topics, publish: (snapshot: HomeLanesSnapshot) => listener!(snapshot), stale: (value: boolean) => staleness!(value) };
 }
 
 test("tabs on a lane share one upstream topic per coin and the same encoded frames", (t) => {
@@ -224,6 +225,40 @@ test("the feed takes a newer clock after the revision starts over", async () => 
   await settle();
   feed.stop();
   assert.deepEqual(seen, [9, 1], "an older clock with a lower revision is ignored; a newer clock is taken");
+});
+
+test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the lanes, and hear it end", async (t) => {
+  let value: string | null = JSON.stringify(membership(1, [1]));
+  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 5);
+  const seen: boolean[] = [];
+  feed.subscribe(() => {}, (stale) => seen.push(stale));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  await settle();
+  value = null;
+  await settle();
+  value = JSON.stringify(membership(2, [1]));
+  await settle();
+  feed.stop();
+  assert.deepEqual(seen, [true, false], "stale while the key is gone, fresh once it is back");
+
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, stale } = harness();
+  const lane = join();
+  const other = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  lane.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  stale(true);
+  stale(false);
+  const lanesStatus = (tab: ReturnType<typeof join>) => tab.frames("status").filter((each) => each.home_lanes === true).map((each) => each.state);
+  assert.deepEqual(lanesStatus(lane), ["fresh", "stale", "fresh"]);
+  assert.deepEqual(lanesStatus(other), [], "a tab off the lanes hears nothing");
+  stale(true);
+  const late = join();
+  late.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["graduated"] });
+  assert.deepEqual(lanesStatus(late), ["stale"], "a tab joining stale lanes hears it at once");
+  for (const tab of [lane, other, late]) tab.sub.stop();
 });
 
 test("a socket swapping pools on a full table keeps the topics within budget; lanes take only what is left", (t) => {

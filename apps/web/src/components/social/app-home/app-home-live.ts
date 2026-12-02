@@ -205,15 +205,16 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
  * A read row with the lane's numbers when the lane's are newer but not streamed (`k` 0: the lanes'
  * own read, about 10 s fresh), so a row without a held pool still moves.
  */
-function fresherRow(row: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
+function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
   const s = coin.s;
+  // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
+  const row = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
     ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, holders: s.h ?? row.holders,
     holders_as_of_ms: s.h === null ? row.holders_as_of_ms : s.t, progress_bps: s.p ?? row.progress_bps,
     // The lane carries no price: `price_usd` and its time stay the read's.
     volume_usd: s.w[window]?.[0] ?? row.volume_usd,
-    last_trade_ms: s.a !== undefined && s.a > (row.last_trade_ms ?? -1) ? s.a : row.last_trade_ms,
   };
 }
 

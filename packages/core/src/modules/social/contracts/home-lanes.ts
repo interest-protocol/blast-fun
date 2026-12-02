@@ -32,6 +32,8 @@ export const HOME_LANE_TOPICS: Readonly<Record<AppHomeColumn, string>> = Object.
 export const HOME_LANE_EVENT = "home_lane";
 /** How often the API refreshes lane membership: the app Home read's own cache life (`s-maxage=10`). */
 export const HOME_LANES_PUBLISH_MS = 10_000;
+/** The lanes key lapses this long after the publisher's last pass: hints processes then call their lanes stale. */
+export const HOME_LANES_FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
 /** How often a hints process sends each changed lane. */
 export const HOME_LANE_FLUSH_MS = 500;
 /**

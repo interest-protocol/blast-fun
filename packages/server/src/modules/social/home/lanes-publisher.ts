@@ -3,14 +3,12 @@ import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import {
-  HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
+  HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 // Four cached window reads fit well inside the lease; a pass that outlives it is not published.
 const LEASE_MS = 3 * HOME_LANES_PUBLISH_MS;
 const READ_BUDGET_MS = 2 * HOME_LANES_PUBLISH_MS;
-// Hints processes keep the last lanes they read; a key older than this means the publisher stopped.
-const FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -87,7 +85,7 @@ export function createHomeLanesPublisher(options: Readonly<{
     if (Buffer.byteLength(wire) > HOME_LANES_SNAPSHOT_MAX_BYTES) throw new RangeError("Home lanes exceed their bound.");
     // Numbers' times (`t`, the pass's clock for an unpriced coin) stay out, so unchanged lanes are unchanged.
     const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && typeof value === "number" ? undefined : value)).digest("hex");
-    const result = await publish(redis, [lease, state, key], [holder, previous, String(revision), digest, wire, String(FRESH_MS)]);
+    const result = await publish(redis, [lease, state, key], [holder, previous, String(revision), digest, wire, String(HOME_LANES_FRESH_MS)]);
     if (result === "published" || result === "unchanged" || result === "lost_lease") return result;
     throw new Error("Invalid lanes publication outcome.");
   }

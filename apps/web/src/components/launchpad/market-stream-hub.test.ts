@@ -1998,6 +1998,11 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   source.emit("home_lane", { lane: "new", seq: 5, stat: [{ i: 1, k: 9, t: 2, l: "live", m: "2.00", c: null, h: 3, p: 5, w: {} }] });
   source.emit("home_lane", { lane: "graduating", seq: 1, part: [0, 1], add: [], order: order([]) });
   assert.deepEqual(views, [["new", 4, 2], ["graduated", 1, 0], ["new", 5, 2]], "a lane the socket does not hold is ignored");
+  // Lanes whose membership stopped are stale (Home shows its recovery read), and live again once it is back.
+  source.emit("status", { state: "stale", home_lanes: true });
+  assert.equal(states.at(-1), "stale");
+  source.emit("status", { state: "fresh", home_lanes: true });
+  assert.equal(states.at(-1), "live");
   source.emit("home_lane", { lane: "new", seq: 7, drop: [0] });
   assert.equal(s.sources.length, 1);
   s.advance(RECONNECT_MIN_MS * 2);
