@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep, type InfiniteData } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -189,6 +189,29 @@ export function followingCoinsQuery(getAccessToken: Token, scope: string, window
     staleTime: VIEWER_STALE_MS,
     ...marketReadPolicy,
     structuralSharing: (old, next) => retainMarketValues(old, next as FollowingCoins),
+  });
+}
+
+/**
+ * The viewer's Following source read page after page into one list, with market details, for a view that
+ * keeps only some coins: the caller reads the next page while too few qualify.
+ */
+export function followingCoinPagesQuery(getAccessToken: Token, scope: string, window: HomeV1Window, limit: number) {
+  return infiniteQueryOptions({
+    queryKey: [...queryKeys.me.home.followingPages(scope, window, limit), "rolling_market_details"],
+    queryFn: ({ pageParam, signal }): Promise<FollowingCoins> => followingRead(getAccessToken, { mode: "coins", window, page: pageParam, limit }, "coins", signal, true),
+    initialPageParam: 1,
+    getNextPageParam: (last: FollowingCoins) => (last.page < last.pages ? last.page + 1 : undefined),
+    placeholderData: keepPreviousData,
+    staleTime: VIEWER_STALE_MS,
+    ...marketReadPolicy,
+    structuralSharing: (old, next) => {
+      const pages = next as InfiniteData<FollowingCoins, number>;
+      // A coin moves between pages as follows trade, so retain from every page read before, not the same index.
+      const before = (old as InfiniteData<FollowingCoins, number> | undefined)?.pages;
+      const held = before && { coins: before.flatMap((page) => page.coins), as_of: before[0]?.as_of };
+      return { ...pages, pages: pages.pages.map((page) => retainMarketValues(held, page)) };
+    },
   });
 }
 
