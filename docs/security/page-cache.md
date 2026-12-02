@@ -113,8 +113,8 @@ has been quiet. Three rules keep its numbers honest
    tab reaches the end on the same second, so the first ask is spread over
    5 s; a hidden tab waits until it is shown. A read still before the end
    asks again just after the time it says is left; an ask with no answer is
-   repeated after 15 s, doubling to 2 min, each gap jittered; the
-   views of one round share one ask per gap.
+   repeated after 15 s, doubling to 2 min, each gap jittered; asks from
+   the views of one round stay at least half a gap apart.
 
 What each kind of coin reads live after load:
 
