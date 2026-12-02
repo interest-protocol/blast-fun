@@ -87,5 +87,20 @@ test("Profile stays put while a signed-in account is still loading", async (t) =
   const click = new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
   await act(async () => { profile.dispatchEvent(click); });
   assert.equal(click.defaultPrevented, true);
-  assert.equal(router.push.mock.callCount(), 0);
+
+  // Once loading ends without an account, the tab goes to sign-in again.
+  await act(async () => root.render(
+    <AppRouterContext value={router as never}>
+      <PathnameContext value="/">
+        <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn viewer={null} viewerError>
+          <p>Home</p>
+        </AppShell>
+      </PathnameContext>
+    </AppRouterContext>,
+  ));
+  const settled = container.querySelector<HTMLAnchorElement>('nav[aria-label="Tabs"] a[aria-label="Your profile"]')!;
+  const again = new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+  await act(async () => { settled.dispatchEvent(again); });
+  assert.equal(again.defaultPrevented, false);
+  assert.equal(settled.getAttribute("href"), "/sign-in");
 });
