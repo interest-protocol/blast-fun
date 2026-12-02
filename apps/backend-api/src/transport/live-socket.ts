@@ -50,12 +50,18 @@ export const LIVE_SOCKET = Object.freeze({
     /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
     priceCoins: 40,
     /**
-     * Pools a socket's open URL or a `set` adds on this instance; each can cost an upstream snapshot.
-     * The address's whole pool share, so two Home tabs on different windows still open at once.
+     * New pools an address adds on this instance in a minute, by `set` or by a socket's open URL; each
+     * can cost an upstream snapshot. An open does not pay for pools the address holds or let go of
+     * within the minute, so a reconnect is free. The address's whole pool share, so two Home tabs on
+     * different windows still open at once.
      */
     addedPoolsPerMinute: 48,
   }),
-  maxResumes: 2,
+  /**
+   * One resume per subscribed pool, so a tab that reconnects with a cursor on every pool it held is
+   * never refused. A browser resume replays the relay's in-memory ring, with no upstream call.
+   */
+  maxResumes: MARKET_STREAM_BUDGET.maxPoolsPerClient,
   /** Longest client frame per op, in characters. */
   maxClientMessage: Object.freeze({ ping: 128, set: 8_192 }),
   minPingIntervalMs: 1_000,
@@ -359,12 +365,27 @@ export function createLiveSocket(options: LiveSocketOptions) {
   // Pools each address added by an open or a `set` in the last minute, oldest first. Kept apart from
   // `addresses` so closing every socket and reopening does not reset the window.
   const churn = new Map<string, number[]>();
+  // Pools each address let go of (a socket closed or a `set` dropped them), by when, for one minute:
+  // an open that asks for them again is a reconnect, not churn.
+  const letGo = new Map<string, Map<string, number>>();
   let churnSweptAt = 0;
   const recent = (times: number[], now: number) => {
     while (times.length && times[0]! <= now - MINUTE_MS) {
       times.shift();
     }
     return times;
+  };
+  const sweepLetGo = (now: number) => {
+    for (const [key, pools] of letGo) {
+      for (const [pool, at] of pools) {
+        if (at <= now - MINUTE_MS) {
+          pools.delete(pool);
+        }
+      }
+      if (!pools.size) {
+        letGo.delete(key);
+      }
+    }
   };
   const addedPools = (rateKey: string, now: number) => {
     if (now - churnSweptAt >= MINUTE_MS) {
@@ -374,12 +395,27 @@ export function createLiveSocket(options: LiveSocketOptions) {
           churn.delete(key);
         }
       }
+      sweepLetGo(now);
     }
     let times = churn.get(rateKey);
     if (!times) {
       churn.set(rateKey, (times = []));
     }
     return recent(times, now);
+  };
+
+  const letPoolsGo = (rateKey: string, pools: readonly string[]) => {
+    if (!pools.length) {
+      return;
+    }
+    let table = letGo.get(rateKey);
+    if (!table) {
+      letGo.set(rateKey, (table = new Map()));
+    }
+    const now = Date.now();
+    for (const pool of pools) {
+      table.set(pool, now);
+    }
   };
 
   const ipKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
@@ -472,6 +508,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
       const entry = address(data.rateKey);
       count(entry.pools, data.pools, -1);
       count(entry.priceCoins, data.priceCoins, -1);
+      if (relay) {
+        // Only a socket that streamed: a refused open's pools stay unpaid, so they stay new.
+        letPoolsGo(data.rateKey, data.pools);
+      }
       if (--entry.sockets === 0) {
         addresses.delete(data.rateKey);
       }
@@ -527,6 +567,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const entry = address(data.rateKey);
     count(entry.pools, data.pools, -1);
     count(entry.priceCoins, data.priceCoins, -1);
+    letPoolsGo(
+      data.rateKey,
+      data.pools.filter((pool) => !next.pools.includes(pool)),
+    );
     count(entry.pools, next.pools, 1);
     count(entry.priceCoins, next.priceCoins, 1);
     data.pools = next.pools;
@@ -630,15 +674,20 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (draining || !options.relay.admits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
     }
-    // The open's pools share the `set` churn budget; pools the address already holds (another tab's) cost nothing.
-    const now = Date.now();
+    // The open's new pools share the `set` churn budget. Pools the address holds (another tab's) or let
+    // go of within the minute (a reconnect) are free, so only many fresh opens of new pools are refused.
     const held = addresses.get(data.rateKey)?.pools;
-    const joins = query.pools.filter((pool) => !held?.has(pool));
-    const added = addedPools(data.rateKey, now);
-    if (added.length + joins.length > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
+    const recentlyHeld = letGo.get(data.rateKey);
+    const since = Date.now() - MINUTE_MS;
+    const joins = query.pools.filter(
+      (pool) => !held?.has(pool) && !((recentlyHeld?.get(pool) ?? since) > since),
+    );
+    if (
+      addedPools(data.rateKey, Date.now()).length + joins.length >
+      LIVE_SOCKET.perIp.addedPoolsPerMinute
+    ) {
       return shut(ws, LIVE_CLOSE.perIp);
     }
-    added.push(...joins.map(() => now));
     // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
     hold(data, query);
     const refused = await claim(data, ticket);
@@ -653,6 +702,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!options.relay.fits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
     }
+    // Charged once admitted, so a refused open costs nothing.
+    const now = Date.now();
+    addedPools(data.rateKey, now).push(...joins.map(() => now));
     const result = options.relay.subscribe(query.request, sink(ws), {
       resume: query.resume,
       homeRank: siteRank(data.site),

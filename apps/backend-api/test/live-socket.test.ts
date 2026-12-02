@@ -1209,10 +1209,61 @@ test("an open's pools share the churn budget; pools the address already holds co
     }
     await until(() => live.stats().addresses === 0);
     assert.equal(
-      (await open(url(1, 1)).closed).code,
+      (await open(url(301, 1)).closed).code,
       LIVE_CLOSE.perIp,
-      "reopening does not reset the window",
+      "closing every socket does not reset the window",
     );
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a reconnect never pays churn or hits a resume cap: set 24, drop twice, and the third open still streams", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  const rows = Array.from({ length: 24 }, (_, i) => pool(1 + i));
+  try {
+    // Another tab spends the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    const other = open(url(101, 24));
+    await admitted(other);
+    let tab = open("activity=true");
+    await admitted(tab);
+    assert.equal((await set(tab, 1, rows)).ok, true, "48 pools added this minute");
+    for (let drop = 1; drop <= 2; drop++) {
+      tab.ws.close();
+      await until(() => live.stats().sockets === 1);
+      // Like the hub, the reconnect resumes every pool that saw a trade.
+      tab = open(`${url(1, 24)}&${rows.map((row) => `resume=${row}~${drop}:0:0:0`).join("&")}`);
+      await admitted(tab);
+      assert.equal(tab.ws.readyState, WebSocket.OPEN, `reconnect ${drop} streams`);
+    }
+    for (const client of [other, tab]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a refused open costs no churn", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    for (const first of [1, 25]) {
+      assert.equal((await open(url(first, 24), "junk").closed).code, LIVE_CLOSE.ticket);
+    }
+    const clients = [open(url(49, 24)), open(url(73, 24))];
+    for (const client of clients) {
+      await admitted(client);
+      assert.equal(client.ws.readyState, WebSocket.OPEN);
+    }
+    for (const client of clients) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
   } finally {
     server.stop(true);
   }

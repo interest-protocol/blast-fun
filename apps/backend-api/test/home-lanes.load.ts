@@ -259,9 +259,14 @@ if (process.argv[2] === "server") {
           for (const part of text.split("event: home_lane\n").slice(1)) {
             const frame = JSON.parse(part.slice(part.indexOf("data: ") + 6).split("\n")[0]!) as {
               lane: string;
-              part?: unknown;
+              part?: [number, number];
             };
-            (frame.part ? tab.snapshots : tab.deltas).add(frame.lane);
+            // A lane counts as joined only on its snapshot's last part.
+            if (!frame.part) {
+              tab.deltas.add(frame.lane);
+            } else if (frame.part[0] === frame.part[1] - 1) {
+              tab.snapshots.add(frame.lane);
+            }
           }
           tab.frames += lanes;
           tab.bytes += text.length;

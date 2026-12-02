@@ -1107,7 +1107,7 @@
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           ],
-          "description": "The coin's newest visible buy or sell, in the window or before it; null without one."
+          "description": "The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."
         },
         "progress_bps": {
           "oneOf": [

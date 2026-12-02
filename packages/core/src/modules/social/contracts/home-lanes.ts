@@ -255,11 +255,16 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
 
 /** A stream decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
 function usdOrNull(value: string | null | undefined): string | null {
-  const cents = value?.match(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?/)?.[0];
-  return cents && usd.safeParse(cents).success ? cents : null;
+  const parts = value?.match(/^([0-9]+)(?:\.([0-9]+))?$/);
+  if (!parts) return null;
+  const whole = parts[1]!.replace(/^0+(?=[0-9])/, "");
+  const cents = parts[2]?.slice(0, 2);
+  const cut = cents ? `${whole}.${cents}` : whole;
+  return usd.safeParse(cut).success ? cut : null;
 }
 
-function bpsOrNull(value: string | null | undefined): number | null {
+/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
@@ -272,17 +277,27 @@ function bpsOrNull(value: string | null | undefined): number | null {
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return next;
   if (current.k > next.k || (current.k === next.k && current.t > next.t)) return current;
+  const l = later(current.l, next.l);
+  const w = { ...current.w };
+  for (const window of HOME_WINDOWS) {
+    const [volume, change] = next.w[window] ?? [null, null];
+    const known = current.w[window];
+    if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+  }
   return {
     ...next,
-    l: later(current.l, next.l),
+    l,
     h: next.h ?? current.h,
-    p: next.p ?? current.p,
+    p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.c ?? current.c,
     m: next.m ?? current.m,
-    w: { ...current.w, ...next.w },
+    w,
     ...lastTrade(current.a, next.a),
   };
 }
+
+/** Ready to migrate and migrated fill the ring. */
+const fullRing = (l: HomeLaneStat["l"]) => l === "migration_ready" || l === "migrated";
 
 /** The newer of two last-trade times, as a stat's `a` (absent when neither knows one). */
 export function lastTrade(a: number | undefined, b: number | undefined): { a?: number } {
@@ -290,10 +305,15 @@ export function lastTrade(a: number | undefined, b: number | undefined): { a?: n
   return newest < 0 ? {} : { a: newest };
 }
 
-/** A curve lifecycle frame: the next stage after the last known (ready to migrate and migrated fill the ring). */
-export function advanceHomeLaneStat(current: HomeLaneStat, checkpoint: number, atMs: number): HomeLaneStat {
-  const next = CURVE_STAGES[Math.min(stage(current.l) + 1, CURVE_STAGES.length - 1)] ?? null;
-  return { ...current, k: Math.max(current.k, checkpoint), t: Math.max(current.t, atMs), l: next, ...(next === "migration_ready" || next === "migrated" ? { p: 10_000 } : {}) };
+/**
+ * A curve lifecycle frame: the stage it reports, never behind the last known (ready to migrate and
+ * migrated fill the ring). A stage it does not name leaves the stat as it was.
+ */
+export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStat {
+  const reported = curveStage(lifecycle);
+  if (!reported) return current;
+  const l = later(current.l, reported);
+  return { ...current, k: Math.max(current.k, checkpoint), t: Math.max(current.t, atMs), l, ...(fullRing(l) ? { p: 10_000 } : {}) };
 }
 
 /** Lane body before framing: a snapshot (`whole`) or a delta. */
@@ -358,7 +378,7 @@ export type HomeLaneView = Readonly<{
 /** `view`: the whole lane; `pending`: a snapshot whose parts are still arriving. */
 export type HomeLaneState = Readonly<{
   view: HomeLaneView | null;
-  pending: (HomeLaneView & Readonly<{ part: number }>) | null;
+  pending: (HomeLaneView & Readonly<{ part: number; count: number }>) | null;
 }>;
 export const EMPTY_HOME_LANE: HomeLaneState = Object.freeze({ view: null, pending: null });
 const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
@@ -370,16 +390,16 @@ const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "2
 export function applyHomeLaneFrame(state: HomeLaneState, frame: HomeLaneFrame): HomeLaneState | null {
   if (frame.part) {
     const [index, count] = frame.part;
-    const base = index === 0 ? { coins: new Map<number, HomeLaneCoin>(), order: frame.order ?? NO_ORDER, seq: frame.seq, part: -1 } : state.pending;
-    if (!base || base.part !== index - 1 || frame.seq !== base.seq) return null;
+    const base = index === 0 ? { coins: new Map<number, HomeLaneCoin>(), order: frame.order ?? NO_ORDER, seq: frame.seq, part: -1, count } : state.pending;
+    if (!base || base.part !== index - 1 || frame.seq !== base.seq || count !== base.count) return null;
     const coins = new Map(base.coins);
     for (const coin of frame.add ?? []) coins.set(coin.i, coin);
-    const next = { coins, order: base.order, seq: frame.seq, part: index };
+    const next = { coins, order: base.order, seq: frame.seq, part: index, count };
     if (index + 1 < count) return { view: state.view, pending: next };
     return { view: { coins, order: next.order, seq: frame.seq }, pending: null };
   }
   const view = state.view;
-  if (!view || frame.seq !== view.seq + 1) return null;
+  if (!view || state.pending || frame.seq !== view.seq + 1) return null;
   const coins = new Map(view.coins);
   for (const i of frame.drop ?? []) coins.delete(i);
   for (const coin of frame.add ?? []) coins.set(coin.i, coin);

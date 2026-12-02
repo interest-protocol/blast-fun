@@ -28,6 +28,8 @@ import {
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
+import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
@@ -172,11 +174,12 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, dependencies.caches?.appHome, key, load, { now });
     }),
     /**
-     * The same answer outside a request, as a visitor with every kind visible gets it: the Home lane
-     * publisher (`lanes-publisher.ts`) reads it for each window and shares the lanes with every tab.
+     * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
+     * the route's): the Home lane publisher (`lanes-publisher.ts`) reads it for each window and
+     * shares the lanes with every tab.
      */
     readAppHome(window: HomeWindow): Promise<AppHome> {
-      const [key, load] = appHome(window, []);
+      const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS);
       const cache = dependencies.caches?.appHome;
       return cache ? cache.read(key, load) : load(() => {});
     },

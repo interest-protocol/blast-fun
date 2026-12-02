@@ -31,11 +31,13 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
  *
- * Top-10 holder share and dev share are not on this read: the browser takes
- * them from the indexer's `coin_stats.health` frame (blast-infra 1a).
+ * A row's `top_holders` is the Discover aggregate as of its read. The live
+ * top-10 and dev shares are not on this read: the browser takes them from the
+ * indexer's `coin_stats.health` frame (blast-infra 1a).
  *
  * `clock_ms` and `as_of` are those of the oldest of the three reads behind
- * the columns, so no column is newer than the stamp says.
+ * the columns. Each column is built from its own read, so a newer column can
+ * hold activity after `clock_ms`; the stamp is not a common cutoff.
  *
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
@@ -57,7 +59,8 @@ export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): strin
 }
 
 const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
-const httpsUrlSchema = z.string().regex(new RegExp("^https://\\S{1,2040}$", "u"));
+/** A link the response carries: `https://` and at most 2,040 more characters. */
+export const httpsUrlSchema = z.string().regex(new RegExp("^https://\\S{1,2040}$", "u"));
 
 export const appHomeLinksSchema = z.strictObject({
   x: z.xor([z.null(), httpsUrlSchema]),
@@ -72,7 +75,7 @@ export const appHomeCoinSchema = homeCoinSchema.extend({
   activity: appHomeActivitySchema,
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
-  last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one."),
+  last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   links: appHomeLinksSchema,
