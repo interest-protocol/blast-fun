@@ -242,7 +242,9 @@ function ShellFrame({
   const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
   const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!signedIn && !viewerLoading) signIn(event);
+    // A signed-in trader whose callsign is still loading stays put instead of landing on sign-in.
+    if (signedIn && !viewer?.callsign) event.preventDefault();
+    else if (!signedIn && !viewerLoading) signIn(event);
   };
 
   return (

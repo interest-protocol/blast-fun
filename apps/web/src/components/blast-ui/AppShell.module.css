@@ -709,8 +709,9 @@
   .topbarTools { margin-inline-start: auto; }
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); }
-  /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own). */
-  .topbar .searchTool, .topbar .launchAction { display: none; }
+  /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own).
+     A coin page hides the tab bar, so its header keeps Search. */
+  .shell:not(:has([data-coin-page])) .topbar .searchTool, .topbar .launchAction { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }

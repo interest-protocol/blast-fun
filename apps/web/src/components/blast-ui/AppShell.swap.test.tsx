@@ -61,3 +61,31 @@ for (const navigation of ["Primary", "Tabs"]) {
     assert.match(container.textContent ?? "", /Portfolio page/);
   });
 }
+
+test("Profile stays put while a signed-in account is still loading", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const router = { push: t.mock.fn(), replace: t.mock.fn(), prefetch() {} };
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  await act(async () => root.render(
+    <AppRouterContext value={router as never}>
+      <PathnameContext value="/">
+        <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn viewer={null} viewerLoading>
+          <p>Home</p>
+        </AppShell>
+      </PathnameContext>
+    </AppRouterContext>,
+  ));
+
+  const profile = container.querySelector<HTMLAnchorElement>('nav[aria-label="Tabs"] a[aria-label="Your profile"]')!;
+  const click = new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+  await act(async () => { profile.dispatchEvent(click); });
+  assert.equal(click.defaultPrevented, true);
+  assert.equal(router.push.mock.callCount(), 0);
+});
