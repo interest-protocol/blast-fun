@@ -207,8 +207,10 @@ export function followingCoinPagesQuery(getAccessToken: Token, scope: string, wi
     ...marketReadPolicy,
     structuralSharing: (old, next) => {
       const pages = next as InfiniteData<FollowingCoins, number>;
-      const before = old as InfiniteData<FollowingCoins, number> | undefined;
-      return { ...pages, pages: pages.pages.map((page, index) => retainMarketValues(before?.pages[index], page)) };
+      // A coin moves between pages as follows trade, so retain from every page read before, not the same index.
+      const before = (old as InfiniteData<FollowingCoins, number> | undefined)?.pages;
+      const held = before && { coins: before.flatMap((page) => page.coins), as_of: before[0]?.as_of };
+      return { ...pages, pages: pages.pages.map((page) => retainMarketValues(held, page)) };
     },
   });
 }

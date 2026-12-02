@@ -56,11 +56,12 @@ export const FOLLOWING_PAGE_CAP = 4;
 
 /**
  * Whether to read the next Following page: presales drop out of every page, so read on while fewer than
- * `want` rows qualify, the source has more pages, and fewer than the cap are read.
+ * `want` rows qualify, the source has more pages, and fewer than the cap are read. Only from a settled
+ * read (`idle`: enabled, not fetching, not failed): a failed page waits for the query's own recheck.
  */
-export function followingNeedsMore(rows: number, want: number, read: readonly Readonly<{ page: number; pages: number }>[]): boolean {
+export function followingNeedsMore(rows: number, want: number, read: readonly Readonly<{ page: number; pages: number }>[], idle: boolean): boolean {
   const last = read.at(-1);
-  return last !== undefined && rows < want && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
+  return idle && last !== undefined && rows < want && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
 }
 
 /** The pools to stream for the Following rows in view, capped as the board's are. */

@@ -66,7 +66,7 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   // A placeholder is the last account's pages (the key changes with the callsign): never show it as this one's.
   const data = read.isPlaceholderData ? undefined : read.data;
   const rows = useMemo(() => followingRows(data ? data.pages.flatMap((page) => withoutTestCoins(page).coins) : []).slice(0, FOLLOWING_ROWS), [data]);
-  const more = data !== undefined && !read.isFetching && followingNeedsMore(rows.length, FOLLOWING_ROWS, data.pages);
+  const more = data !== undefined && followingNeedsMore(rows.length, FOLLOWING_ROWS, data.pages, enabled && !read.isFetching && !read.isError);
   const { fetchNextPage } = read;
   useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
   const nowMs = useNow(serverNowMs, 30_000);
@@ -78,11 +78,12 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   const body = (() => {
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
-    if (!enabled) return <AccountUnavailable />;
+    if (!enabled) return <AccountUnavailable listEmpty />;
     if (read.isError && data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
       <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
     </EmptyState>;
-    if (data === undefined) return <FollowingSkeleton />;
+    // No row yet but more pages coming: still loading, not "follow traders".
+    if (data === undefined || (rows.length === 0 && (more || read.isFetchingNextPage))) return <FollowingSkeleton />;
     if (rows.length === 0) return <TopTraders empty={<EmptyState
       action={<Button onClick={onLaunches} size="sm" variant="primary">Launches</Button>} listEmpty title="Follow traders to see their coins"
     />} />;
