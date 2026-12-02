@@ -16,6 +16,9 @@ export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
 export type AppHomeView = "list" | "grid";
 export type QuickPay = "sui" | "usdc";
+/** Home's word tabs: the launch board, and the coins the people you follow trade. */
+export const APP_HOME_TABS = ["launches", "following"] as const;
+export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 
 /** Each column's own filters; every field is a floor or a span, `0` or `"any"` meaning no filter. */
 export type ColumnFilters = Readonly<{
@@ -39,6 +42,8 @@ export type AppHomePrefs = Readonly<{
   slippageBps: number;
   /** The lane a phone shows. */
   lane: AppHomeColumn;
+  /** The word tab Home opens on. */
+  tab: AppHomeTab;
   filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
 }>;
 
@@ -55,6 +60,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   pay: "sui",
   slippageBps: 100,
   lane: "new",
+  tab: "launches",
   filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
 });
 
@@ -121,6 +127,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     amount: typeof prefs.amount === "string" && isQuickAmount(prefs.amount) ? prefs.amount : DEFAULT_QUICK_AMOUNT[pay],
     slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
+    tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
   };
 }
@@ -131,7 +138,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
     return changed.length ? [[column, Object.fromEntries(changed)]] : [];
   }));
-  const value = encodeURIComponent(JSON.stringify({ window: prefs.window, view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, filters }));
+  const value = encodeURIComponent(JSON.stringify({ window: prefs.window, view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, tab: prefs.tab, filters }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 

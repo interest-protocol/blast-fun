@@ -37,7 +37,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated",
+    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", tab: "following",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -52,9 +52,10 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "top" }));
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "top", tab: "posts" }));
   assert.equal(junk.slippageBps, 100);
   assert.equal(junk.lane, "new");
+  assert.equal(junk.tab, "launches");
 });
 
 test("quick amount: a comma decimal reads as a point", () => {

@@ -26,7 +26,7 @@ import { useRankMotion } from "../coin-home/use-rank-motion";
 import { appHomeQuery } from "./app-home-client";
 import { heldLane, liveBoard, statKey, viewedPools, visibleArrivals, type Board } from "./app-home-live";
 import {
-  activeFilters, appHomePrefsCookieLine, COLUMN_FILTER_FIELDS, filterColumn, hotKeys, HOLDER_CHOICES, liveFigures,
+  activeFilters, COLUMN_FILTER_FIELDS, filterColumn, hotKeys, HOLDER_CHOICES, liveFigures,
   MARKET_CAP_CHOICES, NO_FILTERS, PROGRESS_CHOICES, VOLUME_CHOICES, WITHIN_CHOICES,
   type AppHomePrefs, type ColumnFilters, type LiveFigures,
 } from "./app-home-model";
@@ -46,18 +46,15 @@ function ListIcon() {
 
 export type AppHomeProps = Readonly<{
   initial: AppHomeRead | null;
-  initialPrefs: AppHomePrefs;
+  /** The device's choices; `onPrefs` saves a change (state and cookie, held by the screen). */
+  prefs: AppHomePrefs;
+  onPrefs: (prefs: AppHomePrefs) => void;
+  /** The display clock's start: the server time on first paint, the switch time when the tab opens later. */
   nowMs: number;
+  /** When the server read `initial` (the server time), so a remount after a long stay still refetches a stale board. */
+  initialAt: number;
   trading: boolean;
 }>;
-
-function writePrefs(prefs: AppHomePrefs) {
-  try {
-    document.cookie = appHomePrefsCookieLine(prefs, window.location.protocol === "https:");
-  } catch {
-    // A refused cookie: the choice still holds for this visit.
-  }
-}
 
 /** How often the read refetches while the stream is down or stale (ours: the stream is the live path; this only keeps a stuck tab moving). */
 const STUCK_REFETCH_MS = 30_000;
@@ -72,7 +69,7 @@ const IDLE_RELEASE_MS = 3_000;
  * The rows in view, by `data-stat` key: one IntersectionObserver over every row. A lane off screen
  * (another phone page, a hidden grid lane) has none in view.
  */
-function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | null) => (() => void) | undefined] {
+export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | null) => (() => void) | undefined] {
   const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
   const seen = useRef(new Set<string>());
   const observer = useRef<IntersectionObserver | null>(null);
@@ -136,15 +133,13 @@ function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting
  * Graduating and a migration joins Graduated as they happen. Only such an arrival into a coin a
  * reader can see (after filters) glows its row and its column's title and plays one sound.
  */
-export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: AppHomeProps) {
+export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serverNowMs, trading }: AppHomeProps) {
   const client = useAppQueryClient();
-  const [prefs, setPrefs] = useState(initialPrefs);
-  const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
   const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
     ...appHomeQuery(prefs.window),
     initialData: initial?.window === prefs.window ? initial : undefined,
-    initialDataUpdatedAt: serverNowMs,
+    initialDataUpdatedAt: initialAt,
     // Only while the stream is down or stale: then the read is the one source that still moves.
     refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
   }, client);

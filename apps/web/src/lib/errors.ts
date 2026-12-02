@@ -5,6 +5,7 @@ import { PRESALE_ERROR_MESSAGES } from "@blast/core/modules/presale/contracts/er
 export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: string; httpStatus?: number | null; retryAfterSeconds?: number | null; reason?: unknown }>;
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
+  account_unavailable: "Your account is unavailable. Try again.",
   account_switch_failed: "Could not switch accounts. Try again.",
   bridge_amount_invalid: "Enter a positive number like 0.01.",
   bridge_amount_precision: "Use fewer decimal places.",
