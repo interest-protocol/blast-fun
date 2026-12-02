@@ -1072,7 +1072,8 @@ export class MarketStreamRelay {
    * after expiry, an incomplete snapshot, or a replay that exceeds the output budget. A browser's
    * own resume cursor also spends its open's replay budget (`fromOpen`). A tape carries trades
    * only: after a stage frame newer than the cursor (`untaped`), the browser
-   * gets the plain fence and refetches its state instead.
+   * gets the plain fence and reloads its history instead. A stage it missed arrives with a later
+   * `coin_stats`, not with this fence.
    */
   #sendTapeFence(client: Client, pool: string, topic: Topic, cursor: string | undefined, fromOpen = false): void {
     if (!topic.fence) return;
