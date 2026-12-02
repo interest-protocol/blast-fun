@@ -90,7 +90,7 @@
 .cardFigures { display: flex; align-items: baseline; gap: .375rem; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .price, .volume { color: var(--muted); font-size: .75rem; }
 .mcap { font-size: .9375rem; font-weight: 600; }
-.change { font-size: .8125rem; color: var(--muted); }
+.change { font-size: .8125rem; color: var(--muted); white-space: nowrap; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .spark { display: block; width: 3rem; height: 1.75rem; }

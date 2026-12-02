@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useRef, type CSSProperties } from "react";
+import { useMemo, useRef, type CSSProperties } from "react";
 
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -110,11 +110,13 @@ function QuickBuyButton({ coin, nowMs, quick, trading, card = false }: Readonly<
 }
 
 /** The read's 24 h line, with the live price as its newest point. */
-function sparkPoints(coin: AppHomeCoin, figures: LiveFigures) {
-  const points = coin.spark.map(([at, price]) => [at, Number(price)] as const);
-  const last = points.at(-1);
-  const live = Number(figures.priceUsd ?? 0);
-  return live > 0 && figures.asOfMs !== null && (!last || figures.asOfMs > last[0]) ? [...points, [figures.asOfMs, live] as const] : points;
+/**
+ * The read's price history. The live price is the figure beside it, not a new tip: each redraw
+ * restyles the page (about 130 ms per chart in a dev build), so a tip per frame froze the Home.
+ */
+function useSparkPoints(coin: AppHomeCoin) {
+  const { spark } = coin;
+  return useMemo(() => spark.map(([at, price]) => [at, Number(price)] as const), [spark]);
 }
 
 /** A coin's age, on Home's one shared second so a fresh launch visibly counts up. */
@@ -130,6 +132,7 @@ function Age({ launchedMs, nowMs: pageNowMs }: Readonly<{ launchedMs: number; no
  */
 export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, trading, glow }: RowProps) {
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
+  const spark = useSparkPoints(coin);
   return <li className={styles.row} data-column={column} data-glow={glow === null ? undefined : true} key={glow ?? 0}>
     <RingMark coin={coin} column={column} progressBps={figures.progressBps} />
     <span className={styles.main}>
@@ -145,7 +148,7 @@ export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, tr
         <SolidActivity limitRestarts cue={solid} />
       </span>
     </span>
-    {column === "graduated" ? <Sparkline className={styles.spark} height={28} points={sparkPoints(coin, figures)} width={48} /> : null}
+    {column === "graduated" ? <Sparkline className={styles.spark} height={28} points={spark} width={48} /> : null}
     <span className={styles.figures}>
       <MarketCap figures={figures} />
       {figures.priceUsd ? <span className={clsx("num", styles.price)}><span className="sr-only">Price </span>{readableUsdPrice(figures.priceUsd)}</span> : null}
@@ -159,10 +162,11 @@ export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, tr
 export function AppHomeCard({ coin, column, figures, hot, solid, nowMs, quick, trading, glow }: RowProps) {
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
   const ring = ringOf(figures.progressBps, column);
+  const spark = useSparkPoints(coin);
   return <li className={styles.card} data-column={column} data-glow={glow === null ? undefined : true} key={glow ?? 0}>
     <span className={styles.cardArt}>
       <span aria-hidden="true" className={styles.cardImage}><CoinArtwork coinType={coin.coin_type} fallbackId={homeCoinKey(coin)} size={160} src={coin.icon_url} /></span>
-      <Sparkline className={styles.cardSpark} height={40} points={sparkPoints(coin, figures)} width={160} />
+      <Sparkline className={styles.cardSpark} height={40} points={spark} width={160} />
       {hot ? <span className={clsx(styles.hot, styles.cardHot)}>HOT</span> : null}
       {ring ? <span aria-hidden="true" className={styles.cardBar} data-gold={ring.gold || undefined} style={{ "--fill": `${ring.fill}%` } as CSSProperties} /> : null}
       {ring ? <span className="sr-only">{Math.floor(ring.fill)}% bonded</span> : null}
