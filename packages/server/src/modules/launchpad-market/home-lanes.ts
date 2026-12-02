@@ -26,7 +26,7 @@ export class HomeLaneFeed {
   #onStale?: (stale: boolean) => void;
   #latest?: { json: string; snapshot: HomeLanesSnapshot };
   /** When the key was last there (ms); stale once it is gone, or unread for `HOME_LANES_FRESH_MS`. */
-  #seenAt = 0;
+  #seenAt = Date.now();
   #stale = false;
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
@@ -63,8 +63,8 @@ export class HomeLaneFeed {
       // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
       const json = await this.#redis.execute(["GETRANGE", this.#key, "0", String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
       if (this.#stopped) return;
-      // The key lapsed: the publisher has not written for `HOME_LANES_FRESH_MS`.
-      if (typeof json !== "string" || !json) return this.#setStale(this.#latest !== undefined);
+      // The key lapsed, or was never written: the publisher has not written for `HOME_LANES_FRESH_MS`.
+      if (typeof json !== "string" || !json) return this.#setStale(true);
       this.#seenAt = Date.now();
       this.#setStale(false);
       if (json === this.#latest?.json) return;
@@ -76,7 +76,7 @@ export class HomeLaneFeed {
       this.#listener?.(result.data);
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
-      if (this.#latest && Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
+      if (Date.now() - this.#seenAt > HOME_LANES_FRESH_MS) this.#setStale(true);
     } finally {
       if (!this.#stopped) this.#timer = setTimeout(() => void this.#poll(), this.#pollMs).unref();
     }
