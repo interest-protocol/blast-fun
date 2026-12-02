@@ -97,7 +97,10 @@ test("a coin_stats frame becomes cents, and a missing window stays out", () => {
 
 test("an older stat never replaces a newer one, and a curve never goes back", () => {
   const newer = { ...stat(1), l: "migration_ready" as const };
-  assert.equal(mergeHomeLaneStat(newer, stat(0)), newer);
+  assert.deepEqual(mergeHomeLaneStat(newer, stat(0)), { ...newer, p: 10_000 }, "the kept stat still fills a ready ring");
+  assert.equal(mergeHomeLaneStat(undefined, { ...stat(0), l: "migrated", p: 9_000 }).p, 10_000, "so does a first one");
+  const live = { ...stat(1), l: "live" as const };
+  assert.equal(mergeHomeLaneStat(live, stat(0)), live);
   const next = mergeHomeLaneStat(newer, { ...stat(1), k: newer.k + 1, l: "live" });
   assert.equal(next.l, "migration_ready");
 });
