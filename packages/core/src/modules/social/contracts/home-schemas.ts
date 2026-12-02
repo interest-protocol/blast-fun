@@ -14,6 +14,7 @@ import {
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { HOME_V1_WINDOWS } from "./home.ts";
 
 const homeIntegerSchema = z
   .number()
@@ -103,7 +104,7 @@ export const homeParticipantSchema = z.strictObject({
 
 export const homeActivitySchema = z.strictObject({
   scope: z.enum(["pool", "followed"]),
-  window: z.enum(["1h", "24h"]),
+  window: z.enum(HOME_V1_WINDOWS),
   from_ms: feedItemDefinitions.millis,
   to_ms: feedItemDefinitions.millis,
   participants: homeIntegerSchema.min(0),
@@ -505,7 +506,7 @@ export const homeCoinsPageContractSchema = z
     coins: z.array(homeCoinSchema).max(50),
     missing: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
@@ -538,7 +539,7 @@ export const homeThreadPageSchema = z
     participants: z.array(homeParticipantSchema).max(20),
     totals: homeTotalsSchema,
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]),
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
     as_of: socialAsOfSchema,
   })
@@ -553,7 +554,7 @@ export const homeThreadPageSchema = z
 export const homeFollowingRequestContractSchema = z
   .strictObject({
     mode: z.enum(["coins", "preview", "thread", "tape"]),
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     limit: homeIntegerSchema.min(1).max(30).optional(),
     presale_ids: z
@@ -595,7 +596,7 @@ export const homeFollowingResponseContractSchema = z
       .optional(),
     totals: homeTotalsSchema.optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
@@ -628,7 +629,7 @@ export const homeDiscussionPageSchema = z
 
 export const homeTradersPageSchema = z
   .strictObject({
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
     traders: z.array(homeTraderSchema).max(50),
     as_of: socialAsOfSchema,
@@ -667,7 +668,7 @@ export const homeActivityStreamEventSchema = homeEventSchema.extend({
 
 export const homeActivityStreamPageSchema = z
   .strictObject({
-    window: z.enum(["1h", "24h"]),
+    window: z.enum(HOME_V1_WINDOWS),
     from_ms: homeIntegerSchema,
     to_ms: homeIntegerSchema.min(0),
     clock_ms: homeIntegerSchema.min(0),

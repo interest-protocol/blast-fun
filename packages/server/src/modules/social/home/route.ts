@@ -12,7 +12,6 @@ import type { SocialRequestContext, SocialRouteKit } from "@blast/server/modules
 import {
   SOCIAL_HOME_TRADERS_ROUTE,
   SOCIAL_HOME_ACTIVITY_STREAM_ROUTE,
-  HOME_DEFAULT_WINDOW,
   HOME_CURVE_PARAM,
   HOME_PRESALES_PARAM,
   HOME_DEX_VOLUME_PARAM,
@@ -26,9 +25,11 @@ import {
   SOCIAL_HOME_DISCUSSION_ROUTE,
   SOCIAL_HOME_FOLLOWING_ROUTE,
   SOCIAL_HOME_ROUTE,
-  isHomeWindow,
+  type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { homeDiscoverBaseKey, parseHolderLimit, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
@@ -74,6 +75,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     discover?: ReadCache<HomeCoinsPage>;
     /** One window read shared by every sort, filter and page of that window. */
     discoverBase?: ReadCache<HomeDiscoverBase>;
+    /** The app Home's answer per window. */
+    appHome?: ReadCache<AppHome>;
     coins?: ReadCache<HomeCoinsByIds>;
     portfolios?: TraderLedger["cache"];
     activity?: ReadCache<HomeActivityStreamPage>;
@@ -104,6 +107,42 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     includeCurve: params.get(HOME_CURVE_PARAM) === "1",
   });
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;
+  /** One window's Discover base for a stage, shared by every sort, filter and page of it (and the app Home) in this process and the fleet. */
+  const discoverBase = async (db: ReadableDatabase, window: HomeWindow, stage: HomeBaseStage, ctxRead: HomeReadContext, readAt: (ms: number) => void): Promise<HomeDiscoverBase> => {
+    const { shared, caches } = dependencies;
+    const loadBase: ReadLoad<HomeDiscoverBase> = (baseReadAt) => readStep("home_discover", "base",
+      () => readHomeDiscoverBase(db, window, stage, ctxRead, shared && { shared, now, readAt: baseReadAt }),
+      { window });
+    if (!caches?.discoverBase) return loadBase(readAt);
+    let built = false;
+    const value = await caches.discoverBase.read(homeDiscoverBaseKey(window, stage, ctxRead), (baseReadAt) => {
+      built = true;
+      return loadBase(baseReadAt);
+    }, (_, baseReadAt) => readAt(baseReadAt));
+    // A window already in flight also counts as reused.
+    observeMetric("social.home_discover_base", { window, outcome: built ? "built" : "reused" }, { sampleRate: READ_STEP_SAMPLE_RATE });
+    return value;
+  };
+  /**
+   * The app Home (`contracts/app-home.ts`): three bases of the window (New,
+   * the app's Graduating, the whole list), cached like Discover's, and one
+   * answer per window and visibility for the fleet. The flags match the web
+   * Discover's, so a 1h or 24h New base is shared with it.
+   */
+  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"]): readonly [string, ReadLoad<AppHome>] => {
+    const ctxRead: HomeReadContext = {
+      nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
+      includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
+      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false,
+    };
+    const load: ReadLoad<AppHome> = async (readAt) => {
+      const db = database();
+      const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
+    };
+    const key = JSON.stringify([window, hiddenKinds]);
+    return [key, sharedLoad(dependencies.shared, `app.home:v1:${key}`, load, now)];
+  };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
@@ -116,31 +155,35 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
-        const loadBase: ReadLoad<HomeDiscoverBase> = (baseReadAt) => readStep("home_discover", "base",
-          () => readHomeDiscoverBase(db, query.window, query.stage, ctxRead, shared && { shared, now, readAt: baseReadAt }),
-          { window: query.window });
-        const base = async () => {
-          if (!caches?.discoverBase) return loadBase(readAt);
-          let built = false;
-          const value = await caches.discoverBase.read(homeDiscoverBaseKey(query.window, query.stage, ctxRead), (baseReadAt) => {
-            built = true;
-            return loadBase(baseReadAt);
-          }, (_, baseReadAt) => readAt(baseReadAt));
-          // A window already in flight also counts as reused.
-          observeMetric("social.home_discover_base", { window: query.window, outcome: built ? "built" : "reused" }, { sampleRate: READ_STEP_SAMPLE_RATE });
-          return value;
-        };
-        return readHomeDiscover(db, query, ctxRead, base);
+        return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
+    /**
+     * The app Home (`contracts/app-home.ts`): three bases of the window (New,
+     * the app's Graduating, the whole list), cached like Discover's, and one
+     * answer per window and visibility for the fleet. The flags match the web
+     * Discover's, so a 1h or 24h New base is shared with it.
+     */
+    APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
+      const window = parseAppHomeWindow(new URL(ctx.request.url).searchParams);
+      const [key, load] = appHome(window, ctx.hiddenKinds);
+      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, { now });
+    }),
+    /**
+     * The same answer outside a request, as a visitor with every kind visible gets it: the Home lane
+     * publisher (`lanes-publisher.ts`) reads it for each window and shares the lanes with every tab.
+     */
+    readAppHome(window: HomeWindow): Promise<AppHome> {
+      const [key, load] = appHome(window, []);
+      const cache = dependencies.caches?.appHome;
+      return cache ? cache.read(key, load) : load(() => {});
+    },
     COINS: kit.route({ name: SOCIAL_HOME_COINS_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const ids = parsePresaleIds(params);
-      const windows = params.getAll("window");
-      const window = windows[0] ?? HOME_DEFAULT_WINDOW;
-      if (windows.length > 1 || !isHomeWindow(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
+      const window = parseHomeCoinsWindow(params);
       const holderLimit = parseHolderLimit(params, ids.length);
       const ctxRead = { ...context(ctx), holderLimit, ...marketOptions(params), trackedPoolMarket };
       const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);

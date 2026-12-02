@@ -13,11 +13,11 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import {
   HOME_PARTICIPANT_EVENTS,
   HOME_THREAD_PAGE,
-  isHomeWindow,
+  isHomeV1Window,
   type HomeEvent,
   type HomeParticipant,
   type HomeThreadPage,
-  type HomeWindow,
+  type HomeV1Window,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { activityOf, countsOf, isHomeKind, participantOf, quoteAssetOf } from "@blast/server/modules/social/home/aggregate.ts";
@@ -163,7 +163,7 @@ export type ThreadCoin = Readonly<{ presaleId: string; coinType: null } | { pres
 
 export type ThreadRequest = Readonly<{
   coin: ThreadCoin;
-  window: HomeWindow;
+  window: HomeV1Window;
   cursor: string | null;
   nowMs: number;
   hiddenKinds: readonly string[];
@@ -184,7 +184,7 @@ export function parseThreadQuery(params: URLSearchParams): Pick<ThreadRequest, "
     ? { presaleId: null, coinType: socialParameter(z.string().regex(COIN_TYPE), coinType, "coin") }
     : { presaleId: socialParameter(z.string().regex(SUI_OBJECT_ID_PATTERN), presaleId, "presale"), coinType: null };
   const window = single("window") ?? "24h";
-  if (!isHomeWindow(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
+  if (!isHomeV1Window(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
   const cursor = single("cursor");
   if (cursor !== null && cursor.length === 0) throw invalidCursor();
   const exactTradeUsd = single("exact_trade_usd");
@@ -211,7 +211,7 @@ export async function readHomeThread(db: ReadableDatabase, request: ThreadReques
 /** The thread with its bounds already read (the Following route shares the bounds across modes). */
 export async function readThreadIn(
   db: ReadableDatabase,
-  input: Readonly<{ coin: ThreadCoin; window: HomeWindow; cursor: ThreadCursor | null; hiddenKinds: readonly string[]; actors: ActorScope; span: HomeSpan; bounds: HomeBounds; asOf: HomeThreadPage["as_of"]; exactTradeUsd?: boolean; minTradeUsd?: number }>,
+  input: Readonly<{ coin: ThreadCoin; window: HomeV1Window; cursor: ThreadCursor | null; hiddenKinds: readonly string[]; actors: ActorScope; span: HomeSpan; bounds: HomeBounds; asOf: HomeThreadPage["as_of"]; exactTradeUsd?: boolean; minTradeUsd?: number }>,
 ): Promise<HomeThreadPage> {
   const { coin, span, bounds, actors, cursor } = input;
   const key = coin.presaleId ?? coin.coinType;
@@ -256,7 +256,7 @@ export async function readThreadIn(
     participants,
     totals: rest,
     next_cursor: grouped.length > HOME_THREAD_PAGE && last && lastParticipant ? encodeThreadCursor({ latestMs: Number(last.latest_ms), key: lastParticipant.key }) : null,
-    window: span.window,
+    window: input.window,
     clock_ms: bounds.clockMs,
     as_of: input.asOf,
   };

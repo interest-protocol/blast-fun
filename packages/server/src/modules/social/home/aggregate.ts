@@ -11,6 +11,7 @@ import {
   type HomeKind,
   type HomeParticipant,
   type HomeSide,
+  type HomeV1Window,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
@@ -218,6 +219,11 @@ export function addDecimal(a: string, b: string): string {
   return scale === 0 ? text : `${text.slice(0, -scale)}.${text.slice(-scale)}`;
 }
 
+/**
+ * A coin's activity in its span. The old routes build only 1 h and 24 h
+ * spans; the app Home's wider windows are typed back by `appHomeCoinOf`,
+ * which sets the activity's window from the request.
+ */
 export function activityOf(
   input: Readonly<{
     scope: HomeActivity["scope"];
@@ -233,7 +239,7 @@ export function activityOf(
   const kind = (name: HomeKind) => sides.filter((row) => row.kind === name);
   return {
     scope: input.scope,
-    window: input.window,
+    window: input.window as HomeV1Window,
     from_ms: input.fromMs,
     to_ms: input.toMs,
     participants: Number(counts?.participants ?? 0),

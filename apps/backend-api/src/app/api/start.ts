@@ -14,6 +14,7 @@ import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import { startHomeLanesPublisher } from "./home-lanes.ts";
 import { startHomeRankPublisher } from "./home-rank.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
@@ -88,6 +89,7 @@ export function startBackend() {
         (stop) => Effect.promise(stop),
       );
       yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
+      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");

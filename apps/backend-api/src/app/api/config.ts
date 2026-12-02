@@ -43,6 +43,7 @@ export function backendConfig(environment: Environment = process.env) {
   partnerVerifierPooledUrl(environment);
   const runtime = parseRuntimeConfig(environment);
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
   const analyticsOverviewToken = optionalSecret(environment, "BLAST_ANALYTICS_OVERVIEW_TOKEN");
   return {
     ...config,
@@ -51,6 +52,7 @@ export function backendConfig(environment: Environment = process.env) {
     fleet,
     runtime,
     homeRankEnabled,
+    homeLanesEnabled,
     analyticsOverviewToken,
   };
 }

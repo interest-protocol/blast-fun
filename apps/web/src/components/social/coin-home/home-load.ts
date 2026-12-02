@@ -1,5 +1,5 @@
 import type { SocialFeedPage } from "@blast/core/modules/social/contracts/feed.ts";
-import type { HomeCoinsPage, HomeQuery, HomeTradersPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeCoinsPage, HomeQuery, HomeTradersPage, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import type { FeaturedPresalesRead } from "@blast/core/modules/social/contracts/presales.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/web/contracts/home.ts";
@@ -11,7 +11,7 @@ import { discoverQueryOf, type HomeViewState } from "./home-state.ts";
 /** Home's server reads. The strict page passes the visitor's readers; the shared copy passes readers with no visitor. */
 export type HomeReaders = Readonly<{
   coins: (query: HomeQuery) => Promise<HomeCoinsPage | null>;
-  traders: (window: HomeWindow) => Promise<HomeTradersPage | null>;
+  traders: (window: HomeV1Window) => Promise<HomeTradersPage | null>;
   posts: () => Promise<SocialFeedPage>;
   presales: () => Promise<FeaturedPresalesRead>;
   curves: () => Promise<BondingHeroSeed | null>;

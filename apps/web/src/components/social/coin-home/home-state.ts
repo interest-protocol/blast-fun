@@ -8,14 +8,14 @@ import {
   isHomeSort,
   isHomeSource,
   isHomeStage,
-  isHomeWindow,
+  HOME_V1_WINDOWS,
   type HomeAge,
   type HomeNewAge,
   type HomeQuery,
   type HomeSort,
   type HomeSource,
   type HomeStage,
-  type HomeWindow,
+  type HomeV1Window,
 } from "@blast/core/web/contracts/home.ts";
 
 /**
@@ -33,7 +33,7 @@ export type HomeViewState = Readonly<{
   /** Which coins Discover lists: every coin, the curves closest to graduating, the newest launches, or coins on a DEX. */
   stage: HomeStage;
   sort: HomeSort;
-  window: HomeWindow;
+  window: HomeV1Window;
   minParticipants: number;
   age: HomeAge;
   tradable: boolean;
@@ -87,7 +87,7 @@ export function viewStateOf(params: URLSearchParams): HomeViewState {
   const min = params.get(KEYS.minParticipants);
   const minParticipants = min !== null && /^[0-9]{1,4}$/.test(min) && (MIN_PARTICIPANT_CHOICES as readonly number[]).includes(Number(min)) ? Number(min) : 0;
   const filters = {
-    window: isHomeWindow(window) ? window : HOME_DEFAULT_VIEW.window,
+    window: (HOME_V1_WINDOWS as readonly (string | null)[]).includes(window) ? window as HomeV1Window : HOME_DEFAULT_VIEW.window,
     minParticipants,
     // New offers its own ages only; any other reads as its default. New is never implied, so its link names it.
     age: rawStage === "new" ? (isHomeNewAge(age) ? age : HOME_NEW_DEFAULT_AGE) : isHomeAge(age) ? age : HOME_DEFAULT_VIEW.age,
@@ -220,7 +220,7 @@ export function tabOf(state: Pick<HomeViewState, "stage" | "sort">): HomeTab | n
 /** The orders a column header can pick, within any tab: market cap, volume, holders. */
 export type HeaderSort = Extract<HomeSort, "market_cap" | "trending" | "held">;
 
-export const WINDOW_LABELS: Readonly<Record<HomeWindow, string>> = { "1h": "1h", "24h": "24h" };
+export const WINDOW_LABELS: Readonly<Record<HomeV1Window, string>> = { "1h": "1h", "24h": "24h" };
 export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
 /** New's ages, one word each (its control on the tab). */
 export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };

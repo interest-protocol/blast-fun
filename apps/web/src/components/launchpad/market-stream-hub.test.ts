@@ -310,30 +310,33 @@ test("a pool set change sends one set on the same socket and never opens a secon
   assert.equal(coin.states.at(-1), "live", "a stopped subscriber hears nothing more");
 });
 
-test("a third pool beyond the two-pool budget is over budget, the rest is served, and it clears when a slot frees", async () => {
+test("a pool beyond the per-client budget is over budget, the rest is served, and it clears when a slot frees", async () => {
   const s = setup();
-  const chart = watcher([CURVE, VENUE]);
+  // The older screen fills the budget exactly; its last pool (VENUE) is the one the newer screen pushes out.
+  const fillers = Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient - 2 }, (_, i) => `blast_curve:0x${(i + 0x100).toString(16).padStart(64, "0")}`);
+  const chart = watcher([CURVE, ...fillers, VENUE]);
   s.hub.subscribe({ pools: chart.pools, expected, listener: chart.listener });
   const other = watcher([OTHER]);
   const newest = s.hub.subscribe({ pools: other.pools, expected, listener: other.listener });
   await settle();
   s.source().hello();
-  assert.deepEqual(s.source().sets().at(-1)?.pools, [OTHER, CURVE], "the newest screen first, then what fits of the older one");
+  assert.deepEqual(s.source().sets().at(-1)?.pools, [OTHER, CURVE, ...fillers], "the newest screen first, then what fits of the older one");
   s.source().answer();
   s.source().fence(10, OTHER);
   s.source().fence(10);
+  for (const pool of fillers) s.source().fence(10, pool);
   assert.equal(chart.last(CURVE), "live");
   assert.equal(chart.last(VENUE), "over_budget");
   assert.equal(chart.states.at(-1), "over_budget");
   assert.equal(other.states.at(-1), "live");
   newest.stop();
   await settle();
-  assert.deepEqual(s.source().sets().at(-1)?.pools, [CURVE, VENUE], "the freed slot goes to the waiting pool");
+  assert.deepEqual(s.source().sets().at(-1)?.pools, [CURVE, ...fillers, VENUE], "the freed slot goes to the waiting pool");
   s.source().answer();
   s.source().fence(11, VENUE);
   assert.equal(chart.last(VENUE), "live");
   assert.equal(chart.states.at(-1), "live");
-  assert.deepEqual(chart.fences, [[CURVE, 10], [VENUE, 11]], "the kept pool keeps its fence");
+  assert.deepEqual(chart.fences, [[CURVE, 10], ...fillers.map((pool) => [pool, 10]), [VENUE, 11]], "the kept pools keep their fences");
   assert.equal(s.sources.length, 1);
 });
 

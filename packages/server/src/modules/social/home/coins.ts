@@ -1,4 +1,5 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -15,6 +16,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 
 import {
   HOME_COINS_MAX_IDS,
+  HOME_DEFAULT_WINDOW,
   HOME_PREVIEW_ROWS,
   HOME_RECENT_BUY_MIN_USD,
   HOME_RECENT_BUY_MS,
@@ -34,7 +36,10 @@ import {
   type HomeQuery,
   type HomeStage,
   type HomeRecentBuy,
+  type HomeV1Window,
+  type HomeV1Query,
   type HomeWindow,
+  isHomeV1Window,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
@@ -629,7 +634,7 @@ const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) 
  * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
  * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
  */
-const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
+export const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
   facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
@@ -645,7 +650,7 @@ const saleFieldsOf = (facts: FactsRow, savers: number | undefined) => facts.pres
 };
 
 /** Whether the coin carries the Known deployer badge: a verified team, or a Blast v1 coin marked as one. Discover's `known_deployer` filter reads the same value. */
-const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
+export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
 
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
@@ -1081,12 +1086,21 @@ export type HomeDiscoverBase = Readonly<{
  * bounded curves alone (`homeClosestCurveSources`), New its newest launches
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
-const baseSetOf = (stage: HomeStage) => (stage === "almost" || stage === "new" ? stage : "all");
+const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === APP_GRADUATING_BASE ? stage : "all");
+/**
+ * The app Home's Graduating column reads its own base: the curves at
+ * `APP_HOME_PROGRESS_CUT_BPS` or more and those ready to migrate, fullest
+ * first, at most `APP_HOME_COLUMN_ROWS` (`homeClosestCurveSources` with
+ * `progress`), with Graduating's filters but not its traded-first order.
+ */
+export const APP_GRADUATING_BASE = "app_graduating";
+/** A Discover stage, or the app Home's Graduating base. */
+export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE;
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
-const basePresales = (stage: HomeStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
+const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
-export function homeDiscoverBaseKey(window: HomeWindow, stage: HomeStage, context: HomeReadContext): string {
+export function homeDiscoverBaseKey(window: HomeWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
     // The facts read's prices change with these (`factsSql`).
     Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), basePresales(stage, context)]);
@@ -1099,13 +1113,15 @@ async function readBoundsAndAsOf(db: ReadableDatabase, nowMs: number): Promise<r
   return [bounds, asOf];
 }
 
-function discoverScope(window: HomeWindow, stage: HomeStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
+function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
   const span = homeSpan(window, bounds);
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
     kind: "discover",
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
+    // The app Home's Graduating: twice its rows, so the dust test after the facts read can drop some and leave 20.
+    ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { minBps: APP_HOME_PROGRESS_CUT_BPS, limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
     ...(basePresales(stage, context) ? {
@@ -1120,7 +1136,7 @@ function discoverScope(window: HomeWindow, stage: HomeStage, context: HomeReadCo
 export async function readHomeDiscoverBase(
   db: ReadableDatabase,
   window: HomeWindow,
-  stage: HomeStage,
+  stage: HomeBaseStage,
   context: HomeReadContext,
   cache?: Readonly<{ shared: SharedPublicRead; now: () => number; readAt: (ms: number) => void }>,
 ): Promise<HomeDiscoverBase> {
@@ -1204,7 +1220,7 @@ export function selectHomeDiscoverPage(
  * One Discover page (contract in `contracts/home.ts`), from a shared window
  * read when one is given. A bad cursor fails before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
+export async function readHomeDiscover(db: ReadableDatabase, query: HomeV1Query, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
   const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);
@@ -1224,11 +1240,19 @@ export function parsePresaleIds(params: URLSearchParams): readonly string[] {
   return socialParameter(z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).min(1).max(HOME_COINS_MAX_IDS), ids, "presale");
 }
 
+/** `window` for `/home/coins`: absent is `HOME_DEFAULT_WINDOW`; once, one of `HOME_V1_WINDOWS`; else `invalid_parameter`. */
+export function parseHomeCoinsWindow(params: URLSearchParams): HomeV1Window {
+  const windows = params.getAll("window");
+  const window = windows[0] ?? HOME_DEFAULT_WINDOW;
+  if (windows.length > 1 || !isHomeV1Window(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
+  return window;
+}
+
 /** The items of these sales and standalone coins in the order asked (any lifecycle), with their market volumes. */
 export async function readHomeCoinsByIds(
   db: ReadableDatabase,
   presaleIds: readonly string[],
-  window: HomeWindow,
+  window: HomeV1Window,
   context: HomeReadContext,
 ): Promise<HomeCoinsByIds> {
   const step = readSteps("home_coins", { window });
