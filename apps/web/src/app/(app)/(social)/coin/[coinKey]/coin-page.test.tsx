@@ -262,7 +262,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
   }
 });
 
-test("a signed-in visitor has Balance and Fund on a legacy coin page on mobile", async () => {
+test("a signed-in trader has the wallet pill on a legacy coin page on mobile", async () => {
   const coinKey = encodeURIComponent(BLAST_V1_COINS[0].coinType);
   const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
   const page = await CoinPage(params(coinKey));
@@ -282,7 +282,8 @@ test("a signed-in visitor has Balance and Fund on a legacy coin page on mobile",
   );
   const dom = JSDOM.fragment(html);
   const wallet = dom.querySelector("main .pageWallet");
-  assert.match(wallet?.textContent ?? "", /\$4,760\.34.*Fund/);
+  assert.match(wallet?.textContent ?? "", /\$4,760\.34/);
+  assert.doesNotMatch(wallet?.textContent ?? "", /Fund/, "Deposit lives in the wallet");
 });
 
 function marketDexName(dom: DocumentFragment) {

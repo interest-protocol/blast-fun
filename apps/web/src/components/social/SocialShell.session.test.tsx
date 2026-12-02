@@ -25,7 +25,6 @@ test("the real social shell server-renders a verified account while its client s
       </PathnameContext></AppRouterContext>,
     ));
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    assert.match(header, />Fund<\/button>/);
     assert.match(header, /Account menu/);
     assert.match(header, /Portfolio value, Loading…/);
     assert.doesNotMatch(header, /Sign in|accountPlaceholder|Unavailable|\$0\.00/);

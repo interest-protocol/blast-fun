@@ -825,7 +825,8 @@
   .navItem:active svg,
   .tabbar .tabSwap:active svg,
   .tabbar a:active svg,
-  .topbarAvatar:not([role="status"]):active { transform: none; opacity: .7; }
+  .topbarAvatar:not([role="status"]):active,
+  .walletMove:active { transform: none; opacity: .7; }
   .tabLaunch:active > span { transform: translateY(-0.25rem); opacity: .7; }
 }
 
