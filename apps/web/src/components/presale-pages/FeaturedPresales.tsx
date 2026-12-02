@@ -29,6 +29,11 @@ function kicker(sale: SocialPresaleSummary, now: number, percentage: string | nu
   return percentage === null ? stage : <>{stage} · <span data-seed-num>{percentage} filled</span></>;
 }
 
+/** The hidden description repeats the seeded raise and backers, so a held seed drops it until its live read. */
+function describedBy(id: string, held: boolean, followed: boolean): string | undefined {
+  return [held ? null : `${id}-funding`, followed ? `${id}-social` : null].filter(Boolean).join(" ") || undefined;
+}
+
 /** Up to three followed backers as decorative faces, with who they are in words ("kenji and 11 people you follow are in"). */
 function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: SocialPresaleSummary; viewer: ViewerPresales | null }>) {
   const following = viewer?.[sale.presale_id]?.following ?? [];
@@ -45,10 +50,12 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
 }
 
 /** The link names the sale and describes its raise, deadline and backers. */
-export function FeaturedSale({ sale, now, viewer, className, timing, commitment }: Readonly<{
+export function FeaturedSale({ sale, now, viewer, className, timing, commitment, seeded }: Readonly<{
   sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string;
   timing?: Readonly<{ pending: boolean; asOf?: number }>;
   commitment?: SolidCue;
+  /** True while this slide still shows its section's server seed (`data-seed`). */
+  seeded?: boolean;
 }>) {
   const funding = catalogFunding(sale);
   const countdown = catalogCountdown(sale, now);
@@ -56,8 +63,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const id = useId();
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
-  // The hidden description repeats the seeded raise and backers; an old copy says nothing until its live read.
-  const described = [useSeedHeld() ? null : `${id}-funding`, followed ? `${id}-social` : null].filter(Boolean).join(" ") || undefined;
+  const described = describedBy(id, useSeedHeld() && seeded === true, followed);
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
   const fundingTiming = timing && {
     "data-timing-state": timing.pending ? "pending" : "settled",

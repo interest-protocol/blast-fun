@@ -88,7 +88,7 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} commitment={commitments.get(slide.sale.presale_id)} viewer={null} timing={fundingTiming} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} commitment={commitments.get(slide.sale.presale_id)} viewer={null} timing={fundingTiming} seeded={seeded} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;
