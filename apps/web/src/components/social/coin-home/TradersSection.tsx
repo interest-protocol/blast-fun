@@ -31,7 +31,7 @@ import { countWords } from "@blast/core/web/format.ts";
 import { useTablePage } from "./use-table-pagination";
 
 function HoldingIdentity({ holding, share = false }: Readonly<{ holding: HomeTraderHolding; share?: boolean }>) {
-  return <Link className={styles.holdingIdentity} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent}>{shareText(holding.share_bps)}</small> : null}</Link>;
+  return <Link className={styles.holdingIdentity} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent} data-seed-num>{shareText(holding.share_bps)}</small> : null}</Link>;
 }
 
 function Pnl({ value, private: hidden = false, full = false }: Readonly<{ value: string | null; private?: boolean; full?: boolean }>) {

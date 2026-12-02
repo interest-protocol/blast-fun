@@ -147,8 +147,9 @@ What each kind of coin reads live after load:
 | Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
 | Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
 
-Every seeded section marks its seed: Home's Discover list, launch highlights,
-PnL leaderboard and posts, and `/bonding`'s featured curves. Each re-reads an
+Every seeded section with numbers marks its seed: Home's Discover list, launch
+highlights and PnL leaderboard, and `/bonding`'s featured curves. Home's posts
+carry no held figure; they are only re-read. Each re-reads an
 old seed once on load: Home's Discover list and posts when their seed is over
 60 s old (a strict Home load does not make these reads), the highlights,
 leaderboard and featured curves because their seed is past its stale time

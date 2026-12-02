@@ -67,7 +67,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
       <span className={styles.heroIdentity}>
         <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={56} />
         <span className={styles.identity}>
-          <span className={styles.heroKicker} {...(sale.phase !== "pending" && funding.percentage !== null ? fundingTiming : undefined)}>{kicker(sale, now, funding.percentage)}</span>
+          <span className={styles.heroKicker} data-seed-num {...(sale.phase !== "pending" && funding.percentage !== null ? fundingTiming : undefined)}>{kicker(sale, now, funding.percentage)}</span>
           {sale.verified_team
             ? <span className={styles.heroName} id={`${id}-name`}><b>{sale.name}</b><CoinVerifiedMark /></span>
             : <b id={`${id}-name`}>{sale.name}</b>}
@@ -76,7 +76,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
       <FollowedBackers id={`${id}-social`} sale={sale} viewer={viewer} />
       <span className={styles.funding} {...fundingTiming}>
         <CoinMark coin={coin} size={28} />
-        <b>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
+        <b data-seed-num>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
         <span className={styles.muted}>of {funding.targetAmount} {sale.quote_symbol}</span>
         <SolidActivity limitRestarts cue={commitment ?? null} />
       </span>

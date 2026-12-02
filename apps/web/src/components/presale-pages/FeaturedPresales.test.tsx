@@ -198,6 +198,8 @@ test("featured presales lead with the cover and read the raise in its coin, with
   const descriptions = links.map(link => link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent).join(" "));
   assert.ok(descriptions.every(description => /raised of a .* target, .* funded\. Ends in .*\. [\d,]+ backers?\./.test(description)), descriptions.join("\n"));
   assert.ok(links.every(link => link.querySelector(".heroCover")), "each slide leads with its cover slot");
+  // On an old shared copy the raise, its fill and its bar are held until the live read (globals.css).
+  assert.ok(links.every(link => link.querySelector(".heroKicker")?.hasAttribute("data-seed-num") && link.querySelector(".funding b")?.hasAttribute("data-seed-num") && link.querySelector('[role="progressbar"]')), "seeded funding figures are held");
   for (const [index, sale] of live.entries()) {
     const funding = links[index]!.querySelector(".funding")!;
     assert.ok(funding.querySelector("img, svg, [aria-hidden]"), "the coin's mark sits beside the raise");

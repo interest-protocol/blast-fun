@@ -58,6 +58,9 @@ test("traders search the server, preserve global ranks, paginate beyond ten, and
   await act(async () => root.render(<QueryProvider client={client}><TradersSection initial={result()} initialMs={Date.now()} window="24h" nowMs={1} /></QueryProvider>));
   assert.ok(container.querySelector(`a[href="/coin/0x${"c".repeat(64)}"]`), "curve holdings link to the original launch");
   assert.equal(requests.length, 0, `server seed avoids a duplicate initial request: ${requests.map(String)}`);
+  // An old shared copy holds every seeded figure (globals.css): ranks and PnL are `.num`, holding shares are marked.
+  assert.ok(container.querySelector("[data-seed] ol[aria-label=\"PnL leaderboard\"]"), "the seeded board marks its seed");
+  for (const share of container.querySelectorAll(".holdingPercent")) assert.ok(share.hasAttribute("data-seed-num"), share.textContent ?? "");
   assert.equal(container.querySelectorAll('ol[aria-label="PnL leaderboard"] > li').length, 5);
   assert.doesNotMatch(container.textContent ?? "", /No holdings/);
   assert.equal(container.querySelectorAll('button[aria-label^="Open Trader"]').length, 1, "empty holdings have no disclosure");
