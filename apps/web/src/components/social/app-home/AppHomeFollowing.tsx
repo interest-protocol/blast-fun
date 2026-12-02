@@ -7,12 +7,14 @@ import { useMemo, type ReactNode } from "react";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { followingCoinsQuery, tradersQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
@@ -33,6 +35,10 @@ import styles from "./AppHomeScreen.module.css";
 /** The Following read's one window and page: the newest coins your follows traded today. */
 const FOLLOWING_WINDOW = HOME_DEFAULT_WINDOW;
 const FOLLOWING_ROWS = 20;
+/** The read pages before presales drop out, so it reads the most it allows and shows the first rows that qualify. */
+const FOLLOWING_READ_LIMIT = 50;
+const FOLLOWING_UNAVAILABLE = "Following did not load";
+const TRADERS_UNAVAILABLE = "Top traders did not load";
 
 type FollowingProps = Readonly<{
   nowMs: number;
@@ -53,10 +59,10 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   const token = viewer.getAccessToken;
   const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
   const read = useQuery({
-    ...followingCoinsQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, 1, FOLLOWING_ROWS, true),
+    ...followingCoinsQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, 1, FOLLOWING_READ_LIMIT, true),
     enabled,
   }, client);
-  const rows = useMemo(() => followingRows(read.data ? withoutTestCoins(read.data).coins : []), [read.data]);
+  const rows = useMemo(() => followingRows(read.data ? withoutTestCoins(read.data).coins : []).slice(0, FOLLOWING_ROWS), [read.data]);
   const nowMs = useNow(serverNowMs, 30_000);
 
   const [inView, observe] = useRowsInView();
@@ -67,7 +73,9 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
     if (!enabled) return <EmptyState listEmpty role="alert" title="Your account is unavailable" />;
-    if (read.isError && read.data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title="Following did not load" />;
+    if (read.isError && read.data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
+      <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
+    </EmptyState>;
     if (read.data === undefined) return <FollowingSkeleton />;
     if (rows.length === 0) return <TopTraders empty={<EmptyState
       action={<Button onClick={onLaunches} size="sm" variant="primary">Launches</Button>} listEmpty title="Follow traders to see their coins"
@@ -111,14 +119,17 @@ function FollowingSkeleton() {
 /**
  * Top traders: the one public traders read (default window and size, no search), so every tab shares
  * one cached answer. Only named accounts in profit show, each with Follow; a visitor's Follow opens
- * sign-in. No trader to show (none in profit, or the read failed): `empty`.
+ * sign-in. None in profit: `empty`. A failed read says so, with Retry.
  */
 function TopTraders({ empty }: Readonly<{ empty: ReactNode }>) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const read = useQuery(tradersQuery(HOME_DEFAULT_WINDOW), client);
   const traders = useMemo(() => winningTraders(read.data?.traders ?? []), [read.data]);
-  if (read.data === undefined && !read.isError) return <FollowingSkeleton />;
+  if (read.data === undefined && read.isError) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={TRADERS_UNAVAILABLE}>
+    <DiagnosticCode generic={TRADERS_UNAVAILABLE} message={publicErrorMessage(read.error, TRADERS_UNAVAILABLE)} />
+  </EmptyState>;
+  if (read.data === undefined) return <FollowingSkeleton />;
   if (traders.length === 0) return empty;
   return <div className={styles.traders}>
     <h2 className={styles.heading}>Top traders</h2>
