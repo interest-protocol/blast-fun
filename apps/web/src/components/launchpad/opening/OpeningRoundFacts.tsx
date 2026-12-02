@@ -14,7 +14,7 @@ import { formatDuration } from "../coin/coin-format";
 import { StatusText } from "../primitives/StatusText";
 
 import styles from "../trade/trade.module.css";
-import { liveBidderCount, sui } from "./opening-round-facts-model";
+import { liveBidderCount, roundReadTiming, sui } from "./opening-round-facts-model";
 
 const TICK_MS = 1_000;
 const subscribeClock = (tick: () => void) => {
@@ -43,31 +43,48 @@ export function useRoundClock(endsAtMs: number | null, readAtMs: number): RoundC
   return device >= endsAtMs ? "ending" : "open";
 }
 
-/** Per round end, the newest server read this page already asked to replace: one ask per read, however many views. */
-const readsAsked = new Map<number, number>();
+/** Per round end, the newest server read this page asked to replace, and when: one ask at a time, however many views. */
+const readsAsked = new Map<number, { readAtMs: number; atMs: number }>();
+
+const jittered = (ms: number) => ms * (0.75 + Math.random() / 2);
 
 /**
- * "Reading Sui again" must be true: once this device's clock passes the end, ask for one fresh read even when the
+ * "Reading Sui again" must be true: once this device's clock passes the end, ask for a fresh read even when the
  * live screen is resting (a round that times out does not change the coin's lifecycle, so nothing else would).
- * A read that comes back still before the end (this device's clock runs fast) says how long is left: ask once
- * more just after that. A strict page refreshes in place; a shared copy loads the strict page. Mounted only in
- * the "ending" state, which needs the device clock, so it never renders on the server.
+ * A read that comes back still before the end (this device's clock runs fast) says how long is left: ask again just
+ * after that. A hidden tab waits until it is shown. A strict page refreshes in place; a shared copy loads the strict
+ * page. Mounted only in the "ending" state, which needs the device clock, so it never renders on the server.
  */
 function ReadOnEnding({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number; readAtMs: number }>) {
   const router = useRouter();
   useEffect(() => {
-    const asked = readsAsked.get(endsAtMs);
-    if (asked !== undefined && asked >= readAtMs) return;
-    readsAsked.set(endsAtMs, readAtMs);
-    const read = () => (sharedCopyBuiltAt() === null ? router.refresh() : strictReload());
-    if (asked === undefined) {
-      read();
-      return;
-    }
-    const timer = setTimeout(read, endsAtMs - readAtMs + 1_000);
+    const { spreadMs, retryMs, retryCapMs } = roundReadTiming;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gap = retryMs;
+    let waitingToShow = false;
+    const ask = () => {
+      waitingToShow = document.hidden;
+      if (waitingToShow) return;
+      const last = readsAsked.get(endsAtMs);
+      // Another view of this round, or this view before a remount, asked for this read moments ago.
+      if (!last || last.readAtMs < readAtMs || Date.now() - last.atMs >= retryMs / 2) {
+        readsAsked.set(endsAtMs, { readAtMs, atMs: Date.now() });
+        if (sharedCopyBuiltAt() === null) router.refresh();
+        else strictReload();
+      }
+      timer = setTimeout(ask, jittered(gap));
+      gap = Math.min(gap * 2, retryCapMs);
+    };
+    const onShow = () => {
+      if (waitingToShow && !document.hidden) ask();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    const last = readsAsked.get(endsAtMs);
+    const wait = !last ? 0 : last.readAtMs < readAtMs ? endsAtMs - readAtMs + 1_000 : retryMs;
+    timer = setTimeout(ask, wait + Math.random() * spreadMs);
     return () => {
       clearTimeout(timer);
-      if (readsAsked.get(endsAtMs) === readAtMs) readsAsked.set(endsAtMs, asked);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, [endsAtMs, readAtMs, router]);
   return null;
