@@ -28,6 +28,23 @@ function useDeviceClock(): number {
 }
 
 /**
+ * True once the round has ended: by the server's read, or by this device's clock after it. A stored copy of
+ * the page can be older than the round's end, so the server's read alone would still say bids are open.
+ */
+export function useRoundEnded(endsAtMs: number | null, readAtMs: number): boolean {
+  const device = useDeviceClock();
+  return endsAtMs !== null && Math.max(readAtMs, device) >= endsAtMs;
+}
+
+/** The coin page's opening-round line: open, or ended with its end time. */
+export function OpeningRoundState({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number | null; readAtMs: number }>) {
+  const ended = useRoundEnded(endsAtMs, readAtMs);
+  return ended && endsAtMs !== null
+    ? <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>
+    : <>Opening round: bids are open.</>;
+}
+
+/**
  * How an opening round pays out, from `launch::settle_opening_round` and
  * `deliver_opening_round` (contracts 442116a). It names no amount: until
  * settlement nobody knows the Meme a contribution buys.
@@ -111,7 +128,7 @@ export function OpeningRoundUnavailable({
   bidders: BidderCount | null;
   reason: string;
 }>) {
-  const ended = round.endsAtMs !== null && round.readAtMs >= round.endsAtMs;
+  const ended = useRoundEnded(round.endsAtMs, round.readAtMs);
   return (
     <div className={styles.rail}>
       <RoundFacts

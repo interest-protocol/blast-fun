@@ -3,6 +3,7 @@
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { track } from "@vercel/analytics";
 import { useRouter } from "next/navigation";
+import { sharedCopyBuiltAt, strictReload } from "#web/components/shared-copy/shared-copy.ts";
 import { useCallback, useMemo } from "react";
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
@@ -51,7 +52,8 @@ export function CoinMigration({
     [network, baseUrl],
   );
   const chain: LaunchpadChain | null = config && client && { client, manifest: config.manifest, mode: config.mode };
-  const onCompleted = useCallback(() => router.refresh(), [router]);
+  // A finished migration flips the screen kind: a shared copy does one strict load of the same address.
+  const onCompleted = useCallback(() => (sharedCopyBuiltAt() === null ? router.refresh() : strictReload()), [router]);
   if (!config || !chain) return <MigrationUnavailable venue={venue} reason={NOT_CONNECTED} />;
   return (
     <LaunchpadWalletSignerProvider privyAppId={privyAppId} network={config.network} nonce={nonce}>

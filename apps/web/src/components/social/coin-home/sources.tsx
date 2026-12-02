@@ -38,6 +38,7 @@ import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
 import { useHomeSolid } from "./use-home-solid.ts";
+import { seedIsStale } from "#web/components/shared-copy/shared-copy.ts";
 import { solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 
@@ -64,6 +65,10 @@ export type ListProps = Readonly<{
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
+  /** When the server read the list's seed (`nowMs` of the render): the seed is that old, not as old as hydration. */
+  seededAt?: number;
+  /** The list still shows the server seed: an old shared copy holds its numbers until the live read (shared-copy.ts). */
+  seeded?: boolean;
   /** Sales whose market cap is loading on this list: listed since its last read, until its one re-read settles (`useListedRefresh`). */
   loadingMarkets?: ReadonlySet<string>;
   timingAsOf?: number;
@@ -188,7 +193,7 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
 function CoinListResult({ empty, props, result }: Readonly<{ empty: boolean; props: ListProps; result: ReactNode }>) {
   return <div data-timing-state={props.timingPending || !empty ? "pending" : "settled"} data-timing-as-of={props.timingAsOf}
     data-timing-max-age-ms={SOCIAL_FEED_DELAYED_LAG_MS} aria-busy={props.marketLoading || undefined}
-    className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>;
+    data-seed={props.seeded || undefined} className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>;
 }
 
 function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; cues: ReadonlyMap<string, SolidCue>; seed?: ReadonlyMap<string, SolidCue>; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
@@ -311,7 +316,15 @@ function useDiscoverRows(
 
 export function DiscoverList({ query, initial, props, freshness }: Readonly<{ query: HomeQuery; initial: HomeCoinsPage | null; props: ListProps; freshness?: FeedFreshnessSource }>) {
   const client = useAppQueryClient();
-  const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined }, client);
+  // The seed's age counts from the server's read, so the stream's first connect re-reads an old shared copy at once.
+  const read = useQuery({ ...discoverQuery(query, true), initialData: initial ?? undefined, initialDataUpdatedAt: initial ? props.seededAt : undefined }, client);
+  const seeded = initial !== null && props.seededAt !== undefined && read.dataUpdatedAt === props.seededAt;
+  const { refetch } = read;
+  const seededAt = seeded ? props.seededAt! : null;
+  // An old seed (a stored copy) re-reads at hydration, whether or not the hint stream connects.
+  useEffect(() => {
+    if (seededAt !== null && seedIsStale(seededAt, Date.now())) void refetch({ cancelRefetch: false });
+  }, [seededAt, refetch]);
   useSortPrefetch(query);
   const { coins, data, previous, rank, rankings, settled, swapping } = useDiscoverRows(query, read, props.trading);
   useHomeLive(query, settled !== undefined, freshness, undefined, undefined, rank.enabled);
@@ -337,7 +350,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
         viewKey={JSON.stringify([query, read.isPlaceholderData])}
         coins={coins}
         end={listPager(props, props.page, data?.pages ?? 1, data?.total, read.isPlaceholderData)}
-        props={{ ...props, rankMetrics: swapping ? undefined : rank.metrics, rankMotionVersion: rank.motionVersion, marketLoading: data !== undefined && read.isFetching, ...listTiming(read) }}
+        props={{ ...props, rankMetrics: swapping ? undefined : rank.metrics, rankMotionVersion: rank.motionVersion, marketLoading: data !== undefined && read.isFetching, seeded, ...listTiming(read) }}
         result={result}
         empty={empty}
         swapping={swapping}

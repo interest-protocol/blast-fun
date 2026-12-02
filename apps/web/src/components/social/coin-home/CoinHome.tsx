@@ -44,9 +44,12 @@ const noop = () => undefined;
 function useClock(initialMs: number): number {
   const [now, setNow] = useState(initialMs);
   useEffect(() => {
+    // The server's time hydrates; a stored copy can be hours old, so ages and sale timing move to the real clock
+    // on the first frame.
+    const first = window.requestAnimationFrame(() => { if (!blastModeCovering()) setNow(Date.now()); });
     const tick = window.setInterval(() => { if (!blastModeCovering()) setNow(Date.now()); }, 30_000);
     const off = onUncover(() => setNow(Date.now()));
-    return () => { window.clearInterval(tick); off(); };
+    return () => { window.cancelAnimationFrame(first); window.clearInterval(tick); off(); };
   }, []);
   return now;
 }
@@ -184,6 +187,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
     source: state.source,
     window: state.window,
     nowMs: now,
+    seededAt: nowMs,
     trading,
     stage: state.stage,
     sort: state.sort,
