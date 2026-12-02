@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { followingColumn, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -38,6 +38,15 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(done!.progress_bps, 10_000);
   assert.equal(done!.volume_usd, "1234.50");
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
+});
+
+test("following pages: read on while too few rows qualify and more exist, never past the cap", () => {
+  const read = (count: number, pages = 9) => Array.from({ length: count }, (_, index) => ({ page: index + 1, pages }));
+  assert.equal(followingNeedsMore(0, 20, []), false, "nothing to follow before the first page");
+  assert.equal(followingNeedsMore(3, 20, read(1)), true, "a page of mostly presales reads the next");
+  assert.equal(followingNeedsMore(20, 20, read(1)), false, "enough rows stop");
+  assert.equal(followingNeedsMore(3, 20, read(2, 2)), false, "the last page stops");
+  assert.equal(followingNeedsMore(0, 20, read(FOLLOWING_PAGE_CAP)), false, "the cap stops");
 });
 
 test("following column: filling under 40 % is New, past it or ready is Graduating, migrated is Graduated", () => {

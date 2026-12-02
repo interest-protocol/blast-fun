@@ -17,6 +17,7 @@ import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
+import { AccountUnavailable } from "../AccountUnavailable";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot, useWatchlistRetry, useWatchStar } from "../watchlist/Watchlist";
 import { CoinCard, type CoinCardProps } from "./CoinCard";
@@ -412,7 +413,7 @@ export function FollowingList({ props, onDiscover }: Readonly<{ props: ListProps
 function followingAccountState(viewer: ReturnType<typeof useSocialViewer>) {
   if (viewer.sessionPending) return <PendingPanel label="Restoring your session" />;
   if (!viewer.signedIn) return <SignInState what="who you follow" />;
-  if (!viewer.callsign) return <EmptyState role="alert" title="Your account is unavailable">Reload to restore your account and followed coins.</EmptyState>;
+  if (!viewer.callsign) return <AccountUnavailable />;
   return null;
 }
 

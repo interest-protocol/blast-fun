@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
@@ -14,15 +14,16 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 
-import { followingCoinsQuery, tradersQuery } from "../coin-home/home-client";
+import { followingCoinPagesQuery, tradersQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
+import { AccountUnavailable } from "../AccountUnavailable";
 import { PersonAvatar } from "../PersonAvatar";
 import { PostFollow } from "../post/PostFollow";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { followingColumn, followingPools, followingRows, winningTraders } from "./app-home-following";
+import { followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following";
 import { statKey } from "./app-home-live";
 import { liveFigures, type QuickBuy } from "./app-home-model";
 import { useRowsInView } from "./AppHome";
@@ -32,12 +33,11 @@ import { usePoolStats } from "./use-following-live";
 import homeStyles from "./AppHome.module.css";
 import styles from "./AppHomeScreen.module.css";
 
-/** The Following read's one window and page: the newest coins your follows traded today. */
+/** The Following read's one window: the newest coins your follows traded today. */
 const FOLLOWING_WINDOW = HOME_DEFAULT_WINDOW;
 const FOLLOWING_ROWS = 20;
-/** The read pages before presales drop out, so it reads the most it allows and shows the first rows that qualify. */
+/** The read pages before presales drop out, so each page is the most it allows; more pages follow while too few qualify. */
 const FOLLOWING_READ_LIMIT = 50;
-const ACCOUNT_UNAVAILABLE = "Your account is unavailable";
 const FOLLOWING_UNAVAILABLE = "Following did not load";
 const TRADERS_UNAVAILABLE = "Top traders did not load";
 
@@ -59,13 +59,16 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
   const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
-  const read = useQuery({
-    ...followingCoinsQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, 1, FOLLOWING_READ_LIMIT, true),
+  const read = useInfiniteQuery({
+    ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, FOLLOWING_READ_LIMIT),
     enabled,
   }, client);
-  // A placeholder is the last account's page (the key changes with the callsign): never show it as this one's.
+  // A placeholder is the last account's pages (the key changes with the callsign): never show it as this one's.
   const data = read.isPlaceholderData ? undefined : read.data;
-  const rows = useMemo(() => followingRows(data ? withoutTestCoins(data).coins : []).slice(0, FOLLOWING_ROWS), [data]);
+  const rows = useMemo(() => followingRows(data ? data.pages.flatMap((page) => withoutTestCoins(page).coins) : []).slice(0, FOLLOWING_ROWS), [data]);
+  const more = data !== undefined && !read.isFetching && followingNeedsMore(rows.length, FOLLOWING_ROWS, data.pages);
+  const { fetchNextPage } = read;
+  useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
   const nowMs = useNow(serverNowMs, 30_000);
 
   const [inView, observe] = useRowsInView();
@@ -75,9 +78,7 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
   const body = (() => {
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
-    if (!enabled) return <EmptyState action={<Button onClick={() => window.location.reload()} size="sm">Retry</Button>} listEmpty role="alert" title={ACCOUNT_UNAVAILABLE}>
-      <DiagnosticCode generic={ACCOUNT_UNAVAILABLE} message={diagnosticMessage(ACCOUNT_UNAVAILABLE, { code: "account_unavailable" })} />
-    </EmptyState>;
+    if (!enabled) return <AccountUnavailable />;
     if (read.isError && data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
       <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
     </EmptyState>;
