@@ -261,7 +261,10 @@ pass or fail line per check and exits with the number of failures:
   `--revalidate` if it is not 10. Each poisoned request is timed from the
   copy's `age` to arrive just after it goes stale, and is retried up to three
   times when another visitor starts the rebuild first; a line that still fails
-  with `trigger=HIT` and `leaked=false` lost that race, not a leak.
+  with `trigger=HIT` and `leaked=false` lost that race, not a leak. On a busy
+  site a `STALE` trigger can also join a rebuild another visitor started, so a
+  production pass shows that no visitor got the headers, not that the poisoned
+  request drove the rebuild. The quiet dev-build run below is the proof of that.
 
 A full run sends more requests than the production firewall allows one address
 per minute. The script waits out each firewall refusal (429 with

@@ -200,14 +200,16 @@ async function rebuildWith(headers) {
 for (const [name, value] of Object.entries(poison)) {
   const trigger = await rebuildWith({ [name]: value });
   let clean;
+  // Every clean read counts, not only the last: a visitor who got poison mid-rebuild is a leak.
+  let leaked = carries(trigger);
   for (let poll = 0; poll < 4; poll += 1) {
     await sleep(2000);
     clean = await page();
+    leaked ||= carries(clean) || !isPage(clean);
     if (cache(clean.response) === "HIT") break;
   }
   const age = Number(clean.response.headers.get("age") ?? Number.NaN);
   const rebuilt = cache(trigger.response) === "STALE" && cache(clean.response) === "HIT" && age <= 6;
-  const leaked = carries(clean) || carries(trigger) || !isPage(clean);
   report("U8", rebuilt && !leaked,
     `${name} on a rebuild: trigger=${cache(trigger.response)} clean=${cache(clean.response)} age=${age} leaked=${leaked}`);
 }
