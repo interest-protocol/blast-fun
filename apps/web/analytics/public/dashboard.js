@@ -17,10 +17,13 @@ function valueInto(element, value, label, unit = "") {
   button.dataset.uiButton = "";
   button.dataset.uiSize = "lg";
   button.dataset.uiVariant = "ghost";
-  button.textContent = unit ? decimal(value) : compact(value);
+  button.textContent = unit ? value : compact(value);
+  const spoken = unit
+    ? `${value === "<1" ? "less than 1" : value} ${unit}`
+    : decimal(value);
   button.setAttribute(
     "aria-label",
-    `${label}: ${decimal(value)}${unit ? ` ${unit}` : ""}. View full amount`,
+    `${label}: ${spoken}. ${unit ? "View amount" : "View full amount"}`,
   );
   button.addEventListener("click", () =>
     inspect(label, `${value}${unit ? ` ${unit}` : ""}`),
@@ -52,7 +55,8 @@ const currencies = [...new Set(nativeAssets.values())];
 
 function wholeCoins(amount, scale, days = 1) {
   const unit = 10n ** BigInt(scale) * BigInt(days);
-  return ((amount + unit / 2n) / unit).toString();
+  const rounded = (amount + unit / 2n) / unit;
+  return rounded === 0n && amount > 0n ? "<1" : decimal(rounded);
 }
 
 function insertRevenueRow(body, asset, periods) {
@@ -85,12 +89,10 @@ function insertRevenueRow(body, asset, periods) {
       upper += BigInt(amount ?? asset_ranges[id].upper);
     }
     const estimated = lower !== upper;
-    const value = decimal(
-      wholeCoins(
-        (lower + upper) / 2n,
-        asset.scale,
-        average ? published_days : 1,
-      ),
+    const value = wholeCoins(
+      (lower + upper) / 2n,
+      asset.scale,
+      average ? published_days : 1,
     );
     cell.textContent = estimated ? `≈${value}` : value;
     if (estimated) cell.dataset.estimate = "true";
@@ -107,6 +109,10 @@ function renderRevenue({ through, revenue, latest_daily_revenue: lastDaily }) {
       : daily;
   const body = byId("revenue-rows");
   body.replaceChildren();
+  text(
+    "revenue-daily-label",
+    weekly.published_days ? "Daily average" : "Latest daily",
+  );
   text(
     "revenue-coverage-1",
     weekly.published_days
@@ -169,7 +175,7 @@ function selectQuote(totals) {
 }
 
 function dailyVolume(totals, { label, scale }) {
-  return decimal(wholeCoins(totals.get(label) ?? 0n, scale));
+  return wholeCoins(totals.get(label) ?? 0n, scale);
 }
 
 function renderDailyVolume(rows, asset) {
