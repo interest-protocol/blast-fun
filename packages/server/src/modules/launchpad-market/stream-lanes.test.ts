@@ -191,12 +191,22 @@ test("a launch before New loads, a launch at the same time and a newer read all 
   lanes.flush();
   const later = membership(2, [1, 2]);
   const read = later.lanes.new.coins[0]!;
-  later.lanes.new.coins[0] = { ...read, s: { ...read.s, t: 5_000, m: "120.00" } };
+  later.lanes.new.coins[0] = { ...read, s: { ...read.s, t: 4_000, m: "120.00" } };
   lanes.apply(later);
   lanes.flush();
   const stat = body(sent.at(-1)!).stat.find((each: { m: string }) => each.m === "120.00");
   assert.ok(stat, "the newer read's cap is sent");
   assert.equal(stat.k, 1, "under the streamed checkpoint, so a tab's merge takes it");
+  // A read with no price time (its `t` is the clock) never steps a streamed coin back.
+  lanes.stats(stats(1, 9, "130.00"));
+  lanes.flush();
+  const unpriced = membership(3, [1, 2]);
+  const bare = unpriced.lanes.new.coins[0]!;
+  unpriced.lanes.new.coins[0] = { ...bare, s: { ...bare.s, t: unpriced.clock_ms + 50_000, m: "1.00", p: 5 } };
+  lanes.apply({ ...unpriced, clock_ms: unpriced.clock_ms + 50_000 });
+  lanes.flush();
+  assert.ok(!sent.at(-1)!.includes("\"m\":\"1.00\""), "the clock-timed read does not replace the streamed cap");
+  assert.ok(!sent.at(-1)!.includes("\"p\":5,"), "nor steps progress back");
   lanes.stop();
 });
 

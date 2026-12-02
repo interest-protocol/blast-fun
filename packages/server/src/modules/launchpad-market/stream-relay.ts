@@ -646,6 +646,7 @@ export class MarketStreamRelay {
         if (!this.#lanesDirty) break;
       }
     } finally {
+      this.#lanesDirty = false;
       this.#syncingLanes = false;
     }
   }

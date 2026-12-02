@@ -104,13 +104,19 @@ const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((wi
 
 /**
  * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
- * what it lacks, unless the read is newer (its pool no longer streams): then the read's numbers win,
- * under the stream's checkpoint so a tab's merge still takes them.
+ * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
+ * numbers win, under the stream's checkpoint so a tab's merge still takes them, and each window keeps
+ * the streamed move (the read names none). A read with no price time (`t` is its clock) never wins.
  */
-function withRead(current: HomeLaneStat, read: HomeLaneStat): HomeLaneStat {
+function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
   if (current.k === 0) return read;
-  if (read.t > current.t) {
-    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w: { ...current.w, ...read.w }, ...lastTrade(current.a, read.a) };
+  if (read.t !== clockMs && read.t > current.t) {
+    const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
+    for (const window of HOME_WINDOWS) {
+      const volume = read.w[window]?.[0];
+      if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
+    }
+    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
   return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
@@ -185,6 +191,8 @@ export class HomeLanes {
     clearInterval(this.#timer);
     this.#timer = undefined;
     for (const lane of APP_HOME_COLUMNS) this.#lanes[lane].listeners.clear();
+    this.#earlyLaunches = undefined;
+    this.#bornAtNewest.clear();
   }
 
   /** The API's lanes: coins keep their ids; new ones are added, gone ones dropped, numbers merged. */
@@ -307,7 +315,7 @@ export class HomeLanes {
     }
     if (!lane.loaded) lane.whole = true;
     lane.loaded = true;
-    const { ids, byIndex } = this.#merge(lane, membership);
+    const { ids, byIndex } = this.#merge(lane, membership, clockMs);
     const kept = this.#keepLaunches(lane, ids, clockMs);
     lane.ids = ids;
     const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
@@ -326,14 +334,14 @@ export class HomeLanes {
   }
 
   /** The read's coins under their ids (new ones get the next), marked added or changed. */
-  #merge(lane: Lane, membership: HomeLaneMembership): { ids: Map<string, number>; byIndex: number[] } {
+  #merge(lane: Lane, membership: HomeLaneMembership, clockMs: number): { ids: Map<string, number>; byIndex: number[] } {
     const ids = new Map<string, number>();
     const byIndex: number[] = [];
     for (const read of membership.coins) {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s) : read.s };
+      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, clockMs) : read.s };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
       else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
       lane.coins.set(id, coin);
