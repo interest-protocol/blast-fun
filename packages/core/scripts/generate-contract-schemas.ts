@@ -97,8 +97,9 @@ import {
 } from "../src/modules/social/contracts/feed.ts";
 import {
   homeAmountSchema,
-  homePublishedContracts,
+  homePublishedContracts as homeSchemaContracts,
 } from "../src/modules/social/contracts/home-schemas.ts";
+import { appHomeCoinSchema, appHomeLinksSchema, appHomeSchema } from "../src/modules/social/contracts/app-home.ts";
 import {
   socialIntentRecordedSchema,
   socialIntentRequestSchema,
@@ -511,6 +512,11 @@ const feedPageReferences = new Map<z.core.$ZodType, string>([asOfReference, feed
 const createDraftReference = [createDraftSchema, "create-draft.schema.json"] as const;
 const presaleSummaryReference = [socialPresaleSummarySchema, contractRef("presale-summary")] as const;
 const saleMetadataReference = [socialSaleMetadataSchema, contractRef("sale-metadata")] as const;
+/** The app Home schema extends `homeCoinSchema`, so it registers here rather than in home-schemas.ts (an import cycle). */
+const homePublishedContracts = {
+  ...homeSchemaContracts,
+  "app-home": { schema: appHomeSchema, definitions: { coin: appHomeCoinSchema, links: appHomeLinksSchema } },
+};
 const homeReferences = new Map<z.core.$ZodType, string>([
   ...feedReferences,
   [homeAmountSchema, contractRef("home-thread-page", "#/$defs/amount")],

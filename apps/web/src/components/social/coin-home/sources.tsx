@@ -15,7 +15,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
-import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
+import { HOME_COINS_MAX_IDS, type HomeCoinsPage, type HomeQuery, type HomeSort, type HomeSource, type HomeNewAge, type HomeStage, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot, useWatchlistRetry, useWatchStar } from "../watchlist/Watchlist";
@@ -57,11 +57,11 @@ function listTiming({ data, isError, isPlaceholderData }: Readonly<{
 /** What every source list shares: the view and the clock. */
 export type ListProps = Readonly<{
   source: HomeSource;
-  window: HomeWindow;
+  window: HomeV1Window;
   nowMs: number;
   trading: boolean;
   onReset?: () => void;
-  onWindow?: (window: HomeWindow) => void;
+  onWindow?: (window: HomeV1Window) => void;
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;

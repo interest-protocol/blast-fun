@@ -5,8 +5,9 @@ import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/m
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
-import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { readDiscoverRankSource } from "./discover-shadow.ts";
 import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
@@ -38,6 +39,11 @@ export function readPublicHomeRank(signal: AbortSignal) {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
   }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_1h", signal });
+}
+
+/** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
+export function readPublicAppHome(window: HomeWindow) {
+  return socialHomeRoutes().readAppHome(window);
 }
 
 export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
@@ -80,8 +86,11 @@ function homeReadCaches() {
     // (57014 at the 2 s statement timeout) does not reach readers while that
     // page is under 30 s old.
     discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
-    // Each holds a whole window's rows: two windows times the few flag sets clients send, and a Graduating set (at most HOME_CLOSEST_CURVES) beside each.
-    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 12),
+    // Each holds a whole window's rows. Discover: two windows times the few flag sets clients send, a Graduating and a New set
+    // beside each (about 12). The app Home: four windows times its three bases (12, the 1h and 24h New ones shared with Discover).
+    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
+    // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
+    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
     portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_PAGE_READ_TTL_MS, 64),
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),

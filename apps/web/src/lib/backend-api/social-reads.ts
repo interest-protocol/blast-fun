@@ -3,7 +3,7 @@ import type { SocialFeedPage } from "@blast/core/modules/social/contracts/feed.t
 import type { SocialItemResponse } from "@blast/core/modules/social/contracts/item-routes.ts";
 import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { socialProfilePath, withProfileBio, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
-import { socialHomePath, socialHomeTradersPath, withHomeDiscoverDetails, type HomeQuery, type HomeWindow, type HomeCoinsPage, type HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
+import { socialHomePath, socialHomeTradersPath, withHomeDiscoverDetails, type HomeQuery, type HomeV1Window, type HomeCoinsPage, type HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { backendSharedPageServerRead } from "@blast/server/private/relay.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { readPrivateBackendPage, type BackendPageReadDependencies } from "./private-page-read.ts";
@@ -46,6 +46,6 @@ export function readHomeFromBackend(query: Partial<HomeQuery> = {}, dependencies
   return socialRead<HomeCoinsPage>(withHomeDiscoverDetails(socialHomePath(query)), dependencies).then((page) => page && withoutTestCoins(page));
 }
 
-export function readHomeTradersFromBackend(window: HomeWindow, dependencies?: BackendPageReadDependencies): Promise<HomeTradersPage | null> {
+export function readHomeTradersFromBackend(window: HomeV1Window, dependencies?: BackendPageReadDependencies): Promise<HomeTradersPage | null> {
   return socialRead(socialHomeTradersPath(window), dependencies);
 }

@@ -25,7 +25,7 @@ import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/m
  * - `recovering`: the relay is fencing this pool again on the same socket (other pools keep streaming).
  * - `unavailable`: the reader does not know the pool (the relay asks again every minute), or the
  *   socket is refused for a while.
- * - `over_budget`: the tab's stream serves other pools (at most two); it clears when a slot frees.
+ * - `over_budget`: the tab's stream serves other pools (at most 24, `MARKET_STREAM_BUDGET.maxPoolsPerClient`); it clears when a slot frees.
  * - `connecting`, `reconnecting`, `paused`: the socket's own state (opening, backing off, hidden tab).
  */
 export type MarketStreamState = "connecting" | "live" | "stale" | "recovering" | "reconnecting" | "paused" | "unavailable" | "over_budget";
@@ -425,7 +425,7 @@ function unfence(pool: Pool, relay: Pool["relay"]): void {
 }
 
 /**
- * One bounded market stream per tab: at most two pools, shared by every screen that watches them.
+ * One bounded market stream per tab: at most 24 pools (`MARKET_STREAM_BUDGET.maxPoolsPerClient`), shared by every screen that watches them.
  * The tab keeps one socket: a page that changes what it watches sends one `set` with the whole wanted
  * set (one in flight at a time). `LINGER_MS` after nothing is wanted, the socket closes, or, while
  * hint clients read its hints, it streams no topics and stays, so they never need a socket of their own.

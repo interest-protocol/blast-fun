@@ -1,0 +1,423 @@
+import { z } from "zod";
+
+import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
+import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
+import { POOL_KEY } from "../../launchpad-contract/venues.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
+import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+
+/**
+ * The app Home's shared lane feed: one topic per column (`home:new`, `home:graduating`,
+ * `home:graduated`). Every tab on a lane reads the same frames, so the relay's work and the
+ * upstream pool topics are per process, not per tab.
+ *
+ * - The API (the one lease holder) reads the app Home for all four windows every
+ *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and per-window order in Redis
+ *   (`homeLanesSnapshotKey`).
+ * - Each hints process polls that key, holds the lanes' pools on its one upstream socket, keeps the
+ *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, and sends each
+ *   changed lane at most once per `HOME_LANE_FLUSH_MS` (latest wins).
+ * - A tab joins a lane by `set` (`home_lanes`) after the hello says `home_lanes: true`, gets the lane
+ *   in snapshot parts, then deltas: `add` (new coins), `stat` (changed numbers), `drop`, `order`.
+ *
+ * A coin appears once per lane, slim (short keys), with its four windows inside.
+ */
+export const HOME_LANE_TOPICS: Readonly<Record<AppHomeColumn, string>> = Object.freeze({
+  new: "home:new",
+  graduating: "home:graduating",
+  graduated: "home:graduated",
+});
+export const HOME_LANE_EVENT = "home_lane";
+/** How often the API refreshes lane membership: the app Home read's own cache life (`s-maxage=10`). */
+export const HOME_LANES_PUBLISH_MS = 10_000;
+/** The lanes key lapses this long after the publisher's last pass: hints processes then call their lanes stale. */
+export const HOME_LANES_FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
+/** How often a hints process sends each changed lane. */
+export const HOME_LANE_FLUSH_MS = 500;
+/**
+ * The most coins one lane holds: the union of its four windows. New and Graduating are the same
+ * coins in every window (20); Graduated ranks by window, so its union can reach 80.
+ */
+export const HOME_LANE_MAX_COINS = APP_HOME_COLUMN_ROWS * HOME_WINDOWS.length;
+/**
+ * The most pools all three lanes hold on one hints process (ours): the relay's upstream connection
+ * takes `MARKET_STREAM_BUDGET.maxTopics` (192) topics in all, and coin pages need the rest. New and
+ * Graduating (20 coins each) are always held; Graduated fills the rest rank by rank across its windows,
+ * so about its top 14 in every window stream. Deeper Graduated rows move with the lanes' read (`k` 0,
+ * about 10 s fresh). A pool the full topic table turns away is held once a topic frees.
+ */
+export const HOME_LANE_MAX_POOLS = 96;
+/** The redis value is bounded: 3 lanes of `HOME_LANE_MAX_COINS` slim coins fit with room. */
+export const HOME_LANES_SNAPSHOT_MAX_BYTES = 262_144;
+export const HOME_LANE_MAX_FRAME_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes;
+
+const encoder = new TextEncoder();
+const ms = z.number().int().nonnegative();
+/** Dollars to the cent, as the rows show them. */
+const usd = z.string().max(40).regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
+const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
+const flow = z.tuple([usd.nullable(), bps.nullable()]);
+const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
+type CurveStage = (typeof CURVE_STAGES)[number];
+
+/**
+ * A coin's numbers: `k` checkpoint (0 when they come from the read), `t` when observed (ms), `l` curve
+ * stage, `m` market cap USD, `c` 24 h move (bps), `h` holders, `p` bonding progress (bps), `w` each
+ * window's [volume USD, move bps], `a` the newest trade (ms; the read's, a stream frame names none).
+ */
+export const homeLaneStatSchema = z.strictObject({
+  k: ms,
+  t: ms,
+  l: z.enum(CURVE_STAGES).nullable(),
+  m: usd.nullable(),
+  c: bps.nullable(),
+  h: z.number().int().nonnegative().nullable(),
+  p: z.number().int().min(0).max(10_000).nullable(),
+  w: z.strictObject({ "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  a: ms.optional(),
+});
+export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
+
+const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
+const quote = z.union([
+  z.number().int().min(0).max(CREATE_QUOTES.length - 1),
+  z.strictObject({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+]);
+
+/**
+ * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
+ * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
+ * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
+ */
+export const homeLaneCoinSchema = z.strictObject({
+  i: z.number().int().min(0).max(65_535),
+  coin: displayPriceCoinSchema,
+  sym: z.string().min(1).max(32),
+  name: z.string().min(1).max(64),
+  icon: z.string().max(256).regex(/^https:\/\/\S+$/).optional(),
+  v: z.literal(1).optional(),
+  kd: z.literal(1).optional(),
+  dec: z.number().int().min(0).max(18),
+  x: z.string().min(1).max(32),
+  venue: z.string().max(32),
+  tr: z.boolean(),
+  born: ms.nullable(),
+  g: ms.optional(),
+  pool: z.string().regex(POOL_KEY).nullable(),
+  launch: objectId.optional(),
+  sale: objectId.optional(),
+  q: quote,
+  cl: z.enum(CURVE_STAGES).nullable(),
+  s: homeLaneStatSchema,
+});
+export type HomeLaneCoin = Readonly<z.infer<typeof homeLaneCoinSchema>>;
+
+const order = z.array(z.number().int().min(0).max(65_535)).max(APP_HOME_COLUMN_ROWS);
+const windowsOrder = z.strictObject({ "5m": order, "1h": order, "6h": order, "24h": order });
+export type HomeLaneOrder = Readonly<Record<HomeWindow, readonly number[]>>;
+
+/**
+ * One `home_lane` frame. With `part` ([index, count]) it is part of a snapshot: part 0 replaces the
+ * lane, carries its `order`, and the lane is whole after the last part; every part carries the
+ * lane's current `seq`. Without it, it is a delta on the lane as held: `drop` removes, `add` adds (or
+ * replaces), `stat` merges numbers, `order` replaces the order. Each delta's `seq` is one more than
+ * the last frame's, so a gap is seen.
+ */
+export const homeLaneFrameSchema = z.strictObject({
+  lane: z.enum(APP_HOME_COLUMNS),
+  seq: z.number().int().nonnegative(),
+  part: z.tuple([z.number().int().nonnegative(), z.number().int().positive()]).refine(([index, count]) => index < count).optional(),
+  add: z.array(homeLaneCoinSchema).max(HOME_LANE_MAX_COINS).optional(),
+  stat: z.array(homeLaneStatSchema.extend({ i: z.number().int().min(0).max(65_535) })).max(HOME_LANE_MAX_COINS).optional(),
+  drop: z.array(z.number().int().min(0).max(65_535)).max(HOME_LANE_MAX_COINS).optional(),
+  order: windowsOrder.optional(),
+});
+export type HomeLaneFrame = Readonly<z.infer<typeof homeLaneFrameSchema>>;
+export type HomeLaneStatUpdate = HomeLaneStat & Readonly<{ i: number }>;
+
+/** Lane membership as the API reads it: coins (their `i` is their index) and each window's order. */
+const laneMembership = z.strictObject({
+  coins: z.array(homeLaneCoinSchema).max(HOME_LANE_MAX_COINS),
+  order: windowsOrder,
+}).refine(({ coins, order }) => coins.every((coin, index) => coin.i === index) &&
+  HOME_WINDOWS.every((window) => order[window].every((i) => i < coins.length) && new Set(order[window]).size === order[window].length));
+export const homeLanesSnapshotSchema = z.strictObject({
+  kind: z.literal("home_lanes"),
+  revision: z.number().int().positive(),
+  clock_ms: ms,
+  lanes: z.strictObject({ new: laneMembership, graduating: laneMembership, graduated: laneMembership }),
+});
+export type HomeLanesSnapshot = Readonly<z.infer<typeof homeLanesSnapshotSchema>>;
+export type HomeLaneMembership = HomeLanesSnapshot["lanes"][AppHomeColumn];
+export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v1`;
+
+export const homeLaneEvent = (json: string) => `event: ${HOME_LANE_EVENT}\ndata: ${json}\n\n`;
+
+/** At most `max` UTF-16 units, cut between characters. */
+function truncate(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = "";
+  for (const char of text) {
+    if (out.length + char.length > max) break;
+    out += char;
+  }
+  return out;
+}
+const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
+  const index = CREATE_QUOTES.findIndex((each) => each.quote_type === coin.quote.type);
+  return index >= 0 ? index : { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
+};
+const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
+
+/** A read row as a lane coin with the read's numbers (`k` 0: any streamed stat is newer). */
+export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
+  const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
+  return {
+    i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
+    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}),
+    dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
+    born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
+    pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
+    q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
+    s: {
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
+      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
+    },
+  };
+}
+
+/**
+ * A launch from the discovery stream's New page as a New lane coin, or null when New would not list
+ * it (the read's rules: a live curve under the cut, a quote Create raises other than test SUI, a
+ * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
+ */
+export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
+  const q = CREATE_QUOTES.findIndex((each) => each.quote_type === row.quoteType);
+  if (row.lifecycle !== "live" || !row.symbol || q < 0 || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
+  const parsed = homeLaneCoinSchema.safeParse({
+    i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
+    ...(row.iconUrl && /^https:\/\/\S+$/.test(row.iconUrl) && row.iconUrl.length <= 256 ? { icon: row.iconUrl } : {}),
+    ...(row.verifiedTeam ? { v: 1 } : {}),
+    dec: CREATE_TOKEN_DECIMALS, x: "live", venue: "blast_curve", tr: true, born: row.createdAtMs,
+    pool: `blast_curve:${row.launchId}`, q, cl: "live",
+    s: { k: 0, t: atMs, l: "live", m: null, c: null, h: null, p: row.progressBps, w: {} },
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * The lanes from the four windows' app Home reads: each coin once per lane (first seen wins its
+ * identity; each window adds its volume), each window's order as ids. `reads` holds one read per window.
+ */
+export function homeLanesOf(reads: Readonly<Record<HomeWindow, AppHome>>, clockMs: number): HomeLanesSnapshot["lanes"] {
+  const lane = (column: AppHomeColumn): HomeLaneMembership => {
+    const coins: HomeLaneCoin[] = [];
+    const ids = new Map<string, number>();
+    const order = {} as Record<HomeWindow, number[]>;
+    for (const window of HOME_WINDOWS) {
+      order[window] = [];
+      for (const row of reads[window].columns[column]) {
+        let i = ids.get(row.coin_type);
+        if (i === undefined) {
+          i = coins.length;
+          ids.set(row.coin_type, i);
+          coins.push(homeLaneCoinOf(row, i, window, clockMs));
+        } else {
+          const known = coins[i]!;
+          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } } };
+        }
+        if (!order[window].includes(i)) order[window].push(i);
+      }
+    }
+    return { coins, order };
+  };
+  return { new: lane("new"), graduating: lane("graduating"), graduated: lane("graduated") };
+}
+
+const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
+const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
+
+/** A `coin_stats` frame as lane numbers. */
+export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
+  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+  for (const window of HOME_WINDOWS) {
+    const each = frame.windows?.[window];
+    if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+  }
+  return {
+    k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
+    c: bpsOrNull(frame.market?.change_24h_bps), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+  };
+}
+
+/** A stream decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
+function usdOrNull(value: string | null | undefined): string | null {
+  const parts = value?.match(/^([0-9]+)(?:\.([0-9]+))?$/);
+  if (!parts) return null;
+  const whole = parts[1]!.replace(/^0+(?=[0-9])/, "");
+  const cents = parts[2]?.slice(0, 2);
+  const cut = cents ? `${whole}.${cents}` : whole;
+  return usd.safeParse(cut).success ? cut : null;
+}
+
+/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | null | undefined): number | null {
+  if (value == null) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
+}
+
+/**
+ * The newer of two numbers for one coin: the newest checkpoint wins; a frame without holders or
+ * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays.
+ */
+export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
+  if (!current) return ringed(next);
+  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(current);
+  const l = later(current.l, next.l);
+  const w = { ...current.w };
+  for (const window of HOME_WINDOWS) {
+    const [volume, change] = next.w[window] ?? [null, null];
+    const known = current.w[window];
+    if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+  }
+  return {
+    ...next,
+    l,
+    h: next.h ?? current.h,
+    p: fullRing(l) ? 10_000 : next.p ?? current.p,
+    c: next.c ?? current.c,
+    m: next.m ?? current.m,
+    w,
+    ...lastTrade(current.a, next.a),
+  };
+}
+
+/** Ready to migrate and migrated fill the ring. */
+const fullRing = (l: HomeLaneStat["l"]) => l === "migration_ready" || l === "migrated";
+/** The stat with a full ring when its stage fills it. */
+const ringed = (stat: HomeLaneStat): HomeLaneStat => (fullRing(stat.l) && stat.p !== 10_000 ? { ...stat, p: 10_000 } : stat);
+
+/** The newer of two last-trade times, as a stat's `a` (absent when neither knows one). */
+export function lastTrade(a: number | undefined, b: number | undefined): { a?: number } {
+  const newest = Math.max(a ?? -1, b ?? -1);
+  return newest < 0 ? {} : { a: newest };
+}
+
+/**
+ * A curve lifecycle frame: the stage it reports, never behind the last known (ready to migrate and
+ * migrated fill the ring). A stage it does not name leaves the stat as it was.
+ */
+export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStat {
+  const reported = curveStage(lifecycle);
+  if (!reported) return current;
+  const l = later(current.l, reported);
+  return { ...current, k: Math.max(current.k, checkpoint), t: Math.max(current.t, atMs), l, ...(fullRing(l) ? { p: 10_000 } : {}) };
+}
+
+/** Lane body before framing: a snapshot (`whole`) or a delta. */
+export type HomeLaneBody = Readonly<{
+  whole?: boolean;
+  add?: readonly HomeLaneCoin[];
+  stat?: readonly HomeLaneStatUpdate[];
+  drop?: readonly number[];
+  order?: HomeLaneOrder;
+}>;
+
+/**
+ * The lane's frames, each under `maxBytes` as a whole SSE block. A snapshot is one or more parts; a
+ * delta splits its `add` and `stat` lists across frames when they do not fit one. `seq` is the first
+ * frame's; the caller adds the count returned. Throws if one coin cannot fit a frame (it cannot:
+ * the schema bounds every field).
+ */
+export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: HomeLaneBody, maxBytes = HOME_LANE_MAX_FRAME_BYTES): readonly Uint8Array[] {
+  type Item = { kind: "drop"; value: number } | { kind: "add"; value: HomeLaneCoin } | { kind: "stat"; value: HomeLaneStatUpdate };
+  // Drops first, so a tab frees its coins before it takes new ones.
+  const items: Item[] = [
+    ...(body.drop ?? []).map((value) => ({ kind: "drop" as const, value })),
+    ...(body.add ?? []).map((value) => ({ kind: "add" as const, value })),
+    ...(body.stat ?? []).map((value) => ({ kind: "stat" as const, value })),
+  ];
+  type Draft = { drop: number[]; add: HomeLaneCoin[]; stat: HomeLaneStatUpdate[]; head: boolean };
+  const draftOf = (head: boolean): Draft => ({ drop: [], add: [], stat: [], head });
+  const drafts: Draft[] = [draftOf(true)];
+  const json = (draft: Draft, index: number, count: number) => JSON.stringify({
+    lane, seq: body.whole ? seq : seq + index,
+    ...(body.whole ? { part: [index, count] } : {}),
+    ...(draft.add.length ? { add: draft.add } : {}),
+    ...(draft.stat.length ? { stat: draft.stat } : {}),
+    ...(draft.drop.length ? { drop: draft.drop } : {}),
+    ...(draft.head && body.order ? { order: body.order } : {}),
+  });
+  // Room for the part numbers a later count may widen.
+  const size = (draft: Draft) => encoder.encode(homeLaneEvent(json(draft, 999, 999))).byteLength;
+  // Each list in a frame holds at most `HOME_LANE_MAX_COINS` (the schema's bound) and the frame at most `maxBytes`.
+  const fits = (draft: Draft, kind: Item["kind"]) => draft[kind].length <= HOME_LANE_MAX_COINS && size(draft) <= maxBytes;
+  for (const item of items) {
+    const draft = drafts.at(-1)!;
+    draft[item.kind].push(item.value as never);
+    if (fits(draft, item.kind)) continue;
+    draft[item.kind].pop();
+    const next = draftOf(false);
+    next[item.kind].push(item.value as never);
+    if (size(next) > maxBytes) throw new RangeError("A Home lane coin exceeds one frame.");
+    drafts.push(next);
+  }
+  if (!body.whole && drafts.length === 1 && !items.length && !body.order) return [];
+  if (size(drafts[0]!) > maxBytes) throw new RangeError("A Home lane frame exceeds 16 KiB.");
+  return drafts.map((draft, index) => encoder.encode(homeLaneEvent(json(draft, index, drafts.length))));
+}
+
+/** A lane as a tab holds it. */
+export type HomeLaneView = Readonly<{
+  coins: ReadonlyMap<number, HomeLaneCoin>;
+  order: HomeLaneOrder;
+  seq: number;
+}>;
+/** `view`: the whole lane; `pending`: a snapshot whose parts are still arriving. */
+export type HomeLaneState = Readonly<{
+  view: HomeLaneView | null;
+  pending: (HomeLaneView & Readonly<{ part: number; count: number }>) | null;
+}>;
+export const EMPTY_HOME_LANE: HomeLaneState = Object.freeze({ view: null, pending: null });
+const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
+
+/**
+ * The lane after one frame, or null when the frame breaks the sequence (a part out of order, a delta
+ * before the lane is whole, a gap): the tab then waits for the next snapshot (a new `set` or socket).
+ */
+export function applyHomeLaneFrame(state: HomeLaneState, frame: HomeLaneFrame): HomeLaneState | null {
+  if (frame.part) {
+    const [index, count] = frame.part;
+    const base = index === 0 ? { coins: new Map<number, HomeLaneCoin>(), order: frame.order ?? NO_ORDER, seq: frame.seq, part: -1, count } : state.pending;
+    if (!base || base.part !== index - 1 || frame.seq !== base.seq || count !== base.count) return null;
+    const coins = new Map(base.coins);
+    for (const coin of frame.add ?? []) coins.set(coin.i, coin);
+    const next = { coins, order: base.order, seq: frame.seq, part: index, count };
+    if (index + 1 < count) return { view: state.view, pending: next };
+    return { view: { coins, order: next.order, seq: frame.seq }, pending: null };
+  }
+  const view = state.view;
+  if (!view || state.pending || frame.seq !== view.seq + 1) return null;
+  const coins = new Map(view.coins);
+  for (const i of frame.drop ?? []) coins.delete(i);
+  for (const coin of frame.add ?? []) coins.set(coin.i, coin);
+  for (const { i, ...stat } of frame.stat ?? []) {
+    const coin = coins.get(i);
+    if (coin) coins.set(i, { ...coin, s: mergeHomeLaneStat(coin.s, stat) });
+  }
+  return { view: { coins, order: frame.order ?? view.order, seq: frame.seq }, pending: state.pending };
+}
+
+/** A coin's launch: its own field, else the curve its pool names. */
+export function homeLaneLaunchId(coin: HomeLaneCoin): string | null {
+  return coin.launch ?? (coin.pool?.startsWith("blast_curve:") ? coin.pool.slice("blast_curve:".length) : null);
+}
+
+/** The lane's coins for one window, in order. */
+export function homeLaneRows(view: HomeLaneView, window: HomeWindow): readonly HomeLaneCoin[] {
+  return view.order[window].flatMap((i) => view.coins.get(i) ?? []);
+}

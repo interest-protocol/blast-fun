@@ -16,7 +16,7 @@ import {
   HOME_PAGE_LAST,
   HOME_PAGE_MAX,
   HOME_PREVIEW_ROWS,
-  homeWindowSchema,
+  homeV1WindowSchema,
   type HomeActivity,
   type HomeCoin,
   type HomeFollowingRequest,
@@ -81,21 +81,21 @@ function decodeFollowingCursor(cursor: string): FollowingCursor {
 const followingCursorFieldSchema = z.string().min(1).nullish().transform((value) => value ?? null);
 export const homeFollowingRequestSchema = z.union([
   z.strictObject({
-    mode: z.literal("coins"), window: homeWindowSchema,
+    mode: z.literal("coins"), window: homeV1WindowSchema,
     cursor: followingCursorFieldSchema,
     limit: socialCountSchema.min(1).max(HOME_PAGE_MAX).default(HOME_PAGE_DEFAULT),
     page: socialCountSchema.min(1).max(HOME_PAGE_LAST).default(1),
   }).refine((value) => value.cursor === null || value.page === 1),
   z.strictObject({
-    mode: z.literal("preview"), window: homeWindowSchema,
+    mode: z.literal("preview"), window: homeV1WindowSchema,
     presale_ids: z.array(z.union([socialAddressSchema, z.string().regex(COIN_TYPE)])).min(1).max(HOME_COINS_MAX_IDS)
       .transform((ids) => [...new Set(ids)]),
   }),
   z.strictObject({
-    mode: z.literal("thread"), window: homeWindowSchema,
+    mode: z.literal("thread"), window: homeV1WindowSchema,
     presale_id: socialAddressSchema, cursor: followingCursorFieldSchema,
   }),
-  z.strictObject({ mode: z.literal("tape"), window: homeWindowSchema }),
+  z.strictObject({ mode: z.literal("tape"), window: homeV1WindowSchema }),
 ]);
 
 /** The closed request body, or `invalid_request`. */

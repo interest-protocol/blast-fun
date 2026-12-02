@@ -5,12 +5,16 @@ import { EVENT_CURSOR } from "./cursor.ts";
 import { signedAtomicSchema } from "./decimal.ts";
 import { POOL_KEY } from "./venues.ts";
 
-/** One browser stream covers the chart's curve and optional recorded venue pool. */
+/**
+ * One browser stream covers a coin page's curve and venue pool, or the app Home's shown rows
+ * (the web's `APP_HOME_LIVE_ROWS`: at most 24 pools, so each shown row's `coin_stats` reaches it).
+ * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
+ */
 export const MARKET_STREAM_BUDGET = Object.freeze({
-  maxPoolsPerClient: 2,
+  maxPoolsPerClient: 24,
   maxPriceCoinsPerClient: 20,
   maxPriceCoins: 128,
-  maxTopics: 64,
+  maxTopics: 192,
   maxUpstreamFrameChars: 131_072,
   maxChunkBytes: 16_384,
   queueBytesPerClient: 65_536,
@@ -115,6 +119,23 @@ export const displayPriceFrameSchema = z.object({
 export type DisplayPriceFrame = Readonly<z.infer<typeof displayPriceFrameSchema>>;
 const decimal = z.string().max(80).regex(/^-?\d+(\.\d+)?$/).nullable();
 const count = z.number().int().nonnegative().nullable();
+/** A share in basis points of the live supply: the reader sends a decimal string ("1873"), floored, 0..10000. */
+const bpsShare = z.string().max(5).regex(/^\d+$/).refine((value) => Number(value) <= 10_000).transform(Number);
+/**
+ * One window of a coin's flow, as the reader sends it (blast-infra docs/api.md `coin_stats`): the tape sums,
+ * the launch curve's `net_quote_flow`, `buyers` and `sellers` (null without a curve), and `buy_quote` and
+ * `sell_quote` in quote atoms. Quote is not USD: in USD an amount is amount × `quote_usd.price` ×
+ * 10^(`quote_usd.expo` − `quote_decimals`).
+ */
+const coinStatsFlowSchema = z.object({
+  volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count,
+  net_quote_flow: decimal, buyers: count, sellers: count, buy_quote: decimal, sell_quote: decimal,
+  change_bps: signedAtomicSchema.max(80).nullable(),
+}).partial().nullable();
+const coinStatsHealthSchema = z.object({
+  holders: count, top10_bps: bpsShare.nullable(), dev_bps: bpsShare.nullable(), dev_sold: z.boolean().nullable(), sniper_bps: bpsShare.nullable(),
+  reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
+}).partial().nullable();
 /**
  * `coin_stats` (protocol.md section 4): a coin's numbers after a checkpoint. State, not log:
  * the latest wins, it is never replayed, and the relay sends it outside the cursor order.
@@ -138,6 +159,10 @@ export const coinStatsFrameSchema = z.object({
   holders: count,
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
+  /** Per-window flow (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
+  windows: z.object({ "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema }).partial().nullable().optional().catch(undefined),
+  /** Holder health (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
+  health: coinStatsHealthSchema.optional().catch(undefined),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
 export const displayPriceSnapshotSchema = z.object({

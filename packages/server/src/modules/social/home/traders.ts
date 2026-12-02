@@ -10,7 +10,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { readWalletHoldingsBatch, walletHoldingValue, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 
-import { HOME_TRADERS_DEFAULT_QUERY, HOME_TRADER_COINS, isHomeWindow, HOME_DEFAULT_WINDOW, type HomeTradersQuery, type HomeKind, type HomeTrader, type HomeTraderCoin, type HomeTraderPortfolio, type HomeTraderHolding, hasPublicPnl, type HomeTradersPage, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TRADERS_DEFAULT_QUERY, HOME_TRADER_COINS, isHomeV1Window, HOME_DEFAULT_WINDOW, type HomeTradersQuery, type HomeKind, type HomeTrader, type HomeTraderCoin, type HomeTraderPortfolio, type HomeTraderHolding, hasPublicPnl, type HomeTradersPage, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { lifetimePnl, pnlAssetIds, readPnlAssets } from "@blast/server/modules/social/portfolio/pnl.ts";
@@ -191,7 +191,7 @@ export function traderCoinsOf(sides: readonly SideRow[], facts: ReadonlyMap<stri
 }
 
 /** Validated server pagination and literal, case-insensitive identity/wallet search. */
-export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & { window: HomeWindow } {
+export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & { window: HomeV1Window } {
   for (const key of ["window", "search", "page", "limit"]) {
     socialSingle(params, key);
   }
@@ -199,14 +199,14 @@ export function parseTradersQuery(params: URLSearchParams): HomeTradersQuery & {
   const search = (params.get("search") ?? "").trim();
   const page = params.get("page") ?? "1";
   const limit = params.get("limit") ?? String(HOME_TRADERS_DEFAULT_QUERY.limit);
-  if (!isHomeWindow(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
+  if (!isHomeV1Window(window)) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
   socialParameter(z.string().max(128), search, "search");
   socialParameter(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.number().int()), page, "page");
   socialParameter(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.number().max(50)), limit, "limit");
   return { window, search, page: Number(page), limit: Number(limit) };
 }
 
-export async function readHomeTraders(db: ReadableDatabase, window: HomeWindow, context: HomeTradersContext, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
+export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window, context: HomeTradersContext, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
   const step = readSteps("home_traders", { window });
   const [bounds, asOf, accounts] = await Promise.all([
     step("bounds", () => readHomeBounds(db, context.nowMs)),
