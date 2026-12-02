@@ -2,7 +2,7 @@
 
 import { personName } from "@blast/core/web/format.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -18,14 +18,20 @@ import { PresaleCover } from "./PresaleCover";
 import type { ViewerPresales } from "./presales-client";
 import styles from "./FeaturedPresales.module.css";
 import { SolidActivity, type SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { useSeedHeld } from "#web/components/shared-copy/SharedCopy.tsx";
 
 const CLOSING_SOON_MS = 24 * 60 * 60 * 1000;
 
-/** The hero's kicker: where the sale stands, then how full it is once it is open (left out without a target). */
-function kicker(sale: SocialPresaleSummary, now: number, percentage: string | null): string {
-  if (sale.phase === "pending") return sale.interested > 0 ? `Upcoming · ${sale.interested.toLocaleString("en-US")} interested` : "Upcoming";
+/** The slide's stage, and its seeded figure held apart so an old shared copy keeps the stage word (shared-copy.ts). */
+function kicker(sale: SocialPresaleSummary, now: number, percentage: string | null): ReactNode {
+  if (sale.phase === "pending") return sale.interested > 0 ? <>Upcoming · <span data-seed-num>{sale.interested.toLocaleString("en-US")} interested</span></> : "Upcoming";
   const stage = sale.end_ms - now <= CLOSING_SOON_MS ? "Closing soon" : "Live";
-  return percentage === null ? stage : `${stage} · ${percentage} filled`;
+  return percentage === null ? stage : <>{stage} · <span data-seed-num>{percentage} filled</span></>;
+}
+
+/** The hidden description repeats the seeded raise and backers, so a held seed drops it until its live read. */
+function describedBy(id: string, held: boolean, followed: boolean): string | undefined {
+  return [held ? null : `${id}-funding`, followed ? `${id}-social` : null].filter(Boolean).join(" ") || undefined;
 }
 
 /** Up to three followed backers as decorative faces, with who they are in words ("kenji and 11 people you follow are in"). */
@@ -44,10 +50,12 @@ function FollowedBackers({ id, sale, viewer }: Readonly<{ id: string; sale: Soci
 }
 
 /** The link names the sale and describes its raise, deadline and backers. */
-export function FeaturedSale({ sale, now, viewer, className, timing, commitment }: Readonly<{
+export function FeaturedSale({ sale, now, viewer, className, timing, commitment, seeded }: Readonly<{
   sale: SocialPresaleSummary; now: number; viewer: ViewerPresales | null; className?: string;
   timing?: Readonly<{ pending: boolean; asOf?: number }>;
   commitment?: SolidCue;
+  /** True while this slide still shows its section's server seed (`data-seed`). */
+  seeded?: boolean;
 }>) {
   const funding = catalogFunding(sale);
   const countdown = catalogCountdown(sale, now);
@@ -55,13 +63,14 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const id = useId();
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
+  const described = describedBy(id, useSeedHeld() && seeded === true, followed);
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
   const fundingTiming = timing && {
     "data-timing-state": timing.pending ? "pending" : "settled",
     "data-timing-as-of": timing.asOf,
     "data-timing-max-age-ms": WORKLOAD_ROUTES.market.maxLagMs,
   };
-  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
+  return <Link aria-describedby={described} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>
@@ -76,7 +85,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
       <FollowedBackers id={`${id}-social`} sale={sale} viewer={viewer} />
       <span className={styles.funding} {...fundingTiming}>
         <CoinMark coin={coin} size={28} />
-        <b>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
+        <b data-seed-num>{funding.committedAmount} {sale.quote_symbol}</b>{" "}
         <span className={styles.muted}>of {funding.targetAmount} {sale.quote_symbol}</span>
         <SolidActivity limitRestarts cue={commitment ?? null} />
       </span>

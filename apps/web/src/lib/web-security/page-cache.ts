@@ -44,17 +44,18 @@ export function pageCacheFamily(pathname: string): PageCacheFamily | null {
   return FAMILY_PATHS.find(([, pattern]) => pattern.test(pathname))?.[0] ?? null;
 }
 
-/**
- * The stored twin of a public address, or null while the family has none.
- * PR 2 adds the `/bonding` twin only, for the spike.
- */
-const TWINS: Readonly<Record<string, string>> = { "/bonding": `${SHARED_PAGE_PREFIX}/bonding` };
+/** The stored twin of a public address, or null while the family has none. `/` and `/feed` are one Home. */
+const TWINS: Readonly<Record<string, string>> = {
+  "/": `${SHARED_PAGE_PREFIX}/feed`,
+  "/feed": `${SHARED_PAGE_PREFIX}/feed`,
+  "/bonding": `${SHARED_PAGE_PREFIX}/bonding`,
+};
 
 export function sharedPageTwin(pathname: string): string | null {
   return TWINS[pathname] ?? null;
 }
 
-/** The public address of a twin path, or null when the path is no twin. */
+/** A public address of a twin path (the first, for Home's two), or null when the path is no twin. */
 export function sharedPagePublicPath(pathname: string): string | null {
   return Object.entries(TWINS).find(([, twin]) => twin === pathname)?.[0] ?? null;
 }

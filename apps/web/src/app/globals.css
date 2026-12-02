@@ -120,9 +120,9 @@ a:has(> [data-pending="link"]) {
 /*
  * A shared copy older than a minute holds the space of every seeded number
  * until its live read lands (shared-copy.ts): inside a `[data-seed]`
- * container, each number (`.num`), progress bar, and figure marked
- * `data-seed-num`.
+ * container, each number (`.num`), progress bar (`<progress>` or
+ * `role="progressbar"`), and figure marked `data-seed-num`.
  */
-:root[data-seed-stale] [data-seed] :is(.num, progress, [data-seed-num]) {
+:root[data-seed-stale] [data-seed] :is(.num, progress, [role="progressbar"], [data-seed-num]) {
   visibility: hidden;
 }

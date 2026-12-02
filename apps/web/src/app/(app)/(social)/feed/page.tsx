@@ -6,11 +6,10 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { CoinHome } from "#web/components/social/coin-home/CoinHome.tsx";
+import { loadHome, type HomeReaders } from "#web/components/social/coin-home/home-load.ts";
 import { HOME_ROWS_COOKIE, parseHomeRows } from "#web/components/social/coin-home/home-rows.ts";
-import { HOME_SECTIONS_COOKIE, isHomeSectionShown, parseHomeSections, type HomeSectionPrefs } from "#web/components/social/coin-home/home-sections.ts";
-import { discoverQueryOf, viewStateOf, type HomeViewState } from "#web/components/social/coin-home/home-state.ts";
-import { recordMetric } from "@blast/core/lib/metrics.ts";
-import { HOME_DEFAULT_WINDOW } from "@blast/core/web/contracts/home.ts";
+import { HOME_SECTIONS_COOKIE, parseHomeSections } from "#web/components/social/coin-home/home-sections.ts";
+import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { readBondingHeroFromBackend } from "#web/lib/backend-api/bonding.ts";
 import { readFeaturedPresalesFromBackend } from "#web/lib/backend-api/presales.ts";
@@ -22,28 +21,13 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 }
 
 const requestNow = cache((): number => Date.now());
-const coinsPending = Symbol("coins pending");
-
-const failed = (read: string) => () => { recordMetric("social.home", { outcome: "error", read }); return null; };
-
-/** Start visible reads together. Only the launch highlights gate the first paint. */
-async function loadHome(state: HomeViewState, sections: HomeSectionPrefs, rows: number) {
-  await connection();
-  const shown = (key: Parameters<typeof isHomeSectionShown>[1]) => isHomeSectionShown(sections, key);
-  const coins = shown("coins") && state.source === "discover" ? readHomeFromBackend(discoverQueryOf(state, rows)).catch(failed("discover")) : null;
-  const traders = shown("traders") ? readHomeTradersFromBackend(HOME_DEFAULT_WINDOW).catch(failed("traders")) : null;
-  const posts = shown("posts") ? readFeedPageFromBackend().catch(failed("posts")) : null;
-  // Once the highlights land, a ready coins result can paint directly; an unfinished read streams into the card.
-  const [pinnedPresales, pinnedCurves, initial] = await Promise.all([
-    readFeaturedPresalesFromBackend().catch(failed("pinned-presales")),
-    readBondingHeroFromBackend().then((seed) => seed ?? failed("pinned-curves")(), failed("pinned-curves")),
-  ]).then(async ([presales, curves]) => [presales, curves, await Promise.race([coins, coinsPending] as const)] as const);
-  return {
-    coins: initial === coinsPending ? coins : initial,
-    traders, posts,
-    pinned: { presales: pinnedPresales, curves: pinnedCurves, seed: crypto.randomUUID() },
-  };
-}
+const readers: HomeReaders = {
+  coins: (query) => readHomeFromBackend(query),
+  traders: (window) => readHomeTradersFromBackend(window),
+  posts: () => readFeedPageFromBackend(),
+  presales: readFeaturedPresalesFromBackend,
+  curves: readBondingHeroFromBackend,
+};
 
 /**
  * `/` while the social feed is on (an internal rewrite): the coin-centred
@@ -65,7 +49,8 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   const jar = await cookies();
   const sections = parseHomeSections(jar.get(HOME_SECTIONS_COOKIE)?.value);
   const rows = parseHomeRows(jar.get(HOME_ROWS_COOKIE)?.value);
-  const loaded = await loadHome(state, sections, rows);
+  await connection();
+  const loaded = await loadHome(readers, state, sections, rows);
   return (
     <CoinHome
       initial={loaded.coins}

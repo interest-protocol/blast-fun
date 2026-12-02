@@ -15,7 +15,7 @@ import styles from "./PinnedLaunches.module.css";
 import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useSeededQuery } from "#web/lib/query/seed.ts";
+import { stillSeed, useSeededQuery } from "#web/lib/query/seed.ts";
 
 import { bondingCatalogQuery, bondingFeaturedQuery, closestLiveCurve, closestLiveCurveQuery, discoveryTimingPending, pageOf } from "../bonding/bonding-client.ts";
 import { FeaturedCurve } from "../bonding/FeaturedCurve.tsx";
@@ -47,6 +47,12 @@ function useClosestLiveCurve(featured: DiscoveryResponse | undefined, featuredPe
   };
 }
 
+/** Either read still shows its server seed (an old shared copy holds those numbers until the live reads). */
+function pinsSeeded(presales: Readonly<{ dataUpdatedAt: number }>, seededPresales: unknown, curves: Readonly<{ dataUpdatedAt: number }>,
+  seededCurves: Readonly<{ answer: unknown; nowMs?: number }> | null, nowMs: number): true | undefined {
+  return stillSeed(presales, seededPresales, nowMs) ?? stillSeed(curves, seededCurves?.answer, seededCurves?.nowMs ?? nowMs);
+}
+
 export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPresales = null, curves: seededCurves = null }: Readonly<{
   now: number;
   /** When the server read the seeds. */
@@ -72,16 +78,17 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
   const presalesPending = !presales.data || presales.isError || presales.isStale;
+  const seeded = pinsSeeded(presales, seededPresales, curves, seededCurves, nowMs);
   const fundingAsOf = presales.data?.asOfMs;
   const fundingTiming = { pending: presalesPending || fundingAsOf === undefined, asOf: fundingAsOf };
   const waiting = closestPending || presalesPending || curvesPending;
   if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
-    <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
+    <section aria-label="Launch highlights" data-seed={seeded} className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {
-            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} commitment={commitments.get(slide.sale.presale_id)} viewer={null} timing={fundingTiming} />;
+            return <FeaturedSale className={styles.sale} key={slide.id} now={now} sale={slide.sale} commitment={commitments.get(slide.sale.presale_id)} viewer={null} timing={fundingTiming} seeded={seeded} />;
           }
           const { row } = slide;
           const featured = row !== closestCurve;

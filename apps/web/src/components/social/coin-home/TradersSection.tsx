@@ -15,7 +15,7 @@ import clsx from "clsx";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useSeededQuery } from "#web/lib/query/seed.ts";
+import { stillSeed, useSeededQuery } from "#web/lib/query/seed.ts";
 import { useWalletSearchSubmit, WALLET_SEARCH_MAX_LENGTH } from "#web/lib/wallet-search.ts";
 import { HOME_DEFAULT_WINDOW, hasPublicPnl, type HomeTradersQuery, type HomeTrader, type HomeTraderHolding, type HomeTradersPage, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
@@ -31,7 +31,7 @@ import { countWords } from "@blast/core/web/format.ts";
 import { useTablePage } from "./use-table-pagination";
 
 function HoldingIdentity({ holding, share = false }: Readonly<{ holding: HomeTraderHolding; share?: boolean }>) {
-  return <Link className={styles.holdingIdentity} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent}>{shareText(holding.share_bps)}</small> : null}</Link>;
+  return <Link className={styles.holdingIdentity} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent} data-seed-num>{shareText(holding.share_bps)}</small> : null}</Link>;
 }
 
 function Pnl({ value, private: hidden = false, full = false }: Readonly<{ value: string | null; private?: boolean; full?: boolean }>) {
@@ -47,7 +47,7 @@ function Holdings({ trader }: Readonly<{ trader: HomeTrader }>) {
   return <div>
     <div className={styles.holdingHead}><span>Token / amount</span><span>{trader.holdings.some((holding) => holding.value_usd !== null) ? "Value · USD" : null}</span><span>{trader.holdings.some((holding) => holding.share_bps !== null) ? <MetricHelp why="Share of priced Blast launch tokens held for trading.">Holdings share</MetricHelp> : null}</span><span>{!(trader.performance_public ?? trader.portfolio.public) || trader.holdings.some((holding) => holding.pnl_usd !== null) ? "Unrealized PnL" : null}</span></div>
     {trader.holdings.slice(0, 10).map((holding) => <div className={styles.holdingRow} key={holding.launch_id ?? holding.presale_id}>
-      <div><HoldingIdentity holding={holding} /><span className={styles.holdingAmount}>{coinFigure(holding.balance, holding.symbol, holding.decimals, 4)}</span></div>
+      <div><HoldingIdentity holding={holding} /><span className={styles.holdingAmount} data-seed-num>{coinFigure(holding.balance, holding.symbol, holding.decimals, 4)}</span></div>
       <span className="num">{portfolioText(holding.value_usd, holding.balance)}</span>
       <span className="num">{shareText(holding.share_bps)}</span>
       <span><Pnl value={holding.pnl_usd} private={!(trader.performance_public ?? trader.portfolio.public)} /></span>
@@ -91,7 +91,8 @@ type TraderReadProps = Readonly<{ initial: HomeTradersPage | null; initialMs: nu
 
 function useTraderRead({ initial, initialMs }: TraderReadProps, selection: HomeTradersQuery) {
   const seed = initial?.search === selection.search && initial.page === selection.page && initial.limit === selection.limit ? initial : null;
-  return useSeededQuery(tradersQuery(HOME_DEFAULT_WINDOW, selection), seed, initialMs, useAppQueryClient());
+  const query = useSeededQuery(tradersQuery(HOME_DEFAULT_WINDOW, selection), seed, initialMs, useAppQueryClient());
+  return { ...query, seeded: stillSeed(query, seed, initialMs) };
 }
 
 function TraderList({ traders, globalTotal, search, open, onToggle }: Readonly<{
@@ -189,7 +190,7 @@ export function TradersSection(props: TraderReadProps & Readonly<{ nowMs: number
       {traderCount(query.data, query.isError)}
     </div>
     <TableCard {...traderTiming(query, issue !== null)}>
-      {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending}>
+      {issue ? <EmptyState role="alert" title={<DiagnosticText message={issue.message} />} action={issue.retry ? <Button onClick={issue.retry} size="sm">Try again</Button> : null} /> : <div aria-busy={query.isFetching || pending} data-seed={query.seeded}>
         <TraderContent data={query.data} error={query.isError} rows={pagination.rows} open={open}
           onToggle={(key) => setOpen((current) => current === key ? null : key)} onRetry={() => void query.refetch()} />
       </div>}

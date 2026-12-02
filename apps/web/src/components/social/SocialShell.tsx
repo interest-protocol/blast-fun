@@ -2,7 +2,7 @@
 
 import { NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { useMemo, type ReactNode } from "react";
 
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
@@ -75,7 +75,7 @@ function SocialShellContent({
   presaleDeployed = false,
   children,
 }: SocialShellProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   useListTraversal(isHomePath);
   const viewer = useSocialViewer();
   const { account, status, refresh: refreshAccount } = useSocialAccount();

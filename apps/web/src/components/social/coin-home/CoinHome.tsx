@@ -1,7 +1,8 @@
 "use client";
 
 import { canonicalHomePath } from "#web/components/blast-ui/nav.ts";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { HOME_SOURCES, HOME_TRADERS_LIMIT, type HomeCoinsPage, type HomeQuery, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
@@ -62,7 +63,7 @@ function replaceViewUrl(url: string | URL): void {
 /** The URL owns the view. After hydration, a plain Home visit can use the saved filters. */
 function useViewState(initial: HomeViewState): readonly [HomeViewState, (next: HomeViewState) => void] {
   const params = useSearchParams();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const state = useMemo(() => (params === null ? initial : viewStateOf(new URLSearchParams(params.toString()))), [params, initial]);
   const controlsUrl = useRef<string | null>(null);
   useEffect(() => {
@@ -207,7 +208,7 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
   const specs: Readonly<Record<HomeSectionKey, SectionSpec>> = {
     posts: { children: (
       <Suspense fallback={<HomePending rows={3} />}>
-        <HomeRead read={posts}>{(data) => <PostsSection initial={data} nowMs={now} />}</HomeRead>
+        <HomeRead read={posts}>{(data) => <PostsSection initial={data} seededAt={nowMs} nowMs={now} />}</HomeRead>
       </Suspense>
     ) },
     coins: {

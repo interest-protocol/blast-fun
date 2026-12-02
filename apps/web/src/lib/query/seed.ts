@@ -25,6 +25,14 @@ export function useSeededQuery<TData, TKey extends QueryKey>(
   ) as UseQueryResult<TData, Error>;
 }
 
+/**
+ * `true` while a query still shows the server's seed read at `seedAt` (for a `data-seed` attribute: an old shared
+ * copy holds those numbers until the live read, shared-copy.ts); `undefined` once it was re-read or had no seed.
+ */
+export function stillSeed(query: Readonly<{ dataUpdatedAt: number }>, seed: unknown, seedAt: number | undefined): true | undefined {
+  return (seed !== null && seed !== undefined && query.dataUpdatedAt === seedAt) || undefined;
+}
+
 /** A read as the app's components have always taken it: loading, ready, error, or none (not asked for). */
 export type Loadable<T> = Readonly<{ status: "loading" }> | Readonly<{ status: "ready"; value: T }> | Readonly<{ status: "error"; message?: string }> | Readonly<{ status: "none" }>;
 
