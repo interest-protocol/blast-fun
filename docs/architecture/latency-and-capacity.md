@@ -101,13 +101,22 @@ buffer near 384 KiB per stuck tab: 512 stuck tabs would then hold about 192 MiB,
 and the process would peak near 330 MiB, still under the starter plan's 512 MB.
 After deploy, `ss -tmi` on a hints instance shows the real MSS and buffer.
 
-The chosen fleet is **14 hints processes on the starter plan (0.5 CPU, 512 MB)
-at 1,024 streams each** (`BLAST_BACKEND_MAX_HINT_STREAMS=1024`), at 80%
-utilization: 13 × 1,024 × 0.8 = 10,649 streams after one process fails, against
-10,000 tabs plus the 20-stream legacy reserve. At its cap a process uses about
-half its CPU quota and a quarter of its memory, so CPU is the tighter bound. If
-live CPU or memory stays above 70% of the plan, move to a larger plan before
-raising the cap: an OOM kill drops every tab on that process. Fourteen processes hold 14 infra sockets and 28 quota/replay Redis clients.
+Production stays at **7 hints processes on the starter plan at 512 streams
+each** until real use needs more (Jose, 2026-12-02: no extra spend before the
+need): 6 × 512 × 0.8 = 2,457 streams after one process fails. Grow in this
+order, each step only when `backend.live_sockets` shows the need:
+
+1. Raise `BLAST_BACKEND_MAX_HINT_STREAMS` to 1,024 on the same 7 processes (no
+   cost; measured above): 6 × 1,024 × 0.8 = 4,915 streams after one failure.
+2. Add starter processes: 10,000 tabs needs 14 at 1,024
+   (13 × 1,024 × 0.8 = 10,649), plus the 20-stream legacy reserve.
+
+Each step changes the cap, `hints.replicas`/`hints.maxHintStreams` in
+`BLAST_BACKEND_FLEET_CONFIG` on both services, and the instance count together;
+a cap that differs from the envelope stops new processes at startup. At 1,024 a
+process uses about half its CPU quota and a quarter of its memory, so CPU is
+the tighter bound. If live CPU or memory stays above 70% of the plan, move to a
+larger plan before raising the cap: an OOM kill drops every tab on that process.
 Render autoscaling is not used: it scales on CPU or memory, and a process
 reaches its stream cap at about half its CPU, so it would not add instances when
 sockets run out.
@@ -127,9 +136,9 @@ more than 64 distinct pools whenever traffic spreads over many coins. This limit
 predates this sizing and is unmeasured at 10,000 tabs; the topic tables belong to
 the stream relay's own work and are not changed here.
 
-Not measured: losing one process drops up to 1,024 tabs, which reconnect to the
+Not measured: losing one process drops all its tabs (up to its cap), which reconnect to the
 others and mint new tickets at once; during a deploy old and new processes
-overlap, so up to 28 reader sockets and 56 Redis clients are open together and
+overlap, so up to twice the reader sockets and Redis clients (14 and 28 at 7 processes) are open together and
 the reader's fan-out doubles for that window.
 
 Loopback has no proxy, TLS or real network; Render's edge and the reader's
