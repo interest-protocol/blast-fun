@@ -231,3 +231,74 @@ test("coin stats held during an unchanged resume reach connected browsers once i
   sockets[1]!.receive(snapshot(POOL, 20));
   assert.deepEqual(browser.events.slice(before).map(({ event, data }) => [event, data.holders]), [["stats", 250]], "no new fence, only the held stats");
 });
+
+const tradeRow = (pool: string, checkpoint: number) => ({
+  cursor: `${checkpoint}:1:1:0`, checkpoint, timestamp_ms: checkpoint * 1_000, pool_key: pool,
+  side: "buy", kind: "buy", price: "0.000001", quote_amount: "100", meme_amount: "123", volume_usd: "1.25",
+});
+const trade = (pool: string, checkpoint: number) => ({ type: "trade", ...envelope(checkpoint, `${checkpoint}:1:1:0`), trade: tradeRow(pool, checkpoint) });
+/** A snapshot whose cursor is `cursor` (the reader's last message) and whose recent trades are `trades`, newest first. */
+const snapshotAt = (pool: string, checkpoint: number, cursor: string, trades: number[]) =>
+  ({ type: "snapshot", topic: `pool:${pool}`, ...envelope(checkpoint, cursor), trades: trades.map((cp) => tradeRow(pool, cp)) });
+const lastStatus = (client: { events: { event: string; data: Record<string, unknown> }[] }) =>
+  client.events.filter(({ event }) => event === "status").at(-1)?.data;
+
+test("a stage change replayed while upstream was away is never skipped by a tape", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const browser = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(trade(POOL, 11));
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  const before = browser.events.length;
+  sockets[1]!.receive({ ...lifecycle(POOL, 12), replayed: true });
+  sockets[1]!.receive({ ...trade(POOL, 13), replayed: true });
+  sockets[1]!.receive({ type: "resume_complete", cursor: "13:1:1:0" });
+  sockets[1]!.receive(snapshotAt(POOL, 13, "13:1:1:0", [13, 11]));
+  const after = browser.events.slice(before);
+  assert.equal(after.some(({ event }) => event === "tape"), false, "the tape would skip the lifecycle at 12");
+  assert.deepEqual([lastStatus(browser)?.cursor, lastStatus(browser)?.tape_resumed], ["13:1:1:0", undefined]);
+});
+
+test("a browser waiting on an upstream resume gets a plain fence past a stage change it missed", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(trade(POOL, 11));
+  sockets[0]!.receive(lifecycle(POOL, 12));
+  sockets[0]!.drop();
+  // Opens while the relay resumes upstream: it waits for the pool's next fence.
+  const waiting = join(`pool=${POOL}`, { resume: new Map([[POOL, "11:1:1:0"]]) });
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  sockets[1]!.receive({ ...trade(POOL, 13), replayed: true });
+  sockets[1]!.receive({ type: "resume_complete", cursor: "13:1:1:0" });
+  sockets[1]!.receive(snapshotAt(POOL, 13, "13:1:1:0", [13, 11]));
+  assert.equal(waiting.events.some(({ event }) => event === "tape"), false, "the tape would skip the lifecycle at 12");
+  assert.deepEqual([lastStatus(waiting)?.cursor, lastStatus(waiting)?.tape_resumed], ["13:1:1:0", undefined]);
+});
+
+test("a snapshot cursor past the pool's newest trade still tape-resumes a cursor at that trade", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  // A snapshot's cursor is the reader's newest message on any pool, so it is usually past this pool's trades.
+  const browser = join(`pool=${POOL}`, { resume: new Map([[POOL, "11:1:1:0"]]) });
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshotAt(POOL, 12, "12:5:0:0", [11, 10]));
+  assert.deepEqual([lastStatus(browser)?.cursor, lastStatus(browser)?.tape_resumed], ["12:5:0:0", true], "the first fence resumes by tape");
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  hello(sockets[1]!);
+  const before = browser.events.length;
+  // A replayed candle close changes no stage: the chart re-reads history at the fence anyway.
+  sockets[1]!.receive({ type: "candle_closed", pool_key: POOL, interval: "1s", ...envelope(13, "13:2:0:0"), replayed: true });
+  sockets[1]!.receive({ type: "resume_complete", cursor: "13:2:0:0" });
+  sockets[1]!.receive(snapshotAt(POOL, 14, "14:5:0:0", [11, 10]));
+  const refence = browser.events.slice(before).filter(({ event }) => event === "status").at(-1)?.data;
+  assert.deepEqual([refence?.cursor, refence?.tape_resumed], ["14:5:0:0", true], "the re-fence after a drop resumes by tape");
+});
