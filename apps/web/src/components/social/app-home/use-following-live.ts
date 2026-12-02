@@ -31,7 +31,7 @@ export function usePoolStats(pools: readonly string[]): ReadonlyMap<string, Live
         stats: (frame) => {
           const at = statKey(frame.coin);
           latest.set(at, mergeStat(latest.get(at), frame));
-          timer ??= window.setTimeout(() => {
+          if (timer === null) timer = window.setTimeout(() => {
             timer = null;
             const batch = [...latest];
             setStats((current) => {

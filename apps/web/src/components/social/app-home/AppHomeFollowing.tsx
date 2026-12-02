@@ -14,7 +14,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
-import { publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { followingCoinsQuery, tradersQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
@@ -63,7 +63,9 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
     ...followingCoinsQuery(token ?? (async () => null), viewer.callsign ?? "", FOLLOWING_WINDOW, 1, FOLLOWING_READ_LIMIT, true),
     enabled,
   }, client);
-  const rows = useMemo(() => followingRows(read.data ? withoutTestCoins(read.data).coins : []).slice(0, FOLLOWING_ROWS), [read.data]);
+  // A placeholder is the last account's page (the key changes with the callsign): never show it as this one's.
+  const data = read.isPlaceholderData ? undefined : read.data;
+  const rows = useMemo(() => followingRows(data ? withoutTestCoins(data).coins : []).slice(0, FOLLOWING_ROWS), [data]);
   const nowMs = useNow(serverNowMs, 30_000);
 
   const [inView, observe] = useRowsInView();
@@ -74,12 +76,12 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
     if (!enabled) return <EmptyState action={<Button onClick={() => window.location.reload()} size="sm">Retry</Button>} listEmpty role="alert" title={ACCOUNT_UNAVAILABLE}>
-      <DiagnosticCode generic={ACCOUNT_UNAVAILABLE} message={ACCOUNT_UNAVAILABLE} />
+      <DiagnosticCode generic={ACCOUNT_UNAVAILABLE} message={diagnosticMessage(ACCOUNT_UNAVAILABLE, { code: "account_unavailable" })} />
     </EmptyState>;
-    if (read.isError && read.data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
+    if (read.isError && data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
       <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
     </EmptyState>;
-    if (read.data === undefined) return <FollowingSkeleton />;
+    if (data === undefined) return <FollowingSkeleton />;
     if (rows.length === 0) return <TopTraders empty={<EmptyState
       action={<Button onClick={onLaunches} size="sm" variant="primary">Launches</Button>} listEmpty title="Follow traders to see their coins"
     />} />;

@@ -34,6 +34,9 @@ export type AppHomeScreenProps = Readonly<{
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
   const [prefs, setPrefs] = useState(initialPrefs);
+  // The server clock paints the first panel; a panel opened later starts from the switch, not page load.
+  const [switchedAt, setSwitchedAt] = useState<number | null>(null);
+  const clock = switchedAt ?? nowMs;
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
   const ids = useId();
   const tab = prefs.tab;
@@ -42,7 +45,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     <div className={styles.tabs} data-tab={tab}>
       <div className={styles.track}>
         <Segmented
-          label="Home" onChange={(next: AppHomeTab) => save({ ...prefs, tab: next })} tabs value={tab}
+          label="Home" onChange={(next: AppHomeTab) => { setSwitchedAt(Date.now()); save({ ...prefs, tab: next }); }} tabs value={tab}
           options={APP_HOME_TABS.map((key) => [key, <span className={styles.word} key={key}>{TAB_WORD[key]}</span>] as const)}
           panelId={(key) => `${ids}-${key}`} tabId={(key) => `${ids}-tab-${key}`}
         />
@@ -51,8 +54,8 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     </div>
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
       {tab === "launches"
-        ? <AppHome initial={initial} nowMs={nowMs} onPrefs={save} prefs={prefs} trading={trading} />
-        : <AppHomeFollowing nowMs={nowMs} onLaunches={() => save({ ...prefs, tab: "launches" })} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
+        ? <AppHome initial={initial} nowMs={clock} onPrefs={save} prefs={prefs} trading={trading} />
+        : <AppHomeFollowing nowMs={clock} onLaunches={() => { setSwitchedAt(Date.now()); save({ ...prefs, tab: "launches" }); }} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
     </div>
   </div>;
 }
