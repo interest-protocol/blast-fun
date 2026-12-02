@@ -1970,3 +1970,70 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   arrived(current, fill(30, 1));
   assert.equal(deliveries.at(-1)?.fresh, "30:1:1:0");
 });
+
+test("Home lanes: one set names the lanes, a snapshot then deltas build each lane, and a gap reopens the socket", async () => {
+  const s = setup();
+  const views: [string, number, number][] = [];
+  const states: MarketStreamState[] = [];
+  const sub = s.hub.subscribe({
+    pools: [], homeLanes: ["new", "graduated"], expected: null,
+    listener: { state: (state) => states.push(state), homeLane: (lane, view) => views.push([lane, view.seq, view.coins.size]) },
+  });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true });
+  const sent = source.sets().at(-1)!;
+  assert.deepEqual((sent as unknown as { home_lanes: string[] }).home_lanes, ["new", "graduated"]);
+  source.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new", "graduated"] } });
+  const coin = (i: number) => ({
+    i, coin: `0x${(i + 1).toString(16).padStart(64, "0")}::c::C`, sym: `C${i}`, name: `C${i}`, dec: 9, x: "live", venue: "blast_curve", tr: true, born: 1,
+    pool: null, q: 0, cl: "live", s: { k: 0, t: 1, l: "live", m: "1.00", c: null, h: null, p: 1, w: {} },
+  });
+  const order = (ids: number[]) => ({ "5m": ids, "1h": ids, "6h": ids, "24h": ids });
+  source.emit("home_lane", { lane: "new", seq: 4, part: [0, 2], add: [coin(0)], order: order([0, 1]) });
+  assert.deepEqual(views, [], "a lane shows once whole");
+  source.emit("home_lane", { lane: "new", seq: 4, part: [1, 2], add: [coin(1)] });
+  source.emit("home_lane", { lane: "graduated", seq: 1, part: [0, 1], add: [], order: order([]) });
+  assert.equal(states.at(-1), "live");
+  source.emit("home_lane", { lane: "new", seq: 5, stat: [{ i: 1, k: 9, t: 2, l: "live", m: "2.00", c: null, h: 3, p: 5, w: {} }] });
+  source.emit("home_lane", { lane: "graduating", seq: 1, part: [0, 1], add: [], order: order([]) });
+  assert.deepEqual(views, [["new", 4, 2], ["graduated", 1, 0], ["new", 5, 2]], "a lane the socket does not hold is ignored");
+  // Lanes whose membership stopped are stale (Home shows its recovery read), and live again once it is back.
+  source.emit("status", { state: "stale", home_lanes: true });
+  assert.equal(states.at(-1), "stale");
+  source.emit("status", { state: "fresh", home_lanes: true });
+  assert.equal(states.at(-1), "live");
+  source.emit("home_lane", { lane: "new", seq: 7, drop: [0] });
+  assert.equal(s.sources.length, 1);
+  s.advance(RECONNECT_MIN_MS * 2);
+  assert.equal(s.sources.length, 2, "a gap reopens, and the new socket sends each lane whole");
+  sub.stop();
+});
+
+test("Home lanes on a relay without them: unavailable once the hello says so, then a hello with lanes leaves the pool fallback", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state) } });
+  await settle();
+  assert.equal(states.includes("unavailable"), false, "connecting is not unavailable");
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true });
+  assert.equal(states.at(-1), "unavailable");
+  assert.ok(s.source().sets().every((set) => !("home_lanes" in set)));
+  // Home's fallback: the rows in view stream on the pool path while the relay serves no lanes.
+  const fallback = s.hub.subscribe({ pools: [VENUE], expected: null, listener: { state: () => {} } });
+  await settle();
+  assert.deepEqual(s.source().sets().at(-1)?.pools, [VENUE]);
+  s.source().emit("error");
+  assert.equal(states.at(-1), "reconnecting", "a dropped socket reads as down, not unavailable");
+  s.advance(RECONNECT_MIN_MS * 2);
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(2), set: true, home_lanes: true });
+  const sent = source.sets().at(-1)!;
+  assert.deepEqual((sent as unknown as { home_lanes: string[] }).home_lanes, ["new"]);
+  assert.notEqual(states.at(-1), "unavailable", "lanes are back: Home leaves the fallback");
+  source.emit("set", { seq: sent.seq, ok: true, held: { pools: [VENUE], price_coins: [], presale: null, home_lanes: ["new"] } });
+  // Leaving the fallback stops its pool subscription: the next set names no pools.
+  fallback.stop();
+  await settle();
+  assert.deepEqual(source.sets().at(-1)?.pools, []);
+});

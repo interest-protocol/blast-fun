@@ -1,0 +1,341 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, type HomeLaneCoin, type HomeLanesSnapshot } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { MarketStreamRelay, type MarketSubscription, type RelaySocket } from "./stream-relay.ts";
+import { HomeLaneFeed, HomeLanes } from "./home-lanes.ts";
+
+const fingerprint = "a".repeat(64);
+const hex = (n: number) => n.toString(16).padStart(64, "0");
+const poolOf = (n: number) => `blast_curve:0x${hex(n + 100)}`;
+const coinOf = (n: number) => `0x${hex(n + 1)}::coin::COIN`;
+const provenance = (checkpoint: number) => ({
+  network: "mainnet", deployment_fingerprint: fingerprint, checkpoint,
+  timestamp_ms: checkpoint * 1_000, observed_ms: checkpoint * 1_000, lag_ms: 0,
+});
+const envelope = (checkpoint: number, cursor: string) => ({ checkpoint, timestamp_ms: checkpoint * 1_000, cursor, provenance: provenance(checkpoint) });
+const stats = (n: number, checkpoint: number, cap: string) => ({
+  type: "coin_stats", coin: coinOf(n), pool_key: poolOf(n), ...envelope(checkpoint, `${checkpoint}:0:9:0`),
+  market: { market_cap_usd: cap, change_24h_bps: "12" }, holders: 40, progress_bps: 1_200,
+});
+const laneCoin = (n: number, i: number): HomeLaneCoin => ({
+  i, coin: coinOf(n), sym: `C${n}`, name: `Coin ${n}`, dec: 9, x: "live", venue: "blast_curve", tr: true, born: 1_000 + n,
+  pool: poolOf(n), q: 0, cl: "live", s: { k: 0, t: 1, l: "live", m: "10.00", c: null, h: 1, p: 100, w: { "1h": ["5.00", null] } },
+});
+const lane = (ns: readonly number[]) => {
+  const ids = ns.map((_, i) => i);
+  return { coins: ns.map((n, i) => laneCoin(n, i)), order: { "5m": ids, "1h": ids, "6h": ids, "24h": ids } };
+};
+const membership = (revision: number, fresh: readonly number[]): HomeLanesSnapshot => ({
+  kind: "home_lanes", revision, clock_ms: 5_000, lanes: { new: lane(fresh), graduating: lane([50]), graduated: lane([90, 91]) },
+});
+
+class Socket implements RelaySocket {
+  sent: Record<string, unknown>[] = [];
+  onmessage: RelaySocket["onmessage"] = null;
+  onclose: RelaySocket["onclose"] = null;
+  onerror: RelaySocket["onerror"] = null;
+  send(text: string) { this.sent.push(JSON.parse(text)); }
+  close() {}
+  receive(frame: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(frame) } as Parameters<NonNullable<RelaySocket["onmessage"]>>[0]);
+  }
+}
+
+function harness() {
+  const sockets: Socket[] = [];
+  let listener: ((snapshot: HomeLanesSnapshot) => void) | undefined;
+  let staleness: ((stale: boolean) => void) | undefined;
+  const feed = { subscribe: (fn: typeof listener, onStale: typeof staleness) => { listener = fn; staleness = onStale; } } as unknown as HomeLaneFeed;
+  const relay = new MarketStreamRelay(() => {
+    sockets.push(new Socket());
+    return sockets.at(-1)!;
+  }, { network: "mainnet", deployment: fingerprint }, undefined, undefined, feed);
+  const join = () => {
+    const chunks: Uint8Array[] = [];
+    const result = relay.subscribe(new Request("https://frontend.test/api/launchpad/market/stream?activity=true"), {
+      send: (chunk) => { chunks.push(chunk); return true; },
+      close: () => {},
+    });
+    assert.ok(!(result instanceof Response));
+    const frames = (event: string) => chunks.map((chunk) => new TextDecoder().decode(chunk))
+      .filter((text) => text.startsWith(`event: ${event}\n`))
+      .map((text) => JSON.parse(text.slice(text.indexOf("data: ") + 6)));
+    return { chunks, frames, sub: result as MarketSubscription };
+  };
+  const hello = (socket: Socket) => {
+    socket.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+    socket.receive({ type: "pong", activity_checkpoint: 3 });
+  };
+  const topics = (socket: Socket, op: string) => socket.sent.filter((each) => each.op === op).flatMap((each) => each.topics as string[]);
+  return { relay, sockets, join, hello, topics, publish: (snapshot: HomeLanesSnapshot) => listener!(snapshot), stale: (value: boolean) => staleness!(value) };
+}
+
+test("tabs on a lane share one upstream topic per coin and the same encoded frames", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, topics, publish } = harness();
+  const a = join();
+  const b = join();
+  hello(sockets[0]!);
+  assert.equal(a.frames("hint")[0]?.home_lanes, true);
+  publish(membership(1, [1, 2, 3]));
+  a.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new", "graduating", "graduated"] });
+  b.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  // Every lane coin's pool, once, for both tabs.
+  assert.deepEqual(topics(sockets[0]!, "subscribe").filter((topic) => topic.startsWith("pool:")).toSorted(),
+    [1, 2, 3, 50, 90, 91].map((n) => `pool:${poolOf(n)}`).toSorted());
+  assert.equal(a.frames("home_lane").length, 3, "each lane whole at once");
+  assert.deepEqual(b.frames("home_lane").map((frame) => frame.lane), ["new"]);
+  const from = [a.chunks.length, b.chunks.length];
+  for (const [checkpoint, cap] of [[20, "11.00"], [21, "12.00"], [22, "13.00"]] as const) sockets[0]!.receive(stats(2, checkpoint, cap));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const sentA = a.chunks.slice(from[0]);
+  const sentB = b.chunks.slice(from[1]);
+  assert.equal(sentA.length, 1, "one frame per changed lane per flush");
+  assert.equal(sentA[0], sentB[0], "encoded once, sent to every tab");
+  const delta = a.frames("home_lane").at(-1);
+  assert.deepEqual(delta.stat.map((each: { i: number; m: string }) => [each.i, each.m]), [[1, "13.00"]], "latest wins");
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.equal(a.chunks.length, from[0]! + 1, "nothing changed, nothing sent");
+  a.sub.stop();
+  b.sub.stop();
+});
+
+test("the last tab leaving the lanes releases their pools upstream", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, topics, publish } = harness();
+  const keep = join();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const pool = `pool:${poolOf(1)}`;
+  assert.ok(topics(sockets[0]!, "subscribe").includes(pool));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null });
+  assert.ok(topics(sockets[0]!, "unsubscribe").includes(pool));
+  keep.sub.stop();
+});
+
+test("membership keeps ids, drops gone coins and keeps a launch the read predates", () => {
+  const pools: (readonly string[])[] = [];
+  const lanes = new HomeLanes((each) => pools.push(each));
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  lanes.apply(membership(1, [1, 2]));
+  lanes.flush();
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  assert.deepEqual(body(sent.at(-1)!).part, [0, 1]);
+  const launchId = `0x${hex(777)}`;
+  lanes.launches([{
+    launchId, coinType: coinOf(7), quoteType: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+    lifecycle: "live", name: "Seven", symbol: "SVN", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 10, partner: null,
+  }], 9_000);
+  lanes.flush();
+  const added = body(sent.at(-1)!);
+  assert.equal(added.add[0].sym, "SVN");
+  assert.deepEqual(added.order["1h"], [2, 0, 1]);
+  assert.ok(pools.at(-1)!.includes(`blast_curve:${launchId}`));
+  // The next read (older than the launch) lacks it and coin 1: the launch stays, coin 1 goes.
+  lanes.apply(membership(2, [2]));
+  lanes.flush();
+  const next = body(sent.at(-1)!);
+  assert.deepEqual(next.drop, [0]);
+  assert.deepEqual(next.order["1h"], [2, 1]);
+  lanes.stop();
+});
+
+test("launches while the read is late keep New at 20 coins and drop the rest", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  lanes.apply(membership(1, [1, 2]));
+  lanes.flush();
+  const launch = (n: number) => ({
+    launchId: `0x${hex(5_000 + n)}`, coinType: coinOf(5_000 + n), quoteType: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+    lifecycle: "live" as const, name: `L${n}`, symbol: `L${n}`, iconUrl: null, createdAtMs: 10_000 + n, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 10, partner: null,
+  });
+  for (let n = 0; n < 60; n++) lanes.launches([launch(n)], 10_000 + n);
+  lanes.flush();
+  const joined: string[] = [];
+  lanes.join("new", (bytes) => joined.push(new TextDecoder().decode(bytes)));
+  const snapshot = JSON.parse(joined[0]!.slice(joined[0]!.indexOf("data: ") + 6));
+  assert.deepEqual(snapshot.part, [0, 1], "one frame for a joiner");
+  // The 20 newest launches, plus the read's 2 coins until the next read leaves them out.
+  assert.equal(snapshot.add.length, 22);
+  assert.equal(snapshot.order["1h"].length, 20);
+  lanes.stop();
+});
+
+test("a launch before New loads, a launch at the same time and a newer read all reach New", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const launch = (n: number, createdAtMs: number) => ({
+    launchId: `0x${hex(8_000 + n)}`, coinType: coinOf(8_000 + n), quoteType: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+    lifecycle: "live" as const, name: `T${n}`, symbol: `T${n}`, iconUrl: null, createdAtMs, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 10, partner: null,
+  });
+  // The discovery page lands before the first membership: New replays it once it loads.
+  lanes.launches([launch(1, 20_000)], 20_000);
+  lanes.apply(membership(1, [1, 2]));
+  lanes.flush();
+  assert.ok(body(sent.at(-1)!).add.some((coin: HomeLaneCoin) => coin.sym === "T1"));
+  // A second launch in the same millisecond still joins; the first is not added twice.
+  lanes.launches([launch(1, 20_000), launch(2, 20_000)], 20_001);
+  lanes.flush();
+  assert.deepEqual(body(sent.at(-1)!).add.map((coin: HomeLaneCoin) => coin.sym), ["T2"]);
+  // Coin 1 streams a cap at t=1s; a read priced later (its pool no longer streams) replaces it.
+  lanes.stats(stats(1, 1, "100.00"));
+  lanes.flush();
+  const later = membership(2, [1, 2]);
+  const read = later.lanes.new.coins[0]!;
+  later.lanes.new.coins[0] = { ...read, s: { ...read.s, t: 4_000, m: "120.00" } };
+  lanes.apply(later);
+  lanes.flush();
+  const stat = body(sent.at(-1)!).stat.find((each: { m: string }) => each.m === "120.00");
+  assert.ok(stat, "the newer read's cap is sent");
+  assert.equal(stat.k, 1, "under the streamed checkpoint, so a tab's merge takes it");
+  // A read with no price time (its `t` is the clock) never steps a streamed coin back.
+  lanes.stats(stats(1, 9, "130.00"));
+  lanes.flush();
+  const unpriced = membership(3, [1, 2]);
+  const bare = unpriced.lanes.new.coins[0]!;
+  unpriced.lanes.new.coins[0] = { ...bare, s: { ...bare.s, t: unpriced.clock_ms + 50_000, m: "1.00", p: 5 } };
+  lanes.apply({ ...unpriced, clock_ms: unpriced.clock_ms + 50_000 });
+  lanes.flush();
+  assert.ok(!sent.at(-1)!.includes("\"m\":\"1.00\""), "the clock-timed read does not replace the streamed cap");
+  assert.ok(!sent.at(-1)!.includes("\"p\":5,"), "nor steps progress back");
+  lanes.stop();
+});
+
+test("the feed takes a newer clock after the revision starts over", async () => {
+  let value = JSON.stringify(membership(9, [1]));
+  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 5);
+  const seen: number[] = [];
+  feed.subscribe((snapshot) => seen.push(snapshot.revision));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  await settle();
+  value = JSON.stringify({ ...membership(2, [2]), clock_ms: 4_000 });
+  await settle();
+  value = JSON.stringify({ ...membership(1, [3]), clock_ms: 6_000 });
+  await settle();
+  feed.stop();
+  assert.deepEqual(seen, [9, 1], "an older clock with a lower revision is ignored; a newer clock is taken");
+});
+
+test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the lanes, and hear it end", async (t) => {
+  let value: string | null = JSON.stringify(membership(1, [1]));
+  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 5);
+  const seen: boolean[] = [];
+  feed.subscribe(() => {}, (stale) => seen.push(stale));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  await settle();
+  value = null;
+  await settle();
+  value = JSON.stringify(membership(2, [1]));
+  await settle();
+  feed.stop();
+  assert.deepEqual(seen, [true, false], "stale while the key is gone, fresh once it is back");
+
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, stale } = harness();
+  const lane = join();
+  const other = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  lane.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  stale(true);
+  stale(false);
+  const lanesStatus = (tab: ReturnType<typeof join>) => tab.frames("status").filter((each) => each.home_lanes === true).map((each) => each.state);
+  assert.deepEqual(lanesStatus(lane), ["fresh", "stale", "fresh"]);
+  assert.deepEqual(lanesStatus(other), [], "a tab off the lanes hears nothing");
+  stale(true);
+  const late = join();
+  late.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["graduated"] });
+  assert.deepEqual(lanesStatus(late), ["stale"], "a tab joining stale lanes hears it at once");
+  for (const tab of [lane, other, late]) tab.sub.stop();
+});
+
+test("a socket swapping pools on a full table keeps the topics within budget; lanes take only what is left", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const tabs = Array.from({ length: 8 }, () => join());
+  const lane = join();
+  hello(sockets[0]!);
+  const held = () => {
+    const topics = new Set<string>();
+    for (const sent of sockets[0]!.sent) for (const topic of (sent.topics as string[] | undefined) ?? []) {
+      if (!topic.startsWith("pool:")) continue;
+      if (sent.op === "subscribe") topics.add(topic);
+      if (sent.op === "unsubscribe") topics.delete(topic);
+    }
+    return topics;
+  };
+  const pools = (from: number) => Array.from({ length: 24 }, (_, i) => poolOf(1_000 + from + i));
+  tabs.forEach((tab, n) => tab.sub.set({ pools: pools(n * 24), priceCoins: [], presale: null }));
+  assert.equal(held().size, 192, "the table is full");
+  publish(membership(1, Array.from({ length: 20 }, (_, n) => n + 1)));
+  lane.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  assert.equal(held().size, 192, "the lanes wait for room");
+  // The socket's own pools leave, and its new ones take their place before any lane pool.
+  tabs[0]!.sub.set({ pools: pools(500), priceCoins: [], presale: null });
+  assert.equal(held().size, 192);
+  for (const pool of pools(500)) assert.ok(held().has(`pool:${pool}`));
+  // A socket that leaves frees room for the lanes, still within budget.
+  tabs[1]!.sub.stop();
+  assert.equal(held().size, 168 + 23, "the lanes' 23 pools fit in the freed 24");
+  assert.ok(held().has(`pool:${poolOf(1)}`), "a lane pool took a freed topic");
+  for (const tab of [lane, ...tabs]) tab.sub.stop();
+});
+
+test("lanes that want every pool take at most 96 of the 192 topics; coin pages keep the other 96", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  assert.equal(MARKET_STREAM_BUDGET.maxTopics, 192);
+  assert.equal(HOME_LANE_MAX_POOLS, 96);
+  const lanes = join();
+  hello(sockets[0]!);
+  const held = () => {
+    const topics = new Set<string>();
+    for (const sent of sockets[0]!.sent) for (const topic of (sent.topics as string[] | undefined) ?? []) {
+      if (!topic.startsWith("pool:")) continue;
+      if (sent.op === "subscribe") topics.add(topic);
+      if (sent.op === "unsubscribe") topics.delete(topic);
+    }
+    return topics;
+  };
+  // Each window ranks a different 20 of a lane's 80 coins: 240 pools wanted in all.
+  const many = (from: number) => {
+    const ns = Array.from({ length: 80 }, (_, n) => from + n);
+    const top = (window: number) => Array.from({ length: 20 }, (_, i) => window * 20 + i);
+    return { coins: ns.map((n, i) => laneCoin(n, i)), order: { "5m": top(0), "1h": top(1), "6h": top(2), "24h": top(3) } };
+  };
+  publish({ kind: "home_lanes", revision: 1, clock_ms: 5_000, lanes: { new: many(1), graduating: many(1_001), graduated: many(2_001) } });
+  lanes.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new", "graduating", "graduated"] });
+  assert.equal(held().size, HOME_LANE_MAX_POOLS, "the lanes stop at their cap");
+  // Four coin-page tabs at the per-socket ceiling (24 pools each) all fit beside them.
+  const pages = Array.from({ length: 4 }, (_, n) => {
+    const tab = join();
+    tab.sub.set({ pools: Array.from({ length: 24 }, (_, i) => poolOf(5_000 + n * 24 + i)), priceCoins: [], presale: null });
+    return tab;
+  });
+  assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics, "96 lane pools and 96 coin-page pools");
+  for (let i = 0; i < 96; i += 1) assert.ok(held().has(`pool:${poolOf(5_000 + i)}`), "every coin-page pool is held");
+  // A fifth coin page on a full table takes its pools from the lanes' worst ranked, not a refusal.
+  const fifth = join();
+  const fifthPools = Array.from({ length: 24 }, (_, i) => poolOf(6_000 + i));
+  fifth.sub.set({ pools: fifthPools, priceCoins: [], presale: null });
+  assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
+  for (const pool of fifthPools) assert.ok(held().has(`pool:${pool}`), "the coin page got every pool");
+  assert.ok(held().has(`pool:${poolOf(1)}`), "the best ranked lane pool stays");
+  // When it leaves, the lanes take the room back.
+  fifth.sub.stop();
+  assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
+  assert.ok(!fifthPools.some((pool) => held().has(`pool:${pool}`)));
+  for (const tab of [lanes, ...pages]) tab.sub.stop();
+});

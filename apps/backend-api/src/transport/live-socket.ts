@@ -15,6 +15,10 @@ import {
   marketStreamPriceCoins,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import {
+  APP_HOME_COLUMNS,
+  type AppHomeColumn,
+} from "@blast/core/modules/social/contracts/app-home.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
@@ -132,6 +136,8 @@ export type LiveSocketOptions = Readonly<{
   /** Public rank remains in the publisher namespace and is exposed to selected trusted sites. */
   homeRank?: HomeRankFeed;
   homeRankSiteOrigins?: readonly string[];
+  /** The relay serves the app Home lanes (`home_lanes` in a `set`); otherwise a request for them is ignored. */
+  homeLanes?: boolean;
   /** Drain closes sockets at random moments within this window. */
   drainMs?: number;
 }>;
@@ -158,6 +164,7 @@ export type LiveSocketData = {
   presale: string | null;
   discovery?: boolean;
   homeRank?: boolean;
+  homeLanes?: readonly AppHomeColumn[];
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -242,9 +249,35 @@ function liveSocketQueryForSite(url: URL, rankAllowed: boolean): Query {
   return liveSocketQuery(allowed);
 }
 
+/** The lanes held now that the next set keeps, in the held order. */
+const lanesKept = (
+  held: readonly AppHomeColumn[] | undefined,
+  next: readonly AppHomeColumn[] | undefined,
+) => {
+  const kept = (held ?? []).filter((lane) => next?.includes(lane));
+  return kept.length ? { homeLanes: kept } : {};
+};
+/** At most the three lanes, each once. */
+const homeLaneList = (value: unknown): value is AppHomeColumn[] =>
+  Array.isArray(value) &&
+  value.length <= APP_HOME_COLUMNS.length &&
+  new Set(value).size === value.length &&
+  value.every((lane) => APP_HOME_COLUMNS.includes(lane));
+const sameLanes = (
+  a: readonly AppHomeColumn[] | undefined,
+  b: readonly AppHomeColumn[] | undefined,
+) => (a ?? []).join() === (b ?? []).join();
+
 const SET_KEYS = ["op", "seq", "pools", "price_coins", "presale"].sort().join();
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/** The optional `set` fields: each, when present, has its type. */
+const optionalFlagsValid = (frame: Record<string, unknown>) =>
+  (!("discovery" in frame) || typeof frame.discovery === "boolean") &&
+  (!("home_rank" in frame) || typeof frame.home_rank === "boolean") &&
+  (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
+  (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
 /**
  * A client `set`: the whole wanted set, checked by the same parsers as the URL so the rules
@@ -254,6 +287,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   const {
     discovery,
     home_rank: homeRank,
+    home_lanes: homeLanes,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -262,9 +296,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   const keys = Object.keys(required).sort().join();
   if (
     keys !== SET_KEYS ||
-    ("discovery" in frame && typeof discovery !== "boolean") ||
-    ("home_rank" in frame && typeof homeRank !== "boolean") ||
-    ("trade_cues" in frame && typeof tradeCues !== "boolean") ||
+    !optionalFlagsValid(frame) ||
     !Number.isSafeInteger(seq) ||
     !strings(pools) ||
     !strings(coins) ||
@@ -297,6 +329,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
+    ...(homeLaneList(homeLanes) && homeLanes.length ? { homeLanes } : {}),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
@@ -498,6 +531,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.presale = next.presale;
     data.discovery = next.discovery;
     data.homeRank = next.homeRank;
+    data.homeLanes = next.homeLanes;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
@@ -514,6 +548,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       presale: next.presale === data.presale ? data.presale : null,
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
+      ...lanesKept(data.homeLanes, next.homeLanes),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
@@ -523,6 +558,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       kept.presale !== data.presale ||
       kept.discovery !== data.discovery ||
       kept.homeRank !== data.homeRank ||
+      !sameLanes(kept.homeLanes, data.homeLanes) ||
       kept.tradeCues !== data.tradeCues ||
       kept.swapCoin !== data.swapCoin
     ) {
@@ -641,6 +677,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
       if (next.homeRank && !siteRank(data.site)) {
         next = { ...next, homeRank: undefined };
       }
+      if (next.homeLanes && !options.homeLanes) {
+        next = { ...next, homeLanes: undefined };
+      }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
     }
@@ -660,6 +699,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
             presale: data.presale,
             ...(data.discovery ? { discovery: true } : {}),
             ...(data.homeRank ? { home_rank: true } : {}),
+            ...(data.homeLanes?.length ? { home_lanes: data.homeLanes } : {}),
             ...(data.tradeCues ? { trade_cues: true } : {}),
             ...(data.swapCoin ? { swap_coin: data.swapCoin } : {}),
           },

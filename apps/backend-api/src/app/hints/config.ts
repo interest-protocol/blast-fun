@@ -71,6 +71,15 @@ export function hintsConfig(environment: Environment = process.env) {
       "Home rank streaming requires a live host and public social and trading visibility.",
     );
   }
+  const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
+  if (
+    homeLanesEnabled &&
+    (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
+  ) {
+    throw new Error(
+      "Home lanes streaming requires a live host and public social and trading visibility.",
+    );
+  }
   const siteOrigin = requiredSiteOrigin(environment);
   const homeRankSiteOrigins = homeRankEnabled
     ? resolveHomeRankOrigins(environment.BLAST_HOME_RANK_SITE_ORIGIN ?? siteOrigin, [
@@ -82,6 +91,7 @@ export function hintsConfig(environment: Environment = process.env) {
     ...transport,
     homeRankEnabled,
     homeRankSiteOrigins,
+    homeLanesEnabled,
     liveHost,
     fleet,
     marketEnabled,

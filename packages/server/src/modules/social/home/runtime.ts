@@ -5,7 +5,7 @@ import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/m
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
-import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -39,6 +39,11 @@ export function readPublicHomeRank(signal: AbortSignal) {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
   }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_1h", signal });
+}
+
+/** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
+export function readPublicAppHome(window: HomeWindow) {
+  return socialHomeRoutes().readAppHome(window);
 }
 
 export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {

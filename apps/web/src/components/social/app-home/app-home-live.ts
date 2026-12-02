@@ -1,21 +1,12 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { homeLaneLaunchId, homeLaneRows, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
-
-/**
- * The most pools the app Home streams at once: the rows in view. It equals
- * `MARKET_STREAM_BUDGET.maxPoolsPerClient` (24), the hub's ceiling.
- */
-export const APP_HOME_LIVE_POOLS = 24;
-
-/** A pool-set change waits this long plus up to `POOL_SET_JITTER_MS`, so a launch does not make every tab send `set` at once. */
-export const POOL_SET_DELAY_MS = 1_500;
-export const POOL_SET_JITTER_MS = 1_000;
+import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 
 /** A row's live price line gains a point at most this often: each redraw restyles the page. */
 export const TRAIL_STEP_MS = 10_000;
@@ -52,42 +43,64 @@ const stage = (lifecycle: string | null | undefined) => LIFECYCLES.indexOf(lifec
 const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : a;
 const bps = (value: string | null | undefined) => value == null ? null : Number(value);
 
-function windowsOf(frame: CoinStatsFrame): LiveStat["windows"] {
-  const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
-  for (const window of ["5m", "1h", "6h", "24h"] as const) {
-    const flow = frame.windows?.[window];
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bps(flow.change_bps) };
-  }
-  return windows;
-}
-
 /**
- * The newer of what is known and a `coin_stats` frame. The newest checkpoint wins; a frame without
- * holders keeps the last known count, and a lifecycle never goes back (a lifecycle frame may have moved it on).
+ * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
+ * without holders keeps the last known count, and a lifecycle never goes back.
  */
 export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame): LiveStat {
   if (current && current.checkpoint > frame.checkpoint) return current;
+  const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
+  for (const window of HOME_WINDOWS) {
+    const flow = frame.windows?.[window];
+    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bps(flow.change_bps) };
+  }
   return {
-    checkpoint: frame.checkpoint,
-    atMs: frame.timestamp_ms,
+    checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
-    marketCapUsd: frame.market?.market_cap_usd ?? null,
-    changeBps: bps(frame.market?.change_24h_bps),
-    holders: frame.holders ?? current?.holders ?? null,
-    progressBps: frame.progress_bps ?? current?.progressBps ?? null,
-    windows: windowsOf(frame),
+    marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bps(frame.market?.change_24h_bps),
+    holders: frame.holders ?? current?.holders ?? null, progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
   };
 }
 
 /**
- * A curve's `lifecycle` frame: the curve moved to its next stage (live, ready to migrate, migrated).
- * The frame names no stage, so the next one after the last known is taken; `known` is the read's.
+ * A curve's `lifecycle` frame (the pool fallback): the curve moved to its next stage (live, ready to
+ * migrate, migrated). The frame names no stage, so the next one after the last known is taken; `known` is the read's.
  */
 export function advanceLifecycle(current: LiveStat | undefined, known: string | null, checkpoint: number, atMs: number): LiveStat {
   const from = later(known, current?.lifecycle ?? null);
   const next = LIFECYCLES[Math.min(stage(from) + 1, LIFECYCLES.length - 1)] ?? null;
   const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, progressBps: null, windows: {} };
   return { ...base, lifecycle: next, ...(next === "migration_ready" || next === "migrated" ? { progressBps: 10_000 } : {}) };
+}
+
+/**
+ * The most pools the app Home streams when the relay serves no lanes (an older relay, or the lane
+ * feed switched off): the rows in view. It equals `MARKET_STREAM_BUDGET.maxPoolsPerClient` (24), the hub's ceiling.
+ */
+export const APP_HOME_LIVE_POOLS = 24;
+
+/** A pool-set change waits this long plus up to `POOL_SET_JITTER_MS`, so a launch does not make every tab send `set` at once. */
+export const POOL_SET_DELAY_MS = 1_500;
+export const POOL_SET_JITTER_MS = 1_000;
+
+/** The pool whose stream carries a row's `coin_stats`: the read's, else its curve while it fills. */
+export function rowPool(coin: AppHomeCoin): string | null {
+  if (coin.pool_key) return coin.pool_key;
+  return coin.launch_id && coin.curve && coin.curve.lifecycle !== "migrated" ? `blast_curve:${coin.launch_id}` : null;
+}
+
+/**
+ * The pools to stream without lanes: the rows in view (`inView` holds their stat keys), in board
+ * order, at most `APP_HOME_LIVE_POOLS`, so every row a reader sees has moving numbers.
+ */
+export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly string[] {
+  const pools = new Set<string>();
+  for (const lane of APP_HOME_COLUMNS) for (const coin of board[lane]) {
+    if (!inView.has(statKey(coin.coin_type))) continue;
+    const pool = rowPool(coin);
+    if (pool) pools.add(pool);
+  }
+  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
 }
 
 type Stage = Readonly<{ lifecycle: string | null; progressBps: number | null }>;
@@ -99,21 +112,22 @@ export function statArrival(before: Stage, after: Stage): "graduating" | "gradua
   return crossed(after) && !crossed(before) ? "graduating" : null;
 }
 
+const NO_ACTIVITY = { participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: null, preview: [] };
+
 /** What the read says about a row's curve, before any live frame. */
 export function readStage(coin: AppHomeCoin): Stage {
   return { lifecycle: coin.curve?.lifecycle ?? (coin.lifecycle === "migrated" ? "migrated" : null), progressBps: coin.progress_bps };
 }
 
 /**
- * A launch from the stream's New page as a Home row, or null when New would not list it (Home's read
- * rules: a live curve under the cut, a quote Create raises other than test SUI, a ticker). Its numbers
- * come from `coin_stats` once the curve streams; until then it shows its progress and age.
+ * A launch from the stream's New page as a Home row (the pool fallback), or null when New would not
+ * list it (Home's read rules: a live curve under the cut, a quote Create raises other than test SUI, a
+ * ticker). Its numbers come from `coin_stats` once the curve streams; until then it shows its progress and age.
  */
 export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number): AppHomeCoin | null {
   const quote = createQuoteOf(row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !quote || quote.quote_type === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
-  const empty = { participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: null, preview: [] };
   return {
     presale_id: null, coin_type: row.coinType, symbol: row.symbol, name: row.name ?? row.symbol, icon_url: row.iconUrl,
     ...(row.verifiedTeam ? { verified_team: true } : {}),
@@ -124,7 +138,7 @@ export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number
     graduated_ms: null,
     quote: { type: quote.quote_type, symbol: quote.symbol, decimals: quote.decimals },
     price_usd: null, price_as_of_ms: null, change_24h_bps: null, spark: [], holders: null, holders_as_of_ms: null, fdv_usd: null,
-    activity: { scope: "pool", window, from_ms: nowMs, to_ms: nowMs, ...empty },
+    activity: { scope: "pool", window, from_ms: nowMs, to_ms: nowMs, ...NO_ACTIVITY },
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
     market_cap_usd: null, volume_usd: "0.00", last_trade_ms: null, progress_bps: row.progressBps, known_deployer: false,
     links: { x: null, telegram: null, website: null }, pool_key: `blast_curve:${row.launchId}`,
@@ -137,10 +151,96 @@ function graduatedRow(coin: AppHomeCoin): AppHomeCoin {
 }
 
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
+export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
+
+/** A lane coin's streamed numbers, or null while they are the read's (`k` 0). */
+export function laneStat(stat: HomeLaneStat): LiveStat | null {
+  if (stat.k === 0) return null;
+  const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
+  for (const window of HOME_WINDOWS) {
+    const flow = stat.w[window];
+    if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
+  }
+  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, progressBps: stat.p, windows };
+}
+
+/** Every lane coin's streamed numbers, by stat key; the newest checkpoint wins where lanes share a coin. */
+export function laneStats(views: LaneViews): LiveStats {
+  const stats = new Map<string, LiveStat>();
+  for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
+    const stat = laneStat(coin.s);
+    const key = statKey(coin.coin);
+    if (stat && stat.checkpoint >= (stats.get(key)?.checkpoint ?? 0)) stats.set(key, stat);
+  }
+  return stats;
+}
 
 /**
- * The columns as shown: the read's, with each curve moved where its live stats put it. New takes the
- * stream's launches first (newest first); a curve that crosses 40 % joins Graduating, which stays in
+ * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
+ * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
+ */
+export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
+  const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;
+  const quote = typeof coin.q !== "number" ? { type: coin.q.t, symbol: coin.q.s, decimals: coin.q.d }
+    : known ? { type: known.quote_type, symbol: known.symbol, decimals: known.decimals } : null;
+  // A quote index this build does not know: the row would name no quote, so it waits for the read.
+  if (!quote) return null;
+  const s = coin.s;
+  const at = s.k ? null : s.t;
+  return {
+    presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
+    ...(coin.v ? { verified_team: true } : {}),
+    decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: coin.born, launch_id: homeLaneLaunchId(coin),
+    curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
+    graduated_ms: coin.g ?? null, quote,
+    price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: at, fdv_usd: null,
+    activity: { scope: "pool", window, from_ms: s.t, to_ms: s.t, ...NO_ACTIVITY },
+    discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
+    market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
+    links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
+  } as AppHomeCoin;
+}
+
+/**
+ * A read row with the lane's numbers when the lane's are newer but not streamed (`k` 0: the lanes'
+ * own read, about 10 s fresh), so a row without a held pool still moves.
+ */
+function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
+  const s = coin.s;
+  // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
+  const row = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
+  if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
+  return {
+    ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, holders: s.h ?? row.holders,
+    holders_as_of_ms: s.h === null ? row.holders_as_of_ms : s.t, progress_bps: s.p ?? row.progress_bps,
+    // The lane carries no price: `price_usd` and its time stay the read's.
+    volume_usd: s.w[window]?.[0] ?? row.volume_usd,
+  };
+}
+
+/**
+ * The columns from the lanes the tab follows, in the window's order: each coin as the read has it
+ * when it does (its full row, with the lane's newer numbers), else from the lane. A lane the tab does
+ * not follow keeps the read's column.
+ */
+export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Board {
+  const rows = new Map<string, AppHomeCoin>();
+  for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) rows.set(statKey(coin.coin_type), coin);
+  const lane = (column: AppHomeColumn) => {
+    const view = views[column];
+    if (!view) return read[column];
+    return homeLaneRows(view, window).flatMap((coin) => {
+      const row = rows.get(statKey(coin.coin));
+      const shown = row ? fresherRow(row, coin, window) : laneRowOf(coin, window);
+      return shown ? [shown] : [];
+    });
+  };
+  return { new: lane("new"), graduating: lane("graduating"), graduated: lane("graduated") };
+}
+
+/**
+ * The columns as shown: the lanes' (or the read's), with each curve moved where its live stats put it.
+ * New takes `launches` first (newest first); a curve that crosses 40 % joins Graduating, which stays in
  * order of live progress; a curve that migrates joins the top of Graduated. At most 20 each.
  */
 export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats): Board {
@@ -164,26 +264,6 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     graduating: out.graduating.toSorted((a, b) => progress(b) - progress(a)).slice(0, APP_HOME_COLUMN_ROWS),
     graduated: [...movedIn, ...out.graduated].slice(0, APP_HOME_COLUMN_ROWS),
   };
-}
-
-/** The pool whose stream carries a row's `coin_stats`: the read's, else its curve while it fills. */
-export function rowPool(coin: AppHomeCoin): string | null {
-  if (coin.pool_key) return coin.pool_key;
-  return coin.launch_id && coin.curve && coin.curve.lifecycle !== "migrated" ? `blast_curve:${coin.launch_id}` : null;
-}
-
-/**
- * The pools to stream: the rows in view (`inView` holds their stat keys), in board order,
- * at most `APP_HOME_LIVE_POOLS`, so every row a reader sees has moving numbers.
- */
-export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly string[] {
-  const pools = new Set<string>();
-  for (const lane of APP_HOME_COLUMNS) for (const coin of board[lane]) {
-    if (!inView.has(statKey(coin.coin_type))) continue;
-    const pool = rowPool(coin);
-    if (pool) pools.add(pool);
-  }
-  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
 }
 
 /**
@@ -227,24 +307,72 @@ export function visibleArrivals(items: readonly Arrival[], lanes: Readonly<Recor
   return { rows, lanes: shown };
 }
 
-/**
- * The stream as the reader sees it, from each streamed pool's state. `down`: every pool is
- * reconnecting or refused, which only the socket does to all at once. `stale`: the relay is up but
- * its indexer has stopped, so the numbers are not moving. One pool the relay cannot serve is neither.
- */
+/** The live layer's state on screen: the socket down, the numbers stopped, or live. */
 export type StreamHealth = "live" | "stale" | "down";
 
-const SOCKET_DOWN: ReadonlySet<MarketStreamState> = new Set(["reconnecting", "unavailable"]);
+/**
+ * The lanes' stream as the reader sees it: `down` while the socket reconnects, `stale` while the
+ * relay lags. A relay that serves no lanes (`unavailable`) is not stale: Home streams pools instead.
+ */
+export function laneHealth(state: MarketStreamState | null): StreamHealth {
+  if (state === "reconnecting") return "down";
+  return state === "stale" ? "stale" : "live";
+}
 
+/**
+ * The pool fallback's health from each streamed pool's state: `down` when every pool is reconnecting
+ * or refused (only the socket does that to all at once), `stale` when any pool's numbers stopped. One
+ * pool the relay cannot serve is neither.
+ */
 export function streamHealth(states: Iterable<MarketStreamState>): StreamHealth {
   let any = false;
   let down = true;
   let stale = false;
   for (const state of states) {
     any = true;
-    if (!SOCKET_DOWN.has(state)) down = false;
+    if (state !== "reconnecting" && state !== "unavailable") down = false;
     if (state === "stale") stale = true;
   }
   if (any && down) return "down";
   return stale ? "stale" : "live";
 }
+
+/** A lane coin's stage, for arrivals. */
+export function laneStage(coin: HomeLaneCoin): Readonly<{ lifecycle: string | null; progressBps: number | null }> {
+  return { lifecycle: coin.s.l ?? (coin.x === "migrated" ? "migrated" : null), progressBps: coin.s.p };
+}
+
+/** A graduation counts as an arrival in Graduated this long after it happened. */
+export const GRADUATED_ARRIVAL_MS = 60_000;
+
+/** A coin new to the lane: a launch newer than any seen in New, or a graduation under a minute old. */
+function joined(lane: AppHomeColumn, coin: HomeLaneCoin, newest: number, nowMs: number): AppHomeColumn | null {
+  if (lane === "new" && coin.born !== null && coin.born > newest) return "new";
+  if (lane === "graduated" && coin.g !== undefined && nowMs - coin.g < GRADUATED_ARRIVAL_MS) return "graduated";
+  return null;
+}
+
+/** A coin whose newer numbers moved it to a later column than the one it sits in. */
+function movedTo(lane: AppHomeColumn, was: HomeLaneCoin, coin: HomeLaneCoin): AppHomeColumn | null {
+  if (coin.s.k <= was.s.k) return null;
+  const column = statArrival(laneStage(was), laneStage(coin));
+  return column && lane !== column && !(column === "graduating" && lane === "graduated") ? column : null;
+}
+
+/**
+ * The arrivals between two views of one lane: a launch newer than any New coin seen (`newest`), a
+ * graduation under a minute old, and a curve whose live numbers moved it to the next column. A coin
+ * that only joined the top 20 or moved rank is none.
+ */
+export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: HomeLaneView, newest: number, nowMs: number): readonly Arrival[] {
+  const out: Arrival[] = [];
+  const old = new Map([...before.coins.values()].map((coin) => [statKey(coin.coin), coin]));
+  for (const coin of after.coins.values()) {
+    const key = statKey(coin.coin);
+    const was = old.get(key);
+    const column = was ? movedTo(lane, was, coin) : joined(lane, coin, newest, nowMs);
+    if (column) out.push({ key, column });
+  }
+  return out;
+}
+

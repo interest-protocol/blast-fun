@@ -40,8 +40,8 @@ type RowProps = Readonly<{
   glow: number | null;
   /** The coin's live price line, drawn when the read has no history (a launch since the read). */
   trail: Trail | undefined;
-  /** Watches the row so its pool streams while it is in view. */
-  observe: (node: HTMLElement | null) => void;
+  /** Watches the row so its pool streams while it is in view (only on a relay without the lane feed). */
+  observe: ((node: HTMLElement | null) => void) | undefined;
 }>;
 
 const PAY_WORD: Readonly<Record<QuickPay, string>> = { sui: "SUI", usdc: "USDC" };
