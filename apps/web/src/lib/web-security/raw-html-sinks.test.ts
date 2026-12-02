@@ -28,17 +28,20 @@ const KNOWN: Readonly<Record<string, readonly [number, string]>> = {
 };
 
 /**
- * Source with its comments removed, so a comment may name a sink without being one: a block comment closed on its
- * line (the code after it stays), then whole lines that are `//` comments or inside a block comment. A "//" inside
- * code (a URL) never hides the rest of its line.
+ * Source with its comments blanked, so a comment may name a sink without being one. Quoted and template strings
+ * are kept whole, so "/*" or "//" inside a string hides nothing. (apps/web runs TypeScript 7, which has no
+ * JavaScript compiler API to do this.) A lone apostrophe in JSX text or a quote in a regular expression literal can
+ * shift its pairing; a shift that hides a sink also changes the counts below, so the inventory test still fails.
  */
 function codeOf(source: string): string {
-  return source.replace(/\/\*.*?\*\//g, "").replace(/^\s*(?:\/\/|\/?\*).*$/gm, "");
+  return source.replace(/(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (match) => (match.startsWith("/") ? " " : match));
 }
 
-test("a comment names no sink, and code after a closed block comment is still read", () => {
-  assert.equal(codeOf("// el.innerHTML = html;\n * el.innerHTML = html;").match(SINK), null);
+test("a comment names no sink, and code beside a comment or a comment-like string is still read", () => {
+  assert.equal(codeOf("// el.innerHTML = html;\n/**\n * el.innerHTML = html;\n */\nconst ok = 1;").match(SINK), null);
   assert.equal(codeOf("/* Render preview. */ element.innerHTML = html;").match(SINK)?.length, 1);
+  assert.equal(codeOf('const start = "/*"; node.innerHTML = html; const end = "*/";').match(SINK)?.length, 1);
+  assert.equal(codeOf('const url = "https://x.test"; el.innerHTML = html;').match(SINK)?.length, 1);
 });
 
 test("every raw-HTML sink in web and core is known and reviewed", () => {
