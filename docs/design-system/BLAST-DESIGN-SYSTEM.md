@@ -2,10 +2,19 @@
 
 ## Direction
 
-Use calm financial product hierarchy: gray/white tonal surfaces in light mode,
-corresponding dark neutrals in dark mode, restrained rounded groups,
-clear typography, and generous but purposeful spacing. Use Blast pink for
-primary actions and a neutral surface for selection.
+A plain frame and a loud, live game. The frame (layout, navigation, labels,
+surfaces) is clear and still: gray/white tonal surfaces in light mode,
+corresponding dark neutrals in dark mode, rounded groups, clear typography, and
+generous but purposeful spacing. Use Blast pink for primary actions and a
+neutral surface for selection. What happens inside the frame is the game: live
+numbers, motion, colour and sound that come from real market events, bullish
+and loud for a bigger event. How that feels is set by the
+[trader-arcade skill](../../../../.agents/skills/trader-arcade/SKILL.md) (workspace),
+which wins over any older "calm" wording here. How shared parts are layered and
+found is in [V2-UI-ARCHITECTURE.md](V2-UI-ARCHITECTURE.md).
+
+"Calm", "quiet", "restrained" and "restraint" in this file describe the frame
+only, never live market events.
 
 - Economics first: identity, price, balance, risk and transaction state outrank
   decoration. Keep related facts and their action adjacent.
@@ -153,8 +162,8 @@ visual freeze for this consistency pass. Preserve their behavior and capture
 before/after evidence when shared styles affect them.
 
 The owner also requested the Apple design skill (materials, accessibility,
-typography and hierarchy) and the Emil design engineering skill (restraint,
-responsive controls, purposeful motion and review craft). Apply those principles
+typography and hierarchy) and the Emil design engineering skill (restraint
+in the frame only, responsive controls, purposeful motion and review craft). Apply those principles
 to the existing product; the image is not a specification for a circular amount
 input, a new payment interaction, financial copy or an animation library.
 
@@ -428,7 +437,7 @@ prior styling frozen.
     or ticker never wrap apart: a no-break space joins them ("9.5M PIP",
     "100 SUI"); a long ticker still breaks inside itself.
 26. Owner exceptions (owner rulings, 2026-11-14), kept as they are and not
-    judged against the restraint rules above: the presale publish 3D scene
+    judged against the restraint rules above (frame-only rules): the presale publish 3D scene
     (`CreateLaunchScene`) and its rocket celebration, at its current
     length; the Back buttons in the step flows (audit finding TS-7 is
     accepted). Review groups folding into rows is also an owner ruling (rule 24).
@@ -640,7 +649,7 @@ show a status only when it changes what the user can do or trust.
 The user reaffirmed the attached Slush light/dark reference and [Suilend](https://suilend.fi/)
 on 2026-10-26. Translate their clear hierarchy and surface depth into Blast’s
 existing pink palette and radius roles. Secondary controls use a raised neutral
-surface with a restrained edge and shadow; fields use an inset tonal surface.
+surface with a restrained edge and shadow (frame only); fields use an inset tonal surface.
 Ghost and unselected segment controls stay quiet. Corners follow the boards'
 scale (sm 9, md and chip 10, lg 14, nested 7). Keep the fixed icon glyphs and
 the protected target/inset contract.

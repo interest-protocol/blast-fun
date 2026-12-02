@@ -9,18 +9,19 @@ Every Blast screen is **composed** from one library in `apps/web/src/components/
 
 The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.
 
+**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill (workspace)](../../../../../.agents/skills/trader-arcade/SKILL.md): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
+
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 
 ## Competitive benchmark gate
 
-Mobile density is a screen-wide hierarchy decision, not a series of exceptions for individual elements. Keep decision-critical figures and controls visible; omit repeated explanations and shorten secondary metadata. Use familiar copy, explorer and information icons where context makes the action clear, with an accessible name and a 44px touch target. An address action can show its label and copy icon without the address value, but must still copy the full value. Keep creator, dates and description available on tap. Do not remove essential metric or unit labels, shrink type, or invent unfamiliar symbols to save space. Compare these choices with the same mobile task in Pump.fun and Fomo; record when a website redirects to its native app instead of claiming mobile coverage. Utility actions use restrained, consistent hover and press feedback with visible keyboard focus.
+Mobile density is a screen-wide hierarchy decision, not a series of exceptions for individual elements. Keep decision-critical figures and controls visible; omit repeated explanations and shorten secondary metadata. Use familiar copy, explorer and information icons where context makes the action clear, with an accessible name and a 44px touch target. An address action can show its label and copy icon without the address value, but must still copy the full value. Keep creator, dates and description available on tap. Do not remove essential metric or unit labels, shrink type, or invent unfamiliar symbols to save space. Compare these choices with the same mobile task in at least two leading trading products; record when a website redirects to its native app instead of claiming mobile coverage. Utility actions use consistent hover and press feedback with visible keyboard focus.
 
 Treat a trading header as one information hierarchy. Put identity, address and useful links together; group market cap, price and available market facts; place controls directly above the plot. A single secondary fact must not create an otherwise empty row. Trade age belongs beside price context, with full trade details in the chart or activity. On narrow containers, fold secondary metadata into a working Details control before reducing type or touch targets. Verify short screens with the actual fixed Trade dock mounted, including after hydration.
 
 
 Before designing a new or substantially changed screen, inspect at least two leading
-products for the same task. For trading, inspect Axiom, Fomo, Pump.fun and Viper;
-record any inaccessible surface instead of claiming it was checked. Use the
+products for the same task (for trading, two leading trading products); record any inaccessible surface instead of claiming it was checked. Use the
 browser, not remembered screenshots. Match viewport, theme, timeframe, units and
 candle density; explicitly record unavailable assets or incomparable data.
 
@@ -60,8 +61,18 @@ before release; a gap must be fixed or explicitly accepted by the user.
 - The independent reviewer checks the benchmark evidence and interactions as
   well as captures. Screenshots alone cannot satisfy acceptance.
 
+## Layers
+
+Pages sit on shared parts: tokens, then Base UI behaviour, then components (`blast-ui/`), then blocks (`blast-ui/blocks/`, from plan step 3; trading parts such as a coin row or Quick buy), then screens (`social/<page>/`).
+
+- **Imports go down only.** A layer never imports a layer above it. A screen never imports another screen's folder; if it wants to, the part is a block that has not been promoted yet.
+- **Blocks do not fetch.** A block takes a view model and callbacks. Live hooks stay in the screen and pass figures down, so each screen makes one live read.
+- **Blocks own their effects.** The pulse, glow and ring step live in the block that shows the event, so every screen gets them. Add or change an effect in the block, not on one page.
+- **Variants, not overrides.** A look a second page needs is a `variant`, `size` or `tone` on the part, never a `className` override. `className` is for layout only.
+
 ## Steps
 
+0. **Find before you build.** Read `apps/web/src/components/blast-ui/CATALOG.md` and reuse a component or block. Until the catalog exists, read the library table below instead. If the part you need lives in another screen folder, promote it into `blast-ui/blocks/` in the same PR (plan section 4) instead of copying it. Done when you can name the shared part you reuse, or say why none fits.
 1. **Name the decision.** Say what the person decides on this screen and which facts they need. Anything that serves neither is cut: captions that narrate the UI, repeated figures, decoration nobody asked for. Done when every element on the screen maps to a fact or an action.
 2. **Compose from the library.** Use the table below. If no primitive fits, or the change adds key, scroll, viewport or form behaviour, run [Platform first](../../../apps/web/AGENTS.md#platform-first) before you build: the browser may already do it. Then add the variant to the shared primitive. Done when the change adds no hand-built tab row, field frame, chevron, empty state, pager, or styled `<a>`/`<button>`.
 3. **Style with tokens only.**
@@ -85,6 +96,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
    - A different model reviews the captures and diff, and reports findings as a `Before | After | Why` table ranked P0–P3.
    - Resolve every P0–P2. Fix each P3 or list it as a follow-up.
    - Done when the review has no open P0–P2.
+8. **Record it in the PR.** Add two lines to the PR description: "UI skills loaded" (for example `blast-ui`, `trader-arcade`) and "Shared parts used / added / promoted" (names from the catalog or blocks). Reviewers check the second line against the diff. Done when both lines are filled in.
 
 ## The library
 
