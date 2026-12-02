@@ -73,6 +73,7 @@ try {
   }
   const origin = `http://127.0.0.1:${port}`;
   const page = await fetch(origin);
+  if (!page.ok) throw new Error(`Dashboard returned HTTP ${page.status}`);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("set-cookie"), null);
   assert.match(await page.text(), /Total trading volume/);

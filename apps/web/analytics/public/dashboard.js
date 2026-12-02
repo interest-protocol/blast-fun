@@ -3,11 +3,11 @@ const byId = (id) => document.getElementById(id);
 const text = (id, value) => {
   byId(id).textContent = value;
 };
-function valueInto(element, value, label, unit = "") {
+function valueInto(element, value, label, unit = "", exactValue = value) {
   element.replaceChildren();
   element.removeAttribute("aria-label");
   if (value === null || value === undefined) {
-    element.textContent = "Unavailable";
+    element.textContent = "—";
     element.setAttribute("aria-label", `${label} unavailable`);
     return;
   }
@@ -26,7 +26,7 @@ function valueInto(element, value, label, unit = "") {
     `${label}: ${spoken}. ${unit ? "View amount" : "View full amount"}`,
   );
   button.addEventListener("click", () =>
-    inspect(label, `${value}${unit ? ` ${unit}` : ""}`),
+    inspect(label, `${exactValue}${unit ? ` ${unit}` : ""}`),
   );
   element.append(button);
 }
@@ -72,9 +72,12 @@ function insertRevenueRow(body, asset, periods) {
     average = false,
   } of periods) {
     const cell = row.insertCell();
-    const amounts = Object.entries(assets).filter(
-      ([id]) => nativeAssets.get(id.slice(4)) === asset,
-    );
+    const ids = [
+      ...new Set([...Object.keys(assets), ...Object.keys(asset_ranges ?? {})]),
+    ];
+    const amounts = ids
+      .filter((id) => nativeAssets.get(id.slice(4)) === asset)
+      .map((id) => [id, assets[id] ?? null]);
     if (
       !published_days ||
       amounts.some(([id, amount]) => amount === null && !asset_ranges?.[id])
@@ -199,10 +202,19 @@ function renderVolume() {
   const { first_published_date, published_days } = snapshot.trade_volume;
   const asset = selectQuote(volume.totals);
   const { label, scale } = asset ?? suiAsset;
-  const amount = published_days
-    ? wholeCoins(volume.totals.get(label) ?? 0n, scale)
-    : null;
-  valueInto(byId("volume"), amount, `Total ${label} trading volume`, label);
+  const atoms = volume.totals.get(label) ?? 0n;
+  const amount = published_days ? wholeCoins(atoms, scale) : null;
+  const digits = atoms.toString().padStart(scale + 1, "0");
+  const exact = decimal(
+    `${digits.slice(0, -scale)}.${digits.slice(-scale).replace(/0+$/, "")}`,
+  );
+  valueInto(
+    byId("volume"),
+    amount,
+    `Total ${label} trading volume`,
+    label,
+    exact,
+  );
   text("volume-label", amount !== null ? label : "");
   text(
     "coverage",
@@ -391,13 +403,13 @@ async function drawChart(asset) {
 function renderAccounts(data) {
   const recorded = data.recorded_accounts;
   const trading = data.trading_accounts;
-  const active = trading ?? recorded;
   const metrics = {
-    "account-dau": active?.daily,
-    "account-wau": active?.weekly,
-    "account-mau": active?.monthly,
+    "account-dau": trading?.daily,
+    "account-wau": trading?.weekly,
+    "account-mau": trading?.monthly,
     "account-unique": recorded?.unique,
   };
+  byId("account-unique-card").hidden = recorded?.unique == null;
   for (const [id, value] of Object.entries(metrics))
     valueInto(
       byId(id),
@@ -416,9 +428,7 @@ function renderAccounts(data) {
   } else {
     text(
       "account-status",
-      recorded
-        ? `Based on sign-ups and recorded actions · Through ${data.through} UTC`
-        : "Account counts are temporarily unavailable.",
+      "Confirmed trading activity is temporarily unavailable.",
     );
   }
 }

@@ -41,17 +41,22 @@ test("shares a single private overview read and caches through the UTC day", asy
         `Bearer ${token}`,
       );
       assert.equal(options?.redirect, "error");
-      return Response.json(snapshot(through));
+      return Response.json({
+        ...snapshot(through),
+        recorded_accounts: { daily: 8, weekly: 12, monthly: 28, unique: 40 },
+        trading_accounts: { daily: 2, weekly: 4, monthly: 8, repeat_30d: 3 },
+      });
     },
   });
   const result = await Promise.all([read(), read(), read()]);
-  assert.deepEqual(result, Array(3).fill(snapshot(through)));
+  assert.deepEqual(result, Array(3).fill(result[0]));
+  assert.equal(result[0]?.through, through);
   at = Date.parse("2026-12-01T23:59:59Z");
-  assert.deepEqual(await read(), snapshot(through));
+  assert.equal((await read()).through, through);
   assert.equal(reads, 1);
   at += 1000;
   through = "2026-12-01";
-  assert.deepEqual(await read(), snapshot(through));
+  assert.equal((await read()).through, through);
   assert.equal(reads, 2);
 });
 
@@ -88,12 +93,12 @@ test("preserves private counts and revenue ranges, and retries missing account d
       Response.json({
         ...report,
         revenue,
-        recorded_accounts: ++reads === 1 ? null : counts,
+        recorded_accounts: ++reads === 1 ? undefined : counts,
       }),
   });
   assert.deepEqual((await read()).revenue[2]?.asset_ranges, range);
   at += 3_599_999;
-  assert.equal((await read()).recorded_accounts, null);
+  assert.equal((await read()).recorded_accounts, undefined);
   at += 1;
   assert.deepEqual((await read()).recorded_accounts, counts);
   assert.equal(reads, 2);

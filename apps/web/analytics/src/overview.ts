@@ -168,7 +168,7 @@ export function createOverviewReader(
       report.revenue[0]?.published_days === 1 &&
       report.trade_volume.recent_days[0]?.date === expected;
     const until = ready
-      ? report.recorded_accounts === null || report.trading_accounts === null
+      ? !report.recorded_accounts || !report.trading_accounts
         ? Math.min(day + dayMs, now() + 60 * 60_000)
         : day + dayMs
       : now() + 10 * 60_000;
