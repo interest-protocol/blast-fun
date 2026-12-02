@@ -91,6 +91,8 @@ export type RuntimeConfig = Readonly<{
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `PRESALE_BRIDGE_FORWARDING` and `PRESALE_BRIDGE_RELAYER_ADDRESS`; unset keeps the bridge off. */
   bridge: BridgeConfiguration;
+  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
+  mayanBridgeOutDev: boolean;
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
@@ -109,6 +111,9 @@ export type RuntimeConfig = Readonly<{
   presaleSettingsDefaults: AccountSettings;
   /** Null while `CREATOR_CLAIM_SIGNER_KEY` is unset: account claims stay off. */
   creatorClaimSigner: CreatorClaimSigner | null;
+  /** Existing SocialData key, usable for new fee assignments only when explicitly enabled. */
+  launchCreatorXSocialDataKey: string | null;
+  launchCreatorXLookupConcurrency: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
   cardImages: CardImageSettings;
@@ -159,6 +164,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
     infra: infraSettings(environment),
     bridge: bridgeConfiguration(environment, presaleDeployment),
+    mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
@@ -174,6 +180,10 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     },
     presaleSettingsDefaults: presaleSettingsDefaults(environment),
     creatorClaimSigner: creatorClaimSignerFromEnvironment(environment),
+    launchCreatorXSocialDataKey: environment.LAUNCH_CREATOR_X_ENABLED === "true"
+      ? environment.SOCIAL_DATA_API_KEY?.trim() || null
+      : null,
+    launchCreatorXLookupConcurrency: concurrencyFromEnvironment(environment, "LAUNCH_CREATOR_X_LOOKUP_CONCURRENCY", 4, 16),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
     defillama: defillamaSettings(environment, deployment),

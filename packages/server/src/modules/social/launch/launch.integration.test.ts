@@ -4,25 +4,36 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { encodeCreatorClaimMessage, launchpadEventBcs, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
+import { bcs } from "@mysten/sui/bcs";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromHex, toBase64 } from "@mysten/sui/utils";
+import { toBase64, toHex } from "@mysten/sui/utils";
 import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import type { LaunchDraftResponse, LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
+import { LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
+import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/signer.ts";
+import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
-import type { MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
+import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
+import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -72,7 +83,7 @@ const RULES: LaunchRules = {
 /** The SDK's template, in the test's own thread. */
 const TEMPLATE: MemeTemplate = {
   async bytecode(input) {
-    return toBase64(await buildMemePackageBytecode({ ...input, sellBurnBps: BigInt(input.sellBurnBps), creatorRecipient: { kind: "account", accountCommitment: fromHex(input.accountCommitment) } }, { originalPackageId: input.launchpadOriginalPackageId, core: { originalPackageId: input.coreOriginalPackageId } }));
+    return toBase64(await buildMemePackageBytecode({ ...input, sellBurnBps: BigInt(input.sellBurnBps), creatorRecipient: input.creatorRecipient }, { originalPackageId: input.launchpadOriginalPackageId, core: { originalPackageId: input.coreOriginalPackageId } }));
   },
 };
 
@@ -84,7 +95,8 @@ function token(did: string): string {
   return `${header}.${payload}.${signature.toString("base64url")}`;
 }
 
-const path = (id = "", tail = "") => `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}`;
+const path = (id = "", tail = "", supportsRecipient = true) =>
+  `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}${supportsRecipient ? `?${LAUNCH_RECIPIENT_CAPABILITY}=1` : ""}`;
 
 function request(did: string, url: string, init: RequestInit & { json?: unknown } = {}): Request {
   const headers = new Headers(init.headers);
@@ -108,8 +120,16 @@ async function refusal(response: Response, status: number, code: string): Promis
 }
 
 type Routes = ReturnType<typeof createSocialLaunchRoutes>;
+type Fixture = Readonly<{
+  admin: Pool;
+  database: () => ReadableDatabase;
+  kit: ReturnType<typeof createSocialRouteKit>;
+  routes: (overrides?: Partial<SocialLaunchRoutesDependencies>) => Routes;
+  logos: Map<string, Buffer>;
+  png: Buffer;
+}>;
 
-async function withDatabase(run: (fixture: Readonly<{ admin: Pool; routes: (overrides?: Partial<SocialLaunchRoutesDependencies>) => Routes; logos: Map<string, Buffer>; png: Buffer }>) => Promise<void>): Promise<void> {
+async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<void> {
   const database = await freshTestDatabase();
   const { url } = database;
   const admin = createPool(url, { max: 4 });
@@ -141,6 +161,7 @@ async function withDatabase(run: (fixture: Readonly<{ admin: Pool; routes: (over
         return { url: `https://blob.example/${pathname}` };
       },
     };
+    const readDatabase = () => autocommitReader(web, "social", { label: "social.launch-test" });
     const routes = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => createSocialLaunchRoutes({
       kit,
       rules: async () => RULES,
@@ -151,16 +172,19 @@ async function withDatabase(run: (fixture: Readonly<{ admin: Pool; routes: (over
       template: TEMPLATE,
       wallets: async (accountId) => (await accounts.wallets(accountId)).map((row) => row.address),
       commitment: (context, accountId) => context.transaction((social) => creatorCommitmentOf(social, accountId), { label: "test.commitment" }),
+      readPublishedLaunch: async () => null,
+      resolveCreatorX: async () => null,
+      canAssignCreatorX: async () => false,
       launchMemeType: async (launchId) => (launchId === OBJECT("1a") ? COIN : null),
       // The chain builder is real; this fixture retains balance intents without making RPC calls.
       preparePublication: async (transaction) => ({ transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST }),
       publicationStatus: async () => "pending",
       publicationCoin: async () => ({ coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } }),
       findBlockedTerm: async (text) => (text.toLowerCase().includes("rugpull") ? "rugpull" : null),
-      database: () => autocommitReader(web, "social", { label: "social.launch-test" }),
+      database: readDatabase,
       ...overrides,
     });
-    await run({ admin, routes, logos, png });
+    await run({ admin, database: readDatabase, kit, routes, logos, png });
   } finally {
     await web.end();
     await admin.end();
@@ -219,6 +243,135 @@ test("an unknown key or an out-of-bound value is refused before anything is stor
     assert.equal(bad.field, "sell_burn_bps");
     await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft: { ...named(), opening_round: 1 } } }), testClient()), 400, "invalid_request");
     await refusal(await routes.draft.GET(request(KAI.did, path(id)), testClient()), 404, "not_found");
+  }));
+
+test("the older launch client can resume a compatible draft without seeing or changing the newer recipient", { skip }, () =>
+  withDatabase(async ({ routes: make }) => {
+    const routes = make();
+    const legacy = uuid(0x111);
+    const current = uuid(0x112);
+    for (const [id, draft] of [[legacy, named()], [current, named({ creator_fee_recipient: MIRA.wallet })]] as const) {
+      await ok(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201);
+    }
+    const list = async (supportsRecipient: boolean) =>
+      (await ok<{ drafts: { draft_id: string }[] }>(await routes.list.GET(request(KAI.did, path("", "", supportsRecipient)), testClient()))).drafts.map((draft) => draft.draft_id);
+    assert.deepEqual(await list(true), [current, legacy]);
+    assert.deepEqual(await list(false), [legacy]);
+    await refusal(await routes.draft.GET(request(KAI.did, path(current, "", false)), testClient()), 404, "not_found");
+    await refusal(await routes.draft.PUT(request(KAI.did, path(current, "", false), { method: "PUT", json: { version: 1, draft: named() } }), testClient()), 404, "not_found");
+    await refusal(await routes.publish.POST(request(KAI.did, path(current, "/publish", false), {
+      method: "POST", json: { version: 1, step: "publish_coin", creator: KAI.wallet },
+    }), testClient()), 404, "not_found");
+    assert.equal((await routes.draft.DELETE(request(KAI.did, path(current, "", false), { method: "DELETE" }), testClient())).status, 204);
+    const retained = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(current)), testClient()));
+    assert.equal(retained.draft.creator_fee_recipient, MIRA.wallet);
+    assert.equal(retained.version, 1);
+  }));
+
+test("wallet fee recipients are pinned in the coin package without changing the publisher", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const routes = make({
+      async commitment() { assert.fail("A wallet assignment needs no account commitment"); },
+      async resolveCreatorX() { assert.fail("A wallet assignment needs no X lookup"); },
+      template: {
+        async bytecode(input) {
+          const selected = await launchMemeTemplate.bytecode(input);
+          const { creatorRecipient } = input;
+          assert.equal(creatorRecipient.kind, "address");
+          assert.equal(selected, await TEMPLATE.bytecode(input));
+          return selected;
+        },
+      },
+    });
+    for (const [index, input, address] of [
+      [0x109, "", KAI.wallet],
+      [0x110, MIRA.wallet.toUpperCase(), MIRA.wallet],
+    ] as const) {
+      const id = uuid(index);
+      const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: input }));
+      const publish = () => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+        method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet },
+      }), testClient());
+      const plan = await ok<LaunchPublishPlan>(await publish());
+      assert.ok(plan.core_original_package_id);
+      const transaction = commands(plan);
+      assert.equal(transaction.sender, KAI.wallet);
+      const expected = await TEMPLATE.bytecode({
+        decimals: draft.draft.decimals,
+        symbol: draft.draft.symbol,
+        name: draft.draft.name,
+        description: draft.draft.description,
+        iconUrl: draft.logo_url!,
+        burnable: draft.draft.burnable,
+        sellBurnBps: String(draft.draft.sell_burn_bps),
+        launchpadOriginalPackageId: plan.launchpad_original_package_id,
+        coreOriginalPackageId: plan.core_original_package_id,
+        creatorRecipient: { kind: "address", address },
+      });
+      assert.deepEqual(transaction.commands[0]?.Publish?.modules, [expected]);
+      assert.deepEqual(await ok(await publish()), plan);
+    }
+  }));
+
+test("a failed first wallet step can return a reloaded bonding draft to editing", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    let status: "pending" | "failed" | "confirmed" = "pending";
+    const routes = make({ publicationStatus: async () => status });
+    const id = uuid(0x109);
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: MIRA.wallet }));
+    const publish = () => routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient());
+    await ok<LaunchPublishPlan>(await publish());
+    const reloaded = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(reloaded.publishing, true);
+    const edit = (did = KAI.did) => routes.draft.PUT(request(did, path(id), { method: "PUT", json: {
+      version: reloaded.version, edit_after_failure: true,
+    } }), testClient());
+    await refusal(await edit(MIRA.did), 404, "not_found");
+    await refusal(await edit(), 409, "draft_published");
+    status = "confirmed";
+    await refusal(await edit(), 409, "draft_published");
+    status = "failed";
+    const editable = await ok<LaunchDraftResponse>(await edit());
+    assert.equal(editable.publishing, false);
+    assert.equal(editable.version, reloaded.version + 1);
+    assert.deepEqual(editable.draft, reloaded.draft);
+    assert.equal(editable.logo_url, reloaded.logo_url);
+    await refusal(await publish(), 409, "draft_conflict");
+    const revised = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: {
+      version: editable.version, draft: { ...editable.draft, name: "Pip Again", creator_fee_recipient: "" },
+    } }), testClient()));
+    assert.equal(revised.draft.name, "Pip Again");
+    assert.equal(revised.draft.creator_fee_recipient, "");
+  }));
+
+test("cancelling a fresh launch reservation prevents submit and leaves an already-submitted reservation intact", { skip }, () =>
+  withDatabase(async ({ admin }) => {
+    const at = new Date();
+    const store = new PostgresSponsorReservations(admin);
+    const executions = new PostgresSponsorExecutions(admin);
+    async function reserve() {
+      const claim = await store.claim({
+        privyDid: KAI.did, sender: KAI.wallet, presaleId: null, intent: "create",
+        gasBudget: 1_000_000n, ...sponsorClaimWindow(at),
+      }, at);
+      if (claim.status !== "claimed") assert.fail("The fresh reservation was refused");
+      await store.complete(claim.id, { txBytes: new Uint8Array([1]), digest: DIGEST, expiresAt: new Date(at.getTime() + 60_000) }, at);
+      return claim.id;
+    }
+    const revoke = (reservationId: string) => withTransaction(admin, (tx) =>
+      expireUnsubmittedCreation(tx.forModule("presale-sponsor"), { reservationId, privyDid: KAI.did, sender: KAI.wallet }, null));
+
+    const cancelled = await reserve();
+    assert.equal(await revoke(cancelled), true);
+    assert.equal(await executions.submit(cancelled, KAI.did, at), false);
+    assert.equal((await executions.find(cancelled, KAI.did))?.state, "expired");
+
+    const submitted = await reserve();
+    assert.equal(await executions.submit(submitted, KAI.did, at), true);
+    assert.equal(await revoke(submitted), false);
+    assert.equal((await executions.find(submitted, KAI.did))?.state, "submitted");
   }));
 
 test("the existing deployment builds the coin, registration and launch with a 0xdead remainder", { skip }, () =>
@@ -292,6 +445,177 @@ test("the existing deployment builds the coin, registration and launch with a 0x
     await admin.query("UPDATE social_launch_drafts SET body=$2::jsonb WHERE draft_id=$1",[id,JSON.stringify(draft.draft)]);
     await ok(await routes.published.POST(request(KAI.did, path(id, "/published"), { method: "POST", json: { launch_id: OBJECT("1a") } }), testClient()));
     await refusal(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet } }), testClient()), 409, "draft_published");
+  }));
+
+test("a published X assignment recovers after a closed tab and only the assigned X identity gets a claim", { skip }, () =>
+  withDatabase(async ({ admin, database, kit, routes: make, png }) => {
+    const id = uuid(0x10a);
+    const subject = "1893456789012345679";
+    const launchId = OBJECT("1a");
+    const unrelatedId = OBJECT("1b");
+    const createDigest = "11111111111111111111111111111111";
+    let lookups = 0;
+    let preparedCommitment: string | undefined;
+    const resolveCreatorX = creatorXLookup("fixture-token", 1, async (url, request) => {
+      lookups += 1;
+      assert.equal(url, "https://api.socialdata.tools/twitter/user/mira");
+      assert.equal(new Headers(request?.headers).get("authorization"), "Bearer fixture-token");
+      return Response.json({ id: Number(subject), id_str: subject, screen_name: "Mira" });
+    });
+    const launchpad = launchpadDeployment(DEPLOYMENT).originalPackageId;
+    const client = {
+      core: {
+        async getTransaction({ digest }: { digest: string }) {
+          assert.equal(digest, createDigest);
+          return { $kind: "Transaction", Transaction: {
+            digest,
+            effects: { status: { success: true }, changedObjects: [{
+              idOperation: "Created", objectId: launchId,
+              outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+            }] },
+            objectTypes: { [launchId]: `${launchpad}::launch::Launch<${COIN},${CREATE_SUI_QUOTE_TYPE}>` },
+          } };
+        },
+      },
+    } as unknown as ClientWithCoreApi;
+    const readPublished: ReadPublishedLaunch = (step, signal) => readPublishedLaunch(client, step, signal);
+    const routes = make({
+      canAssignCreatorX: async () => true,
+      resolveCreatorX,
+      readPublishedLaunch: readPublished,
+      template: {
+        bytecode(input) {
+          assert.equal(input.creatorRecipient.kind, "account");
+          preparedCommitment = toHex(input.creatorRecipient.accountCommitment);
+          return TEMPLATE.bytecode(input);
+        },
+      },
+      preparePublication: async (tx) => ({
+        transaction: await tx.toJSON({ supportedIntents: ["CoinWithBalance"] }),
+        digest: tx.getData().commands[0]?.$kind === "Publish" ? DIGEST : createDigest,
+      }),
+    });
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: "@Mira", x_handle: "PipCoin" }));
+    assert.equal(draft.draft.creator_fee_recipient, "@Mira");
+    const publish = (step: string, coin?: unknown) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step, creator: KAI.wallet, ...(coin ? { coin } : {}) },
+    }), testClient());
+    const first = await ok<LaunchPublishPlan>(await publish("publish_coin"));
+    assert.deepEqual(await ok(await publish("publish_coin")), first);
+    assert.equal(lookups, 1);
+    const { rows: [pinned] } = await admin.query("SELECT creator_x_subject, creator_x_commitment FROM social_launch_drafts WHERE draft_id = $1", [id]);
+    assert.equal(pinned.creator_x_subject, subject);
+    assert.equal(toHex(pinned.creator_x_commitment), preparedCommitment);
+    await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: {
+      version: draft.version, draft: named({ creator_x_handle: "Kai" }),
+    } }), testClient()), 409, "draft_published");
+    await ok(await publish("create_launch", {
+      coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP,
+      ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST },
+      currency: { object_id: OBJECT("cc"), initial_shared_version: "13" },
+    }));
+    const record = (objectId: string) => routes.published.POST(request(KAI.did, path(id, "/published"), {
+      method: "POST", json: { launch_id: objectId },
+    }), testClient());
+    await refusal(await record(unrelatedId), 404, "not_found");
+    assert.equal((await admin.query("SELECT published_launch_id FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].published_launch_id, null);
+
+    assert.equal(await readLaunchDetails(launchId, database()), null);
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      VALUES ($1, 'blast_curve', $3, $4, 'live', 1, 1000), ($2, 'blast_curve', $3, $4, 'live', 1, 1000)`,
+    [`blast_curve:${launchId}`, `blast_curve:${unrelatedId}`, COIN, CREATE_SUI_QUOTE_TYPE]);
+    assert.equal(await readLaunchDetails(launchId, database()), null);
+    await admin.query("INSERT INTO checkpoint_journal VALUES(1,'mainnet','creation',NULL,0,1000,1,1,'x',decode(repeat('00',32),'hex'))");
+    const creation = launchpadEventBcs.LaunchCreated.serialize({
+      launch_id: launchId,
+      ticket_id: OBJECT("7c"),
+      venue: `${launchpad}::venue::Venue`,
+      lp_fee_split: { routes: [] },
+      virtual_quote: 1n,
+      graduation_target: 1n,
+      quote_fee_bps: 100n,
+      meme_fee_bps: 50n,
+      allocation_plan: {
+        curveMemeBps: 8000n, lpMemeBps: 1900n, lpQuoteBps: 9800n,
+        protocolMemeBps: 100n, protocolQuoteBps: 200n, recipients: [],
+      },
+      opening_round_ms: 0n,
+      creation_fee: 0n,
+      partner_id: null,
+    });
+    await admin.query(`INSERT INTO blast_infra_fixture.transaction_evidence
+      (digest, checkpoint, timestamp_ms, sender, success, events) VALUES ($1, 1, 1000, $2, true, $3)`,
+    [createDigest, KAI.wallet, JSON.stringify([{
+      eventType: `${launchpad}::events::LaunchCreated<${COIN},${CREATE_SUI_QUOTE_TYPE}>`,
+      bcs: creation.toBase64(),
+    }])]);
+    const recoveredDetails = await readLaunchDetails(launchId, database());
+    assert.deepEqual(recoveredDetails?.creatorFeeAssignment, { provider: "x", handleAtAssignment: "Mira" });
+    assert.doesNotMatch(JSON.stringify(recoveredDetails), new RegExp(subject));
+    assert.equal(await readLaunchDetails(unrelatedId, database()), null);
+    const signer = creatorClaimSigner(Ed25519Keypair.generate());
+    const built: string[] = [];
+    const sponsored: string[] = [];
+    const claims = createCreatorClaimRoutes({
+      kit,
+      database,
+      readPublishedLaunch: readPublished,
+      signer: () => signer,
+      blastWallet: async (caller) => caller.kind === "privy" && caller.did === MIRA.did ? MIRA.wallet : KAI.wallet,
+      linkedXSubject: async (did) => did === MIRA.did ? subject : "18123456789012345678",
+      chain: async () => ({
+        async launch(objectId) {
+          return { objectId, memeType: COIN, creatorRecipient: {
+            kind: "account", accountCommitment: pinned.creator_x_commitment,
+          } } as LaunchState;
+        },
+        async signerPublicKeys() { return [toHex(signer.publicKey)]; },
+        async kind({ claimant, attestation }) {
+          built.push(claimant);
+          assert.ok(attestation);
+          const [expiry, signature] = bcs.tuple([bcs.u64(), bcs.vector(bcs.u8())]).parse(attestation);
+          const message = encodeCreatorClaimMessage({
+            memeType: COIN, accountCommitment: pinned.creator_x_commitment, claimant, expiryMs: BigInt(expiry),
+          });
+          assert.ok(await new Ed25519PublicKey(signer.publicKey).verify(message, Uint8Array.from(signature)));
+          return Uint8Array.of(1);
+        },
+        async simulate() { return { status: "success" }; },
+      }),
+      async sponsor({ sender }) {
+        sponsored.push(sender);
+        return { reservation_id: "fixture", transaction_bytes: "AA==", sponsor_signature: "", expires_at_ms: Date.now() + 120_000, gas_budget: "5000000" };
+      },
+    });
+    const eligibility = (did: string, objectId = launchId) => claims.eligibility(
+      request(did, `${ORIGIN}${CREATOR_CAPS_PATH}?launch_id=${objectId}`), testClient());
+    await refusal(await eligibility(KAI.did), 403, "not_creator_recipient");
+    await refusal(await eligibility(MIRA.did, unrelatedId), 403, "not_creator_recipient");
+    assert.deepEqual(await ok<CreatorCapsEligibility>(await eligibility(MIRA.did)), {
+      launch_id: launchId, claimant: MIRA.wallet,
+    });
+    assert.deepEqual(await readLaunchDetails(launchId, database()), recoveredDetails);
+    assert.deepEqual(built, []);
+    assert.deepEqual(sponsored, []);
+
+    const claim = (did: string, objectId = launchId) => claims.caps(request(did, `${ORIGIN}${CREATOR_CAPS_PATH}`, {
+      method: "POST", json: { launch_id: objectId },
+    }), testClient());
+    await refusal(await claim(KAI.did), 403, "not_creator_recipient");
+    await refusal(await claim(MIRA.did, unrelatedId), 403, "not_creator_recipient");
+    assert.deepEqual(built, []);
+    assert.deepEqual(sponsored, []);
+    const prepared = await ok<CreatorCapsClaim>(await claim(MIRA.did));
+    assert.equal(prepared.claimant, MIRA.wallet);
+    assert.deepEqual(sponsored, [MIRA.wallet]);
+    assert.equal((await ok<LaunchDraftResponse>(await record(launchId))).published_launch_id, launchId);
+    const publicDetails = await readLaunchDetails(launchId, database());
+    assert.deepEqual(publicDetails?.creatorFeeAssignment, { provider: "x", handleAtAssignment: "Mira" });
+    assert.deepEqual(publicDetails?.links, [{ label: "X", url: "https://x.com/PipCoin" }]);
+    assert.doesNotMatch(JSON.stringify(publicDetails), new RegExp(subject));
+    await refusal(await claim(KAI.did), 403, "not_creator_recipient");
+    assert.deepEqual(built, [MIRA.wallet]);
+    assert.deepEqual(sponsored, [MIRA.wallet]);
   }));
 
 test("an unfinished draft, a blocked word or a missing deployment never builds a transaction", { skip }, () =>

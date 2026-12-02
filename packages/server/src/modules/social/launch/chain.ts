@@ -6,7 +6,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import type { LaunchPublishCoin, LaunchPublishStepKind } from "@blast/core/modules/social/contracts/launch.ts";
 import { firstBuyMemeOut, launchArguments, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { registerCurrencyTransaction } from "@blast/server/modules/social/create/chain.ts";
-import type { MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
+import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 
 /**
  * The launch's three transactions, built from the stored draft on the
@@ -45,7 +45,7 @@ export type LaunchStepInput = Readonly<{
   rules: LaunchRules;
   logoUrl: string;
   creator: string;
-  accountCommitment: string;
+  creatorRecipient: MemeBytecodeInput["creatorRecipient"] | null;
   template: MemeTemplate;
   coin: LaunchPublishCoin | null;
   /** A Blast wallet's step is sponsored: its SUI comes from the account's own coins, never the gas coin. */
@@ -55,6 +55,7 @@ export type LaunchStepInput = Readonly<{
 export async function launchStepTransaction(input: LaunchStepInput): Promise<Transaction> {
   const { deployment, draft, rules } = input;
   if (input.step === "publish_coin") {
+    if (input.creatorRecipient === null) throw new Error("Publication needs a creator fee recipient.");
     const launchpad = launchpadDeployment(deployment);
     const module = await input.template.bytecode({
       decimals: draft.decimals,
@@ -64,7 +65,7 @@ export async function launchStepTransaction(input: LaunchStepInput): Promise<Tra
       iconUrl: input.logoUrl,
       burnable: draft.burnable,
       sellBurnBps: String(draft.sell_burn_bps),
-      accountCommitment: input.accountCommitment,
+      creatorRecipient: input.creatorRecipient,
       launchpadOriginalPackageId: launchpad.originalPackageId,
       coreOriginalPackageId: launchpad.core.originalPackageId,
     });

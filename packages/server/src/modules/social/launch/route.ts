@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
   SOCIAL_LAUNCH_COVER_PATH,
@@ -9,7 +11,7 @@ import {
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { deploymentFingerprint, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { TransactionDataBuilder, Transaction } from "@mysten/sui/transactions";
-import { fromBase64, isValidStructTag, isValidSuiObjectId, normalizeStructTag, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
+import { fromBase64, isValidStructTag, isValidSuiObjectId, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
@@ -17,6 +19,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
+  LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
   LAUNCH_PUBLISH_STEPS,
@@ -35,7 +38,7 @@ import {
   type LaunchPublishPlan,
   type LaunchPublishStep,
 } from "@blast/core/modules/social/contracts/launch.ts";
-import { launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
@@ -43,16 +46,20 @@ import { socialInput } from "@blast/server/modules/social/route-kit/validation.t
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
 import { CREATE_LOGO_FOLDER, CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
 import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
+import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
+import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
-import type { MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
+import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
   deleteLaunchDraft,
   listLaunchDrafts,
   readLaunchDraft,
   recordLaunchCoin,
   recordLaunchPublished,
+  reopenLaunchDraft,
   saveLaunchDraft,
   saveLaunchPublication,
+  type LaunchCreatorX,
   type LaunchPublication,
   type LaunchStepPlan,
   setLaunchCover,
@@ -81,11 +88,14 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   commitment: (context: SocialRequestContext, accountId: string) => Promise<Uint8Array>;
   /** The launch's Meme type, read from the chain, or null when no such launch exists. */
   launchMemeType: (launchId: string) => Promise<string | null>;
+  readPublishedLaunch: ReadPublishedLaunch;
+  resolveCreatorX: (handle: string, signal: AbortSignal) => Promise<string | null>;
+  canAssignCreatorX: (signal: AbortSignal) => Promise<boolean>;
   /** Pins all wallet gas references before any publication plan is returned. */
   preparePublication: (transaction: Transaction) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Null while unknown; only a confirmed failure permits replacing pinned bytes. */
   /** `accountKey` is the caller's `sponsorAccountKey`: a sponsored step's reservation is keyed by it. */
-  publicationStatus: (publication: LaunchStepPlan, creator: string, accountKey: string | null) => Promise<"failed" | "pending" | "confirmed">;
+  publicationStatus: (publication: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted?: boolean) => Promise<"failed" | "pending" | "confirmed">;
   /** Effect-derived coin of the stored, successful publication. Never client assertions. */
   publicationCoin: (publication: LaunchPublication) => Promise<LaunchPublishCoin>;
   findBlockedTerm: BlockedTermFinder;
@@ -97,6 +107,9 @@ export type SocialLaunchRoutesDependencies = Readonly<{
 type Context = SocialRequestContext;
 
 const LAUNCH_PATHS = [SOCIAL_LAUNCH_PATH, SOCIAL_LAUNCH_LOGO_PATH, SOCIAL_LAUNCH_COVER_PATH, SOCIAL_LAUNCH_PUBLISHED_PATH, SOCIAL_LAUNCH_PUBLISH_PATH] as const;
+
+const supportsCreatorRecipient = (request: Request) =>
+  new URL(request.url).searchParams.get(LAUNCH_RECIPIENT_CAPABILITY) === "1";
 
 function draftIdOf(request: Request): string {
   const pathname = new URL(request.url).pathname;
@@ -186,9 +199,8 @@ const storedCoinType = (coinType: string): string => {
  *
  * A publish step is built from the stored draft, never from the body: the
  * body names only the step, the creating wallet and the objects earlier
- * steps created. The creator recipient is the account's own commitment and
- * the first buy goes to the creating wallet. Once a later step names the
- * coin, the draft is frozen and can never publish a second coin.
+ * steps created. The first saved plan pins the recipient. The first buy
+ * goes to the creating wallet even when another account receives the fees.
  */
 export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDependencies) {
   const { kit, database } = dependencies;
@@ -226,7 +238,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   }
 
   async function ownedDraft(context: Context): Promise<LaunchDraftRow> {
-    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request)));
+    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request)));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -243,7 +255,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   }
 
   async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null) {
-    const changed = await context.transaction((social) => setLaunchCover(social, accountId, draftId, cover), { label: "social.launch_cover" });
+    const changed = await context.transaction((social) => setLaunchCover(social, accountId, draftId, cover, supportsCreatorRecipient(context.request)), { label: "social.launch_cover" });
     if (!changed) throw new SocialRouteError("not_found");
     return changed;
   }
@@ -253,6 +265,26 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     for (const [field, text] of [["name", draft.name], ["symbol", draft.symbol], ["description", draft.description], ["tagline", draft.tagline]] as const) {
       if (text.trim() && (await dependencies.findBlockedTerm(text)) !== null) throw new SocialRouteError("blocked_term", { extra: { field } });
     }
+  }
+
+  async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
+    const row = await ownedDraft(context);
+    if (!row.publication && row.publishedLaunchId === null) return respond(row);
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+    const publication = row.publication;
+    const saved = publication?.steps.publish_coin;
+    if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
+      throw new SocialRouteError("draft_published");
+    }
+    const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+    const status = await dependencies.publicationStatus(saved, publication.creator, accountKey, true);
+    if (status !== "failed") throw new SocialRouteError("draft_published");
+    const reopened = await context.transaction(
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
+      { label: "social.launch_reopen" },
+    );
+    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
+    return respond(reopened);
   }
 
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, fee: "wallet" | "sponsored", step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
@@ -289,6 +321,35 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return coin;
   }
 
+  async function verifyStandardLaunch(coinType: string, publication: LaunchPublication, launchId: string): Promise<void> {
+    const memeType = await dependencies.launchMemeType(launchId).catch(() => {
+      throw new SocialRouteError("service_unavailable");
+    });
+    const publishedCoin = await dependencies.publicationCoin(publication);
+    if (!memeType || storedCoinType(publishedCoin.coin_type) !== coinType || storedCoinType(memeType) !== coinType) {
+      throw new SocialRouteError("not_found");
+    }
+  }
+
+  async function publicationRecipient(
+    context: Context, row: LaunchDraftRow, draft: LaunchDraft, creator: string,
+  ): Promise<{ selection: MemeBytecodeInput["creatorRecipient"]; creatorX: LaunchCreatorX | null }> {
+    if (row.creatorX) return { creatorX: row.creatorX, selection: { kind: "account", accountCommitment: row.creatorX.commitment } };
+    const recipient = launchCreatorFeeRecipient(draft);
+    if (recipient.kind === "publishing_wallet") return { creatorX: null, selection: { kind: "address", address: creator } };
+    if (recipient.kind === "address") return { creatorX: null, selection: recipient };
+    if (recipient.kind === "account") {
+      const accountCommitment = await dependencies.commitment(context, context.account!.account_id);
+      return { creatorX: null, selection: { kind: "account", accountCommitment } };
+    }
+    if (recipient.kind !== "x") throw new SocialRouteError("draft_incomplete");
+    if (!(await dependencies.canAssignCreatorX(context.request.signal))) throw new SocialRouteError("creator_x_unavailable");
+    const subject = await dependencies.resolveCreatorX(recipient.handle, context.request.signal);
+    if (subject === null) throw new SocialRouteError("creator_x_not_found");
+    const creatorX: LaunchCreatorX = { subject, commitment: randomBytes(ACCOUNT_COMMITMENT_BYTES) };
+    return { creatorX, selection: { kind: "account", accountCommitment: creatorX.commitment } };
+  }
+
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction);
@@ -310,7 +371,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
-        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT)), { operation: "list" }, { sampleRate: 0.1 });
+        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsCreatorRecipient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
         return context.json({ drafts } satisfies LaunchDraftList);
       }),
     }),
@@ -324,13 +385,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
+        if (body.edit_after_failure === true) {
+          exactKeys(body, ["version", "edit_after_failure"]);
+          return context.json(await editAfterFailure(context, versionOf(body.version)));
+        }
         exactKeys(body, ["version", "draft"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
+        const supportsRecipient = supportsCreatorRecipient(context.request);
+        if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
@@ -347,7 +414,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId), { label: "social.launch_delete" }), { operation: "delete" });
+        await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId, supportsCreatorRecipient(context.request)), { label: "social.launch_delete" }), { operation: "delete" });
         return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store", "X-Request-ID": context.requestId } });
       }),
     }),
@@ -360,15 +427,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
         const bytes = await readSocialBody(context.request, CREATE_LOGO_IMAGE.maxBytes);
         const accountId = context.account!.account_id;
-        const existing = await read(context, "social.launch_read", (db) => readLaunchDraft(db, accountId, draftId));
-        if (!existing) throw new SocialRouteError("not_found");
+        const existing = await ownedDraft(context);
         if (existing.coinType !== null || existing.publication !== null) throw new SocialRouteError("draft_published");
         const row = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
           const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
-          return context.transaction((social) => setLaunchLogo(social, accountId, draftId, url), { label: "social.launch_logo" });
+          return context.transaction((social) => setLaunchLogo(social, accountId, draftId, url, supportsCreatorRecipient(context.request)), { label: "social.launch_logo" });
         }, { operation: "logo" });
         if (!row) throw new SocialRouteError("draft_published");
         return context.json(await respond(row));
@@ -382,7 +448,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
         const accountId = context.account!.account_id;
-        if (!(await read(context, "social.launch_read", (db) => readLaunchDraft(db, accountId, draftId)))) throw new SocialRouteError("not_found");
+        await ownedDraft(context);
         const changed = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(upload.bytes, upload.declared, SALE_COVER_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_cover", { extra: { reason: sanitized.reason } });
@@ -407,12 +473,18 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const body = await readJson(context.request, 1_024);
         exactKeys(body, ["launch_id"]);
         const launchId = socialInput(z.string().regex(SUI_OBJECT_ID_PATTERN), body.launch_id);
+        if (row.publishedLaunchId === launchId) return context.json(await respond(row));
+        if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         if (row.coinType === null || row.publication === null) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1 } });
-        const memeType = await dependencies.launchMemeType(launchId).catch(() => {
-          throw new SocialRouteError("service_unavailable");
-        });
-        const publishedCoin = await dependencies.publicationCoin(row.publication);
-        if (!memeType || storedCoinType(publishedCoin.coin_type) !== row.coinType || storedCoinType(memeType) !== row.coinType) throw new SocialRouteError("not_found");
+        if (row.creatorX) {
+          const saved = row.publication.steps.create_launch;
+          const verified = saved && await dependencies.readPublishedLaunch(saved, context.request.signal);
+          if (!verified || verified.launchId !== launchId || storedCoinType(verified.memeType) !== row.coinType) {
+            throw new SocialRouteError("not_found");
+          }
+        } else {
+          await verifyStandardLaunch(row.coinType, row.publication, launchId);
+        }
         const accountId = context.account!.account_id;
         const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
@@ -458,14 +530,15 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
         const coin = await verifiedCoin(context, row, step, body.coin);
+        const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
-          accountCommitment: toHex(await dependencies.commitment(context, accountId)), template: dependencies.template!, coin, sponsored: fee === "sponsored" });
+          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored" });
         const executable = await executablePlan(context, transaction, step, fee, creator);
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
           core_original_package_id: deployment.packages.core.originalPackageId, steps: [executable.step] };
-        const persisted = await context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, { digest: executable.digest, plan }, retained.replaces), { label: "social.launch_publication" });
+        const persisted = await context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, { digest: executable.digest, plan }, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" });
         if (persisted.plan.deployment_fingerprint !== fingerprint) {
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
         }
