@@ -28,20 +28,27 @@ function useDeviceClock(): number {
 }
 
 /**
- * True once the round has ended: by the server's read, or by this device's clock after it. A stored copy of
- * the page can be older than the round's end, so the server's read alone would still say bids are open.
+ * Where the round stands. "ended" only when the server's read is at or past the end; "ending" when only this
+ * device's clock is past it (an estimate: a stored copy of the page can be older than the round's end, and the
+ * device clock can run ahead), so the page says it is reading Sui again instead of claiming the round ended.
  */
-export function useRoundEnded(endsAtMs: number | null, readAtMs: number): boolean {
+export type RoundClock = "open" | "ending" | "ended";
+
+export function useRoundClock(endsAtMs: number | null, readAtMs: number): RoundClock {
   const device = useDeviceClock();
-  return endsAtMs !== null && Math.max(readAtMs, device) >= endsAtMs;
+  if (endsAtMs === null) return "open";
+  if (readAtMs >= endsAtMs) return "ended";
+  return device >= endsAtMs ? "ending" : "open";
 }
 
-/** The coin page's opening-round line: open, or ended with its end time. */
+/** The coin page's opening-round line: open, ending by this device's clock, or ended with its end time. */
 export function OpeningRoundState({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number | null; readAtMs: number }>) {
-  const ended = useRoundEnded(endsAtMs, readAtMs);
-  return ended && endsAtMs !== null
-    ? <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>
-    : <>Opening round: bids are open.</>;
+  const clock = useRoundClock(endsAtMs, readAtMs);
+  if (clock === "ended" && endsAtMs !== null) {
+    return <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>;
+  }
+  if (clock === "ending") return <>Opening round: time is up on this device&apos;s clock; reading Sui again.</>;
+  return <>Opening round: bids are open.</>;
 }
 
 /**
@@ -128,7 +135,8 @@ export function OpeningRoundUnavailable({
   bidders: BidderCount | null;
   reason: string;
 }>) {
-  const ended = useRoundEnded(round.endsAtMs, round.readAtMs);
+  // Only the server read ends the round here; past the end on this device, the countdown says so as an estimate.
+  const ended = useRoundClock(round.endsAtMs, round.readAtMs) === "ended";
   return (
     <div className={styles.rail}>
       <RoundFacts

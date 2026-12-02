@@ -7,7 +7,7 @@ const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { publishChartRound } = await import("../chart/chart-live-round");
-const { OpeningRoundUnavailable } = await import("./OpeningRoundFacts");
+const { OpeningRoundState, OpeningRoundUnavailable } = await import("./OpeningRoundFacts");
 const { liveBidderCount } = await import("./opening-round-facts-model");
 
 const POOL = `blast_curve:0x${"a1".repeat(32)}`;
@@ -48,6 +48,29 @@ test("the coin page's bidder count follows the chart stream's newer rounds and i
     // A refreshed page at a later checkpoint is authoritative again.
     await act(async () => root.render(<OpeningRoundUnavailable round={round} bidders={{ ...bidders(14), count: 6 }} reason="x" />));
     assert.match(text(), /Bidders6 \(indexed\)/);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("only the server's read ends the round; past the end on this device it says so as an estimate", async () => {
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const text = () => container.textContent ?? "";
+  const future = Date.now() + 3_600_000;
+  try {
+    await act(async () => root.render(<OpeningRoundState endsAtMs={future} readAtMs={Date.now()} />));
+    assert.match(text(), /bids are open/);
+    // The fixture's end is behind this device's clock, but the server read it before the end.
+    await act(async () => root.render(<OpeningRoundState endsAtMs={round.endsAtMs} readAtMs={round.readAtMs} />));
+    assert.match(text(), /time is up on this device's clock; reading Sui again/);
+    assert.doesNotMatch(text(), /settle/);
+    await act(async () => root.render(<OpeningRoundUnavailable round={round} bidders={null} reason="x" />));
+    assert.doesNotMatch(text(), /the round has ended/);
+    await act(async () => root.render(<OpeningRoundState endsAtMs={round.endsAtMs} readAtMs={round.endsAtMs} />));
+    assert.match(text(), /Opening round ended on .*Anyone can settle it/);
   } finally {
     await act(async () => root.unmount());
     container.remove();

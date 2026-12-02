@@ -107,7 +107,7 @@ What each kind of coin reads live after load:
 | Kind | Price, market cap | Holders | Volume 24h | Kind change |
 | --- | --- | --- | --- | --- |
 | Bonding curve | trade stream | `coin_stats`, then Home's read | `coin_stats`, Home's read | rule 3 |
-| Opening round | round stream | n/a | n/a | rule 3; "ended" uses this device's clock |
+| Opening round | round stream | n/a | n/a | rule 3; "ended" needs the server read, this device's clock only says "reading Sui again" |
 | Presale | sale poll | sale poll | sale poll | sale poll |
 | Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
 | Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
