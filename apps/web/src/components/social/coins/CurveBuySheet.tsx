@@ -11,7 +11,7 @@ import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trade
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 /** One Home Buy on a coin still on its curve: the launch, and the row's coin. */
-export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin }>;
+export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string }>;
 /** Each press is a new request, so a second press on the same coin reopens its sheet. */
 export type CurveBuyRequest = Readonly<{ buy: CurveBuy; seq: number }>;
 
@@ -36,9 +36,11 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const [open, setOpen] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
   const [placement, setPlacement] = useState<HTMLDivElement | null>(null);
+  const [prefill, setPrefill] = useState<Readonly<{ launchId: string; amount: string; seq: number }> | null>(null);
   if (request.seq !== seen) {
-    const { launchId, coin } = request.buy;
+    const { launchId, coin, amount } = request.buy;
     setSeen(request.seq);
+    setPrefill(amount ? { launchId, amount, seq: request.seq } : null);
     setCoins(current => ({ ...current, [launchId]: coin }));
     setShown(launchId);
     setOpen(true);
@@ -89,6 +91,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
           launchId={launchId}
           coin={{ coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }}
           live
+          prefill={prefill?.launchId === launchId ? prefill : undefined}
           onInvalidate={keepHomeLive}
           onMigrated={() => graduated(launchId)}
           onHeldChange={value => heldChange(launchId, value)}

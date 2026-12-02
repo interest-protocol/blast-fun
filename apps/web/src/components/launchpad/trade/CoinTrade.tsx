@@ -325,6 +325,7 @@ export function StandaloneCurveTrade({
   onMigrated,
   onHeldChange,
   fallback,
+  prefill,
 }: Readonly<{
   config: SigningChainConfig;
   connection: Pick<CoinTradeConnection, "privyAppId" | "nonce">;
@@ -339,6 +340,8 @@ export function StandaloneCurveTrade({
   onMigrated: () => void;
   onHeldChange?: (held: boolean) => void;
   fallback: ReactNode;
+  /** Home's quick buy: start Buy with this amount; a new `seq` sets it again. */
+  prefill?: Readonly<{ amount: string; seq: number }>;
 }>) {
   const chain = useLaunchpadChain(config);
   return (
@@ -348,7 +351,7 @@ export function StandaloneCurveTrade({
       network={config.network}
     >
       <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate}>
-        <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
+        <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} prefill={prefill} />
       </CurveTradeProvider>
     </CoinTradeSignerProvider>
   );
@@ -360,7 +363,8 @@ function StandaloneCurveSession({
   onMigrated,
   onHeldChange,
   fallback,
-}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode }>) {
+  prefill,
+}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: Readonly<{ amount: string; seq: number }> }>) {
   const session = useCurveTrade();
   const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coin.coinType);
   const live = listed && !mismatched;
@@ -368,6 +372,14 @@ function StandaloneCurveSession({
   const buyState = useSyncExternalStore(buy.subscribe, buy.getState, buy.getState);
   const sellState = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const held = sessionHeld(buyState, sellState);
+  const prefillAmount = prefill?.amount;
+  const prefillSeq = prefill?.seq;
+  useEffect(() => {
+    // Each quick-buy press starts Buy at the saved amount, unless a buy is already under way.
+    const state = buy.getState();
+    if (prefillAmount === undefined || !["editing", "blocked", "rejected", "failed"].includes(state.phase)) return;
+    buy.edit({ ...state.input, amount: prefillAmount });
+  }, [buy, prefillAmount, prefillSeq]);
   const rail = useCurveRail(session, {
     enabled: live,
     controllers: { buy: gatedController(buy, live), sell: gatedController(sell, live) },

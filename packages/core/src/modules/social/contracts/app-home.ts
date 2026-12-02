@@ -38,7 +38,7 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
  * as of the read; the browser reads again when the tab opens or the window
- * changes. Answers 404 while the web's `BLAST_V2_UI` flag is off.
+ * changes. Answers 404 while the web's social surface is off.
  */
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";

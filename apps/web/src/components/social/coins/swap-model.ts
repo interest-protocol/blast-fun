@@ -525,7 +525,12 @@ export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{
 // ---------- the shell action ----------
 
 /** `openTrade`'s argument (a sale page's Buy and Sell, R3-34): the side and the sale's coin as its own read names it. */
-export type TradeAction = Readonly<{ side: "buy" | "sell"; coin: SocialTradeCoin }>;
+export type TradeAction = Readonly<{
+  side: "buy" | "sell";
+  coin: SocialTradeCoin;
+  /** Home's quick buy (⚡): the amount to start the curve's Buy with, in the curve's quote coin. */
+  amount?: string;
+}>;
 
 export function encodeTradeAction(action: TradeAction): string {
   return JSON.stringify(action);
@@ -547,7 +552,9 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
     (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
     optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
     optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
-  return ok ? { side: value.side, coin: coin as unknown as SocialTradeCoin } : null;
+  if (!ok) return null;
+  const amount = typeof value.amount === "string" && /^\d{1,12}(\.\d{1,9})?$/.test(value.amount) ? value.amount : undefined;
+  return { side: value.side, coin: coin as unknown as SocialTradeCoin, ...(amount && value.side === "buy" ? { amount } : {}) };
 }
 
 function optional(value: unknown, type: "string" | "boolean"): boolean {
@@ -555,9 +562,9 @@ function optional(value: unknown, type: "string" | "boolean"): boolean {
 }
 
 /** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
-export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin }> | null {
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string }> | null {
   const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
-  return action && launchId ? { launchId, coin: action.coin } : null;
+  return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}) } : null;
 }
 
 /** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */

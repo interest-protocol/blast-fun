@@ -36,7 +36,7 @@ const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account",
 
 const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.portfolio, SOCIAL_PAGE_PATHS.invites, "/competitions"];
 const SOCIAL_API_NAMESPACE = "/api/social";
-/** The new app's reads (`/api/app/home`), served only while the web's `BLAST_V2_UI` flag is on. */
+/** The new app's reads (`/api/app/home`), served with the social surface whose Home reads them. */
 const APP_API_NAMESPACE = "/api/app";
 
 /** The canonical profile URL (OA-4): `/@<one segment>`, the `@` possibly percent-encoded. */
@@ -73,12 +73,11 @@ export function decideMissionControlRoute(
   pathname: string,
   experienceEnabled: boolean,
   socialEnabled = false,
-  v2UiEnabled = false,
 ): MissionControlRouteDecision {
   if (RETIRED_MISSION_CONTROL_API_PATHS.has(pathname) || RETIRED_NAMESPACES.some((prefix) => isWithin(pathname, prefix))) {
     return "not-found";
   }
-  if (pathname.startsWith("/api/")) return decideApiRoute(pathname, experienceEnabled, socialEnabled, v2UiEnabled);
+  if (pathname.startsWith("/api/")) return decideApiRoute(pathname, experienceEnabled, socialEnabled);
 
   if (pathname === "/") return socialEnabled ? "rewrite-social" : "allow";
   const socialDecision = decideSocialPage(pathname);
@@ -98,9 +97,8 @@ function isPublicPage(pathname: string): boolean {
     PUBLIC_PAGE_NAMESPACES.some((prefix) => isWithin(pathname, prefix));
 }
 
-function decideApiRoute(pathname: string, experienceEnabled: boolean, socialEnabled: boolean, v2UiEnabled: boolean): MissionControlRouteDecision {
-  if (isWithin(pathname, SOCIAL_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
-  if (isWithin(pathname, APP_API_NAMESPACE)) return v2UiEnabled ? "allow" : "not-found";
+function decideApiRoute(pathname: string, experienceEnabled: boolean, socialEnabled: boolean): MissionControlRouteDecision {
+  if (isWithin(pathname, SOCIAL_API_NAMESPACE) || isWithin(pathname, APP_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
   if (
     experienceEnabled ||
     pathname === "/api/gate" ||

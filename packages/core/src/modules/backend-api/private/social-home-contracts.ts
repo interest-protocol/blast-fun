@@ -8,8 +8,8 @@ export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" sati
 const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.trader-profiles", method: "GET", path: "/api/social/home/trader-profiles", maxBodyBytes: 0 },
   { id: "social.home", method: "GET", path: "/api/social/home", maxBodyBytes: 0, ssrRead: true },
-  // The app Home (`APP_HOME_PATH` in `contracts/app-home.ts`); the web answers 404 for it while `BLAST_V2_UI` is off.
-  { id: "app.home", method: "GET", path: "/api/app/home", maxBodyBytes: 0 },
+  // The app Home (`APP_HOME_PATH` in `contracts/app-home.ts`); the web serves it with the social surface.
+  { id: "app.home", method: "GET", path: "/api/app/home", maxBodyBytes: 0, ssrRead: true },
   { id: "social.home.coins", method: "GET", path: "/api/social/home/coins", maxBodyBytes: 0, ssrRead: true },
   { id: "social.home.traders", method: "GET", path: "/api/social/home/traders", maxBodyBytes: 0, ssrRead: true },
   { id: "social.home.activity", method: "GET", path: "/api/social/home/activity", maxBodyBytes: 0 },

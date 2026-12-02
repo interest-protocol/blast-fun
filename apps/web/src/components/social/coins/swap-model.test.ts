@@ -517,3 +517,11 @@ test("a Home curve Buy keeps its launch through the shell action and opens the c
     assert.equal(decodeTradeAction(JSON.stringify({ side: "buy", coin: { ...coin, ...bad } })), null);
   }
 });
+
+test("Home's ⚡ carries its amount into a curve Buy; a bad amount or a Sell carries none", () => {
+  const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: "0xlaunch" };
+  assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount: "2.5" }))), { launchId: "0xlaunch", coin, amount: "2.5" });
+  assert.deepEqual(curveBuyOf(decodeTradeAction(encodeTradeAction({ side: "buy", coin }))), { launchId: "0xlaunch", coin });
+  for (const amount of ["-1", "1e3", "1.1234567891", "abc"]) assert.equal(decodeTradeAction(encodeTradeAction({ side: "buy", coin, amount }))?.amount, undefined, amount);
+  assert.equal(decodeTradeAction(encodeTradeAction({ side: "sell", coin, amount: "1" }))?.amount, undefined);
+});

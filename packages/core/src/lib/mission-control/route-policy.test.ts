@@ -146,8 +146,8 @@ test("vesting pages and reads work independently of the social surface", () => {
   }
 });
 
-test("the app API answers a JSON 404 unless the V2 UI flag is on, whatever the other flags", () => {
-  assert.equal(decideMissionControlRoute("/api/app/home", true, true, false), "not-found");
-  assert.equal(decideMissionControlRoute("/api/app/home", false, false, true), "allow");
+test("the app API follows the social surface whose Home reads it, and answers a JSON 404 without it", () => {
+  assert.equal(decideMissionControlRoute("/api/app/home", true, false), "not-found");
+  assert.equal(decideMissionControlRoute("/api/app/home", false, true), "allow");
   assert.equal(notFoundAnswersJson("/api/app/home"), true);
 });

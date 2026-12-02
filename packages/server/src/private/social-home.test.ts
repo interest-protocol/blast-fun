@@ -25,8 +25,8 @@ test("owner portfolio and following never gain caller authority from transport",
   const ids = new Set(["social.home.following", "social.home.my_trades", "social.portfolio", "social.portfolio.coins", "social.portfolio.history", "social.pnl"]);
   for (const route of SOCIAL_HOME_PRIVATE_ROUTES.filter((route) => ids.has(route.id))) assert.equal((await privateApi(request(route, false), context(route))).status, 401, route.id);
 });
-test("SSR capability covers exactly the three actual public home page reads", () => {
+test("SSR capability covers exactly the public home page reads, the app Home among them", () => {
   const routes = SOCIAL_HOME_PRIVATE_ROUTES.filter((route) => route.ssrRead);
-  assert.equal(routes.length, 6);
-  assert.deepEqual([...new Set(routes.map((route) => route.id))].sort(), ["social.home", "social.home.coins", "social.home.traders"]);
+  assert.equal(routes.length, 8);
+  assert.deepEqual([...new Set(routes.map((route) => route.id))].sort(), ["app.home", "social.home", "social.home.coins", "social.home.traders"]);
 });
