@@ -83,6 +83,62 @@ Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
 shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
 script files only, not the inline flight scripts every page carries (U7).
 
+## Live numbers on a shared copy
+
+A shared copy can be up to the revalidate window old, and older when a family
+has been quiet. Three rules keep its numbers honest
+(`apps/web/src/components/shared-copy/`).
+
+1. **Old seeds hold their space.** A twin page renders `SharedCopyMark` with
+   its build time. A boot script, run before first paint, marks the document
+   when the copy is over 60 seconds old. Every seeded number inside a
+   `[data-seed]` container (a `.num`, a progress bar, or a figure marked
+   `data-seed-num`) then keeps its size but stays hidden until the browser's
+   own read replaces it. Ours: the boot script ends the hold after 8 seconds,
+   so a failed read or a slow bundle still shows the seed. The script sits at
+   the top of the twin's body rather than in the head; it runs before every
+   number after it paints.
+2. **No soft refresh.** `router.refresh()` on a shared copy would fetch the
+   strict route and swap the whole tree. Code that refreshes the page uses
+   `useSoftRefresh`, which skips the refresh on a shared copy; live reads
+   carry the numbers instead.
+3. **A kind flip loads the strict page.** When the live stream reports a
+   lifecycle other than the page's own (a curve that graduated, a round that
+   settled), a shared copy sets the `blast_strict` session cookie and
+   replaces the same address. The proxy sends that browser strict pages from
+   then on, so the new kind renders from a fresh server read. An opening
+   round that runs out on this device's clock asks for one fresh read the
+   same way (a refresh on a strict page, this load on a shared copy). Every
+   tab reaches the end on the same second, so the first ask is spread over
+   10 s; a hidden tab waits until it is shown. A read still before the end
+   asks again just after the time it says is left; an ask with no answer is
+   repeated after 15 s, doubling to 2 min, each gap jittered.
+
+What each kind of coin reads live after load:
+
+| Kind | Price, market cap | Holders | Volume 24h | Kind change |
+| --- | --- | --- | --- | --- |
+| Bonding curve | trade stream | `coin_stats`, then Home's read | `coin_stats`, Home's read | rule 3 |
+| Opening round | round stream | n/a | n/a | rule 3; "ended" needs the server read; past the end on this device's clock it says "reading Sui again" and reads Sui until the end is read |
+| Presale | sale poll | sale poll | sale poll | sale poll |
+| Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
+| Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
+
+Home's Discover list and `/bonding`'s featured curves mark their seeds. Each
+re-reads an old seed once on load: Home's Discover list when its seed is over
+60 s old (a strict Home load does not make this read), the featured curves
+because their seed is past its 15 s stale time. The `/bonding` twin passes no
+catalogue seed, so its catalogue is read in the browser as before.
+
+Still read only at render, to fix before the coin and presale families turn
+on: a curve's raised amount and progress move only on a new trade, the
+opening round's pot moves only on a new bid, identity (name, logo, links)
+waits for the next build, a trading sale's "Since launch" figure does not
+poll, and the trade panel's "Try again" still calls `router.refresh()`.
+A kind flip in a browser that refuses cookies keeps the old-kind copy
+silently (no reload loop, no notice): settle what it shows before the coin
+family turns on.
+
 ## Gate cookie
 
 No change. The proxy runs on every request, hit or miss, and adds a freshly

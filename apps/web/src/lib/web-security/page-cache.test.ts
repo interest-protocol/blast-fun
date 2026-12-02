@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+import { VISITOR_COOKIE_NAME } from "@blast/server/modules/launchpad-telemetry/http.ts";
+
 import {
   anonymousRequestHeaders,
   isAnonymousPageRequest,
@@ -9,6 +11,7 @@ import {
   parsePageCacheFamilies,
   sharedPagePublicPath,
   sharedPageTwin,
+  VISITOR_COOKIE,
 } from "./page-cache.ts";
 
 test("BLAST_PAGE_CACHE is off by default and refuses an unknown family", () => {
@@ -39,6 +42,9 @@ test("a page request is anonymous only with no query, no credential and only all
   assert.ok(isAnonymousPageRequest(request({}, "HEAD")));
   assert.ok(isAnonymousPageRequest(request({ cookie: "__Host-blast_gate=a; __Host-blast_referral=kai" })));
   assert.ok(isAnonymousPageRequest(request({ cookie: "blast_gate=a" })));
+  // Every visitor gets the visitor id on the first page (U13): it must not turn a hit into a miss.
+  assert.equal(VISITOR_COOKIE, VISITOR_COOKIE_NAME);
+  assert.ok(isAnonymousPageRequest(request({ cookie: `__Host-blast_gate=a; ${VISITOR_COOKIE}=7d1c` })));
   assert.ok(!isAnonymousPageRequest(request({}, "POST")));
   assert.ok(!isAnonymousPageRequest(request({}, "GET", "?ref=kai")));
   assert.ok(isAnonymousPageRequest(request({ "sec-fetch-dest": "document" })));

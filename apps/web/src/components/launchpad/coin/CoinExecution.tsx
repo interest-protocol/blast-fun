@@ -1,10 +1,10 @@
-import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { ReactNode } from "react";
 
 import type { RecordedRoute } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
+import { OpeningRoundState } from "../opening/OpeningRoundFacts";
 import styles from "./Coin.module.css";
 import { describeReason, venueMarketCatchingUp } from "./coin-view";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
@@ -202,9 +202,7 @@ function OpeningRoundExecution({ page, availability, actions, coinType, market }
   return (
     <div className={styles.execution} data-availability={availability.kind}>
       <p className={styles.executionState}>
-        {endsAtMs !== null && readAtMs >= endsAtMs
-          ? <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>
-          : "Opening round: bids are open."}
+        <OpeningRoundState endsAtMs={endsAtMs} readAtMs={readAtMs} />
       </p>
 
       <ClosedTrading />

@@ -59,8 +59,15 @@ export function sharedPagePublicPath(pathname: string): string | null {
   return Object.entries(TWINS).find(([, twin]) => twin === pathname)?.[0] ?? null;
 }
 
+/**
+ * The first-party visitor id (`VISITOR_COOKIE_NAME` in the server's launchpad
+ * telemetry). Every visitor gets it on the first page; only the telemetry and
+ * presale-outcome API routes read it, never a page render (U13, 1 Dec 2026).
+ */
+export const VISITOR_COOKIE = "__Host-blast_vid";
+
 /** Cookies a first-time visitor carries that no server render reads (3.1). */
-const ANONYMOUS_COOKIES = new Set([GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, REFERRAL_COOKIE]);
+const ANONYMOUS_COOKIES = new Set([GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, REFERRAL_COOKIE, VISITOR_COOKIE]);
 
 function cookieNames(header: string): string[] {
   return header.split(";").map((part) => part.split("=")[0]!.trim()).filter(Boolean);
