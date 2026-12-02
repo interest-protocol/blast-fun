@@ -62,6 +62,7 @@ function harness(
   drainMs?: number,
   homeRank?: HomeRankFeed,
   homeRankSiteOrigins?: readonly string[],
+  now?: () => number,
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -95,6 +96,7 @@ function harness(
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
+    now,
     redis: {
       async execute(args: string[]) {
         if (redisDown) {
@@ -1377,6 +1379,122 @@ test("a pool paid for first, then three parallel opens of the same new rows: all
   }
 });
 
+const rowsUrl = (first: number, count: number) =>
+  Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+const rowsOf = (first: number, count: number) =>
+  Array.from({ length: count }, (_, i) => pool(first + i));
+/** A churn clock the test moves by hand. */
+const fakeClock = () => {
+  const clock = { at: 1_000_000_000, now: () => clock.at };
+  return clock;
+};
+const closeAndWait = async (live: { stats(): { sockets: number } }, client: Client) => {
+  const sockets = live.stats().sockets;
+  client.ws.close();
+  await until(() => live.stats().sockets === sockets - 1);
+};
+
+test("a socket cycling one pool pays again once its paid stamp is a minute old", async () => {
+  const clock = fakeClock();
+  const { live, server, open } = harness(
+    undefined,
+    false,
+    store(),
+    [DEV],
+    undefined,
+    undefined,
+    undefined,
+    clock.now,
+  );
+  const P = `pool=${pool(1)}`;
+  try {
+    let tab = open(P);
+    await admitted(tab);
+    clock.at += 10_000;
+    await closeAndWait(live, tab);
+    // Free rejoins inside the minute after the paid close; their closes write no stamp.
+    for (const at of [11_000, 60_000]) {
+      clock.at = 1_000_000_000 + at;
+      tab = open(P);
+      await admitted(tab);
+      assert.match(tab.messages[0]!, /^event: status/);
+      clock.at += 15_000;
+      await closeAndWait(live, tab);
+    }
+    // At 76 s the paid stamp from 10 s is gone: spend the budget, then the rejoin must pay and is refused.
+    clock.at = 1_000_000_000 + 76_000;
+    const spender = open(rowsUrl(101, 24));
+    await admitted(spender);
+    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "48 paid this minute");
+    const again = open(P);
+    await admitted(again);
+    assert.match(
+      again.messages[0]!,
+      new RegExp(`^event: close\ndata: {"code":${LIVE_CLOSE.perIp}}`),
+      "a free rejoin never renews the stamp",
+    );
+    await closeAndWait(live, spender);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a set gets no let-go window: flipping between two rows pays every re-add", async () => {
+  const { live, server, open } = harness();
+  try {
+    const tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "48 paid");
+    const flip = await set(tab, 2, rowsOf(1, 24));
+    assert.equal(flip.reason, "churn", "the re-add pays, past 48");
+    await closeAndWait(live, tab);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("reconnects inside the minute after a paid close are free; the next one after it pays", async () => {
+  const clock = fakeClock();
+  const { live, server, open } = harness(
+    undefined,
+    false,
+    store(),
+    [DEV],
+    undefined,
+    undefined,
+    undefined,
+    clock.now,
+  );
+  try {
+    let tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    clock.at += 5_000;
+    await closeAndWait(live, tab);
+    for (let reconnect = 1; reconnect <= 3; reconnect++) {
+      clock.at += 10_000;
+      tab = open(rowsUrl(1, 24));
+      await admitted(tab);
+      assert.match(tab.messages[0]!, /^event: status/, `reconnect ${reconnect} streams`);
+      clock.at += 5_000;
+      await closeAndWait(live, tab);
+    }
+    // Still inside that minute: the budget left is 24, so the reconnects paid nothing.
+    const other = open(rowsUrl(101, 24));
+    await admitted(other);
+    assert.match(other.messages[0]!, /^event: status/);
+    // 66 s after the paid close: the rows pay again, and fit because the first payment expired.
+    clock.at = 1_000_000_000 + 71_000;
+    tab = open(rowsUrl(1, 24));
+    await admitted(tab);
+    assert.match(tab.messages[0]!, /^event: status/, "charged, not refused");
+    assert.equal((await set(other, 1, rowsOf(201, 1))).reason, "churn", "the budget is full again");
+    await closeAndWait(live, tab);
+    await closeAndWait(live, other);
+  } finally {
+    server.stop(true);
+  }
+});
+
 /** Seeded random numbers, so a failing run can be replayed. */
 const mulberry32 = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -1385,23 +1503,40 @@ const mulberry32 = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
 };
 const union = (...sets: Iterable<string>[]) => new Set(sets.flatMap((items) => [...items]));
-type Tab = { client: Client; pools: string[]; sets: number };
+type Tab = {
+  client: Client;
+  pools: string[];
+  /** What the open would have paid for when it reached Redis: its reservation while it waits. */
+  reserved: string[];
+  paid: Set<string>;
+  sets: number[];
+};
 /** The code the server's last frame names before it closes the socket. */
 const shutCode = (tab: Tab): number | undefined => {
   const frame = tab.client.messages.find((message) => message.startsWith("event: close\n"));
   return frame && JSON.parse(frame.slice("event: close\ndata: ".length)).code;
 };
+const MINUTE = 60_000;
 
 /**
- * One address on its own instance and Redis, driven at random, checked against a plain model. All of
- * it runs inside one minute, so `paid` is every pool the address streamed this run.
+ * One address on its own instance and Redis, driven at random on a fake clock over several minutes,
+ * checked against a plain model of the rule:
+ * - nobody pays for a pool a streaming socket of the address holds now;
+ * - an open also does not pay for a pool a paying socket let go of within the last minute;
+ * - a `set` pays for every other added pool, re-adds included;
+ * - a request is refused when payments this minute, plus the distinct pools it and the opens
+ *   waiting on Redis would still pay for (each open counting what it reserved), pass 48.
  */
 class ChurnRun {
   readonly random: () => number;
+  readonly clock = fakeClock();
   readonly shared = store();
   readonly claims: (() => void)[] = [];
   readonly harness: ReturnType<typeof harness>;
-  readonly paid = new Set<string>();
+  /** When the address paid for each pool, one entry per payment. */
+  readonly payments: number[] = [];
+  /** When a socket that paid for a pool let it go. */
+  readonly stamps = new Map<string, number>();
   /** Opens waiting on Redis, in the order their claims queued. */
   readonly waiting: Tab[] = [];
   readonly streaming: Tab[] = [];
@@ -1413,7 +1548,16 @@ class ChurnRun {
   ) {
     this.random = mulberry32(seed + run);
     this.shared.claims = this.claims;
-    this.harness = harness(undefined, false, this.shared);
+    this.harness = harness(
+      undefined,
+      false,
+      this.shared,
+      [DEV],
+      undefined,
+      undefined,
+      undefined,
+      this.clock.now,
+    );
   }
 
   where(step: string) {
@@ -1430,31 +1574,40 @@ class ChurnRun {
     }
     return [...wanted];
   }
-  held() {
-    return union(...[...this.waiting, ...this.streaming].map((tab) => tab.pools));
+  /** Pools no streaming socket holds: what a `set` pays for. */
+  unheld(pools: Iterable<string>) {
+    return [...pools].filter((id) => !this.streaming.some((tab) => tab.pools.includes(id)));
   }
-  /**
-   * The invariant: refused only if the distinct pools paid this minute, plus the new ones of every
-   * open still waiting on Redis and of this request, pass the budget. Pools the address streamed
-   * already are free, however many opens or sets ask for them.
-   */
-  overBudget(wanted: readonly string[], waiting: readonly Tab[]) {
-    const owed = union(...waiting.map((tab) => tab.pools), wanted);
-    const fresh = [...owed].filter((id) => !this.paid.has(id));
-    return this.paid.size + fresh.length > LIVE_SOCKET.perIp.addedPoolsPerMinute;
+  /** What an open pays for: unheld, and not let go of by a paying socket within the minute. */
+  openJoins(pools: Iterable<string>) {
+    const since = this.clock.at - MINUTE;
+    return this.unheld(pools).filter((id) => (this.stamps.get(id) ?? since) <= since);
+  }
+  overBudget(joins: readonly string[]) {
+    const paid = this.payments.filter((at) => at > this.clock.at - MINUTE).length;
+    const pending = this.openJoins(union(...this.waiting.map((tab) => tab.reserved)));
+    return paid + union(pending, joins).size > LIVE_SOCKET.perIp.addedPoolsPerMinute;
   }
   crowded(wanted: readonly string[]) {
-    return union(this.held(), wanted).size > LIVE_SOCKET.perIp.pools;
+    const held = union(...[...this.waiting, ...this.streaming].map((tab) => tab.pools));
+    return union(held, wanted).size > LIVE_SOCKET.perIp.pools;
   }
-  stream(tab: Tab) {
-    this.streaming.push(tab);
-    for (const id of tab.pools) {
-      this.paid.add(id);
+  pay(tab: Tab, joins: readonly string[]) {
+    this.payments.push(...joins.map(() => this.clock.at));
+    for (const id of joins) {
+      tab.paid.add(id);
+    }
+  }
+  letGo(tab: Tab, pools: readonly string[]) {
+    for (const id of pools) {
+      if (tab.paid.delete(id)) {
+        this.stamps.set(id, this.clock.at);
+      }
     }
   }
 
   async open() {
-    const reconnect = this.closedPools.length > 0 && this.random() < 0.3;
+    const reconnect = this.closedPools.length > 0 && this.random() < 0.4;
     const pools = reconnect ? this.pick(this.closedPools) : this.choosePools();
     // Redis's per-IP socket and open caps are not under test.
     for (const ids of this.shared.ipSets.values()) {
@@ -1463,9 +1616,11 @@ class ChurnRun {
     const tab: Tab = {
       client: this.harness.open(pools.map((id) => `pool=${id}`).join("&")),
       pools,
-      sets: 0,
+      reserved: this.openJoins(pools),
+      paid: new Set(),
+      sets: [],
     };
-    const refused = this.crowded(pools) || this.overBudget(pools, this.waiting);
+    const refused = this.crowded(pools) || this.overBudget(tab.reserved);
     const before = this.claims.length;
     await until(() => shutCode(tab) !== undefined || this.claims.length > before);
     assert.equal(shutCode(tab), refused ? LIVE_CLOSE.perIp : undefined, this.where("open"));
@@ -1476,14 +1631,16 @@ class ChurnRun {
   /** Redis answers the open at `index`; it streams unless the recheck finds the budget gone. */
   async answer(index: number) {
     const tab = this.waiting.splice(index, 1)[0]!;
-    const refused = this.overBudget(tab.pools, this.waiting);
+    const joins = this.openJoins(tab.pools);
+    const refused = this.overBudget(joins);
     this.claims.splice(index, 1)[0]!();
     const streams = () =>
       tab.client.messages.some((message) => message.startsWith("event: status"));
     await until(() => shutCode(tab) !== undefined || streams());
     assert.equal(shutCode(tab), refused ? LIVE_CLOSE.perIp : undefined, this.where("claim"));
     if (!refused) {
-      this.stream(tab);
+      this.pay(tab, joins);
+      this.streaming.push(tab);
     }
   }
   async close() {
@@ -1491,34 +1648,47 @@ class ChurnRun {
     const sockets = this.harness.live.stats().sockets;
     tab.client.ws.close();
     await until(() => this.harness.live.stats().sockets === sockets - 1);
+    this.letGo(tab, tab.pools);
     if (tab.pools.length) {
       this.closedPools.push(tab.pools);
     }
   }
   /** A `set` drops what it no longer wants first, so the socket keeps only that if it is refused. */
   async set(tab: Tab) {
-    const next = this.random() < 0.3 ? [this.pick([...this.paid])] : this.choosePools();
+    const next =
+      this.random() < 0.3 && this.closedPools.length
+        ? this.pick(this.closedPools)
+        : this.choosePools();
+    tab.sets.push(this.clock.at);
+    this.letGo(
+      tab,
+      tab.pools.filter((id) => !next.includes(id)),
+    );
     tab.pools = tab.pools.filter((id) => next.includes(id));
     const added = next.filter((id) => !tab.pools.includes(id));
+    const joins = this.unheld(added);
     let reason: string | undefined;
     if (this.crowded(added)) {
       reason = "per_ip";
-    } else if (this.overBudget(added, this.waiting)) {
+    } else if (this.overBudget(joins)) {
       reason = "churn";
     }
-    const answer = await set(tab.client, ++tab.sets, next);
+    const answer = await set(tab.client, tab.sets.length, next);
     assert.equal(answer.reason, reason, this.where("set"));
     if (answer.ok) {
       tab.pools = next;
-      for (const id of next) {
-        this.paid.add(id);
-      }
+      this.pay(tab, joins);
     }
   }
   async step() {
     const roll = this.random();
-    const settable = this.streaming.filter((tab) => tab.sets < LIVE_SOCKET.setsPerMinute);
-    if (roll < 0.4 || (!this.waiting.length && !this.streaming.length)) {
+    const since = this.clock.at - MINUTE;
+    const settable = this.streaming.filter(
+      (tab) => tab.sets.filter((at) => at > since).length < LIVE_SOCKET.setsPerMinute,
+    );
+    if (roll < 0.1) {
+      this.clock.at += Math.floor(this.random() * 40_000);
+    } else if (roll < 0.45 || (!this.waiting.length && !this.streaming.length)) {
       await this.open();
     } else if (roll < 0.65 && this.waiting.length) {
       await this.answer(Math.floor(this.random() * this.waiting.length));
@@ -1547,7 +1717,7 @@ class ChurnRun {
 }
 
 test(
-  "churn property: random parallel opens, closes, reconnects and sets refuse only past 48 newly paid pools",
+  "churn property: random opens, Redis answers, closes, reconnects, sets and clock moves follow the rule",
   { timeout: 60_000 },
   async () => {
     // Replay a failure with LIVE_CHURN_SEED and LIVE_CHURN_RUNS; run n draws from seed + n.
@@ -1557,7 +1727,7 @@ test(
     for (let first = 0; first < runs; first += 25) {
       await Promise.all(
         Array.from({ length: Math.min(25, runs - first) }, (_, i) =>
-          new ChurnRun(seed, first + i).play(24),
+          new ChurnRun(seed, first + i).play(32),
         ),
       );
     }
