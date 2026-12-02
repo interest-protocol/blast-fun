@@ -3,6 +3,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 
@@ -224,4 +225,26 @@ export function visibleArrivals(items: readonly Arrival[], lanes: Readonly<Recor
     shown.add(item.column);
   }
   return { rows, lanes: shown };
+}
+
+/**
+ * The stream as the reader sees it, from each streamed pool's state. `down`: every pool is
+ * reconnecting or refused, which only the socket does to all at once. `stale`: the relay is up but
+ * its indexer has stopped, so the numbers are not moving. One pool the relay cannot serve is neither.
+ */
+export type StreamHealth = "live" | "stale" | "down";
+
+const SOCKET_DOWN: ReadonlySet<MarketStreamState> = new Set(["reconnecting", "unavailable"]);
+
+export function streamHealth(states: Iterable<MarketStreamState>): StreamHealth {
+  let any = false;
+  let down = true;
+  let stale = false;
+  for (const state of states) {
+    any = true;
+    if (!SOCKET_DOWN.has(state)) down = false;
+    if (state === "stale") stale = true;
+  }
+  if (any && down) return "down";
+  return stale ? "stale" : "live";
 }

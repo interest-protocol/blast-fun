@@ -7,16 +7,17 @@
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .viewPick svg { width: 1rem; height: 1rem; margin-right: .375rem; }
 .phoneOnly { display: none; margin-left: auto; }
-.streamSlot { position: fixed; bottom: 4.5rem; left: 50%; z-index: 3; transform: translateX(-50%); pointer-events: none; }
-/* The stream's word: amber while it reconnects, green for a moment once it is back. */
-.stream { display: inline-flex; box-shadow: var(--sh-pop); align-items: center; gap: .375rem; min-height: 1.75rem; padding: 0 .625rem; border-radius: 62.4375rem; background: var(--up-soft); color: var(--up); font-size: .75rem; font-weight: 700; animation: streamIn var(--t2) var(--ease-std); }
+/* The stream's word sits at the toolbar's free right end, clear of every row (on phones, over the pager, clear of the tab bar). */
+.streamSlot { display: inline-flex; margin-left: auto; pointer-events: none; }
+/* The stream's word, on an opaque base (on phones it floats over rows): amber while it reconnects or syncs, green for a moment once it is back. */
+.stream { display: inline-flex; box-shadow: var(--sh-pop); align-items: center; gap: .375rem; min-height: 1.75rem; padding: 0 .625rem; border-radius: 62.4375rem; background: linear-gradient(var(--up-soft), var(--up-soft)) var(--card); color: var(--up); font-size: .75rem; font-weight: 700; animation: streamIn var(--t2) var(--ease-std); }
 .stream::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: currentColor; }
-.stream[data-down] { background: color-mix(in srgb, var(--c-lane-done) 18%, transparent); color: var(--c-lane-done); }
+.stream[data-down] { background: color-mix(in srgb, var(--c-lane-done) 18%, var(--card)); color: var(--c-lane-done); }
 .stream[data-down]::before { animation: streamBlink 1s steps(2, jump-none) infinite; }
 @keyframes streamIn { from { opacity: 0; transform: scale(.9); } }
 @keyframes streamBlink { 50% { opacity: .3; } }
 /* Coins waiting while the lane is held. */
-.queued { margin-left: auto; padding: .0625rem .5rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--lane) 18%, transparent); color: var(--lane); font-size: .75rem; font-weight: 800; }
+.laneHead .queued { margin-left: auto; padding: .0625rem .5rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--lane) 18%, transparent); color: var(--lane); font-size: .75rem; font-weight: 800; }
 
 /* Lane tabs: the picked word in its lane colour, the others at 55 %. */
 .laneTabs { --pager: 0; position: relative; display: none; }
@@ -91,7 +92,7 @@
 .line1 > .ticker { flex: 0 1 auto; }
 .line1 { font-size: .9375rem; }
 .line2 { font-size: .8125rem; color: var(--muted); }
-.ticker { flex: 0 1 auto; min-width: 3rem; max-width: 6.5rem; overflow: hidden; color: var(--ink); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.ticker { flex: 0 1 auto; min-width: 3rem; max-width: 100%; overflow: hidden; color: var(--ink); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 /* The ticker's link covers the row; links and ⚡ sit above it. */
 .stretch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .links, .quick, .holders { position: relative; z-index: 1; }
@@ -150,6 +151,8 @@
   /* One row of word tabs with the picked lane's filter at its right; window, view and ⚡ in one row under it. */
   .laneTabs, .home[data-view="grid"] .laneTabs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; max-width: none; }
   .tabFilter { display: inline-flex; }
+  /* The tab bar is 3.375rem plus .375rem over max(1.5rem, safe area - .625rem) under it; the word floats .75rem above. */
+  .streamSlot { position: fixed; bottom: max(6rem, calc(4.5rem + env(safe-area-inset-bottom))); left: 50%; z-index: 3; margin: 0; transform: translateX(-50%); }
   .toolbar { flex-wrap: nowrap; gap: .375rem; }
   .viewWord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .viewPick svg { margin-right: 0; }

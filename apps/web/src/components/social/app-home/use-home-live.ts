@@ -6,19 +6,16 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { useLiveDiscovery } from "#web/components/launchpad/discovery/discovery-live.ts";
-import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
 import {
-  advanceLifecycle, extendTrail, launchRowOf, mergeStat, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey,
-  type Arrival, type Board, type LiveStat, type Trail,
+  advanceLifecycle, extendTrail, launchRowOf, mergeStat, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey, streamHealth,
+  type Arrival, type Board, type LiveStat, type StreamHealth, type Trail,
 } from "./app-home-live";
 
 export type CurveLive = Readonly<{ metric?: DiscoveryMetrics; progressBps?: number | null }>;
 
-export type { Arrival } from "./app-home-live";
-
-/** The tab's market stream: `down` while it reconnects or a `set` was refused. */
-export type StreamHealth = "live" | "down";
+export type { Arrival, StreamHealth } from "./app-home-live";
 
 export type HomeLive = Readonly<{
   /** Live figures per launch from the bonding views' stream pages. */
@@ -64,7 +61,10 @@ function usePoolSet(): readonly [string, (pools: readonly string[]) => void] {
   }, []);
   useEffect(() => {
     const current = state.current;
-    return () => { if (current.timer !== null) window.clearTimeout(current.timer); };
+    return () => {
+      if (current.timer !== null) window.clearTimeout(current.timer);
+      current.timer = null;
+    };
   }, []);
   return [applied, setPools];
 }
@@ -121,6 +121,7 @@ export function useHomeLive(enabled: boolean, board: RefObject<Board | null>, ho
     let pending: Arrival[] = [];
     let trailed = false;
     let timer: number | null = null;
+    const pools = new Map<string, MarketStreamState>();
     const schedule = () => {
       timer ??= window.setTimeout(() => {
         timer = null;
@@ -163,10 +164,11 @@ export function useHomeLive(enabled: boolean, board: RefObject<Board | null>, ho
       // Set only so curve lifecycle frames reach this listener; Home draws no candles.
       migration: () => null,
       listener: {
-        // Reconnecting, or a refused `set`, is down; only `live` is back up. Other states keep the last word.
-        state: (state) => {
-          if (state === "reconnecting" || state === "unavailable") setHealth("down");
-          else if (state === "live") setHealth("live");
+        // The least ready pool would let one pool the relay cannot serve read as a dropped socket.
+        state: () => {},
+        pool: (poolKey, state) => {
+          pools.set(poolKey, state);
+          setHealth(streamHealth(pools.values()));
         },
         stats: (frame) => {
           const key = statKey(frame.coin);

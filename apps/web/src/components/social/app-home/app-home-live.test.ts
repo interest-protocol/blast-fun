@@ -7,7 +7,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import {
-  advanceLifecycle, launchRowOf, liveBoard, mergeStat, readStage, heldLane, extendTrail, statArrival, viewedPools, TRAIL_STEP_MS, statKey, visibleArrivals, type LiveStat,
+  advanceLifecycle, launchRowOf, liveBoard, mergeStat, readStage, heldLane, extendTrail, statArrival, viewedPools, TRAIL_STEP_MS, statKey, streamHealth, visibleArrivals, type LiveStat,
 } from "./app-home-live.ts";
 
 const NOW = 1_800_000_000_000;
@@ -129,4 +129,13 @@ test("trail: one point per step, positive caps only, newest 60", () => {
   assert.equal(trail?.length, 2);
   for (let i = 2; i < 70; i += 1) trail = extendTrail(trail, NOW + i * TRAIL_STEP_MS, String(1000 + i));
   assert.equal(trail?.length, 60);
+});
+
+test("stream health follows the socket and the stream's freshness, not one pool", () => {
+  assert.equal(streamHealth(["live", "unavailable", "live"]), "live", "one pool the relay cannot serve is no reconnect");
+  assert.equal(streamHealth(["live", "stale", "recovering"]), "stale", "the relay is up but its indexer stopped");
+  assert.equal(streamHealth(["reconnecting", "reconnecting"]), "down");
+  assert.equal(streamHealth(["unavailable", "unavailable"]), "down", "a refused set refuses every pool");
+  assert.equal(streamHealth(["connecting", "recovering"]), "live", "joining is not a drop");
+  assert.equal(streamHealth([]), "live");
 });

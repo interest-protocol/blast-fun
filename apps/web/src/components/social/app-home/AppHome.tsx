@@ -59,10 +59,14 @@ function writePrefs(prefs: AppHomePrefs) {
   }
 }
 
-/** How often the read refetches while the stream is down (ours: the stream is the live path; this only keeps a dropped tab from freezing). */
-const DOWN_REFETCH_MS = 30_000;
+/** How often the read refetches while the stream is down or stale (ours: the stream is the live path; this only keeps a stuck tab moving). */
+const STUCK_REFETCH_MS = 30_000;
 /** How long "Live" shows after the stream comes back. */
 const BACK_MS = 2_000;
+/** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
+const TOUCH_RELEASE_MS = 300;
+/** A mouse that stops moving over a lane lets it go after this long (ours). */
+const IDLE_RELEASE_MS = 3_000;
 
 /**
  * The rows in view, by `data-stat` key: one IntersectionObserver over every row. A lane off screen
@@ -102,8 +106,13 @@ function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | nu
   return [keys, observe];
 }
 
-/** The stream's word on screen: "Reconnecting" while down, "Live" for a moment once back (which also refetches the read). */
-function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting" | "Live" | null {
+const STREAM_WORD = { down: "Reconnecting", stale: "Syncing" } as const;
+
+/**
+ * The stream's word on screen: "Reconnecting" while the socket is down, "Syncing" while the relay is
+ * up but its numbers stopped, "Live" for a moment once back (which also refetches the read).
+ */
+function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting" | "Syncing" | "Live" | null {
   const [seen, setSeen] = useState(health);
   const [back, setBack] = useState(false);
   if (health !== seen) {
@@ -117,7 +126,7 @@ function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting
     const timer = window.setTimeout(() => setBack(false), BACK_MS);
     return () => window.clearTimeout(timer);
   }, [back]);
-  if (health === "down") return "Reconnecting";
+  if (health !== "live") return STREAM_WORD[health];
   return back ? "Live" : null;
 }
 
@@ -131,13 +140,13 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   const client = useAppQueryClient();
   const [prefs, setPrefs] = useState(initialPrefs);
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
-  const [streamDown, setStreamDown] = useState(false);
+  const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
     ...appHomeQuery(prefs.window),
     initialData: initial?.window === prefs.window ? initial : undefined,
     initialDataUpdatedAt: serverNowMs,
-    // Only while the stream is down: then the read is the one source that still moves.
-    refetchInterval: streamDown ? DOWN_REFETCH_MS : false,
+    // Only while the stream is down or stale: then the read is the one source that still moves.
+    refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
   }, client);
   const data = read.data;
   const nowMs = useNow(serverNowMs, 30_000);
@@ -147,7 +156,7 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   const live = useHomeLive(data !== undefined, boardRef, prefs.window);
   const board = useMemo(() => data ? liveBoard(data.columns, live.launches, live.stats) : null, [data, live.launches, live.stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
-  if ((live.health === "down") !== streamDown) setStreamDown(live.health === "down");
+  if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
   // Stream the rows a reader can see; the pool set changes at most once per delay.
@@ -176,9 +185,7 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   [board, prefs.filters, nowMs, prices, live.curves, live.stats, prefs.window]);
 
   // A lane under the pointer or a finger holds its order; coins that arrive meanwhile wait, then the lane reorders with motion.
-  const [held, setHeld] = useState<Readonly<{ column: AppHomeColumn; rows: readonly AppHomeCoin[] }> | null>(null);
-  const hold = (column: AppHomeColumn) => { const rows = lanes[column]; if (rows && held?.column !== column) setHeld({ column, rows }); };
-  const release = () => setHeld(null);
+  const { held, hold, release, releaseSoon } = useLaneHold(lanes);
   const shown = useMemo(() => {
     if (!held) return { lanes, queued: 0 };
     const current = lanes[held.column];
@@ -219,8 +226,6 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
 
   return <div className={styles.home} data-view={prefs.view}>
     <span className="sr-only" role="status" ref={announcement} />
-    {/* Over the page, not in it: the word never moves a row. */}
-    <span className={styles.streamSlot} role="status">{streamWord ? <span className={styles.stream} data-down={streamWord === "Reconnecting" || undefined}>{streamWord}</span> : null}</span>
     <div className={styles.laneTabs} ref={tabs} style={{ "--pager": APP_HOME_COLUMNS.indexOf(lane) } as CSSProperties}>
       <div className={styles.tabsTrack}><Segmented
         label="Columns" onChange={pickLane} stretch tabs value={lane}
@@ -238,23 +243,31 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
       <span className={styles.phoneOnly}>
         <QuickBuyMenu onChange={setQuick} quick={quick} />
       </span>
+      {/* At the toolbar's free end (fixed over the pager on phones): the word never moves or covers a row. */}
+      <span className={styles.streamSlot} role="status">{streamWord ? <span className={styles.stream} data-down={streamWord !== "Live" || undefined}>{streamWord}</span> : null}</span>
     </div>
     <div className={styles.lanes} onScroll={onPagerScroll} ref={pager}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = shown.lanes[column];
         const holding = held?.column === column;
         const hot = board ? hotKeys(board[column]) : new Set<string>();
-        return <section aria-labelledby={`${ids}-h-${column}`} className={styles.lane} data-lane={column} data-picked={lane === column || undefined} id={`${ids}-${column}`} key={column}>
+        // The whole lane holds, its "+N" included, so that button can be reached and pressed.
+        return <section
+          aria-labelledby={`${ids}-h-${column}`} className={styles.lane} data-lane={column} data-picked={lane === column || undefined} id={`${ids}-${column}`} key={column}
+          onPointerLeave={(event) => { if (mouse(event)) release(); }}
+          onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}
+          onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(column)}
+        >
           <header className={styles.laneHead}>
             <h2 className={styles.laneTitle} data-lane={column} id={`${ids}-h-${column}`}>
               <span className={styles.titleWord} data-glow={glow.lanes.has(column) || undefined} key={glow.lanes.has(column) ? glow.seq : 0}>{LANE_WORD[column]}</span>
             </h2>
-            {holding && shown.queued ? <span className={styles.queued}>+{shown.queued}<span className="sr-only"> new</span></span> : null}
+            {holding && shown.queued ? <Button className={styles.queued} onClick={release} size="xs" variant="ghost">+{shown.queued}<span className="sr-only"> new, show</span></Button> : null}
             <ColumnFilterMenu column={column} filters={filtersFor(column)} onChange={(next) => setFilters(column, next)} />
           </header>
           <LaneBody
             error={read.isError} filtered={activeFilters(filtersFor(column)) > 0} onReset={() => setFilters(column, NO_FILTERS)} onRetry={() => void read.refetch()}
-            column={column} hold={() => hold(column)} release={release}
+            column={column}
             pending={read.isPlaceholderData} rows={rows} view={prefs.view}
             render={(coin) => {
               const key = homeCoinKey(coin);
@@ -273,21 +286,58 @@ export function AppHome({ initial, initialPrefs, nowMs: serverNowMs, trading }: 
   </div>;
 }
 
+/** A mouse or pen: a finger holds by touch events instead. */
+const mouse = (event: PointerEvent) => event.pointerType !== "touch";
+
+type HeldLane = Readonly<{ column: AppHomeColumn; rows: readonly AppHomeCoin[] }>;
+
+/**
+ * The lane held still under the reader's pointer or finger. A hold ends when the mouse leaves, when it
+ * rests `IDLE_RELEASE_MS` (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
+ * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
+ */
+function useLaneHold(lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>) {
+  const [held, setHeld] = useState<HeldLane | null>(null);
+  const timer = useRef<number | null>(null);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const release = () => {
+    stop();
+    setHeld(null);
+  };
+  /** Holds `column`; with `after`, the hold ends that long from now unless held again. */
+  const hold = (column: AppHomeColumn, after?: number) => {
+    stop();
+    const rows = lanes[column];
+    if (rows && held?.column !== column) setHeld({ column, rows });
+    if (after !== undefined) timer.current = window.setTimeout(release, after);
+  };
+  const releaseSoon = () => {
+    stop();
+    timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
+  };
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  return { held, hold, release, releaseSoon };
+}
+
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
  * One sound per batch with any; rank churn and filtered-out coins never glow or sound. An arrival
- * into a held lane waits and glows when the hold ends.
+ * into a held lane waits and glows when that lane's hold ends, whichever lane is held next.
  */
 function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>, held: AppHomeColumn | null) {
   const [seen, setSeen] = useState(0);
   const [waiting, setWaiting] = useState<readonly Arrival[]>([]);
   const [glow, setGlow] = useState<Readonly<{ rows: ReadonlySet<string>; lanes: ReadonlySet<AppHomeColumn>; seq: number }>>({ rows: new Set(), lanes: new Set(), seq: 0 });
   const fresh = arrivals.seq !== seen ? arrivals.items : [];
-  const released = held === null ? waiting : [];
+  const released = waiting.filter((item) => item.column !== held);
   if (arrivals.seq !== seen || released.length) {
     setSeen(arrivals.seq);
     const visible = visibleArrivals([...released, ...fresh], lanes);
-    const wait = held === null ? [] : [...waiting, ...fresh.filter((item) => item.column === held && !visible.rows.has(item.key))];
+    const kept = waiting.filter((item) => item.column === held);
+    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.rows.has(item.key))];
     if (wait.length !== waiting.length || released.length) setWaiting(wait);
     if (visible.rows.size) setGlow({ ...visible, seq: glow.seq + 1 });
   }
@@ -300,8 +350,6 @@ function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq:
 type LaneBodyProps = Readonly<{
   column: AppHomeColumn;
   rows: readonly AppHomeCoin[] | null;
-  hold: () => void;
-  release: () => void;
   view: AppHomePrefs["view"];
   error: boolean;
   filtered: boolean;
@@ -312,17 +360,12 @@ type LaneBodyProps = Readonly<{
 }>;
 
 /** A column's body: loading, failed, empty (with Reset when filters hide everything), or its coins. */
-function LaneBody({ column, rows, hold, release, view, error, filtered, pending, onRetry, onReset, render }: LaneBodyProps) {
+function LaneBody({ column, rows, view, error, filtered, pending, onRetry, onReset, render }: LaneBodyProps) {
   // A reorder slides (list only: the motion is vertical); a new view or lane starts still.
   const motion = useRankMotion(rows?.map(homeCoinKey).join(",") ?? "", { group: `${column}:${view}` });
   if (rows === null) return error ? <EmptyState action={<Button onClick={onRetry} size="sm">Retry</Button>} listEmpty role="alert" title="Home did not load" /> : <LaneSkeleton />;
   if (rows.length === 0) return <EmptyState action={filtered ? <Button onClick={onReset} size="sm">Reset filters</Button> : undefined} listEmpty role="status" title={filtered ? "No match" : "Nothing yet"} />;
-  const mouse = (event: PointerEvent) => event.pointerType !== "touch";
-  return <ol
-    aria-busy={pending || undefined} className={view === "grid" ? styles.grid : styles.list} ref={view === "list" ? motion : undefined}
-    onPointerEnter={(event) => { if (mouse(event)) hold(); }} onPointerLeave={(event) => { if (mouse(event)) release(); }}
-    onTouchCancel={release} onTouchEnd={release} onTouchStart={hold}
-  >{rows.map(render)}</ol>;
+  return <ol aria-busy={pending || undefined} className={view === "grid" ? styles.grid : styles.list} ref={view === "list" ? motion : undefined}>{rows.map(render)}</ol>;
 }
 
 function LaneSkeleton() {
