@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 30;
+export const RATE_POLICY_REGISTRY_VERSION = 31;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -572,8 +572,9 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // Coins (UI-14): recording and settling withdrawals, per account. One
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.
-  social_mayan_bridge_out_ip: socialPolicy("social_mayan_bridge_out_ip", "ip", 30, 600),
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
+  // Reverse Bridge (dev only): prepare and execute calls per IP.
+  social_mayan_bridge_out_ip: socialPolicy("social_mayan_bridge_out_ip", "ip", 30, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the
   // quote route's per-IP `social_read`. Each one asks Cetus's aggregator and
   // dry-runs on a fullnode (a sale coin's twice, OA-29's reference run, still
