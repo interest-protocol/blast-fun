@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      name="description"
+      content="Blast account activity, revenue and trading volume on Sui mainnet."
+    />
     <title>Analytics Blast-off · Blast</title>
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/controls.css" />
@@ -17,26 +20,12 @@
     <a class="skip" href="#main">Skip to analytics</a>
     <header class="topbar">
       <a class="brand" href="/">blast <small>Analytics</small></a>
-      <div class="header-actions">
-        <span class="tag private-tag">Private workspace</span>
-        <form action="/auth/logout" method="post">
-          <button
-            class="button"
-            data-ui-button
-            data-ui-size="lg"
-            data-ui-variant="ghost"
-            type="submit"
-          >
-            Sign out
-          </button>
-        </form>
-      </div>
     </header>
     <main id="main">
       <header class="phead" data-page-head>
         <div>
           <h1>Analytics Blast-off</h1>
-          <p class="sub">Sui mainnet · Growth and trading</p>
+          <p id="status" class="freshness" role="status" aria-live="polite"></p>
         </div>
         <div class="actions">
           <button
@@ -44,14 +33,13 @@
             class="button"
             data-ui-button
             data-ui-size="lg"
-            data-ui-variant="primary"
+            data-ui-variant="secondary"
             type="button"
           >
             Refresh snapshot
           </button>
         </div>
       </header>
-      <p id="status" class="freshness" role="status" aria-live="polite"></p>
       <div id="error" class="empty" role="alert" hidden>
         <p class="title">Snapshot could not load</p>
         <p class="body">Use Refresh snapshot to try again.</p>
@@ -75,11 +63,11 @@
             <h2 id="activity-heading">Active users</h2>
             <p id="account-status" class="caption"></p>
           </div>
-          <div id="account-metrics" class="kpis" hidden>
+          <div id="account-metrics" class="kpis">
             <article class="card kpi">
               <span class="label">Daily users</span
               ><strong id="account-dau" class="amount">—</strong>
-              <p>Last 24 hours</p>
+              <p>Last full day</p>
             </article>
             <article class="card kpi">
               <span class="label">Weekly users</span
@@ -91,10 +79,10 @@
               ><strong id="account-mau" class="amount">—</strong>
               <p>Last 30 days</p>
             </article>
-            <article class="card kpi">
-              <span class="label">Unique users</span
+            <article id="account-unique-card" class="card kpi">
+              <span class="label">Unique accounts</span
               ><strong id="account-unique" class="amount">—</strong>
-              <p>Since account collection began</p>
+              <p>All registered accounts</p>
             </article>
           </div>
         </section>
@@ -121,7 +109,8 @@
                 <tr>
                   <th scope="col">Currency</th>
                   <th scope="col">
-                    Daily <small id="revenue-coverage-1"></small>
+                    <span id="revenue-daily-label">Daily average</span>
+                    <small id="revenue-coverage-1"></small>
                   </th>
                   <th scope="col">
                     Weekly <small id="revenue-coverage-7"></small>
@@ -147,12 +136,29 @@
                   hidden
                 >
                   Currency
-                  <select
-                    class="input"
-                    data-ui-input
-                    data-ui-size="lg"
-                    id="quote-asset"
-                  ></select>
+                  <span class="selectField" data-ui-select>
+                    <select
+                      class="input selectInput"
+                      data-ui-input
+                      data-ui-size="lg"
+                      id="quote-asset"
+                    ></select>
+                    <span
+                      class="disclosureIcon"
+                      data-ui-chevron
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" focusable="false">
+                        <path
+                          d="m6 9 6 6 6-6"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </span>
                 </label>
               </div>
               <div class="volume-value">
@@ -161,10 +167,15 @@
               </div>
               <div class="chart-wrap">
                 <div
-                  id="chart"
-                  role="img"
-                  aria-label="Daily trading volume. Exact values are in the daily table."
-                ></div>
+                  id="chart-tooltip"
+                  class="chart-tooltip"
+                  aria-hidden="true"
+                  hidden
+                >
+                  <span id="chart-date"></span>
+                  <strong id="chart-amount"></strong>
+                </div>
+                <div id="chart" aria-label="Daily trading volume"></div>
               </div>
               <p id="chart-note" class="caption" hidden></p>
             </article>
@@ -174,10 +185,6 @@
                 <div>
                   <dt>Published dates</dt>
                   <dd id="coverage">—</dd>
-                </div>
-                <div>
-                  <dt>Currencies shown</dt>
-                  <dd>SUI, USDC and USDSUI</dd>
                 </div>
                 <div>
                   <dt>Market</dt>
@@ -202,7 +209,7 @@
               class="table-scroll"
               tabindex="0"
               role="region"
-              aria-label="Exact daily trading activity"
+              aria-label="Daily trading activity"
             >
               <table>
                 <thead>

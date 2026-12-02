@@ -21,9 +21,9 @@
         <header class="phead" data-page-head>
           <h1>Analytics Blast-off</h1>
         </header>
-        <p>Enter a one-time access code from your analytics administrator.</p>
+        <p>Enter the team password to open analytics.</p>
         <form action="/auth/login" method="post">
-          <label for="password">One-time password</label
+          <label for="password">Team password</label
           ><input
             class="input"
             data-ui-input
@@ -31,7 +31,7 @@
             id="password"
             name="password"
             type="password"
-            autocomplete="one-time-code"
+            autocomplete="current-password"
             required
             minlength="43"
             maxlength="43"
@@ -42,8 +42,8 @@
             aria-describedby="code-help login-error"
           />
           <div id="login-error" class="empty compact" role="alert" hidden>
-            <p class="title">This code cannot be used</p>
-            <p class="body">Ask your administrator for a fresh code.</p>
+            <p class="title">Password could not be verified</p>
+            <p class="body">Check your password and try again.</p>
             <p class="caption">access_invalid</p>
           </div>
           <button
@@ -57,8 +57,7 @@
           </button>
         </form>
         <p class="caption" id="code-help">
-          Codes work once and expire after one hour. Sessions last up to four
-          hours.
+          You can use the same password when you sign in again.
         </p>
       </section>
     </main>

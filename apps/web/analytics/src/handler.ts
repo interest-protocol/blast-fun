@@ -17,12 +17,16 @@ const PUBLIC = new Map([
   ["/fonts/geist-mono.woff2", ["fonts/geist-mono.woff2", "font/woff2"]],
   ["/fonts/bricolage.woff2", ["fonts/bricolage.woff2", "font/woff2"]],
 ]);
-function setSecurityHeaders(response: ServerResponse, secure: boolean): void {
+function setSecurityHeaders(
+  response: ServerResponse,
+  secure: boolean,
+  indexable = false,
+): void {
   for (const [name, value] of Object.entries({
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "X-Robots-Tag": "noindex, nofollow",
+    ...(!indexable ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
     // Native same-origin form POSTs need an Origin for the strict CSRF check.
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy":
@@ -250,6 +254,68 @@ async function serveWrite(
   response.setHeader("Location", "/");
   respond(303, "");
   return true;
+}
+
+export function createPublicDashboardHandler(
+  config: Pick<AuthConfig, "origin" | "secure">,
+  loadOverview: () => Promise<unknown>,
+) {
+  const host = new URL(config.origin).host;
+  return async (request: IncomingMessage, response: ServerResponse) => {
+    const respond: Respond = (status, body, type = "text/plain") => {
+      if (response.destroyed || response.writableEnded) return;
+      response.writeHead(status, { "Content-Type": `${type}; charset=utf-8` });
+      response.end(body);
+    };
+    setSecurityHeaders(response, config.secure, true);
+    if (request.url === "/live" && request.method === "GET") {
+      respond(200, '{"status":"live"}', "application/json");
+      return;
+    }
+    if (!validRequest(request, host)) {
+      respond(400, "Invalid request");
+      return;
+    }
+    if (!["GET", "HEAD"].includes(request.method ?? "")) {
+      response.setHeader("Allow", "GET, HEAD");
+      respond(405, "Method not allowed");
+      return;
+    }
+    if (
+      request.headers["transfer-encoding"] ||
+      Number(request.headers["content-length"] ?? 0) > 0
+    ) {
+      response.setHeader("Connection", "close");
+      respond(400, "Invalid request");
+      return;
+    }
+    const path = request.url!;
+    const asset =
+      path.split("?")[0] === "/"
+        ? ["index.html", "text/html"]
+        : PUBLIC.get(path);
+    try {
+      if (path === "/api/overview") {
+        const body = JSON.stringify(await loadOverview());
+        response.setHeader("Cache-Control", "public, max-age=0");
+        response.setHeader(
+          "Vercel-CDN-Cache-Control",
+          "public, s-maxage=300, stale-while-revalidate=300",
+        );
+        respond(200, body, "application/json");
+      } else if (asset) {
+        const body = await readFile(
+          new URL(`../public/${asset[0]}`, import.meta.url),
+        );
+        response.setHeader("Cache-Control", "public, max-age=300");
+        respond(200, body, asset[1]);
+      } else {
+        respond(404, "Not found");
+      }
+    } catch {
+      respond(503, '{"error":"snapshot_unavailable"}', "application/json");
+    }
+  };
 }
 
 export function createDashboardHandler(

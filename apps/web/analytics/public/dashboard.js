@@ -3,7 +3,7 @@ const byId = (id) => document.getElementById(id);
 const text = (id, value) => {
   byId(id).textContent = value;
 };
-function valueInto(element, value, label, unit = "") {
+function valueInto(element, value, label, unit = "", exactValue = value) {
   element.replaceChildren();
   element.removeAttribute("aria-label");
   if (value === null || value === undefined) {
@@ -17,16 +17,16 @@ function valueInto(element, value, label, unit = "") {
   button.dataset.uiButton = "";
   button.dataset.uiSize = "lg";
   button.dataset.uiVariant = "ghost";
-  button.textContent =
-    unit && value.split(".")[0].length <= 9
-      ? displayAmount(value)
-      : compact(value);
+  button.textContent = unit ? value : compact(value);
+  const spoken = unit
+    ? `${value === "<1" ? "less than 1" : value} ${unit}`
+    : decimal(value);
   button.setAttribute(
     "aria-label",
-    `${label}: ${decimal(value)}${unit ? ` ${unit}` : ""}. View full amount`,
+    `${label}: ${spoken}. ${unit ? "View amount" : "View full amount"}`,
   );
   button.addEventListener("click", () =>
-    inspect(label, `${value}${unit ? ` ${unit}` : ""}`),
+    inspect(label, `${exactValue}${unit ? ` ${unit}` : ""}`),
   );
   element.append(button);
 }
@@ -53,21 +53,10 @@ const nativeAssets = new Map([
 ]);
 const currencies = [...new Set(nativeAssets.values())];
 
-function nativeAmount(atoms, scale) {
-  const padded = atoms.padStart(scale + 1, "0");
-  const fraction = padded.slice(-scale).replace(/0+$/, "");
-  return fraction
-    ? `${padded.slice(0, -scale)}.${fraction}`
-    : padded.slice(0, -scale);
-}
-
-function displayAmount(value) {
-  const [whole, fraction = ""] = value.split(".");
-  if (whole === "0" && fraction && fraction.startsWith("00")) return "<0.01";
-  const cents = fraction.padEnd(2, "0").slice(0, 2);
-  const nextDigit = fraction[2] ?? "0";
-  const rounded = BigInt(whole + cents) + (nextDigit >= "5" ? 1n : 0n);
-  return decimal(nativeAmount(String(rounded), 2));
+function wholeCoins(amount, scale, days = 1) {
+  const unit = 10n ** BigInt(scale) * BigInt(days);
+  const rounded = (amount + unit / 2n) / unit;
+  return rounded === 0n && amount > 0n ? "<1" : decimal(rounded);
 }
 
 function insertRevenueRow(body, asset, periods) {
@@ -76,44 +65,93 @@ function insertRevenueRow(body, asset, periods) {
   heading.scope = "row";
   heading.textContent = asset.label;
   row.append(heading);
-  for (const { assets, days, published_days } of periods) {
+  for (const {
+    assets,
+    asset_ranges,
+    published_days,
+    average = false,
+  } of periods) {
     const cell = row.insertCell();
-    const amounts = Object.entries(assets)
-      .filter(([id]) => nativeAssets.get(id.slice(4)) === asset)
-      .map(([, amount]) => amount);
+    const ids = [
+      ...new Set([...Object.keys(assets), ...Object.keys(asset_ranges ?? {})]),
+    ];
+    const amounts = ids
+      .filter((id) => nativeAssets.get(id.slice(4)) === asset)
+      .map((id) => [id, assets[id] ?? null]);
     if (
-      amounts.includes(null) ||
-      (!amounts.length && days !== published_days)
+      !published_days ||
+      amounts.some(([id, amount]) => amount === null && !asset_ranges?.[id])
     ) {
-      cell.textContent = "Unavailable";
+      cell.textContent = "Pending";
       continue;
     }
-    const total = amounts.reduce((sum, amount) => sum + BigInt(amount), 0n);
-    cell.textContent = decimal(nativeAmount(String(total), asset.scale));
+    let lower = 0n;
+    let upper = 0n;
+    for (const [id, amount] of amounts) {
+      lower += BigInt(amount ?? asset_ranges[id].lower);
+      upper += BigInt(amount ?? asset_ranges[id].upper);
+    }
+    const estimated = lower !== upper;
+    const value = wholeCoins(
+      (lower + upper) / 2n,
+      asset.scale,
+      average ? published_days : 1,
+    );
+    cell.textContent = estimated ? `≈${value}` : value;
+    if (estimated) cell.dataset.estimate = "true";
   }
 }
 
-function renderRevenue({ through, revenue: periods }) {
-  const body = byId("revenue-rows");
-  body.replaceChildren();
-  for (const { days, published_days } of periods) {
+function renderRevenueCoverage(weekly, monthly, lastReported, through) {
+  if (weekly.published_days) {
+    text("revenue-daily-label", "Daily average");
+    text("revenue-coverage-1", "Last 7 days");
+  } else {
+    text("revenue-daily-label", "Latest daily");
+    text(
+      "revenue-coverage-1",
+      lastReported
+        ? chartDate.format(Date.parse(lastReported.date ?? through)) + " UTC"
+        : "",
+    );
+  }
+  for (const { days, published_days } of [weekly, monthly]) {
     text(
       `revenue-coverage-${days}`,
       days === published_days
         ? ""
-        : `${published_days} of ${days} days published`,
+        : `${published_days} of ${days} days reported`,
     );
   }
+}
+
+function renderRevenue({ through, revenue, latest_daily_revenue: lastDaily }) {
+  const [daily, weekly, monthly] = revenue;
+  const lastReported = daily.published_days ? daily : lastDaily;
+  const firstColumn = weekly.published_days
+    ? { ...weekly, average: true }
+    : lastReported
+      ? { ...lastReported, published_days: 1 }
+      : daily;
+  renderRevenueCoverage(weekly, monthly, lastReported, through);
+  const body = byId("revenue-rows");
+  body.replaceChildren();
+  const periods = [firstColumn, weekly, monthly];
   const published = periods.some(({ published_days }) => published_days > 0);
+  byId("revenue-scroll").hidden = !published;
+  if (published) {
+    for (const asset of currencies) insertRevenueRow(body, asset, periods);
+  }
+  const estimated = body.querySelector("[data-estimate]");
   text(
     "revenue-status",
     published
-      ? `Reported through ${through} UTC`
-      : "Revenue is awaiting publication.",
+      ? estimated
+        ? "≈ Estimated while partner payouts are pending."
+        : ""
+      : "The first revenue snapshot is pending.",
   );
-  byId("revenue-scroll").hidden = !published;
-  if (!published) return;
-  for (const asset of currencies) insertRevenueRow(body, asset, periods);
+  byId("revenue-status").hidden = !byId("revenue-status").textContent;
 }
 
 function groupVolume(entries) {
@@ -143,8 +181,12 @@ function selectQuote(totals) {
   return asset;
 }
 
-function renderDailyVolume(rows, { label, scale }) {
-  text("daily-unit", `Volume (${label})`);
+function dailyVolume(totals, { label, scale }) {
+  return wholeCoins(totals.get(label) ?? 0n, scale);
+}
+
+function renderDailyVolume(rows, asset) {
+  text("daily-unit", `Volume (${asset.label})`);
   const body = byId("daily");
   body.replaceChildren();
   byId("daily-scroll").hidden = !rows.length;
@@ -152,9 +194,7 @@ function renderDailyVolume(rows, { label, scale }) {
   for (const { date, totals } of rows) {
     const cells = body.insertRow();
     cells.insertCell().textContent = date;
-    cells.insertCell().textContent = decimal(
-      nativeAmount(String(totals.get(label) ?? 0n), scale),
-    );
+    cells.insertCell().textContent = dailyVolume(totals, asset);
   }
 }
 
@@ -162,15 +202,24 @@ function renderVolume() {
   const { first_published_date, published_days } = snapshot.trade_volume;
   const asset = selectQuote(volume.totals);
   const { label, scale } = asset ?? suiAsset;
-  const amount = published_days
-    ? nativeAmount(String(volume.totals.get(label) ?? 0n), scale)
-    : null;
-  valueInto(byId("volume"), amount, `Total ${label} trading volume`, label);
+  const atoms = volume.totals.get(label) ?? 0n;
+  const amount = published_days ? wholeCoins(atoms, scale) : null;
+  const digits = atoms.toString().padStart(scale + 1, "0");
+  const exact = decimal(
+    `${digits.slice(0, -scale)}.${digits.slice(-scale).replace(/0+$/, "")}`,
+  );
+  valueInto(
+    byId("volume"),
+    amount,
+    `Total ${label} trading volume`,
+    label,
+    exact,
+  );
   text("volume-label", amount !== null ? label : "");
   text(
     "coverage",
     first_published_date
-      ? `${first_published_date} to ${snapshot.through} UTC · ${published_days} published days`
+      ? `${first_published_date} to ${snapshot.trade_volume.recent_days[0]?.date ?? snapshot.through} UTC · ${published_days} published days`
       : "Awaiting publication",
   );
   text(
@@ -180,35 +229,48 @@ function renderVolume() {
       : "No daily volume available",
   );
   renderDailyVolume(volume.days, asset ?? suiAsset);
-  void drawChart(asset?.label);
+  void drawChart(asset);
 }
 
 let chartDraw = 0;
-async function drawChart(quote = byId("quote-asset").value) {
+let chartInput;
+const chartDate = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+async function drawChart(asset) {
   const draw = ++chartDraw;
+  chartInput?.abort();
   chart?.remove();
   chart = undefined;
-  const rows = quote
-    ? chartRows(
-        volume.days.map(({ date, totals }) => ({
-          day_ms: String(Date.parse(date)),
-          priced_usd: String(totals.get(quote) ?? 0n),
-        })),
-      )
-    : [];
+  const chartElement = byId("chart");
+  chartElement.removeAttribute("tabindex");
+  const tooltip = byId("chart-tooltip");
+  tooltip.hidden = true;
+  const points = new Map(
+    asset
+      ? volume.days.map(({ date, totals }) => [Date.parse(date) / 1000, totals])
+      : [],
+  );
+  const rows = chartRows(
+    Array.from(points, ([time, totals]) => ({
+      day_ms: String(time * 1000),
+      priced_usd: String(totals.get(asset.label) ?? 0n),
+    })),
+  );
   if (!rows?.length) {
-    byId("chart").parentElement.hidden = true;
+    chartElement.parentElement.hidden = true;
     byId("chart-note").hidden = true;
     return;
   }
-  byId("chart").parentElement.hidden = false;
+  chartElement.parentElement.hidden = false;
   try {
     const { createChart, HistogramSeries } = await import(
       "/lightweight-charts.mjs"
     );
     if (draw !== chartDraw) return;
     const styles = getComputedStyle(document.documentElement);
-    chart = createChart(byId("chart"), {
+    chart = createChart(chartElement, {
       autoSize: true,
       layout: {
         background: { color: "transparent" },
@@ -219,27 +281,158 @@ async function drawChart(quote = byId("quote-asset").value) {
       rightPriceScale: { visible: false },
       leftPriceScale: { visible: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-      crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
+      crosshair: {
+        vertLine: {
+          color: styles.getPropertyValue("--muted").trim(),
+          labelVisible: false,
+        },
+        horzLine: { visible: false },
+      },
       handleScroll: false,
       handleScale: false,
       timeScale: { borderVisible: false, lockVisibleTimeRangeOnResize: true },
     });
-    const series = chart.addSeries(HistogramSeries, {
+    const graph = chart;
+    const series = graph.addSeries(HistogramSeries, {
       color: styles.getPropertyValue("--ink").trim(),
       priceLineVisible: false,
       lastValueVisible: false,
     });
     series.setData(rows);
-    chart.timeScale().fitContent();
+    graph.timeScale().fitContent();
+    const indexByTime = new Map(rows.map(({ time }, index) => [time, index]));
+    const last = rows.length - 1;
+    let selected = last;
+    let touchPointer;
+    chartElement.setAttribute("role", "slider");
+    chartElement.setAttribute("aria-valuemin", "1");
+    chartElement.setAttribute("aria-valuemax", String(rows.length));
+    chartElement.tabIndex = 0;
+    function showDay(index) {
+      if (index === undefined) {
+        tooltip.hidden = true;
+        return;
+      }
+      selected = index;
+      const { time } = rows[index];
+      const date = chartDate.format(time * 1000);
+      const amount = `${dailyVolume(points.get(time), asset)} ${asset.label}`;
+      text("chart-date", date);
+      text("chart-amount", amount);
+      chartElement.setAttribute("aria-valuenow", String(index + 1));
+      chartElement.setAttribute("aria-valuetext", `${date}, ${amount}`);
+      tooltip.hidden = false;
+    }
+    function selectDay(index) {
+      const day = rows[index];
+      graph.setCrosshairPosition(day.value, day.time, series);
+      showDay(index);
+    }
+    function selectTouchDay(event) {
+      const x = event.clientX - chartElement.getBoundingClientRect().left;
+      const logical = graph.timeScale().coordinateToLogical(x);
+      if (logical !== null)
+        selectDay(Math.max(0, Math.min(last, Math.round(logical))));
+    }
+    graph.subscribeCrosshairMove(({ time, sourceEvent }) => {
+      if (sourceEvent && touchPointer === undefined)
+        showDay(indexByTime.get(time));
+    });
+    chartInput = new AbortController();
+    const listen = (event, handler) =>
+      chartElement.addEventListener(event, handler, {
+        signal: chartInput.signal,
+      });
+    listen("pointerleave", (event) => {
+      if (
+        event.pointerType === "mouse" &&
+        !chartElement.matches(":focus-visible")
+      ) {
+        tooltip.hidden = true;
+      }
+    });
+    listen("pointerdown", (event) => {
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      touchPointer = event.pointerId;
+      chartElement.setPointerCapture(event.pointerId);
+      selectTouchDay(event);
+    });
+    listen("pointermove", (event) => {
+      if (event.pointerId === touchPointer) selectTouchDay(event);
+    });
+    listen("pointerup", (event) => {
+      if (event.pointerId !== touchPointer) return;
+      selectTouchDay(event);
+      touchPointer = undefined;
+    });
+    listen("pointercancel", (event) => {
+      if (event.pointerId !== touchPointer) return;
+      touchPointer = undefined;
+      graph.clearCrosshairPosition();
+      tooltip.hidden = true;
+    });
+    listen("focus", () => selectDay(selected));
+    listen("blur", () => {
+      graph.clearCrosshairPosition();
+      tooltip.hidden = true;
+    });
+    listen("keydown", (event) => {
+      const days = {
+        ArrowLeft: selected - 1,
+        ArrowDown: selected - 1,
+        ArrowRight: selected + 1,
+        ArrowUp: selected + 1,
+        Home: 0,
+        End: last,
+      };
+      if (!Object.hasOwn(days, event.key)) return;
+      event.preventDefault();
+      selectDay(Math.max(0, Math.min(last, days[event.key])));
+    });
+    showDay(last);
+    tooltip.hidden = true;
     byId("chart-note").hidden = false;
     text("chart-note", "Daily volume · Last 30 days");
   } catch {
     if (draw !== chartDraw) return;
-    byId("chart").parentElement.hidden = true;
+    chartElement.parentElement.hidden = true;
     byId("chart-note").hidden = false;
     text("chart-note", "Chart unavailable. Daily values are below.");
   }
 }
+function renderAccounts(data) {
+  const recorded = data.recorded_accounts;
+  const trading = data.trading_accounts;
+  const metrics = {
+    "account-dau": trading?.daily,
+    "account-wau": trading?.weekly,
+    "account-mau": trading?.monthly,
+    "account-unique": recorded?.unique,
+  };
+  byId("account-unique-card").hidden = recorded?.unique == null;
+  for (const [id, value] of Object.entries(metrics))
+    valueInto(
+      byId(id),
+      value,
+      byId(id).previousElementSibling?.textContent ?? id,
+    );
+  if (trading) {
+    const repeat =
+      trading.monthly > 0
+        ? ` · ${Math.round((100 * trading.repeat_30d) / trading.monthly)}% traded on 2+ days in the last 30 days`
+        : "";
+    text(
+      "account-status",
+      `Confirmed Blast curve trades · Through ${data.through} UTC${repeat}`,
+    );
+  } else {
+    text(
+      "account-status",
+      "Confirmed trading activity is temporarily unavailable.",
+    );
+  }
+}
+
 function render(data) {
   snapshot = data;
   volume = {
@@ -249,32 +442,8 @@ function render(data) {
       totals: groupVolume(day),
     })),
   };
-  const metrics = {
-    "account-dau": data.accountActivity?.dau24h,
-    "account-wau": data.accountActivity?.wau7d,
-    "account-mau": data.accountActivity?.mau30d,
-    "account-unique": data.accountActivity?.uniqueSinceCollection,
-  };
-  for (const [id, value] of Object.entries(metrics))
-    valueInto(
-      byId(id),
-      value,
-      byId(id).previousElementSibling?.textContent ?? id,
-    );
-  const activity = data.accountActivity;
-  byId("account-metrics").hidden = !activity;
-  text(
-    "account-status",
-    activity
-      ? `Since ${activity.collectionStartedAt.slice(0, 10)}${data.accountStale ? " · Stale" : ""}${activity.partial30d ? " · Partial coverage" : ""}${activity.wau7d === undefined ? " · Weekly count pending" : ""}`
-      : "User counts unavailable",
-  );
-  const yesterday = data.trade_volume.recent_days[0]?.date === data.through;
-  const status =
-    yesterday && data.revenue[0].published_days === 1
-      ? `Mainnet snapshot · ${data.through} UTC`
-      : `Mainnet snapshot · ${data.through} UTC · Publication incomplete`;
-  text("status", status);
+  renderAccounts(data);
+  text("status", "Sui mainnet · Daily snapshots");
   renderRevenue(data);
   byId("chain-content").hidden = false;
   renderVolume();
@@ -291,13 +460,7 @@ async function refresh() {
   try {
     const response = await fetch("/api/overview", {
       signal: AbortSignal.timeout(8000),
-      cache: "no-store",
     });
-    if (response.status === 401) {
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- This standalone Node app has no Next router.
-      location.assign("/");
-      return;
-    }
     if (!response.ok) throw new Error();
     render(await response.json());
   } catch {
@@ -329,13 +492,16 @@ if (byId("password")) {
   byId("copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(byId("exact-value").textContent);
-      text("copy-status", "Full value copied.");
+      text("copy-status", "Value copied.");
     } catch {
       text("copy-status", "Copy failed. Select and copy the full value above.");
     }
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (snapshot) void drawChart();
+    if (snapshot)
+      void drawChart(
+        currencies.find(({ label }) => label === byId("quote-asset").value),
+      );
   });
   void refresh();
 }
