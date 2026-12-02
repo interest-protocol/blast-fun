@@ -1,24 +1,28 @@
 /*
- * The app shell (FEATURE-MAP §1, tokens.md §7–8), ported from the canonical
- * prototype's final effective CSS. The page root carries the device's
- * preferences (`data-rail`, `data-aside`, see prefs.ts), so collapsed states
- * are right on the first paint.
+ * The app shell (FEATURE-MAP §1, tokens.md §7–8). The page root carries the
+ * device's preferences (`data-aside`, see prefs.ts), so a collapsed right
+ * column is right on the first paint.
  */
 
 /* ---------- frame ---------- */
 /*
- * The boards' frame: the 248px rail, then a column with the 64px top bar over
- * the page. The page is at most 1180px (`--page-max`) with 40px gutters
- * (`--page-gutter`), left-aligned, so the content edge is the rail plus 40px
- * on every route. A right column (`--aside`) sits 20px (`--gap`) from the
- * view, inside the same 1180px.
+ * The boards' frame: the floating icon rail (`--rail`: 64px and its 12px inset),
+ * then a column with the 64px top bar over the page. The page is at most 1180px
+ * (`--page-max`) with 40px gutters (`--page-gutter`) and sits centred in the
+ * space beside the rail: the rail's column grows by half the free space
+ * (`--lead`) and the top bar reaches back over it. A right column (`--aside`)
+ * sits 20px (`--gap`) from the view, inside the same 1180px.
  */
 .shell {
   --t4: 240ms;
+  --lead: 0px;
   --shell-header-height: 4rem;
   --stick-top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height) + 0.8125rem);
+  /* The picked place in the rail and the tab bar: a lit chip; the brand colour lives only in its icon. */
+  --nav-on: linear-gradient(180deg, color-mix(in srgb, var(--ink) 11%, transparent), color-mix(in srgb, var(--ink) 5%, transparent));
+  --nav-on-edge: inset 0 1px 0 var(--card-lit), 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent), 0 0.375rem 0.75rem -0.5rem rgba(0, 0, 0, .4);
   display: grid;
-  grid-template-columns: var(--rail) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
+  grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
   grid-template-rows: var(--shell-header-height) 1fr;
   justify-content: stretch;
   align-items: start;
@@ -32,10 +36,10 @@
 .shell:has(:global([data-shell-aside="settings"])) { --aside: 21rem; }
 .shell:has(:global([data-shell-aside="medium"])) { --aside: 20rem; }
 
-:global([data-rail="mini"]) .shell { --rail: 5.5rem; }
-:global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: var(--rail) minmax(0, 1fr) 2.75rem var(--page-gutter); }
+/* Home with its right column folded fills the width beside the rail. */
+:global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail) minmax(0, 1fr) 2.75rem var(--page-gutter); }
 /* Home and the presale catalog use two columns without the right rail: the page takes the whole 1180px. */
-.shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: var(--rail) minmax(0, var(--page-max)) minmax(0, 1fr); }
+.shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
 
 .main {
   grid-column: 2;
@@ -66,26 +70,10 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/*
- * Owner, 2026-10-27: with the rail collapsed the page keeps its width and sits centred in
- * the space beside the rail. The rail's column grows by half the free space (`--lead`)
- * while the rail keeps its own width, and the top bar reaches back over that space.
- * (Home with its right column folded already fills the width.)
- */
+/* The page sits centred beside the rail (owner, 2026-10-27); the top bar reaches back over the lead. */
 @media (min-width: 761px) {
-  :global([data-rail="mini"]) .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
-  :global([data-rail="mini"]) .shell:is([data-no-aside], :has(:global([data-presale-browse]))) { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
-  :global([data-rail="mini"]) .rail { width: var(--rail); }
-  :global([data-rail="mini"]) .topbar { margin-left: calc(-1 * var(--lead)); }
-}
-@media (min-width: 1220px) {
-  :global([data-rail="mini"]:not([data-aside="collapsed"])) .shell:not([data-no-aside], :has(:global([data-presale-browse]))),
-  :global([data-rail="mini"]) .shell:not([data-home], [data-no-aside], :has(:global([data-presale-browse]))) {
-    grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
-  }
-}
-@media (min-width: 761px) and (max-width: 1219px) {
-  :global([data-rail="mini"]) .shell { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
+  .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
 /*
@@ -100,25 +88,43 @@
 }
 
 @media (min-width: 761px) {
-  .shell:has(:global([data-presale-browse])) { grid-template-columns: var(--rail) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .shell:has(:global([data-presale-browse])) .main { padding-right: var(--page-gutter); }
   .shell:has(:global([data-presale-browse])) .aside { display: none; }
 }
 
 /* ---------- left rail ---------- */
-/* Navigation above, account menu anchored to the footer. */
+/*
+ * A floating glass column 12px from the window's edges: the places as 48px icon
+ * cells whose names show in a tooltip, More, and the quiet tools at the foot
+ * (service status when it is degraded, feedback, the theme, the bell).
+ */
 .rail {
+  --rail-footer-target: 3rem;
+  --rail-footer-glyph-inset: 0px;
+  --rail-footer-padding: 0;
+  --rail-footer-justify: center;
   grid-column: 1;
   grid-row: 1 / 3;
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  height: 100dvh;
-  padding: 1.25rem 1rem;
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  z-index: 30;
+  box-sizing: border-box;
+  width: 4rem;
+  height: calc(100dvh - 1.5rem);
+  margin: 0.75rem 0 0.75rem 0.75rem;
+  padding: 1.5rem 0.5rem 0.625rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.125rem;
+  border-radius: var(--r-md);
+  background: var(--float);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
+  backdrop-filter: blur(1.5rem) saturate(170%);
+  box-shadow: var(--float-edge);
+  color: var(--ink);
   overflow-x: clip;
-  overflow-clip-margin: 0.5rem;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -126,170 +132,75 @@
 .rail::-webkit-scrollbar { display: none; }
 .rail > * { flex-shrink: 0; }
 
-.railTop {
-  position: relative;
-  height: max(44px, 2.75rem);
-  margin-bottom: 1.125rem;
-  flex: none;
-  transition: height var(--t4) var(--ease-io);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
-  height: max(44px, 2.75rem);
-  padding: 0 0.625rem;
-  width: max-content;
-  border-radius: var(--r-sm);
-  transition: padding var(--t4) var(--ease-io), opacity var(--t2) var(--ease-std), background var(--t2) var(--ease-std);
-}
-
-/* The brand mark: the helmet artwork at its 3:2 proportion, 24px tall. */
+/* The brand: the helmet artwork at its 3:2 proportion, 34 x 23. */
 .mark {
   display: block;
   flex: none;
-  width: 2.25rem;
-  height: 1.5rem;
+  width: 2.125rem;
+  height: 1.4375rem;
 }
-
-/* The wordmark is the display face at 23/700, -.04em (Rail board). */
-.brand b {
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 1.4375rem;
-  letter-spacing: -.04em;
-  white-space: nowrap;
-  transition: opacity var(--t2) var(--ease-std);
-}
-
-/* The collapse button (the chip icon button) sits flush with the rail's right edge; the rail scope outranks the control's own position. */
-.rail .railToggle {
-  position: absolute;
-  top: 0.25rem;
-  right: 0;
-}
-
-.rail .railToggle.railToggle {
-  transition: right var(--t4) var(--ease-io), top var(--t4) var(--ease-io), background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
-}
-
-.railToggle svg { transition: transform var(--t4) var(--ease-io); }
 
 .navItem {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  height: max(48px, 3rem);
-  padding: 0 0.75rem;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
   border-radius: var(--r-sm);
-  font-size: 0.9375rem;
-  font-weight: 500;
-  color: var(--ink-2);
-  text-align: left;
-  transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
+  color: inherit;
+  transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
-
-/*
- * Rail rows (Rail board): 42px, 12px padding and gap, 11px corners, 15px
- * text at 500, 20px icons. Every row's icon and label share one x, More's
- * disclosure included (the shared nav-row Button, `variant="nav"`).
- */
-.rail .navItem { height: 2.625rem; gap: 0.75rem; border-radius: 0.6875rem; font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; color: var(--muted); }
 .navItem svg { width: 1.25rem; height: 1.25rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
-.navItem span { white-space: nowrap; transition: opacity var(--t2) var(--ease-std); }
-/* Selection is a neutral fill with the lit edge; the brand colour lives only in the selected icon. */
-.navItem[aria-current="page"] { background: var(--chip); box-shadow: inset 0 1px 0 var(--card-lit); color: var(--ink); font-weight: 600; }
-.navItem[aria-current="page"] svg { color: var(--pink); }
+.navItem[aria-current="page"] { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
+.navItem[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
+/* The foot's tools are quieter than the places. */
+.railQuiet { color: var(--muted); }
+/* A rail tool is the shared IconButton (touch: square on every pointer), drawn as the places' 48 px cell. */
+.rail .navItem.navItem[data-ui-button] { --control-height: 3rem; --control-radius: var(--r-sm); --control-hover: color-mix(in srgb, var(--ink) 6%, transparent); }
+.rail .navItem[data-ui-button]:not(.railQuiet) { color: inherit; }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
-.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) { color: var(--muted); font-weight: 500; }
-.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) svg { color: inherit; }
-/* A not-found page marks itself in the DOM, so the server's first paint already shows no rail item selected (the client effect only fixes aria-current later). */
-.shell:has([data-missing-page]) .navItem[aria-current="page"] { background: none; box-shadow: none; color: var(--muted); font-weight: 500; }
-.shell:has([data-missing-page]) .navItem[aria-current="page"] svg { color: inherit; }
-.rail .navItem:has([data-pending]) { color: var(--ink); font-weight: 600; }
+.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])),
+.shell:has([data-missing-page]) .navItem[aria-current="page"] { background: none; box-shadow: none; }
+.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) svg,
+.shell:has([data-missing-page]) .navItem[aria-current="page"] svg { color: inherit; stroke-width: inherit; }
+.rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
 .rail .navItem:has([data-pending]) svg { color: var(--pink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
-.railSpacer { flex: 1 0 2.125rem; }
-.railFooter { --rail-footer-control-gap: 0.625rem; display: grid; gap: inherit; }
-.railFooter:empty { display: none; }
-/*
- * Blast links (owner, 2026-11-20): X, Telegram, the map and the docs as quiet icon links above the status line,
- * the rail's one icon-only group. Muted at rest; hover takes the rail row's fill and ink and the glyph rises a hair;
- * the name shows in a tooltip.
- */
-.railLinks { display: flex; gap: 0.25rem; }
-.railLink svg { transition: transform var(--t2) var(--ease-std); }
-@media (hover: hover) and (pointer: fine) {
-  .railLink:hover svg { transform: translateY(-0.0625rem); }
+.railFooter { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; margin-top: auto; }
+.rail .badgeDot { top: 0.375rem; right: 0.375rem; }
+
+/* The theme button shows the theme in use: the sun in light, the moon in dark. */
+.themeMoon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :global([data-blast-ui]:not([data-theme="light"])) .themeMoon { display: block; }
+  :global([data-blast-ui]:not([data-theme="light"])) .themeSun { display: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .railLink svg { transition: none; }
-  .railLink:hover svg { transform: none; }
-}
-.railLinkLayer { z-index: 1100; pointer-events: none; }
-.railLinkTip {
-  padding: 0.375rem 0.625rem;
-  border-radius: var(--r-inner);
-  background: var(--tip-bg);
-  color: var(--tip-fg);
-  font: 500 0.75rem/1rem var(--font);
-  box-shadow: var(--sh-pop);
+:global([data-blast-ui][data-theme="dark"]) .themeMoon { display: block; }
+:global([data-blast-ui][data-theme="dark"]) .themeSun { display: none; }
+
+/* A place's name: a small raised tip 14px right of its cell. The next name in the rail is already there: no entrance. */
+.railTipLayer { z-index: 1100; pointer-events: none; }
+.railTip {
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--control-surface);
+  color: var(--ink);
+  font: 500 0.8125rem/1 var(--font);
+  white-space: nowrap;
+  box-shadow: var(--control-shadow), 0 0.625rem 1.25rem -0.75rem rgba(0, 0, 0, .5);
   pointer-events: none;
-  transition: opacity var(--t1) var(--ease-std);
+  transition: opacity 125ms var(--ease-std), transform 125ms var(--ease-std);
 }
-.railLinkTip:is([data-starting-style], [data-ending-style]) { opacity: 0; }
-/* The next link's name in the group is already there: no entrance. */
-.railLinkTip[data-instant] { transition: none; }
-/* The collapsed rail's 60px column holds the four as a 2 x 2 grid of 28px links; touch keeps 44px targets in one column. */
-:global([data-rail="mini"]) .rail .railLinks { display: grid; grid-template-columns: repeat(2, 1.75rem); justify-content: center; }
-:global([data-rail="mini"]) .rail .railLinks .railLink { --control-height: 1.75rem; --control-icon: 1rem; --control-radius: var(--r-inner); }
-@media (pointer: coarse) {
-  :global([data-rail="mini"]) .rail .railLinks { grid-template-columns: max(44px, 2.75rem); }
-  :global([data-rail="mini"]) .rail .railLinks .railLink { --control-height: max(44px, 2.75rem); --control-icon: 1.25rem; --control-radius: 0.6875rem; }
-}
-
-/* Collapsed rail (`--rail: 88px`): 14px sides; each row keeps its name under its icon (below). */
-:global([data-rail="mini"]) .rail {
-  --rail-footer-target: max(44px, 2.75rem);
-  --rail-footer-glyph-inset: 0px;
-  --rail-footer-padding: 0;
-  --rail-footer-justify: center;
-  padding-inline: 0.875rem;
-}
-:global([data-rail="mini"]) .railTop { height: 6rem; }
-:global([data-rail="mini"]) .railToggle { top: 3.25rem; right: 0.75rem; }
-:global([data-rail="mini"]) .brand { padding-left: 0.75rem; }
-:global([data-rail="mini"]) .rail .brand b { opacity: 0; pointer-events: none; transition-delay: 0s; }
-/*
- * KA-5 (2026-11-14): the collapsed rail names every row, as the phone tab bar
- * does: the 20px icon over a 12px label in an 80px-wide, 56px-tall cell, 4px
- * from each rail edge. A two-word name may wrap to a second line.
- */
-:global([data-rail="mini"]) .rail .navItem {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
-  height: auto;
-  min-height: 3.5rem;
-  margin-inline: -0.625rem;
-  padding: 0.375rem 0.125rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  text-align: center;
-}
-:global([data-rail="mini"]) .rail .navItem span { white-space: normal; }
-:global([data-rail="mini"]) .railToggle svg { transform: scaleX(-1); }
-
-/* OA-36: a short window tightens the rail's rhythm once; below that it scrolls. */
-@media (max-height: 760px) {
-  .rail { padding-block: 0.8125rem; }
-  .railTop { margin-bottom: 0.8125rem; }
-  .rail .navItem { height: 2.5rem; }
-  .railSpacer { flex-basis: 1.3125rem; }
+.railTip:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translateX(-0.25rem); }
+.railTip[data-instant] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .railTip:is([data-starting-style], [data-ending-style]) { transform: none; }
 }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
@@ -332,8 +243,18 @@
 }
 
 .menu.audioMenu { width: min(13rem, calc(100vw - 1rem)); }
-.audioMenu :is([role="menuitemcheckbox"]:hover, [role="menuitemcheckbox"][data-highlighted]) { background: var(--chip); }
+.audioMenu [role="menuitemcheckbox"][data-highlighted] { background: var(--chip); }
 .audioMenu svg { width: 1rem; height: 1rem; }
+/* The rail's More menu (232px, 40px rows) and the phone's Profile menu (236px, 48px rows): solid, with the item's icon in ink-2. */
+.menu.moreMenu { width: 14.5rem; padding: 0.375rem; }
+:is(.moreMenu, .tabMenu) .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
+.moreMenu .mitem { min-height: 2.5rem; border-radius: 0.75rem; }
+:is(.moreMenu, .tabMenu) .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
+.moreMenu .mitem > svg.outMark { width: 0.875rem; height: 0.875rem; margin-left: auto; color: var(--muted); }
+.menuSep { height: 1px; margin: 0.375rem 0.5rem; background: var(--hair); }
+@media (pointer: coarse) {
+  .moreMenu .mitem { min-height: max(44px, 2.75rem); }
+}
 
 .mitem {
   width: 100%;
@@ -452,11 +373,11 @@
 
 /* ---------- top bar (Topbar board) ---------- */
 /*
- * 64px, 28px sides, controls right-aligned 8px apart: Search, sound, the
- * bell, the wallet pill, Launch, the avatar. A translucent material with a
- * hairline, so content scrolls beneath it instead of under a solid strip.
- * Portfolio and Settings carry their own wallet actions, so there the bar has
- * no pill (the shell leaves it out).
+ * 64px with no divider: the helmet at the page's left edge, then the wallet
+ * pill, Launch and the account ball at its right edge, 8px apart. The material
+ * fades out where the page meets it, so content scrolls beneath it. Portfolio
+ * and Settings carry their own wallet actions, so there the bar has no pill
+ * (the shell leaves it out).
  */
 .topbar {
   grid-column: 2 / -1;
@@ -473,11 +394,51 @@
   background: var(--glass);
   -webkit-backdrop-filter: saturate(180%) blur(1.25rem);
   backdrop-filter: saturate(180%) blur(1.25rem);
-  box-shadow: 0 1px 0 var(--card-lit);
 }
-.topbar .brand,
+.brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: max(44px, 2.75rem);
+  margin-left: -0.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--r-sm);
+  transition: background var(--t1) var(--ease-std);
+}
+@media (hover: hover) and (pointer: fine) {
+  .brand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+}
 .tabbar,
 .pageWallet { display: none; }
+@media (min-width: 761px) {
+  .topbar {
+    align-items: flex-start;
+    padding: 0.75rem calc(var(--lead) + var(--page-gutter)) 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .topbar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -1.5rem;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(1.25rem) saturate(160%);
+    backdrop-filter: blur(1.25rem) saturate(160%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
+    mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
+  }
+  .topbar .brand { margin-right: auto; }
+  /* The rail carries Search and the bell on wider screens. */
+  .topbar .searchTool, .topbar .nb { display: none; }
+  /* A coin page's terminal fills the width, so its top bar spans it too. */
+  .shell:has(:global([data-coin-page])) .topbar { padding-inline: 1rem; }
+}
+@media (min-width: 761px) and (prefers-reduced-transparency: reduce), (min-width: 761px) and (prefers-contrast: more) {
+  .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 /* Search and sound share the same header controls at every width. */
 .topbarTools { display: flex; align-items: center; }
 .topbarTool { flex: none; }
@@ -552,7 +513,7 @@
 }
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
 .walletMove:active { transform: scale(.96); }
-@media (hover: hover) { .walletMove:hover { background: var(--control-hover); } }
+@media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--control-hover); } }
 .walletPortfolio { width: 100%; margin-top: 0.5rem; min-height: max(44px, 2.75rem); color: var(--pink); }
 .balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
 .balanceDescription + .balanceAction { margin-top: 1rem; }
@@ -560,6 +521,7 @@
 @media (max-width: 760px) { .balancePopup { width: calc(100vw - 2rem); } }
 .topbar .topbarSignin:global(.btn) { height: 2.25rem; padding-inline: 1rem; font-size: 0.8125rem; letter-spacing: 0; }
 /* The top bar's chip height beside the bell; 44px on phones and touch screens. */
+/* The account ball: 36px, the trader's face on a lit ball. */
 .topbarAvatar {
   display: grid;
   flex: none;
@@ -567,13 +529,16 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 62.4375rem;
-  transition: transform var(--t1) var(--ease-std), background var(--t1) var(--ease-std);
+  background: var(--ball);
+  box-shadow: var(--ball-edge);
+  color: var(--ink-2);
+  transition: transform var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
 @media (max-width: 760px), (pointer: coarse) {
   .topbarAvatar { width: 44px; height: 44px; }
 }
 .topbarAvatar[data-current],
-.topbarAvatar[aria-expanded="true"] { background: var(--chip); }
+.topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
 .accountBalance:active { opacity: .7; }
 .nb { position: relative; }
 .topbar .launchAction { flex: none; gap: 0.375rem; }
@@ -615,21 +580,21 @@
 
 /* ---------- hover (fine pointers only) ---------- */
 @media (hover: hover) {
-  .navItem:hover { background: var(--chip); color: var(--ink); }
-  .accountBalance:not([role="status"]):hover,
-  .topbarAvatar:not([role="status"]):hover { background: var(--chip); }
+  .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .accountBalance:not([role="status"]):hover { background: var(--chip); }
+  .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
   .mitem:not([aria-disabled="true"], :disabled):hover { background: var(--chip); }
 }
 
 /*
  * Press response (OA-31, the gate's version 5): everything answers on the way
- * down. The wordmark dips; the top bar's avatar shrinks like the
+ * down. The helmet darkens; the top bar's avatar shrinks like the
  * gate's small icon buttons; rows that sit flush take `--hair`, and a row
  * that is already grey (keyboard focus, or a mouse's hover) a step deeper.
  * Only real controls press: the Create menu's "Bonding curve" row is a
  * disabled `div`, and stays still.
  */
-.brand:active { opacity: .6; }
+.brand:active { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .topbarAvatar:not([role="status"]):active { transform: scale(.97); transition-duration: 0s; }
 :is(a, button, [role="menuitem"], [role="menuitemradio"]).mitem:not([aria-disabled="true"], :disabled):active {
   background: var(--hair);
@@ -654,28 +619,28 @@
 /* ---------- breakpoints (tokens.md §8) ---------- */
 @media (max-width: 1219px) {
   .shell,
-  :global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: var(--rail) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  :global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .main { padding-right: var(--page-gutter); }
 
   .aside { display: none; }
 }
 
 /*
- * Phones (Mobile board): an 18px gutter, one 52px header row (brand, search,
- * notifications, account), wallet controls on the coin page and a tab bar docked to
- * the bottom edge.
+ * Phones (Mobile board): an 18px gutter, one 52px header row (the helmet,
+ * notifications, account), wallet controls on the coin page and a glass tab bar
+ * floating 12px over the bottom edge.
  */
 @media (max-width: 760px) {
   .shell,
   :global([data-aside="collapsed"]) .shell[data-home] {
-    --shell-phone-nav-height: calc(3.75rem + max(1.5rem, env(safe-area-inset-bottom, 0px) - 0.625rem));
+    --shell-phone-nav-height: calc(3.75rem + max(0.75rem, env(safe-area-inset-bottom, 0px)));
     display: block;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
     padding-top: env(safe-area-inset-top, 0px);
   }
 
   .rail { display: none; }
-  /* Reserve the docked tab bar's height. */
+  /* Reserve the floating tab bar's height. */
   .main, .shell[data-no-aside] .main { padding: 0 0 calc(var(--shell-phone-nav-height) + 1rem); }
   /* A coin page has no tab bar: its chart takes the room, back is on the page, and its docked bar sits on the bottom edge. */
   .shell:has([data-coin-page]) { --shell-phone-nav-height: 0px; }
@@ -693,7 +658,7 @@
   .shell:has(:global(.presale-discovery)) .main { grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 0.8125rem; }
   .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
-  .shell { --shell-header-height: 3.25rem; }
+  .shell { --shell-header-height: 3.75rem; }
   .topbar {
     flex-wrap: wrap;
     justify-content: flex-start;
@@ -701,22 +666,23 @@
     height: auto;
     min-height: var(--shell-header-height);
     margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px)));
-    padding: 0.25rem max(0.5rem, env(safe-area-inset-right, 0px)) 0.25rem max(1rem, env(safe-area-inset-left, 0px));
+    padding: 0 max(1rem, env(safe-area-inset-right, 0px)) 0 max(1rem, env(safe-area-inset-left, 0px));
     box-shadow: none;
   }
-  .topbar .brand { display: inline-flex; flex-shrink: 0; gap: 0.5rem; margin: 0; padding: 0; height: max(44px, 2.75rem); }
-  .topbar .brand b { display: inline; font-size: 1.3125rem; }
+  .topbar .brand { margin: 0; padding: 0; }
+  .topbar .mark { width: 2.0625rem; height: 1.375rem; }
   .topbarTools { margin-inline-start: auto; }
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
-  .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); }
+  /* The bell: the account ball's 48px glass, beside the wallet pill or Sign in. */
+  .topbar .nb[data-ui-size] { --control-height: 48px; --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
   /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
   .shell:not(:has([data-coin-page])) .topbar .searchTool, .topbar .launchAction { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
-  .topbar .topbarSignin { margin-left: 0.25rem; }
-  .topbar .topbarSignin:global(.btn) { min-height: max(44px, 2.75rem); }
+  .topbar .topbarSignin { margin-left: 0.5rem; }
+  .topbar .topbarSignin:global(.btn) { min-height: 48px; }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }
 
   .pageWallet { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; max-width: 100%; }
@@ -725,55 +691,47 @@
   .pageWallet .balancePlaceholder { width: 5.5rem; }
   .pageWallet .accountBalance { min-height: max(44px, 2.75rem); }
 
-  /* OA-24: the collapsed-rail preference (on by default under 1400px) folds the rail only; the top bar keeps its wordmark. */
-
-  /* Five equal cells: Home, Swap, Launch, Search, Profile. */
+  /* Five icon cells on a floating glass bar 12px from the edges: Home, Swap, Launch, Search, Profile. */
   .tabbar {
     display: grid;
     position: fixed;
     z-index: 50;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 0.375rem max(0.75rem, env(safe-area-inset-right, 0px)) max(1.5rem, env(safe-area-inset-bottom, 0px) - 0.625rem) max(0.75rem, env(safe-area-inset-left, 0px));
-    background: var(--glass);
-    -webkit-backdrop-filter: saturate(180%) blur(1.5rem);
-    backdrop-filter: saturate(180%) blur(1.5rem); /* after the prefixed one: Lightning CSS keeps the last of the pair */
-    box-shadow: 0 -1px 0 var(--control-edge);
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(3.375rem, auto);
-    align-items: stretch;
-    gap: 0.25rem;
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    height: 3.75rem;
+    padding: 0.375rem;
+    border-radius: var(--r-md);
+    background: var(--float);
+    -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
+    backdrop-filter: blur(1.5rem) saturate(170%); /* after the prefixed one: Lightning CSS keeps the last of the pair */
+    box-shadow: var(--float-edge);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    column-gap: 0.5rem;
     transition: transform var(--t3) var(--ease-drawer);
   }
   /* A page that reads long (useTabBarAutoHide) slides the bar away while the reader scrolls down; focus brings it back. */
   /* Keyboard focus in the bar brings it back, and docked page bars follow the same selector. */
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .tabbar { transform: translateY(100%); }
+  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .tabbar { transform: translateY(calc(100% + 1.5rem)); }
 
-  /* Each cell centres a 22px icon over its 12px label (the 12px text floor), so every label shares one baseline (More's too). */
+  /* Each cell is a 48px tile with a 24px icon; its name is the button's label. */
   .tabbar .tabSwap,
   .tabbar a {
     position: relative;
-    min-width: 0;
-    padding-block: 0.25rem;
-    border-radius: var(--r-sm);
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.1875rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1rem;
-    text-align: center;
-    overflow-wrap: anywhere;
-    color: var(--muted);
+    min-width: 0;
+    height: 3rem;
+    border-radius: var(--r-sm);
+    color: var(--ink-2);
     transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
   }
 
   .tabbar .tabSwap svg,
-  .tabbar a svg { width: 1.375rem; height: 1.375rem; transition: transform var(--t1) var(--ease-std); }
+  .tabbar a svg { width: 1.5rem; height: 1.5rem; transition: transform var(--t1) var(--ease-std); }
   .tabbar .tabSwap:active svg,
   .tabbar a:active svg { transform: scale(.94); transition-duration: 0s; }
   /* Launch: a raised pink circle, the one pink action the bar carries. */
@@ -782,30 +740,29 @@
     place-items: center;
     width: 3.25rem;
     height: 3.25rem;
-    /* Laid out as tall as the other icons (1.375rem) so the label shares their baseline; the circle rises above. */
-    margin-top: -1.875rem;
     border-radius: 50%;
-    transform: translateY(-0.25rem);
+    transform: translateY(-0.625rem);
     background: linear-gradient(180deg, #e3307f, #d1196b);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem rgba(227, 48, 127, .7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 1px rgba(0, 0, 0, .28), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem rgba(227, 48, 127, .7);
     color: #fff;
     transition: transform var(--t1) var(--ease-std);
   }
   .tabbar .tabLaunch svg, .tabbar .tabLaunch[aria-current="page"] svg { width: 1.625rem; height: 1.625rem; stroke-width: 2.4; color: #fff; }
   .tabbar .tabLaunch:active svg { transform: none; }
-  .tabLaunch:active > span { transform: translateY(-0.25rem) scale(.94); transition-duration: 0s; }
-  .tabAvatar { display: grid; place-items: center; width: 1.375rem; height: 1.375rem; }
-  .tabAvatar :global(.av) { width: 1.375rem; height: 1.375rem; }
-  /* Selection is neutral, as in the rail: a tonal fill with the lit edge and ink text; the icon carries the brand. */
-  .tabbar a[aria-current="page"] { background: var(--chip); box-shadow: inset 0 1px 0 var(--card-lit); color: var(--ink); }
-  .tabbar a[aria-current="page"] svg { color: var(--pink); }
-  .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) { background: none; box-shadow: none; color: var(--muted); }
-  .tabbar a:has([data-pending]) { background: var(--chip); color: var(--ink); }
-  .shell:has([data-missing-page]) .tabbar a[aria-current="page"] { background: none; box-shadow: none; color: var(--muted); }
+  .tabLaunch:active > span { transform: translateY(-0.625rem) scale(.94); transition-duration: 0s; }
+  /* Profile: the account ball (30px), the trader's face when there is one. */
+  .tabAvatar { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
+  .tabbar .tabAvatar svg { width: 1.0625rem; height: 1.0625rem; }
+  .tabAvatar :global(.av) { width: 1.875rem; height: 1.875rem; }
+  .tabbar :is(a[aria-current="page"], .tabSwap[data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
+  .tabbar a[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
+  .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) { background: none; box-shadow: none; color: var(--ink-2); }
+  .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) svg { color: inherit; }
+  .tabbar a:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
+  .shell:has([data-missing-page]) .tabbar a[aria-current="page"] { background: none; box-shadow: none; color: var(--ink-2); }
   .shell:has([data-missing-page]) .tabbar a[aria-current="page"] svg { color: inherit; }
   /* The raised circle is its own selection: no tile behind it in any state. */
   .shell .tabbar a.tabLaunch:is(*, [aria-current="page"], :has([data-pending])) { background: none; box-shadow: none; }
-  .tabbar a.tabLaunch[aria-current="page"] { color: var(--ink); }
 
   /* Docked to the bottom edge as an action sheet (`BlastMenu.module.css` places it). */
   .menu {
@@ -813,6 +770,10 @@
     border-radius: var(--r-lg);
     padding: 0.8125rem;
   }
+  /* The Profile tab's menu floats over the bar's right end. */
+  .menu.tabMenu { width: 14.75rem; padding: 0.375rem; border-radius: 1.25rem; }
+  .tabMenu .mitem { min-height: 3rem; border-radius: var(--r-sm); font-size: 1rem; font-weight: 600; }
+  .tabMenu .mitem > svg { width: 1.25rem; height: 1.25rem; }
 }
 
 /* Reduced motion: a press is `transform: none; opacity: .7` (OA-31), never a scale. */
@@ -827,43 +788,29 @@
   .tabbar a:active svg,
   .topbarAvatar:not([role="status"]):active,
   .walletMove:active { transform: none; opacity: .7; }
-  .tabLaunch:active > span { transform: translateY(-0.25rem); opacity: .7; }
-}
-
-@media (pointer: coarse) {
-  .rail .navItem { min-height: 44px; }
+  .tabLaunch:active > span { transform: translateY(-0.625rem); opacity: .7; }
 }
 
 @media (max-width: 360px) {
-  .shell .topbar .brand { gap: 0.375rem; }
   /* A visitor's row fits one line at 320px: Sign in takes the chip's 12px sides, flush after the bell. */
   .shell .topbar .topbarSignin:global(.btn) { margin-left: 0; padding-inline: 0.75rem; }
-}
-
-@media (max-width: 390px) {
-  /* Keep the header in one row when service status is visible beside Search and Sound. */
-  .shell .topbar:has([aria-label^="Service status"]) .brand b { display: none; }
 }
 
 /* Increase Contrast (OA-31): the menus and the tab bar get a defined edge (their glass is solid, blast-ui.css). */
 @media (prefers-contrast: more) { .balancePopup, .menu, .tabbar { outline: 1px solid var(--hair-2); outline-offset: -1px; } }
 
-/* Native snapshots animate pixels while the new rail layout is computed once. */
-:global(html.blast-shell-changing) :is(.shell, .railTop, .brand, .railToggle, .navItem span, .asideLayer) { transition: none !important; }
-:global(html[data-blast-input="keyboard"]) :is(.railTop, .brand, .railToggle, .railToggle svg, .navItem span, .balancePopup) { transition: none !important; }
+/* Native snapshots animate pixels while the new column layout is computed once. */
+:global(html.blast-shell-changing) :is(.shell, .asideLayer) { transition: none !important; }
+:global(html[data-blast-input="keyboard"]) .balancePopup { transition: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .accountBalance > svg { transition: none; }
 }
 :global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
 
-/* Coin terminals use the space beside either rail state for the price chart. */
+/* Coin terminals use the whole space beside the rail for the price chart. */
 @media (min-width: 761px) {
   .shell[data-no-aside]:has(:global([data-coin-page])) {
-    --lead: 0rem;
-    grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
-  }
-  :global([data-rail="mini"]) .shell[data-no-aside]:has(:global([data-coin-page])) {
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
   }

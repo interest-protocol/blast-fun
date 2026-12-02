@@ -1,22 +1,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { FilterMenu } from "#web/components/blast-ui/FilterMenu.tsx";
-import { GridIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { ShowMore } from "#web/components/blast-ui/blocks/list/ShowMore.tsx";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
@@ -25,25 +20,21 @@ import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { useRankMotion } from "../coin-home/use-rank-motion";
 import { appHomeQuery } from "./app-home-client";
 import { heldLane, laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board, type LiveStats } from "./app-home-live";
-import {
-  activeFilters, COLUMN_FILTER_FIELDS, filterColumn, hotKeys, HOLDER_CHOICES, liveFigures,
-  MARKET_CAP_CHOICES, NO_FILTERS, PROGRESS_CHOICES, VOLUME_CHOICES, WITHIN_CHOICES,
-  type AppHomePrefs, type ColumnFilters, type LiveFigures,
-} from "./app-home-model";
+import { activeFilters, filterColumn, hotKeys, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_FILTERS, type AppHomePrefs, type ColumnFilters, type LiveFigures } from "./app-home-model";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
 import { AppHomeCard, AppHomeRow } from "./AppHomeRow";
-import { QuickBuyFooter, QuickBuyMenu } from "./QuickBuy";
+import { LaneFilter } from "./LaneFilter";
 import styles from "./AppHome.module.css";
 
-const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = { new: "New", graduating: "Graduating", graduated: "Graduated" };
-const WINDOW_OPTIONS = HOME_WINDOWS.map((window) => [window, window] as const);
-const WITHIN_WORD: Readonly<Record<ColumnFilters["within"], string>> = { any: "Any", "5m": "5 min", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
-const usdFloor = (value: number) => value ? `${readableUsd(String(value))}+` : "Any";
-
-function ListIcon() {
-  return <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
-}
+/** Rows a lane shows at first, and how many more each "Show more" adds (the board's first screen). */
+const LANE_ROWS = 9;
+/** An empty lane's one line: where its coins come from (no box, no zero). */
+const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
+  new: "New launches land here live",
+  graduating: "Coins past 40% land here live",
+  graduated: "Graduations land here live",
+};
 
 export type AppHomeProps = Readonly<{
   initial: AppHomeRead | null;
@@ -153,8 +144,8 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   const client = useAppQueryClient();
   const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
-    ...appHomeQuery(prefs.window),
-    initialData: initial?.window === prefs.window ? initial : undefined,
+    ...appHomeQuery(LAUNCHES_WINDOW),
+    initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
     // Only while the stream is down or stale: then the read is the one source that still moves.
     refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
@@ -171,7 +162,7 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   // Without lanes (an older relay, or the lane feed off), Home streams as before it: launches from the
   // bonding views' New page, and each row in view on its pool.
   const boardRef = useRef<Board | null>(null);
-  const pools = useHomePools(data !== undefined && laneless, boardRef, prefs.window);
+  const pools = useHomePools(data !== undefined && laneless, boardRef, LAUNCHES_WINDOW);
   const live = laneless ? pools : lanesLive;
   // While the lanes are down or stale, the 30 s recovery read is the board: kept lanes would hide its coins.
   const lanesUp = !laneless && lanesLive.health === "live";
@@ -182,8 +173,8 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   const board = useMemo(() => {
     if (!data) return null;
     if (laneless) return liveBoard(data.columns, pools.launches, stats);
-    return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, prefs.window) : data.columns, [], stats);
-  }, [data, laneless, lanesUp, lanesLive.views, pools.launches, prefs.window, stats]);
+    return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, LAUNCHES_WINDOW) : data.columns, [], stats);
+  }, [data, laneless, lanesUp, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
   if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
   const streamWord = useStreamWord(live.health, () => void read.refetch());
@@ -205,13 +196,13 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     ...(laneless && coin.launch_id ? pools.curves.get(coin.launch_id) : undefined),
     stat: stats.get(statKey(coin.coin_type)),
-    window: prefs.window,
+    window: LAUNCHES_WINDOW,
   });
   const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
     board ? filterColumn(board[column], column, prefs.filters[column], nowMs, figuresOf) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
   // `figuresOf` reads the same live inputs listed here.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [board, prefs.filters, nowMs, prices, laneless, pools.curves, stats, prefs.window]);
+  [board, prefs.filters, nowMs, prices, laneless, pools.curves, stats]);
 
   // A lane under the pointer or a finger holds its order; coins that arrive meanwhile wait, then the lane reorders with motion.
   const { held, hold, release, releaseSoon } = useLaneHold(lanes);
@@ -224,21 +215,22 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   }, [lanes, held]);
   const glow = useVisibleArrivals(live.arrivals, shown.lanes, held?.column ?? null);
 
+  // Nine rows a lane, nine more per press; one button serves every lane shown (the picked one alone on a phone or in the grid).
+  const [limit, setLimit] = useState(LANE_ROWS);
+  const more = (onPhone || prefs.view === "grid" ? [lane] : APP_HOME_COLUMNS).some((column) => (shown.lanes[column]?.length ?? 0) > limit);
+
   const pager = useRef<HTMLDivElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
   const ids = useId();
   const pickLane = (next: AppHomeColumn) => {
     if (next !== prefs.lane) save({ ...prefs, lane: next });
     const node = pager.current;
     if (node && node.scrollWidth > node.clientWidth) node.scrollTo({ left: APP_HOME_COLUMNS.indexOf(next) * node.clientWidth, behavior: "smooth" });
   };
-  // The underline follows the finger: the pager's scroll sets its place, the nearest page picks the tab.
+  // The nearest page picks the lane, so the menu's thumb follows the finger.
   const onPagerScroll = () => {
     const node = pager.current;
     if (!node || node.scrollWidth <= node.clientWidth) return;
-    const at = node.scrollLeft / node.clientWidth;
-    tabs.current?.style.setProperty("--pager", String(at));
-    const nearest = APP_HOME_COLUMNS[Math.round(at)];
+    const nearest = APP_HOME_COLUMNS[Math.round(node.scrollLeft / node.clientWidth)];
     if (nearest && nearest !== lane) save({ ...prefs, lane: nearest });
   };
   // A phone opens on the saved lane, and stays on it when the layout changes (the pager's pages are rebuilt).
@@ -249,69 +241,62 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   useEffect(() => restoreLane(), [prefs.view]);
 
   const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
-  const setQuick = (next: typeof quick) => save({ ...prefs, ...next });
   const filtersFor = (column: AppHomeColumn) => prefs.filters[column];
   const setFilters = (column: AppHomeColumn, filters: ColumnFilters) => save({ ...prefs, filters: { ...prefs.filters, [column]: filters } });
 
   return <div className={styles.home} data-view={prefs.view}>
     <span className="sr-only" role="status" ref={announcement} />
-    <div className={styles.laneTabs} ref={tabs} style={{ "--pager": APP_HOME_COLUMNS.indexOf(lane) } as CSSProperties}>
-      <div className={styles.tabsTrack}><Segmented
-        label="Columns" onChange={pickLane} stretch tabs value={lane}
-        options={APP_HOME_COLUMNS.map((column) => [column, <span className={styles.laneWord} data-glow={glow.lanes.has(column) || undefined} data-lane={column} key={`${column}:${glow.lanes.has(column) ? glow.seq : 0}`}>{LANE_WORD[column]}</span>] as const)}
+    {/* The lane menu: floats above the phone's tab bar; heads the grid (one lane at a time) on a wider screen. */}
+    <div className={styles.laneMenu}>
+      <Segmented
+        label="Launch stage" onChange={pickLane} stretch tabs value={lane} variant="float"
+        options={APP_HOME_COLUMNS.map((column) => [column, <span className={styles.laneWord} data-glow={glow.lanes.has(column) || undefined} data-lane={column} key={`${column}:${glow.lanes.has(column) ? glow.seq : 0}`}>
+          <span aria-hidden="true" className={styles.laneDot} />{LANE_WORD[column]}
+        </span>] as const)}
         panelId={(column) => `${ids}-${column}`} tabId={(column) => `${ids}-tab-${column}`}
       />
-      <span aria-hidden="true" className={styles.underline} /></div>
-      <span className={styles.tabFilter}>
-        <ColumnFilterMenu column={lane} filters={filtersFor(lane)} onChange={(next) => setFilters(lane, next)} />
-      </span>
     </div>
-    <div className={styles.toolbar}>
-      <Segmented label="Window" onChange={(window: HomeWindow) => save({ ...prefs, window })} options={WINDOW_OPTIONS} size="sm" value={prefs.window} />
-      <Segmented label="Layout" onChange={(view) => save({ ...prefs, view })} options={[["list", <><ListIcon /><span className={styles.viewWord}>List</span></>], ["grid", <><GridIcon /><span className={styles.viewWord}>Grid</span></>]] as const} size="sm" value={prefs.view} className={styles.viewPick} />
-      <span className={styles.phoneOnly}>
-        <QuickBuyMenu onChange={setQuick} quick={quick} />
-      </span>
-      {/* At the toolbar's free end (fixed over the pager on phones): the word never moves or covers a row. */}
+    <div className={styles.board}>
+      {/* Clear of every row: over the board's top edge (fixed over the pager on phones). */}
       <span className={styles.streamSlot} role="status">{streamWord ? <span className={styles.stream} data-down={streamWord !== "Live" || undefined}>{streamWord}</span> : null}</span>
+      <div className={styles.lanes} onScroll={onPagerScroll} ref={pager}>
+        {APP_HOME_COLUMNS.map((column) => {
+          const rows = shown.lanes[column];
+          const holding = held?.column === column;
+          const hot = board ? hotKeys(board[column]) : new Set<string>();
+          // The whole lane holds, its "+N" included, so that button can be reached and pressed.
+          return <section
+            aria-labelledby={`${ids}-h-${column}`} className={styles.lane} data-lane={column} data-picked={lane === column || undefined} id={`${ids}-${column}`} key={column}
+            onPointerLeave={(event) => { if (mouse(event)) release(); }}
+            onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}
+            onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(column)}
+          >
+            <header className={styles.laneHead}>
+              <h2 className={styles.laneTitle} data-lane={column} id={`${ids}-h-${column}`}>
+                <span className={styles.titleWord} data-glow={glow.lanes.has(column) || undefined} key={glow.lanes.has(column) ? glow.seq : 0}>{LANE_WORD[column]}</span>
+              </h2>
+              {holding && shown.queued ? <Button className={styles.queued} onClick={release} size="xs" variant="ghost">+{shown.queued}<span className="sr-only"> new, show</span></Button> : null}
+              <LaneFilter column={column} filters={filtersFor(column)} onChange={(next) => setFilters(column, next)} size="sm" />
+            </header>
+            <LaneBody
+              error={read.isError} filtered={activeFilters(filtersFor(column)) > 0} onReset={() => setFilters(column, NO_FILTERS)} onRetry={() => void read.refetch()}
+              column={column} limit={limit}
+              pending={read.isPlaceholderData} rows={rows} view={prefs.view}
+              render={(coin) => {
+                const key = homeCoinKey(coin);
+                const props = {
+                  coin, column, figures: figuresOf(coin), hot: hot.has(key), solid: cues.get(key) ?? null, nowMs, quick, trading,
+                  glow: glow.rows.has(statKey(coin.coin_type)) ? glow.seq : null,
+                  trail: live.trails.get(statKey(coin.coin_type)), observe: laneless ? observe : undefined,
+                } as const;
+                return prefs.view === "grid" ? <AppHomeCard key={key} {...props} /> : <AppHomeRow key={key} {...props} />;
+              }}
+            />
+          </section>;
+        })}
+      </div>
+      {more ? <ShowMore onClick={() => setLimit((rows) => rows + LANE_ROWS)} /> : null}
     </div>
-    <div className={styles.lanes} onScroll={onPagerScroll} ref={pager}>
-      {APP_HOME_COLUMNS.map((column) => {
-        const rows = shown.lanes[column];
-        const holding = held?.column === column;
-        const hot = board ? hotKeys(board[column]) : new Set<string>();
-        // The whole lane holds, its "+N" included, so that button can be reached and pressed.
-        return <section
-          aria-labelledby={`${ids}-h-${column}`} className={styles.lane} data-lane={column} data-picked={lane === column || undefined} id={`${ids}-${column}`} key={column}
-          onPointerLeave={(event) => { if (mouse(event)) release(); }}
-          onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}
-          onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(column)}
-        >
-          <header className={styles.laneHead}>
-            <h2 className={styles.laneTitle} data-lane={column} id={`${ids}-h-${column}`}>
-              <span className={styles.titleWord} data-glow={glow.lanes.has(column) || undefined} key={glow.lanes.has(column) ? glow.seq : 0}>{LANE_WORD[column]}</span>
-            </h2>
-            {holding && shown.queued ? <Button className={styles.queued} onClick={release} size="xs" variant="ghost">+{shown.queued}<span className="sr-only"> new, show</span></Button> : null}
-            <ColumnFilterMenu column={column} filters={filtersFor(column)} onChange={(next) => setFilters(column, next)} />
-          </header>
-          <LaneBody
-            error={read.isError} filtered={activeFilters(filtersFor(column)) > 0} onReset={() => setFilters(column, NO_FILTERS)} onRetry={() => void read.refetch()}
-            column={column}
-            pending={read.isPlaceholderData} rows={rows} view={prefs.view}
-            render={(coin) => {
-              const key = homeCoinKey(coin);
-              const props = {
-                coin, column, figures: figuresOf(coin), hot: hot.has(key), solid: cues.get(key) ?? null, nowMs, quick, trading,
-                glow: glow.rows.has(statKey(coin.coin_type)) ? glow.seq : null,
-                trail: live.trails.get(statKey(coin.coin_type)), observe: laneless ? observe : undefined,
-              } as const;
-              return prefs.view === "grid" ? <AppHomeCard key={key} {...props} /> : <AppHomeRow key={key} {...props} />;
-            }}
-          />
-        </section>;
-      })}
-    </div>
-    <QuickBuyFooter onChange={setQuick} quick={quick} />
   </div>;
 }
 
@@ -379,6 +364,8 @@ function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq:
 type LaneBodyProps = Readonly<{
   column: AppHomeColumn;
   rows: readonly AppHomeCoin[] | null;
+  /** How many rows show. */
+  limit: number;
   view: AppHomePrefs["view"];
   error: boolean;
   filtered: boolean;
@@ -388,42 +375,20 @@ type LaneBodyProps = Readonly<{
   render: (coin: AppHomeCoin) => ReactNode;
 }>;
 
-/** A column's body: loading, failed, empty (with Reset when filters hide everything), or its coins. */
-function LaneBody({ column, rows, view, error, filtered, pending, onRetry, onReset, render }: LaneBodyProps) {
+/** A lane's body: loading (rows the size of the real ones), failed, one quiet line when empty (Reset when filters hide everything), or its coins. */
+function LaneBody({ column, rows, limit, view, error, filtered, pending, onRetry, onReset, render }: LaneBodyProps) {
+  const visible = useMemo(() => rows?.slice(0, limit) ?? null, [rows, limit]);
   // A reorder slides (list only: the motion is vertical); a new view or lane starts still.
-  const motion = useRankMotion(rows?.map(homeCoinKey).join(",") ?? "", { group: `${column}:${view}` });
-  if (rows === null) return error ? <EmptyState action={<Button onClick={onRetry} size="sm">Retry</Button>} listEmpty role="alert" title="Home did not load" /> : <LaneSkeleton />;
-  if (rows.length === 0) return <EmptyState action={filtered ? <Button onClick={onReset} size="sm">Reset filters</Button> : undefined} listEmpty role="status" title={filtered ? "No match" : "Nothing yet"} />;
-  return <ol aria-busy={pending || undefined} className={view === "grid" ? styles.grid : styles.list} ref={view === "list" ? motion : undefined}>{rows.map(render)}</ol>;
+  const motion = useRankMotion(visible?.map(homeCoinKey).join(",") ?? "", { group: `${column}:${view}` });
+  if (visible === null) return error ? <EmptyState action={<Button onClick={onRetry} size="sm">Retry</Button>} listEmpty role="alert" title="Home did not load" /> : <LaneSkeleton />;
+  if (visible.length === 0) return <p className={styles.empty} role="status">
+    {filtered ? <>No match<Button onClick={onReset} size="xs" variant="ghost">Reset</Button></> : EMPTY_WORD[column]}
+  </p>;
+  return <ol aria-busy={pending || undefined} className={view === "grid" ? styles.grid : styles.list} ref={view === "list" ? motion : undefined}>{visible.map(render)}</ol>;
 }
 
 function LaneSkeleton() {
-  return <SkeletonRows count={8} label="Loading coins" rowClassName={styles.skeletonRow}>
-    <SkeletonBox round className={styles.skeletonMark} /><SkeletonBox className={styles.skeletonLine} />
+  return <SkeletonRows count={LANE_ROWS} label="Loading coins" rowClassName={styles.skeletonRow}>
+    <SkeletonBox className={styles.skeletonMark} /><span className={styles.skeletonLines}><SkeletonBox className={styles.skeletonLine} /><SkeletonBox className={styles.skeletonLine} /></span>
   </SkeletonRows>;
 }
-
-function ColumnFilterMenu({ column, filters, onChange }: Readonly<{ column: AppHomeColumn; filters: ColumnFilters; onChange: (filters: ColumnFilters) => void }>) {
-  const fields = COLUMN_FILTER_FIELDS[column];
-  const count = activeFilters(filters);
-  const set = <K extends keyof ColumnFilters>(key: K, value: ColumnFilters[K]) => onChange({ ...filters, [key]: value });
-  const select = (key: "minMarketCap" | "minVolume" | "minHolders" | "minProgress", label: string, choices: readonly number[], word: (value: number) => string): ReactNode =>
-    <label key={key}>{label}<SelectField aria-label={label} onChange={(event) => set(key, Number(event.target.value))} value={filters[key]}>
-      {choices.map((value) => <option key={value} value={value}>{word(value)}</option>)}
-    </SelectField></label>;
-  const field: Readonly<Record<keyof ColumnFilters, () => ReactNode>> = {
-    within: () => <label key="within">{column === "new" ? "Launched" : "Traded"}<SelectField aria-label={column === "new" ? "Launched" : "Traded"} onChange={(event) => set("within", event.target.value as ColumnFilters["within"])} value={filters.within}>
-      {WITHIN_CHOICES.map((value) => <option key={value} value={value}>{WITHIN_WORD[value]}</option>)}
-    </SelectField></label>,
-    minMarketCap: () => select("minMarketCap", "Market cap", MARKET_CAP_CHOICES, usdFloor),
-    minVolume: () => select("minVolume", "Volume", VOLUME_CHOICES, usdFloor),
-    minHolders: () => select("minHolders", "Holders", HOLDER_CHOICES, (value) => value ? `${value}+` : "Any"),
-    minProgress: () => select("minProgress", "Bonded", PROGRESS_CHOICES, (value) => value ? `${value}%+` : "Any"),
-    knownDeployer: () => <label key="knownDeployer"><Checkbox checked={filters.knownDeployer} onChange={(event) => set("knownDeployer", event.target.checked)} />Known creator</label>,
-  };
-  return <FilterMenu active={count > 0} label={`${LANE_WORD[column]} filters`}>
-    {fields.map((key) => field[key]())}
-    {count ? <Button onClick={() => onChange(NO_FILTERS)} size="sm">Reset filters</Button> : null}
-  </FilterMenu>;
-}
-

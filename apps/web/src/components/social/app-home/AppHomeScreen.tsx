@@ -1,16 +1,24 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
+import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { GridIcon, ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { SearchTrigger } from "#web/components/blast-ui/blocks/nav/SearchTrigger.tsx";
 
-import { APP_HOME_TABS, appHomePrefsCookieLine, type AppHomePrefs, type AppHomeTab } from "./app-home-model";
+import { APP_HOME_TABS, appHomePrefsCookieLine, type AppHomePrefs, type AppHomeTab, type AppHomeView } from "./app-home-model";
 import { AppHome } from "./AppHome";
 import { AppHomeFollowing } from "./AppHomeFollowing";
+import { LaneFilter } from "./LaneFilter";
+import { QuickBuyDock, QuickBuySheet } from "./QuickBuy";
 import styles from "./AppHomeScreen.module.css";
 
 const TAB_WORD: Readonly<Record<AppHomeTab, string>> = { launches: "Launches", following: "Following" };
+const VIEW_WORD: Readonly<Record<AppHomeView, string>> = { list: "List", grid: "Grid" };
+const VIEW_ICON: Readonly<Record<AppHomeView, () => ReactNode>> = { list: () => <ListIcon />, grid: () => <GridIcon /> };
 
 function writePrefs(prefs: AppHomePrefs) {
   try {
@@ -28,9 +36,9 @@ export type AppHomeScreenProps = Readonly<{
 }>;
 
 /**
- * Home: word tabs over the launch board (Launches) and the coins the people you follow trade
- * (Following). Only the open tab is mounted, so only its reads and live pools run. The device's
- * choices, the tab included, live here and in one cookie.
+ * Home: one row of tabs (Launches, Following), search and the board's view over the open tab, and the
+ * dock with your coins and the ⚡ amount under it. Only the open tab is mounted, so only its reads and
+ * live pools run. The device's choices, the tab included, live here and in one cookie.
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
   const [prefs, setPrefs] = useState(initialPrefs);
@@ -39,24 +47,41 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
   const clock = switchedAt ?? nowMs;
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
   const open = (next: AppHomeTab) => { setSwitchedAt(Date.now()); save({ ...prefs, tab: next }); };
+  const run = useShellActions();
   const ids = useId();
   const tab = prefs.tab;
+  const launches = tab === "launches";
   const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
+  const setQuick = (next: typeof quick) => save({ ...prefs, ...next });
+  const other: AppHomeView = prefs.view === "list" ? "grid" : "list";
   return <div className={styles.screen}>
-    <div className={styles.tabs} data-tab={tab}>
-      <div className={styles.track}>
+    <div className={styles.bar}>
+      <div className={styles.tabs}>
         <Segmented
-          label="Home" onChange={open} tabs value={tab}
-          options={APP_HOME_TABS.map((key) => [key, <span className={styles.word} key={key}>{TAB_WORD[key]}</span>] as const)}
+          label="Home" onChange={open} size="lg" tabs value={tab}
+          options={APP_HOME_TABS.map((key) => [key, TAB_WORD[key]] as const)}
           panelId={(key) => `${ids}-${key}`} tabId={(key) => `${ids}-tab-${key}`}
         />
-        <span aria-hidden="true" className={styles.underline} />
       </div>
+      <div className={styles.search}><SearchTrigger onOpen={() => run("openSearch")} placeholder="Search coins, people" /></div>
+      {launches ? <div className={styles.tools}>
+        <Segmented
+          className={styles.view} label="View" onChange={(view: AppHomeView) => save({ ...prefs, view })} size="sm" value={prefs.view}
+          options={(["list", "grid"] as const).map((view) => [view, <>{VIEW_ICON[view]()}{VIEW_WORD[view]}</>] as const)}
+        />
+        {/* A phone: one button that shows the view a tap gives, and the shown lane's filters. */}
+        <IconButton aria-label={`${VIEW_WORD[other]} view`} className={styles.phoneTool} onClick={() => save({ ...prefs, view: other })} size="touch">{VIEW_ICON[other]()}</IconButton>
+        <span className={styles.phoneTool}>
+          <LaneFilter column={prefs.lane} filters={prefs.filters[prefs.lane]} onChange={(filters) => save({ ...prefs, filters: { ...prefs.filters, [prefs.lane]: filters } })} size="touch" />
+        </span>
+      </div> : null}
     </div>
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
-      {tab === "launches"
+      {launches
         ? <AppHome initial={initial} initialAt={nowMs} nowMs={clock} onPrefs={save} prefs={prefs} trading={trading} />
-        : <AppHomeFollowing nowMs={clock} onLaunches={() => open("launches")} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
+        : <AppHomeFollowing nowMs={clock} onLaunches={() => open("launches")} quick={quick} trading={trading} />}
     </div>
+    <QuickBuyDock onChange={setQuick} quick={quick} />
+    <QuickBuySheet onChange={setQuick} quick={quick} />
   </div>;
 }

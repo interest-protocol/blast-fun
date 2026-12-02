@@ -87,7 +87,6 @@ const ROLES = [
 
 // Only the inventory remains here; browser tests own these roles' effective type.
 const BROWSER_DISPLAY_ROLES = [
-  "components/blast-ui/AppShell.module.css .brand b",
   "components/blast-ui/PageHeader.module.css .phead h1",
 ];
 

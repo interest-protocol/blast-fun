@@ -3,7 +3,7 @@
 import { AudioMenu } from "./AudioMenu.tsx";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import clsx from "clsx";
-import { Button, ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -12,44 +12,55 @@ import type {} from "react/canary";
 
 import { AccountMenu } from "./AccountMenu";
 import { ServiceStatus } from "./ServiceStatus";
-import { RailLinks } from "./RailLinks";
 import styles from "./AppShell.module.css";
-import { BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
+import type { BlastMenuPlacement } from "./menu-placement.ts";
+import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuSeparator, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
 import {
   BellIcon,
+  BoltIcon,
+  BookIcon,
+  DotsIcon,
+  ExternalIcon,
   PencilIcon,
   HelmetMark,
   HomeIcon,
-  PanelLeftIcon,
+  MapIcon,
+  MoonIcon,
   PanelRightIcon,
   PieIcon,
   PlusIcon,
   SearchIcon,
+  SunIcon,
   SwapIcon,
+  TelegramIcon,
   UserIcon,
+  XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, VESTING_PATH, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
-import { nextTheme } from "./prefs";
+import { nextTheme, type ThemeSetting } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
 import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
 import { ToastProvider, useToast } from "./Toasts";
 import { TooltipGroup } from "./TooltipGroup";
+import { Tooltip, TooltipSurface } from "./Tooltip";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
+import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
 /**
- * The canonical UI's app shell (FEATURE-MAP §1; the 2026-10-27 Rail, Topbar
- * and Mobile boards): the left rail (collapsible, remembered per device), the
- * top bar, the page column, the sticky right column (Home's collapses to a
- * 44px button), and on phones the docked tab bar. It hosts the account menu, the toasts and the shell actions that
+ * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a floating
+ * glass rail of icons with their names in tooltips, the top bar (the helmet,
+ * the wallet pill, Launch and the account), the page column centred beside the
+ * rail, the sticky right column (Home's collapses to a 44px button), and on
+ * phones a floating glass tab bar. It hosts the account menu, the toasts and the shell actions that
  * later sections fill (`shell-actions.tsx`). Layout and preferences are pure
  * CSS on the page root's attributes (`prefs.ts`), so the first paint is
  * already right; React only keeps the ARIA state in step.
@@ -177,7 +188,7 @@ function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn
   return (
     <>
       {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}
-      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="secondary">
+      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
         <PlusIcon />
         Launch
       </ButtonLink>
@@ -196,10 +207,11 @@ function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn
   );
 }
 
-/** Phone tab bar: Home, Swap, the raised Launch, Search and Profile. */
-function PhoneTabs({ account, current, loading, onSignIn, profileHref, run, signedIn }: {
+/** Phone tab bar: Home, Swap, the raised Launch, Search and Profile, as icons on a floating glass bar. */
+function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run, signedIn }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
+  home: boolean;
   loading: boolean;
   onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
   profileHref: string;
@@ -211,27 +223,104 @@ function PhoneTabs({ account, current, loading, onSignIn, profileHref, run, sign
     if (signedIn && loading) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
+  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>;
   return (
     <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <SwapIcon />
-        Swap
       </button>
-      <Link aria-current={current === "launch" ? "page" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={styles.tabLaunch} href={LAUNCH_PATH}>
         <span aria-hidden="true"><PlusIcon /></span>
-        Launch
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
         <SearchIcon />
-        Search
       </button>
-      <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={profileHref} onClick={profileTab} prefetch={false}>
-        <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>
-        Profile
-      </Link>
+      {/* On Home the Profile tab is a small menu: your profile, and the ⚡ amount every quick buy spends. */}
+      {home && account ? (
+        <BlastMenu
+          anchored
+          className={clsx(styles.menu, styles.tabMenu)}
+          label="Profile"
+          placement={tabMenuPlacement}
+          trigger={<BlastMenuTrigger aria-label="Profile menu" className={styles.tabSwap} data-current={current === "profile" || undefined}>{face}</BlastMenuTrigger>}
+        >
+          <BlastMenuLinkItem className={styles.mitem} render={<Link href={profileHref} prefetch={false} />}>
+            <UserIcon />
+            Profile
+          </BlastMenuLinkItem>
+          <BlastMenuItem className={styles.mitem} onClick={() => run("openQuickBuy")}>
+            <BoltIcon />
+            Quick buy
+          </BlastMenuItem>
+        </BlastMenu>
+      ) : (
+        <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={profileHref} onClick={profileTab} prefetch={false}>
+          {face}
+        </Link>
+      )}
     </nav>
   );
+}
+
+/** The tab bar's Profile menu opens above its tab, flush with the bar's right end. */
+function tabMenuPlacement(): BlastMenuPlacement {
+  return { side: "top", align: "end", sideOffset: 14, alignOffset: -6, avoid: "shift", originX: "calc(100% - 1.5rem)" };
+}
+
+/** A rail control's name, in a tooltip to its right (the rail shows icons only). */
+function RailTip({ label, children }: Readonly<{ label: string; children: React.ReactElement }>) {
+  return (
+    <Tooltip.Root disableHoverablePopup>
+      <Tooltip.Trigger render={children} />
+      <TooltipSurface popup={{ className: styles.railTip }} positioner={{ className: styles.railTipLayer, side: "right", sideOffset: 14 }}>
+        {label}
+      </TooltipSurface>
+    </Tooltip.Root>
+  );
+}
+
+const MORE_LINKS: readonly Readonly<{ label: string; href: string; icon: ReactNode }>[] = [
+  { label: "Docs", href: SITE_DOCS_URL, icon: <BookIcon /> },
+  { label: "How Blast works", href: SITE_MAP_URL, icon: <MapIcon /> },
+  { label: "X", href: SITE_X_URL, icon: <XLogo /> },
+  { label: "Telegram", href: SITE_TELEGRAM_URL, icon: <TelegramIcon /> },
+];
+
+/** The rail's More: Vesting, then Blast elsewhere (docs, the map, X and Telegram), opening to the right. */
+function RailMore() {
+  return (
+    <BlastMenu
+      anchored
+      className={clsx(styles.menu, styles.moreMenu)}
+      label="More"
+      placement={moreMenuPlacement}
+      trigger={<RailTip label="More"><BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /></BlastMenuTrigger></RailTip>}
+    >
+      <BlastMenuLinkItem className={styles.mitem} render={<Link href={VESTING_PATH} />}>
+        <PieIcon />
+        Vesting
+      </BlastMenuLinkItem>
+      <BlastMenuSeparator className={styles.menuSep} />
+      {MORE_LINKS.map((link) => (
+        <BlastMenuLinkItem aria-label={`${link.label} (opens in a new tab)`} className={styles.mitem} href={link.href} key={link.href} rel="noopener noreferrer" target="_blank">
+          {link.icon}
+          {link.label}
+          <ExternalIcon className={styles.outMark} />
+        </BlastMenuLinkItem>
+      ))}
+    </BlastMenu>
+  );
+}
+
+function moreMenuPlacement(): BlastMenuPlacement {
+  return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
+}
+
+/** Light or dark, from what the trader sees now (an explicit choice, or the system's). */
+function themeAfter(theme: ThemeSetting): ThemeSetting {
+  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  return dark ? "light" : "dark";
 }
 
 function ShellFrame({
@@ -319,35 +408,54 @@ function ShellFrame({
     <>
       <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
-          <RailHeader mini={prefs.railMini} />
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <button aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")} type="button">
-            <SwapIcon />
-            <span>Swap</span>
-          </button>
+          <RailTip label="Swap">
+            <IconButton aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")} size="touch">
+              <SwapIcon />
+            </IconButton>
+          </RailTip>
           <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
-          <div className={styles.railSpacer} />
+          <RailTip label="Search">
+            <IconButton aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="Search" className={styles.navItem} onClick={runOr("openSearch")} size="touch">
+              <SearchIcon />
+            </IconButton>
+          </RailTip>
+          <RailMore />
           <div className={styles.railFooter}>
-            <Button aria-haspopup="dialog" className={styles.navItem} onClick={() => setFeedbackOpen(true)} variant="nav">
-              <PencilIcon />
-              <span>Send feedback</span>
-            </Button>
-            <RailLinks />
             <ServiceStatus />
+            <RailTip label="Send feedback">
+              <IconButton aria-haspopup="dialog" aria-label="Send feedback" className={clsx(styles.navItem, styles.railQuiet)} onClick={() => setFeedbackOpen(true)} size="touch">
+                <PencilIcon />
+              </IconButton>
+            </RailTip>
+            <RailTip label="Theme">
+              <IconButton aria-label="Switch light or dark" className={clsx(styles.navItem, styles.railQuiet)} onClick={(event) => applyTheme(themeAfter(prefs.theme), event.currentTarget)} size="touch">
+                <MoonIcon className={styles.themeMoon} />
+                <SunIcon className={styles.themeSun} />
+              </IconButton>
+            </RailTip>
+            <NotificationsIconLink
+              count={unreadCount}
+              subscribeArrivals={subscribeNotificationArrivals}
+              current={current === "alerts"}
+              href={notificationsHref}
+              onAction={runOr("openNotifications")}
+              rail
+            />
           </div>
         </nav>
 
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />
-            <b>blast</b>
           </Link>
           <span className={styles.topbarTools}>
             <ServiceStatus mobile />
             <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
-            <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />
+            {/* Home's dock carries its own sound control. */}
+            {home ? null : <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />}
           </span>
           <NotificationsIconLink
             count={unreadCount}
@@ -385,7 +493,7 @@ function ShellFrame({
           {aside}
         </PageAside>
 
-        <PhoneTabs account={account} current={current} loading={viewerLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
+        <PhoneTabs account={account} current={current} home={home} loading={viewerLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
       </div>
       <AccountMenu
         handle={accountMenu}
@@ -460,66 +568,13 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
   );
 }
 
-function RailHeader({ mini }: Readonly<{ mini: boolean }>) {
+function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <div className={styles.railTop}>
-      <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
-        <BrandMark />
-        <b>blast</b>
+    <RailTip label={label}>
+      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href}>
+        {icon}
       </Link>
-      <IconButton
-        aria-expanded={!mini}
-        aria-label={mini ? "Expand sidebar" : "Collapse sidebar"}
-        className={styles.railToggle}
-        onClick={() => setShellPref("railMini", !mini)}
-        size="chip"
-        title={mini ? "Expand" : "Collapse"}
-      >
-        <PanelLeftIcon />
-      </IconButton>
-    </div>
-  );
-}
-
-function RailItem({
-  item,
-  label,
-  href,
-  icon,
-  current,
-  onAction,
-  prefetch,
-}: Readonly<{
-  item: ShellNavKey;
-  label: string;
-  href: string | null;
-  icon: ReactNode;
-  current: ShellNavKey | null;
-  onAction?: () => void;
-  prefetch?: boolean;
-}>) {
-  const content = (
-    <>
-      {icon}
-      <span>{label}</span>
-    </>
-  );
-  if (href === null) {
-    return (
-      <button className={styles.navItem} onClick={onAction} type="button">
-        {content}
-      </button>
-    );
-  }
-  return (
-    <Link
-      aria-current={current === item ? "page" : undefined}
-      className={styles.navItem}
-      href={href}
-      prefetch={prefetch}
-    >
-      {content}
-    </Link>
+    </RailTip>
   );
 }
 
@@ -528,14 +583,25 @@ function NotificationsIconLink({
   count,
   current,
   onAction,
+  rail = false,
   subscribeArrivals,
-}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; subscribeArrivals?: SubscribeNotificationArrivals }>) {
+}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; rail?: boolean; subscribeArrivals?: SubscribeNotificationArrivals }>) {
   const halo = useRef<HTMLSpanElement>(null);
   const badgeRef = useRef<HTMLElement>(null);
   useNotificationFeedback(subscribeArrivals, halo, badgeRef);
   const label = count > 0 ? `Notifications, ${count} unread` : "Notifications";
   const dot = <NotificationBadge count={count} ref={badgeRef} />;
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
+  if (rail) {
+    const content = <><BellIcon />{pulse}{dot}</>;
+    return (
+      <RailTip label="Notifications">
+        {href === null
+          ? <IconButton aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} onClick={onAction} size="touch">{content}</IconButton>
+          : <Link aria-current={current ? "page" : undefined} aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} href={href}>{content}</Link>}
+      </RailTip>
+    );
+  }
   if (href === null) {
     return (
       <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="chip" title="Notifications">
@@ -577,9 +643,8 @@ function TabItem({
   prefetch,
 }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null; prefetch?: boolean }>) {
   return (
-    <Link aria-current={current === item ? "page" : undefined} href={href} prefetch={prefetch}>
+    <Link aria-current={current === item ? "page" : undefined} aria-label={label} href={href} prefetch={prefetch}>
       {icon}
-      {label}
     </Link>
   );
 }

@@ -28,7 +28,6 @@ import { statKey } from "./app-home-live";
 import { liveFigures, type QuickBuy } from "./app-home-model";
 import { useRowsInView } from "./AppHome";
 import { AppHomeRow } from "./AppHomeRow";
-import { QuickBuyFooter } from "./QuickBuy";
 import { usePoolStats } from "./use-following-live";
 import homeStyles from "./AppHome.module.css";
 import styles from "./AppHomeScreen.module.css";
@@ -44,7 +43,6 @@ const TRADERS_UNAVAILABLE = "Top traders did not load";
 type FollowingProps = Readonly<{
   nowMs: number;
   quick: QuickBuy;
-  onQuick: (quick: QuickBuy) => void;
   onLaunches: () => void;
   trading: boolean;
 }>;
@@ -54,7 +52,7 @@ type FollowingProps = Readonly<{
  * first, with live market cap and change. Mounted only while its tab is open, so its signed-in read
  * runs only then. No follows or no trades yet, or signed out: Top traders to follow.
  */
-export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunches, trading }: FollowingProps) {
+export function AppHomeFollowing({ nowMs: serverNowMs, quick, onLaunches, trading }: FollowingProps) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
@@ -103,7 +101,6 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
 
   return <div className={styles.following}>
     <section className={styles.panel}>{body}</section>
-    <QuickBuyFooter onChange={onQuick} quick={quick} />
   </div>;
 }
 
@@ -118,8 +115,8 @@ function VisitorFollow({ callsign }: Readonly<{ callsign: string }>) {
 }
 
 function FollowingSkeleton() {
-  return <SkeletonRows count={8} label="Loading coins" rowClassName={homeStyles.skeletonRow}>
-    <SkeletonBox round className={homeStyles.skeletonMark} /><SkeletonBox className={homeStyles.skeletonLine} />
+  return <SkeletonRows count={9} label="Loading coins" rowClassName={homeStyles.skeletonRow}>
+    <SkeletonBox className={homeStyles.skeletonMark} /><span className={homeStyles.skeletonLines}><SkeletonBox className={homeStyles.skeletonLine} /><SkeletonBox className={homeStyles.skeletonLine} /></span>
   </SkeletonRows>;
 }
 

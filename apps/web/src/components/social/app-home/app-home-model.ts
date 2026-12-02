@@ -1,5 +1,5 @@
-import { APP_HOME_COLUMNS, APP_HOME_DEFAULT_WINDOW, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -33,7 +33,6 @@ export type ColumnFilters = Readonly<{
 }>;
 
 export type AppHomePrefs = Readonly<{
-  window: HomeWindow;
   view: AppHomeView;
   /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
   amount: string;
@@ -53,8 +52,10 @@ export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.f
 
 export const SLIPPAGE_CHOICES = [50, 100, 300, 1_000] as const;
 
+/** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
+export const LAUNCHES_WINDOW: HomeWindow = "24h";
+
 export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
-  window: APP_HOME_DEFAULT_WINDOW,
   view: "list",
   amount: DEFAULT_QUICK_AMOUNT.sui,
   pay: "sui",
@@ -69,6 +70,9 @@ export const MARKET_CAP_CHOICES = [0, 10_000, 50_000, 100_000, 1_000_000] as con
 export const VOLUME_CHOICES = [0, 1_000, 10_000, 100_000] as const;
 export const HOLDER_CHOICES = [0, 10, 50, 100, 500] as const;
 export const PROGRESS_CHOICES = [0, 60, 80, 90] as const;
+
+/** Each lane's one-word title. */
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Graduating", graduated: "Graduated" });
 
 /** Which filters a column offers (the plan's per-column list, minus the holder-health ones the read does not carry yet). */
 export const COLUMN_FILTER_FIELDS: Readonly<Record<AppHomeColumn, readonly (keyof ColumnFilters)[]>> = Object.freeze({
@@ -121,7 +125,6 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const pay = pick(prefs.pay, ["sui", "usdc"] as const, "sui");
   const filters = (typeof prefs.filters === "object" && prefs.filters !== null ? prefs.filters : {}) as Record<string, unknown>;
   return {
-    window: pick(prefs.window, HOME_WINDOWS, APP_HOME_DEFAULT_WINDOW),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     pay,
     amount: typeof prefs.amount === "string" && isQuickAmount(prefs.amount) ? prefs.amount : DEFAULT_QUICK_AMOUNT[pay],
@@ -138,7 +141,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
     return changed.length ? [[column, Object.fromEntries(changed)]] : [];
   }));
-  const value = encodeURIComponent(JSON.stringify({ window: prefs.window, view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, tab: prefs.tab, filters }));
+  const value = encodeURIComponent(JSON.stringify({ view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, tab: prefs.tab, filters }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
@@ -289,27 +292,40 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   return { ...figures, ...windowChange(row, figures, live), volumeUsd };
 }
 
-/** The move over its window to one decimal, labelled with that window ("+12% 1h", "−13.5% 1h"); 100 % and over, whole. */
-export function changeText(bps: number | null, window: string): string {
+/** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
+export function changeText(bps: number | null): string {
   if (bps === null) return NO_VALUE;
   const pct = Math.abs(bps) / 100;
-  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1).replace(/\.0$/, "");
-  const sign = digits === "0" ? "" : bps > 0 ? "+" : "\u2212";
-  return `${sign}${digits}% ${window}`;
+  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
+  if (Number(digits) === 0) return `${digits}%`;
+  return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }
 
 export type QuickBuy = Readonly<{ amount: string; pay: QuickPay; slippageBps: number }>;
 
+/** What one ⚡ press spends: the amount and the wallet coin it is paid in. */
+export type QuickSpend = Readonly<{ amount: string; pay: QuickPay }>;
+
+const quickPayOf = (symbol: string): QuickPay | null => {
+  const key = symbol.toLowerCase();
+  return key === "sui" || key === "usdc" ? key : null;
+};
+
 /**
- * What ⚡ opens for a row's buy route. A curve opens its Buy with the amount and slippage when it is
- * paid in the picked coin; a swap opens Swap from the picked coin with both; a sale opens its join.
- * `amount` false: the route cannot spend the saved amount, so ⚡ shows no amount.
+ * What ⚡ opens for a row's buy route, and what it spends. A swap spends the saved amount in the
+ * saved coin. A curve or a sale is paid in its own quote coin: the saved amount when that is the
+ * saved coin, else that coin's default amount (so the pill always names a real amount and coin).
+ * `spend` null: a quote coin the wallet has no quick amount for; ⚡ then opens Buy empty.
  */
-export function quickBuyAction(coin: AppHomeCoin, route: HomeBuyRoute, tradeCoin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; amount: boolean }> {
-  const fill = { amount: quick.amount, slippageBps: quick.slippageBps };
-  if (route === "curve" && coin.quote.symbol.toLowerCase() === quick.pay) return { action: { side: "buy", coin: tradeCoin, ...fill }, amount: true };
-  if (route === "swap") return { action: { side: "buy", coin: tradeCoin, pay: quick.pay, ...fill }, amount: true };
-  return { action: { side: "buy", coin: tradeCoin }, amount: false };
+export function quickBuyAction(coin: AppHomeCoin, route: HomeBuyRoute, tradeCoin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; spend: QuickSpend | null }> {
+  if (route === "swap") return { action: { side: "buy", coin: tradeCoin, pay: quick.pay, amount: quick.amount, slippageBps: quick.slippageBps }, spend: { amount: quick.amount, pay: quick.pay } };
+  const pay = quickPayOf(coin.quote.symbol);
+  if (pay === null) return { action: { side: "buy", coin: tradeCoin }, spend: null };
+  const amount = pay === quick.pay ? quick.amount : DEFAULT_QUICK_AMOUNT[pay];
+  const action: TradeAction = route === "curve"
+    ? { side: "buy", coin: tradeCoin, amount, slippageBps: quick.slippageBps }
+    : { side: "buy", coin: tradeCoin, pay, amount };
+  return { action, spend: { amount, pay } };
 }
 
 /** The ring's share of its path, 0–100, and its tier: gold from 90 % (the board's `data-t="4"`). None once graduated. */

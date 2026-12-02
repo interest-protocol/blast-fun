@@ -1,0 +1,8 @@
+/* A 20 px glyph box that takes 12 px of the line; its hit area grows 4 px each way. */
+.link { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; margin: 0 -.25rem; border-radius: 0.375rem; color: var(--muted); transition: color .15s var(--ease-std); }
+.link:first-of-type { margin-left: 0; }
+.link::after { content: ""; position: absolute; inset: -.25rem; }
+.link svg { width: .8125rem; height: .8125rem; }
+@media (hover: hover) and (pointer: fine) { .link:hover { color: var(--ink); } }
+/* On touch the glyphs sit too close for a finger (20 px, 12 px apart): a tap opens the row's coin, where its links are full size. */
+@media (pointer: coarse) { .link { pointer-events: none; } }

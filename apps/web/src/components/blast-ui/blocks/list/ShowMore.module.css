@@ -1,0 +1,11 @@
+/* A list's "Show more": the shared ghost Button, 44 tall and full width with the row corners, muted until
+   hovered; the chevron dips 2 px on hover. */
+.more.more[data-ui-button] { --control-height: 2.75rem; --control-radius: var(--r-sm); --control-gap: .375rem; --control-chevron: .875rem; --control-hover: var(--chip); width: 100%; margin-top: .25rem; line-height: 1.125rem; }
+.more [data-ui-chevron] { transition: transform .22s var(--ease-std); }
+@media (hover: hover) and (pointer: fine) {
+  .more:hover [data-ui-chevron] { transform: translateY(0.125rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .more [data-ui-chevron] { transition: none; }
+  .more:hover [data-ui-chevron] { transform: none; }
+}

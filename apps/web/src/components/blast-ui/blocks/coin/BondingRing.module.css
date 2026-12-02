@@ -1,0 +1,37 @@
+/* The coin mark inside its bonding ring: the ring sits .25rem outside the mark, over nothing it covers. */
+.ring { position: relative; flex: none; display: inline-flex; width: 2.5rem; height: 2.5rem; }
+.ring[data-size="sm"] { width: 2rem; height: 2rem; }
+.ring > [data-coin-mark] { background: linear-gradient(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 8%, transparent)) var(--raised); }
+.ring[data-size="sm"] > [data-coin-mark] { border-radius: 0.625rem; }
+.svg { position: absolute; top: -.25rem; left: -.25rem; width: 3rem; height: 3rem; overflow: visible; pointer-events: none; }
+.ring[data-size="sm"] .svg { width: 2.5rem; height: 2.5rem; }
+.svg path { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.ring[data-size="sm"] .svg path { stroke-width: 2; }
+.track { stroke: color-mix(in srgb, var(--ink) 8%, transparent); }
+.fill { transition: stroke-dasharray var(--t3) var(--ease-std); }
+.svg[data-done] .fill { stroke: var(--pink-line); }
+/* From 70 %: the fill glows and its pink shifts. From 90 %: gold that shines (Jose's graduation step). */
+.svg[data-tier="3"] .fill { filter: drop-shadow(0 0 .125rem rgba(255, 31, 138, .5)); animation: ringHot 4.8s ease-in-out infinite; }
+.svg[data-tier="4"] .fill { stroke-width: 2.5; filter: drop-shadow(0 0 .1875rem rgba(255, 200, 80, .5)); animation: ringGlow 2.4s ease-in-out infinite; }
+.svg[data-tier="4"] stop { animation: ringShine 2.4s ease-in-out infinite; }
+.svg[data-tier="4"] stop:nth-child(2) { animation-delay: -.8s; }
+.svg[data-tier="4"] stop:nth-child(3) { animation-delay: -1.6s; }
+/* No 0 % or 100 % frame: the cycle starts and ends on the fill's own pink (its `stroke` attribute). */
+@keyframes ringHot {
+  40% { stroke: #ff1f8a; }
+  70% { stroke: #ff2dc0; }
+  85% { stroke: #ff3d6e; }
+}
+@keyframes ringGlow {
+  0%, 100% { filter: drop-shadow(0 0 .125rem rgba(255, 200, 80, .35)); }
+  50% { filter: drop-shadow(0 0 .3125rem rgba(255, 214, 110, .7)); }
+}
+@keyframes ringShine {
+  0%, 100% { stop-color: #ffb23e; }
+  25%, 75% { stop-color: #ffd45c; }
+  50% { stop-color: #fff1b8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill, .svg stop { transition: none; animation: none !important; }
+}

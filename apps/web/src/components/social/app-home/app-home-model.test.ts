@@ -37,7 +37,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", tab: "following",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", tab: "following",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -48,7 +48,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.deepEqual(parseAppHomePrefs(decodeURIComponent(encoded)), prefs);
   for (const bad of [undefined, "", "{", "%7B", "[]", "null"]) assert.deepEqual(parseAppHomePrefs(bad), APP_HOME_DEFAULT_PREFS, String(bad));
   const tampered = parseAppHomePrefs(JSON.stringify({ window: "7d", view: "table", pay: "usdc", amount: "0", filters: { new: { minHolders: 7 } } }));
-  assert.equal(tampered.window, "1h");
+  assert.equal("window" in tampered, false, "an old cookie's window is dropped: Launches is always the day");
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
@@ -131,20 +131,22 @@ test("change follows the picked window and names it; volume too", () => {
   assert.deepEqual([noBase.changeBps, noBase.changeWindow], [77, "1h"]);
   const six = liveFigures(row, { window: "6h" });
   assert.deepEqual([six.changeBps, six.changeWindow], [100, "24h"], "without a 6 h figure the 24 h move shows, labelled 24h");
-  assert.equal(changeText(1_200, "1h"), "+12% 1h");
-  assert.equal(changeText(null, "1h"), "—");
-  assert.equal(changeText(-1_354, "1h"), "\u221213.5% 1h", "one decimal, a real minus");
-  assert.equal(changeText(3, "5m"), "0% 5m");
-  assert.equal(changeText(123_456, "24h"), "+1235% 24h");
+  assert.equal(changeText(1_200), "+12.0%");
+  assert.equal(changeText(null), "—");
+  assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
+  assert.equal(changeText(3), "0.0%");
+  assert.equal(changeText(123_456), "+1235%");
 });
 
-test("⚡: each route says whether it spends the saved amount", () => {
+test("⚡: every route names what it spends, in the coin it is paid in", () => {
   const quick = { amount: "2", pay: "sui", slippageBps: 300 } as const;
   const trade = { coin_type: "0xa::c::C", symbol: "A", name: "A", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
   const sui = coin("a", { quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } });
   const usdc = coin("b", { quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 } });
-  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, amount: true });
-  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade }, amount: false }, "a curve cannot pay in another coin");
-  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, amount: true });
-  assert.equal(quickBuyAction(usdc, "join", trade, quick).amount, false);
+  const other = coin("c", { quote: { type: "0xd::deep::DEEP", symbol: "DEEP", decimals: 6 } });
+  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
+  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "5", slippageBps: 300 }, spend: { amount: "5", pay: "usdc" } }, "a USDC curve spends USDC's default, never the SUI amount");
+  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
+  assert.deepEqual(quickBuyAction(usdc, "join", trade, quick), { action: { side: "buy", coin: trade, pay: "usdc", amount: "5" }, spend: { amount: "5", pay: "usdc" } });
+  assert.deepEqual(quickBuyAction(other, "curve", trade, quick), { action: { side: "buy", coin: trade }, spend: null }, "no quick amount for another quote coin");
 });

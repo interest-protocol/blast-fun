@@ -226,6 +226,8 @@ test("background music keeps playing across navigation and tab switches until tu
   t.after(() => { Reflect.deleteProperty(globalThis, "Audio"); });
 
   const navigate = await mount(t);
+  // Home's dock carries its own sound control; every other page has the top bar's Audio menu.
+  await navigate("/settings");
   const openAudioMenu = () => press(document.querySelector<TestElement>('button[aria-label="Audio"]')!);
   const musicItem = () => [...document.querySelectorAll<TestElement>('[role="menuitemcheckbox"]')]
     .find(item => item.textContent === "Background music")!;
