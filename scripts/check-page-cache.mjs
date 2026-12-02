@@ -5,7 +5,7 @@
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
-// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes.
+// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes, plus any firewall waits.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -17,7 +17,8 @@ const FAMILY_PATHS = {
   competitions: "/competitions",
 };
 // The twin route of a public path; `sharedPageTwin` in apps/web/src/lib/web-security/page-cache.ts
-// is the source. Home's `/` and `/feed` share one twin; every other page's twin is its own path.
+// is the source. Home's `/` and `/feed` share one twin; `/bonding` is its own. A family with no
+// twin yet gets `/shared-page<path>`, which must answer 404 like any unknown twin.
 const twinPath = (publicPath) => `/shared-page${publicPath === "/" ? "/feed" : publicPath}`;
 
 const { values } = parseArgs({
@@ -59,7 +60,7 @@ async function request(url, init) {
     if (response.status !== 429 || response.headers.get("x-vercel-mitigated") !== "deny" || attempt === 10) return response;
     throttled += 1;
     await response.body?.cancel();
-    await sleep((Number(response.headers.get("retry-after")) || 15) * 1000);
+    await sleep(Math.min(Number(response.headers.get("retry-after")) || 15, 60) * 1000);
   }
 }
 
@@ -186,6 +187,8 @@ async function rebuildWith(headers) {
   let trigger;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const probe = await page();
+    // A clean read after an earlier poisoned try: a leak here ends the retries.
+    if (carries(probe) || !isPage(probe)) return probe;
     const age = Number(probe.response.headers.get("age") ?? Number.NaN);
     const wait = cache(probe.response) === "HIT" && Number.isFinite(age) ? Math.max(0, revalidate - age) + 0.5 : revalidate + 2;
     await sleep(wait * 1000);
