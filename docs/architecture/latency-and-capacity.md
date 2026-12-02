@@ -217,7 +217,7 @@ The synthetic test fixture demonstrates 4 API + 26 hints processes at the
 512-stream setting and 80% utilization: 10,240 streams after one hints
 process fails, 56 primary/40 replica clients, 60 quota/replay clients, 30 possible
 infra hint sockets and 8 quote workers before external reserves. This is a
-test of arithmetic; the deployed fleet is the measured one above.
+test of arithmetic; the deployed fleet is 7 × 512, stated above.
 Hints replicas never multiply SQL pools, quote workers or partner reservations.
 
 This validation cannot discover the actual number of running processes, enforce
