@@ -227,3 +227,10 @@ test("lane health: the socket down, the relay lagging, else live", () => {
   assert.equal(laneHealth("recovering"), "live", "joining is not a drop");
   assert.equal(laneHealth(null), "live");
 });
+
+test("a change past the bps range reads as unknown, not a huge number", () => {
+  const huge = "99999999999999999999";
+  const merged = mergeStat(undefined, frame(1, { market: { market_cap_usd: "9000.00", change_24h_bps: huge }, windows: { "1h": { volume_usd: "40.00", change_bps: huge } } }));
+  assert.equal(merged.changeBps, null);
+  assert.deepEqual(merged.windows, { "1h": { volumeUsd: "40.00", changeBps: null } });
+});
