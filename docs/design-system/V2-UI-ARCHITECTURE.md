@@ -29,7 +29,7 @@ sheets and boxes.
 | Composition | Adopt Base UI's `render` prop on blocks whose element varies; compound parts as `Thing.Root` / `Thing.Part`; `data-slot` on every part. |
 | New layer | **Blocks**: trading parts (coin row, coin card, quick buy, live figure, bonding ring) in `blast-ui/blocks/`. |
 | Promotion | A page part moves to blocks when a second page needs it, or a planned V2 page will. First: Home coin row and Quick buy. |
-| Discovery | A generated catalog (`blast-ui/CATALOG.md`) listing every component and block, checked in CI. Agents read it first. |
+| Discovery | A generated catalog (`blast-ui/CATALOG.md`) listing every component and block, checked by `npm run lint`. Agents read it first. |
 | Skills | `blast-ui` owns *which part*; `trader-arcade` owns *how it feels*. Remove "calm/restrained" wording that conflicts. |
 
 The sections below give the reasons, the reference evidence and the steps.
@@ -39,7 +39,7 @@ The sections below give the reasons, the reference evidence and the steps.
 Read on `dev` at `60dd9c1c` (2026-12-02).
 
 - **Library.** `apps/web/src/components/blast-ui/`: 61 component files, 24 CSS
-  modules, plus models and hooks (about 176 files with tests). One flat
+  modules, plus models and hooks (180 files with tests). One flat
   folder.
 - **Tokens.** `blast-ui.css`: colour roles (`--ink`, `--muted`, `--card`,
   `--raised`, `--action`, `--up`, `--down`, lane colours `--c-lane-*`),
@@ -51,7 +51,8 @@ Read on `dev` at `60dd9c1c` (2026-12-02).
   a variant table, without a library.
 - **Behaviour.** Base UI 1.9 (15 source files) already powers `Popover`, `Tooltip`,
   `Collapse`, `Disclosure`, `BlastMenu`, `AccountBalance`, `ServiceStatus`
-  and the `TokenPicker`. `Sheet` is ours (drag gestures, layers, viewport).
+  and the `TokenPicker`. `Sheet` is built on Base UI `Dialog`; its drag
+  gestures, layers and viewport handling are ours.
   `Popover.tsx` re-exports Base UI's parts and adds one `PopoverSurface`.
 - **Guards.** ESLint rules `blast-ui/shared-patterns` and
   `blast-ui/shared-controls` stop hand-built tab rows, chevrons, empty
@@ -77,7 +78,7 @@ What is missing:
    `PresaleMark` both draw a coin's icon.
 3. **No uniform composition.** Base UI parts take `render`; ours do not, so
    a row that must be a link in one place and an `li` in another gets forked.
-   Few parts carry `data-slot` (28 uses in the app).
+   Few parts carry `data-slot` (11 lines in non-test `.tsx` files).
 4. **No index an agent can read.** The skill's table covers about 20 parts;
    the other 40 components are found only by reading the folder.
 5. **Conflicting voice.** `BLAST-DESIGN-SYSTEM.md` opens with "calm financial
@@ -115,21 +116,21 @@ Two points shape the plan:
 
 ### What we take, and what we leave
 
-| Idea | Source | Take? | Why |
+| Idea | Source | Verdict | Why |
 | --- | --- | --- | --- |
-| Open code: the team owns and edits every part | shadcn | **Yes, already true** | No wrapping or overriding a vendor's styles; agents read the source |
-| Copy-in CLI and registry | shadcn | No (for now) | It shares parts across many apps; we have one web app. Revisit with a second app |
-| A block layer above components | shadcn `registry:block` | **Yes** | Our missing layer: trading parts shared by pages |
-| One headless library for behaviour | Radix / Base UI / Ark | **Yes: Base UI** | Already installed and used in 15 source files; now the reference's default |
-| `render` composition | Base UI | **Yes, on blocks** | One row that renders as `li`, link or menu item without a fork |
-| `asChild` | Radix, Ark | No | A second composition model to learn |
-| `data-slot` on every part | shadcn | **Yes** | Stable hooks for CSS, tests and agents |
-| `cva` / `tailwind-variants` | shadcn, tailwind-variants | No | They compose utility class strings; we use CSS modules and attributes |
-| Tailwind and `@theme inline` | shadcn | No | A rewrite of 24 CSS modules and every page, for no user-visible gain |
-| Panda CSS recipes | Park UI | No | Same reason; a second styling build |
-| Role / foreground token pairs | shadcn | Partly | Keep our role names; add pairs only where a fill carries text (`--action` already has white text) |
-| Machine-readable index for agents | shadcn, Base UI, Ark `llms.txt`, MCP, skill | **Yes: `CATALOG.md`** | A generated file is enough for one repo; an MCP server is not needed |
-| Per-part docs with examples | shadcn, Base UI | **Yes, as example files** | Real states next to the code; tests render them |
+| Open code: the team owns and edits every part | shadcn | **Keep** (already true) | No wrapping or overriding a vendor's styles; agents read the source |
+| Copy-in CLI and registry | shadcn | Skip (for now) | It shares parts across many apps; we have one web app. Revisit with a second app |
+| A block layer above components | shadcn `registry:block` | **Build** | Our missing layer: trading parts shared by pages |
+| One headless library for behaviour | Radix / Base UI / Ark | **Keep** Base UI as the dependency | Already installed and used in 15 source files; now the reference's default |
+| `render` composition | Base UI | **Adopt** on blocks | One row that renders as `li`, link or menu item without a fork |
+| `asChild` | Radix, Ark | Skip | A second composition model to learn |
+| `data-slot` on every part | shadcn | **Adopt** | Stable hooks for CSS, tests and agents |
+| `cva` / `tailwind-variants` | shadcn, tailwind-variants | Skip | They compose utility class strings; we use CSS modules and attributes |
+| Tailwind and `@theme inline` | shadcn | Skip | A rewrite of 24 CSS modules and every page, for no user-visible gain |
+| Panda CSS recipes | Park UI | Skip | Same reason; a second styling build |
+| Role / foreground token pairs | shadcn | **Change** partly | Keep our role names; add pairs only where a fill carries text (`--action` already has white text) |
+| Machine-readable index for agents | shadcn, Base UI, Ark `llms.txt`, MCP, skill | **Build** `CATALOG.md` | A generated file is enough for one repo; an MCP server is not needed |
+| Per-part docs with examples | shadcn, Base UI | **Build** example files | Real states next to the code; tests render them |
 
 ## 3. Target architecture
 
@@ -138,8 +139,8 @@ Two points shape the plan:
 | Layer | What it is | Where | May import | Example |
 | --- | --- | --- | --- | --- |
 | 0. Tokens | CSS variables, motion tokens, sound kinds | `blast-ui/blast-ui.css`, `motion-tokens.ts`, `blast-feel/` | nothing | `--up`, `--c-lane-new`, `--t2` |
-| 1. Primitives | Behaviour and accessibility, no look | `@base-ui/react` (dependency) and our few own (`Sheet` gestures) | React, Base UI | `Popover.Root`, `Menu`, `Tabs`, `Dialog` |
-| 2. Components | Styled, token-only, domain-free parts | `blast-ui/` (flat, as today) | layers 0–1, `#web/lib` formatters | `Button`, `Segmented`, `TextField`, `EmptyState`, `Sheet` |
+| 1. Primitives | Behaviour and accessibility, no look | `@base-ui/react` (dependency); our own behaviour on top where needed (`Sheet` gestures over Base UI `Dialog`) | React, Base UI | `Popover.Root`, `Menu`, `Tabs`, `Dialog` |
+| 2. Components | Styled, token-only, domain-free parts | `blast-ui/` (flat, as today); shared drawing parts such as `charts/Sparkline` count as layer 2 | layers 0–1, `#web/lib` formatters | `Button`, `Segmented`, `TextField`, `EmptyState`, `Sheet` |
 | 3. Blocks | Trading parts: one coin, one figure, one action; data in by props | `blast-ui/blocks/<area>/` | layers 0–2, `@blast/core` contracts and pure models | `CoinRow`, `CoinCard`, `QuickBuyButton`, `QuickBuyMenu`, `LiveFigure`, `BondingRing` |
 | 4. Screens | A page: reads data, holds state, lays out blocks | `components/social/<page>/` (V2: `app-home/`, the coin page) | everything below; never another screen folder | `AppHome`, the V2 coin page |
 
@@ -152,11 +153,17 @@ Rules (ours, from the reference model):
   `quick`) and callbacks. Live hooks (`useHomeLive`, pool streams) stay in
   screens and pass figures down. That keeps a block the same on Home, the
   coin page, search and portfolio, and keeps one live read per screen
-  (workspace "Scale" rule).
+  (workspace "Scale" rule). Blocks add 0 requests per second; each
+  promotion PR's requests-per-second line says so. Page-wide clocks (Home's
+  one-second `useSecondTick`) move with the block as a shared hook, still one
+  timer per page.
 - **Blocks own their effects.** The market-cap pulse, the arrival glow and the
   bonding ring's gold step are part of the block, so every page gets the same
   live motion for the same real event (`trader-arcade`: effects come from real
   events).
+- **Page-specific extras are slots.** Something only one page shows inside a
+  block (Home's `SolidActivity` cue from `launchpad/activity`) is passed in as
+  a child or a part (`CoinRow.Extra`), so the block does not import it.
 - **Components stay domain-free.** A component knows nothing about coins; a
   block does. `CoinArtwork` and `CoinMark` sit on the line: they stay where
   they are and blocks use them.
@@ -213,7 +220,9 @@ find than two.
 ### Composition: `render` on blocks, links stay links
 
 Base UI composes by a `render` prop and ships `useRender` so your own parts
-can do the same (Appendix A). Plan:
+can do the same (Appendix A). `useRender` does not merge props by itself:
+the component combines its own props with the caller's through Base UI's
+`mergeProps` and passes refs as an array. Plan:
 
 - Blocks whose root changes element by context (`CoinRow.Root`,
   `CoinCard.Root`) take `render` through `useRender`, so the coin page can
@@ -266,13 +275,15 @@ Blocks carry these once, so pages stop re-solving them.
 - **Catalog** (`blast-ui/CATALOG.md`, generated). One row per exported
   component and block: name, layer, one-line purpose (from its JSDoc),
   variants and sizes (from its prop types), slots, and the screens that use
-  it. A script writes it; CI fails when it is stale. Agents read this file
+  it. A script writes it; `npm run lint` (part of `npm run gate`) fails when
+  it is stale. Agents read this file
   before building; it replaces the hand-kept table in the skill.
 - **Examples.** Each block gets `<Block>.example.tsx` with its real states
   (loading, unpriced, live, long ticker, sale, graduated). Tests render the
   examples; later a dev-only page can show them. No Storybook for now (a
   second build to keep alive).
-- **PR record.** The web PR template gets two lines: "UI skills loaded" and
+- **PR record.** Create `.github/pull_request_template.md` (the repo has
+  none today) and add the same lines to the workspace `pr` skill: "UI skills loaded" and
   "Shared parts used / added / promoted". Reviewers check the second line
   against the diff.
 
@@ -312,13 +323,20 @@ promote on a guess.
 
 | Part today | Block | Needed by | Helpers to move |
 | --- | --- | --- | --- |
-| `AppHomeRow` (`AppHomeRow.tsx`) | `CoinRow` (Root, Mark, Name, Meta, Figures, Action) | Home, coin page (holders, similar coins), search, portfolio | `homeCoinHref`, `homeCoinKey`, `homeBuyRoute`, `tradeCoinOf` from `coin-home/home-model`; `ringOf`, `changeText` from `app-home-model` |
+| `AppHomeRow` (`AppHomeRow.tsx`) | `CoinRow` (Root, Mark, Name, Meta, Figures, Extra, Action) | Home, coin page (holders, similar coins), search, portfolio | `homeCoinHref`, `homeCoinKey`, `homeBuyRoute`, `tradeCoinOf` from `coin-home/home-model` (see note); `ringOf`, `changeText` and the `LiveFigures` type from `app-home-model`; `statKey` and `Trail` from `app-home-live`; `useSecondTick` from `use-home-live`. `Sparkline` (`charts/`) is used as layer 2; `SolidActivity` comes in through `CoinRow.Extra` |
 | `AppHomeCard` | `CoinCard` | Home grid, coin page "more coins" | as above |
 | `RingMark` | `BondingRing` | rows, cards, coin page header | `ringOf` |
-| `MarketCap`, `Change` + `usePriceTick` | `LiveFigure`, `Change` | every live number (ANS-6 headline, rows, portfolio) | `social/coin-home/use-price-tick.ts` |
-| `QuickBuyButton` | `QuickBuyButton` | Home rows, coin page header | `quickBuyAction`, `encodeTradeAction` (`coins/swap-model`) |
-| `QuickBuyMenu`, `QuickFields` | `QuickBuyMenu` | Home footer, coin page trade panel | `app-home-model` quick-buy constants; `useShellPortfolioContext` stays a prop or a shell hook |
-| `PresaleMark` (`post/PostMedia`) | merge into `CoinMark` | every coin icon | one coin mark, not two |
+| `MarketCap`, `Change` + `usePriceTick` | `LiveFigure`, `Change` | every live number (ANS-6 headline, rows, portfolio) | `social/coin-home/use-price-tick.ts`, and the `HomeTrade` type it takes from `coin-home/use-home-prices` |
+| `QuickBuyButton` | `QuickBuyButton` | Home rows, coin page header | `quickBuyAction` and the `QuickBuy` / `QuickPay` types (`app-home-model`), `encodeTradeAction` (`coins/swap-model`) |
+| `QuickBuyMenu`, `QuickFields` | `QuickBuyMenu` | Home footer, coin page trade panel | `app-home-model` quick-buy constants; `coinFigure` (`coin-home/home-model`); balances come in as a prop, read by the screen from `useShellPortfolioContext` |
+| `QuickBuyFooter` | stays on Home | Home only | uses `QuickBuyMenu`; `pnlText` stays with it |
+| `PresaleMark` (`post/PostMedia`) | merge into `CoinMark` (its own PR, see step 4b) | every coin icon (15 files, mostly V1) | add `PresaleMark`'s sizes (72, 20) and `badge` to `CoinMark`; V1 captures before and after |
+
+Note on `coin-home/home-model.ts`: it imports from `post/`, `feed-ui/`,
+`home/` and `launchpad/discovery`. Moving `homeBuyRoute` and `tradeCoinOf`
+means splitting the pure route logic and its types out first (into
+`blocks/trade/quick-buy-model.ts` or `@blast/core`), leaving the screen
+imports behind. PR 3 starts with that split.
 
 Later candidates, promoted when their second user arrives: rank motion
 (`coin-home/use-rank-motion.ts`), buy pops and the tape dot, the stream
@@ -332,10 +350,12 @@ paths change where a moved helper had V1 callers.
 
 | # | PR | Done when |
 | --- | --- | --- |
-| 1 | This plan, plus the skill and design-doc wording changes (section 6) | Merged after Fable review and Jose's go |
-| 2 | Catalog script, `CATALOG.md`, CI staleness check, PR template lines | CI fails on a stale catalog; template shows both lines |
-| 3 | Promote `CoinRow`, `CoinCard`, `BondingRing`, `LiveFigure`, `Change`; merge `PresaleMark` into `CoinMark` | Home looks and moves the same at 390 and 1414 px; Home tests pass; no `app-home` import of another screen folder for these parts |
+| 1 | This plan | Merged after Fable review and Jose's go |
+| 1b | The skill and design-doc wording changes (section 6) | Skills say find-before-build and trader-arcade precedence |
+| 2 | Catalog script, `CATALOG.md`, staleness check in `npm run lint`, new PR template | `npm run lint` fails on a stale catalog; new PRs show both lines |
+| 3 | Split the pure route helpers out of `coin-home/home-model`; promote `CoinRow`, `CoinCard`, `BondingRing`, `LiveFigure`, `Change` | Home looks and moves the same at 390 and 1414 px; Home tests pass; no `app-home` import of another screen folder for these parts |
 | 4 | Promote `QuickBuyButton` and `QuickBuyMenu` | Same as 3; the coin page can import them |
+| 4b | Merge `PresaleMark` into `CoinMark` | V1 and V2 captures unchanged at every size, badge included |
 | 5 | `render` (Base UI `useRender`) on `CoinRow.Root` and `CoinCard.Root`; `data-slot` on every shared part | One caller renders a row as a different element; captures unchanged |
 | 6 | Lint `no-cross-screen-imports` with a shrink-only ledger, as the existing rules do | New cross-screen imports fail lint |
 | 7 | V2 coin page composes the blocks | No new row, figure or ⚡ code in the coin page folder |
@@ -359,7 +379,8 @@ redesigned into V2 it adopts the blocks then.
    sound, celebration, copy) follows `trader-arcade`. Where this skill or
    `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to
    the frame (layout, navigation, labels), not to live market events."
-4. **Remove "restrained"** from the benchmark gate sentence ("Utility actions
+4. **Remove "restrained"** from the benchmark gate sentence, and the
+   competitor product names in that same paragraph (workspace rule), ("Utility actions
    use consistent hover and press feedback with visible keyboard focus").
 5. **Layer rules** in one short list: imports go down, blocks do not fetch,
    blocks own their effects, variants not overrides.
@@ -371,18 +392,21 @@ redesigned into V2 it adopts the blocks then.
 1. In `references/heat.md` "Website building blocks", point at
    `blast-ui/CATALOG.md` and the `blocks/` paths once promoted, instead of
    page-folder paths that move.
-2. Add one rule to the Heat checks: "An effect lives in the block that shows
+2. Add one rule to `SKILL.md` "Six checks", section 3 (Heat): "An effect lives in the block that shows
    the event, so every screen gets it. Add or change an effect in the block,
    not on one page."
-3. Keep its existing line that components and tokens come from the repo's
-   UI standard.
+3. Keep line 14's "Components and tokens come from the repo's own UI
+   standard", and add: "In `apps/web` that standard is `blast-ui`; read its
+   `CATALOG.md` before adding any element."
 
 ### `BLAST-DESIGN-SYSTEM.md`
 
 Rewrite the opening "Direction" paragraph: a plain, still frame and a loud,
 live game, with a link to `trader-arcade` for the game and to this file for
-the layers. Mark the older "calm" and "restrained" lines in "Shared control
-material" as frame-only.
+the layers. Mark the older "calm", "restrained" and "restraint" lines ("Direction",
+the Emil skill note in "Approved direction and provenance", the restraint
+rules near the owner exceptions, and "Shared control material") as
+frame-only.
 
 ## 7. How we will check it worked
 
