@@ -9,6 +9,7 @@ import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 
 import "./blast-ui.css";
+import "./kit/kit.css";
 import "./cursors.css";
 import { CursorMount } from "./CursorMount";
 import { bricolage, geist, geistMono } from "./fonts";
