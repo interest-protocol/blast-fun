@@ -275,8 +275,8 @@ export function bpsOrNull(value: string | null | undefined): number | null {
  * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays.
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
-  if (!current) return next;
-  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return current;
+  if (!current) return ringed(next);
+  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(current);
   const l = later(current.l, next.l);
   const w = { ...current.w };
   for (const window of HOME_WINDOWS) {
@@ -298,6 +298,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
 
 /** Ready to migrate and migrated fill the ring. */
 const fullRing = (l: HomeLaneStat["l"]) => l === "migration_ready" || l === "migrated";
+/** The stat with a full ring when its stage fills it. */
+const ringed = (stat: HomeLaneStat): HomeLaneStat => (fullRing(stat.l) && stat.p !== 10_000 ? { ...stat, p: 10_000 } : stat);
 
 /** The newer of two last-trade times, as a stat's `a` (absent when neither knows one). */
 export function lastTrade(a: number | undefined, b: number | undefined): { a?: number } {

@@ -1269,6 +1269,103 @@ test("a refused open costs no churn", async () => {
   }
 });
 
+test("two opens at the edge of the churn budget do not both pass while Redis answers", async () => {
+  const shared = store();
+  const { live, server, open } = harness(undefined, false, shared);
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    // 40 pools added this minute, 16 still held, so the address's pool share has room for both opens.
+    const tab = open("activity=true");
+    await admitted(tab);
+    const rows = (first: number, count: number) =>
+      Array.from({ length: count }, (_, i) => pool(first + i));
+    assert.equal((await set(tab, 1, rows(1, 24))).ok, true);
+    assert.equal((await set(tab, 2, rows(101, 16))).ok, true);
+    let admit!: () => void;
+    shared.admitting = new Promise((resolve) => {
+      admit = resolve;
+    });
+    // 40 of 48 used: each open alone fits, both together do not.
+    const first = open(url(201, 8));
+    await until(() => live.stats().sockets === 2);
+    const second = open(url(301, 8));
+    assert.equal((await second.closed).code, LIVE_CLOSE.perIp, "the first open's 8 are reserved");
+    admit();
+    shared.admitting = undefined;
+    await admitted(first);
+    assert.equal(first.ws.readyState, WebSocket.OPEN);
+    for (const client of [tab, first]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a relay that refuses the subscribe costs no churn", async () => {
+  const relay = { refuse: true };
+  const { live, server, open } = harness({
+    admits: () => true,
+    fits: () => true,
+    subscribe(_request, sink) {
+      if (relay.refuse) {
+        return new Response(null, { status: 503 });
+      }
+      sink.send(new TextEncoder().encode('event: status\ndata: {"state":"connecting"}\n\n'));
+      return { stop: () => {}, set: () => {} };
+    },
+  });
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    for (const first of [1, 25]) {
+      assert.equal((await open(url(first, 24)).closed).code, LIVE_CLOSE.busy);
+    }
+    relay.refuse = false;
+    const clients = [open(url(49, 24)), open(url(73, 24))];
+    for (const client of clients) {
+      await admitted(client);
+      assert.equal(client.ws.readyState, WebSocket.OPEN, "the whole budget is left");
+    }
+    for (const client of clients) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("after the relay closes a socket, its reconnect is free", async () => {
+  const { live, server, open, subs } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    const other = open(url(101, 24));
+    await admitted(other);
+    const tab = open(url(1, 24));
+    await admitted(tab);
+    // 48 added this minute; the relay ends the tab's stream (slow, or its own stop).
+    subs[1]!.sink.close();
+    assert.equal((await tab.closed).code, LIVE_CLOSE.done);
+    const again = open(url(1, 24));
+    await admitted(again);
+    assert.equal(
+      again.ws.readyState,
+      WebSocket.OPEN,
+      "its pools were let go, so the reconnect is free",
+    );
+    for (const client of [other, again]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("a set during admission closes 1008 and leaves no tables; while draining it is busy", async () => {
   const shared = store();
   let admit!: () => void;
