@@ -9,7 +9,8 @@
  * - `LOAD_LANE_HZ` and `LOAD_LANE_BYTES`: every tab also gets one shared Home lane frame of this size this many
  *   times a second, sent like the relay's sink: the same text to each socket, closed once 64 KiB is queued.
  * - `LOAD_SLOW`: this many extra tabs connect over a 1,460-byte MSS and then never read, to fill the per-socket
- *   send queue and the kernel buffer behind it. Linux only (libc through `bun:ffi`).
+ *   send queue and the kernel buffer behind it.
+ * The script loads libc through `bun:ffi`, so it runs on Linux only.
  * - `LOAD_CPU_QUOTA` and `LOAD_MEMORY_MAX` (for example `50%` and `512M`): run the server in a systemd
  *   user scope with these limits, like a Render plan, and report the scope's peak memory, socket buffers included.
  */

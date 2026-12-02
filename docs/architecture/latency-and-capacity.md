@@ -76,7 +76,8 @@ lifecycle hint per pool a second). The planned shared Home lane feed is modelled
 as one shared text per tick sent to every socket, closed once 64 KiB is queued:
 a desktop tab gets 6 frames of 16 KiB a second, a phone tab 2. Tabs that stop
 reading connect over a 1,460-byte MSS, like an internet path. All rows ran on the
-starter plan's limits (0.5 CPU, 512 MB). Run, for example:
+starter plan's limits (0.5 CPU, 512 MB); the 1,024 desktop and stuck-tab rows for
+60 s, the 512 and phone rows for 20 s. Run, for example:
 `LOAD_POOL_HZ=1 LOAD_LANE_HZ=6 LOAD_CPU_QUOTA=50% LOAD_MEMORY_MAX=512M bun test/live-prices.load.ts 1024 60`,
 and add `LOAD_SLOW=512` with 512 tabs for the stuck-tab row.
 
@@ -91,9 +92,10 @@ and add `LOAD_SLOW=512` with 512 tabs for the stuck-tab row.
 A tab that stops reading is closed once its 64 KiB relay queue fills. That
 queue only grows after the kernel send buffer is full, and the kernel keeps the
 unsent bytes for a while after the close: about 110 KiB per stuck tab at a
-1,460-byte MSS. On loopback, whose 64 KiB segments make the kernel size the
+1,460-byte MSS and this feed rate. The buffer follows the send rate too, so it
+grows if lane frames get bigger or faster: re-measure then. On loopback, whose 64 KiB segments make the kernel size the
 buffer near 2.5 MiB, the same test needed over 1 GiB; that figure is an artefact
-and does not apply behind Render's edge. Even with half its tabs stuck, a
+and should not apply behind Render's edge (not measured there). Even with half its tabs stuck, a
 process stays under 40% of the starter plan's memory.
 
 The chosen fleet is **14 hints processes on the starter plan (0.5 CPU, 512 MB)
@@ -101,8 +103,8 @@ at 1,024 streams each** (`BLAST_BACKEND_MAX_HINT_STREAMS=1024`), at 80%
 utilization: 13 × 1,024 × 0.8 = 10,649 streams after one process fails, against
 10,000 tabs plus the 20-stream legacy reserve. At its cap a process uses about
 half its CPU quota and a quarter of its memory, so CPU is the tighter bound. If
-live CPU stays above 70% of the quota, move to the 1 CPU plan before raising the
-cap. Fourteen processes hold 14 infra sockets and 28 quota/replay Redis clients.
+live CPU or memory stays above 70% of the plan, move to a larger plan before
+raising the cap: an OOM kill drops every tab on that process. Fourteen processes hold 14 infra sockets and 28 quota/replay Redis clients.
 Render autoscaling is not used: it scales on CPU or memory, and a process
 reaches its stream cap at about half its CPU, so it would not add instances when
 sockets run out.
