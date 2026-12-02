@@ -40,6 +40,9 @@ const price = (coinType: string, now: string, overrides: Partial<SocialPriceHist
 const SUI = price(SUI_COIN_TYPE, "3.42", { change_24h_bps: 241 });
 const KSTL_PRICE = price(KSTL, "0.0021", { day_open_usd: "0.001774", change_24h_bps: 1840 });
 
+/** `PORTFOLIO`'s SUI and USDC, as the wallet shows them. */
+const WALLET = { sui: { units: 412.38, usd: 1410.34 }, usdc: { units: 860, usd: 860 } };
+
 test("R3-73: the shell asks R3-20 for SUI and every sale coin held, by type; nothing before the portfolio answers", () => {
   assert.deepEqual(shellPriceAsks(PORTFOLIO), [SUI_COIN_TYPE, KSTL]);
   assert.deepEqual(shellPriceAsks({ ...PORTFOLIO, coins: [] }), [SUI_COIN_TYPE]);
@@ -68,10 +71,10 @@ test("R3-73-AC-2: the rail's figures are the gold card's total and the shared to
 test("R3-73-AC-2: a missing day-open price, SUI without its 24 h move, or a price still reading: no move, the total stays", () => {
   const total = 850 + 250 + 860 + 1_410.34 + 1_260;
   const noOpen = shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, SUI], [KSTL, { ...KSTL_PRICE, day_open_usd: null }]]));
-  assert.deepEqual(noOpen, { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null });
-  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, { ...SUI, change_24h_bps: null }], [KSTL, KSTL_PRICE]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null });
-  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, SUI]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null });
-  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, SUI], [KSTL, null]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null });
+  assert.deepEqual(noOpen, { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null, wallet: WALLET });
+  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, { ...SUI, change_24h_bps: null }], [KSTL, KSTL_PRICE]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null, wallet: WALLET });
+  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, SUI]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null, wallet: WALLET });
+  assert.deepEqual(shellPortfolioSummary(PORTFOLIO, new Map([[SUI_COIN_TYPE, SUI], [KSTL, null]])), { total_usd: total, breakdown: { coins: 3530.34, committed: 850, claimable: 250 }, today: null, wallet: WALLET });
   // Missing valuations are excluded from the header total; today's move still needs every price.
   assert.deepEqual(shellPortfolioSummary({ ...PORTFOLIO, commitments: { committed_usd: null, claimable_usd: "250.00" } }, new Map([[SUI_COIN_TYPE, SUI], [KSTL, KSTL_PRICE]])), {
     total_usd: null,
@@ -79,13 +82,13 @@ test("R3-73-AC-2: a missing day-open price, SUI without its 24 h move, or a pric
     unpriced_assets: true,
     known_breakdown: { coins: 3530.34, committed: 0, claimable: 250 },
     breakdown: { coins: 3530.34, committed: null, claimable: 250 },
-    today: null,
+    today: null, wallet: WALLET,
   });
 });
 
 test("UI-01: the shell's state shows the total once the read answers, and nothing on a refusal or an error", () => {
   const state = shellPortfolioState({ status: "ready", portfolio: { ...PORTFOLIO, coins: [] } });
-  assert.deepEqual(state, { status: "ready", summary: { total_usd: 850 + 250 + 860 + 1_410.34 + 0, breakdown: { coins: 2270.34, committed: 850, claimable: 250 }, today: null } });
+  assert.deepEqual(state, { status: "ready", summary: { total_usd: 850 + 250 + 860 + 1_410.34 + 0, breakdown: { coins: 2270.34, committed: 850, claimable: 250 }, today: null, wallet: WALLET } });
   assert.deepEqual(shellPortfolioState({ status: "refused", code: "account_required" }), { status: "unavailable" });
   assert.deepEqual(shellPortfolioState({ status: "error" }), { status: "unavailable" });
 });
@@ -94,7 +97,7 @@ test("an unavailable token-holdings read never becomes a smaller balance in the 
   assert.deepEqual(shellPortfolioSummary({ ...PORTFOLIO, coins: null, unavailable: ["coins"] }, new Map()), {
     total_usd: null,
     breakdown: { coins: null, committed: 850, claimable: 250 },
-    today: null,
+    today: null, wallet: WALLET,
   });
 });
 

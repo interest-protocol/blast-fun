@@ -82,8 +82,8 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the t
   assert.match(html, /<nav aria-label="Primary"/);
   assert.match(html, /<main[^>]*id="main"[^>]*>.*main content.*<\/main>/s);
   assert.match(html, /<nav aria-label="Tabs"/);
-  assert.equal(hrefs(html).filter((href) => href === "/sign-in?next=%2F%40kai").length, 1, "the top bar's Sign in");
-  assert.match(html, /<nav aria-label="Tabs"[^>]*>.*href="\/portfolio"[^>]*>.*Portfolio.*<\/nav>/s);
+  assert.equal(hrefs(html).filter((href) => href === "/sign-in?next=%2F%40kai").length, 2, "the top bar's Sign in and the Profile tab");
+  assert.match(html, /<nav aria-label="Tabs"[^>]*>.*aria-label="Your profile"[^>]*href="\/sign-in\?next=%2F%40kai".*<\/nav>/s);
   assert.match(html, /<a[^>]*href="\/sign-in\?next=%2F%40kai"[^>]*>Sign in<\/a>/);
   assert.match(html, /<aside aria-label="What&#x27;s happening"[^>]*><div[^>]*><\/div><\/aside>/);
   assert.ok(!html.includes("Log out"));

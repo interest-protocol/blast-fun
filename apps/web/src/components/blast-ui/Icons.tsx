@@ -53,19 +53,6 @@ export const HomeIcon = (p: IconProps) => (
     <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
   </LineIcon>
 );
-/** "Presales" (Rail board): a ticket with its stub and two perforations. */
-export const TicketIcon = (p: IconProps) => (
-  <LineIcon {...p}>
-    <path d="M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8 6v12M16 10h1M16 14h1" />
-  </LineIcon>
-);
-/** "Bonding": a bonding curve over its axes (the design's `I.curve`). */
-export const CurveIcon = (p: IconProps) => (
-  <LineIcon {...p}>
-    <path d="M4 20c7 0 10.5-3.5 12.5-8S19 5 20 4" />
-    <path d="M4 4v16h16" />
-  </LineIcon>
-);
 export const ChartLineIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M3 19h18M4 14l5-5 4 3 6-7" /></LineIcon>
 );

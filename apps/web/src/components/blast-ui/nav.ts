@@ -9,7 +9,7 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "presales" | "bonding" | "portfolio" | "alerts" | "profile";
+export type ShellNavKey = "home" | "launch" | "portfolio" | "alerts" | "profile";
 
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
@@ -40,8 +40,9 @@ export function profileCallsignOf(pathname: string): string | null {
 export function shellNavKeyFor(pathname: string | null, ownCallsign: string | null): ShellNavKey | null {
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
-  if (pathname === PRESALES_PATH || pathname.startsWith(`${PRESALES_PATH}/`)) return "presales";
-  if (pathname === BONDING_PATH || pathname === LAUNCH_PATH || pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "bonding";
+  if (pathname === LAUNCH_PATH) return "launch";
+  // Coins and their list belong to Home: V2 has no separate launch lists.
+  if (pathname === BONDING_PATH || pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "home";
   if (pathname === NOTIFICATIONS_PATH || pathname.startsWith(`${NOTIFICATIONS_PATH}/`)) return "alerts";
   if (pathname === PORTFOLIO_PATH || pathname.startsWith(`${PORTFOLIO_PATH}/`)) return "portfolio";
   if (pathname === INVITES_PATH) return "profile";

@@ -15,8 +15,8 @@ export type { ShellActionName } from "./nav.ts";
  * - `openSignIn` falls back to the `/sign-in` page (the control is a link);
  * - `openSearch` (rail Search, top-bar search icon, `/`), `openNotifications`
  *   (the rail and top-bar bell while there is no notifications page),
- *   `openFund` (the header), `openDeposit` (the portfolio card's Deposit, Settings' Deposit), `openWithdraw` (Settings'
- *   Withdraw), `openBridge` (Bridge beside them) and `openCoin` (a coin row of the profile's holdings) do nothing.
+ *   `openFund` (creator fees), `openDeposit` (the wallet's and the portfolio card's Deposit, Settings' Deposit), `openWithdraw`
+ *   (the wallet's and Settings' Withdraw), `openBridge` (Bridge beside them) and `openCoin` (a coin row of the profile's holdings) do nothing.
  *
  * An action may take one argument: `openCoin`
  * the coin's key (UI-14), `openTrade` the side and the sale's coin

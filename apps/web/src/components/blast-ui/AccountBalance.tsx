@@ -1,6 +1,6 @@
 "use client";
 
-import { balanceAmount, balanceBreakdown, balanceNote, compactBalanceAmount } from "./account-balance-model.ts";
+import { balanceAmount, balanceNote, compactBalanceAmount, todayText, walletRows } from "./account-balance-model.ts";
 
 import { Popover } from "@base-ui/react/popover";
 
@@ -8,13 +8,17 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import styles from "./AppShell.module.css";
 import { Button, ButtonLink, DisclosureButton, type ControlSize } from "./Button";
-import { ChevronIcon } from "./Icons";
+import { CoinMark } from "./CoinMark";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, ChevronIcon } from "./Icons";
 import { SkeletonText } from "./Skeleton";
 import { PORTFOLIO_PATH } from "./nav";
 import type { PortfolioSummaryState } from "./portfolio";
 
-/** The existing Portfolio categories, without another read or an estimated balance. The top bar's chip by default; phones' page wallet passes `sm`. */
-export function AccountBalance({ hidden, portfolio, onRetry, size = "chip" }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; size?: Extract<ControlSize, "chip" | "sm"> }>) {
+/** Money moves the wallet offers; Bridge only when the bridge is on. */
+export type WalletActions = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge?: () => void }>;
+
+/** The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves. The top bar's chip by default; phones' page wallet passes `sm`. */
+export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip" }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; size?: Extract<ControlSize, "chip" | "sm"> }>) {
   const container = usePortalContainer();
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
   const amount = balanceAmount(portfolio, hidden);
@@ -35,12 +39,13 @@ export function AccountBalance({ hidden, portfolio, onRetry, size = "chip" }: Re
       <Popover.Portal container={container}>
         <Popover.Positioner align="end" className={styles.balancePositioner} collisionPadding={16} sideOffset={8} positionMethod="fixed">
           <Popover.Popup className={styles.balancePopup}>
-            <Popover.Title className={styles.balanceTitle}>{note?.title ?? "Your portfolio"}</Popover.Title>
+            <Popover.Title className={styles.balanceTitle}>{note?.title ?? "Wallet"}</Popover.Title>
             {note ? <Popover.Description className={styles.balanceDescription}>{note.text}</Popover.Description> : null}
             {/* A failed read says so once (WS-4, TS-2): no total or rows that would each repeat "Unavailable". */}
             {note?.retry ? null : <BalanceValues portfolio={portfolio} hidden={hidden} amount={amount} loading={showLoading} />}
             {retry ? <Button className={styles.balanceAction} onClick={retry}>Try again</Button> : null}
-            <Popover.Close render={<ButtonLink className={styles.balanceAction} href={PORTFOLIO_PATH} prefetch={false} variant={retry ? "ghost" : "secondary"} />} nativeButton={false}>
+            {actions ? <WalletMoves actions={actions} /> : null}
+            <Popover.Close render={<ButtonLink className={styles.walletPortfolio} href={PORTFOLIO_PATH} prefetch={false} variant="ghost" />} nativeButton={false}>
               View portfolio <ChevronIcon />
             </Popover.Close>
           </Popover.Popup>
@@ -51,19 +56,40 @@ export function AccountBalance({ hidden, portfolio, onRetry, size = "chip" }: Re
 }
 
 function balanceTriggerLabel(amount: string, hidden: boolean, partialNote: string | null): string {
-  const label = amount === "Portfolio" ? "Portfolio breakdown" : `Portfolio value, ${hidden ? "hidden" : amount}. Portfolio breakdown`;
+  const label = amount === "Portfolio" ? "Open wallet" : `Portfolio value, ${hidden ? "hidden" : amount}. Open wallet`;
   return partialNote === null ? label : `${label}. ${partialNote}`;
 }
 
 function BalanceValues({ portfolio, hidden, amount, loading }: Readonly<{ portfolio: PortfolioSummaryState; hidden: boolean; amount: string; loading: boolean }>) {
-  const displayAmount = (value: string) => loading ? <span aria-label="Loading balance" role="status"><SkeletonText>$0,000.00</SkeletonText></span> : value;
+  const summary = portfolio.status === "ready" ? portfolio.summary : null;
+  const today = todayText(summary?.today ?? null, hidden);
   return (
     <>
-      {amount === "Portfolio" ? null : <p className={styles.balanceTotal}>{displayAmount(amount)}</p>}
-      <dl className={styles.balanceBreakdown}>
-        {balanceBreakdown(portfolio, hidden).map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{displayAmount(value)}</dd></div>)}
-      </dl>
+      {amount === "Portfolio" ? null : <p className={styles.balanceTotal}>{loading ? <span aria-label="Loading balance" role="status"><SkeletonText>$0,000.00</SkeletonText></span> : amount}</p>}
+      {today ? <p className={styles.walletToday} data-tone={today.tone}>{today.text} today</p> : null}
+      <ul className={styles.walletCoins} aria-label="Coins">
+        {walletRows(summary?.wallet, hidden).map((row) => (
+          <li key={row.key}>
+            <CoinMark coin={{ key: row.key, iconUrl: null }} size={32} />
+            <span className={styles.walletSymbol}>{row.symbol}</span>
+            <span className={styles.walletAmount}><b className="num">{loading ? <SkeletonText>0,000</SkeletonText> : row.amount}</b>{row.usd ? <span className="num">{row.usd}</span> : null}</span>
+          </li>
+        ))}
+      </ul>
     </>
+  );
+}
+
+function WalletMoves({ actions }: Readonly<{ actions: WalletActions }>) {
+  const moves = [
+    { label: "Deposit", icon: <ArrowDownIcon />, run: actions.onDeposit },
+    { label: "Withdraw", icon: <ArrowUpIcon />, run: actions.onWithdraw },
+    ...(actions.onBridge ? [{ label: "Bridge", icon: <BridgeIcon />, run: actions.onBridge }] : []),
+  ];
+  return (
+    <div className={styles.walletMoves} data-count={moves.length}>
+      {moves.map(({ label, icon, run }) => <Popover.Close key={label} className={styles.walletMove} onClick={run}>{icon}<span>{label}</span></Popover.Close>)}
+    </div>
   );
 }
 
