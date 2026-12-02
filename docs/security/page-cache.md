@@ -70,6 +70,22 @@ Rules for twins (also in `apps/web/AGENTS.md`):
   during an outage), that visitor gets an error page until the backend is back;
 - share the page body with the strict route; only the input differs.
 
+Twins today:
+
+| Family | Public addresses | Twin | What it shows |
+| --- | --- | --- | --- |
+| `home` | `/`, `/feed` | `/shared-page/feed` | Home with no query and no Home cookie: Trending, the default sections and rows |
+| `bonding` | `/bonding` | `/shared-page/bonding` | the featured curves; the catalogue is read in the browser |
+
+Home's strict page and its twin call the same loader (`loadHome`) with
+different readers; the twin waits for every read before the copy is stored.
+Saved Home sections or rows live in a cookie, and any query (`?src=`,
+`?sort=`, `?ref=`) takes the strict page, so a visitor with their own Home
+never gets the shared one. Ours: the launch highlights' shuffle seed is drawn
+once per rebuild, so visitors of one copy share an order and the next copy
+draws a new one (a seed drawn in the browser would reorder the bar after
+first paint).
+
 A stored copy can be up to `revalidate` seconds old, and older for the first
 visitor after a quiet spell. The live numbers on it refetch at once after
 load; check the first paint live before switching a family on.

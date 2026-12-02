@@ -30,9 +30,12 @@ test("each public page address maps to its family; every other path to none", ()
   };
   for (const [path, family] of Object.entries(cases)) assert.equal(pageCacheFamily(path), family, path);
   assert.equal(sharedPageTwin("/bonding"), "/shared-page/bonding");
-  assert.equal(sharedPageTwin("/feed"), null);
+  assert.equal(sharedPageTwin("/"), "/shared-page/feed");
+  assert.equal(sharedPageTwin("/feed"), "/shared-page/feed");
+  assert.equal(sharedPageTwin("/coin/0xabc"), null);
   assert.equal(sharedPagePublicPath("/shared-page/bonding"), "/bonding");
-  assert.equal(sharedPagePublicPath("/shared-page/feed"), null);
+  assert.equal(sharedPagePublicPath("/shared-page/feed"), "/");
+  assert.equal(sharedPagePublicPath("/shared-page/coin"), null);
 });
 
 test("a page request is anonymous only with no query, no credential and only allowlisted cookies", () => {
@@ -51,7 +54,7 @@ test("a page request is anonymous only with no query, no credential and only all
   // Next hides `?_rsc=` and the router headers from the proxy; a router fetch still says `empty`.
   assert.ok(!isAnonymousPageRequest(request({ "sec-fetch-dest": "empty" })));
   assert.ok(!isAnonymousPageRequest(request({ authorization: "Bearer x" })));
-  for (const cookie of ["privy-token=x", "blast_member=1", "blast_strict=1", "__Host-blast_gate=a; unknown=1", "blast.home=x"]) {
+  for (const cookie of ["privy-token=x", "blast_member=1", "blast_strict=1", "__Host-blast_gate=a; unknown=1", "blast.home=x", "blast.home.rows=20"]) {
     assert.ok(!isAnonymousPageRequest(request({ cookie })), cookie);
   }
 });
