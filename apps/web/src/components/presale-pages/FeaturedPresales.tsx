@@ -2,7 +2,7 @@
 
 import { personName } from "@blast/core/web/format.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -18,14 +18,15 @@ import { PresaleCover } from "./PresaleCover";
 import type { ViewerPresales } from "./presales-client";
 import styles from "./FeaturedPresales.module.css";
 import { SolidActivity, type SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
+import { useSeedHeld } from "#web/components/shared-copy/SharedCopy.tsx";
 
 const CLOSING_SOON_MS = 24 * 60 * 60 * 1000;
 
-/** The hero's kicker: where the sale stands, then how full it is once it is open (left out without a target). */
-function kicker(sale: SocialPresaleSummary, now: number, percentage: string | null): string {
-  if (sale.phase === "pending") return sale.interested > 0 ? `Upcoming · ${sale.interested.toLocaleString("en-US")} interested` : "Upcoming";
+/** The slide's stage, and its seeded figure held apart so an old shared copy keeps the stage word (shared-copy.ts). */
+function kicker(sale: SocialPresaleSummary, now: number, percentage: string | null): ReactNode {
+  if (sale.phase === "pending") return sale.interested > 0 ? <>Upcoming · <span data-seed-num>{sale.interested.toLocaleString("en-US")} interested</span></> : "Upcoming";
   const stage = sale.end_ms - now <= CLOSING_SOON_MS ? "Closing soon" : "Live";
-  return percentage === null ? stage : `${stage} · ${percentage} filled`;
+  return percentage === null ? stage : <>{stage} · <span data-seed-num>{percentage} filled</span></>;
 }
 
 /** Up to three followed backers as decorative faces, with who they are in words ("kenji and 11 people you follow are in"). */
@@ -55,19 +56,21 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
   const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
   const id = useId();
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
+  // The hidden description repeats the seeded raise and backers; an old copy says nothing until its live read.
+  const described = [useSeedHeld() ? null : `${id}-funding`, followed ? `${id}-social` : null].filter(Boolean).join(" ") || undefined;
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
   const fundingTiming = timing && {
     "data-timing-state": timing.pending ? "pending" : "settled",
     "data-timing-as-of": timing.asOf,
     "data-timing-max-age-ms": WORKLOAD_ROUTES.market.maxLagMs,
   };
-  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
+  return <Link aria-describedby={described} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>
         <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={56} />
         <span className={styles.identity}>
-          <span className={styles.heroKicker} data-seed-num {...(sale.phase !== "pending" && funding.percentage !== null ? fundingTiming : undefined)}>{kicker(sale, now, funding.percentage)}</span>
+          <span className={styles.heroKicker} {...(sale.phase !== "pending" && funding.percentage !== null ? fundingTiming : undefined)}>{kicker(sale, now, funding.percentage)}</span>
           {sale.verified_team
             ? <span className={styles.heroName} id={`${id}-name`}><b>{sale.name}</b><CoinVerifiedMark /></span>
             : <b id={`${id}-name`}>{sale.name}</b>}

@@ -10,6 +10,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TradersSection } = await import("./TradersSection");
 const { tradersQuery } = await import("./home-client");
+const { unheldSeedFigures } = await import("../../../../test/fixtures/social/seed-hold.ts");
 
 const traders: HomeTrader[] = Array.from({ length: 125 }, (_, i) => ({
   key: `c:trader${i}`, rank: i + 1,
@@ -60,10 +61,13 @@ test("traders search the server, preserve global ranks, paginate beyond ten, and
   assert.equal(requests.length, 0, `server seed avoids a duplicate initial request: ${requests.map(String)}`);
   // An old shared copy holds every seeded figure (globals.css): ranks and PnL are `.num`, holding shares are marked.
   assert.ok(container.querySelector("[data-seed] ol[aria-label=\"PnL leaderboard\"]"), "the seeded board marks its seed");
-  for (const share of container.querySelectorAll(".holdingPercent")) assert.ok(share.hasAttribute("data-seed-num"), share.textContent ?? "");
   assert.equal(container.querySelectorAll('ol[aria-label="PnL leaderboard"] > li').length, 5);
   assert.doesNotMatch(container.textContent ?? "", /No holdings/);
   assert.equal(container.querySelectorAll('button[aria-label^="Open Trader"]').length, 1, "empty holdings have no disclosure");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Open Trader 0 holdings"]')!.click());
+  assert.ok(container.querySelector(".holdingRow"), "the holdings card is open");
+  assert.deepEqual(unheldSeedFigures(container, /^(Trader \d+|@?trader\d+)$/), [], "every seeded figure is held, the open holdings card included");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close Trader 0 holdings"]')!.click());
   assert.equal(container.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Name, handle or wallet");
   await click('[aria-label="Page 4"]');
   assert.match(container.textContent ?? "", /Trader 15/);

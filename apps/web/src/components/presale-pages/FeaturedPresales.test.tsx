@@ -11,6 +11,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { settleQueries } = await import("#web/lib/query/test-client.ts");
 const { featuredPresalesQuery, presaleListQuery } = await import("../social/queries.ts");
 const { FeaturedPresales } = await import("./FeaturedPresales");
+const { unheldSeedFigures } = await import("../../../test/fixtures/social/seed-hold.ts");
 const { FeaturedCarousel } = await import("./FeaturedCarousel");
 const { PresalesList } = await import("./PresalesList");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
@@ -198,8 +199,16 @@ test("featured presales lead with the cover and read the raise in its coin, with
   const descriptions = links.map(link => link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent).join(" "));
   assert.ok(descriptions.every(description => /raised of a .* target, .* funded\. Ends in .*\. [\d,]+ backers?\./.test(description)), descriptions.join("\n"));
   assert.ok(links.every(link => link.querySelector(".heroCover")), "each slide leads with its cover slot");
-  // On an old shared copy the raise, its fill and its bar are held until the live read (globals.css).
-  assert.ok(links.every(link => link.querySelector(".heroKicker")?.hasAttribute("data-seed-num") && link.querySelector(".funding b")?.hasAttribute("data-seed-num") && link.querySelector('[role="progressbar"]')), "seeded funding figures are held");
+  // On Home the slides sit in a seeded section: an old shared copy holds the raise, fill and bar until the live read
+  // (globals.css), and keeps the stage word.
+  for (const link of links) link.setAttribute("data-seed", "");
+  // The target is the sale's terms and the countdown runs on this device's clock: neither is a seeded read.
+  assert.deepEqual(unheldSeedFigures(container, undefined, ".funding .muted, .heroDeadline"), [], "every seeded figure is held");
+  assert.ok(links.every(link => /^(Live|Closing soon|Upcoming)/.test(link.querySelector(".heroKicker")?.textContent ?? "")), "the stage word shows");
+  await act(async () => document.documentElement.setAttribute("data-seed-stale", ""));
+  assert.ok(links.every(link => !link.getAttribute("aria-describedby")?.includes("-funding")), "a held copy's links do not describe old figures");
+  await act(async () => document.documentElement.removeAttribute("data-seed-stale"));
+  assert.ok(links.every(link => link.getAttribute("aria-describedby")?.includes("-funding")), "the description returns with the live read");
   for (const [index, sale] of live.entries()) {
     const funding = links[index]!.querySelector(".funding")!;
     assert.ok(funding.querySelector("img, svg, [aria-hidden]"), "the coin's mark sits beside the raise");

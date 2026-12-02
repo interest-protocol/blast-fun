@@ -47,7 +47,7 @@ function Holdings({ trader }: Readonly<{ trader: HomeTrader }>) {
   return <div>
     <div className={styles.holdingHead}><span>Token / amount</span><span>{trader.holdings.some((holding) => holding.value_usd !== null) ? "Value · USD" : null}</span><span>{trader.holdings.some((holding) => holding.share_bps !== null) ? <MetricHelp why="Share of priced Blast launch tokens held for trading.">Holdings share</MetricHelp> : null}</span><span>{!(trader.performance_public ?? trader.portfolio.public) || trader.holdings.some((holding) => holding.pnl_usd !== null) ? "Unrealized PnL" : null}</span></div>
     {trader.holdings.slice(0, 10).map((holding) => <div className={styles.holdingRow} key={holding.launch_id ?? holding.presale_id}>
-      <div><HoldingIdentity holding={holding} /><span className={styles.holdingAmount}>{coinFigure(holding.balance, holding.symbol, holding.decimals, 4)}</span></div>
+      <div><HoldingIdentity holding={holding} /><span className={styles.holdingAmount} data-seed-num>{coinFigure(holding.balance, holding.symbol, holding.decimals, 4)}</span></div>
       <span className="num">{portfolioText(holding.value_usd, holding.balance)}</span>
       <span className="num">{shareText(holding.share_bps)}</span>
       <span><Pnl value={holding.pnl_usd} private={!(trader.performance_public ?? trader.portfolio.public)} /></span>
