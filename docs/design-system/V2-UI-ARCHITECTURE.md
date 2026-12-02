@@ -227,7 +227,12 @@ an array; PR 5 follows the docs' example rather than assuming more. Plan:
 
 - Blocks whose root changes element by context (`CoinRow.Root`,
   `CoinCard.Root`) take `render` through `useRender`, so the coin page can
-  render a row as an `li`, a link or a menu item without forking it.
+  render a row as an `li`, a `div` or a menu item without forking it.
+- A root that holds an action (⚡ in `CoinRow.Action`) is never a link: HTML
+  does not allow a button inside a link. The coin link stays on the name and
+  stretches over the row (as Home does today with `.stretch`), so the link
+  and the action are siblings. A root may render as a link only when the
+  block has no action part.
 - `Button` stays a native `<button>`. A place that looks like an action stays
   `ButtonLink`, which puts the button's attributes on a plain link. This is
   the pattern shadcn's own Base UI docs recommend, because rendering a link
@@ -379,7 +384,9 @@ redesigned into V2 it adopts the blocks then.
    Reuse a component or block. If a part you need exists in another screen
    folder, promote it (section 4) in the same PR instead of copying it.
 2. **Replace the library table** with a pointer to the catalog plus the few
-   "Never" lines that the lint cannot catch.
+   "Never" lines that the lint cannot catch. Do this in PR 2, together with
+   the catalog; PR 1b keeps the table, so agents never point at a missing
+   file.
 3. **Precedence line** near the top: "How a screen *feels* (motion, colour,
    sound, celebration, copy) follows `trader-arcade`. Where this skill or
    `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to
