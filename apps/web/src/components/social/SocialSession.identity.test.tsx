@@ -150,6 +150,10 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(viewer.sessionIdentity, "principal-B");
     assert.ok(reads.some((token) => token.endsWith("principal-B")));
+    // A live session keeps this browser off shared page copies; signing out lets it have them again.
+    assert.match(document.cookie, /(?:^|; )blast_member=1(?:;|$)/);
+    await act(async () => viewer.signOut?.());
+    assert.doesNotMatch(document.cookie, /blast_member=/);
   } finally {
     await act(async () => root.unmount());
     client.clear();

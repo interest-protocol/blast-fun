@@ -128,3 +128,28 @@ test("an unanswered round-end read is asked again, and a hidden tab waits until 
     container.remove();
   }
 });
+
+test("a view never skips its own retry while the gap doubles, even with the shortest jitter", async () => {
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const now = Date.now();
+  const before = refreshes;
+  const timing = { ...roundReadTiming };
+  const random = Math.random;
+  Object.assign(roundReadTiming, { spreadMs: 0, retryMs: 100, retryCapMs: 800 });
+  Math.random = () => 0;
+  try {
+    await act(async () => root.render(routed(<OpeningRoundState endsAtMs={now - 3_000} readAtMs={now - 9_000} />)));
+    const start = performance.now();
+    // Asks at 0, 75, 225 and 525 ms: each retry comes after 0.75 of a doubling gap. A guard that skipped a view's
+    // own retry would put the fourth ask near 1.7 s.
+    await waitFor(() => refreshes >= before + 4, "every retry goes out while the gap doubles", 3_000);
+    assert.ok(performance.now() - start < 1_200, "no retry skipped");
+  } finally {
+    Math.random = random;
+    Object.assign(roundReadTiming, timing);
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

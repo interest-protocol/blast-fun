@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { browserPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import {
   PrivySessionContext,
   privySessionValue,
@@ -41,26 +42,6 @@ function runtimeLoader(): RuntimeComponent {
  */
 export function usePrivySessionMounted(): boolean {
   return useContext(PrivySessionContext) !== null;
-}
-
-const PRIVY_COOKIE = /(?:^|;\s*)privy-(?:token|session)=/;
-const PRIVY_STORED_TOKEN = /^privy:(?:.+:)?(?:token|refresh_token)$/;
-
-/** A Privy session this browser may hold, or an OAuth or mobile wallet sign-in returning to this page. */
-function browserPrivySession(): boolean {
-  const params = new URLSearchParams(window.location.search);
-  if (params.has("privy_oauth_code") || params.has("privy_oauth_state")) return true;
-  // A mobile wallet's in-app browser opens the page with these; it has no cookie or storage yet.
-  if (params.has("privy_connector") && params.has("privy_wallet_client")) return true;
-  if (PRIVY_COOKIE.test(document.cookie)) return true;
-  try {
-    for (let index = 0; index < window.localStorage.length; index++) {
-      if (PRIVY_STORED_TOKEN.test(window.localStorage.key(index) ?? "")) return true;
-    }
-  } catch {
-    // Blocked storage holds no Privy session.
-  }
-  return false;
 }
 
 /**

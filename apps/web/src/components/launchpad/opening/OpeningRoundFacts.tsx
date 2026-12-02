@@ -61,17 +61,20 @@ function ReadOnEnding({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number; readA
     const { spreadMs, retryMs, retryCapMs } = roundReadTiming;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gap = retryMs;
+    let waited = retryMs;
     let waitingToShow = false;
     const ask = () => {
       waitingToShow = document.hidden;
       if (waitingToShow) return;
       const last = readsAsked.get(endsAtMs);
-      // Another view of this round, or this view before a remount, asked for this read moments ago.
-      if (!last || last.readAtMs < readAtMs || Date.now() - last.atMs >= retryMs / 2) {
+      // Another view of this round, or this view before a remount, asked for this read within half the gap this view
+      // just waited. This view's own wait is at least 0.75 of that gap, so it never skips its own retry.
+      if (!last || last.readAtMs < readAtMs || Date.now() - last.atMs >= waited / 2) {
         readsAsked.set(endsAtMs, { readAtMs, atMs: Date.now() });
         if (sharedCopyBuiltAt() === null) router.refresh();
         else strictReload();
       }
+      waited = gap;
       timer = setTimeout(ask, jittered(gap));
       gap = Math.min(gap * 2, retryCapMs);
     };

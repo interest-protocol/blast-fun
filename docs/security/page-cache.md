@@ -79,8 +79,9 @@ load; check the first paint live before switching a family on.
 A stored page cannot carry a per-visit nonce. Shared copies get the same
 policy as the legal pages: `'unsafe-inline'` in place of the nonce and
 `'strict-dynamic'`. Script files still load only from this site, Privy and
-Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
-shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
+Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with sign-in and
+signing running in place on a shared copy (see "Signing and shared copies"
+for what that costs). Hashes cannot replace it: Next's SRI covers
 script files only, not the inline flight scripts every page carries (U7).
 
 ## Live numbers on a shared copy
@@ -110,9 +111,10 @@ has been quiet. Three rules keep its numbers honest
    round that runs out on this device's clock asks for one fresh read the
    same way (a refresh on a strict page, this load on a shared copy). Every
    tab reaches the end on the same second, so the first ask is spread over
-   10 s; a hidden tab waits until it is shown. A read still before the end
+   5 s; a hidden tab waits until it is shown. A read still before the end
    asks again just after the time it says is left; an ask with no answer is
-   repeated after 15 s, doubling to 2 min, each gap jittered.
+   repeated after 15 s, doubling to 2 min, each gap jittered; asks from
+   the views of one round stay at least half a gap apart.
 
 What each kind of coin reads live after load:
 
@@ -136,8 +138,48 @@ opening round's pot moves only on a new bid, identity (name, logo, links)
 waits for the next build, a trading sale's "Since launch" figure does not
 poll, and the trade panel's "Try again" still calls `router.refresh()`.
 A kind flip in a browser that refuses cookies keeps the old-kind copy
-silently (no reload loop, no notice): settle what it shows before the coin
-family turns on.
+silently (no reload loop, no notice), and an opening round's end there keeps
+saying "reading Sui again" with no read going out: settle what both show
+before the coin family turns on.
+
+## Signing and shared copies
+
+Sign-in, wallet connect and signing run in place on a shared copy, with no
+reload (Jose, 1 Dec 2026: a reload reads as a blink). What keeps signed-in
+visitors on strict pages:
+
+- `blast_member=1` (`components/social/member-cookie.ts`). The session layer
+  sets it at hydration when Privy's token is stored (before Privy's SDK
+  starts), and whenever a session is live, fresh or restored; each write
+  restarts its year, so a browser cap on script-set cookies (Safari: 7 days)
+  never drops a daily visitor. Sign-out clears it. It is not on the
+  allowlist, so every later page load of that browser gets the strict page
+  (client navigations are never served a shared copy). Not a secret, and no
+  server render reads it. A session that ends without our sign-out (token
+  expiry, another tab) leaves the cookie: that browser keeps getting strict
+  pages, which costs cache share only.
+- The header swaps from Sign in to the profile in place: a twin's header has
+  no server session, so the browser's own session read fills it.
+- No soft refresh on a shared copy (`useSoftRefresh`, PR 3): numbers and
+  balances there come from live reads until the next navigation.
+- Every raw-HTML sink in the web app and core is listed, with why it is
+  safe, in `apps/web/src/lib/web-security/raw-html-sinks.test.ts`, which
+  fails when one is added. React's escaping is the first defence on a copy
+  that runs under `'unsafe-inline'`.
+
+Limit, stated plainly: a script injected into a shared copy could still ask a
+signed-out visitor's wallet to connect on that page, and a first sign-in and
+any trade before the next navigation happen on the looser script rule.
+The router cache (`staleTimes.dynamic`) can also keep anonymous payloads it
+prefetched before an in-place sign-in for up to 30 s; strict pages with an
+in-place wallet sign-in already behave this way.
+
+With no reload, there is no list of signing entry points to guard (the plan's
+first design): every one runs in place. Before a family turns on, check by
+hand in Chrome on the dev build: on a shared copy, sign in, trade, navigate;
+the page does not remount, the header keeps its size, and the next full load
+is strict (`blast_member` set). The check script sends made-up cookies only,
+so it cannot cover this.
 
 ## Gate cookie
 
