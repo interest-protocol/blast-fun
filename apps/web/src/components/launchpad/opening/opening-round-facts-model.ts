@@ -21,4 +21,4 @@ export function liveBidderCount(bidders: BidderCount, pushed: ChartRoundUpdate |
  * spread over `spreadMs`; an ask with no answer (a failed refresh) is repeated after `retryMs`, doubling to
  * `retryCapMs`, each gap jittered. Tests shorten them.
  */
-export const roundReadTiming = { spreadMs: 10_000, retryMs: 15_000, retryCapMs: 120_000 };
+export const roundReadTiming = { spreadMs: 5_000, retryMs: 15_000, retryCapMs: 120_000 };

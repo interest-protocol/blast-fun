@@ -111,9 +111,10 @@ has been quiet. Three rules keep its numbers honest
    round that runs out on this device's clock asks for one fresh read the
    same way (a refresh on a strict page, this load on a shared copy). Every
    tab reaches the end on the same second, so the first ask is spread over
-   10 s; a hidden tab waits until it is shown. A read still before the end
+   5 s; a hidden tab waits until it is shown. A read still before the end
    asks again just after the time it says is left; an ask with no answer is
-   repeated after 15 s, doubling to 2 min, each gap jittered.
+   repeated after 15 s, doubling to 2 min, each gap jittered; the
+   views of one round share one ask per gap.
 
 What each kind of coin reads live after load:
 

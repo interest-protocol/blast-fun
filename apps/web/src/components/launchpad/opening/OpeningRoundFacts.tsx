@@ -66,8 +66,8 @@ function ReadOnEnding({ endsAtMs, readAtMs }: Readonly<{ endsAtMs: number; readA
       waitingToShow = document.hidden;
       if (waitingToShow) return;
       const last = readsAsked.get(endsAtMs);
-      // Another view of this round, or this view before a remount, asked for this read moments ago.
-      if (!last || last.readAtMs < readAtMs || Date.now() - last.atMs >= retryMs / 2) {
+      // Another view of this round, or this view before a remount, asked for this read within half the current gap.
+      if (!last || last.readAtMs < readAtMs || Date.now() - last.atMs >= gap / 2) {
         readsAsked.set(endsAtMs, { readAtMs, atMs: Date.now() });
         if (sharedCopyBuiltAt() === null) router.refresh();
         else strictReload();
