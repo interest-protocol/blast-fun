@@ -5,9 +5,12 @@ import { committedDisplayPrices } from "@blast/server/modules/launchpad-market/d
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import { openActivitySocket } from "@blast/server/modules/social/activity/hint-runtime.ts";
 import { createLiveSocket } from "../../transport/live-socket.ts";
+import { logLiveSockets } from "../logging.ts";
 import { createBackendHttp } from "../server.ts";
 import { serveBackend, type BackendServerOptions } from "../../transport/server.ts";
 import type { hintsConfig } from "./config.ts";
+
+const LIVE_SOCKET_LOG_MS = 60_000;
 
 export const HINTS_READINESS_DEPENDENCIES = Object.freeze(["quota-redis", "private-replay-redis"]);
 
@@ -63,12 +66,20 @@ export function createHintsServer(
         })
       : undefined;
   const runtime = serveBackend(options, createBackendHttp(options), live);
+  // Operators read fleet socket use from these lines; the cap is BLAST_BACKEND_MAX_HINT_STREAMS.
+  const census =
+    live &&
+    setInterval(
+      () => logLiveSockets({ ...live.stats(), limit: config.maxHintStreams }),
+      LIVE_SOCKET_LOG_MS,
+    ).unref();
   let stopped: Promise<void> | undefined;
   return {
     server: runtime.server,
     readinessDependencies: HINTS_READINESS_DEPENDENCIES,
     drain() {
       homeRank?.stop();
+      clearInterval(census);
       stopped ??= runtime.drain().finally(() => {
         redis.close();
         privateReplayRedis.close();

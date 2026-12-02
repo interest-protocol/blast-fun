@@ -59,17 +59,91 @@ before hints, navigation and quotes; edge hits determine origin demand.
 The backend defaults to 200 connected hint streams per process and permits at
 most 1,024. The existing partner-capacity contract permits at most 32 **API**
 replicas. A separate hints role has its own maximum of 32 replicas and never
-participates in partner reservations. The 200-stream default cannot cover
-10,000 simultaneously subscribed visible tabs within either 32-process role:
-32 × 200 = 6,400. No default or admission cap is changed by this checkpoint.
+participates in partner reservations. Production sets the per-process limit with
+`BLAST_BACKEND_MAX_HINT_STREAMS`, equal to `hints.maxHintStreams` in the fleet
+envelope.
 
 For a selected process stream limit `C`, replica count `R`, and planned maximum
 utilization `U`, require `(R - 1) × C × U >= visibleSubscribedTabs` to reserve one
-process failure, then verify actual routing skew. For illustration, 26 processes
-at 512 and 80% planned utilization cover 10,240 streams after losing one process;
-14 processes at the maximum 1,024 cover 10,649. This is arithmetic, **not** a
-deployment recommendation or proof of memory, CPU, proxy, upstream or database
-capacity.
+process failure, then verify actual routing skew.
+
+### Measured hints process, 2026-12-02
+
+`apps/backend-api/test/live-prices.load.ts` runs one hints live socket and relay
+in a systemd scope with a Render plan's CPU and memory limits, on loopback. Each
+tab follows 20 price coins (one `prices` frame a second) and 2 of 32 pools (one
+lifecycle hint per pool a second). The planned shared Home lane feed is modelled
+as one shared text per tick sent to every socket, closed once 64 KiB is queued:
+a desktop tab gets 6 frames of 16 KiB a second, a phone tab 2. Tabs that stop
+reading connect over a 1,460-byte MSS, like an internet path. All rows ran on the
+starter plan's limits (0.5 CPU, 512 MB); the 1,024 desktop and stuck-tab rows for
+60 s, the 512 and phone rows for 20 s. Run, for example:
+`LOAD_POOL_HZ=1 LOAD_LANE_HZ=6 LOAD_CPU_QUOTA=50% LOAD_MEMORY_MAX=512M bun test/live-prices.load.ts 1024 60`,
+and add `LOAD_SLOW=512` with 512 tabs for the stuck-tab row.
+
+| Tabs | Lane | CPU (one core) | Peak memory | Lag p50 / p95 |
+| ---: | --- | ---: | ---: | ---: |
+| 512 | desktop | 15% | 83 MiB | 21 / 50 ms |
+| 1,024 | desktop | 24% | 128 MiB | 34 / 88 ms |
+| 1,024 | phone | 18% | 119 MiB | 34 / 103 ms |
+| 768 + 256 that stop reading | desktop | 18% | 149 MiB, 28 MiB of it socket buffers | 26 / 64 ms |
+| 512 + 512 that stop reading | desktop | 13% | 190 MiB, 51 MiB of it socket buffers | 20 / 45 ms |
+
+A tab that stops reading is closed once its 64 KiB relay queue fills. That
+queue only grows after the kernel send buffer is full, and the kernel keeps the
+unsent bytes for a while after the close: about 110 KiB per stuck tab at a
+1,460-byte MSS and this feed rate. The buffer follows the segment size and the
+send rate, so it grows if lane frames get bigger or faster: re-measure then. On
+loopback, whose 64 KiB segments make the kernel size the buffer near 2.5 MiB,
+the same test needed over 1 GiB. The hop from Render's proxy to the process is
+not measured. A network card's segments are at most about 9 KiB, which sizes the
+buffer near 384 KiB per stuck tab: 512 stuck tabs would then hold about 192 MiB,
+and the process would peak near 330 MiB, still under the starter plan's 512 MB.
+After deploy, `ss -tmi` on a hints instance shows the real MSS and buffer.
+
+Production stays at **7 hints processes on the starter plan at 512 streams
+each** until real use needs more (Jose, 2026-12-02: no extra spend before the
+need): 6 × 512 × 0.8 = 2,457 streams after one process fails. Grow in this
+order, each step only when `backend.live_sockets` shows the need:
+
+1. Raise `BLAST_BACKEND_MAX_HINT_STREAMS` to 1,024 on the same 7 processes (no
+   cost; measured above): 6 × 1,024 × 0.8 = 4,915 streams after one failure.
+2. Add starter processes: 10,000 tabs needs 14 at 1,024
+   (13 × 1,024 × 0.8 = 10,649), plus the 20-stream legacy reserve.
+
+Each step changes the cap, `hints.replicas`/`hints.maxHintStreams` in
+`BLAST_BACKEND_FLEET_CONFIG` on both services, and the instance count together;
+a cap that differs from the envelope stops new processes at startup. At 1,024 a
+process uses about half its CPU quota and a quarter of its memory, so CPU is
+the tighter bound. If live CPU or memory stays above 70% of the plan, move to a
+larger plan before raising the cap: an OOM kill drops every tab on that process.
+Render autoscaling is not used: it scales on CPU or memory, and a process
+reaches its stream cap at about half its CPU, so it would not add instances when
+sockets run out.
+
+Each hints process logs `backend.live_sockets` once a minute with `sockets`,
+`addresses` and `limit`. Sum the latest line per instance for fleet use; keep
+it under 70% of instances × limit. The count is close, not exact: it includes
+sockets still being admitted and leaves out legacy relay clients.
+
+The sizing above counts stream slots only. Raising the stream cap does not raise
+the per-process topic tables: each process holds at most 64 pool topics and 128
+price coins (`MARKET_STREAM_BUDGET`), and a socket that needs a 65th pool is
+refused 4503 and retries on a new ticket 1–9 s later. Home tabs follow price
+coins from the shared first page, so they fit. Coin-page tabs each add up to 2
+pools: if about 30% of 1,024 tabs are on coin pages, a process can be asked for
+more than 64 distinct pools whenever traffic spreads over many coins. This limit
+predates this sizing and is unmeasured at 10,000 tabs; the topic tables belong to
+the stream relay's own work and are not changed here.
+
+Not measured: losing one process drops all its tabs (up to its cap), which reconnect to the
+others and mint new tickets at once; during a deploy old and new processes
+overlap, so up to twice the reader sockets and Redis clients (14 and 28 at 7 processes) are open together and
+the reader's fan-out doubles for that window.
+
+Loopback has no proxy, TLS or real network; Render's edge and the reader's
+upstream rate are not measured here. Re-run the script when frame sizes or rates
+change, and check `backend.live_sockets` and Render memory after each change.
 
 API processes own database/Redis clients, partner reservations, ordinary work
 and quote workers. A hints-only process owns quota/replay Redis clients and at
@@ -143,7 +217,7 @@ The synthetic test fixture demonstrates 4 API + 26 hints processes at the
 512-stream setting and 80% utilization: 10,240 streams after one hints
 process fails, 56 primary/40 replica clients, 60 quota/replay clients, 30 possible
 infra hint sockets and 8 quote workers before external reserves. This is a
-test of arithmetic, **not a deployment recommendation or measured envelope**.
+test of arithmetic; the deployed fleet is 7 × 512, stated above.
 Hints replicas never multiply SQL pools, quote workers or partner reservations.
 
 This validation cannot discover the actual number of running processes, enforce
