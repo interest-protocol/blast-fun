@@ -25,7 +25,8 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
@@ -134,7 +135,7 @@ function contextualBack(url: string, origin: string | null, fallback: typeof PRE
 
 export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   // Next can render the detail before history commits; read again when it does.
-  const route = usePathname();
+  const route = usePublicPathname();
   const search = useSearchParams();
   const origin = useListOrigin(`${route}?${search?.toString() ?? ""}`);
   const url = useSyncExternalStore(subscribeNavigationUrl, navigationUrl, serverNavigationUrl);

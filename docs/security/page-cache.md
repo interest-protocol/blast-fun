@@ -84,7 +84,14 @@ Saved Home sections or rows live in a cookie, and any query (`?src=`,
 never gets the shared one. Ours: the launch highlights' shuffle seed is drawn
 once per rebuild, so visitors of one copy share an order and the next copy
 draws a new one (a seed drawn in the browser would reorder the bar after
-first paint).
+first paint). A twin read that answers "missing" (404) for a shown section is
+refused like a failure, so no copy is stored without that section's seed. An
+empty Trending list that answers 200 is stored, as the strict page shows it.
+
+A twin is prerendered at its twin path while the browser hydrates at the
+public path, so components read the address through `usePublicPathname`, which
+maps a twin back to its public path; `usePathname` would render a different
+shell on each side. A test refuses `usePathname` anywhere else in the app.
 
 A stored copy can be up to `revalidate` seconds old, and older for the first
 visitor after a quiet spell. The live numbers on it refetch at once after
@@ -140,10 +147,12 @@ What each kind of coin reads live after load:
 | Sale with a pool | pool stream | `coin_stats`, Home's read | Home's read | rule 3 |
 | Graduated | pool stream | `coin_stats`, then Home's read | Home's read | n/a |
 
-Home's Discover list and `/bonding`'s featured curves mark their seeds. Each
-re-reads an old seed once on load: Home's Discover list when its seed is over
-60 s old (a strict Home load does not make this read), the featured curves
-because their seed is past its 15 s stale time. The `/bonding` twin passes no
+Every seeded section marks its seed: Home's Discover list, launch highlights,
+PnL leaderboard and posts, and `/bonding`'s featured curves. Each re-reads an
+old seed once on load: Home's Discover list and posts when their seed is over
+60 s old (a strict Home load does not make these reads), the highlights,
+leaderboard and featured curves because their seed is past its stale time
+(10 to 15 s). The `/bonding` twin passes no
 catalogue seed, so its catalogue is read in the browser as before.
 
 Still read only at render, to fix before the coin and presale families turn

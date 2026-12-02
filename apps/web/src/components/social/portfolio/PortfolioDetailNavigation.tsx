@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { portfolioPath, portfolioTabs } from "#web/components/blast-ui/portfolio-navigation.ts";
@@ -9,7 +9,7 @@ import styles from "./Portfolio.module.css";
 
 /** A public vesting keeps its parent category available without duplicating the portfolio summary. */
 export function PortfolioDetailNavigation() {
-  const route = usePathname() ?? "";
+  const route = usePublicPathname();
   const origin = useListOrigin(route);
   const claimsPath = portfolioPath("claims");
   const fromPortfolio = origin && new URL(origin).pathname === claimsPath;

@@ -91,3 +91,11 @@ test("every twin route is built with no request and reads the backend only throu
     }
   }
 });
+
+test("components read the visitor's address, never a twin path, so a stored copy hydrates without a mismatch", () => {
+  const srcRoot = new URL("../../", import.meta.url);
+  const readers = globSync("**/*.{ts,tsx}", { cwd: srcRoot }).filter((file) => !/\.test\.tsx?$/.test(file) && !file.endsWith("use-public-pathname.ts"));
+  for (const file of readers) {
+    assert.doesNotMatch(readFileSync(new URL(file, srcRoot), "utf8"), /\busePathname\b/, `${file}: use usePublicPathname`);
+  }
+});

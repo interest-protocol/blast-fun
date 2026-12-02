@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -81,7 +82,7 @@ export function useWatchStar(presale: StarTarget): Readonly<{ on: boolean; pendi
   const snapshot = useWatchlistSnapshot();
   const run = useShellActions();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const toast = useToast();
   const on = snapshot.ids.has(presale.presale_id);
   const toggle = useCallback(() => {

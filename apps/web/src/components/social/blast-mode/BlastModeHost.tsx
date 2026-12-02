@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 
 import type { PanelSetup } from "@blast/core/modules/social/blast-workspace/setup.ts";
 import { WorkspacePending } from "./workspace/WorkspacePending";
@@ -174,7 +174,7 @@ export function BlastModeHost({
   onRetryOwner?: () => void;
   getAccessToken?: import("../social-fetch").AccessTokenSource;
 }>) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const previousPath = useRef(pathname);
   const state = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const selected = useEntryOwner(state, accountState);

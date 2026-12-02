@@ -28,7 +28,10 @@ export async function readSharedHome() {
     curves: () => readSharedBondingHero().then((seed) => (seed?.answer.section.state === "unavailable" ? null : seed)),
   }, state, HOME_SECTIONS_DEFAULT, HOME_ROWS_DEFAULT, (read) => failed.push(read));
   const [coins, traders, posts] = await Promise.all([home.coins, home.traders, home.posts]);
-  if (coins === null && !failed.includes("discover")) failed.push("discover");
+  // A missing answer (404) stores no seed, so every visitor of the copy would read it again: refuse it too.
+  for (const [read, value] of [["discover", coins], ["traders", traders], ["posts", posts]] as const) {
+    if (value === null && !failed.includes(read)) failed.push(read);
+  }
   return {
     ...home, coins, traders, posts,
     state, sections: HOME_SECTIONS_DEFAULT, rows: HOME_ROWS_DEFAULT,

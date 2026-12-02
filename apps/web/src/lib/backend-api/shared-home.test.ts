@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 const fixture = "blast.test.sharedHome";
-const state = { reads: [] as { path: string; headers: number; relay: string }[], failing: new Set<string>() };
+const state = { reads: [] as { path: string; headers: number; relay: string }[], failing: new Set<string>(), missing: new Set<string>() };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -24,6 +24,7 @@ test("the shared Home copy reads the default view with no visitor, waits for eve
           const headers = [...(await dependencies.headers()).keys()].length;
           state.reads.push({ path: path.split("?")[0], headers, relay: dependencies.relay.name });
           if (state.failing.has(path.split("?")[0])) return new Response(null, { status: 503 });
+          if (state.missing.has(path.split("?")[0])) return new Response(null, { status: 404 });
           if (path.startsWith("/api/social/home?")) return Response.json({ coins: [] });
           if (path === "/api/social/feed") return Response.json({ items: [] });
           return Response.json({ traders: [] });
@@ -53,6 +54,11 @@ test("the shared Home copy reads the default view with no visitor, waits for eve
 
     state.failing.add("/api/social/home");
     assert.deepEqual((await readSharedHome()).failed, ["discover"]);
+    state.failing.clear();
+
+    // A 404 answers null: the copy would hold no seed for that section, so it is refused as well.
+    state.missing.add("/api/social/home/traders");
+    assert.deepEqual((await readSharedHome()).failed, ["traders"]);
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
@@ -136,7 +136,7 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
   return {
     signedIn,
     sessionPending,
-    signInHref: signInHref(usePathname()),
+    signInHref: signInHref(usePublicPathname()),
     openSignIn: (event) => {
       if (sessionPending) { event.preventDefault(); return; }
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

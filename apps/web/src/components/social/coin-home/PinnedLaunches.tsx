@@ -72,12 +72,14 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, presales: seededPre
     ...curveRows.map((row) => ({ id: `curve:${row.launchId}`, row })),
   ], seed, (slide) => slide.id);
   const presalesPending = !presales.data || presales.isError || presales.isStale;
+  // Still a server seed: an old shared copy holds these numbers until the live reads (shared-copy.ts).
+  const seeded = (seededPresales !== null && presales.dataUpdatedAt === nowMs) || (seededCurves?.answer !== undefined && curves.dataUpdatedAt === (seededCurves.nowMs ?? nowMs));
   const fundingAsOf = presales.data?.asOfMs;
   const fundingTiming = { pending: presalesPending || fundingAsOf === undefined, asOf: fundingAsOf };
   const waiting = closestPending || presalesPending || curvesPending;
   if (slides.length === 0) return waiting ? <template data-timing-state="pending" /> : null;
   return (
-    <section aria-label="Launch highlights" className={`${carousel.catalogFeatured} ${styles.bar}`}>
+    <section aria-label="Launch highlights" data-seed={seeded || undefined} className={`${carousel.catalogFeatured} ${styles.bar}`}>
       <FeaturedCarousel kind="launches">
         {slides.map((slide) => {
           if ("sale" in slide) {

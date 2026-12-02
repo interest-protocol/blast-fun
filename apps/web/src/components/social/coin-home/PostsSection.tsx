@@ -79,8 +79,9 @@ function WorkspacePostRow({ item, summary, nowMs, onRead, assetAction }: Readonl
 }
 
 /** Public posts (the Main board's Posts): Author · Post · Coin · Time in the section's table card, with the shared footer. */
-export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedPage | null; nowMs: number }>) {
-  const query = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, initial), select: viewOf }, useAppQueryClient());
+export function PostsSection({ initial, seededAt, nowMs }: Readonly<{ initial: SocialFeedPage | null; seededAt: number; nowMs: number }>) {
+  const query = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, initial, seededAt), select: viewOf }, useAppQueryClient());
+  const seeded = initial !== null && query.dataUpdatedAt === seededAt;
   const items = query.data?.items ?? [];
   const pagination = useTablePagination("posts", items.length, "feed", query.hasNextPage);
   const turn = useRef(0);
@@ -99,7 +100,7 @@ export function PostsSection({ initial, nowMs }: Readonly<{ initial: SocialFeedP
     {query.isError ? <p className={styles.marketNotice} role="alert">Posts couldn’t load. Showing the previous result. <Button onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} size="xs">Retry</Button></p> : null}
     {items.length === 0 ? <EmptyState listEmpty title="No posts yet" /> : <>
       <div aria-hidden="true" className={clsx(styles.listHead, styles.postCols)}><span>Author</span><span>Post</span><span className={styles.postCoin}>Coin</span><span className={styles.hEnd}>Time</span></div>
-      <ol aria-label="Posts" aria-busy={query.isFetching || undefined} className={styles.list}>{items.slice(pagination.start, pagination.start + pagination.rows).map(item => <PostRow item={item} nowMs={nowMs} key={item.entry_id} />)}</ol>
+      <ol aria-label="Posts" aria-busy={query.isFetching || undefined} data-seed={seeded || undefined} className={styles.list}>{items.slice(pagination.start, pagination.start + pagination.rows).map(item => <PostRow item={item} nowMs={nowMs} key={item.entry_id} />)}</ol>
     </>}
     {items.length > 0 ? <TableFooter pending={query.isFetching} what="posts" {...pagination} onPage={page => void onPage(page)} /> : null}
   </TableCard>;

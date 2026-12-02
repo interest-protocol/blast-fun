@@ -1,7 +1,8 @@
 "use client";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
-import { useParams, usePathname } from "next/navigation";
+import { useParams } from "next/navigation";
+import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
 import { BackBar } from "./BackBar";
 import { ConnectionTabs } from "./ConnectionTabs";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -23,7 +24,7 @@ export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{
 }
 
 export function ConnectionsLoading() {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const params = useParams<{ callsign: string }>();
   const callsign = params?.callsign ?? "";
   const tab = pathname?.endsWith("/following") ? "following" : "followers";
