@@ -4,9 +4,7 @@ import test from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CREATE_MENU_PRESALE_LINE } from "#web/components/blast-ui/CreateMenu.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
-import { createMenuPlacement } from "#web/components/blast-ui/create-menu-model.ts";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
@@ -439,15 +437,6 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.equal(rows(start)["Closes"], utc(start + draft.days * DAY));
 });
 
-test("UI-20: Create opens below the header plus and above the mobile bottom action", () => {
-  assert.deepEqual(createMenuPlacement(), {
-    side: "bottom", align: "end", sideOffset: 8, avoid: "shift", originX: "calc(100% - var(--anchor-width, 0px) / 2)",
-  });
-  assert.deepEqual(createMenuPlacement("mobile"), {
-    side: "top", align: "center", sideOffset: 8, avoid: "shift", originX: "50%",
-  });
-});
-
 test("UI-20: the creator's own fee row shows the Blast wallet, else Slush, else any linked wallet", () => {
   const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
   assert.equal(selfAddressOf(account([{ address: addr("e1"), kind: "external", linked_at_ms: 1 }, { address: addr("51"), kind: "slush", linked_at_ms: 2 }])), addr("51"));
@@ -763,12 +752,6 @@ test("R3-42: with no SUI price the picker offers USDC only, and a SUI draft alwa
   const staticCurrency = view(ready({ draft: filledSample(), quotes: [CREATE_QUOTE_TYPE], step: "raise" }));
   assert.match(staticCurrency, /<span aria-label="Raised in USDC"/);
   assert.doesNotMatch(staticCurrency, /Raised in USDC\. Change|data-cr-quote|role="radiogroup"/);
-});
-
-test("R3-42-AC-6: the Create menu's Presale line is the gate's", () => {
-  assert.equal(CREATE_MENU_PRESALE_LINE, "Raise SUI or USDC at a set price. The pool launches when it fills.");
-  const source = readFileSync(new URL("../../blast-ui/CreateMenu.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /Raise USDC at a set price/);
 });
 
 

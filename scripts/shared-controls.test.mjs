@@ -41,7 +41,7 @@ test('workspace disclosures use the shared chevron including aliased imports', (
 });
 
 test('select and disclosure geometry cannot be bypassed elsewhere in the website', () => {
-  const file = 'apps/web/src/components/blast-ui/MoreNavigation.tsx';
+  const file = 'apps/web/src/components/blast-ui/AccountBalance.tsx';
   assert.equal(lint('const x = <select />', file).at(0)?.messageId, 'native');
   assert.equal(lint('import {ChevIcon as Arrow} from "../profile/icons"; const x = <button aria-expanded={false}><span>More<Arrow /></span></button>', file).some(message => message.messageId === 'disclosure'), true);
   assert.equal(lint('const x = <DisclosureButton leadingIcon={<DotsIcon />}>More</DisclosureButton>', file).length, 0);

@@ -3,7 +3,7 @@
 import { AudioMenu } from "./AudioMenu.tsx";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import clsx from "clsx";
-import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { Button, ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -15,13 +15,10 @@ import { ServiceStatus } from "./ServiceStatus";
 import { RailLinks } from "./RailLinks";
 import styles from "./AppShell.module.css";
 import { BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
-import { CreateMenu } from "./CreateMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { MoreNavigation } from "./MoreNavigation";
 import {
   BellIcon,
   PencilIcon,
-  CurveIcon,
   HelmetMark,
   HomeIcon,
   PanelLeftIcon,
@@ -30,15 +27,14 @@ import {
   PlusIcon,
   SearchIcon,
   SwapIcon,
-  TicketIcon,
+  UserIcon,
 } from "./Icons";
-import type { CreateMenuPayload } from "./menu-placement.ts";
 import { MissingPageProvider } from "./shell-missing-page";
-import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, PORTFOLIO_PATH, PRESALES_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { CoinPageWalletContext } from "./CoinPageWallet";
-import { AccountBalance } from "./AccountBalance";
+import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
 import { nextTheme } from "./prefs";
 import { ShellActionsProvider, useShellActions } from "./shell-actions";
@@ -71,6 +67,8 @@ export type AppShellProps = Readonly<{
   onRetryAccount?: () => void;
   onRetryPortfolio?: () => void;
   onSoundToggle?: (enabled: boolean) => void;
+  /** The cross-chain bridge is on: the wallet offers Bridge beside Deposit and Withdraw. */
+  bridge?: boolean;
   /** Where "Sign in" goes without a sign-in sheet: `/sign-in?next=…`. */
   signInHref: string;
   /** Ends the session; the page stays and reads as a visitor's. */
@@ -172,6 +170,7 @@ function ShellFrame({
   onRetryAccount,
   onRetryPortfolio,
   onSoundToggle,
+  bridge = false,
   signInHref,
   onSignOut,
   portfolio,
@@ -205,7 +204,6 @@ function ShellFrame({
   const toast = useToast();
   // Detached menu triggers share their shell handles.
   const accountMenu = useMenuHandle<undefined>();
-  const createMenu = useMenuHandle<CreateMenuPayload>();
   const home = homeOverride ?? isHomePath(pathname);
   const transitionName = pageTransitionName(pathname, home);
   const transitionProps = "ViewTransition" in React ? { name: transitionName, default: "blast-route", update: "none" } : {};
@@ -241,7 +239,11 @@ function ShellFrame({
   };
 
   const account = signedIn && !viewerLoading ? viewer : null;
-  const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, onFund: runOr("openFund") };
+  const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
+  const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
+  const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!signedIn && !viewerLoading) signIn(event);
+  };
 
   return (
     <>
@@ -253,18 +255,7 @@ function ShellFrame({
             <SwapIcon />
             <span>Swap</span>
           </button>
-          <LaunchDestinations current={current} />
           <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
-          <BlastMenuTrigger
-            aria-label="Create"
-            className={clsx(styles.navItem, styles.railCreate)}
-            data-create-action=""
-            handle={createMenu}
-            payload="rail"
-          >
-            <PlusIcon />
-            <span>Create</span>
-          </BlastMenuTrigger>
           <div className={styles.railSpacer} />
           <div className={styles.railFooter}>
             <Button aria-haspopup="dialog" className={styles.navItem} onClick={() => setFeedbackOpen(true)} variant="nav">
@@ -283,12 +274,11 @@ function ShellFrame({
           </Link>
           <span className={styles.topbarTools}>
             <ServiceStatus mobile />
-            <IconButton aria-keyshortcuts="/" aria-label="Search" className={styles.topbarTool} onClick={runOr("openSearch")} size="chip" title="Search (/)">
+            <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
             <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />
           </span>
-          {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
           <NotificationsIconLink
             count={unreadCount}
             subscribeArrivals={subscribeNotificationArrivals}
@@ -296,15 +286,11 @@ function ShellFrame({
             href={notificationsHref}
             onAction={runOr("openNotifications")}
           />
-          <BlastMenuTrigger
-            aria-label="Create"
-            className={clsx("icon-btn", styles.createAction)}
-            data-create-action=""
-            handle={createMenu}
-            title="Create"
-          >
+          {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
+          <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
             <PlusIcon />
-          </BlastMenuTrigger>
+            Launch
+          </ButtonLink>
           <TopbarAccount
             handle={accountMenu}
             loading={viewerLoading}
@@ -339,13 +325,24 @@ function ShellFrame({
             <SwapIcon />
             Swap
           </button>
-          <LaunchDestinations current={current} mobile />
-          <MoreNavigation createMenu={createMenu} key={pathname} onFeedback={() => setFeedbackOpen(true)} />
+          <Link aria-current={current === "launch" ? "page" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
+            <span aria-hidden="true"><PlusIcon /></span>
+            Launch
+          </Link>
+          <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={runOr("openSearch")} type="button">
+            <SearchIcon />
+            Search
+          </button>
+          <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={ownProfile} onClick={profileTab} prefetch={false}>
+            <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>
+            Profile
+          </Link>
         </nav>
       </div>
       <AccountMenu
         handle={accountMenu}
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
+        onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
         onProfile={() => router.push(ownProfile)}
         onSettings={() => router.push(SETTINGS_PATH)}
@@ -355,44 +352,21 @@ function ShellFrame({
       >
         {accountMenuItems?.(() => accountMenu.close())}
       </AccountMenu>
-      <CreateMenu handle={createMenu} />
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
     </>
   );
 }
 
-function LaunchDestinations({ current, mobile = false }: Readonly<{ current: ShellNavKey | null; mobile?: boolean }>) {
-  const Item = mobile ? TabItem : RailItem;
-  return (
-    <>
-      <Item current={current} href={BONDING_PATH} icon={<CurveIcon />} item="bonding" label="Bonding" />
-      <Item current={current} href={PRESALES_PATH} icon={<TicketIcon />} item="presales" label="Presales" />
-    </>
-  );
-}
-
 type WalletSize = Extract<ControlSize, "chip" | "sm">;
 
-function ShellWallet({ pathname, hidden, portfolio, onRetry, onFund, size, available = true, pending = false }: Readonly<{
-  available?: boolean; pending?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; onFund: () => void; size: WalletSize;
+function ShellWallet({ pathname, hidden, portfolio, onRetry, actions, size, available = true, pending = false }: Readonly<{
+  available?: boolean; pending?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions: WalletActions; size: WalletSize;
 }>) {
   if ((!available && !pending) || pageHasWalletActions(pathname)) return null;
   if (size === "sm" && !pathname?.startsWith("/coin/")) return null;
-  const controls = <>
-    <AccountBalance hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} />
-    <FundButton onFund={onFund} size={size} />
-  </>;
+  const controls = <AccountBalance actions={actions} hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} />;
   return size === "sm" ? <span className={styles.pageWallet} inert={pending || undefined}>{controls}</span> : controls;
-}
-
-/** The bar's Fund: neutral like the rest of the chrome, so each page keeps its own one pink action (2026-11-14). */
-function FundButton({ onFund, size }: Readonly<{ onFund: () => void; size: WalletSize }>) {
-  return (
-    <Button className={styles.deposit} onClick={onFund} size={size} variant="secondary">
-      Fund
-    </Button>
-  );
 }
 
 /** The brand mark: the Blast helmet, decorative beside the wordmark (owner, 2026-10-29: always the helmet, never the bolt). */

@@ -1,4 +1,4 @@
-/** Where the menu opens against its trigger (base-ui's positioner, set to the gate's `openMenu`/`openCreateMenu`). */
+/** Where the menu opens against its trigger (base-ui's positioner, set to the gate's `openMenu`). */
 export type BlastMenuPlacement = Readonly<{
   side: "top" | "bottom" | "right";
   align: "start" | "center" | "end";
@@ -10,8 +10,6 @@ export type BlastMenuPlacement = Readonly<{
   /** Where along its top or bottom edge it grows from (the gate's `--ox`). */
   originX: string;
 }>;
-
-export type CreateMenuPayload = "mobile" | "rail" | undefined;
 
 /**
  * Where the account menu opens (the gate's `openMenu`): below the top bar's

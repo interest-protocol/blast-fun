@@ -28,7 +28,7 @@ for (const navigation of ["Primary", "Tabs"]) {
 
     await act(async () => root.render(
       <AppRouterContext value={router as never}>
-        <PathnameContext value="/presale">
+        <PathnameContext value="/portfolio">
           <AppShell
             overlays={<FixtureCoinsHost />}
             portfolio={{ status: "unavailable" }}
@@ -36,7 +36,7 @@ for (const navigation of ["Primary", "Tabs"]) {
             signedIn={false}
             viewer={null}
           >
-            <p>Presales page</p>
+            <p>Portfolio page</p>
           </AppShell>
         </PathnameContext>
       </AppRouterContext>,
@@ -49,7 +49,7 @@ for (const navigation of ["Primary", "Tabs"]) {
     assert.ok(dialog.querySelector('[aria-label="Change sell token (USDC)"]'));
     assert.ok(dialog.querySelector('[aria-label="Change receive token (SUI)"]'));
     assert.ok(dialog.querySelector("[data-trade]"));
-    assert.equal(container.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.textContent, "Presales");
+    assert.equal(container.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.textContent, "Portfolio");
     assert.equal(push.mock.callCount(), 0);
     assert.equal(router.replace.mock.callCount(), 0);
 
@@ -58,6 +58,6 @@ for (const navigation of ["Primary", "Tabs"]) {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
     assert.equal(document.querySelector('[role="dialog"][aria-modal="true"]'), null);
     assert.equal(document.activeElement, trigger);
-    assert.match(container.textContent ?? "", /Presales page/);
+    assert.match(container.textContent ?? "", /Portfolio page/);
   });
 }

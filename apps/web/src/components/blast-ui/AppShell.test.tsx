@@ -42,10 +42,9 @@ test("the rail lists primary destinations directly; Search and one Audio menu sh
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf('class="railSpacer"'));
   assert.match(rail, /<a aria-label="Blast home"[^>]*href="\/"/);
   assert.deepEqual([...rail.matchAll(/title="([^"]+)"/g)].map((match) => match[1]), ["Collapse"]);
-  for (const label of ["Home", "Swap", "Bonding", "Presales", "Portfolio", "Create"]) {
-    assert.ok(rail.includes(`>${label}<`));
-  }
-  assert.doesNotMatch(rail, /aria-label="More"|href="\/competitions"/);
+  const document0 = new JSDOM(rail).window.document;
+  assert.deepEqual([...document0.querySelectorAll(".navItem span")].map((label) => label.textContent), ["Home", "Swap", "Portfolio"]);
+  assert.doesNotMatch(rail, /aria-label="More"|href="\/competitions"|href="\/presale"|href="\/bonding"|Create/);
   assert.match(rail, /<a aria-current="page" class="navItem" href="\/">/);
   assert.match(rail, /<button(?=[^>]*aria-haspopup="dialog")(?=[^>]*aria-label="Swap")(?=[^>]*class="navItem")[^>]*><svg[^>]*>.*?<\/svg><span>Swap<\/span><\/button>/s);
   assert.doesNotMatch(rail, /<kbd>/, "no key hints in the rail");
@@ -59,7 +58,6 @@ test("the rail lists primary destinations directly; Search and one Audio menu sh
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
-  assert.match(rail, /<button(?=[^>]*aria-label="Create")(?=[^>]*aria-haspopup="menu")(?=[^>]*class="navItem railCreate")[^>]*><svg[^>]*>.*?<\/svg><span>Create<\/span><\/button>/s);
   assert.match(rail, /class="navItem" href="\/portfolio">/);
   assert.ok(!rail.includes('title="Profile"') && !rail.includes('title="Settings"'), "Profile and Settings left the rail");
   assert.ok(!rail.includes("Notifications"));
@@ -67,16 +65,16 @@ test("the rail lists primary destinations directly; Search and one Audio menu sh
   assert.match(rail, /<button aria-expanded="true" aria-label="Collapse sidebar"[^>]*class="button iconButton railToggle"[^>]*data-ui-size="chip" data-ui-variant="ghost"/);
 });
 
-test("the account bar groups portfolio value before Fund, then notifications and account", () => {
+test("the account bar puts the bell, then the wallet pill, Launch and the account", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
-  assert.ok(!rail.includes("data-nav-bal") && !rail.includes("Fund"));
+  assert.ok(!rail.includes("data-nav-bal"));
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
-  assert.ok(bar.indexOf("data-nav-bal") < bar.indexOf("Fund") && bar.indexOf("Fund") < bar.indexOf("Notifications") && bar.indexOf("Notifications") < bar.indexOf("Account menu"));
-  // Persistent chrome stays neutral: each page keeps its own one pink primary.
-  assert.match(bar, /<button type="button" class="button deposit" data-ui-button="" data-ui-size="chip" data-ui-variant="secondary">Fund<\/button>/);
+  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf(">Launch<") && bar.indexOf(">Launch<") < bar.indexOf("Account menu"));
+  assert.match(bar, /<a(?=[^>]*class="button launchAction")(?=[^>]*data-ui-variant="primary")(?=[^>]*href="\/launch")[^>]*><svg[^>]*>.*?<\/svg>Launch<\/a>/s);
+  assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
   for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
     assert.equal(new JSDOM(shell({}, pathname)).window.document.querySelector("main .pageWallet"), null);
@@ -84,7 +82,7 @@ test("the account bar groups portfolio value before Fund, then notifications and
   const coin = at("/coin/0x1", <AppShell portfolio={READY} signInHref="/sign-in" signedIn viewer={KAI}><div><a href="/bonding">Back</a><CoinPageWallet /></div><h1>Coin detail</h1></AppShell>);
   const coinMain = new JSDOM(coin).window.document.querySelector("main")!;
   const coinWallet = coinMain.querySelector(".pageWallet")!;
-  assert.match(coinWallet.textContent!, /\$4,760\.34.*Fund/);
+  assert.match(coinWallet.textContent!, /\$4,760\.34/);
   assert.equal(coinWallet.previousElementSibling?.textContent, "Back");
   assert.equal(coinMain.querySelectorAll(".pageWallet").length, 1);
   assert.ok(!bar.includes('USD') && !bar.includes('today'));
@@ -101,7 +99,7 @@ test("balance loading, unavailable and zero states retain the amount control wit
   for (const portfolio of [{ status: "loading" }, { status: "unavailable" }, { status: "ready", summary: { total_usd: 0, today: null } }] as const) {
     const html = shell({ portfolio });
     const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-    assert.match(bar, />Fund<\/button>/);
+    assert.match(bar, /class="button accountBalance"/);
     assert.doesNotMatch(bar, /Total balance/);
     if (portfolio.status === "loading") {
       assert.match(bar, /Portfolio value, Loading…/);
@@ -132,32 +130,13 @@ test("one notification bell in the account bar exposes unread state and retains 
   }
 });
 
-test("Presales and Bonding have distinct links, icons, and current states in both menus", () => {
-  const document = new JSDOM(shell({}, "/bonding")).window.document;
-  for (const name of ["Primary", "Tabs"]) {
-    const nav = document.querySelector(`nav[aria-label="${name}"]`)!;
-    const presales = nav.querySelector('a[href="/presale"]')!;
-    const bonding = nav.querySelector('a[href="/bonding"]')!;
-
-    assert.equal(presales.textContent, "Presales");
-    assert.equal(bonding.textContent, "Bonding");
-    assert.equal(presales.getAttribute("aria-current"), null);
-    assert.equal(bonding.getAttribute("aria-current"), "page");
-    assert.ok(presales.querySelector('svg[aria-hidden="true"]'));
-    assert.ok(bonding.querySelector('svg[aria-hidden="true"]'));
-    assert.notEqual(presales.querySelector("svg")!.innerHTML, bonding.querySelector("svg")!.innerHTML);
-  }
-
-
-});
-
 test("signed in: the account menu has one trigger, the top bar's avatar, where a visitor sees Sign in", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   assert.equal(document.querySelectorAll('button[aria-label="Account menu"]').length, 1);
   assert.ok(document.querySelector('header button.topbarAvatar[aria-label="Account menu"]'));
   assert.equal(document.querySelector('nav[aria-label="Primary"] [aria-label="Account menu"]'), null);
-  assert.match(html, /class="button deposit"/);
+  assert.match(html, /class="button accountBalance"/);
   assert.ok(!html.includes(">Sign in<"));
   const visitor = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
   assert.equal(visitor.querySelector('[aria-label="Account menu"]'), null);
@@ -182,7 +161,7 @@ test("visitors get one Sign in and no private balance; session loading never fla
   assert.match(html, /class="btn btn-ink topbarSignin" href="\/sign-in\?next=%2F">Sign in<\/a>/);
   assert.equal([...html.matchAll(/>Sign in</g)].length, 1);
   assert.doesNotMatch(html, /Sign in to see your wallet|class="accountMessage"/);
-  assert.ok(!html.includes('data-nav-bal') && !html.includes('Fund'));
+  assert.ok(!html.includes('data-nav-bal'));
   for (const props of [{ signedIn: true, viewer: null }, { signedIn: false, viewer: null, viewerLoading: true }]) {
     const loading = shell(props);
     assert.ok(!loading.includes('>Sign in<') && !loading.includes('data-nav-bal'));
@@ -195,8 +174,9 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       const html = shell({ signedIn, viewer, viewerLoading: true });
       const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
-      assert.doesNotMatch(bar, /Fund|balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
-      assert.equal([...bar.matchAll(/<button/g)].length, 4, "The shell renders Search, Audio, Notifications and Create");
+      assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
+      assert.equal([...bar.matchAll(/<button/g)].length, 3, "The shell renders Search, Audio and Notifications");
+      assert.match(bar, />Launch<\/a>/);
     }
   }
 });
@@ -217,25 +197,27 @@ test("UI-01: Home's right column has its header and the collapse/expand pair; ot
   assert.ok(!settings.includes("Collapse trending coins"));
 });
 
-test("the phone bar keeps five controls with Swap second and profile available in the account menu", () => {
+test("the phone bar is Home, Swap, a raised Launch, Search and Profile", () => {
   const tabsOf = (html: string) => html.slice(html.indexOf('<nav aria-label="Tabs"'), html.indexOf('</nav>', html.indexOf('<nav aria-label="Tabs"')));
-  const tabs = tabsOf(shell({}, "/settings"));
-  const nav = new JSDOM(tabs).window.document.querySelector('nav[aria-label="Tabs"]')!;
-  const controls = [...nav.querySelectorAll("a, button")].filter((control) => !control.closest("[inert]"));
-  assert.deepEqual(controls.map((control) => control.getAttribute("aria-label") ?? control.textContent), ["Home", "Swap", "Bonding", "Presales", "More"]);
-  assert.ok(nav.querySelector('[inert] button[aria-haspopup="menu"]')?.textContent === "Create");
-  assert.match(tabs, /aria-hidden="true" inert=""/);
+  const navOf = (html: string) => new JSDOM(tabsOf(html)).window.document.querySelector('nav[aria-label="Tabs"]')!;
+  const nav = navOf(shell({}, "/settings"));
+  const controls = [...nav.querySelectorAll("a, button")];
+  assert.deepEqual(controls.map((control) => control.getAttribute("aria-label") ?? control.textContent), ["Home", "Swap", "Launch", "Search", "Your profile"]);
+  assert.deepEqual(controls.map((control) => control.textContent), ["Home", "Swap", "Launch", "Search", "Profile"]);
+  const launch = nav.querySelector("a.tabLaunch")!;
+  assert.equal(launch.getAttribute("href"), "/launch");
+  assert.ok(launch.querySelector('span[aria-hidden="true"] svg'));
+  assert.equal(nav.querySelector('button[aria-label="Search"]')?.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(nav.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/@kaimoreno");
+  assert.equal(nav.querySelector('a[aria-label="Your profile"]')?.getAttribute("aria-current"), "page", "Settings belongs to Profile");
+  assert.ok(nav.querySelector('a[aria-label="Your profile"] .tabAvatar .av'), "a signed-in profile tab shows the avatar");
+  assert.doesNotMatch(tabsOf(shell()), /More|Bonding|Presales|href="\/presale"/);
+  assert.equal(navOf(shell({}, "/launch")).querySelector("a.tabLaunch")?.getAttribute("aria-current"), "page");
+  assert.equal(navOf(shell({}, "/bonding")).querySelector('a[href="/"]')?.getAttribute("aria-current"), "page", "coin lists belong to Home");
+  const visitor = navOf(shell({ signedIn: false, viewer: null }));
+  assert.equal(visitor.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/sign-in?next=%2F");
+  assert.ok(visitor.querySelector('a[aria-label="Your profile"] .tabAvatar svg'));
   assert.doesNotMatch(shell().slice(shell().indexOf("<header"), shell().indexOf("</header>")), /aria-label="More"/);
-  assert.doesNotMatch(tabs, /aria-current="page"|Profile/);
-  assert.match(shell({}, "/settings"), /aria-label="Account menu"/);
-  assert.ok(!tabs.includes("Settings") && !tabs.includes('href="/settings"'));
-  assert.match(tabsOf(shell({}, "/portfolio")), /<a aria-current="page"[^>]*href="\/portfolio">/);
-  assert.equal(new JSDOM(tabsOf(shell({}, "/portfolio"))).window.document.querySelector('button[aria-label="More"]')?.getAttribute("data-current"), "true");
-  assert.match(tabsOf(shell({}, "/presale")), /<a aria-current="page" href="\/presale">/);
-  assert.doesNotMatch(tabsOf(shell({}, "/@kaimoreno")), /aria-current="page"/);
-  for (const props of [{ signedIn: false, viewer: null }, { signedIn: false, viewer: null, viewerLoading: true }]) {
-    assert.match(tabsOf(shell(props)), /aria-label="Swap"/);
-  }
 });
 
 test("an account failure or missing signed-in account offers retry without an onboarding step", () => {
@@ -247,25 +229,6 @@ test("an account failure or missing signed-in account offers retry without an on
   assert.match(missing, />Try again<\/button>/);
   assert.doesNotMatch(missing, /Loading profile|>Sign in<|Set up/);
 });
-
-test("UI-20: an accessible icon-only Create action precedes the profile and opens the existing menu", () => {
-  const html = shell();
-  const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-  assert.match(bar, /<button[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-label="Create"[^>]*class="icon-btn createAction"[^>]*><svg[^>]*>.*?<\/svg><\/button><button[^>]*class="topbarAvatar"/s);
-  assert.equal([...html.matchAll(/title="Create"/g)].length, 1);
-  assert.doesNotMatch(html, /createFab/);
-  for (const path of ["/create", "/presale/0x1", "/portfolio", "/settings"]) {
-    const html = shell({}, path);
-    assert.equal([...html.matchAll(/<button(?=[^>]*data-create-action="")[^>]*>/g)].length, 2);
-    assert.doesNotMatch(html, /<button(?=[^>]*data-create-action="")(?=[^>]*hidden="")[^>]*>/);
-  }
-  assert.ok(!html.includes('role="menu"') && !html.includes("blast-create-menu") && !html.includes("blast-account-menu"));
-  assert.doesNotMatch(html, / style="/, "no inline style reaches the server's HTML (ui-libraries §2.1)");
-  // A visitor sees Create too (the design's GATED list: it asks to sign in).
-  assert.match(shell({ signedIn: false, viewer: null }), /title="Create"/);
-});
-
-
 
 test("UI-01 (OA-8): the shell's viewer from `me`: verified means X is linked", () => {
   const me = { account_id: "a1", callsign: "kai", display_name: "Kai", avatar_url: null, verified: true };

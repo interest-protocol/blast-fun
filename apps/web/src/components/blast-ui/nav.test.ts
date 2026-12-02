@@ -6,8 +6,11 @@ import { isHomePath, PORTFOLIO_PATH, profileCallsignOf, profilePath, shellNavKey
 test("UI-01: the current rail item, from the browser's path or the server's rewrite target", () => {
   assert.equal(shellNavKeyFor("/", null), "home");
   assert.equal(shellNavKeyFor("/feed", null), "home");
-  assert.equal(shellNavKeyFor("/presale", null), "presales");
-  assert.equal(shellNavKeyFor("/presale/0xabc", null), "presales");
+  // V2: Launch is its own item; coins and their list belong to Home; presales have no item.
+  assert.equal(shellNavKeyFor("/launch", null), "launch");
+  assert.equal(shellNavKeyFor("/bonding", null), "home");
+  assert.equal(shellNavKeyFor("/coin/0xabc", null), "home");
+  assert.equal(shellNavKeyFor("/presale", null), null);
   // OA-41 (R3-73): Portfolio is an item; Settings is not, and on it Profile is current (the gate's `curKey`).
   assert.equal(shellNavKeyFor("/portfolio", "kai"), "portfolio");
   assert.equal(shellNavKeyFor("/portfolio", null), "portfolio");
@@ -48,14 +51,9 @@ test("the removed posts route is not a Home destination", () => {
   assert.equal(isHomePath("/posts"), false);
 });
 
-test("Launch and the bonding list belong to the rail's Bonding", () => {
-  assert.equal(shellNavKeyFor("/bonding", null), "bonding");
-  assert.equal(shellNavKeyFor("/launch", null), "bonding");
-});
 
-
-test("a permanent launch URL stays under Bonding across graduation", () => {
-  assert.equal(shellNavKeyFor("/coin/0x123", null), "bonding");
+test("a permanent launch URL stays under Home across graduation", () => {
+  assert.equal(shellNavKeyFor("/coin/0x123", null), "home");
 });
 
 test("every page path resolves to the same rail item and Home check, browser path or rewrite target", () => {
@@ -63,9 +61,8 @@ test("every page path resolves to the same rail item and Home check, browser pat
     ["/", "home", true],
     ["/feed", "home", true],
     ["/feed/", null, false],
-    ["/presale", "presales", false],
-    ["/presale/", "presales", false],
-    ["/presale/0x1", "presales", false],
+    ["/presale", null, false],
+    ["/launch", "launch", false],
     ["/notifications", "alerts", false],
     ["/notifications/x", "alerts", false],
     ["/portfolio", "portfolio", false],
@@ -80,7 +77,7 @@ test("every page path resolves to the same rail item and Home check, browser pat
     ["/crew/kai/", "profile", false],
     ["/crew/kai/followers", null, false],
     ["/@nova", "home", false],
-    ["/coin/x", "bonding", false],
+    ["/coin/x", "home", false],
     ["/x", null, false],
     [null, null, false],
   ];

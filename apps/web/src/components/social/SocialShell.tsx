@@ -37,6 +37,7 @@ import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
+import { useBridge } from "./bridge/bridge-context";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useShellPortfolio } from "./use-shell-portfolio";
 
@@ -76,6 +77,7 @@ function SocialShellContent({
   children,
 }: SocialShellProps) {
   const pathname = usePathname();
+  const bridge = useBridge();
   useListTraversal(isHomePath);
   const viewer = useSocialViewer();
   const { account, status, refresh: refreshAccount } = useSocialAccount();
@@ -128,6 +130,7 @@ function SocialShellContent({
       aside={isHomePath(pathname) ? null : rail}
       asideMini={<TrendingCoinStrip />}
       banner={banner}
+      bridge={bridge}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
       onSoundToggle={setSound}

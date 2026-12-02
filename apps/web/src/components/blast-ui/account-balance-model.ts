@@ -1,5 +1,5 @@
-import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import type { PortfolioSummaryState } from "./portfolio";
+import { cents, HIDDEN_AMOUNT, qty, signPct } from "@blast/core/lib/format.ts";
+import type { PortfolioSummary, PortfolioSummaryState, TodayMove, WalletCoin } from "./portfolio";
 
 export const PARTIAL_BALANCE_NOTE = "Some assets have no price and aren’t included in these values.";
 
@@ -18,17 +18,27 @@ export function balanceAmount(portfolio: PortfolioSummaryState, hidden: boolean)
   return figureText(summary?.total_usd, portfolio, hidden);
 }
 
-export function balanceBreakdown(portfolio: PortfolioSummaryState, hidden: boolean): readonly Readonly<{ label: string; value: string }>[] {
-  const summary = portfolio.status === "ready" ? portfolio.summary : null;
-  const row = (label: string, value: number | null | undefined, known: number | undefined) => {
-    if (hidden || value != null || !summary?.unpriced_assets || known === undefined) return { label, value: figureText(value, portfolio, hidden) };
-    return { label, value: known > 0 ? cents(known) : "No price" };
-  };
-  return [
-    row("Coins", summary?.breakdown?.coins, summary?.known_breakdown?.coins),
-    row("In presales", summary?.breakdown?.committed, summary?.known_breakdown?.committed),
-    row("To claim", summary?.breakdown?.claimable, summary?.known_breakdown?.claimable),
-  ];
+/** Today's move under the total, toned for colour; none while hidden or unknown. */
+export function todayText(today: TodayMove | null, hidden: boolean): Readonly<{ text: string; tone: "up" | "down" }> | null {
+  if (hidden || !today || Math.abs(today.usd) < 0.005) return null;
+  const sign = today.usd > 0 ? "+" : "−";
+  return { text: `${sign}${cents(Math.abs(today.usd))} (${signPct(today.pct)})`, tone: today.usd > 0 ? "up" : "down" };
+}
+
+/** Coins in full; a dust balance reads <0.01, never 0. */
+function coinAmount(units: number): string {
+  return units > 0 && units < 0.01 ? "<0.01" : qty(units);
+}
+
+/** The wallet's SUI and USDC rows: amount in coins and in dollars. Both rows show while loading so nothing shifts. */
+export function walletRows(wallet: PortfolioSummary["wallet"], hidden: boolean): readonly Readonly<{ key: "sui" | "usdc"; symbol: string; amount: string; usd: string | null }>[] {
+  const row = (key: "sui" | "usdc", symbol: string, coin: WalletCoin | undefined) => ({
+    key,
+    symbol,
+    amount: hidden ? HIDDEN_AMOUNT : coin ? coinAmount(coin.units) : "—",
+    usd: hidden || coin?.usd == null ? null : cents(coin.usd),
+  });
+  return [row("sui", "SUI", wallet?.sui), row("usdc", "USDC", wallet?.usdc)];
 }
 
 /**

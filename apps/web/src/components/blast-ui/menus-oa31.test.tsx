@@ -30,8 +30,6 @@ const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-cont
 const { AppShell } = await import("./AppShell");
 const { ACCOUNT_MENU_ID } = await import("./AccountMenu");
 const { useShellAction } = await import("./shell-actions");
-const { CREATE_MENU_ID } = await import("./CreateMenu");
-const { createMenuPlacement } = await import("./create-menu-model.ts");
 
 const pushed: string[] = [];
 const router = { push: (href: string) => void pushed.push(href), replace: () => undefined, refresh: () => undefined, back: () => undefined, forward: () => undefined, prefetch: () => undefined };
@@ -43,14 +41,13 @@ const linkRouter = {
 };
 const KAI = { accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true };
 
-function ActionHost({ onDeposit, onFund, onNotifications }: Readonly<{ onDeposit: () => void; onFund: () => void; onNotifications: () => void }>) {
+function ActionHost({ onDeposit, onNotifications }: Readonly<{ onDeposit: () => void; onNotifications: () => void }>) {
   useShellAction("openDeposit", onDeposit);
-  useShellAction("openFund", onFund);
   useShellAction("openNotifications", onNotifications);
   return null;
 }
 
-async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onDeposit = () => undefined, onFund = () => undefined, onNotifications = () => undefined }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onDeposit?: () => void; onFund?: () => void; onNotifications?: () => void }> = {}) {
+async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onDeposit = () => undefined, onNotifications = () => undefined }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onDeposit?: () => void; onNotifications?: () => void }> = {}) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -59,7 +56,7 @@ async function mount(t: TestContext, { signedIn = true, viewerLoading = false, o
     root.render(
       <AppRouterContext value={router as never}>
         <RouterContext value={linkRouter}><PathnameContext value={pathname}>
-          <AppShell portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: null, breakdown: { coins: 3660.34, committed: 850, claimable: 250 } } }} overlays={<ActionHost onDeposit={onDeposit} onFund={onFund} onNotifications={onNotifications} />} onSignOut={onSignOut} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
+          <AppShell portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: { usd: 120.5, pct: 2.6 }, wallet: { sui: { units: 812.5, usd: 3660.34 }, usdc: { units: 1100, usd: 1100 } } } }} overlays={<ActionHost onDeposit={onDeposit} onNotifications={onNotifications} />} onSignOut={onSignOut} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
             <p>page</p>
           </AppShell>
         </PathnameContext></RouterContext>
@@ -80,8 +77,8 @@ async function mount(t: TestContext, { signedIn = true, viewerLoading = false, o
 }
 
 const menuOf = (id: string) => document.getElementById(id);
-/** The persistent header account and Create actions. */
-const TRIGGERS = { [ACCOUNT_MENU_ID]: "button.topbarAvatar", [CREATE_MENU_ID]: "header button.createAction" } as const;
+/** The persistent header account action. */
+const TRIGGERS = { [ACCOUNT_MENU_ID]: "button.topbarAvatar" } as const;
 const button = (id: keyof typeof TRIGGERS) => document.querySelector<HTMLElement>(TRIGGERS[id]) as TestElement;
 const rows = (id: string) => [...menuOf(id)!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
@@ -108,14 +105,6 @@ async function key(name: string): Promise<void> {
   await frames();
 }
 
-async function mobileCreate(): Promise<{ more: TestElement; create: TestElement }> {
-  const more = document.querySelector<TestElement>('nav[aria-label="Tabs"] button[aria-label="More"]')!;
-  await press(more);
-  const panel = document.getElementById(more.getAttribute("aria-controls")!);
-  const create = panel!.querySelector<TestElement>('button[aria-haspopup="menu"]')!;
-  return { more, create };
-}
-
 /** Time passes: every running animation reaches its end, and what waits on them (base-ui's unmount) runs too. */
 async function settle(): Promise<void> {
   await act(async () => motion.finishAll());
@@ -124,7 +113,6 @@ async function settle(): Promise<void> {
 
 for (const [name, id] of [
   ["account", ACCOUNT_MENU_ID],
-  ["Create", CREATE_MENU_ID],
 ] as const) {
   test(`OA-31: the ${name} menu is visible on every opening, not only the first`, async (t) => {
     await mount(t);
@@ -163,22 +151,7 @@ for (const [name, id] of [
   });
 }
 
-test("OA-31: the Create button closes the account menu as it opens its own: one close, which runs to its end", async (t) => {
-  await mount(t);
-  await press(button(ACCOUNT_MENU_ID));
-  await settle();
-  const account = menuOf(ACCOUNT_MENU_ID)!;
-  const closes = () => motion.all.filter((animation) => animation.target === account && animation.fill === "forwards").length;
-  await press(button(CREATE_MENU_ID));
-  assert.equal(closes(), 1, "one close");
-  assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-expanded"), "false");
-  await settle();
-  assert.equal(menuOf(ACCOUNT_MENU_ID), null);
-  assert.ok(menuOf(CREATE_MENU_ID));
-  assert.equal(button(CREATE_MENU_ID).getAttribute("aria-expanded"), "true");
-});
-
-test("the account menu shows Profile, Invites, Settings, Appearance and Log out; Appearance keeps it open", async (t) => {
+test("the account menu shows Profile, Invites, Settings, Appearance, Send feedback and Log out; Appearance keeps it open", async (t) => {
   let signedOut = 0;
   await mount(t, { onSignOut: async () => void (signedOut += 1) });
   await press(button(ACCOUNT_MENU_ID));
@@ -189,8 +162,11 @@ test("the account menu shows Profile, Invites, Settings, Appearance and Log out;
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-controls"), ACCOUNT_MENU_ID);
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-label"), "Account menu");
   const items = rows(ACCOUNT_MENU_ID);
-  assert.equal(items.length, 5);
-  assert.ok(items.every((item) => item.localName === "button" && item.getAttribute("type") === "button"), "rows are buttons (the gate's button.mitem presses)");
+  assert.equal(items.length, 6);
+  // Send feedback is a plain menu row: the native-button ledger only shrinks.
+  const pressable = items.filter((item) => item.textContent !== "Send feedback");
+  assert.ok(pressable.every((item) => item.localName === "button" && item.getAttribute("type") === "button"), "rows are buttons (the gate's button.mitem presses)");
+  assert.equal(items.find((item) => item.textContent === "Send feedback")?.getAttribute("role"), "menuitem");
   // Words only: no separators, and Log out does not repeat the handle.
   const order = [...menu.children].map((child) => (child.getAttribute("role") === "separator" ? "—" : child.textContent));
   assert.deepEqual(order.map((text) => text.replace(/(System|Light|Dark)$/, "")), [
@@ -198,6 +174,7 @@ test("the account menu shows Profile, Invites, Settings, Appearance and Log out;
     "Invites",
     "Settings",
     "Appearance",
+    "Send feedback",
     "Log out",
   ]);
   // The viewer's row: a 40px avatar first and a chevron last (the gate's `.mitem.acct-me`).
@@ -211,8 +188,8 @@ test("the account menu shows Profile, Invites, Settings, Appearance and Log out;
   await press(items[3]!);
   assert.ok(menuOf(ACCOUNT_MENU_ID), "Appearance keeps the menu open, as the gate's theme-cycle does");
   assert.notEqual(rows(ACCOUNT_MENU_ID)[3]!.textContent, before, "and shows the next theme");
-  assert.equal(items[4]!.textContent, "Log out");
-  await press(rows(ACCOUNT_MENU_ID)[4]!);
+  assert.equal(items[5]!.textContent, "Log out");
+  await press(rows(ACCOUNT_MENU_ID)[5]!);
   assert.equal(signedOut, 1);
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-expanded"), "false", "a choice closes the menu");
 });
@@ -272,88 +249,6 @@ test("background music keeps playing across navigation and tab switches until tu
   assert.equal(window.sessionStorage.getItem("blast.backgroundMusic"), "false", "a reload also remembers the off choice");
 });
 
-test("phone More reveals Portfolio and Create, and dismisses safely", async (t) => {
-  await mount(t, { signedIn: false });
-  const more = document.querySelector<HTMLButtonElement>('nav[aria-label="Tabs"] button[aria-label="More"]')!;
-  const panel = document.getElementById(more.getAttribute("aria-controls")!)!;
-  await press(more);
-  assert.ok(panel.closest('nav[aria-label="Tabs"]'));
-  assert.equal(document.querySelector('header button[aria-label="More"]'), null);
-  assert.deepEqual([...panel.querySelectorAll("a")].map((link) => link.getAttribute("href")), ["/portfolio"]);
-  assert.equal(panel.querySelector('button[aria-haspopup="menu"]')?.textContent, "Create");
-  const portfolio = panel.querySelector<HTMLAnchorElement>('a[href="/portfolio"]')!;
-  portfolio.focus();
-  await key("Escape");
-  assert.equal(document.activeElement, more);
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-  await press(more);
-  await press(document.querySelector<HTMLButtonElement>('header button[aria-label="Search"]')!);
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-  await press(more);
-  assert.ok(!panel.closest('[role="dialog"], [role="menu"]'));
-  await press(portfolio);
-  assert.deepEqual(pushed, ["/portfolio"]);
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-  assert.ok(panel.hasAttribute("inert"));
-});
-
-test("UI-20: the Create menu: Presale links to the Create page; Bonding curve links to Launch", async (t) => {
-  await mount(t);
-  await press(button(CREATE_MENU_ID));
-  await settle();
-  const [presale, curve] = rows(CREATE_MENU_ID);
-  assert.equal(presale!.getAttribute("href"), "/create");
-  assert.equal(curve!.localName, "a");
-  assert.equal(curve!.getAttribute("href"), "/launch");
-  assert.doesNotMatch(curve!.textContent, /Soon/);
-});
-
-test("the rail Create opens the shared choices beside the rail and Escape returns focus", async (t) => {
-  await mount(t);
-  const plus = document.querySelector('[data-shell-rail] [data-create-action]') as TestElement;
-  await press(plus);
-  await settle();
-  assert.equal(plus.getAttribute("aria-expanded"), "true");
-  assert.equal(document.querySelectorAll(`#${CREATE_MENU_ID}`).length, 1);
-  assert.equal(rows(CREATE_MENU_ID)[0]!.getAttribute("href"), "/create");
-  assert.equal(rows(CREATE_MENU_ID)[1]!.getAttribute("href"), "/launch");
-  assert.equal(rows(CREATE_MENU_ID).length, 2);
-  assert.equal(createMenuPlacement("rail").side, "right");
-  assert.equal(createMenuPlacement("rail").align, "start");
-  await key("Escape");
-  await settle();
-  assert.equal(menuOf(CREATE_MENU_ID), null);
-  assert.equal(document.activeElement, plus);
-  await press(button(CREATE_MENU_ID));
-  await settle();
-  assert.equal(button(CREATE_MENU_ID).getAttribute("aria-expanded"), "true");
-  assert.equal(plus.getAttribute("aria-expanded"), "false");
-});
-
-test("signed out, every Create trigger opens the menu without signing in", async (t) => {
-  await mount(t, { signedIn: false });
-  const rail = document.querySelector<TestElement>('[data-shell-rail] [data-create-action]')!;
-  for (const trigger of [button(CREATE_MENU_ID), rail]) {
-    await press(trigger);
-    await settle();
-    assert.ok(menuOf(CREATE_MENU_ID));
-    assert.deepEqual(pushed, []);
-    await key("Escape");
-    await settle();
-  }
-  const { more, create } = await mobileCreate();
-  await press(create);
-  assert.equal(rows(CREATE_MENU_ID).find((row) => row.getAttribute("href") === "/launch")?.localName, "a");
-  assert.deepEqual(pushed, []);
-  assert.equal(more.getAttribute("aria-expanded"), "true");
-  await key("Escape");
-  await settle();
-  assert.equal(document.activeElement, create);
-  await key("Escape");
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-  assert.equal(document.activeElement, more);
-});
-
 test("Escape returns account focus to the top bar's avatar", async (t) => {
   await mount(t);
   const avatar = document.querySelector("button.topbarAvatar") as TestElement;
@@ -365,65 +260,35 @@ test("Escape returns account focus to the top bar's avatar", async (t) => {
   assert.ok(document.activeElement === avatar, "focus returns to the avatar");
 });
 
-test("the top-bar Fund button opens Fund", async (t) => {
-  let opened = 0;
-  await mount(t, { onFund: () => { opened += 1; } });
-  await press(document.querySelector("button.deposit") as TestElement);
-  assert.equal(opened, 1);
-});
-
-test("mobile Create offers only launch choices while the session restores", async (t) => {
-  await mount(t, { viewerLoading: true });
-  const { create } = await mobileCreate();
-  await press(create);
-  await settle();
-  const choices = rows(CREATE_MENU_ID);
-  assert.equal(choices.length, 2);
-  assert.match(choices[0]!.textContent, /^Presale/);
-  assert.match(choices[1]!.textContent, /^Bonding curve/);
-  assert.equal(document.activeElement, choices[0]);
-  await key("Escape");
-  await settle();
-  assert.equal(menuOf(CREATE_MENU_ID), null);
-  assert.equal(document.activeElement, create);
-});
-
-test("touch-open More closes when its navigation becomes hidden at a breakpoint", async (t) => {
-  const original = window.matchMedia.bind(window);
-  const breakpoint = new EventTarget();
-  let matches = true;
-  t.mock.method(window, "matchMedia", (query: string) => query === "(max-width: 760px)" ? {
-    get matches() { return matches; },
-    addEventListener: breakpoint.addEventListener.bind(breakpoint),
-    removeEventListener: breakpoint.removeEventListener.bind(breakpoint),
-  } as MediaQueryList : original(query));
-  await mount(t, { signedIn: false });
-  const more = document.querySelector<HTMLButtonElement>('nav[aria-label="Tabs"] button[aria-label="More"]')!;
-  await press(more);
-  more.blur();
-  assert.equal(more.getAttribute("aria-expanded"), "true");
-  await act(async () => {
-    matches = false;
-    breakpoint.dispatchEvent(new Event("change"));
-  });
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-});
-
-test("balance breakdown shows the portfolio parts, masks them together, and restores keyboard focus", async (t) => {
+test("the wallet shows the total, today's move, SUI and USDC, masks them together, and restores keyboard focus", async (t) => {
   const { setShellPref } = await import("./use-shell-prefs");
   await mount(t);
   const trigger = document.querySelector("button.accountBalance") as TestElement;
   await press(trigger);
   const popup = document.querySelector(".balancePopup")!;
-  for (const amount of ["$4,760.34", "$3,660.34", "$850.00", "$250.00"]) assert.ok(popup.textContent.includes(amount));
+  assert.match(popup.textContent, /^Wallet/);
+  const amounts = ["$4,760.34", "+$120.50", "812.5", "$3,660.34", "1,100", "$1,100.00"];
+  for (const amount of amounts) assert.ok(popup.textContent.includes(amount), amount);
   await act(async () => setShellPref("amountsHidden", true));
-  for (const amount of ["$4,760.34", "$3,660.34", "$850.00", "$250.00"]) assert.ok(!popup.textContent.includes(amount));
+  for (const amount of amounts) assert.ok(!popup.textContent.includes(amount), amount);
   assert.match(trigger.getAttribute("aria-label")!, /hidden/);
   await key("Escape");
   await settle();
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
   assert.equal(document.activeElement, trigger);
   await act(async () => setShellPref("amountsHidden", false));
+});
+
+test("the wallet's Deposit runs Deposit and closes; Bridge shows only when the bridge is on", async (t) => {
+  let opened = 0;
+  await mount(t, { onDeposit: () => { opened += 1; } });
+  const trigger = document.querySelector("button.accountBalance") as TestElement;
+  await press(trigger);
+  const moves = [...document.querySelectorAll<HTMLElement>(".walletMove")];
+  assert.deepEqual(moves.map((move) => move.textContent), ["Deposit", "Withdraw"]);
+  await press(moves[0] as TestElement);
+  assert.equal(opened, 1);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
 });
 
 test("the account-bar bell dispatches the existing notifications action", async (t) => {

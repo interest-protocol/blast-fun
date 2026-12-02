@@ -32,6 +32,7 @@ export function AccountMenu({
   onSettings,
   onInvites,
   onCycleTheme,
+  onFeedback,
   onLogOut,
 }: Readonly<{
   handle: MenuHandle<undefined>;
@@ -42,6 +43,7 @@ export function AccountMenu({
   onSettings: () => void;
   onInvites: () => void;
   onCycleTheme: (origin: HTMLElement) => void;
+  onFeedback: () => void;
   onLogOut: () => void;
 }>) {
   if (viewer === null) return null;
@@ -87,6 +89,9 @@ export function AccountMenu({
           <b>Appearance</b>
           <span>{themeLabel(theme)}</span>
         </span>
+      </BlastMenuItem>
+      <BlastMenuItem className={styles.mitem} onClick={onFeedback}>
+        <span className={styles.mtext}><b>Send feedback</b></span>
       </BlastMenuItem>
       <BlastMenuItem nativeButton className={clsx(styles.mitem, styles.danger)} onClick={onLogOut} render={<button type="button" />}>
         Log out
