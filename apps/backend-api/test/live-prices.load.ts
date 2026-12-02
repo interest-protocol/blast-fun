@@ -8,11 +8,12 @@
  * - `LOAD_POOL_HZ`: each tab also follows 2 of 32 pools, and every pool gets this many lifecycle hints a second.
  * - `LOAD_LANE_HZ` and `LOAD_LANE_BYTES`: every tab also gets one shared Home lane frame of this size this many
  *   times a second, sent like the relay's sink: the same text to each socket, closed once 64 KiB is queued.
- * - `LOAD_SLOW`: this many extra tabs connect and then never read, to fill the per-socket send queue.
+ * - `LOAD_SLOW`: this many extra tabs connect over a 1,460-byte MSS and then never read, to fill the per-socket
+ *   send queue and the kernel buffer behind it. Linux only (libc through `bun:ffi`).
  * - `LOAD_CPU_QUOTA` and `LOAD_MEMORY_MAX` (for example `50%` and `512M`): run the server in a systemd
  *   user scope with these limits, like a Render plan, and report the scope's peak memory, socket buffers included.
  */
-import { connect, type Socket } from "node:net";
+import { dlopen, FFIType, ptr } from "bun:ffi";
 import { readFileSync } from "node:fs";
 import type { ServerWebSocket } from "bun";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
@@ -37,6 +38,18 @@ const POOLS = Array.from(
 );
 const POOL_HZ = Number(process.env.LOAD_POOL_HZ ?? 0);
 const SLOW = Number(process.env.LOAD_SLOW ?? 0);
+const SLOW_MSS = 1_460;
+const libc = dlopen("libc.so.6", {
+  socket: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  setsockopt: {
+    args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.u32],
+    returns: FFIType.i32,
+  },
+  connect: { args: [FFIType.i32, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
+  write: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
+  read: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
+  close: { args: [FFIType.i32], returns: FFIType.i32 },
+}).symbols;
 const LANE_HZ = Number(process.env.LOAD_LANE_HZ ?? 0);
 const LANE_BYTES = Number(process.env.LOAD_LANE_BYTES ?? 16_384);
 const SCOPE = "blast-hints-load";
@@ -122,6 +135,8 @@ if (process.argv[2] === "server") {
           upstream?.onmessage?.({ data: JSON.stringify(frame) } as never);
         receive({ type: "hello", protocol: 1, provenance: provenance(1) });
         receive({ type: "pong" });
+        // The upstream heartbeat: without pongs the relay drops a silent upstream.
+        setInterval(() => receive({ type: "pong" }), 1_000);
         if (POOL_HZ) {
           for (const pool of POOLS) {
             receive({ type: "snapshot", topic: `pool:${pool}`, ...envelope(checkpoint) });
@@ -131,8 +146,6 @@ if (process.argv[2] === "server") {
               receive({ type: "lifecycle", pool_key: pool, ...envelope(++checkpoint) });
             }
           }, 1_000 / POOL_HZ);
-          // The upstream heartbeat: without pongs the relay drops a silent upstream.
-          setInterval(() => receive({ type: "pong" }), 1_000);
         }
         if (LANE_HZ) {
           const pad = "x".repeat(Math.max(0, LANE_BYTES - 64));
@@ -193,58 +206,79 @@ if (process.argv[2] === "server") {
       return undefined;
     }
     const path = `/sys/fs/cgroup/user.slice/user-${process.getuid!()}.slice/user@${process.getuid!()}.service/app.slice/${SCOPE}-${process.pid}.scope`;
-    const read = (file: string) => Number(readFileSync(`${path}/${file}`, "utf8").trim());
-    const stat = readFileSync(`${path}/memory.stat`, "utf8");
-    return {
-      peak_mib: Math.round(read("memory.peak") / 2 ** 20),
-      current_mib: Math.round(read("memory.current") / 2 ** 20),
-      sock_mib: Math.round(Number(/^sock (\d+)/m.exec(stat)?.[1] ?? 0) / 2 ** 20),
-    };
+    const read = (file: string) => readFileSync(`${path}/${file}`, "utf8");
+    try {
+      return {
+        peak_mib: Math.round(Number(read("memory.peak")) / 2 ** 20),
+        current_mib: Math.round(Number(read("memory.current")) / 2 ** 20),
+        sock_mib: Math.round(Number(/^sock (\d+)/m.exec(read("memory.stat"))?.[1] ?? 0) / 2 ** 20),
+        oom_kills: Number(/^oom_kill (\d+)/m.exec(read("memory.events"))?.[1] ?? 0),
+      };
+    } catch {
+      return "scope gone";
+    }
   };
   const port = Number(
     new TextDecoder().decode((await child.stdout.getReader().read()).value).trim(),
   );
-  const stats = async (path = "/stats") =>
-    (await fetch(`http://127.0.0.1:${port}${path}`)).json() as Promise<{
+  const stats = async (path = "/stats") => {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`).catch(() => undefined);
+    if (!response) {
+      // Under LOAD_MEMORY_MAX a dead server is usually the scope's OOM killer: SIGKILL.
+      await Promise.race([child.exited, Bun.sleep(1_000)]);
+      console.error(
+        `server gone (${child.signalCode ?? child.exitCode ?? "no exit yet"})`,
+        cgroup(),
+      );
+      process.exit(1);
+    }
+    return response.json() as Promise<{
       rss: number;
       cpu: { user: number; system: number };
       sockets: number;
       slowClosed: number;
     }>;
+  };
   let frames = 0;
   let received = 0;
   let lanes = 0;
   let measuring = false;
-  // A tab that stops reading: its upgrade is written by hand, then the socket is paused for good.
-  const slow = (index: number) =>
-    new Promise<Socket>((resolve, reject) => {
-      const socket = connect(port, "127.0.0.1", () => {
-        socket.write(
-          [
-            `GET /v1/socket?${query(index)} HTTP/1.1`,
-            `Host: 127.0.0.1:${port}`,
-            "Upgrade: websocket",
-            "Connection: Upgrade",
-            `Sec-WebSocket-Key: ${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64")}`,
-            "Sec-WebSocket-Version: 13",
-            `Sec-WebSocket-Protocol: blast-live.v1, blast-ticket.${mintLiveTicket(SECRET, ORIGIN).ticket}`,
-            `Origin: ${ORIGIN}`,
-            `X-Forwarded-For: ${forwardedFor(index)}`,
-            "",
-            "",
-          ].join("\r\n"),
-        );
-      });
-      socket.once("data", (chunk) => {
-        socket.pause();
-        if (chunk.toString("latin1").startsWith("HTTP/1.1 101")) {
-          resolve(socket);
-        } else {
-          reject(new Error(`slow socket ${index} refused`));
-        }
-      });
-      socket.once("error", reject);
-    });
+  // A tab that stops reading: a raw socket whose MSS is clamped to an internet path's 1,460 bytes before connect
+  // (loopback's 64 KiB segments would inflate the server's send buffer), its upgrade written by hand, then never read.
+  const slow = (index: number) => {
+    const fd = libc.socket(2, 1, 0);
+    const address = new Uint8Array(16);
+    new DataView(address.buffer).setUint16(0, 2, true);
+    new DataView(address.buffer).setUint16(2, port, false);
+    address.set([127, 0, 0, 1], 4);
+    const upgrade = Buffer.from(
+      [
+        `GET /v1/socket?${query(index)} HTTP/1.1`,
+        `Host: 127.0.0.1:${port}`,
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        `Sec-WebSocket-Key: ${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64")}`,
+        "Sec-WebSocket-Version: 13",
+        `Sec-WebSocket-Protocol: blast-live.v1, blast-ticket.${mintLiveTicket(SECRET, ORIGIN).ticket}`,
+        `Origin: ${ORIGIN}`,
+        `X-Forwarded-For: ${forwardedFor(index)}`,
+        "",
+        "",
+      ].join("\r\n"),
+    );
+    const reply = new Uint8Array(512);
+    if (
+      fd < 0 ||
+      libc.setsockopt(fd, 6, 2, ptr(new Int32Array([SLOW_MSS])), 4) !== 0 ||
+      libc.connect(fd, ptr(address), 16) !== 0 ||
+      Number(libc.write(fd, ptr(upgrade), upgrade.length)) !== upgrade.length ||
+      Number(libc.read(fd, ptr(reply), reply.length)) <= 0 ||
+      !Buffer.from(reply).toString("latin1").startsWith("HTTP/1.1 101")
+    ) {
+      throw new Error(`slow socket ${index} refused`);
+    }
+    return fd;
+  };
   const lag: number[] = [];
   const open = (index: number) =>
     new Promise<WebSocket>((resolve, reject) => {
@@ -298,14 +332,7 @@ if (process.argv[2] === "server") {
       )),
     );
   }
-  const slowSockets: Socket[] = [];
-  for (let i = 0; i < SLOW; i += batch) {
-    slowSockets.push(
-      ...(await Promise.all(
-        Array.from({ length: Math.min(batch, SLOW - i) }, (_, j) => slow(sockets + i + j)),
-      )),
-    );
-  }
+  const slowSockets = Array.from({ length: SLOW }, (_, i) => slow(sockets + i));
   console.error(
     `opened ${clients.length} + ${slowSockets.length} slow in ${Math.round(performance.now())} ms`,
   );
@@ -351,8 +378,8 @@ if (process.argv[2] === "server") {
   for (const ws of clients) {
     ws.close();
   }
-  for (const socket of slowSockets) {
-    socket.destroy();
+  for (const fd of slowSockets) {
+    libc.close(fd);
   }
   child.kill();
 }

@@ -155,7 +155,7 @@ projects:
             runtime: docker
             branch: main
             region: virginia
-            plan: 1c-2g
+            plan: starter
             numInstances: 14
             autoDeployTrigger: "off"
             maxShutdownDelaySeconds: 20

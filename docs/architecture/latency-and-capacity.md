@@ -74,38 +74,53 @@ in a systemd scope with a Render plan's CPU and memory limits, on loopback. Each
 tab follows 20 price coins (one `prices` frame a second) and 2 of 32 pools (one
 lifecycle hint per pool a second). The planned shared Home lane feed is modelled
 as one shared text per tick sent to every socket, closed once 64 KiB is queued:
-a desktop tab gets 6 frames of 16 KiB a second, a phone tab 2. Run, for example:
-`LOAD_POOL_HZ=1 LOAD_LANE_HZ=6 LOAD_CPU_QUOTA=50% LOAD_MEMORY_MAX=512M bun test/live-prices.load.ts 1024 20`.
+a desktop tab gets 6 frames of 16 KiB a second, a phone tab 2. Tabs that stop
+reading connect over a 1,460-byte MSS, like an internet path. All rows ran on the
+starter plan's limits (0.5 CPU, 512 MB). Run, for example:
+`LOAD_POOL_HZ=1 LOAD_LANE_HZ=6 LOAD_CPU_QUOTA=50% LOAD_MEMORY_MAX=512M bun test/live-prices.load.ts 1024 60`,
+and add `LOAD_SLOW=512` with 512 tabs for the stuck-tab row.
 
 | Tabs | Lane | CPU (one core) | Peak memory | Lag p50 / p95 |
 | ---: | --- | ---: | ---: | ---: |
 | 512 | desktop | 15% | 83 MiB | 21 / 50 ms |
-| 1,024 | desktop | 25% | 119 MiB | 31 / 96 ms |
+| 1,024 | desktop | 24% | 128 MiB | 34 / 88 ms |
 | 1,024 | phone | 18% | 119 MiB | 34 / 103 ms |
-| 768 + 256 that stop reading | desktop | 20% | 772 MiB, 654 MiB of it socket buffers | 30 / 70 ms |
-| 512 + 512 that stop reading, 1 CPU / 2 GB | desktop | 17% | 1,428 MiB, 1,300 MiB of it socket buffers | 19 / 45 ms |
+| 768 + 256 that stop reading | desktop | 18% | 149 MiB, 28 MiB of it socket buffers | 26 / 64 ms |
+| 512 + 512 that stop reading | desktop | 13% | 190 MiB, 51 MiB of it socket buffers | 20 / 45 ms |
 
-Memory, not CPU, bounds a process. A tab that stops reading is closed once its
-64 KiB relay queue fills, but that queue only grows after the kernel send buffer
-is full, and the kernel keeps unsent bytes after the close: about 2.5 MiB per
-stuck socket on loopback (`tcp_wmem` allows 4 MiB). Neither `close` nor
-`terminate` frees it at once. With 256 stuck tabs the 512 MiB starter scope was
-OOM-killed, which drops every tab on that process. Bun exposes no send-buffer
-socket option, so plan memory must cover stuck tabs.
+A tab that stops reading is closed once its 64 KiB relay queue fills. That
+queue only grows after the kernel send buffer is full, and the kernel keeps the
+unsent bytes for a while after the close: about 110 KiB per stuck tab at a
+1,460-byte MSS. On loopback, whose 64 KiB segments make the kernel size the
+buffer near 2.5 MiB, the same test needed over 1 GiB; that figure is an artefact
+and does not apply behind Render's edge. Even with half its tabs stuck, a
+process stays under 40% of the starter plan's memory.
 
-The chosen fleet is **14 hints processes on the 1 CPU / 2 GB plan at 1,024
-streams each** (`BLAST_BACKEND_MAX_HINT_STREAMS=1024`), at 80% utilization:
-13 × 1,024 × 0.8 = 10,649 streams after one process fails, against 10,000 tabs
-plus the 20-stream legacy reserve. At its cap one process uses about a quarter
-of its core and leaves about 1.8 GiB for socket buffers: roughly 700 stuck tabs
-(70% of its streams) before it runs out of memory. Fourteen processes hold 14 infra
-sockets and 28 quota/replay Redis clients. Render autoscaling is not used: it
-scales on CPU or memory, and a process reaches its stream cap at a quarter of its
-CPU, so it would not add instances when sockets run out.
+The chosen fleet is **14 hints processes on the starter plan (0.5 CPU, 512 MB)
+at 1,024 streams each** (`BLAST_BACKEND_MAX_HINT_STREAMS=1024`), at 80%
+utilization: 13 × 1,024 × 0.8 = 10,649 streams after one process fails, against
+10,000 tabs plus the 20-stream legacy reserve. At its cap a process uses about
+half its CPU quota and a quarter of its memory, so CPU is the tighter bound. If
+live CPU stays above 70% of the quota, move to the 1 CPU plan before raising the
+cap. Fourteen processes hold 14 infra sockets and 28 quota/replay Redis clients.
+Render autoscaling is not used: it scales on CPU or memory, and a process
+reaches its stream cap at about half its CPU, so it would not add instances when
+sockets run out.
 
 Each hints process logs `backend.live_sockets` once a minute with `sockets`,
 `addresses` and `limit`. Sum the latest line per instance for fleet use; keep
-it under 70% of instances × limit.
+it under 70% of instances × limit. The count is close, not exact: it includes
+sockets still being admitted and leaves out legacy relay clients.
+
+Raising the stream cap does not raise the per-process topic tables: each process
+still holds at most 64 pool topics and 128 price coins (`MARKET_STREAM_BUDGET`),
+and a socket that needs a 65th pool is refused 4503. The fleet holds 14 × 64 =
+896 pool topics, though popular pools repeat on every process.
+
+Not measured: losing one process drops up to 1,024 tabs, which reconnect to the
+others and mint new tickets at once; during a deploy old and new processes
+overlap, so up to 28 reader sockets and 56 Redis clients are open together and
+the reader's fan-out doubles for that window.
 
 Loopback has no proxy, TLS or real network; Render's edge and the reader's
 upstream rate are not measured here. Re-run the script when frame sizes or rates
