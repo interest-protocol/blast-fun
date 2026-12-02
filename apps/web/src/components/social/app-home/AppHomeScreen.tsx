@@ -38,6 +38,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
   const [switchedAt, setSwitchedAt] = useState<number | null>(null);
   const clock = switchedAt ?? nowMs;
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
+  const open = (next: AppHomeTab) => { setSwitchedAt(Date.now()); save({ ...prefs, tab: next }); };
   const ids = useId();
   const tab = prefs.tab;
   const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
@@ -45,7 +46,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     <div className={styles.tabs} data-tab={tab}>
       <div className={styles.track}>
         <Segmented
-          label="Home" onChange={(next: AppHomeTab) => { setSwitchedAt(Date.now()); save({ ...prefs, tab: next }); }} tabs value={tab}
+          label="Home" onChange={open} tabs value={tab}
           options={APP_HOME_TABS.map((key) => [key, <span className={styles.word} key={key}>{TAB_WORD[key]}</span>] as const)}
           panelId={(key) => `${ids}-${key}`} tabId={(key) => `${ids}-tab-${key}`}
         />
@@ -55,7 +56,7 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
       {tab === "launches"
         ? <AppHome initial={initial} initialAt={nowMs} nowMs={clock} onPrefs={save} prefs={prefs} trading={trading} />
-        : <AppHomeFollowing nowMs={clock} onLaunches={() => save({ ...prefs, tab: "launches" })} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
+        : <AppHomeFollowing nowMs={clock} onLaunches={() => open("launches")} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
     </div>
   </div>;
 }
