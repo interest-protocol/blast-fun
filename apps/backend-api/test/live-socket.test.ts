@@ -1072,18 +1072,19 @@ test("an open whose pools stopped fitting while Redis answered closes busy and h
 test("a set past the per-IP pools is refused after its removals; a full process says busy", async () => {
   const { live, server, subs, open, room } = harness();
   try {
-    // Admitted one at a time, so subs[i] is client i. Two sockets fill the address's distinct pools.
+    // Admitted one at a time, so subs[i] is client i. Two sockets hold all but two of the address's
+    // distinct pools, leaving two of the minute's added pools for the swaps below.
     const half = LIVE_SOCKET.perIp.pools / 2;
-    const pools = (from: number) =>
-      Array.from({ length: half }, (_, i) => `pool=${pool(from + i)}`).join("&");
+    const pools = (from: number, length = half) =>
+      Array.from({ length }, (_, i) => `pool=${pool(from + i)}`).join("&");
     const one = open(pools(1));
     await admitted(one);
-    const two = open(pools(half + 1));
+    const two = open(pools(half + 1, half - 2));
     await admitted(two);
     const three = open(`activity=true&price_coin=${coin(1)}`);
     await admitted(three);
     const past = LIVE_SOCKET.perIp.pools + 1;
-    const refused = await set(three, 1, [pool(past)]);
+    const refused = await set(three, 1, [pool(past), pool(past + 1), pool(past + 2)]);
     assert.equal(refused.ok, false);
     assert.equal(refused.reason, "per_ip");
     assert.equal(refused.retry_ms, 60_000);
@@ -1119,7 +1120,7 @@ test("a set past the per-IP pools is refused after its removals; a full process 
   }
 });
 
-test("one address adds at most 40 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
+test("one address adds at most 48 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
   const { live, server, open } = harness();
   try {
     const [one, two, three] = [open("activity=true"), open("activity=true"), open("activity=true")];
@@ -1139,9 +1140,12 @@ test("one address adds at most 40 pools a minute; one socket sends at most 10 se
       assert.equal((await set(two, i, [pool(100 + 2 * i), pool(101 + 2 * i)])).ok, true);
     }
     assert.equal((await set(two, 10, [pool(200)])).ok, true);
-    assert.equal((await set(three, 1, [pool(300)])).ok, true, "the 40th added pool");
-    const churn = await set(three, 2, [pool(301)]);
-    assert.equal(churn.reason, "churn", "the 41st");
+    const last = Array.from({ length: LIVE_SOCKET.perIp.addedPoolsPerMinute - 39 }, (_, i) =>
+      pool(300 + i),
+    );
+    assert.equal((await set(three, 1, last)).ok, true, "the 48th added pool");
+    const churn = await set(three, 2, [pool(399)]);
+    assert.equal(churn.reason, "churn", "the 49th");
     assert.ok(churn.retry_ms! > 0 && churn.retry_ms! <= 60_000);
     assert.deepEqual(churn.held.pools, [], "its removal applied");
     for (const client of [one, two, three]) {
@@ -1177,6 +1181,38 @@ test("one address adds at most 40 pools a minute; one socket sends at most 10 se
     assert.deepEqual(cueChurn.held, { pools: [], price_coins: [trackedCoin], presale: null });
     watcher.ws.close();
     await until(() => live.stats().addresses === 0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("an open's pools share the churn budget; pools the address already holds cost nothing", async () => {
+  const { live, server, open } = harness();
+  const url = (first: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
+  try {
+    const first = open(url(1, 24));
+    await admitted(first);
+    const sameRows = open(url(1, 24));
+    await admitted(sameRows);
+    const fresh = open(url(101, 24));
+    await admitted(fresh);
+    fresh.ws.close();
+    await until(() => live.stats().sockets === 2);
+    assert.equal(
+      (await open(url(201, 1)).closed).code,
+      LIVE_CLOSE.perIp,
+      "the 49th new pool in a minute, with room in the address's share",
+    );
+    for (const client of [first, sameRows]) {
+      client.ws.close();
+    }
+    await until(() => live.stats().addresses === 0);
+    assert.equal(
+      (await open(url(1, 1)).closed).code,
+      LIVE_CLOSE.perIp,
+      "reopening does not reset the window",
+    );
   } finally {
     server.stop(true);
   }
