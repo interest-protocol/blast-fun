@@ -10,7 +10,7 @@
  *   times a second, sent like the relay's sink: the same text to each socket, closed once 64 KiB is queued.
  * - `LOAD_SLOW`: this many extra tabs connect over a 1,460-byte MSS and then never read, to fill the per-socket
  *   send queue and the kernel buffer behind it.
- * The script loads libc through `bun:ffi`, so it runs on Linux only.
+ *   Linux only: it loads libc through `bun:ffi`.
  * - `LOAD_CPU_QUOTA` and `LOAD_MEMORY_MAX` (for example `50%` and `512M`): run the server in a systemd
  *   user scope with these limits, like a Render plan, and report the scope's peak memory, socket buffers included.
  */
@@ -40,17 +40,21 @@ const POOLS = Array.from(
 const POOL_HZ = Number(process.env.LOAD_POOL_HZ ?? 0);
 const SLOW = Number(process.env.LOAD_SLOW ?? 0);
 const SLOW_MSS = 1_460;
-const libc = dlopen("libc.so.6", {
-  socket: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-  setsockopt: {
-    args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.u32],
-    returns: FFIType.i32,
-  },
-  connect: { args: [FFIType.i32, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
-  write: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
-  read: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
-  close: { args: [FFIType.i32], returns: FFIType.i32 },
-}).symbols;
+// Loaded only for stuck tabs, so other runs work without glibc.
+const openLibc = () =>
+  dlopen("libc.so.6", {
+    socket: { args: [FFIType.i32, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+    setsockopt: {
+      args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.u32],
+      returns: FFIType.i32,
+    },
+    connect: { args: [FFIType.i32, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
+    write: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
+    read: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
+    close: { args: [FFIType.i32], returns: FFIType.i32 },
+  }).symbols;
+let libcSymbols: ReturnType<typeof openLibc> | undefined;
+const libc = () => (libcSymbols ??= openLibc());
 const LANE_HZ = Number(process.env.LOAD_LANE_HZ ?? 0);
 const LANE_BYTES = Number(process.env.LOAD_LANE_BYTES ?? 16_384);
 const SCOPE = "blast-hints-load";
@@ -247,7 +251,7 @@ if (process.argv[2] === "server") {
   // A tab that stops reading: a raw socket whose MSS is clamped to an internet path's 1,460 bytes before connect
   // (loopback's 64 KiB segments would inflate the server's send buffer), its upgrade written by hand, then never read.
   const slow = (index: number) => {
-    const fd = libc.socket(2, 1, 0);
+    const fd = libc().socket(2, 1, 0);
     const address = new Uint8Array(16);
     new DataView(address.buffer).setUint16(0, 2, true);
     new DataView(address.buffer).setUint16(2, port, false);
@@ -270,10 +274,10 @@ if (process.argv[2] === "server") {
     const reply = new Uint8Array(512);
     if (
       fd < 0 ||
-      libc.setsockopt(fd, 6, 2, ptr(new Int32Array([SLOW_MSS])), 4) !== 0 ||
-      libc.connect(fd, ptr(address), 16) !== 0 ||
-      Number(libc.write(fd, ptr(upgrade), upgrade.length)) !== upgrade.length ||
-      Number(libc.read(fd, ptr(reply), reply.length)) <= 0 ||
+      libc().setsockopt(fd, 6, 2, ptr(new Int32Array([SLOW_MSS])), 4) !== 0 ||
+      libc().connect(fd, ptr(address), 16) !== 0 ||
+      Number(libc().write(fd, ptr(upgrade), upgrade.length)) !== upgrade.length ||
+      Number(libc().read(fd, ptr(reply), reply.length)) <= 0 ||
       !Buffer.from(reply).toString("latin1").startsWith("HTTP/1.1 101")
     ) {
       throw new Error(`slow socket ${index} refused`);
@@ -380,7 +384,7 @@ if (process.argv[2] === "server") {
     ws.close();
   }
   for (const fd of slowSockets) {
-    libc.close(fd);
+    libc().close(fd);
   }
   child.kill();
 }

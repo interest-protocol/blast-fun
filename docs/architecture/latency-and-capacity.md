@@ -92,11 +92,14 @@ and add `LOAD_SLOW=512` with 512 tabs for the stuck-tab row.
 A tab that stops reading is closed once its 64 KiB relay queue fills. That
 queue only grows after the kernel send buffer is full, and the kernel keeps the
 unsent bytes for a while after the close: about 110 KiB per stuck tab at a
-1,460-byte MSS and this feed rate. The buffer follows the send rate too, so it
-grows if lane frames get bigger or faster: re-measure then. On loopback, whose 64 KiB segments make the kernel size the
-buffer near 2.5 MiB, the same test needed over 1 GiB; that figure is an artefact
-and should not apply behind Render's edge (not measured there). Even with half its tabs stuck, a
-process stays under 40% of the starter plan's memory.
+1,460-byte MSS and this feed rate. The buffer follows the segment size and the
+send rate, so it grows if lane frames get bigger or faster: re-measure then. On
+loopback, whose 64 KiB segments make the kernel size the buffer near 2.5 MiB,
+the same test needed over 1 GiB. The hop from Render's proxy to the process is
+not measured. A network card's segments are at most about 9 KiB, which sizes the
+buffer near 384 KiB per stuck tab: 512 stuck tabs would then hold about 192 MiB,
+and the process would peak near 330 MiB, still under the starter plan's 512 MB.
+After deploy, `ss -tmi` on a hints instance shows the real MSS and buffer.
 
 The chosen fleet is **14 hints processes on the starter plan (0.5 CPU, 512 MB)
 at 1,024 streams each** (`BLAST_BACKEND_MAX_HINT_STREAMS=1024`), at 80%
@@ -114,10 +117,15 @@ Each hints process logs `backend.live_sockets` once a minute with `sockets`,
 it under 70% of instances × limit. The count is close, not exact: it includes
 sockets still being admitted and leaves out legacy relay clients.
 
-Raising the stream cap does not raise the per-process topic tables: each process
-still holds at most 64 pool topics and 128 price coins (`MARKET_STREAM_BUDGET`),
-and a socket that needs a 65th pool is refused 4503. The fleet holds 14 × 64 =
-896 pool topics, though popular pools repeat on every process.
+The sizing above counts stream slots only. Raising the stream cap does not raise
+the per-process topic tables: each process holds at most 64 pool topics and 128
+price coins (`MARKET_STREAM_BUDGET`), and a socket that needs a 65th pool is
+refused 4503 and retries on a new ticket 1–9 s later. Home tabs follow price
+coins from the shared first page, so they fit. Coin-page tabs each add up to 2
+pools: if about 30% of 1,024 tabs are on coin pages, a process can be asked for
+more than 64 distinct pools whenever traffic spreads over many coins. This limit
+predates this sizing and is unmeasured at 10,000 tabs; the topic tables belong to
+the stream relay's own work and are not changed here.
 
 Not measured: losing one process drops up to 1,024 tabs, which reconnect to the
 others and mint new tickets at once; during a deploy old and new processes
