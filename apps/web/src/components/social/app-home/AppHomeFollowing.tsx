@@ -79,7 +79,7 @@ export function AppHomeFollowing({ nowMs: serverNowMs, quick, onQuick, onLaunche
     if (viewer.sessionPending) return <FollowingSkeleton />;
     if (!viewer.signedIn) return <TopTraders empty={<SignInPrompt />} />;
     if (!enabled) return <AccountUnavailable listEmpty />;
-    if (read.isError && data === undefined) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
+    if (read.isError && rows.length === 0) return <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} listEmpty role="alert" title={FOLLOWING_UNAVAILABLE}>
       <DiagnosticCode generic={FOLLOWING_UNAVAILABLE} message={publicErrorMessage(read.error, FOLLOWING_UNAVAILABLE)} />
     </EmptyState>;
     // No row yet but more pages coming: still loading, not "follow traders".
