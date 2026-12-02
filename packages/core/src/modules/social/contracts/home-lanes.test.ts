@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
+  EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 
@@ -79,6 +79,8 @@ test("every list in a frame keeps the schema's 80 cap: a long drop splits and st
   assert.deepEqual([...state.view!.coins.keys()].toSorted((a, b) => a - b), many.slice(100, 120).map((each) => each.i));
 });
 
+const frameOf = () => ({ type: "coin_stats", coin: coins[0]!.coin, pool_key: coins[0]!.pool!, checkpoint: 9, timestamp_ms: 10, cursor: "0:0:0", provenance: null });
+
 test("a coin_stats frame becomes cents, and a missing window stays out", () => {
   const lane = homeLaneStatOf({
     type: "coin_stats", coin: coins[0]!.coin, pool_key: coins[0]!.pool!, checkpoint: 9, timestamp_ms: 10, cursor: "0:0:0", provenance: null,
@@ -88,6 +90,8 @@ test("a coin_stats frame becomes cents, and a missing window stays out", () => {
   assert.equal(lane.m, "1234.56");
   assert.equal(lane.c, -15);
   assert.deepEqual(lane.w, { "1h": ["99.99", 7] });
+  const padded = (value: string) => homeLaneStatOf({ ...frameOf(), market: { market_cap_usd: value, change_24h_bps: null } } as Parameters<typeof homeLaneStatOf>[0]).m;
+  assert.deepEqual(["0012.345", "0", "0.5", "7", "-1", "1e3", "1.", "x"].map(padded), ["12.34", "0", "0.5", "7", null, null, null, null]);
   assert.equal(homeLaneLaunchId(coins[0]!), coins[0]!.pool!.slice("blast_curve:".length));
 });
 
@@ -96,4 +100,38 @@ test("an older stat never replaces a newer one, and a curve never goes back", ()
   assert.equal(mergeHomeLaneStat(newer, stat(0)), newer);
   const next = mergeHomeLaneStat(newer, { ...stat(1), k: newer.k + 1, l: "live" });
   assert.equal(next.l, "migration_ready");
+});
+
+test("a newer stat merges each window field, and a ready curve keeps a full ring", () => {
+  const current = { ...stat(1), l: "migration_ready" as const, p: 10_000 };
+  const next = mergeHomeLaneStat(current, { ...stat(1), k: current.k + 1, l: null, p: 9_800, w: { "1h": ["5.00", null], "5m": [null, 9] } });
+  assert.deepEqual(next.w["1h"], ["5.00", current.w["1h"]![1]]);
+  assert.deepEqual(next.w["5m"], [current.w["5m"]![0], 9]);
+  assert.deepEqual(next.w["24h"], current.w["24h"]);
+  assert.equal(next.p, 10_000);
+});
+
+test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {
+  const live = { ...stat(1), l: "live" as const };
+  const ready = advanceHomeLaneStat(live, "migration_ready", live.k + 1, live.t + 1);
+  assert.equal(ready.l, "migration_ready");
+  assert.equal(ready.p, 10_000);
+  assert.equal(advanceHomeLaneStat(ready, "migration_ready", ready.k + 1, ready.t + 1).l, "migration_ready", "a repeat does not migrate it");
+  assert.equal(advanceHomeLaneStat(ready, "live", ready.k + 1, ready.t + 1).l, "migration_ready");
+  assert.equal(advanceHomeLaneStat(ready, "unknown", ready.k + 1, ready.t + 1), ready);
+  assert.equal(advanceHomeLaneStat(ready, "migrated", ready.k + 1, ready.t + 1).l, "migrated");
+});
+
+test("a snapshot must keep its part count, and a delta waits while one is pending", () => {
+  const many = Array.from({ length: 80 }, (_, i) => coin(i));
+  const parts = encodeHomeLaneFrames("graduated", 4, { whole: true, add: many, order }).map(parse);
+  assert.ok(parts.length > 2, `${parts.length} parts`);
+  const first = applyHomeLaneFrame(EMPTY_HOME_LANE, parts[0]!)!;
+  assert.equal(applyHomeLaneFrame(first, { ...parts[1]!, part: [1, 2] }), null, "a part with another count");
+  const whole = applyHomeLaneFrame(EMPTY_HOME_LANE, parse(encodeHomeLaneFrames("graduated", 3, { whole: true, add: coins, order })[0]!))!;
+  const pending = applyHomeLaneFrame(whole, parts[0]!)!;
+  assert.ok(pending.pending);
+  const [delta] = encodeHomeLaneFrames("graduated", 4, { drop: [1] });
+  assert.equal(applyHomeLaneFrame(pending, parse(delta!)), null);
+  assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
 });

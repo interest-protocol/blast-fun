@@ -101,6 +101,24 @@ test("tabs on a lane share one upstream topic per coin and the same encoded fram
   b.sub.stop();
 });
 
+test("a lane that takes a topic a coin page already holds gets that topic's latest numbers", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const page = join();
+  const tab = join();
+  hello(sockets[0]!);
+  page.sub.set({ pools: [poolOf(2)], priceCoins: [], presale: null });
+  sockets[0]!.receive(stats(2, 20, "77.00"));
+  publish(membership(1, [1, 2]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const caps = tab.frames("home_lane").flatMap((frame) => [...(frame.add ?? []).map((coin: HomeLaneCoin) => ({ i: coin.i, m: coin.s.m })), ...(frame.stat ?? [])])
+    .filter((each: { i: number }) => each.i === 1).map((each: { m: string | null }) => each.m);
+  assert.equal(caps.at(-1), "77.00");
+  page.sub.stop();
+  tab.sub.stop();
+});
+
 test("the last tab leaving the lanes releases their pools upstream", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, topics, publish } = harness();
@@ -211,13 +229,19 @@ test("a launch before New loads, a launch at the same time and a newer read all 
   lanes.stop();
 });
 
+let reads = 0;
+/** Until the feed has read Redis twice more, so one whole poll saw the value set before. */
+const settle = async () => {
+  const target = reads + 2;
+  while (reads < target) await new Promise((resolve) => setTimeout(resolve, 1));
+};
+
 test("the feed takes a newer clock after the revision starts over", async () => {
   let value = JSON.stringify(membership(9, [1]));
-  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const redis = { execute: async () => { reads++; return value; } } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
   const feed = new HomeLaneFeed(redis, "test", 5);
   const seen: number[] = [];
   feed.subscribe((snapshot) => seen.push(snapshot.revision));
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
   await settle();
   value = JSON.stringify({ ...membership(2, [2]), clock_ms: 4_000 });
   await settle();
@@ -229,11 +253,10 @@ test("the feed takes a newer clock after the revision starts over", async () => 
 
 test("a process that starts with no lanes key is stale at once, and fresh once the key appears", async () => {
   let value: string | null = null;
-  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const redis = { execute: async () => { reads++; return value; } } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
   const feed = new HomeLaneFeed(redis, "test", 5);
   const seen: boolean[] = [];
   feed.subscribe(() => {}, (stale) => seen.push(stale));
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
   await settle();
   value = JSON.stringify(membership(1, [1]));
   await settle();
@@ -268,11 +291,10 @@ test("Redis down or an unreadable key at start goes stale only after the freshne
 
 test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the lanes, and hear it end", async (t) => {
   let value: string | null = JSON.stringify(membership(1, [1]));
-  const redis = { execute: async () => value } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const redis = { execute: async () => { reads++; return value; } } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
   const feed = new HomeLaneFeed(redis, "test", 5);
   const seen: boolean[] = [];
   feed.subscribe(() => {}, (stale) => seen.push(stale));
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
   await settle();
   value = null;
   await settle();
@@ -298,6 +320,26 @@ test("a lapsed lanes key makes the feed stale; lane tabs hear it, scoped to the 
   late.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["graduated"] });
   assert.deepEqual(lanesStatus(late), ["stale"], "a tab joining stale lanes hears it at once");
   for (const tab of [lane, other, late]) tab.sub.stop();
+});
+
+test("on a full table a higher-ranked lane pool takes the slot of a lower-ranked lane-only one", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, topics } = harness();
+  const tabs = Array.from({ length: 8 }, () => join());
+  const viewer = join();
+  hello(sockets[0]!);
+  const pools = (from: number, count: number) => Array.from({ length: count }, (_, i) => poolOf(1_000 + from + i));
+  tabs.forEach((tab, n) => tab.sub.set({ pools: pools(n * 24, n === 7 ? 23 : 24), priceCoins: [], presale: null }));
+  const empty = { coins: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } };
+  const only = (revision: number, ns: readonly number[]): HomeLanesSnapshot => ({ ...membership(revision, ns), lanes: { new: lane(ns), graduating: empty, graduated: empty } });
+  publish(only(1, [1]));
+  viewer.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  assert.ok(topics(sockets[0]!, "subscribe").includes(`pool:${poolOf(1)}`), "the last slot");
+  publish(only(2, [2, 1]));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.ok(topics(sockets[0]!, "subscribe").includes(`pool:${poolOf(2)}`), "the better rank takes the slot");
+  assert.ok(topics(sockets[0]!, "unsubscribe").includes(`pool:${poolOf(1)}`));
+  for (const tab of [...tabs, viewer]) tab.sub.stop();
 });
 
 test("a socket swapping pools on a full table keeps the topics within budget; lanes take only what is left", (t) => {

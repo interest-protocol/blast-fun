@@ -1,5 +1,6 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -173,6 +174,9 @@ export class HomeLanes {
   #earlyLaunches?: { rows: readonly DiscoveryRow[]; atMs: number };
   /** Launch keys at New's `newestBorn`: another launch at the same time still joins, these do not again. */
   #bornAtNewest = new Set<string>();
+  /** `windows` and `health` blocks the schema dropped since the last log line, logged at most once a minute. */
+  #droppedBlocks = { windows: 0, health: 0 };
+  #droppedLoggedAt = 0;
 
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
     this.#onPools = onPools;
@@ -245,6 +249,7 @@ export class HomeLanes {
   stats(frame: unknown): void {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
+    this.#countDropped(frame, parsed.data);
     const stat = homeLaneStatOf(parsed.data);
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
@@ -256,13 +261,26 @@ export class HomeLanes {
     }
   }
 
-  /** A curve's `lifecycle` frame: the coin on that pool moves to its next stage. */
-  lifecycle(pool: string, checkpoint: number, atMs: number): void {
+  /** Counts a block the reader sent that did not parse (`.catch(undefined)` dropped it); one log line a minute. */
+  #countDropped(frame: unknown, parsed: { windows?: unknown; health?: unknown }): void {
+    const sent = frame as { windows?: unknown; health?: unknown };
+    if (sent.windows != null && parsed.windows === undefined) this.#droppedBlocks.windows++;
+    if (sent.health != null && parsed.health === undefined) this.#droppedBlocks.health++;
+    const { windows, health } = this.#droppedBlocks;
+    const now = Date.now();
+    if (windows + health === 0 || now - this.#droppedLoggedAt < 60_000) return;
+    this.#droppedLoggedAt = now;
+    this.#droppedBlocks = { windows: 0, health: 0 };
+    observeMetric("home_lanes.coin_stats.dropped_blocks", { windows, health });
+  }
+
+  /** A curve's `lifecycle` frame: the coin on that pool moves to the stage it reports. */
+  lifecycle(pool: string, stage: unknown, checkpoint: number, atMs: number): void {
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       for (const coin of lane.coins.values()) {
-        // A stat that names no stage steps on from the read's curve stage.
-        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, checkpoint, atMs));
+        // A stat that names no stage starts from the read's curve stage.
+        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs));
       }
     }
   }

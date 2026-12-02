@@ -62,6 +62,18 @@ test("a coin two bases read at different times sits only in its furthest column,
   assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${21 - index}`));
 });
 
+test("a coin past the cut but ranked below Graduating's 20 rows stays out of New", () => {
+  const full = Array.from({ length: 20 }, (_, index) => curve(`full-${index}`, 9_000 - index, index + 100));
+  const columns = appHomeColumns({
+    new: base([curve("fresh", 100, 1), curve("lagging", 3_999, 2)]),
+    graduating: base([...full, curve("lagging", 4_000, 2)]),
+    all: base([]),
+  }, "1h");
+  assert.equal(columns.graduating.length, 20);
+  assert.equal(names(columns.graduating).includes("lagging"), false);
+  assert.deepEqual(names(columns.new), ["fresh"]);
+});
+
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
@@ -95,6 +107,11 @@ test("links: the creator's own first, else the on-chain description's https link
   });
   assert.deepEqual(linksOf({ site: null, x_handle: "not a handle!", telegram: null, description }), {
     x: "https://x.com/chain", telegram: null, website: "https://chain.example/",
+  });
+  // 400 emoji encode past the response's 2,040 characters: that link goes, the others stay.
+  const long = `A coin||${JSON.stringify({ twitter: "https://x.com/chain", website: `https://chain.example/${"🚀".repeat(400)}` })}`;
+  assert.deepEqual(linksOf({ site: null, x_handle: null, telegram: null, description: long }), {
+    x: "https://x.com/chain", telegram: null, website: null,
   });
 });
 
