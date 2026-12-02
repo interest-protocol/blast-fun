@@ -89,14 +89,7 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
     });
     return () => controller.abort();
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
-  // Any live session, fresh or restored from local storage, keeps this browser on strict pages from its next load.
-  // Privy's own state, not the active account's: a live Privy session counts while the wallet account is chosen.
-  const rawPrivy = usePrivySession();
-  const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || privy.walletActive;
-  useEffect(() => {
-    // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
-    if (signedIn || browserPrivySession()) setMemberCookie();
-  }, [signedIn]);
+  useMemberCookie(privy.walletActive);
   const { end, keepAccount } = wallet;
   const { logout: privyLogout } = privy;
   const logout = useCallback(async () => {
@@ -121,6 +114,20 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/**
+ * Any live session, fresh or restored from local storage, keeps this browser
+ * on strict pages from its next load. Privy's own state, not the active
+ * account's: a live Privy session counts while the wallet account is chosen.
+ */
+function useMemberCookie(walletActive: boolean) {
+  const rawPrivy = usePrivySession();
+  const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;
+  useEffect(() => {
+    // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
+    if (signedIn || browserPrivySession()) setMemberCookie();
+  }, [signedIn]);
 }
 
 function settledActivitySession(
