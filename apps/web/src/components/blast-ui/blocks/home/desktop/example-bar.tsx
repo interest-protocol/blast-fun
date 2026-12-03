@@ -191,7 +191,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
         onPay={setPay} onSwap={() => undefined} pay={pay}
         quickBuy={{
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
-          slippage, slippages: ["0.5", "1", "3"], onSlippage: setSlippage, ...popover("quick-buy"),
+          slippage, slippages: ["0.5", "1", "3", "5"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
         sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume: volume ?? sound.volume }), ...popover("sound") }} />
     </div>

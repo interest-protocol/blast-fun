@@ -1,5 +1,6 @@
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -69,7 +70,8 @@ export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record
   desktop: Object.freeze({ sui: ["1", "2", "5", "10"], usdc: ["5", "10", "25", "50"] }),
 });
 
-export const SLIPPAGE_CHOICES = [50, 100, 300, 1_000] as const;
+/** The ⚡ slippage menu, topped by the most a trade quote accepts (5%) (Jose, 2026-12-03). */
+export const SLIPPAGE_CHOICES = [50, 100, 300, SOCIAL_TRADE_MAX_SLIPPAGE_BPS] as const;
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
 export const LAUNCHES_WINDOW: HomeWindow = "24h";
@@ -167,7 +169,10 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     pay,
     amount,
     amounts: { sui: pay === "sui" ? amount : amountOf(saved.sui, "sui"), usdc: pay === "usdc" ? amount : amountOf(saved.usdc, "usdc") },
-    slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
+    // A choice saved above today's top (the old 10%) keeps the most the menu offers.
+    slippageBps: typeof prefs.slippageBps === "number" && prefs.slippageBps > SOCIAL_TRADE_MAX_SLIPPAGE_BPS
+      ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
+      : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
     phone: choicesOf(prefs.phone),

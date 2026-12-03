@@ -2,7 +2,7 @@
  * Home's one-tap buy, as decisions: where a curve buy's action stands, and the swap quote a ⚡
  * asks for. The runner (`QuickBuyRunner.tsx`) drives the shared trade paths with these.
  */
-import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, SOCIAL_TRADE_MAX_SLIPPAGE_BPS, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -42,10 +42,14 @@ export function shortMessage(message: string): string {
   return splitDiagnostic(message).text.trim() || NOT_SENT;
 }
 
+/** A Home trade's slippage in basis points: whole, at least 0.01% and at most the 5% a quote accepts. */
+export function homeSlippage(bps: number | undefined): number {
+  return Math.min(SOCIAL_TRADE_MAX_SLIPPAGE_BPS, Math.max(1, Math.round(bps ?? 100)));
+}
+
 /** The swap quote a ⚡ on a graduated coin asks for: exactly the amount, in the pay coin; null when it does not parse. */
 export function swapQuoteRequest(buy: RowBuy): SocialTradeQuoteRequest | null {
   const atoms = payAtoms(buy.amount, buy.pay);
   if (atoms === null || atoms <= 0n) return null;
-  const slippage = Math.min(500, Math.max(1, Math.round(buy.action.slippageBps ?? 100)));
-  return { in_coin: SOCIAL_TRADE_BASE_COINS[buy.pay], out_coin: buy.action.coin.coin_type, side: "buy", amount_in: atoms.toString(), slippage_bps: slippage };
+  return { in_coin: SOCIAL_TRADE_BASE_COINS[buy.pay], out_coin: buy.action.coin.coin_type, side: "buy", amount_in: atoms.toString(), slippage_bps: homeSlippage(buy.action.slippageBps) };
 }

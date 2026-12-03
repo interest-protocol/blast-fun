@@ -102,7 +102,7 @@ export function PortfolioSheetExample({ coins = "board", sell: start = null, bus
         }}
         hotkeys={{ keys: DEFAULT_HOTKEYS, onChange: noop, tabOrder: DESKTOP_TAB_ORDER, open: false, onOpenChange: noop }} links={{ x: "#x", telegram: "#telegram" }}
         onPay={noop} onSwap={noop} pay="SUI"
-        quickBuy={{ amount: "2", presets: ["1", "2", "5", "10"], onAmount: noop, slippage: "1", slippages: ["0.5", "1", "3"], onSlippage: noop, open: false, onOpenChange: noop }}
+        quickBuy={{ amount: "2", presets: ["1", "2", "5", "10"], onAmount: noop, slippage: "1", slippages: ["0.5", "1", "3", "5"], onSlippage: noop, open: false, onOpenChange: noop }}
         sound={{ on: true, volume: 70, onChange: noop, open: false, onOpenChange: noop }} />
     </div>
   );
