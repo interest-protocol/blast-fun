@@ -1,0 +1,112 @@
+"use client";
+
+import { Tabs } from "@base-ui/react/tabs";
+import { useLayoutEffect, useRef } from "react";
+
+import { IconButton } from "../../../kit/IconButton.tsx";
+import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
+import { ViewGlyphs } from "./phone-icons.tsx";
+import styles from "./PhoneTabs.module.css";
+
+/** Home's four lists, in the phone's tab row. */
+export type PhoneHomeTab = "launches" | "trending" | "following" | "posts";
+
+export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
+  launches: "Launches",
+  trending: "Trending",
+  following: "Following",
+  posts: "Posts",
+};
+
+/** The filter button at the end of the row. */
+export type PhoneTabsFilter = Readonly<{
+  /** Its name, e.g. "New filters, set" or "Filters: sorted by Volume". */
+  "aria-label": string;
+  /** Any filter on: the pink dot. */
+  on: boolean;
+  /** Whether the sheet it opens is open. */
+  open: boolean;
+  /** `tabs` on Posts, where the button opens the tab order instead of filters. */
+  kind?: "filters" | "tabs";
+}>;
+
+export type PhoneTabsProps = Readonly<{
+  /** The tabs in the user's order. */
+  tabs: readonly PhoneHomeTab[];
+  tab: PhoneHomeTab;
+  onTab: (tab: PhoneHomeTab) => void;
+  /** Tabs with something new since last seen: a pink dot, read out as ", new". */
+  unread?: Readonly<Partial<Record<PhoneHomeTab, boolean>>>;
+  /** List or grid; null hides the toggle (only Launches has a grid), keeping its space. */
+  view: "list" | "grid" | null;
+  onView?: (view: "list" | "grid") => void;
+  filter: PhoneTabsFilter;
+  onFilter: () => void;
+  /** The row is pinned under the header: a hairline under it. */
+  stuck?: boolean;
+}>;
+
+/**
+ * Home's tab row on the phone: the four lists with a pink underline that slides to the chosen one,
+ * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
+ */
+export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
+  const list = useRef<HTMLDivElement>(null);
+  // The underline sits under the chosen word: its offset and width are measured, as only the
+  // browser knows the label widths, and set as custom properties (no inline style in the server render).
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const place = () => {
+      const chosen = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!chosen) return;
+      el.style.setProperty("--x", String(chosen.offsetLeft));
+      el.style.setProperty("--w", String(chosen.offsetWidth));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [tab, tabs]);
+
+  return (
+    <div className="mn-st" data-stuck={stuck ? "true" : "false"}>
+      <Tabs.Root className="mn-row" onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
+        <Tabs.List aria-label="Home lists" className={`mn-tabs ${styles.tabs}`} ref={list}>
+          {tabs.map((id) => {
+            const dot = id !== tab && !!unread?.[id];
+            return (
+              <Tabs.Tab aria-label={PHONE_TAB_NAME[id] + (dot ? ", new" : "")} key={id} value={id}>
+                <span>{PHONE_TAB_NAME[id]}</span>
+                {dot ? <span aria-hidden="true" className="tdot" /> : null}
+              </Tabs.Tab>
+            );
+          })}
+          <span aria-hidden="true" className="mn-ul" />
+        </Tabs.List>
+        {view ? (
+          <IconButton
+            aria-label={view === "grid" ? "Show as list" : "Show as grid"}
+            onClick={() => onView?.(view === "grid" ? "list" : "grid")}
+            size="sm"
+          >
+            <ViewGlyphs view={view} />
+          </IconButton>
+        ) : (
+          <span aria-hidden="true" className="mn-sp" />
+        )}
+        <IconButton
+          aria-expanded={filter.open}
+          aria-haspopup="dialog"
+          aria-label={filter["aria-label"]}
+          className="hm-flt"
+          dot={filter.on}
+          onClick={onFilter}
+          size="sm"
+        >
+          {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
+        </IconButton>
+      </Tabs.Root>
+    </div>
+  );
+}

@@ -21,3 +21,9 @@
 [data-blast-ui] .fill {
   min-height: calc(100% + 1px);
 }
+
+/* Home's list section under the ticker. */
+[data-blast-ui] .section {
+  margin-top: 16px;
+  padding: 0 16px;
+}

@@ -21,3 +21,8 @@ export function PhoneStage({ children, over }: Readonly<{ children: ReactNode; o
     </div>
   );
 }
+
+/** Home's list section (tabs, list card) inside the stage. */
+export function StageSection({ children }: Readonly<{ children: ReactNode }>) {
+  return <section className={styles.section}>{children}</section>;
+}
