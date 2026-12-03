@@ -324,6 +324,11 @@ export async function expectNoDialog(page: Page): Promise<void> {
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. */
 export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).last();
-  await toast.waitFor({ state: "visible", timeout });
+  try {
+    await toast.waitFor({ state: "visible", timeout });
+  } catch {
+    const shown = await page.locator("[data-sonner-toast]").allInnerTexts();
+    assert.fail(`no toast matched ${text}; toasts shown: ${JSON.stringify(shown.map((line) => line.replace(/\s+/g, " ").trim()))}`);
+  }
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
 }
