@@ -40,9 +40,8 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean)
     publishedLaunchId: body.published_launch_id,
     // A swapped coin is saved back, so the stored draft stops holding it.
     ...(replaced ? { draft, dirty: draft !== body.draft } : {}),
-    // A stored draft keeps its own amounts. One stored before its price arrived
-    // (or a first save that crossed the fill) gets them now, and saves them.
-    ...(replaced ? { amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null } : {}),
+    // A loaded draft keeps its own amounts. One stored before its price arrived gets them now, and saves them.
+    ...(keepTyping ? {} : { amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
   });
 }
 
@@ -99,7 +98,11 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       launchStore.set({ dirty: false });
       const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);
       if (launchStore.get().accountId !== current.accountId) return;
-      if (answer.status === "ok") return adoptLaunchDraft(answer.body, true);
+      if (answer.status === "ok") {
+        // The draft changed while the save was out (default amounts filled): keep it and save it next.
+        if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
+        return adoptLaunchDraft(answer.body, true);
+      }
       launchStore.set({ dirty: true });
       if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
         adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);

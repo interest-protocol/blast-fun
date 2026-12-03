@@ -36,30 +36,30 @@ const amounts = () => {
 test("a new draft fills from one price snapshot without saving, and waits while there is no price", () => {
   launchStore.reset(fresh());
   assert.deepEqual(amounts(), [0, 0], "no amounts before a price");
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, null, null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, null);
   assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "still waiting");
 
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [1_694, 4_800]);
   assert.equal(launchStore.get().dirty, false, "viewing the page saves nothing");
   assert.equal(launchStore.get().amountsFor, null);
 
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.70", null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.70");
   assert.deepEqual(amounts(), [1_694, 4_800], "a later price does not move them");
 });
 
 test("defaults never fill while loading, nor over what the creator typed", () => {
   launchStore.reset(fresh({ phase: "loading" }));
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [0, 0]);
 
   launchStore.reset(fresh({ touched: new Set(["virtual_quote"]) }));
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [1_694, 4_800], "leaving an empty field does not cancel them");
 
   launchStore.reset(fresh());
   launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000 }));
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [0, 6_000]);
   assert.equal(launchStore.get().amountsFor, null);
 });
@@ -75,7 +75,7 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   assert.deepEqual([...amounts(), switched.draft.first_buy], [0, 0, 0]);
   assert.deepEqual([...switched.touched], ["name"]);
 
-  fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600", "0.63");
+  fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
   assert.deepEqual(amounts(), [0.0187, 0.053]);
   assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
 });
@@ -85,18 +85,12 @@ function stored(version: number, draft = launchStore.get().draft): LaunchDraftRe
   return { draft_id: launchStore.get().draftId!, version, created_at_ms: 1, updated_at_ms: 1, logo_url: null, draft, publishing: false, cover: null, published_launch_id: null, issues: [], rules: RULES };
 }
 
-test("a first save that crosses the fill keeps the defaults and saves them next", () => {
-  launchStore.reset(fresh());
-  launchStore.edit((draft) => ({ ...draft, name: "Pip" }));
-  const sent = launchStore.get().draft;
-  launchStore.set({ dirty: false }); // the save goes out with empty amounts
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
-  adoptLaunchDraft(stored(1, sent), true);
-  assert.deepEqual(amounts(), [0, 0]);
-  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "waiting again");
-  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
-  assert.deepEqual(amounts(), [1_694, 4_800]);
-  assert.equal(launchStore.get().dirty, true);
+test("amount errors show once the creator types one, and first buy is never hidden", () => {
+  launchStore.reset(fresh({ reviewed: true }));
+  launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000, first_buy: -1 }));
+  const issues = issuesOf(launchStore.get());
+  assert.notEqual(shownIssue(launchStore.get(), issues, "virtual_quote"), "");
+  assert.notEqual(shownIssue(launchStore.get(), issues, "first_buy"), "");
 });
 
 test("a stored draft keeps its amounts, gets them when stored empty, and keeps a cleared field cleared", () => {
@@ -122,5 +116,5 @@ test("amount errors stay hidden while their defaults are on the way", () => {
 });
 
 test("the raise floor converts at the coin's places", () => {
-  assert.equal(minimumQuoteTarget("0.63", "56600", 4), 0.0223);
+  assert.equal(minimumQuoteTarget("0.63", "56600", 4), 0.0056);
 });

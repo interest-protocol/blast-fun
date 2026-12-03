@@ -66,7 +66,8 @@ export type LaunchState = Readonly<{
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-const MIN_RAISE_SUI = 2_000;
+/** The launch raise floor: it only keeps a raise from being zero or tiny, and sits well under the $3,000 default. */
+const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
@@ -185,6 +186,8 @@ export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | nul
 }
 
 const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
+/** The amounts that get a default (first buy has none). */
+const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 
 /**
  * Raising in another coin: the amounts were in the old coin, so they empty and
@@ -201,16 +204,14 @@ export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
  * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so
  * viewing the page stores nothing; a draft already saved or edited saves them.
  */
-export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, suiUsd: string | null): void {
+export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
   const { amountsFor, draft, phase, publishing } = state;
   if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
   if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
     launchStore.set({ amountsFor: null });
     return;
   }
-  const inSui = quotePriceType(quoteType) === SUI_COIN_TYPE;
-  const floor = inSui ? MIN_RAISE_SUI : minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(quoteType));
-  const amounts = floor === null ? null : launchDefaultAmounts(quoteType, Number(quoteUsd), floor);
+  const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
   if (!amounts) return;
   launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
@@ -252,14 +253,18 @@ export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<st
   return draft.virtual_quote === 0 && draft.graduation_target === 0 && !touched.has("virtual_quote") && !touched.has("graduation_target");
 }
 
-/** The default amounts for this draft's coin are on their way (a price read away). */
+/**
+ * The default amounts for this draft's coin are on their way: both are still
+ * empty and the price read has not settled (a failed read ends the wait).
+ */
 export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft">): boolean {
-  return current.amountsFor === current.draft.quote_type;
+  const { amountsFor, draft } = current;
+  return amountsFor === draft.quote_type && draft.virtual_quote === 0 && draft.graduation_target === 0;
 }
 
 /** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
 export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
-  return amountsPending(current) ? issues.filter((issue) => !AMOUNT_PATHS.includes(issue.path)) : issues;
+  return amountsPending(current) ? issues.filter((issue) => !DEFAULT_PATHS.includes(issue.path)) : issues;
 }
 
 /**

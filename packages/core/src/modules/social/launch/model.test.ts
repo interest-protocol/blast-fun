@@ -42,7 +42,7 @@ const RULES: LaunchRules = {
 const LOGO = "https://assets.blast.fun/create-logos/pip.webp";
 
 /** The page's default amounts for SUI at $0.63 (2026-12-03): 4,800 / 1,694. */
-const SUI_AMOUNTS = launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0.63, 2_000)!;
+const SUI_AMOUNTS = launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0.63)!;
 
 function finished(change: Partial<LaunchDraft> = {}): LaunchDraft {
   return { ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), ...SUI_AMOUNTS, name: "Pip", symbol: "PIP", ...change };
@@ -79,23 +79,20 @@ test("the default split is the largest curve share whose pool opens at the curve
   assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve");
 });
 
-test("each raise coin defaults to $3,000 at its price, never under the floor or past four places", () => {
+test("each raise coin defaults to $3,000 at its price, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
     cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
   };
   const cases = [
-    [CREATE_SUI_QUOTE_TYPE, 0.63, 2_000, { virtual_quote: 1_694, graduation_target: 4_800 }],
-    [CREATE_QUOTE_TYPE, 0.9998, 1_260, { virtual_quote: 1_059, graduation_target: 3_000 }],
-    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, 0.0223, { virtual_quote: 0.0187, graduation_target: 0.053 }],
-    // SUI above $1.50: $3,000 is under the 2,000 SUI floor, so the floor is the target.
-    [CREATE_SUI_QUOTE_TYPE, 2.4, 2_000, { virtual_quote: 705.9, graduation_target: 2_000 }],
-    // SUI at $1.60: the USDC floor (3,200.65) beats $3,000 and rounds up to 3,300, so a price tick keeps it valid.
-    [CREATE_QUOTE_TYPE, 0.9998, 3_200.65, { virtual_quote: 1_165, graduation_target: 3_300 }],
+    [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
+    [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
+    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
   ] as const;
-  for (const [quote, usd, floor, expected] of cases) {
-    const amounts = launchDefaultAmounts(quote, usd, floor);
+  for (const [quote, usd, expected] of cases) {
+    const amounts = launchDefaultAmounts(quote, usd);
     assert.deepEqual(amounts, expected, `${quote} at $${usd}`);
     const draft = finished({ quote_type: quote, ...amounts });
     assert.deepEqual(parseLaunchDraft(JSON.parse(JSON.stringify(draft))), draft, "a saved draft keeps the amounts");
@@ -105,7 +102,7 @@ test("each raise coin defaults to $3,000 at its price, never under the floor or 
     const figures = launchFigures(draft, rules)!;
     assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
   }
-  assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0, 2_000), null, "no price, no amounts");
+  assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });
 
 test("a supplied creator X recipient must resolve to a nonempty handle before publishing", () => {

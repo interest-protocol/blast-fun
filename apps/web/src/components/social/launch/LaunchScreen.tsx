@@ -23,13 +23,13 @@ import { networkFeesOf, selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
-import { useQuoteUsd } from "../prices/use-quote-usd";
+import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -93,15 +93,19 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
 
 /**
  * A new draft's or a switched coin's starting liquidity and raise target, from
- * one price snapshot: the reads stop once the amounts fill or the creator types.
+ * one price snapshot. The wait ends, and the read stops, once they fill, once
+ * the creator types an amount, or when the read settles with no price.
  */
-function useDefaultAmounts({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): void {
-  const quoteType = phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
-  const quoteUsd = useQuoteUsd(quoteType, { marketRate: true });
-  const suiUsd = useQuoteUsd(quoteType && quotePriceType(quoteType) !== SUI_COIN_TYPE ? SUI_COIN_TYPE : null);
+function useDefaultAmounts(state: Pick<LaunchState, "amountsFor" | "draft" | "phase" | "publishing" | "rules">): void {
+  const { amountsFor, phase, publishing, rules } = state;
+  const waiting = phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+  const empty = amountsPending(state);
+  const quote = useQuoteUsdState(waiting && empty ? waiting : null, { marketRate: true });
   useEffect(() => {
-    if (quoteType) fillLaunchAmounts(quoteType, quoteUsd, suiUsd);
-  }, [quoteType, quoteUsd, suiUsd]);
+    if (!waiting) return;
+    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null });
+    else fillLaunchAmounts(waiting, quote.rate);
+  }, [waiting, empty, quote.rate, quote.pending]);
 }
 
 /**
