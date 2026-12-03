@@ -23,6 +23,18 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `avatar-ticker-desktop` | Desktop ticker buyer (buyer tint) | desktop |
 | `avatar-sizes` | Sizes, tints, picture, empty, a picture that fails | both |
 
+### Checkbox
+
+[kit/Checkbox.tsx](kit/Checkbox.tsx) · examples [kit/Checkbox.example.tsx](kit/Checkbox.example.tsx) · `/dev/ui#kit/Checkbox`
+
+The board's tick-to-include filter (Known dev).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `checkbox-known-phone` | Off, phone filter sheet | phone |
+| `checkbox-known-phone-on` | On, phone filter sheet | phone |
+| `checkbox-known-desktop` | Off, desktop lane popover | desktop |
+
 ### Chip
 
 [kit/Chip.tsx](kit/Chip.tsx) · examples [kit/Chip.example.tsx](kit/Chip.example.tsx) · `/dev/ui#kit/Chip`
@@ -34,6 +46,16 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 | `chip-scope-desktop` | Chip group (coin scope) | desktop |
 | `chip-sort-phone` | Chip group that wraps (sort) | phone |
 | `chip-toggles` | Toggle chips (lane filter) | desktop |
+
+### CopyControl
+
+[kit/CopyControl.tsx](kit/CopyControl.tsx) · examples [kit/CopyControl.example.tsx](kit/CopyControl.example.tsx) · `/dev/ui#kit/CopyControl`
+
+The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and shows the "Address copied" toast.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-control-row` | Idle, desktop rich row | desktop |
 
 ### Delta
 
@@ -270,7 +292,8 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-ring-rich-hot` | Rich row ring, 87% (tier 3, pulse) | phone |
 | `tile-ring-line-graduated` | List row ring, graduated | phone |
 | `tile-ring-line-bonding` | List row ring, bonding 61.7% | phone |
-| `tile-ring-desktop` | Desktop rich row ring, logo, 32% | desktop |
+| `tile-ring-desktop` | Desktop rich row ring, generated art, 32% | desktop |
+| `tile-ring-desktop-logo` | Desktop rich row ring, logo, 32% | desktop |
 | `tile-ring-no-curve` | Rich row tile, no curve (no ring) | phone |
 | `tile-xs` | Extra small (ticker) | phone |
 | `tile-sizes` | Sizes and tints, letter and logo | both |
@@ -312,7 +335,7 @@ A desktop Home lane row.
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the coins you hold with today's move, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -322,22 +345,23 @@ The desktop Home dock: the coins you hold with today's move, then the quick-buy 
 | `desktop-dock-quick-buy` | Dock, Quick buy open | desktop |
 | `desktop-dock-sound` | Dock, Sound open | desktop |
 | `desktop-dock-muted` | Dock, sound off | desktop |
-| `desktop-dock-live` | Dock, live moves (AUG changes every 2 s and flashes) | desktop |
-| `desktop-dock-few` | Dock, two coins and a down move (no +N) | desktop |
-| `desktop-dock-signed-out` | Dock, signed out (no coins; the pay switch names the coins) | desktop |
+| `desktop-dock-live` | Dock, live day (today's change moves every 2 s and flashes) | desktop |
+| `desktop-dock-portfolio` | Dock, portfolio sheet open (Sell and a one-tap Buy per coin) | desktop |
+| `desktop-dock-portfolio-one` | Dock, one coin, a down day | desktop |
+| `desktop-dock-signed-out` | Dock, signed out (no portfolio; the pay switch names the coins) | desktop |
 
 ### DesktopHeader
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the logo, the live buy pill, then the wallet with today's move, Launch and the account menu.
+The desktop Home bar: the logo, the live buy pill, then Launch and the account menu.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-header` | Header (board) | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
-| `desktop-header-down` | Header, a down day, a presale commit | desktop |
+| `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-signed-out` | Header, signed out (Sign in is ours, not on the board) | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 
@@ -357,6 +381,7 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-no-match` | Filter on, nothing matches (board) | desktop |
 | `desktop-lane-filter-on` | New lane filters on, none match | desktop |
 | `desktop-lane-graduating-filters` | Graduating lane filters open | desktop |
+| `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
 
 ### DesktopRail
 
@@ -525,7 +550,8 @@ The phone Home's live buy pill (`tk`): who bought how much of which coin, linkin
 | `phone-ticker` | Ticker, latest buy | phone |
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
-| `phone-ticker-none` | Ticker, no buy yet (draws nothing) | phone |
+| `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
+| `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
 
 ### TrendingBar
 

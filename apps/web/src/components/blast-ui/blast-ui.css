@@ -292,7 +292,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 }
 
 :where([data-blast-ui]) * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
-:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; letter-spacing: inherit; }
+/* Native checkboxes and radios keep the browser's own colour, so a kit native box draws as the board's does. */
+:where([data-blast-ui]) :where(button, input:not([type="checkbox"], [type="radio"]), textarea, select) { color: inherit; }
 :where([data-blast-ui]) button {
   min-width: 0;
   min-height: 0;
@@ -305,14 +307,14 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 :where([data-blast-ui]) a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 /* Kit controls draw the board's own focus outline (kit.css), so this ring skips them. */
 [data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select, [data-kit] *):focus-visible,
-[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):focus-visible { outline: none; box-shadow: var(--focus); }
+[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):not([data-kit] *):focus-visible { outline: none; box-shadow: var(--focus); }
 /* The page's main takes focus from script (leaving Blast mode with B then Esc); it is a landmark, not a control, so it draws no ring. */
 [data-blast-ui] main[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* A heading the page focuses itself (a sheet's title, a new state) takes focus for screen readers but draws no ring: it is not a control. */
 [data-blast-ui] :is(h1, h2, h3)[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* One inset treatment for standalone fields and their composite wrappers. */
 [data-blast-ui] { --field-focus: inset 0 0 0 0.125rem var(--ink); }
-[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not([data-kit] *)):focus-visible {
   outline: none;
   border-color: var(--ink);
   box-shadow: var(--field-focus);
