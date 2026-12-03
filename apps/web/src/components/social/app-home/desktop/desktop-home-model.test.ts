@@ -15,7 +15,13 @@ import {
   laneChoiceOf,
   laneFilterOf,
   moveTab,
+  nextTableSort,
+  NO_TAB_FILTER,
+  passesTabFilter,
   portfolioCoinOf,
+  shownRows,
+  sortByFigure,
+  withRange,
   type HotkeyPress,
 } from "./desktop-home-model.ts";
 
@@ -137,4 +143,37 @@ test("the header's buy pill reads the phone ticker's buy", () => {
   assert.equal(buy?.amount, "37.5 SUI");
   assert.equal(buy?.presale, true);
   assert.equal(desktopBuyOf({ ...{ id: "t2", who: { name: "b", avatar: null }, verb: "bought", amount: 1234.6, pay: "SUI", big: true, coin: { symbol: "S", name: "S", href: "/", logo: null } } })?.amount, "1,235 SUI");
+});
+
+test("a tab's Filters keep rows inside each set range; an unknown figure fails a set range", () => {
+  const filter = withRange(withRange(NO_TAB_FILTER, "mc", "min", "10K"), "vol", "max", "1M");
+  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "5000" }, false), true);
+  assert.equal(passesTabFilter(filter, { mc: "9999", vol: "5000" }, false), false);
+  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "2000000" }, false), false);
+  assert.equal(passesTabFilter(filter, { mc: null, vol: "5000" }, false), false);
+  // An end that does not read filters nothing; clearing a box drops it.
+  assert.equal(passesTabFilter(withRange(NO_TAB_FILTER, "mc", "min", "abc"), { mc: null }, false), true);
+  assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
+  assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, false), false);
+  assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, true), true);
+});
+
+test("Show more adds the board's step to each tab's first rows", () => {
+  assert.equal(shownRows("launches", 0), 9);
+  assert.equal(shownRows("launches", 2), 17);
+  assert.equal(shownRows("trending", 1), 20);
+  assert.equal(shownRows("following", 1), 25);
+});
+
+test("a Trending header sorts highest first, then lowest first, then the read's order; unknowns stay last", () => {
+  const first = nextTableSort(null, "mc");
+  assert.deepEqual(first, { key: "mc", asc: false });
+  assert.deepEqual(nextTableSort(first, "mc"), { key: "mc", asc: true });
+  assert.equal(nextTableSort({ key: "mc", asc: true }, "mc"), null);
+  assert.deepEqual(nextTableSort(first, "vol"), { key: "vol", asc: false });
+  const rows = [{ v: 2 }, { v: null }, { v: 5 }, { v: 1 }];
+  const figure = (row: { v: number | null }) => row.v;
+  assert.deepEqual(sortByFigure(rows, first, figure).map((row) => row.v), [5, 2, 1, null]);
+  assert.deepEqual(sortByFigure(rows, { key: "mc", asc: true }, figure).map((row) => row.v), [1, 2, 5, null]);
+  assert.equal(sortByFigure(rows, null, figure), rows);
 });

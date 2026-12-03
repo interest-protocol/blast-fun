@@ -6,6 +6,7 @@
  * Trending, Following or Posts), and the dock with your portfolio and the ⚡ amount. Every control
  * runs on what the phone Home and the shell already read; nothing here polls.
  */
+import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 
@@ -15,12 +16,12 @@ import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { HomeIcon, SearchIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
+import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { DocsIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
 import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
-import { DesktopFilterPopover, DesktopSearch, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
+import { DesktopFilterPopover, DesktopSearch, HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { DEFAULT_HOTKEYS, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
@@ -42,9 +43,9 @@ import { tickerBuy, type TrendingWindow } from "../phone-home-model";
 import { useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { useQuickBuy } from "../use-quick-buy";
-import { desktopBuyOf, dockFigures, hotkeyTarget, moveTab, portfolioCoinOf } from "./desktop-home-model";
+import { desktopBuyOf, dockFigures, hotkeyTarget, moveTab, NO_TAB_FILTER, portfolioCoinOf, withRange, type TabFilter } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, keysFrom, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
-import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext } from "./DesktopHomeLists";
+import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import { usePayBalances } from "./use-desktop-rows";
 import styles from "./DesktopHome.module.css";
 
@@ -60,6 +61,13 @@ const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
 ];
 
 type DockPopover = "quick-buy" | "sound" | "hotkeys";
+/** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
+const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
+
+/** The tabs with Filters and Show more: every list but Posts. */
+type ListTab = Exclude<DesktopHomeTab, "posts">;
+const NO_FILTERS: Readonly<Record<ListTab, TabFilter>> = { launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER };
+const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
@@ -102,7 +110,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   }, []);
 
   const [timeframe, setTimeframe] = useState<TrendingWindow>("1h");
-  const [verified, setVerified] = useState(false);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [presses, setPresses] = useState(NO_PRESSES);
   const [query, setQuery] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -146,10 +155,25 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
     { label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> },
     { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
+    { label: "Feedback", icon: <FeedbackIcon />, onPress: () => setFeedback(true) },
   ];
   const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
 
   const ctx: DesktopListContext = { home, nowMs, trading, balances, tap: (buy, coin) => tap(buy, coin) };
+  // A changed filter or timeframe starts the list again from its first rows (the board's).
+  const setFilter = (list: ListTab, next: TabFilter) => {
+    setFilters((now) => ({ ...now, [list]: next }));
+    setPresses((now) => ({ ...now, [list]: 0 }));
+  };
+  const listing = (list: ListTab): TabListing => ({
+    filter: filters[list],
+    presses: presses[list],
+    onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
+  });
+  const pickTimeframe = (next: TrendingWindow) => {
+    setTimeframe(next);
+    setPresses((now) => ({ ...now, trending: 0 }));
+  };
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
@@ -171,9 +195,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
-              filters={tab === "trending" || tab === "following"
-                ? <TabFilters home={home} onOpenChange={setFiltersOpen} onVerified={setVerified} open={filtersOpen} tab={tab} verified={verified} />
-                : undefined}
+              filters={tab === "posts" ? undefined
+                : <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<DesktopSearch hotkey={keys.actions.search} onOpenChange={(open) => { if (open) openSearch(); }} onQueryChange={setQuery} open={false} query={query} />}
@@ -194,9 +217,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               // Posts is a pre-kit list: it stays out of `data-kit`, whose resets would restyle it.
               ? <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
               : <div className={styles.kit} data-kit="">
-                {tab === "launches" ? <LaunchesPanel {...ctx} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} view={home.view} />
-                  : tab === "trending" ? <TrendingPanel {...ctx} onWindow={setTimeframe} view={home.view} window={timeframe} />
-                    : <FollowingPanel {...ctx} onSignIn={signIn} verified={verified} />}
+                {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
+                <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} view={home.view} />
+                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} onWindow={pickTimeframe} view={home.view} window={timeframe} />
+                    : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
+                </div>
               </div>}
           </div>
         </section>
@@ -205,7 +231,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopDock
           account={dockAccount}
           announce={announce}
-          hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), ...popover("hotkeys") }}
+          hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }}
           links={{ x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => pay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => run("openTrade")}
@@ -330,19 +356,27 @@ function useDockAccount(open: boolean, onOpenChange: (open: boolean) => void, ba
 type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
 
 /**
- * The tabs row's Filters: Trending's sort, Following's Verified. Their market cap, volume and
- * liquidity ranges stay out until the Home read can apply them.
+ * The tabs row's Filters on every list: market cap and volume ranges, Verified (not on Trending,
+ * whose rows are all Blast's own), and Trending's sort. Liquidity stays out: no read carries it.
  */
-function TabFilters({ tab, home, verified, onVerified, open, onOpenChange }: Readonly<{
-  tab: "trending" | "following";
+function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
+  tab: ListTab;
   home: HomeController;
-  verified: boolean;
-  onVerified: (on: boolean) => void;
+  filter: TabFilter;
+  onChange: (next: TabFilter) => void;
+  timeframe: TrendingWindow;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }>) {
-  const shared = { onOpenChange, onRangeChange: () => undefined, open, ranges: [], values: {} } as const;
-  if (tab === "following") return <DesktopFilterPopover {...shared} onReset={() => onVerified(false)} onVerifiedOnlyChange={onVerified} verifiedOnly={verified} />;
+  const shared = {
+    onOpenChange, open, values: filter.ranges,
+    onRangeChange: (id: string, end: "min" | "max", text: string) => onChange(withRange(filter, id, end, text)),
+  } as const;
+  if (tab !== "trending") {
+    return <DesktopFilterPopover {...shared} onReset={() => onChange(NO_TAB_FILTER)} onVerifiedOnlyChange={(on) => onChange({ ...filter, verified: on })}
+      ranges={HOME_RANGES} verifiedOnly={filter.verified} />;
+  }
   const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
-  return <DesktopFilterPopover<TrendingSortValue> {...shared} onReset={() => home.setSort("trending")} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
+  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe).filter((range) => range.id !== "liq")}
+    onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
 }

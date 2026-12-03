@@ -26,10 +26,11 @@ export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWind
   const stats = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
   const trades = useHomeTrades(rows, rows.length > 0);
   const prices = useHomePrices(rows as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
-  const figuresOf = (coin: AppHomeCoin) => liveFigures(coin, {
+  /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
+  const figuresOf = (coin: AppHomeCoin, over: TrendingWindow | typeof HOME_DEFAULT_WINDOW = window) => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     stat: stats.get(statKey(coin.coin_type)),
-    window,
+    window: over,
   });
   return { figuresOf, pops: trades.state.pops };
 }

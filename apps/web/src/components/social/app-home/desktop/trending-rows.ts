@@ -1,0 +1,85 @@
+/*
+ * Trending's table rows from the Home read and its live figures: the board's columns, each said
+ * aloud, with the columns no read carries (liquidity, rank moves, a 7 day chart) left out.
+ */
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { shortQty } from "@blast/core/lib/format.ts";
+import type { DesktopCoin, QuickBuySetting } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
+import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+
+import type { LiveFigures } from "../app-home-model";
+import { changeView, marketCapOf } from "../home-coin-view";
+import type { TrendingWindow } from "../phone-home-model";
+
+/** The other timeframe: the table's second change column. */
+export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
+
+const SPOKEN_WINDOW: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
+
+/** The move over one window as a cell; "–" when the read has no move over that window yet. */
+export function trendingChange(figures: LiveFigures, window: TrendingWindow): TrendingChange {
+  const view = figures.changeWindow === window ? changeView(figures.changeBps) : null;
+  if (!view) return { text: "–", dir: "flat", say: `No ${SPOKEN_WINDOW[window]} change yet` };
+  const figure = view.text.replace(/^[+−-]/, "");
+  return { ...view, say: `${view.dir === "flat" ? figure : `${view.dir} ${figure}`} over ${SPOKEN_WINDOW[window]}` };
+}
+
+/** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */
+export function countText(value: number): string {
+  return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
+}
+
+export type TrendingRowInput = Readonly<{
+  row: AppHomeCoin;
+  coin: DesktopCoin;
+  rank: number;
+  timeframe: TrendingWindow;
+  /** The live figures over the picked timeframe, and over the other one. */
+  figures: LiveFigures;
+  other: LiveFigures;
+  quickBuy: QuickBuySetting | null;
+  busy: boolean;
+}>;
+
+export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy }: TrendingRowInput): DesktopTrendingRow {
+  const day = timeframe === "24h" ? figures : other;
+  const dayChange = day.changeWindow === "24h" ? changeView(day.changeBps) : null;
+  const { events, buyers, sellers } = row.activity;
+  const people = buyers + sellers;
+  return {
+    coin,
+    rank,
+    sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
+    blast: true,
+    price: figures.priceUsd ? { text: readableUsdPrice(figures.priceUsd), say: priceParts(figures.priceUsd).plain } : null,
+    c1: trendingChange(figures, timeframe),
+    c2: trendingChange(other, OTHER_WINDOW[timeframe]),
+    chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",
+    volume: figures.volumeUsd === null ? null : readableUsd(figures.volumeUsd),
+    holders: figures.holders === null ? null : countText(figures.holders),
+    trades: {
+      text: countText(events),
+      buyPct: people > 0 ? (buyers / people) * 100 : 50,
+      say: `${countText(events)} trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers`,
+    },
+    quickBuy,
+    busy,
+  };
+}
+
+/** A row's figure for a header sort; null sorts last. */
+export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figures: LiveFigures, other: LiveFigures, key: TrendingColumn | string): number | null {
+  const number = (text: string | null) => (text === null ? null : Number(text));
+  switch (key) {
+    case "price": return number(figures.priceUsd);
+    case "c1": return figures.changeWindow === timeframe ? figures.changeBps : null;
+    case "c2": return other.changeWindow === OTHER_WINDOW[timeframe] ? other.changeBps : null;
+    case "vol": return number(figures.volumeUsd);
+    case "mc": return number(marketCapOf(row, figures));
+    case "hold": return figures.holders;
+    case "tx": return row.activity.events;
+    default: return null;
+  }
+}

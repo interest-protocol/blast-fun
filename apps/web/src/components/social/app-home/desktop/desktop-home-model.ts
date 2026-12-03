@@ -8,6 +8,7 @@ import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-hom
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import type { DesktopRangeValues } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -85,6 +86,73 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   if (column === "graduating") put("prog", filter.progress);
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: column === "new" && filter.knownDev === true };
+}
+
+/** A tab's Filters as typed: its ranges ("10K", "1M") and the Verified switch. */
+export type TabFilter = Readonly<{ ranges: DesktopRangeValues; verified: boolean }>;
+
+export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: {}, verified: false });
+
+/** One range's box after typing; an empty box drops its end. */
+export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {
+  const next = { ...filter.ranges[id] };
+  if (text) next[end] = text;
+  else delete next[end];
+  return { ...filter, ranges: { ...filter.ranges, [id]: next } };
+}
+
+/** A row's dollar figure for each range id ("mc", "vol"); null when the read does not know it. */
+export type RangeFigures = Readonly<Record<string, string | null>>;
+
+/**
+ * Whether a row passes a tab's Filters: Verified keeps verified teams; each range with a readable
+ * end keeps rows inside it, and a row whose figure is unknown fails a set range. Ends that do not
+ * read ("abc") filter nothing.
+ */
+export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verified: boolean): boolean {
+  if (filter.verified && !verified) return false;
+  for (const [id, ends] of Object.entries(filter.ranges)) {
+    const min = capNumber(ends.min);
+    const max = capNumber(ends.max);
+    if (min === null && max === null) continue;
+    const raw = figures[id];
+    const value = raw == null ? NaN : Number(raw);
+    if (!Number.isFinite(value)) return false;
+    if ((min !== null && value < min) || (max !== null && value > max)) return false;
+  }
+  return true;
+}
+
+/** "Show more" on a tab: the rows shown first, and how many each press adds (the board's). */
+export const SHOW_MORE = {
+  launches: { first: 9, step: 4 },
+  trending: { first: 12, step: 8 },
+  following: { first: 20, step: 5 },
+} as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
+
+export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number {
+  return SHOW_MORE[tab].first + presses * SHOW_MORE[tab].step;
+}
+
+/** A Trending column the table sorts by, and which way; null keeps the read's order. */
+export type TableSort = Readonly<{ key: string; asc: boolean }> | null;
+
+/** A header press: highest first, then lowest first, then the read's order again (the board's). */
+export function nextTableSort(now: TableSort, key: string): TableSort {
+  if (now?.key !== key) return { key, asc: false };
+  return now.asc ? null : { key, asc: true };
+}
+
+/** Rows by one figure, unknown figures last either way; ties keep the read's order. */
+export function sortByFigure<T>(rows: readonly T[], sort: TableSort, figure: (row: T, key: string) => number | null): readonly T[] {
+  if (!sort) return rows;
+  const sign = sort.asc ? 1 : -1;
+  return rows.toSorted((a, b) => {
+    const x = figure(a, sort.key);
+    const y = figure(b, sort.key);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return (x - y) * sign;
+  });
 }
 
 /** What a key press runs on Home. */
