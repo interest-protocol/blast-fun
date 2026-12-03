@@ -1,0 +1,20 @@
+import type { KitExample } from "../../../kit/catalog/example.ts";
+import { PhoneWalletFlowExample, WalletDialogExample } from "./example-wallet.tsx";
+
+const examples: KitExample[] = [
+  { id: "wallet-withdraw-list", title: "Wallet, Withdraw: your coins by value, as on the board", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="list" /> },
+  { id: "wallet-withdraw-loading", title: "Wallet, Withdraw: coins loading", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="loading" /> },
+  { id: "wallet-withdraw-none", title: "Wallet, Withdraw: no coin matches", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="none" /> },
+  { id: "wallet-withdraw-form", title: "Wallet, Withdraw: SUI picked, nothing typed", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="form" /> },
+  { id: "wallet-withdraw-ready", title: "Wallet, Withdraw: 2 SUI to a 0x address, ready", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="ready" /> },
+  { id: "wallet-withdraw-name", title: "Wallet, Withdraw: to a name.sui, resolved", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="name" /> },
+  { id: "wallet-withdraw-over", title: "Wallet, Withdraw: more than you hold", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="over" /> },
+  { id: "wallet-withdraw-counting", title: "Wallet, Withdraw: Sending in 3, with Undo", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="counting" /> },
+  { id: "wallet-withdraw-sending", title: "Wallet, Withdraw: with the wallet", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="sending" /> },
+  { id: "wallet-withdraw-failed", title: "Wallet, Withdraw: signing refused", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="failed" /> },
+  { id: "wallet-withdraw-done", title: "Wallet, Withdraw: Sent", frame: "desktop", height: 900, render: () => <WalletDialogExample tab="withdraw" withdraw="done" /> },
+  { id: "wallet-phone-withdraw", title: "Phone wallet, Withdraw flow sheet: your coins", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" /> },
+  { id: "wallet-phone-withdraw-ready", title: "Phone wallet, Withdraw flow sheet: ready", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" withdraw="ready" /> },
+];
+
+export default examples;
