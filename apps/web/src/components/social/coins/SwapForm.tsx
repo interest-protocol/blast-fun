@@ -309,7 +309,7 @@ function swapButtonView(cta: ReturnType<typeof swapCta>, title: string, balanceP
   return { action: confirming ? { ...cta, label: "Confirm swap" } : cta, cost: pending ? PENDING_LINE : cta.reason ?? money };
 }
 
-function useSwapFormControls({
+export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
   outCoin,

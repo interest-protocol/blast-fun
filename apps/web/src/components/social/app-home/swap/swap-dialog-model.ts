@@ -1,0 +1,271 @@
+/*
+ * The V2 Swap dialog's decisions, as plain functions: which coins sit on each side, what the dialog
+ * is called, the picker's groups and the button's words. Every amount and quote figure comes from
+ * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
+ */
+import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+
+import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
+import { pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
+
+/** A coin the screen lists as trending, with its figures as the screen shows them (`$40.6K`, `+16.1%`). */
+export type SwapMarket = Readonly<{
+  coin: SocialTradeCoin;
+  marketCap: string | null;
+  price: string | null;
+  change: Readonly<{ text: string; dir: SwapDir }> | null;
+  verified?: boolean;
+}>;
+
+/** The two sides: what you pay, and what you get (none yet when opened from Swap). */
+export type SwapPair = Readonly<{ pay: WalletCoinView; get: WalletCoinView | null }>;
+
+/** What opens the dialog: a coin to buy (`to`), a coin to sell (`from`), or neither (Swap). */
+export type SwapOpen = Readonly<{ from?: SocialTradeCoin; to?: SocialTradeCoin; side?: SwapSide }>;
+
+export const SUI_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType === SUI_COIN_TYPE)!;
+export const USDC_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType === USDC_COIN_TYPE)!;
+
+/** The board's amount when the dialog opens paying SUI. */
+export const OPEN_AMOUNT = "10";
+/** The board's count before a trade is sent, with Undo. */
+export const COUNT_SECONDS = 3;
+/** How long `Bought` shows before the dialog closes. */
+export const DONE_CLOSE_MS = 900;
+export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["100%", "max"]] as const;
+
+export const isBaseCoin = (coinType: string) => coinType === SUI_COIN_TYPE || coinType === USDC_COIN_TYPE;
+
+export type SwapKind = "buy" | "sell" | "swap";
+export const SWAP_WORDS: Readonly<Record<SwapKind, readonly [string, string, string]>> = {
+  buy: ["Buy", "Buying", "Bought"],
+  sell: ["Sell", "Selling", "Sold"],
+  swap: ["Swap", "Swapping", "Swapped"],
+};
+
+/** Getting a coin that is not SUI or USDC buys it; paying with one sells it; else it is a swap. */
+export function swapKind({ pay, get }: SwapPair): SwapKind {
+  if (get === null) return "swap";
+  if (!isBaseCoin(get.coinType)) return "buy";
+  return isBaseCoin(pay.coinType) ? "swap" : "sell";
+}
+
+/** The coin the V1 controller names its button after (`focus`): the one bought or sold. */
+export function focusKey(pair: SwapPair): string | null {
+  const kind = swapKind(pair);
+  return kind === "buy" ? pair.get!.key : kind === "sell" ? pair.pay.key : null;
+}
+
+export function swapTitle(pair: SwapPair, picking: SwapSide | null): string {
+  if (picking) return picking === "pay" ? "Pay with" : "Get";
+  const kind = swapKind(pair);
+  if (kind === "buy") return `Buy ${pair.get!.symbol}`;
+  if (kind === "sell") return `Sell ${pair.pay.symbol}`;
+  return "Swap";
+}
+
+/** The sides a dialog opens on: Swap pays SUI for a coin not picked yet; Buy pays SUI; Sell gets SUI. */
+export function openingPair(open: SwapOpen, held: readonly WalletCoinView[]): SwapPair {
+  const own = (coin: SocialTradeCoin) => held.find((each) => each.coinType === coin.coin_type) ?? tradableCoinView(coin);
+  if (open.from) {
+    const pay = own(open.from);
+    const get = open.to ? own(open.to) : pay.coinType === SUI_COIN_TYPE ? USDC_COIN : SUI_COIN;
+    return { pay, get: get.coinType === pay.coinType ? null : get };
+  }
+  const pay = held.find((each) => each.coinType === SUI_COIN_TYPE) ?? SUI_COIN;
+  return { pay, get: open.to ? (open.to.coin_type === SUI_COIN_TYPE ? USDC_COIN : own(open.to)) : null };
+}
+
+/**
+ * Picking a coin for one side. Picking the other side's coin swaps the two (getting what you pay
+ * with pays with what you got, else USDC for SUI and SUI for anything else). A new pay coin
+ * empties the amount, which was in the old coin's units.
+ */
+export function choosePair(pair: SwapPair, side: SwapSide, coin: WalletCoinView): Readonly<{ pair: SwapPair; clear: boolean }> {
+  if (side === "pay") {
+    if (coin.coinType === pair.pay.coinType) return { pair, clear: false };
+    const swapped = pair.get !== null && coin.coinType === pair.get.coinType;
+    return { pair: { pay: coin, get: swapped ? pair.pay : pair.get }, clear: true };
+  }
+  if (coin.coinType !== pair.pay.coinType) return { pair: { pay: pair.pay, get: coin }, clear: false };
+  const pay = pair.get ?? (coin.coinType === SUI_COIN_TYPE ? USDC_COIN : SUI_COIN);
+  return { pair: { pay, get: coin }, clear: true };
+}
+
+/** The recent picks, newest first, at most four kept. */
+export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinView): readonly WalletCoinView[] {
+  return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
+}
+
+export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
+  const logo = coin.coinType === SUI_COIN_TYPE ? PAY_COIN_ICON.SUI : coin.coinType === USDC_COIN_TYPE ? PAY_COIN_ICON.USDC : coin.iconUrl;
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified };
+}
+
+/** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */
+export function portfolioCoinViews(portfolio: SocialPortfolio | null): readonly WalletCoinView[] {
+  if (portfolio === null) return [];
+  const base = (coin: WalletCoinView, amount: Readonly<{ atoms: string; usd: string | null }> | undefined): WalletCoinView | null => {
+    if (!amount || BigInt(amount.atoms) <= 0n) return null;
+    const atoms = BigInt(amount.atoms);
+    return { ...coin, atoms, amount: atomsValue(atoms, coin.decimals) ?? 0, value: amount.usd === null ? null : Number(amount.usd) };
+  };
+  const coins = (portfolio.coins ?? []).flatMap((coin): WalletCoinView[] => {
+    if (typeof coin.decimals !== "number") return [];
+    const atoms = BigInt(coin.balance);
+    const view = tradableCoinView({ coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null });
+    const value = coin.value_usd === null ? null : Number(coin.value_usd);
+    return [{ ...view, atoms, amount: atomsValue(atoms, coin.decimals) ?? 0, value, price: value !== null && atoms > 0n ? value / (atomsValue(atoms, coin.decimals) || 1) : null }];
+  });
+  const balances = portfolio.balances;
+  return [base(SUI_COIN, balances?.sui), base(USDC_COIN, balances?.usdc), ...coins].filter((coin): coin is WalletCoinView => coin !== null);
+}
+
+const changeNumber = (text: string) => Number(text.replace("−", "-").replace(/[^0-9.+-]/g, "")) || 0;
+
+type PickerInput = Readonly<{
+  side: SwapSide;
+  query: string;
+  current: string | null;
+  recent: readonly WalletCoinView[];
+  held: readonly WalletCoinView[];
+  markets: readonly SwapMarket[];
+  /** The coins route's answer for the query; null while it is asked. */
+  results: readonly WalletCoinView[] | null;
+  hidden: boolean;
+}>;
+
+/** Your coins worth at least $1, most valuable first (the board's Yours). */
+export function yoursOf(held: readonly WalletCoinView[]): readonly WalletCoinView[] {
+  return held.filter((coin) => coin.atoms > 0n && (coin.value ?? 0) >= 1).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0));
+}
+
+/** Trending coins you do not hold, biggest move first, at most eight. */
+export function trendingOf(markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly SwapMarket[] {
+  const owned = new Set(held.filter((coin) => coin.atoms > 0n).map((coin) => coin.coinType));
+  return markets.filter((market) => !owned.has(market.coin.coin_type))
+    .toSorted((a, b) => changeNumber(b.change?.text ?? "") - changeNumber(a.change?.text ?? ""))
+    .slice(0, 8);
+}
+
+/** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
+export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | "markets" | "hidden" | "current">): SwapPickRow {
+  const own = input.held.find((each) => each.coinType === coin.coinType && each.atoms > 0n);
+  const market = input.markets.find((each) => each.coin.coin_type === coin.coinType);
+  const swapCoin = swapCoinOf(own ?? coin, market?.verified ?? false);
+  const current = coin.coinType === input.current;
+  if (own) {
+    const figures = pickerFigures(own, input.hidden);
+    const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
+    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value}`, current };
+  }
+  const top = market?.marketCap ?? market?.price ?? (coin.price === null ? NO_VALUE : priceText(coin.price));
+  const what = market?.marketCap ? "market cap" : "price";
+  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: `${coin.name}, ${coin.symbol}, ${what} ${top}`, current };
+}
+
+const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
+
+/** The picker: Results for a search, else Recent, Yours and Trending; SUI, USDC and the top two trending as chips. */
+export function pickerView(input: PickerInput): SwapPicker {
+  const trending = trendingOf(input.markets, input.held);
+  const chipCoins = [SUI_COIN, USDC_COIN, ...trending.slice(0, 2).map(marketCoin)];
+  const chips = chipCoins.map((coin) => ({ coin: swapCoinOf(coin, input.markets.find((each) => each.coin.coin_type === coin.coinType)?.verified ?? false), current: coin.coinType === input.current }));
+  const row = (coin: WalletCoinView) => pickRow(coin, input);
+  const query = pickerQuery(input.query);
+  if (query !== "") {
+    const rows = searchCoins(input, query).map(row);
+    return { side: input.side, query: input.query, chips, groups: rows.length ? [{ id: "results", title: "Results", rows }] : [], empty: input.results !== null && rows.length === 0 };
+  }
+  const groups: SwapPickGroup[] = [
+    { id: "recent", title: "Recent", rows: input.recent.slice(0, 3).map(row) },
+    { id: "yours", title: "Yours", rows: yoursOf(input.held).map(row) },
+    { id: "trending", title: "Trending", rows: trending.map((market) => row(marketCoin(market))) },
+  ];
+  return { side: input.side, query: input.query, chips, groups: groups.filter((group) => group.rows.length > 0), empty: false };
+}
+
+/** A search's coins: your coins and the screen's that match, then the coins route's answer, twelve at most. */
+export function searchCoins(input: Pick<PickerInput, "held" | "markets" | "results">, query: string): readonly WalletCoinView[] {
+  const local = [...input.held, SUI_COIN, USDC_COIN, ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
+  const seen = new Set<string>();
+  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && seen.add(coin.coinType)).slice(0, 12);
+}
+
+/** With no coin picked: SUI, USDC and the top three trending, minus what you pay with, five at most. */
+export function quickPicks(pay: WalletCoinView, markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly WalletCoinView[] {
+  return [SUI_COIN, USDC_COIN, ...trendingOf(markets, held).slice(0, 3).map(marketCoin)].filter((coin) => coin.coinType !== pay.coinType).slice(0, 5);
+}
+
+/** A V1 panel's dollars (`≈ $32.00`) as the board writes them (`$32.00`); nothing typed is `$0.00`. */
+export function usdFigure(text: string | null, amountTyped: boolean): string {
+  if (!amountTyped) return "$0.00";
+  if (text === null) return NO_VALUE;
+  return text.replace(/^≈\s*/, "");
+}
+
+/**
+ * The V1 money sentence (`Pay 10 SUI for at least 655,290 STONE. Blast fee 0.3%.`) in the board's
+ * order (`Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.`). Any other line is kept as it is.
+ */
+export function boardLine(cost: string, kind: SwapKind): string {
+  const parsed = /^(?:Pay|Sell) (.+?) for at least (.+?)\.((?: .*)?)$/.exec(cost);
+  if (!parsed) return cost;
+  const [, spend, least, rest] = parsed;
+  return kind === "buy" ? `Buy at least ${least} for ${spend}.${rest}` : `${SWAP_WORDS[kind][0]} ${spend} for at least ${least}.${rest}`;
+}
+
+/** What the V1 controller says about the trade, as `actionView` needs it. */
+export type ControlsState = Readonly<{
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | null; reason?: string }>;
+  successful: boolean;
+  waiting: boolean;
+  review: string | null;
+  warning: string | null;
+  quoteError: string | null;
+  cost: string | null;
+}>;
+
+const ENTER_AMOUNT = "Enter an amount.";
+
+/** The button, its line and what is read out: the board's words over the V1 controller's state. */
+export function actionView(pair: SwapPair, controls: ControlsState, counting: number | null): Pick<SwapDialogView, "action" | "line" | "announce"> {
+  const kind = swapKind(pair);
+  const [, doing, done] = SWAP_WORDS[kind];
+  if (pair.get === null) return { action: { label: "Select a coin", off: true, status: "idle", counting: false }, line: null, announce: "" };
+  if (controls.successful) return { action: { label: done, off: false, status: "done", counting: false }, line: null, announce: `${done}.` };
+  if (counting !== null) return { action: { label: `${doing} in ${counting}`, off: false, status: "idle", counting: true }, line: null, announce: `${doing} in ${counting} seconds. Undo to cancel.` };
+  if (controls.cta.busy || controls.waiting) return { action: { label: doing, off: false, status: "busy", counting: false }, line: null, announce: `${doing}.` };
+  const reason = controls.cta.reason ?? null;
+  return { action: readyAction(pair, controls, reason), line: actionLine(controls, kind, reason), announce: "" };
+}
+
+/** The line under the amounts: a quote error, review or warning first, then the reason the button is off, else the money sentence. */
+function actionLine(controls: ControlsState, kind: SwapKind, reason: string | null): SwapDialogView["line"] {
+  const alert = controls.quoteError ?? controls.review ?? controls.warning;
+  if (alert !== null) return { text: alert, strong: true };
+  if (reason === ENTER_AMOUNT) return null;
+  if (reason !== null) return { text: reason, strong: true };
+  return controls.cost === null ? null : { text: boardLine(controls.cost, kind), strong: false };
+}
+
+/** The button with nothing in flight: sign in, enter an amount, not enough, confirm a review, or the trade's verb. */
+function readyAction(pair: SwapPair, controls: ControlsState, reason: string | null): SwapDialogView["action"] {
+  const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const, counting: false });
+  if (controls.cta.action === "sign-in") return idle("Sign in", false);
+  if (reason === ENTER_AMOUNT) return idle("Enter an amount", true);
+  if (reason === `Not enough ${pair.pay.symbol} for this amount.`) return idle(`Not enough ${pair.pay.symbol}`, true);
+  if (controls.review !== null) return idle("Confirm", !controls.cta.enabled);
+  return idle(swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[swapKind(pair)][0]), !controls.cta.enabled);
+}
+
+/** The pay balance as the board shows it: hidden, unknown, or the amount. */
+export function payBalance(coin: WalletCoinView, known: boolean, hidden: boolean): string {
+  if (hidden) return HIDDEN_AMOUNT;
+  return known ? coinQuantity(atomsValue(coin.atoms, coin.decimals) ?? 0) : NO_VALUE;
+}
