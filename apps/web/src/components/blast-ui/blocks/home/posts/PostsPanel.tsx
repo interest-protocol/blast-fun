@@ -5,7 +5,7 @@ import type { Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
-import { Spinner, SpinnerRow } from "../../../kit/Spinner.tsx";
+import { SpinnerRow } from "../../../kit/Spinner.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import type { PostHandlers, PostView, RailCall, RailTalk } from "./post.ts";
@@ -50,7 +50,7 @@ export type PostsPanelProps = Readonly<{
  * the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading, then the docked
  * new-posts pill over the list and the loading-more row, under the tab row.
  */
-export function PostsPanel(props: PostsPanelProps) {
+export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, posts, handlers, newPosts, onShowNew } = props;
   const Post = frame === "desktop" ? DesktopPost : PhonePost;
   const pill = newPosts ? (
@@ -69,7 +69,7 @@ export function PostsPanel(props: PostsPanelProps) {
       {props.onRetry ? <KitButton onClick={props.onRetry} size="sm">Retry</KitButton> : null}
     </div>
   ) : null;
-  const more = props.more && posts.length ? <MoreRow moreRef={props.moreRef} /> : null;
+  const more = props.more && posts.length ? <SpinnerRow label="Loading more posts" ref={moreRef} /> : null;
 
   if (frame === "phone") {
     return (
@@ -101,19 +101,6 @@ export function PostsPanel(props: PostsPanelProps) {
           <PostsRail calls={props.calls ?? []} onOpenCall={props.onOpenCall ?? (() => undefined)} talk={props.talk ?? []} />
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * The board's "loading more" row, drawn here with the kit's classes because `SpinnerRow` takes no
- * ref and the list watches this row to read the next page.
- */
-function MoreRow({ moreRef }: Readonly<{ moreRef?: Ref<HTMLDivElement> }>) {
-  return (
-    <div className="k-spinrow" ref={moreRef} role="status">
-      <Spinner />
-      <span className="vh">Loading more posts</span>
     </div>
   );
 }

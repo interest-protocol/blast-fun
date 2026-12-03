@@ -6,10 +6,10 @@ import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../.
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
 
-const TABS: readonly Readonly<{ value: WalletTab; label: string }>[] = [
-  { value: "deposit", label: "Deposit" },
-  { value: "withdraw", label: "Withdraw" },
-  { value: "bridge", label: "Bridge" },
+const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
+  { value: "deposit", label: "Deposit", id: "ws-tab-deposit" },
+  { value: "withdraw", label: "Withdraw", id: "ws-tab-withdraw" },
+  { value: "bridge", label: "Bridge", id: "ws-tab-bridge" },
 ];
 
 export const WALLET_TAB_LABEL: Readonly<Record<WalletTab, string>> = { deposit: "Deposit", withdraw: "Withdraw", bridge: "Bridge" };
@@ -38,7 +38,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, children }: Walle
         <KitDialogHeader className="ws-hd">
           <SegTabs aria-label="Wallet" className="ws-tabs" items={TABS} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
-        <div aria-label={WALLET_TAB_LABEL[tab]} className="ws-pn" id="ws-panel" role="tabpanel">
+        <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" role="tabpanel">
           {children}
         </div>
       </KitDialogPopup>

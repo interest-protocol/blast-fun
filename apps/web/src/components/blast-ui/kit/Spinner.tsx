@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 /**
  * The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colour, turning every 0.7 s.
  *
@@ -22,10 +24,13 @@ export function Spinner({ weight = "regular" }: Readonly<{ weight?: "regular" | 
   );
 }
 
-/** The board's "loading more" row (`.k-spinrow`): a centred 52 px band with the ring and a hidden status label. */
-export function SpinnerRow({ label }: Readonly<{ label: string }>) {
+/**
+ * The board's "loading more" row (`.k-spinrow`): a centred 52 px band with the ring and a hidden status label.
+ * `ref` reaches the row, for a list that reads its next page when the row scrolls into view.
+ */
+export function SpinnerRow({ label, ref }: Readonly<{ label: string; ref?: Ref<HTMLDivElement> }>) {
   return (
-    <div className="k-spinrow" role="status">
+    <div className="k-spinrow" ref={ref} role="status">
       <Spinner />
       <span className="vh">{label}</span>
     </div>

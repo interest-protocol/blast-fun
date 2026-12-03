@@ -3,12 +3,12 @@
 import { Button } from "@base-ui/react/button";
 
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CheckIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Spinner, SpinnerRow } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { ChipChevron, SentCheck } from "./wallet-icons.tsx";
+import { SentCheck } from "./wallet-icons.tsx";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or an unready press. */
 export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to", line: "ws-wd-line" } as const;
@@ -185,7 +185,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           <KitButton aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
             <Mark mark={view.mark} size={28} />
             <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
-            <ChipChevron />
+            <CoinCaretIcon />
           </KitButton>
         }
         value={view.amount}

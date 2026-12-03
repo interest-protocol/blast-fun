@@ -7,13 +7,12 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
 import { Chip } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { SearchIcon } from "../../../kit/icons.tsx";
+import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
+import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { CoinCaret, FlipArrow, GroupGlyph, WalletGlyph } from "./swap-icons.tsx";
 import styles from "./SwapDialog.module.css";
 
 /** One coin as the Swap dialog draws it: a logo, or a letter tile on the coin's art or tint. */
@@ -173,7 +172,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         sub={<span>{pay.usd}</span>}
         top={(
           <span className="bal" title="Balance">
-            <WalletGlyph className={styles.wallet} />
+            <WalletIcon className={styles.wallet} />
             <span className="vh">Balance </span>
             {pay.balance}
             {pay.coin.logo ? (
@@ -190,35 +189,33 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       />
       <div className="sw-flipw">
         <Button aria-disabled={flip.off} aria-label="Flip pay and get" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
-          <FlipArrow />
+          <FlipArrowIcon />
         </Button>
       </div>
-      <div aria-live="polite" className="k-amt sw-get">
-        <div className="k-amt-top">
-          <span>You get</span>
-          {get.coin === null && get.quickPicks.length ? (
-            <span aria-label="Quick picks" className="sw-hp" role="group">
-              {get.quickPicks.map((coin) => (
-                <Button aria-label={`Pick ${coin.symbol}`} className="sw-hpi" key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
-                  <CoinFace coin={coin} />
-                </Button>
-              ))}
-            </span>
-          ) : null}
-        </div>
-        <div className="k-amt-row">
-          <output className={styles.out} data-zero={get.coin === null || get.amount === "0" || undefined}>{get.amount}</output>
-          {get.coin ? (
-            <CoinButton coin={get.coin} label={`Get ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
-          ) : (
-            <KitButton aria-haspopup="dialog" className="sw-sel" onClick={() => on.onPick("get")} variant="primary">
-              <span>Select coin</span>
-              <CoinCaret />
-            </KitButton>
-          )}
-        </div>
-        <div className="k-amt-sub"><span>{get.usd}</span></div>
-      </div>
+      <AmountOutput
+        className="sw-get"
+        label="You get"
+        sub={<span>{get.usd}</span>}
+        top={get.coin === null && get.quickPicks.length ? (
+          <span aria-label="Quick picks" className="sw-hp" role="group">
+            {get.quickPicks.map((coin) => (
+              <Button aria-label={`Pick ${coin.symbol}`} className="sw-hpi" key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
+                <CoinFace coin={coin} />
+              </Button>
+            ))}
+          </span>
+        ) : null}
+        trailing={get.coin ? (
+          <CoinButton coin={get.coin} label={`Get ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
+        ) : (
+          <KitButton aria-haspopup="dialog" className="sw-sel" onClick={() => on.onPick("get")} variant="primary">
+            <span>Select coin</span>
+            <CoinCaretIcon />
+          </KitButton>
+        )}
+        value={get.amount}
+        zero={get.coin === null || get.amount === "0"}
+      />
       <Presets
         aria-label="Amount presets"
         className={styles.presets}
@@ -272,7 +269,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
       <div className="sw-list">
         {picker.groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
-            <h3 className="sw-gh"><GroupGlyph group={group.id} />{group.title}</h3>
+            <h3 className="sw-gh"><GroupIcon group={group.id} />{group.title}</h3>
             {group.rows.map((row) => (
               <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} />
@@ -300,7 +297,7 @@ function CoinButton({ coin, label, onClick, verified }: Readonly<{ coin: SwapCoi
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
       {verified ? <VerifiedMark /> : null}
-      <CoinCaret />
+      <CoinCaretIcon />
     </KitButton>
   );
 }

@@ -33,33 +33,6 @@ export function ActionGlyph({ tab, title = false }: Readonly<{ tab: WalletTab; t
   );
 }
 
-/** The deposit copy button's two faces: the copy glyph, then the check for 1.4 s. */
-export function CopyGlyph() {
-  return (
-    <svg {...line} height="16" strokeWidth="1.8" width="16">
-      <rect height="11" rx="2.5" width="11" x="9" y="9" />
-      <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
-    </svg>
-  );
-}
-
-export function CopiedGlyph() {
-  return (
-    <svg {...line} className="ok-in" height="16" strokeWidth="2.4" width="16">
-      <path d="m5 12.5 4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-/** The coin chip's chevron (opens the coin list again). */
-export function ChipChevron() {
-  return (
-    <svg {...line} height="16" strokeWidth="1.8" width="16">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
-
 /** The Done screen's big green check (`.k-ok.lg`). */
 export function SentCheck() {
   return (

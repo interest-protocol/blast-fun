@@ -24,21 +24,9 @@
   flex: 0 0 auto;
 }
 
-/*
- * The board paints the dialog's letter tiles inline: a tint straight on the dialog (no raised
- * underlay) and white letters on generated art. Kit gap, asked in notes/swap.md.
- */
+/* The board paints the dialog's letter tiles inline: a tint straight on the dialog (no raised underlay). */
 [data-blast-ui] .dialog :global(.k-tile[data-tone]) {
   background: var(--k-tile-bg);
-}
-
-[data-blast-ui] .dialog :global(.k-tile[data-face]) {
-  color: #fff;
-}
-
-/* The quote reads muted until there is an amount and a coin. */
-[data-blast-ui] .out[data-zero] {
-  color: var(--c-muted-2, #8a8a92);
 }
 
 [data-blast-ui] .presets {

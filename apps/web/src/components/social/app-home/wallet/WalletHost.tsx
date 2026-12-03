@@ -41,8 +41,6 @@ import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from ".
 import { qrPath, shortAddress } from "./wallet-model.ts";
 import { showWallet, useWalletView } from "./wallet-store.ts";
 
-/** How long the deposit's Copy reads "Copied". */
-const COPIED_MS = 1400;
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
 
@@ -175,19 +173,6 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
 
   const withdraw = useWalletWithdraw({ active, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
 
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-  }, []);
-  const copy = () => {
-    if (address === null) return;
-    void navigator.clipboard.writeText(address).then(() => {
-      setCopied(true);
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied(false), COPIED_MS);
-    }, () => undefined);
-  };
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
@@ -197,7 +182,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
     if (shown === "withdraw") return <WalletWithdraw view={withdraw} />;
     if (address !== null && qr !== null) {
-      return <WalletDeposit address={address} copied={copied} onBridge={() => showWallet("bridge")} onCopy={copy} qr={qr} short={shortAddress(address)} />;
+      return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
     }
     if (read.isError || (wallet !== null && address === null && wallet.signer !== "privy")) {
       return (

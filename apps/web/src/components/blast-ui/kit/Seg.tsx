@@ -38,6 +38,8 @@ export type SegItem<V extends string> = Readonly<{
   keyshortcuts?: string;
   /** Tabs only: the pink dot of a list with something new in it (read out as ", new"). */
   dot?: boolean;
+  /** Tabs only: the tab's id, so a panel drawn outside the tab row can be `aria-labelledby` it. */
+  id?: string;
   /** Extra classes on the segment (`num` for figures). */
   className?: string;
   disabled?: boolean;
@@ -207,6 +209,7 @@ export function SegTabs<V extends string>({
             aria-label={item["aria-label"]}
             className={item.className}
             disabled={item.disabled}
+            id={item.id}
             key={item.value}
             value={item.value}
           >

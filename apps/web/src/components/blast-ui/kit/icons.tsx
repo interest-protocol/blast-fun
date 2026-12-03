@@ -129,3 +129,47 @@ export function ChevronDownIcon({ className = "k-chd" }: IconProps) {
     </svg>
   );
 }
+
+/** Opens a coin picker: the caret on a coin button and on Select coin (16 px, swap, bridge and wallet). */
+export function CoinCaretIcon() {
+  return (
+    <svg {...line} height="16" strokeWidth="1.8" width="16">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/** The flip arrow between the pay and get panels of swap and bridge (18 px). */
+export function FlipArrowIcon() {
+  return (
+    <svg {...line} height="18" strokeWidth="2" width="18">
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  );
+}
+
+/** A coin picker's group heads: Recent (clock), Yours (wallet), Trending (flame), Results (lens). */
+export const GROUP_ICON = {
+  recent: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  yours: "M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3",
+  trending: "M12 22c4 0 7-2.8 7-7 0-3.5-2.4-6.2-4.2-8-.4 2.1-1.6 3.4-2.8 3.4C12 7.6 10.6 4.4 8 2c0 4.2-3 6.7-3 11 0 5 3 9 7 9Z",
+  results: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-3.5-3.5",
+} as const;
+
+/** One coin picker group head's glyph (sized by the head's rule). */
+export function GroupIcon({ group }: Readonly<{ group: keyof typeof GROUP_ICON }>) {
+  return (
+    <svg {...line} strokeWidth="1.8">
+      <path d={GROUP_ICON[group]} />
+    </svg>
+  );
+}
+
+/** The wallet before a pay coin's balance (14 px). */
+export function WalletIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} height="14" strokeWidth="2" width="14">
+      <path d={GROUP_ICON.yours} />
+    </svg>
+  );
+}

@@ -1,8 +1,7 @@
 import { Button } from "@base-ui/react/button";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
-import { CopiedGlyph, CopyGlyph } from "./wallet-icons.tsx";
+import { CopyControl } from "../../../kit/CopyControl.tsx";
 
 export type WalletDepositProps = Readonly<{
   /** The Blast wallet's full Sui address. */
@@ -11,9 +10,6 @@ export type WalletDepositProps = Readonly<{
   short: string;
   /** The address's QR: one path of dark modules and the module count (the SVG adds a 2-module quiet zone). */
   qr: Readonly<{ d: string; size: number }>;
-  /** The copy button shows "Copied" with the check. */
-  copied: boolean;
-  onCopy: () => void;
   /** "Other chain? Bridge": switches to the Bridge tab. */
   onBridge: () => void;
 }>;
@@ -22,7 +18,7 @@ export type WalletDepositProps = Readonly<{
  * The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with
  * the SUI mark in the middle, the address with its copy button, and the way to Bridge.
  */
-export function WalletDeposit({ address, short, qr, copied, onCopy, onBridge }: WalletDepositProps) {
+export function WalletDeposit({ address, short, qr, onBridge }: WalletDepositProps) {
   const box = `-2 -2 ${qr.size + 4} ${qr.size + 4}`;
   return (
     <>
@@ -38,10 +34,7 @@ export function WalletDeposit({ address, short, qr, copied, onCopy, onBridge }: 
           <span className="ws-k">Your Sui address</span>
           <span className="num ws-av" title={address}>{short}</span>
         </span>
-        <KitButton aria-label={copied ? "Address copied" : "Copy your Sui address"} className="ws-cp" data-on={copied ? "true" : "false"} onClick={onCopy} size="sm">
-          {copied ? <CopiedGlyph /> : <CopyGlyph />}
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </KitButton>
+        <CopyControl aria-label="Copy your Sui address" value={address} variant="button" />
       </div>
       <p className="ws-note">
         Any coin, Sui network only. Other chain? <Button className="ws-lk" onClick={onBridge}>Bridge</Button>

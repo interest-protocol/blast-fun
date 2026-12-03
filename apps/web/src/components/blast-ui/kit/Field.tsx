@@ -208,6 +208,45 @@ export function AmountField({
   );
 }
 
+export type AmountOutputProps = Readonly<{
+  /** The top-left label ("You get", "To"). */
+  label: ReactNode;
+  /** The top-right content, such as quick picks. */
+  top?: ReactNode;
+  /** The quoted amount. */
+  value: ReactNode;
+  /** No quote yet: the figure reads muted. */
+  zero?: boolean;
+  /** What sits right of the amount: the coin picker. */
+  trailing?: ReactNode;
+  /** The line under the amount: its dollar value. */
+  sub?: ReactNode;
+  /** `m`: 28 px figures for a tighter panel; `lg` 36 px is the default. */
+  size?: "lg" | "m";
+  /** Layout classes on the panel (`.k-amt`). */
+  className?: string;
+}>;
+
+/**
+ * The receiving side of swap and bridge: the same `.k-amt` panel as {@link AmountField}, with the
+ * quote in an `<output>` instead of an input. The panel announces a new quote politely.
+ */
+export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className }: AmountOutputProps) {
+  return (
+    <div aria-live="polite" className={clsx("k-amt", size === "m" && "m", className)}>
+      <div className="k-amt-top">
+        <span>{label}</span>
+        {top}
+      </div>
+      <div className="k-amt-row">
+        <output className={styles.out} data-zero={zero || undefined}>{value}</output>
+        {trailing}
+      </div>
+      {sub === undefined ? null : <div className="k-amt-sub">{sub}</div>}
+    </div>
+  );
+}
+
 export type PresetOption<V extends string> = Readonly<{
   value: V;
   label: ReactNode;

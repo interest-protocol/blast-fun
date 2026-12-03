@@ -3,13 +3,11 @@
 import { Button } from "@base-ui/react/button";
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
-import { AmountField, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
-import { SearchIcon } from "../../../kit/icons.tsx";
+import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { CoinCaretIcon, FlipArrowIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
-import { CoinCaret, FlipArrow } from "../swap/swap-icons.tsx";
 import { ArrivedCheck, BackChevron, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
-import styles from "./BridgeView.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
 export const BRIDGE_FIELD = { query: "ws-br-q", amount: "ws-br-amt", line: "ws-br-line", details: "ws-br-det" } as const;
@@ -281,17 +279,18 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       />
       <div className="sw-flipw">
         <Button aria-disabled={flip.off} aria-label={flip.label} className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
-          <FlipArrow />
+          <FlipArrowIcon />
         </Button>
       </div>
-      <div aria-live="polite" className="k-amt ws-get">
-        <div className="k-amt-top"><span>To</span><span className="num" /></div>
-        <div className="k-amt-row">
-          <output className={styles.out} data-zero={get.zero || undefined}>{get.amount}</output>
-          <CoinButton coin={get.coin} label={get.label} onClick={on.onPickGet} />
-        </div>
-        <div className="k-amt-sub"><span>{get.usd}</span><span className="num">{get.wallet}</span></div>
-      </div>
+      <AmountOutput
+        className="ws-get"
+        label="To"
+        sub={<><span>{get.usd}</span><span className="num">{get.wallet}</span></>}
+        top={<span className="num" />}
+        trailing={<CoinButton coin={get.coin} label={get.label} onClick={on.onPickGet} />}
+        value={get.amount}
+        zero={get.zero}
+      />
       {view.route ? (
         <div aria-live="polite" className="ws-rt">
           <span className="ws-rtn"><RouteBolt />{view.route.name}</span>
@@ -309,7 +308,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         <>
           <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
             <span className="num">{details.rate}</span>
-            <span className="ws-dtl">Details<CoinCaret /></span>
+            <span className="ws-dtl">Details<CoinCaretIcon /></span>
           </Button>
           {details.open ? (
             <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
@@ -389,7 +388,7 @@ function CoinButton({ coin, label, onClick }: Readonly<{ coin: BridgeCoin; label
     <KitButton aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb ws-tk" onClick={onClick}>
       <CoinMark coin={coin} size={28} />
       <span className="ws-tkn"><b>{coin.symbol}</b><span>{coin.chain}</span></span>
-      <CoinCaret />
+      <CoinCaretIcon />
     </KitButton>
   );
 }

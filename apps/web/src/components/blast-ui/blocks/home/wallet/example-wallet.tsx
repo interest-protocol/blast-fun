@@ -156,8 +156,7 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
 }
 
 function Panel({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
-  const [copied, setCopied] = useState(false);
-  if (tab === "deposit") return <WalletDeposit address={ADDRESS} copied={copied} onBridge={onBridge} onCopy={() => setCopied(true)} qr={QR} short={SHORT} />;
+  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
   if (tab === "withdraw") return <WalletWithdraw view={withdrawView(withdraw)} />;
   return <div data-bridge-panel="" />;
 }

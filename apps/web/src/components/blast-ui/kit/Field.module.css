@@ -19,3 +19,8 @@
 .presets.presets[data-n="6"] {
   --n: 6;
 }
+
+/* A quoted amount reads muted until there is one (the board's `out` at zero). */
+.out.out[data-zero] {
+  color: var(--c-muted-2, #8a8a92);
+}

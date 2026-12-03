@@ -115,9 +115,11 @@
  * The desktop board's generated art for a coin with no logo (rich-row tile, grid card, post art):
  * a gloss over a 150deg gradient from the key's hue (72% 56%) to the hue + 48 (64% 26%). The
  * board writes it inline as `background`; here each whole hue has its own rule. The doubled class
- * outranks kit.css's `[data-blast-ui] .k-tile` background, as the inline style did.
+ * outranks kit.css's `[data-blast-ui] .k-tile` background, as the inline style did. The letter on
+ * the art is white wherever the board draws it (rich row, grid card, swap dialog).
  */
 .face.face[data-face] {
+  color: #fff;
   background: radial-gradient(120% 120% at 28% 18%, rgba(255,255,255,.34), rgba(255,255,255,0) 52%), linear-gradient(150deg, hsl(var(--face) 72% 56%), hsl(calc(var(--face) + 48) 64% 26%));
 }
 .face[data-face="0"] { --face: 0; }
