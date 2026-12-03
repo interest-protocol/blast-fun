@@ -61,13 +61,14 @@ const lanesSnapshot = () => ({ kind: "home_lanes", revision: lanesRevision, cloc
 const feed = { subscribe(listener: (snapshot: unknown) => void) { lanesListener = listener; listener(lanesSnapshot()); }, stop() { lanesListener = null; } };
 
 // Display prices for the tab's held coins (the wallet pill, portfolio rows): the board coins' current price, SUI and
-// USDC fixed. A walking board moves them each second, as the hints process's committed reader does.
+// USDC fixed. A walking board moves them each second, as the hints process's committed reader does. The price is the
+// exact one behind the coin's cap, never the frozen row's rounded one: a newer price sets the row's cap.
 const BASE_PRICES: Readonly<Record<string, string>> = { [normalizeStructTag(SOCIAL_TRADE_BASE_COINS.sui)]: "3.2", [normalizeStructTag(SOCIAL_TRADE_BASE_COINS.usdc)]: "1" };
 async function displayPrices(coins: readonly string[]) {
   const byType = new Map([...board.coins.values()].map((coin) => [normalizeStructTag(coin.coinType), coin]));
   const prices = coins.flatMap((coinType) => {
     const coin = byType.get(normalizeStructTag(coinType));
-    const usd = coin ? board.row(coin.n, "1h").price_usd : BASE_PRICES[normalizeStructTag(coinType)];
+    const usd = coin ? (board.stats.get(coin.n)!.cap / 1e9).toFixed(12) : BASE_PRICES[normalizeStructTag(coinType)];
     return usd ? [{ coin_type: coinType, usd_price: String(usd), as_of_ms: Date.now() - 500 }] : [];
   });
   return { checkpoint, prices };

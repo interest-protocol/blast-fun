@@ -266,10 +266,16 @@ export type LiveInputs = Readonly<{
   window?: HomeWindow;
 }>;
 
-function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
+/** The coin's circulating supply in whole tokens; null when the read has none. */
+function circulatingTokens(row: AppHomeCoin): number | null {
   const supply = row.live_inputs?.circulating_supply;
-  if (!supply || supply === "0") return null;
-  const price = Number(capUsd) / (Number(supply) / 10 ** row.decimals);
+  return supply && supply !== "0" ? Number(supply) / 10 ** row.decimals : null;
+}
+
+function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
+  const tokens = circulatingTokens(row);
+  if (tokens === null) return null;
+  const price = Number(capUsd) / tokens;
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
@@ -279,7 +285,17 @@ function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | und
   if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
   // Only the price fields are read; the row's wider activity window does not matter here.
   const priced = coinAtPrice(row as unknown as HomeCoin, price);
-  return { ...figures, priceUsd: priced.price_usd, marketCapUsd: priced.mobile_market?.market_cap_usd ?? figures.marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms };
+  // The price moves the cap with it: a newer price must never stand beside the read's older cap.
+  const marketCapUsd = priced.mobile_market?.market_cap_usd ?? capFromPrice(row, priced.price_usd) ?? figures.marketCapUsd;
+  return { ...figures, priceUsd: priced.price_usd, marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms };
+}
+
+/** Circulating supply at `priceUsd`, to the cent; null without a supply or a price. */
+function capFromPrice(row: AppHomeCoin, priceUsd: string | null): string | null {
+  const tokens = circulatingTokens(row);
+  if (tokens === null || priceUsd === null) return null;
+  const cap = Number(priceUsd) * tokens;
+  return Number.isFinite(cap) && cap > 0 ? cap.toFixed(2) : null;
 }
 
 function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics | undefined): Figures {

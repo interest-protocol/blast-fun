@@ -117,6 +117,14 @@ test("live figures: a newer discovery observation replaces the read's; an older 
   assert.equal(liveFigures(coin("g", { progress_bps: 10_000 }), { progressBps: 9_000 }).progressBps, 10_000, "a graduated curve stays whole");
 });
 
+test("live figures: a newer display price moves the market cap with it, also on a row without mobile_market", () => {
+  const row = coin("a", { lifecycle: "migrated", price_as_of_ms: NOW - 60_000, live_inputs: { circulating_supply: "1000000000000000000", total_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: NOW + 3_600_000 } });
+  assert.equal(row.mobile_market, undefined);
+  const live = liveFigures(row, { price: { coin_type: row.coin_type, usd_price: "0.00003", as_of_ms: NOW, checkpoint: 1 } as never });
+  assert.equal(live.priceUsd, "0.00003");
+  assert.equal(live.marketCapUsd, "30000.00");
+});
+
 test("ring: fills with progress, gold from 90 %, none once graduated", () => {
   assert.deepEqual(ringOf(null, "new"), { fill: 0, gold: false });
   assert.deepEqual(ringOf(4_250, "new"), { fill: 42.5, gold: false });
