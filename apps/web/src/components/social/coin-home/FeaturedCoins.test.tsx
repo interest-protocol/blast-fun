@@ -127,7 +127,10 @@ test("a featured coin on the list below takes the list's read, so both show the 
   const own = [featured("NOGAS", "0x1::nogas::NOGAS", nogasSale, "84213", 1250), featured("JOEY", joeyType, null, "12000", -77)];
   const listed = featured("JOEY", joeyType, null, "11900", -82);
   const page = { coins: [listed], as_of: { checkpoint: 9, timestamp_ms: 900, lag_ms: 0 } } as unknown as HomeCoinsPage;
-  assert.deepEqual(featuredSnapshots(own, 4, page), [{ coin: own[0], checkpoint: 4 }, { coin: listed, checkpoint: 9 }]);
+  assert.deepEqual(featuredSnapshots(own, 4, page), [{ coin: own[0], checkpoint: 4, buy: own[0] }, { coin: listed, checkpoint: 9, buy: listed }]);
+  // An older list row still draws the figures, but the newer featured read decides Buy.
+  assert.equal(featuredSnapshots(own, 12, page)[1]?.buy, own[1]);
+  assert.equal(featuredSnapshots(own, 12, page)[1]?.coin, listed);
   assert.deepEqual(featuredSnapshots(own, 4, undefined).map(({ checkpoint }) => checkpoint), [4, 4]);
 
   const dom = installTestDom();

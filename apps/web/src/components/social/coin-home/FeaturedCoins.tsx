@@ -85,11 +85,11 @@ export function FeaturedCoins({ listQuery, nowMs, trading }: Readonly<{ listQuer
   if (!unread && coins.length === 0) return null;
   const count = waiting ? HOME_FEATURED_COINS.length : coins.length;
   // The same boxes in both layouts: as many skeletons as coins, each a loaded card's height, so nothing below moves.
-  const cards = waiting ? HOME_FEATURED_COINS.map((id) => <SkeletonBox className={styles.placeholder} key={`pending:${id}`} />) : snapshots.map(({ coin, checkpoint: at }) => {
+  const cards = waiting ? HOME_FEATURED_COINS.map((id) => <SkeletonBox className={styles.placeholder} key={`pending:${id}`} />) : snapshots.map(({ buy, coin, checkpoint: at }) => {
     const cue = cues.get(homeCoinKey(coin));
     const trade = cue?.fresh && cue.receivedAt !== undefined && cue.kind !== "commit"
       ? { at: cue.receivedAt, direction: cue.kind === "buy" ? 1 as const : -1 as const } : null;
-    return <FeaturedCoin coin={coin} key={homeCoinKey(coin)} livePrice={newerHomePrice(latest, coin, at)} nowMs={nowMs} trade={trade} trading={trading} />;
+    return <FeaturedCoin buy={buy} coin={coin} key={homeCoinKey(coin)} livePrice={newerHomePrice(latest, coin, at)} nowMs={nowMs} trade={trade} trading={trading} />;
   });
   return (
     <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={unread ? "pending" : "settled"}>
@@ -101,7 +101,8 @@ export function FeaturedCoins({ listQuery, nowMs, trading }: Readonly<{ listQuer
   );
 }
 
-function FeaturedCoin({ coin, livePrice, nowMs, trade, trading }: Readonly<{
+function FeaturedCoin({ buy, coin, livePrice, nowMs, trade, trading }: Readonly<{
+  buy: HomeCoin;
   coin: HomeCoin;
   livePrice: Parameters<typeof coinAtPrice>[1];
   nowMs: number;
@@ -109,7 +110,7 @@ function FeaturedCoin({ coin, livePrice, nowMs, trade, trading }: Readonly<{
   trading: boolean;
 }>) {
   const market = useMemo(() => coinAtPrice(coin, livePrice), [coin, livePrice]);
-  const route = trading ? homeBuyRoute(coin, nowMs) : null;
+  const route = trading ? homeBuyRoute(buy, nowMs) : null;
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
   const named = coin.name.trim().toLowerCase() !== coin.symbol.trim().toLowerCase();
   return (
@@ -129,7 +130,7 @@ function FeaturedCoin({ coin, livePrice, nowMs, trade, trading }: Readonly<{
           <Volume coin={coin} />
         </span>
       </span>
-      {route ? <FeaturedBuy coin={coin} route={route} /> : null}
+      {route ? <FeaturedBuy coin={buy} route={route} /> : null}
     </div>
   );
 }
