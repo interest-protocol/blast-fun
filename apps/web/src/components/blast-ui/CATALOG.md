@@ -278,4 +278,262 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 
 ## Layer 3: blocks
 
-None yet.
+### DesktopCoinCard
+
+[blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
+
+A desktop Home grid card (`gc`): one link to the coin with its picture and day line, name, ticker, X, creator and market cap; the quick buy floats in on hover or keyboard focus (kit.css).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-coin-card-grid` | Grid cards, New lane (board) | desktop |
+| `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
+| `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
+| `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |
+
+### DesktopCoinRow
+
+[blocks/home/desktop/DesktopCoinRow.tsx](blocks/home/desktop/DesktopCoinRow.tsx) · examples [blocks/home/desktop/DesktopCoinRow.example.tsx](blocks/home/desktop/DesktopCoinRow.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinRow`
+
+A desktop Home lane row.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-coin-row-moon` | Rich row, New lane (board) | desktop |
+| `desktop-coin-row-hot` | HOT and falling (Radial, board) | desktop |
+| `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
+| `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
+| `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
+| `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
+| `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
+| `desktop-coin-row-live` | Live trades: bubble, shake, rolling digits (sample feed) | desktop |
+
+### DesktopDock
+
+[blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
+
+The desktop Home dock: the coins you hold with today's move, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-dock` | Dock (board) | desktop |
+| `desktop-dock-hotkeys` | Dock, Hotkeys open (press a key chip, then a key; Escape cancels) | desktop |
+| `desktop-dock-hotkeys-changed` | Dock, Hotkeys changed (Swap on W swapped with Trending; Reset is on) | desktop |
+| `desktop-dock-quick-buy` | Dock, Quick buy open | desktop |
+| `desktop-dock-sound` | Dock, Sound open | desktop |
+| `desktop-dock-muted` | Dock, sound off | desktop |
+| `desktop-dock-live` | Dock, live moves (AUG changes every 2 s and flashes) | desktop |
+| `desktop-dock-few` | Dock, two coins and a down move (no +N) | desktop |
+| `desktop-dock-signed-out` | Dock, signed out (no coins; the pay switch names the coins) | desktop |
+
+### DesktopHeader
+
+[blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
+
+The desktop Home bar: the logo, the live buy pill, then the wallet with today's move, Launch and the account menu.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-header` | Header (board) | desktop |
+| `desktop-header-menu` | Header, account menu open | desktop |
+| `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
+| `desktop-header-down` | Header, a down day, a presale commit | desktop |
+| `desktop-header-signed-out` | Header, signed out (Sign in is ours, not on the board) | desktop |
+| `desktop-header-no-buy` | Header, before the first buy | desktop |
+
+### DesktopLane
+
+[blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
+
+One desktop Home lane: the coloured title with its Filters button, then the rows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-lane-new` | New lane (board) | desktop |
+| `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
+| `desktop-lane-graduated` | Graduated lane, more loading | desktop |
+| `desktop-lane-empty` | Empty lane | desktop |
+| `desktop-lane-loading` | Lane loading its first rows | desktop |
+| `desktop-lane-no-match` | Filter on, nothing matches (board) | desktop |
+| `desktop-lane-filter-on` | New lane filters on, none match | desktop |
+| `desktop-lane-graduating-filters` | Graduating lane filters open | desktop |
+
+### DesktopRail
+
+[blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
+
+The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, theme, notifications and the profile ball at the foot.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-rail` | Rail (board) | desktop |
+| `desktop-rail-more` | Rail, More open | desktop |
+| `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
+
+### DesktopSearch
+
+[blocks/home/desktop/DesktopSearch.tsx](blocks/home/desktop/DesktopSearch.tsx) · examples [blocks/home/desktop/DesktopSearch.example.tsx](blocks/home/desktop/DesktopSearch.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopSearch`
+
+Home's search field (`hm-srch`): a combobox over coins, people and posts with the "/" chip.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-filters` | Filters popover (board) | desktop |
+| `desktop-filters-set` | Filters popover, a range and Verified set | desktop |
+| `desktop-filters-trending` | Filters popover on Trending: sort, three ranges | desktop |
+| `desktop-sort` | Sort popover on its own button | desktop |
+| `desktop-search-typed` | Search field with a query | desktop |
+
+### DesktopTabs
+
+[blocks/home/desktop/DesktopTabs.tsx](blocks/home/desktop/DesktopTabs.tsx) · examples [blocks/home/desktop/DesktopTabs.example.tsx](blocks/home/desktop/DesktopTabs.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTabs`
+
+Home's list row on desktop: the four lists with their keys, the search field, then the list or grid switch, the filters and the Tabs button that reorders the lists and changes their keys.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-tabs` | List row (board) | desktop |
+| `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
+| `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
+| `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
+| `desktop-tabs-order` | Tabs popover open | desktop |
+| `desktop-tabs-order-changed` | Tabs popover, order and a key changed | desktop |
+
+### LanePill
+
+[blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
+
+Launches' floating lane switch above the tab bar: New, Graduating, Graduated on glass, with a thumb under the chosen lane that slides with the card while the user swipes.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `lane-pill` | Lane pill over Launches, New chosen, as on the board | phone |
+| `lane-pill-graduated-fresh` | Graduated chosen, unseen coins on New (dot) | phone |
+| `lane-pill-arrivals` | Coins landing on New: its label glows on each | phone |
+
+### PhoneCoinCard
+
+[blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
+
+A coin in Launches' two-column grid: the tinted square with the coin's letter and its line, the name, ticker and creator, and the live market cap with the coin's age.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-coin-card` | Launches as a grid, New lane, as on the board | phone |
+| `phone-coin-card-graduated` | Launches as a grid, Graduated lane | phone |
+| `phone-coin-card-states` | Cards: unpriced, long name and handle, buying, not enough, trade bubble, pay coin, verified | phone |
+| `phone-coin-card-live` | Card taking live trades | phone |
+
+### PhoneCoinRow
+
+[blocks/home/phone/PhoneCoinRow.tsx](blocks/home/phone/PhoneCoinRow.tsx) · examples [blocks/home/phone/PhoneCoinRow.example.tsx](blocks/home/phone/PhoneCoinRow.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinRow`
+
+A phone Home row.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-coin-row` | Launches, New lane, as on the board | phone |
+| `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
+| `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
+| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a line | phone |
+| `phone-coin-row-live` | Row taking live trades | phone |
+
+### PhoneFilterSheet
+
+[blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
+
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-filter-sheet` | New lane filters, as on the board | phone |
+| `phone-filter-sheet-set` | New lane filters set: Reset shows | phone |
+| `phone-filter-sheet-graduating` | Graduating lane filters | phone |
+| `phone-filter-sheet-graduated` | Graduated lane filters | phone |
+| `phone-filter-sheet-trending` | Trending: Sort by | phone |
+| `phone-filter-sheet-trending-sorted` | Trending sorted by Gainers: Reset shows | phone |
+| `phone-filter-sheet-following` | Following: Verified switch | phone |
+
+### PhoneHeader
+
+[blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
+
+The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with today's move (or Sign in), and the bell on its glass dock.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-header` | Header, signed in | phone |
+| `phone-header-down-unread` | Header, a red day, unread notifications | phone |
+| `phone-header-signed-out` | Header, signed out | phone |
+
+### PhoneListCard
+
+[blocks/home/phone/PhoneListCard.tsx](blocks/home/phone/PhoneListCard.tsx) · examples [blocks/home/phone/PhoneListCard.example.tsx](blocks/home/phone/PhoneListCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneListCard`
+
+Home's list on the phone: the rounded card holding the rows (or the grid of cards), the "loading more" spinner under them, and a line of text when a list is empty.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-list-card-loading` | List card, first rows on the way | phone |
+| `phone-list-card-empty` | List card, filters leave nothing | phone |
+
+### PhoneProfileMenu
+
+[blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
+
+The tab bar's profile ball and the small menu it opens above the bar: Profile, and the quick-buy amount with its coin.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-profile-menu` | Profile menu open, as on the board | phone |
+| `phone-profile-menu-low` | Profile menu, wallet below the quick-buy amount | phone |
+
+### PhoneTabBar
+
+[blocks/home/phone/PhoneTabBar.tsx](blocks/home/phone/PhoneTabBar.tsx) · examples [blocks/home/phone/PhoneTabBar.example.tsx](blocks/home/phone/PhoneTabBar.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabBar`
+
+The phone's floating bottom bar on glass: Home, Swap, the pink Launch button, Search and the profile ball.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-tab-bar` | Tab bar on Home, as on the board | phone |
+| `phone-tab-bar-search` | Tab bar on Search | phone |
+| `phone-tab-bar-off-tab` | Tab bar on a page that is not a tab (nothing raised) | phone |
+
+### PhoneTabs
+
+[blocks/home/phone/PhoneTabs.tsx](blocks/home/phone/PhoneTabs.tsx) · examples [blocks/home/phone/PhoneTabs.example.tsx](blocks/home/phone/PhoneTabs.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabs`
+
+Home's tab row on the phone: the four lists with a pink underline that slides to the chosen one, the list/grid toggle and the filter button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-tabs` | Tab row, Launches as a list | phone |
+| `phone-tabs-grid-filtered` | Tab row, grid view, filters set, Following has news | phone |
+| `phone-tabs-trending` | Tab row, Trending (no grid), sorted | phone |
+| `phone-tabs-posts` | Tab row, Posts (the button opens the tab order) | phone |
+| `phone-tabs-stuck` | Tab row, pinned under the header | phone |
+
+### PhoneTicker
+
+[blocks/home/phone/PhoneTicker.tsx](blocks/home/phone/PhoneTicker.tsx) · examples [blocks/home/phone/PhoneTicker.example.tsx](blocks/home/phone/PhoneTicker.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTicker`
+
+The phone Home's live buy pill (`tk`): who bought how much of which coin, linking to the coin.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-ticker` | Ticker, latest buy | phone |
+| `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
+| `phone-ticker-live` | Ticker, live buys | phone |
+| `phone-ticker-none` | Ticker, no buy yet (draws nothing) | phone |
+
+### TrendingBar
+
+[blocks/home/phone/TrendingBar.tsx](blocks/home/phone/TrendingBar.tsx) · examples [blocks/home/phone/TrendingBar.example.tsx](blocks/home/phone/TrendingBar.example.tsx) · `/dev/ui#blocks/home/phone/TrendingBar`
+
+Trending's controls on the phone, above its list: the timeframe and which coins rank.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trending-bar` | Trending bar, 1h, all coins | phone |
+| `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |

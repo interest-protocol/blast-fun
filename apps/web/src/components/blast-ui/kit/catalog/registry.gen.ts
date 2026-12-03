@@ -21,6 +21,25 @@ import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
+import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
+import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
+import blocksHomeDesktopDesktopDock from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.example.tsx";
+import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.example.tsx";
+import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
+import blocksHomeDesktopDesktopRail from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.example.tsx";
+import blocksHomeDesktopDesktopSearch from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.example.tsx";
+import blocksHomeDesktopDesktopTabs from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.example.tsx";
+import blocksHomePhoneLanePill from "#web/components/blast-ui/blocks/home/phone/LanePill.example.tsx";
+import blocksHomePhonePhoneCoinCard from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.example.tsx";
+import blocksHomePhonePhoneCoinRow from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.example.tsx";
+import blocksHomePhonePhoneFilterSheet from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.example.tsx";
+import blocksHomePhonePhoneHeader from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.example.tsx";
+import blocksHomePhonePhoneListCard from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.example.tsx";
+import blocksHomePhonePhoneProfileMenu from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.example.tsx";
+import blocksHomePhonePhoneTabBar from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.example.tsx";
+import blocksHomePhonePhoneTabs from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.example.tsx";
+import blocksHomePhonePhoneTicker from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.example.tsx";
+import blocksHomePhoneTrendingBar from "#web/components/blast-ui/blocks/home/phone/TrendingBar.example.tsx";
 
 export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitAvatarBall, { component: "AvatarBall", path: "src/components/blast-ui/kit/AvatarBall.tsx", layer: 2 }),
@@ -44,4 +63,23 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),
+  ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopDock, { component: "DesktopDock", path: "src/components/blast-ui/blocks/home/desktop/DesktopDock.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopHeader, { component: "DesktopHeader", path: "src/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopRail, { component: "DesktopRail", path: "src/components/blast-ui/blocks/home/desktop/DesktopRail.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopSearch, { component: "DesktopSearch", path: "src/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopDesktopTabs, { component: "DesktopTabs", path: "src/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx", layer: 3 }),
+  ...withSource(blocksHomePhoneLanePill, { component: "LanePill", path: "src/components/blast-ui/blocks/home/phone/LanePill.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneCoinCard, { component: "PhoneCoinCard", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneCoinRow, { component: "PhoneCoinRow", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneFilterSheet, { component: "PhoneFilterSheet", path: "src/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneHeader, { component: "PhoneHeader", path: "src/components/blast-ui/blocks/home/phone/PhoneHeader.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneListCard, { component: "PhoneListCard", path: "src/components/blast-ui/blocks/home/phone/PhoneListCard.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneProfileMenu, { component: "PhoneProfileMenu", path: "src/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneTabBar, { component: "PhoneTabBar", path: "src/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneTabs, { component: "PhoneTabs", path: "src/components/blast-ui/blocks/home/phone/PhoneTabs.tsx", layer: 3 }),
+  ...withSource(blocksHomePhonePhoneTicker, { component: "PhoneTicker", path: "src/components/blast-ui/blocks/home/phone/PhoneTicker.tsx", layer: 3 }),
+  ...withSource(blocksHomePhoneTrendingBar, { component: "TrendingBar", path: "src/components/blast-ui/blocks/home/phone/TrendingBar.tsx", layer: 3 }),
 ];
