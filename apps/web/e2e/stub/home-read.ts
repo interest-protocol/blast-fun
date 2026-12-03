@@ -2,7 +2,7 @@
  * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
-import { ADDED_BASE, coinTypeOf, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane } from "./board.ts";
+import { ADDED_BASE, coinTypeOf, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindowName = (typeof WINDOWS)[number];
@@ -82,10 +82,10 @@ export class Board {
   }
 
   /** A new coin at the top of a lane (a fresh launch, or a coin that just graduated). */
-  add(lane: Lane, symbol: string, name: string, cap = 5_000): BoardCoin {
+  add(lane: Lane, symbol: string, name: string, cap = 5_000, presale: PresaleOf | null = null): BoardCoin {
     const n = ADDED_BASE + this.#added++;
     const seed = [symbol, name, cap, 0, lane === "graduated" ? 100 : lane === "graduating" ? 60 : 1, 0, "x", false, 50] as const;
-    const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra: false };
+    const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra: false, presale };
     this.coins.set(n, coin);
     this.born.set(n, Date.now());
     this.stats.set(n, { cap, holders: 1, progress: lane === "graduated" ? 10_000 : seed[4] * 100, vol: 50, change: 0 });
@@ -101,13 +101,15 @@ export class Board {
     const graduated = coin.lane === "graduated";
     const born = this.born.get(n)!;
     const index = this.lanes[coin.lane].indexOf(n);
+    // A presale coin with a pool has no curve and no launch (the contract's "any other coin").
+    const { presale } = coin;
     return {
-      presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, icon_url: this.freeze ? null : icon(coin.symbol, index),
+      presale_id: presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, icon_url: this.freeze ? null : icon(coin.symbol, index),
       ...(coin.seed[7] ? { verified_team: true } : {}),
-      decimals: 9, lifecycle: graduated ? "migrated" : "live", venue: graduated ? "cetus" : "blast_curve", tradable: true,
-      opened_ms: born, launched_ms: born, launch_id: launchIdOf(n),
-      curve: { lifecycle: graduated ? "migrated" : "live", progress_bps: s.progress, quote_remaining: null },
-      graduated_ms: graduated ? born + 600_000 : null,
+      decimals: 9, lifecycle: graduated ? "migrated" : "live", venue: presale?.venue ?? (graduated ? "cetus" : "blast_curve"), tradable: true,
+      opened_ms: born, launched_ms: born, launch_id: presale ? null : launchIdOf(n),
+      curve: presale ? null : { lifecycle: graduated ? "migrated" : "live", progress_bps: s.progress, quote_remaining: null },
+      graduated_ms: graduated && !presale ? born + 600_000 : null,
       quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
       price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },

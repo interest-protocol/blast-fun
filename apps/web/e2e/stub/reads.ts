@@ -295,8 +295,8 @@ export function readRoutes(): Route[] {
         const matches = (symbol: string, name: string) => !q || symbol.toLowerCase().includes(q) || name.toLowerCase().includes(q);
         const coins = [
           ...[...board.coins.values()].filter((c) => matches(c.symbol, c.name)).map((c) => ({
-            coin_type: c.coinType, symbol: c.symbol, name: c.name, decimals: 9, icon_url: board.row(c.n, "1h").icon_url, usd_price: decimal(priceOf(board, c)), presale_id: null,
-            quote_symbol: "SUI", quote_type: SUI_COIN_TYPE, ...(launch ? { launch_id: launchIdOf(c.n) } : {}),
+            coin_type: c.coinType, symbol: c.symbol, name: c.name, decimals: 9, icon_url: board.row(c.n, "1h").icon_url, usd_price: decimal(priceOf(board, c)), presale_id: c.presale?.presaleId ?? null,
+            quote_symbol: "SUI", quote_type: SUI_COIN_TYPE, ...(launch && !c.presale ? { launch_id: launchIdOf(c.n) } : {}),
           })),
           ...CASH_COINS.filter((c) => q && matches(c.symbol, c.name)),
         ].sort((a, b) => a.symbol.localeCompare(b.symbol));

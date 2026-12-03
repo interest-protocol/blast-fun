@@ -4,6 +4,9 @@
  * Row: [symbol, name, market cap, change %, progress %, age hours, links "xwt", verified, volume].
  * Volume only picks HOT (a lane's three busiest): RAD, QUILL, TIDE and JADE, ONYX, REEF, as the board marks them.
  */
+// The presale pages' fixture sales (relative, as web tests import packages/core's fixtures).
+import { fixtureSummaries } from "../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+
 export type Lane = "new" | "graduating" | "graduated";
 export type CoinKind = "bonding" | "graduating" | "graduated";
 export type Seed = readonly [symbol: string, name: string, cap: number, change: number, progress: number, ageHours: number, links: string, verified: boolean, volume: number];
@@ -32,7 +35,19 @@ export const coinTypeOf = (n: number, symbol: string) => {
 export const poolOf = (n: number) => `blast_curve:0x${hex(n + 5_000)}`;
 export const launchIdOf = (n: number) => `0x${hex(n + 9_000)}`;
 
-export type BoardCoin = Readonly<{ n: number; symbol: string; name: string; lane: Lane; kind: CoinKind; coinType: string; seed: Seed; extra: boolean }>;
+/** A coin whose presale finished and opened its pool: no curve and no launch, its sale's id, and its pool's venue. */
+export type PresaleOf = Readonly<{ presaleId: string; venue: string }>;
+export type BoardCoin = Readonly<{ n: number; symbol: string; name: string; lane: Lane; kind: CoinKind; coinType: string; seed: Seed; extra: boolean; presale: PresaleOf | null }>;
+
+/**
+ * The presale coin with a pool: the presale fixtures' first trading sale (Kestrel, KSTL), with its sale's id and
+ * venue as the presale pages show them. A spec adds it to the top of Graduated (`stub.addCoin({ lane: "graduated",
+ * symbol: PRESALE_COIN })`), since the desktop lane draws only its first rows and the seed rows stay as drawn.
+ * Home trades it on the swap, as a graduated coin.
+ */
+const TRADING_SALE = fixtureSummaries().find((sale) => sale.phase === "trading")!;
+export const PRESALE = Object.freeze({ symbol: TRADING_SALE.symbol, name: TRADING_SALE.name, presaleId: TRADING_SALE.presale_id, venue: TRADING_SALE.venue });
+export const PRESALE_COIN = PRESALE.symbol;
 
 /** Row `i` of a lane: a seed row, or a numbered extra past the seeds (symbol = first four letters + i). */
 export function seedCoin(lane: Lane, i: number): BoardCoin {
@@ -41,7 +56,7 @@ export function seedCoin(lane: Lane, i: number): BoardCoin {
   const extra = i >= list.length;
   const n = LANE_BASE[lane] + i;
   const symbol = extra ? `${seed[0].slice(0, 4)}${i}` : seed[0];
-  return { n, symbol, name: extra ? `${seed[1]} ${i}` : seed[1], lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra };
+  return { n, symbol, name: extra ? `${seed[1]} ${i}` : seed[1], lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra, presale: null };
 }
 
 /** Every coin of the seed board, by symbol. */

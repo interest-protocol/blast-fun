@@ -9,10 +9,11 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { openHome } from "../lib/home.ts";
+import { openHome, PRESALE_COIN, stub } from "../lib/home.ts";
 
-async function buyThroughDialog(t: TestContext, symbol: string): Promise<void> {
+async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>): Promise<void> {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await setup?.();
   // STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
   // It answers "unavailable" here, and the dialog quotes from the backend as it does when the aggregator is down.
   let aggregator = 0;
@@ -71,6 +72,7 @@ test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
   assert.equal(home.wallet.requests().length, 0, "the dialog asks nothing of the wallet until Buy");
 });
 
-test("desktop: a presale coin with a pool buys on the swap", {
-  todo: "STUB: the stub board has no presale coin with a pool (every coin has presale_id null)",
+test("desktop: a presale coin with a pool buys on the swap", async (t) => {
+  await buyThroughDialog(t, PRESALE_COIN, () => stub.addCoin({ lane: "graduated", symbol: PRESALE_COIN }));
+  assert.ok((await stub.trades()).some((each) => each.kind === "quote" && each.symbol === PRESALE_COIN), "the swap quoted the sale's coin");
 });

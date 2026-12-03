@@ -11,7 +11,7 @@
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { LANES, VIEWER, type Lane } from "./board.ts";
+import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { Board, WINDOWS } from "./home-read.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
@@ -109,7 +109,10 @@ const live: StubLive = {
     return { ...s };
   },
   addCoin({ lane, symbol, name, cap }) {
-    const coin = board.add(lane, symbol.toUpperCase(), name ?? symbol, cap);
+    // The fixture sale's ticker adds the presale coin with a pool (board.ts PRESALE).
+    const coin = symbol.toUpperCase() === PRESALE.symbol
+      ? board.add(lane, PRESALE.symbol, PRESALE.name, cap, { presaleId: PRESALE.presaleId, venue: PRESALE.venue })
+      : board.add(lane, symbol.toUpperCase(), name ?? symbol, cap);
     lanesRevision++;
     lanesListener?.(lanesSnapshot());
     return coin;

@@ -8,15 +8,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, type TestContext } from "node:test";
+import { after, before, type TestContext } from "node:test";
 
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
-import { COINS, ONE_OF_EACH_KIND, VIEWER } from "../stub/board.ts";
+import { COINS, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
 import { BASE_URL, STUB_URL, stub, type StubMode } from "./stub.ts";
 import { installStubWallet, rememberedWalletStorage, type StubWallet } from "./wallet.ts";
 
-export { BASE_URL, COINS, ONE_OF_EACH_KIND, stub, VIEWER };
+export { BASE_URL, COINS, ONE_OF_EACH_KIND, PRESALE_COIN, stub, VIEWER };
 export type { StubWallet };
 
 const HOST = new URL(BASE_URL).hostname;
@@ -117,8 +117,11 @@ const getBrowser = () => (browser ??= chromium.launch({ executablePath: chromePa
 
 /*
  * One e2e run drives the shared stub at a time: specs freeze it and send frames by hand. The lock is a directory
- * holding the owner's pid; a dead owner's lock is taken over. Held for the whole spec file, released at exit.
+ * holding the owner's pid; a dead owner's lock is taken over. It is taken in a `before` hook with its own timeout,
+ * so waiting for it never eats a test's time, held for the whole spec file, and released first thing at the end,
+ * on exit, or on SIGINT/SIGTERM, so a test that timed out or a browser that hangs on close never keeps it.
  */
+const LOCK_WAIT_MS = 10 * 60_000;
 const LOCK = join(tmpdir(), "blast-e2e-stub.lock");
 let locked = false;
 
@@ -142,7 +145,7 @@ function lockOwner(): number {
 
 async function lockStub() {
   if (locked) return;
-  const deadline = Date.now() + 10 * 60_000;
+  const deadline = Date.now() + LOCK_WAIT_MS;
   let told = false;
   for (;;) {
     try {
@@ -161,13 +164,37 @@ async function lockStub() {
   }
 }
 
+/** Drops the lock if this process still holds it (never another owner's). Synchronous, so it runs on exit. */
+function unlockStub(): void {
+  if (!locked) return;
+  locked = false;
+  try {
+    if (readFileSync(join(LOCK, "pid"), "utf8").trim() === String(process.pid)) rmSync(LOCK, { recursive: true, force: true });
+  } catch {
+    // Already gone.
+  }
+}
+
+before(lockStub, { timeout: LOCK_WAIT_MS + 30_000 });
+process.once("exit", unlockStub);
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    unlockStub();
+    process.exit(128 + (signal === "SIGINT" ? 2 : 15));
+  });
+}
+
+/** Waits at most `ms` for `work`; a hung close must not hold up the lock's release. */
+const bounded = (work: Promise<unknown> | undefined, ms: number) =>
+  Promise.race([work?.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, ms).unref())]);
+
 after(async () => {
-  await (await browser?.catch(() => null))?.close();
   if (locked) {
     // Leave the shared stub as everyone else expects it: walking, ticker on.
-    await stub.reset("walk", { autoTicker: true }).catch(() => undefined);
-    rmSync(LOCK, { recursive: true, force: true });
+    await bounded(stub.reset("walk", { autoTicker: true }), 10_000);
+    unlockStub();
   }
+  await bounded(browser?.then((open) => open.close()), 20_000);
 });
 
 /** A request still in flight when the test closes its context: its response is gone, and nobody is waiting for it. */
@@ -284,6 +311,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   if (cookies.length) await context.addCookies(cookies);
 
   context.setDefaultTimeout(10_000);
+  // A test that timed out stops driving the page (and through it the stub) at once.
+  t.signal.addEventListener("abort", () => void context.close().catch(() => undefined), { once: true });
   const page = await context.newPage();
   t.after(async () => {
     const artifacts = process.env.E2E_ARTIFACTS;
@@ -346,8 +375,11 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
 export function rowOf(page: Page, symbol: string): Locator {
   const rows = page.locator(".k-qb, .m-qbw, .lg-cw, .gc");
   const coin = COINS[symbol];
-  const found = coin
-    ? rows.filter({ has: page.locator(`a[href="/coin/${encodeURIComponent(coin.coinType)}"], a[href="/coin/${coin.coinType}"]`) })
+  // A row links its coin page, or the presale coin's sale page.
+  const href = symbol === PRESALE.symbol ? `a[href="/presale/${PRESALE.presaleId}"]`
+    : coin && `a[href="/coin/${encodeURIComponent(coin.coinType)}"], a[href="/coin/${coin.coinType}"]`;
+  const found = href
+    ? rows.filter({ has: page.locator(href) })
     : rows.filter({ hasText: new RegExp(`(^|\\W)\\$?${symbol}(\\W|$)`) });
   return found.filter({ visible: true }).first();
 }

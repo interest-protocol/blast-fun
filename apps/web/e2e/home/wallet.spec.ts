@@ -2,10 +2,7 @@
  * The Home wallet: the desktop dialog (`#wal-sheet`: Deposit, Withdraw, Bridge) and the phone wallet sheet
  * (`#wl-sheet`) with its flow sheet (`#ws-sheet`), against the stub's wallet (140.1 SUI, 25 USDC, MOON, SNOW, AUG).
  * The stub wallet records each signing request; nothing reaches a chain.
- *
- * Tests marked `todo` run and report but do not fail the suite. Each names the step that stops it today:
- * - FULLNODE: a withdrawal is built against the Sui fullnode before it is signed, and a name.sui is looked up
- *   there; the harness serves no fullnode, so those requests would leave loopback.
+ * A withdrawal builds against the stub's Sui node (`stub/fullnode.ts`), which also resolves pal.sui.
  */
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -14,7 +11,6 @@ import type { Page } from "playwright-core";
 
 import { openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
-const FULLNODE = "the withdrawal is built and name.sui resolved on the Sui fullnode, which the harness does not serve";
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
 const dialog = (page: Page) => page.locator("#wal-sheet");
@@ -106,7 +102,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator(".ws-cr").count(), 0);
   });
 
-  test(`${frame}: Withdraw resolves a name.sui`, { todo: FULLNODE }, async (t: TestContext) => {
+  test(`${frame}: Withdraw resolves a name.sui`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -116,7 +112,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-res").filter({ hasText: /pal\.sui → 0x/ }).waitFor({ timeout: 10_000 });
   });
 
-  test(`${frame}: Withdraw asks the wallet once, with the recipient and amount, then shows Sent`, { todo: FULLNODE }, async (t: TestContext) => {
+  test(`${frame}: Withdraw asks the wallet once, with the recipient and amount, then shows Sent`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -134,7 +130,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.match(await root.locator(".ws-sts").innerText(), /2 SUI to 0x5c3e…9999/);
   });
 
-  test(`${frame}: a rejected signature shows why and sends nothing`, { todo: FULLNODE }, async (t: TestContext) => {
+  test(`${frame}: a rejected signature shows why and sends nothing`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);

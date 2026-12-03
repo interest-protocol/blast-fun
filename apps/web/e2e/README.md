@@ -50,7 +50,9 @@ secret with `E2E_STUB_SECRET_FILE`.
 The stub walks (prices move, trades happen) by default, so a person or agent looking at the dev server sees a live
 board. A spec freezes it to the board's first frame and sends each frame by hand; at the end the harness puts it
 back to walking. One spec file drives the stub at a time (a lock in `$TMPDIR/blast-e2e-stub.lock`; a waiting run says
-so on stderr).
+so on stderr). The lock is taken in a root `before` hook with its own 10-minute timeout, so waiting for it never counts
+toward a test's timeout. The file lets it go in its root `after` hook, and also on exit, SIGINT or SIGTERM, so a timed-out
+or killed run never keeps it. A test that times out closes its browser context on its abort signal.
 
 ## Run
 
@@ -155,6 +157,14 @@ same kind with the SDK and wraps the sponsor's gas around it), then `POST /api/p
 graduated coin. The curve path needs `next dev` started by `start.mjs --next` from this version (it sets
 `BLAST_NETWORK=mainnet` and `BLAST_DEPLOYMENT_FINGERPRINT`); an older `next dev` blocks the trade before it is built.
 
+Graduated coins (AUG) buy and sell through the backend's routed trade (`stub/trades.ts`: quote, create, execute,
+settle, both sides); the sale lands the viewer's own fill on the live socket, as a buy does.
+
+The presale coin with a pool is the presale fixtures' first trading sale (Kestrel, `PRESALE_COIN` from
+`stub/board.ts`). It has the sale's id and venue, and no curve or launch. A spec adds it to the top of Graduated
+with `stub.addCoin({ lane: "graduated", symbol: PRESALE_COIN })`, because desktop draws only a lane's first rows. Its
+row links `/presale/<id>`, and it trades on the swap like AUG.
+
 Coin types name the ticker: `coinTypeOf(n, symbol)` is `0x<n+1>::<ticker>::<TICKER>`.
 
 Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
@@ -165,5 +175,7 @@ Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
   with another site origin), the harness answers it from the stub with the same method, path, body and cookies and
   lists it in `net.relayed`. `E2E_RELAY=next` turns this off.
 - Graduated coins (AUG) trade through the backend's routed trade (`stub/trades.ts`); their swap reaches no node.
-- The board has no presale coin with a pool yet, so no spec can trade one.
+- Bridge: `useBridge()` needs a mounted Privy session (`PRIVY_APP_ID`), and the card starts Privy's real SDK, which
+  needs Privy's servers. The harness serves no Privy, so the Bridge tab shows "Bridge is off here" and its cases stay
+  todo (`home/bridge.spec.ts`).
 - A routed curve buy (paying with a coin other than SUI, `quote_id`) answers 400.

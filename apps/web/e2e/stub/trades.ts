@@ -2,7 +2,7 @@
  * The stub's trade backend: the viewer's wallet read, quotes, built trades, the sponsor's execute and settlement,
  * each answer checked against its contract. Pool swaps (graduated coins) reach no chain: the built bytes are a valid
  * Sui transaction that names the viewer as sender (so the app's sender and digest checks pass) and is never executed;
- * the sponsor's execute "lands" the trade: the live socket gets the viewer's own buy frame, and settle answers it
+ * the sponsor's execute "lands" the trade (a buy or a sale): the live socket gets the viewer's own fill, and settle answers it
  * confirmed. Curve trades (bonding coins) are built as the backend builds them (`curve-buy.ts`: the SDK's
  * `LaunchpadTransactions` against this stub's node) and execute on the stub chain (chain.ts), which emits the
  * contract's `Bought`/`Sold` event; the wallet read follows what the chain moved.
@@ -38,8 +38,9 @@ const SUI_USD = 3.2;
 const SPONSOR = `0x${"5".repeat(64)}`;
 const QUOTE_TTL_MS = 20_000;
 
-type Built = { trade: ReturnType<typeof tradeOf>; symbol: string; sui: number; executed: boolean };
-const quotes = new Map<string, { in_coin: string; out_coin: string; amount_in: string; min_out: string; amount_out: string }>();
+type Side = "buy" | "sell";
+type Built = { trade: ReturnType<typeof tradeOf>; symbol: string; side: Side; sui: number; executed: boolean };
+const quotes = new Map<string, { side: Side; in_coin: string; out_coin: string; amount_in: string; min_out: string; amount_out: string }>();
 const trades = new Map<string, Built>();
 const byKey = new Map<string, string>();
 const byReservation = new Map<string, string>();
@@ -129,10 +130,10 @@ async function builtBytes(outCoin: string) {
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
 }
 
-function tradeOf(fields: { trade_id: string; status: "built" | "confirmed" | "failed"; in_coin: string; out_coin: string; amount_in: string; amount_out: string; min_out: string; reservation_id: string; transaction_bytes: string | null; digest: string | null; filled: string | null; failure_code?: "quote_expired" | null }) {
+function tradeOf(fields: { trade_id: string; status: "built" | "confirmed" | "failed"; side: Side; in_coin: string; out_coin: string; amount_in: string; amount_out: string; min_out: string; reservation_id: string; transaction_bytes: string | null; digest: string | null; filled: string | null; failure_code?: "quote_expired" | null }) {
   const now = Date.now();
   return {
-    trade_id: fields.trade_id, status: fields.status, side: "buy" as const, in_coin: fields.in_coin, out_coin: fields.out_coin,
+    trade_id: fields.trade_id, status: fields.status, side: fields.side, in_coin: fields.in_coin, out_coin: fields.out_coin,
     amount_in: fields.amount_in, amount_out: fields.amount_out, min_out: fields.min_out, amount_out_filled: fields.filled,
     route_label: "Cetus", network_fee: { payer: "blast" as const, label: "Paid by Blast" as const }, reservation_id: fields.reservation_id,
     transaction_bytes: fields.transaction_bytes, digest: fields.digest, expires_at_ms: fields.status === "built" ? now + 60_000 : null,
@@ -171,7 +172,7 @@ export function tradeRoutes(): Route[] {
         const minOut = (outAtoms * BigInt(10_000 - slippage)) / 10_000n;
         const quoteId = `q1.e2e${randomUUID().replaceAll("-", "")}`;
         tradeLog.push({ kind: "quote", symbol: coin?.symbol ?? null, at: now });
-        if (coin) quotes.set(quoteId, { in_coin: body.in_coin, out_coin: body.out_coin, amount_in: inAtoms.toString(), amount_out: outAtoms.toString(), min_out: minOut.toString() });
+        if (coin) quotes.set(quoteId, { side: buying ? "buy" : "sell", in_coin: body.in_coin, out_coin: body.out_coin, amount_in: inAtoms.toString(), amount_out: outAtoms.toString(), min_out: minOut.toString() });
         const usdIn = (buying ? inWhole * quoteSui * SUI_USD : outWhole * SUI_USD).toFixed(2);
         return json(checked(socialTradeQuoteSchema, coin ? {
           balance_failure: null, quote_id: quoteId, expires_at_ms: now + QUOTE_TTL_MS, quoted_at_ms: now, side: body.side,
@@ -195,17 +196,19 @@ export function tradeRoutes(): Route[] {
         const replay = byKey.get(body.idempotency_key);
         if (replay) return json(checked(socialTradeSchema, trades.get(replay)!.trade));
         const quote = quotes.get(body.quote_id);
-        const coin = quote ? priceInSui(r, quote.out_coin) : null;
+        // The board coin is what a buy gets and what a sale gives.
+        const coin = quote ? priceInSui(r, quote.side === "buy" ? quote.out_coin : quote.in_coin) : null;
         const tradeId = randomUUID();
         const reservation = randomUUID();
         tradeLog.push({ kind: "create", symbol: coin?.symbol ?? null, at: Date.now() });
         if (!quote || !coin || quote.amount_in !== body.amount_in || quote.min_out !== body.min_out) {
-          const trade = tradeOf({ trade_id: tradeId, status: "failed", in_coin: SUI, out_coin: SUI, amount_in: body.amount_in, amount_out: "0", min_out: body.min_out, reservation_id: reservation, transaction_bytes: null, digest: null, filled: null, failure_code: "quote_expired" });
+          const trade = tradeOf({ trade_id: tradeId, status: "failed", side: quote?.side ?? "buy", in_coin: SUI, out_coin: SUI, amount_in: body.amount_in, amount_out: "0", min_out: body.min_out, reservation_id: reservation, transaction_bytes: null, digest: null, filled: null, failure_code: "quote_expired" });
           return json(checked(socialTradeSchema, trade), 201);
         }
         const built = await builtBytes(quote.out_coin);
         const trade = tradeOf({ trade_id: tradeId, status: "built", ...quote, reservation_id: reservation, transaction_bytes: built.bytes, digest: built.digest, filled: null });
-        trades.set(tradeId, { trade, symbol: coin.symbol, sui: Number(quote.amount_in) / 1e9, executed: false });
+        const sui = Number(quote.side === "buy" ? quote.amount_in : quote.amount_out) / 1e9;
+        trades.set(tradeId, { trade, symbol: coin.symbol, side: quote.side, sui, executed: false });
         byKey.set(body.idempotency_key, tradeId);
         byReservation.set(reservation, tradeId);
         return json(checked(socialTradeSchema, trade), 201);
@@ -289,7 +292,7 @@ export function tradeRoutes(): Route[] {
           built.executed = true;
           built.trade = { ...built.trade, status: "confirmed", amount_out_filled: built.trade.amount_out, transaction_bytes: null, expires_at_ms: null, settled_at_ms: Date.now() };
           // The viewer's own fill reaches every open socket, as the indexer's activity would.
-          r.live.trade({ symbol: built.symbol, side: "buy", sui: built.sui, actor: VIEWER.address });
+          r.live.trade({ symbol: built.symbol, side: built.side, sui: built.sui, actor: VIEWER.address });
         }
         return json({ digest: built.trade.digest, effects: { status: "success" } });
       },

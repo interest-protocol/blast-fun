@@ -91,7 +91,8 @@ function launchOf(board: Board, objectId: string): Launch | null {
   const id = normalizeSuiAddress(objectId);
   const known = launches.get(id);
   if (known) return known;
-  const coin = [...board.coins.values()].find((c) => normalizeSuiAddress(launchIdOf(c.n)) === id);
+  // A presale coin with a pool has no launch.
+  const coin = [...board.coins.values()].find((c) => !c.presale && normalizeSuiAddress(launchIdOf(c.n)) === id);
   if (!coin) return null;
   const launch: Launch = {
     id, coin, memeType: normalizeStructTag(coin.coinType), curve: curveAt(coin.seed[4]),

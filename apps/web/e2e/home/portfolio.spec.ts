@@ -49,9 +49,6 @@ async function openSheet(page: Page) {
   await sheet(page).waitFor();
 }
 
-// STUB: the stub's trade create looks up out_coin on its board, and a sale's out_coin is SUI, which is not a board coin.
-const NO_SELL_ROUTE = "STUB: the stub has no sell route (its trade create looks up out_coin, SUI, on its board)";
-
 test("desktop: the total and today's change show; the total button and P open the sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const total = totalButton(home.page);
@@ -135,7 +132,7 @@ test("desktop: each sell preset fills the money line and the button", async (t) 
   await noOtherDialog(home.page);
 });
 
-test("desktop: Sell $X sends one signing request for that coin and amount, goes busy, then toasts", { todo: NO_SELL_ROUTE }, async (t) => {
+test("desktop: Sell $X sends one signing request for that coin and amount, goes busy, then toasts", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
   await openSheet(home.page);
@@ -151,12 +148,13 @@ test("desktop: Sell $X sends one signing request for that coin and amount, goes 
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
   await home.wallet.next(15_000);
   await home.wallet.approve();
-  await waitForToast(home.page, /Sold AUG|Selling AUG/);
+  // A graduated coin sells on the swap, whose own toast names the fill ("Traded 150K AUG for 11.2 SUI").
+  await waitForToast(home.page, /Traded\s*[\d,.]+[KMB]?\s*AUG\s*for|Sold AUG|Selling AUG|Sent/, 15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
-test("desktop: a refused signature shows the error toast and keeps the row", { todo: NO_SELL_ROUTE }, async (t) => {
+test("desktop: a refused signature shows the error toast and keeps the row", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
@@ -165,8 +163,9 @@ test("desktop: a refused signature shows the error toast and keeps the row", { t
   await row.locator(".pf-go").click();
   await home.wallet.next(15_000);
   await home.wallet.reject();
-  const toast = await waitForToast(home.page, /./);
-  assert.equal(toast.type, "error");
+  // The kit toast is a sonner custom toast (no data-type): its error tone is the alert glyph.
+  await waitForToast(home.page, /didn.t confirm it/i);
+  await home.page.locator("[data-sonner-toast] .k-toast .err").first().waitFor({ timeout: 2_000 });
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
   await row.waitFor();
 });
