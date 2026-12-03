@@ -12,7 +12,8 @@ const READ_BUDGET_MS = 6_000;
 // A delivery can outlive one slow read and a lease handoff. Its revision and
 // source floors stay durable when failed reads let the delivery itself expire.
 const FRESH_MS = 15_000;
-export const HOME_RANK_POLL_MS = 2_000;
+// Five seconds: a 24-hour ranking barely moves faster, and prices and trade cues arrive on their own stream (Jose, 2026-12-03).
+export const HOME_RANK_POLL_MS = 5_000;
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
