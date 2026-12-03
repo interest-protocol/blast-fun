@@ -93,7 +93,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} />
       : home.tab === "trending" ? <TrendingTab {...shared} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined}>
+          : <PhoneScreen filter={null} home={home} legacy onFilter={() => undefined}>
             <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
           </PhoneScreen>}
     {runner}
@@ -119,10 +119,15 @@ type ScreenProps = Readonly<{
   sheet?: ReactNode;
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
+  /**
+   * The tab shows a pre-kit list (Posts' `FeedList`): the screen leaves out `data-kit`, whose
+   * button and link resets would restyle it. Until Posts has kit cards.
+   */
+  legacy?: boolean;
 }>;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter }: ScreenProps) {
+function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, legacy = false }: ScreenProps) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -138,15 +143,15 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter }: 
   const want = payAtoms(home.quick.amount, home.quick.pay);
   const held = balances?.[home.quick.pay];
   const low = held !== undefined && want !== null && BigInt(held) < want;
-  return <div className={styles.screen} data-phone-home="">
+  return <div className={styles.screen} data-kit={legacy ? undefined : ""} data-phone-home="">
     <KitDefs />
     <PhoneHeader
       homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => router.push(portfolioPath("coins"))} unread={unread}
       wallet={viewer.signedIn || viewer.sessionPending ? phoneWallet(state, amountsHidden) : null}
     />
     {ticker}
-    <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
     <section className={styles.section}>
+      <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
         filter={filter} onFilter={onFilter} onTab={home.openTab} onView={home.setView} stuck={stuck}
         tab={home.tab} tabs={HOME_TABS} view={home.tab === "launches" ? home.view : null}
@@ -169,7 +174,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter }: 
   </div>;
 }
 
-/** The tabs row is stuck once the line above it scrolls under the 60 px header. */
+/** The tabs row is stuck once its resting place (the sentinel just above it) scrolls under the 60 px header. */
 function useStuck() {
   const [on, setOn] = useState(false);
   const [node, setNode] = useState<HTMLSpanElement | null>(null);

@@ -7,7 +7,7 @@
   padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px));
 }
 
-/* Where the tabs row starts: once it scrolls under the header, the row is stuck. */
+/* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */
 .sentinel {
   display: block;
   height: 0;
