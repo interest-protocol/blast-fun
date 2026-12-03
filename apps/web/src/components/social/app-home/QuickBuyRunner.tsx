@@ -6,7 +6,7 @@ import { use, useEffect, useRef, useSyncExternalStore } from "react";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
@@ -123,15 +123,17 @@ function keepHomeLive() {}
 function CurveRun({ job, onSettled, onDone }: JobProps) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
+  const walletPending = useCoinTradeWallet()?.pending ?? false;
   const { buy } = session.controllers;
   const state = useSyncExternalStore(buy.subscribe, buy.getState, buy.getState);
   const started = useRef(false);
   const settled = useRef(false);
   const chosen = useRef(false);
 
-  // Once the curve is read (and is this coin's), Buy starts at the tap's amount, signed in the wallet.
+  // Once the curve and the trade wallet are read (and the curve is this coin's), Buy starts at the
+  // tap's amount, signed in the wallet. Submitting before the wallet loads finds no signer.
   useEffect(() => {
-    if (started.current || settled.current || session.curve.status === "reading") return;
+    if (started.current || settled.current || session.curve.status === "reading" || walletPending) return;
     const fail = (message: string) => {
       settled.current = true;
       onSettled(job, { kind: "failed", message });
@@ -142,7 +144,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     started.current = true;
     buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount, slippageBps: BigInt(job.buy.action.slippageBps ?? 100) });
     buy.submit({ confirmInWallet: true });
-  }, [session.curve, buy, job, onSettled, onDone]);
+  }, [session.curve, walletPending, buy, job, onSettled, onDone]);
 
   useEffect(() => {
     if (!started.current || settled.current) return;
