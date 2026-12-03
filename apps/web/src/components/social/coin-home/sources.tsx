@@ -208,7 +208,7 @@ function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings
   const newest = useHomeMarketRows();
   return <ol aria-busy={swapping || undefined} className={clsx(styles.list, styles.rankedList)} data-swapping={swapping || undefined} data-sort={props.source === "discover" ? props.sort : undefined} ref={list} role="rowgroup" {...rankings?.interactionProps}>
     {coins.map((read) => {
-      const coin = props.source !== "discover" || "rankOnly" in read ? read : newestHomeCoin(newest, read);
+      const coin = props.source === "discover" ? newestHomeCoin(newest, read) : read;
       const solid = cueFor(homeCoinKey(coin));
       const trade = solid?.fresh && solid.receivedAt !== undefined && solid.kind !== "commit"
         ? { at: solid.receivedAt, direction: solid.kind === "buy" ? 1 as const : -1 as const } : null;

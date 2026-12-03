@@ -9,6 +9,8 @@ import { HOME_ROLLING_CHANGE_PARAM, type HomeCoin } from "@blast/core/web/contra
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 
 import { homeCoinKey } from "./home-model";
+import type { HomeListCoin } from "./use-home-rank";
+import type { RankedCoin } from "./use-live-coins";
 
 type RankRow = HomeRankSnapshot["rows"][number];
 
@@ -17,7 +19,8 @@ export type HomeMarketRow = Readonly<{ coin: HomeCoin; checkpoint: number; at: n
 export type HomeMarketRows = ReadonlyMap<string, HomeMarketRow>;
 
 type MarketRead = Readonly<{ coins?: readonly HomeCoin[]; as_of?: Readonly<{ checkpoint: number; timestamp_ms: number }> | null }>;
-type Stamp = Readonly<{ checkpoint: number; at: number; held?: boolean }>;
+/** `heldAt` is set when the value was held over from an earlier read: the time of that read, or null when unknown. */
+type Stamp = Readonly<{ checkpoint: number; at: number; heldAt?: number | null }>;
 
 const EMPTY: HomeMarketRows = new Map();
 
@@ -31,10 +34,20 @@ function isMarketRead(query: Query): boolean {
   return key[3] === "coins" && key[4] === "24h" && key.at(-1) === "rolling_market_details";
 }
 
-/** A read's own market value beats a value held over from an earlier read (`retainMarketValues`); then checkpoint, then time. */
+function heldAt(coin: object): number | null | undefined {
+  return "retainedMarketAsOf" in coin ? (coin.retainedMarketAsOf as number | null | undefined) ?? null : undefined;
+}
+
+/**
+ * A read's own market value beats a value held over from an earlier read (`retainMarketValues`, `keepHeldCoin`) when
+ * that read is at least as new as the held value; otherwise the highest checkpoint, then the latest read time.
+ */
 function isNewer(next: Stamp, than: Stamp | undefined): boolean {
   if (!than) return true;
-  if (Boolean(next.held) !== Boolean(than.held)) return !next.held;
+  if ((next.heldAt === undefined) !== (than.heldAt === undefined)) {
+    const [held, own] = next.heldAt === undefined ? [than, next] : [next, than];
+    if (own.at >= (held.heldAt ?? -Infinity)) return own === next;
+  }
   return next.checkpoint > than.checkpoint || (next.checkpoint === than.checkpoint && next.at > than.at);
 }
 
@@ -52,7 +65,7 @@ export function newestHomeRows(reads: readonly unknown[], rank: HomeRankSnapshot
     for (const coin of data.coins) {
       if (coin.activity.window !== "24h") continue;
       const key = homeCoinKey(coin);
-      const candidate = { ...stamp, held: "retainedMarketAsOf" in coin };
+      const candidate = { ...stamp, heldAt: heldAt(coin) };
       if (isNewer(candidate, best.get(key))) best.set(key, { ...candidate, coin });
     }
   }
@@ -84,27 +97,30 @@ export function useHomeMarketRows(): HomeMarketRows {
   return useSyncExternalStore(subscribe, read, () => EMPTY);
 }
 
-type ListRow = HomeCoin & Readonly<{ readCheckpoint?: number; readAsOf?: number; metrics?: RankRow }>;
+type ListRow = RankedCoin<HomeListCoin>;
 
 /**
  * A Discover row drawn from the newest read of its coin when that read is strictly newer than the row's own, so the row
- * and a featured card show the same coin. The row keeps only its rank metrics, and only while they still name the same
- * coin, lifecycle and venue (as `projectHomeRank` requires). Personal lists keep their own reads: their activity is
- * scoped to the viewer and their sale rows carry live overlays.
+ * and a featured card show the same coin. A ranked row the list's page lacks takes the full coin from that read too.
+ * The row keeps only its rank metrics, and only while they still name the same coin, lifecycle and venue (as
+ * `projectHomeRank` requires). Personal lists keep their own reads: their activity is scoped to the viewer and their
+ * sale rows carry live overlays.
  */
-export function newestHomeCoin<T extends ListRow>(rows: HomeMarketRows, coin: T): T {
-  if (coin.activity.window !== "24h") return coin;
+export function newestHomeCoin(rows: HomeMarketRows, coin: ListRow): ListRow {
+  const compact = "rankOnly" in coin;
+  if (!compact && coin.activity.window !== "24h") return coin;
   const newest = rows.get(homeCoinKey(coin));
-  const own = { checkpoint: coin.readCheckpoint ?? 0, at: coin.readAsOf ?? 0, held: "retainedMarketAsOf" in coin };
-  if (!newest || !isNewer({ ...newest, held: "retainedMarketAsOf" in newest.coin }, own)) return coin;
+  if (!newest) return coin;
+  const own = compact ? undefined : { checkpoint: coin.readCheckpoint ?? 0, at: coin.readAsOf ?? 0, heldAt: heldAt(coin) };
+  if (!isNewer({ ...newest, heldAt: heldAt(newest.coin) }, own)) return coin;
   const { metrics } = coin;
   if (metrics && (metrics.coin_type !== newest.coin.coin_type || metrics.lifecycle !== newest.coin.lifecycle || metrics.venue !== newest.coin.venue)) return coin;
   // The same object while neither read changes, so a row does not reprice on unrelated cache events.
   const held = drawn.get(coin)?.get(newest.coin);
-  if (held) return held as T;
-  const row = { ...newest.coin, ...(metrics && { metrics }), readCheckpoint: newest.checkpoint, readAsOf: newest.at };
+  if (held) return held;
+  const row: ListRow = { ...newest.coin, ...(metrics && { metrics }), readCheckpoint: newest.checkpoint, readAsOf: newest.at };
   drawn.set(coin, (drawn.get(coin) ?? new WeakMap<HomeCoin, ListRow>()).set(newest.coin, row));
-  return row as T;
+  return row;
 }
 
 const drawn = new WeakMap<ListRow, WeakMap<HomeCoin, ListRow>>();
