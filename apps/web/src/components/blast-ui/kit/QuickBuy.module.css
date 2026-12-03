@@ -1,0 +1,26 @@
+/* The board's inline styles on the quick buy's content, as classes so the server renders no style attribute. */
+.in {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.in[data-form="desktop"] {
+  gap: 4px;
+}
+
+.glyph {
+  flex: 0 0 auto;
+}
+
+.coin {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.in[data-form="desktop"] > .coin {
+  width: 14px;
+  height: 14px;
+}

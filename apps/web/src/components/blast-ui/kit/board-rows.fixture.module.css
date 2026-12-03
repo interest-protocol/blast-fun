@@ -1,0 +1,20 @@
+/*
+ * Example glue only: the board's lane widths, so right-aligned figures land on the same
+ * pixels, and a composited layer, as the board's scrolling lanes are, so text draws with the
+ * same anti-aliasing.
+ */
+.phone {
+  width: 346px;
+  margin: 8px 22px;
+  will-change: transform;
+}
+
+.desktop {
+  width: 356px;
+  margin: 8px 16px;
+  will-change: transform;
+}
+
+.qbw {
+  position: relative;
+}
