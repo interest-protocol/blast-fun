@@ -1,0 +1,2 @@
+/* The kit's element resets (`data-kit`) without a box of its own: the panel lays out as if mounted bare. */
+.kit { display: contents; }

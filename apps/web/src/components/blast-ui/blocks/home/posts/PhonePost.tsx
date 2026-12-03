@@ -1,0 +1,96 @@
+"use client";
+
+import { Button } from "@base-ui/react/button";
+import clsx from "clsx";
+import Link from "next/link";
+
+import { AvatarBall } from "../../../kit/AvatarBall.tsx";
+import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { QuickBuy } from "../../../kit/QuickBuy.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
+import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
+import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
+
+/** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
+function tileTint(tone: PostView["author"]["tone"]): TileTone | undefined {
+  return tone === "violet" || tone === "cyan" || tone === "warn" || tone === "neutral" ? tone : undefined;
+}
+
+/**
+ * One phone post (the board's `hp` row): who and when, the text (a press opens it with its
+ * replies), the coin line with its live figures, then reply, rocket, share and the one-tap buy.
+ * The phone shows the post's own words; a post without any shows its headline.
+ */
+export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
+  const { author } = post;
+  const meta = author.handle ? `${author.handle} · ${post.ago}` : post.ago;
+  return (
+    <article className={clsx("hp", post.fresh && "k-new", post.open && "hp-x")} data-pid={post.id}>
+      <div>
+        {author.kind === "team" ? (
+          <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
+        ) : (
+          <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />
+        )}
+      </div>
+      <div className="hp-main">
+        <div className="hp-top">
+          <span className="k-name">
+            <span>{author.name}</span>
+            {author.verified ? <VerifiedMark size="s" /> : null}
+          </span>
+          <span className="hp-meta">{meta}</span>
+        </div>
+        <Button aria-expanded={post.open} className="hp-open" onClick={() => handlers.onToggle(post.id)}>
+          {post.text ?? post.head ?? ""}
+        </Button>
+        {post.coin ? <CoinLine coin={post.coin} /> : null}
+        <div className="hp-acts">
+          {post.replies ? (
+            <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
+              <ReplyIcon />
+              <span className="num">{post.replies.count}</span>
+            </Button>
+          ) : null}
+          <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-act hp-rk" onClick={() => handlers.onRocket(post.id)}>
+            <RocketIcon />
+            <span className="num">{post.rockets.count}</span>
+          </Button>
+          <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-act" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
+            {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
+          </Button>
+          {post.quickBuy ? (
+            <QuickBuy busy={post.quickBuy.busy} form="phone" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
+          ) : null}
+        </div>
+        {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
+      </div>
+    </article>
+  );
+}
+
+/** The coin line (`hp-coin`): tile, ticker, market cap (its digits roll on a live update) and the day's change. */
+function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
+  const figure = coin.marketCap ?? coin.price;
+  return (
+    <Link aria-label={coinWords(coin, "phone")} className="hp-coin" href={coin.href}>
+      <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={tileTint(coin.tone)} toneKey={coin.toneKey} />
+      <span className="hp-cn">
+        <b className="num">{coin.symbol}</b>
+        {figure ? (
+          <span className="k-row-sub">
+            {coin.marketCap ? "MC " : "Price "}
+            <span aria-hidden="true">
+              <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
+            </span>
+            <span className="vh">{figure}</span>
+          </span>
+        ) : null}
+      </span>
+      {/* The board draws the phone's change as one run; the market cap's digits carry the roll. */}
+      {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
+    </Link>
+  );
+}

@@ -1,0 +1,2 @@
+/* The curve bar's fill: its width and colour come from the custom properties the card sets. */
+.fill { width: var(--w, 0%); background: var(--c, var(--c-gold, #F4C063)); }
