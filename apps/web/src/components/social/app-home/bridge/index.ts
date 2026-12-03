@@ -2,5 +2,5 @@
 // popover (desktop) or wallet sheet (phone) Bridge tab:
 //   <BridgePanel frame="desktop" onDone={close} />
 //   <BridgePanel frame="phone" onDone={close} />
-export { BridgePanel } from "./BridgePanel";
-export type { BridgePanelProps } from "./BridgePanel";
+export { BridgePanel } from "./BridgePanel.tsx";
+export type { BridgePanelProps } from "./BridgePanel.tsx";

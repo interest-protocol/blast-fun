@@ -773,7 +773,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
 export type BridgeFormView = ReturnType<typeof useBridgeForm>;
 
 export function BridgeForm(props: BridgeFormProps) {
-  const { sdk, wallets, blastAddress, onArrived, flipRef, onFlip, chainChoice, now = Date.now } = props;
+  const { sdk, wallets, blastAddress, onArrived, flipRef, onFlip, now = Date.now } = props;
   const {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, signature, amountError, reads, send,
     switchingNetwork, action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending, press, locked, inputsDisabled,

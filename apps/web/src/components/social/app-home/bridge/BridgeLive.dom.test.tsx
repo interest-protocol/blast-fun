@@ -1,0 +1,238 @@
+/**
+ * The V2 wallet's Bridge tab, live: the V1 card's hooks under the board's markup, with Mayan's price API and
+ * explorer answered in-process (shapes from the SDK's own quote type and captured live answers). No request
+ * leaves the process, and no bridge is sent: the send pipeline itself is V1's and keeps its own tests.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
+
+import { addresses, type Quote } from "@mayanfinance/swap-sdk";
+import { FetchRequest } from "ethers";
+
+import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
+
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
+import { MAYAN_EXPLORER, type Eip1193 } from "../../bridge/bridge-sdk.ts";
+
+const dom = installTestDom();
+Object.defineProperty(navigator, "locks", { configurable: true, value: {
+  request: async (_name: string, _options: LockOptions, work: (lock: object) => unknown) => work({}),
+} });
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
+const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
+const { default: BridgeLive } = await import("./BridgeLive.tsx");
+
+// A live Base ETH to SUI answer captured 2026-11-28 with placeholder addresses (V1's tests use the same file).
+const ETH_TO_SUI = (JSON.parse(readFileSync(new URL("../../../../../test/fixtures/social/bridge/all-routes-base-eth-sui.json", import.meta.url), "utf8")) as Quote[])[0]!;
+const BLAST = `0x${"ab".repeat(32)}`;
+const SOURCE = `0x${"11".repeat(20)}`;
+
+type Asked = { quotes: Array<Record<string, unknown>>; paths: string[]; rpc: string[] };
+type Answer = Readonly<{ status: number; body: unknown }>;
+
+const quoted = (): Answer => ({ status: 200, body: { quotes: [{ ...ETH_TO_SUI, deadline64: String(Math.floor(Date.now() / 1000) + 3600) }], minimumSdkVersion: [1, 0, 0] } });
+
+/**
+ * Mayan, on loopback: the SDK's price API (it calls through cross-fetch, so `addresses.PRICE_URL` points at a local
+ * server: POST /quote answers with `quote`, GET /tokens with an empty list) and the explorer (global fetch: no rows).
+ * Chain RPC reads through ethers are refused and recorded, so nothing reaches a real node.
+ */
+async function mayan(t: TestContext, quote: () => Answer = quoted): Promise<Asked> {
+  const asked: Asked = { quotes: [], paths: [], rpc: [] };
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => { body += chunk; });
+    request.on("end", () => {
+      const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      asked.paths.push(`${request.method} price${path}`);
+      const answer: Answer = request.method === "POST" && path === "/quote"
+        ? (asked.quotes.push(JSON.parse(body) as Record<string, unknown>), quote())
+        : path === "/tokens" ? { status: 200, body: { base: [], ethereum: [] } } : { status: 404, body: {} };
+      response.writeHead(answer.status, { "content-type": "application/json" });
+      response.end(JSON.stringify(answer.body));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const priceUrl = addresses.PRICE_URL;
+  addresses.PRICE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  FetchRequest.registerGetUrl(async (request) => {
+    asked.rpc.push(new URL(request.url).host);
+    throw new Error("no chain RPC in tests");
+  });
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    asked.paths.push(`${init?.method ?? "GET"} ${url.origin}${url.pathname}`);
+    if (url.href.startsWith(MAYAN_EXPLORER)) return Response.json({ data: [] });
+    return Response.json({}, { status: 404 });
+  });
+  t.after(() => {
+    addresses.PRICE_URL = priceUrl;
+    FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc());
+    server.close();
+  });
+  return asked;
+}
+
+function evmWallet(name: string, address: string) {
+  return {
+    address, chainId: "eip155:8453", walletClientType: name.toLowerCase(), connectedAt: 1, meta: { name },
+    disconnect: () => undefined, switchChain: async () => undefined,
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => method === "eth_chainId" ? "0x2105" : null }),
+  };
+}
+
+type Connects = Array<Parameters<PrivySourceWallets["connectWallet"]>[0]>;
+
+function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[]): PrivySourceWallets {
+  return {
+    evm: evm as unknown as PrivySourceWallets["evm"], solana: [],
+    connectWallet: (options) => void connects.push(options),
+    signSolanaMessage: async () => { throw new Error("not used"); },
+    signSolanaTransaction: async () => { throw new Error("not used"); },
+  };
+}
+
+async function mount({ signedIn, evm = [] }: Readonly<{ signedIn: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const store = new PrivySourceWalletsStore();
+  const session: PrivySession = privySessionValue(null, false, () => new Promise<PrivyRuntime>(() => undefined), () => () => undefined);
+  const connects: Connects = [];
+  await act(async () => root.render(withQueryClient(createTestQueryClient(),
+    <PrivySessionContext value={session}>
+      <PrivySourceWalletsContext value={store}>
+        <BridgeLive blastAddress={signedIn ? BLAST : null} onSignIn={() => undefined} signedIn={signedIn} />
+      </PrivySourceWalletsContext>
+    </PrivySessionContext>,
+  )));
+  await act(async () => store.publish(wallets(connects, evm)));
+  const q = <T extends Element = HTMLElement>(selector: string) => container.querySelector<T & HTMLElement>(selector);
+  const click = async (element: HTMLElement | null) => {
+    assert.ok(element);
+    await act(async () => element.click());
+  };
+  const type = async (id: string, value: string) => act(async () => {
+    const input = container.querySelector<HTMLInputElement>(`#${id}`);
+    assert.ok(input, id);
+    setInputValue(input, value);
+    input.dispatchEvent(testEvent("input"));
+  });
+  return {
+    connects,
+    store,
+    q,
+    click,
+    type,
+    text: () => container.textContent ?? "",
+    primary: () => q<HTMLButtonElement>(".ws-go button"),
+    coin: (side: "From" | "Get") => q<HTMLButtonElement>(`button[aria-label^='${side} ']`),
+    rows: (list: string) => [...container.querySelectorAll<HTMLButtonElement>(`ul[aria-label='${list}'] button`)],
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+test("signed out, an amount gets Mayan's rate in the board's form: amount, route, time and minimum, with no address sent", async (t) => {
+  const asked = await mayan(t);
+  const panel = await mount({ signedIn: false });
+  try {
+    await waitFor(() => panel.coin("From")?.getAttribute("aria-label") === "From ETH on Base. Change", "Base ETH first");
+    await panel.type("ws-br-amt", "0.01");
+    const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
+    assert.equal(out.hasAttribute("data-zero"), false);
+    assert.match(panel.q(".ws-rt")?.textContent ?? "", /Fast~35s/);
+    await panel.click(panel.q(".ws-dt"));
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /At least24\.42\d* SUI/);
+    assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
+    assert.equal("swapperAddress" in asked.quotes[0]!, false);
+    assert.equal("destinationAddress" in asked.quotes[0]!, false);
+    assert.ok(asked.paths.every((path) => path.startsWith("POST price/") || path.includes("explorer-api.mayan.finance")), asked.paths.join());
+    assert.deepEqual(asked.rpc, [], "signed out with no wallet, no chain is read");
+    assert.equal(panel.q(".sw-flip")?.getAttribute("aria-disabled"), "true", "Sui to Base stays off unless this origin turns it on");
+  } finally {
+    await panel.unmount();
+  }
+});
+
+test("the pickers: seven chains then all, search narrows, a chain and coin change the form, Sui lists SUI and USDC", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true });
+  try {
+    await panel.click(await waitFor(() => panel.coin("From"), "the From coin"));
+    const radios = () => panel.q("[role=radiogroup]")?.querySelectorAll("[role=radio]").length ?? 0;
+    await waitFor(() => radios() === 7, "seven chain tiles");
+    const more = panel.q(".ws-more");
+    assert.ok(more?.textContent?.endsWith(`+${BRIDGE_CHAINS.length - 7} chains`));
+    await panel.click(more);
+    assert.equal(radios(), BRIDGE_CHAINS.length);
+
+    await waitFor(() => panel.rows("Coins on Base").length === 2, "Base's ETH and USDC");
+    await panel.type("ws-br-q", "usd");
+    assert.deepEqual(panel.rows("Coins on Base").map((row) => row.getAttribute("aria-label")), ["USDC on Base"]);
+    await panel.type("ws-br-q", "zzz");
+    assert.match(panel.text(), /No coin matches on Base\. Try the ticker\./);
+    await panel.type("ws-br-q", "");
+    await panel.click(panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "USDC on Base")!);
+    assert.equal(panel.coin("From")?.getAttribute("aria-label"), "From USDC on Base. Change");
+
+    await panel.click(panel.coin("From"));
+    const ethereum = await waitFor(() => [...panel.q("[role=radiogroup]")!.querySelectorAll<HTMLElement>("[role=radio]")].find((radio) => radio.textContent?.endsWith("Ethereum")), "the Ethereum tile");
+    await panel.click(ethereum);
+    await panel.click(panel.q("button[aria-label=Back]"));
+    assert.match(panel.coin("From")?.getAttribute("aria-label") ?? "", / on Ethereum\. Change$/);
+
+    await panel.click(panel.coin("Get"));
+    assert.deepEqual(panel.rows("Coins on Sui").map((row) => row.getAttribute("aria-label")), ["SUI on Sui", "USDC on Sui"]);
+    await panel.click(panel.rows("Coins on Sui")[1]!);
+    assert.equal(panel.coin("Get")?.getAttribute("aria-label"), "Get USDC on Sui. Change");
+  } finally {
+    await panel.unmount();
+  }
+});
+
+test("Connect lists the source wallets; Wallets opens Privy's EVM picker; a connected wallet shows on From", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true });
+  try {
+    await waitFor(() => panel.primary()?.textContent === "Connect Base wallet", "the connect button");
+    await panel.click(panel.primary());
+    assert.deepEqual(panel.rows("Wallets").map((row) => row.querySelector("b")?.textContent), ["Wallets"]);
+    await panel.click(panel.rows("Wallets")[0]!);
+    assert.equal(panel.connects.length, 1);
+    const asked = panel.connects[0];
+    assert.ok(asked && "walletChainType" in asked);
+    assert.equal(asked.walletChainType, "ethereum-only");
+
+    await act(async () => panel.store.publish(wallets(panel.connects, [evmWallet("MetaMask", SOURCE)])));
+    await waitFor(() => panel.text().includes("MetaMask · 0x1111…1111"), "the source wallet on From");
+    await panel.click(panel.primary());
+    assert.equal(panel.rows("Wallets").length, 0, "with a wallet the button no longer opens the list");
+  } finally {
+    await panel.unmount();
+  }
+});
+
+test("Mayan's refusal reads as one plain line, without the diagnostic code", async (t) => {
+  const asked = await mayan(t, () => ({ status: 400, body: { code: "AMOUNT_TOO_SMALL", message: "Amount too small" } }));
+  const panel = await mount({ signedIn: false });
+  try {
+    await panel.type("ws-br-amt", "0.0001");
+    const line = await waitFor(() => (panel.q("#ws-br-line[data-err=true]")?.textContent ? panel.q("#ws-br-line") : null), "the error line");
+    assert.doesNotMatch(line.textContent ?? "", /Code:/);
+    assert.equal(panel.q("output")?.textContent, "0");
+    assert.ok(asked.quotes.length >= 1);
+  } finally {
+    await panel.unmount();
+  }
+});

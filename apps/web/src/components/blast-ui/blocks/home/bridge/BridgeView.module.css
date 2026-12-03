@@ -1,0 +1,4 @@
+/* The To amount before a rate lands reads muted, as the board's `brOutColor`. */
+[data-blast-ui] .out[data-zero] {
+  color: var(--c-muted-2, #8a8a92);
+}
