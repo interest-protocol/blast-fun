@@ -27,20 +27,24 @@ export function LiveTickerExample({ first }: Readonly<{ first: PhoneTickerBuy }>
 }
 
 type TabsStart = Omit<PhoneTabsProps, "onTab" | "onView" | "onFilter" | "tabs"> &
-  Readonly<{ trending?: Readonly<{ timeframe: TrendingTimeframe; scope: TrendingScope }> }>;
+  Readonly<{
+    trending?: Readonly<{ timeframe: TrendingTimeframe; scope: TrendingScope }>;
+    /** The screen owns the filter button (it opens the Filters sheet): `filter` stays as given. */
+    onFilter?: () => void;
+  }>;
 
 /**
  * The tab row (and Trending's bar on Trending) starting from a given state and operable from
  * there: pick a tab, flip list/grid, and the filter button toggles its dot.
  */
-export function TabsExample({ trending, ...start }: TabsStart) {
+export function TabsExample({ trending, onFilter, ...start }: TabsStart) {
   const [tab, setTab] = useState<PhoneHomeTab>(start.tab);
   const [view, setView] = useState<"list" | "grid">(start.view ?? "list");
   const [on, setOn] = useState(start.filter.on);
   const [timeframe, setTimeframe] = useState<TrendingTimeframe>(trending?.timeframe ?? "1h");
   const [scope, setScope] = useState<TrendingScope>(trending?.scope ?? "all");
   const moved = tab !== start.tab || on !== start.filter.on;
-  const filter: PhoneTabsFilter = moved
+  const filter: PhoneTabsFilter = moved && !onFilter
     ? { "aria-label": tab === "posts" ? "Tabs" : tab === "launches" ? `New filters${on ? ", set" : ""}` : "Filters", on, open: false, kind: tab === "posts" ? "tabs" : "filters" }
     : start.filter;
   return (
@@ -48,7 +52,7 @@ export function TabsExample({ trending, ...start }: TabsStart) {
       <PhoneTabs
         {...start}
         filter={filter}
-        onFilter={() => setOn((value) => !value)}
+        onFilter={onFilter ?? (() => setOn((value) => !value))}
         onTab={setTab}
         onView={setView}
         tab={tab}
