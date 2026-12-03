@@ -85,6 +85,20 @@ async function reloadLive(page: Page) {
 const group = (panel: Locator, title: string) => panel.getByRole("group", { name: title });
 const options = (scope: Locator) => scope.getByRole("option");
 
+/** The first row of the `title` group, read once the rows stop changing: results for a shorter term can still
+ * show while the last keystroke's read lands, and an index taken from them points past the final list. */
+async function settledIndex(desk: Desk, title: string): Promise<number> {
+  const read = () => options(desk.panel).evaluateAll((rows) => rows.map((row) => row.closest("[role=group]")?.querySelector(".sr-gh")?.textContent ?? ""));
+  let last = await read();
+  for (let tries = 0; tries < 40; tries++) {
+    await desk.page.waitForTimeout(250);
+    const now = await read();
+    if (now.join("|") === last.join("|") && now.includes(title)) return now.indexOf(title);
+    last = now;
+  }
+  assert.fail(`the ${title} rows never settled: ${last.join(", ")}`);
+}
+
 async function typeTerm(desk: Desk, text: string) {
   await desk.page.keyboard.press("/");
   await desk.field.pressSequentially(text);
@@ -155,7 +169,7 @@ for (const [kind, term, title, target] of [
     await group(desk.panel, "People").waitFor();
     await group(desk.panel, title).waitFor();
     const all = options(desk.panel);
-    const index = await all.evaluateAll((rows, name) => rows.findIndex((row) => row.closest("[role=group]")?.querySelector(".sr-gh")?.textContent === name), title);
+    const index = await settledIndex(desk, title);
     for (let n = 0; n < index; n++) await desk.page.keyboard.press("ArrowDown");
     const lit = all.nth(index);
     assert.equal(await lit.getAttribute("aria-selected"), "true");
