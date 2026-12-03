@@ -156,7 +156,8 @@ test("a featured coin and its list row draw one newest read, even when the list'
   assert.equal("rankOnly" in promoted, false);
   assert.equal(promoted.change_24h_bps, -82);
   assert.equal((promoted as { metrics?: unknown }).metrics, (rankOnly as { metrics: unknown }).metrics, "it keeps its rank metrics");
-  // A value held over from an earlier read never beats a read's own price.
+  assert.equal("rankOnly" in newestHomeCoin(rows, { ...rankOnly, readAsOf: 5000 } as typeof rankOnly), true, "never from a read older than its page");
+  // A read's own value at least as new as a held one beats it.
   const heldRead = { ...pageTwo, as_of: stamp(30), coins: [{ ...later, change_24h_bps: -99, retainedMarketAsOf: 100 }] };
   assert.equal(newestHomeRows([pageTwo, heldRead], undefined).get(joeyType)?.coin.change_24h_bps, -82);
   // An own read older than the held value never wins over it (an inactive page kept from long ago).

@@ -110,7 +110,8 @@ export function newestHomeCoin(rows: HomeMarketRows, coin: ListRow): ListRow {
   const compact = "rankOnly" in coin;
   if (!compact && coin.activity.window !== "24h") return coin;
   const newest = rows.get(homeCoinKey(coin));
-  if (!newest) return coin;
+  // A rank-only row takes no read older than the page it was ranked against.
+  if (!newest || (compact && newest.at < (coin.readAsOf ?? 0))) return coin;
   const own = compact ? undefined : { checkpoint: coin.readCheckpoint ?? 0, at: coin.readAsOf ?? 0, heldAt: heldAt(coin) };
   if (!isNewer({ ...newest, heldAt: heldAt(newest.coin) }, own)) return coin;
   const { metrics } = coin;
