@@ -1,0 +1,70 @@
+"use client";
+
+/*
+ * Client wrappers for the desktop Home block examples: they own the state and callbacks a
+ * server-rendered example cannot pass, and replay sample trades in the live demo.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+
+import { KitDefs } from "../../../kit/icons-coin.tsx";
+import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
+import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
+import styles from "./example-home.module.css";
+import { QUICK_BUY_2_SUI } from "./example-coins.ts";
+
+/** A lane-wide column with the shared gradients, as the board's lanes sit. */
+export function LaneFrame({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className={styles.lane}>
+      <KitDefs />
+      <div className={styles.stack}>{children}</div>
+    </div>
+  );
+}
+
+/** Rows in a lane, each buying on press (busy for a moment, as a real buy would be). */
+export function RowsExample({ coins, lane, quickBuy = QUICK_BUY_2_SUI, busy }: Readonly<{
+  coins: readonly DesktopCoin[];
+  lane: DesktopLaneKey;
+  quickBuy?: QuickBuySetting | null;
+  busy?: string;
+}>) {
+  const [buying, setBuying] = useState<string | undefined>(busy);
+  return (
+    <LaneFrame>
+      {coins.map((coin) => (
+        <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={quickBuy}
+          onQuickBuy={(picked) => {
+            setBuying(picked.key);
+            setTimeout(() => setBuying(undefined), 1200);
+          }} />
+      ))}
+    </LaneFrame>
+  );
+}
+
+const TRADES: readonly Readonly<{ side: TradePop["side"]; usd: number; cap: string; change: string }>[] = [
+  { side: "buy", usd: 42, cap: "$9.5K", change: "+6.9%" },
+  { side: "buy", usd: 180, cap: "$9.7K", change: "+8.9%" },
+  { side: "sell", usd: 60, cap: "$9.6K", change: "+8.2%" },
+  { side: "buy", usd: 1300, cap: "$10.9K", change: "+22.6%" },
+];
+
+/** A row taking sample trades every two seconds: the bubble, the shake, the rolling digits. */
+export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setN((value) => value + 1), 2000);
+    return () => clearInterval(timer);
+  }, []);
+  const trade = n ? TRADES[(n - 1) % TRADES.length]! : null;
+  const live: DesktopCoin = trade
+    ? { ...coin, tick: n, marketCap: trade.cap, change: { text: trade.change, dir: "up" } }
+    : coin;
+  const pop: TradePop | null = trade ? { id: n, side: trade.side, usd: trade.usd, huge: trade.usd >= 1000 } : null;
+  return (
+    <LaneFrame>
+      <DesktopCoinRow coin={live} lane="new" pop={pop} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => undefined} />
+    </LaneFrame>
+  );
+}

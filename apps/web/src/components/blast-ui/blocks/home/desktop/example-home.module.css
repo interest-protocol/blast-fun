@@ -1,0 +1,14 @@
+/*
+ * Example glue only: the board's lane width, so right-aligned figures land on the same pixels,
+ * and a composited layer, as the board's lanes are, so text draws with the same anti-aliasing.
+ */
+.lane {
+  width: 356px;
+  margin: 8px 16px;
+  will-change: transform;
+}
+
+.stack {
+  display: grid;
+  gap: 8px;
+}
