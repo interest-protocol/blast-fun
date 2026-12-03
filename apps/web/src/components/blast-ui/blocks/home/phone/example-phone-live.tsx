@@ -26,6 +26,16 @@ export function LiveTickerExample({ first }: Readonly<{ first: PhoneTickerBuy }>
   return <PhoneTicker buy={n ? BUYS[(n - 1) % BUYS.length]! : first} />;
 }
 
+/** No buy yet, then the first one lands after 1.5 s: the slot must already be there, so nothing below moves. */
+export function ArrivingTickerExample({ first }: Readonly<{ first: PhoneTickerBuy }>) {
+  const [buy, setBuy] = useState<PhoneTickerBuy | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setBuy(first), 1500);
+    return () => clearTimeout(timer);
+  }, [first]);
+  return <PhoneTicker buy={buy} />;
+}
+
 type TabsStart = Omit<PhoneTabsProps, "onTab" | "onView" | "onFilter" | "tabs" | "filter"> &
   Readonly<{
     filter: PhoneTabsFilter;

@@ -24,7 +24,7 @@ export type PhoneTickerBuy = Readonly<{
 }>;
 
 export type PhoneTickerProps = Readonly<{
-  /** The latest buy; null draws nothing. */
+  /** The latest buy; null keeps the empty slot, so the first buy never pushes the tabs down. */
   buy: PhoneTickerBuy | null;
 }>;
 
@@ -55,7 +55,9 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
  */
 export function PhoneTicker({ buy }: PhoneTickerProps) {
   const { current, previous, count } = useRoll(buy);
-  if (!buy || !current) return null;
+  // Before the first buy the slot is still drawn at the pill's height (kit's `.tk-hit` min-height),
+  // so the buy lands in place instead of pushing the tabs and list down.
+  if (!buy || !current) return <div aria-hidden="true" className={styles.wrap}><span className="tk-hit" /></div>;
   const live = count > 0;
   const ab = count % 2 ? "a" : "b";
   const pill = live ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";

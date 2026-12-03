@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { LiveTickerExample } from "./example-phone-live.tsx";
-import { PhoneStage } from "./example-phone-stage.tsx";
+import { ArrivingTickerExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
+import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
@@ -26,7 +26,21 @@ const examples: KitExample[] = [
     ),
   },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },
-  { id: "phone-ticker-none", title: "Ticker, no buy yet (draws nothing)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  {
+    id: "phone-ticker-arrives",
+    title: "Ticker, first buy arrives over the tabs",
+    frame: "phone",
+    height: 844,
+    render: () => (
+      <PhoneStage>
+        <ArrivingTickerExample first={RHO} />
+        <StageSection>
+          <TabsExample filter={{ "aria-label": "New filters", on: false, open: false }} tab="launches" view="list" />
+        </StageSection>
+      </PhoneStage>
+    ),
+  },
+  { id: "phone-ticker-none", title: "Ticker, no buy yet (holds its slot)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
 ];
 
 export default examples;
