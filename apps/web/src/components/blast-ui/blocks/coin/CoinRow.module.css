@@ -30,7 +30,9 @@
    it answers with a green check. */
 .copy.copy[data-ui-button] { --control-height: 1.375rem; --control-radius: .375rem; --control-icon: .8125rem; --control-hover: color-mix(in srgb, var(--ink) 8%, transparent); z-index: 1; margin: 0 -.1875rem; }
 .copy::after { content: ""; position: absolute; inset: -.375rem; }
-.copy[data-copied] > svg { color: var(--up); }
+/* CopyButton stacks its two glyphs in one box; size it to this control's glyph and colour the check. */
+.copy.copy[data-ui-button] > span { width: var(--control-icon); height: var(--control-icon); }
+.copy[data-copied] { color: var(--up); }
 @media (pointer: coarse) { .copy.copy[data-ui-button] { margin: -.6875rem; } }
 
 /* The action: over the figures at the far right, on the row's own fill so nothing shows through; it fades in on hover or focus. */

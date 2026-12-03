@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 
-import { IconButton } from "../../Button";
-import { CheckIcon, CopyIcon } from "../../Icons";
-import { useToast } from "../../Toasts";
+import { CopyButton } from "../../CopyButton";
 import styles from "./CoinRow.module.css";
 
 /**
@@ -49,30 +47,8 @@ export function Action({ children }: Readonly<{ children: ReactNode }>) {
   return <span className={styles.action} data-slot="coin-row-action">{children}</span>;
 }
 
-const COPIED_MS = 1800;
-
 /** Copies the coin's full address; the glyph turns into a green check, and a refused clipboard says so. */
 export function Copy({ value, label }: Readonly<{ value: string; label: string }>) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toast = useToast();
-  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      toast("Copying is blocked here. Open the coin to copy its address.");
-      return;
-    }
-    if (timer.current !== null) clearTimeout(timer.current);
-    setCopied(true);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  return <>
-    <IconButton aria-label={copied ? "Copied" : label} className={styles.copy} data-copied={copied || undefined} data-slot="coin-row-copy" onClick={() => void copy()} size="xs">
-      {copied ? <CheckIcon strong /> : <CopyIcon />}
-    </IconButton>
-    <span className="sr-only" role="status">{copied ? "Copied to clipboard" : ""}</span>
-  </>;
+  return <CopyButton className={styles.copy} failureMessage="Copying is blocked here. Open the coin to copy its address." label={label} onCopy={() => navigator.clipboard.writeText(value).then(() => true)} />;
 }
 

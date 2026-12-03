@@ -1,0 +1,68 @@
+/*
+ * The copy glyph and the green check share one box, so the swap never changes the control's size.
+ * A copy remounts `.icon` (its key is the copy count), which restarts these animations: the check
+ * pops in, holds for 1.4 s as on the board, and hands back to the copy glyph. No timer in JS.
+ */
+.icon {
+  display: grid;
+}
+
+.icon > svg {
+  grid-area: 1 / 1;
+}
+
+.ok {
+  opacity: 0;
+  color: var(--c-up, #3fd38b);
+}
+
+.icon[data-copied] > .ok {
+  animation: ok 1.4s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.icon[data-copied] > .glyph {
+  animation: off 1.4s step-end;
+}
+
+/* The check: pops in over 0.2 s (the board's `ok-in`), holds, then gives the glyph back. */
+@keyframes ok {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+    filter: blur(4px);
+  }
+  14%,
+  93% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The copy glyph stays hidden while the check shows. */
+@keyframes off {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon[data-copied] > .ok {
+    animation: ok-still 1.4s step-end;
+  }
+}
+
+@keyframes ok-still {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

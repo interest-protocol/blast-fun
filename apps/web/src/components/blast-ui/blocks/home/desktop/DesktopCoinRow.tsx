@@ -10,7 +10,7 @@ import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { CopyCoin } from "./CopyCoin.tsx";
+import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { popView, quickBuyLabel, richRowLabel, type DesktopCoin, type QuickBuySetting, type TradePop } from "./coin.ts";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
@@ -80,7 +80,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
       <span className="k-row-main">
         <span className="lr2-l1">
           <b><span>{coin.symbol}</span></b>
-          <CopyCoin address={coin.address} name={coin.name} />
+          <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           {coin.verified ? <VerifiedMark size="s" /> : null}
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
