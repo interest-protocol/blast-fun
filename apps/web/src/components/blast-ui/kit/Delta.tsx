@@ -1,3 +1,5 @@
+import clsx from "clsx";
+
 /** Which way a change went; `flat` keeps the muted text colour (kit.css has no rule for it). */
 export type DeltaDir = "up" | "down" | "flat";
 
@@ -66,22 +68,26 @@ export type DeltaProps = Readonly<{
   label?: string;
   /** Hides the figure from assistive tech when its row's label already says it. */
   hidden?: boolean;
+  /** `.num`: tabular digits at the place's own size (the wallet's "+$96 today", the portfolio pill's day change). */
+  num?: boolean;
+  /** The place's board class: `mp-d` (phone wallet pill), `pf-d` (desktop portfolio pill). */
+  className?: string;
 }>;
 
 /**
  * The board's coloured change figure (`k-delta`): green up, red down, muted flat, tabular
  * digits. Its size comes from where it sits (`lr-end`, `hp-coin`, `wl-tot`, ...).
  */
-export function Delta({ text, dir, digits, before, tick = 0, flash, label, hidden }: DeltaProps) {
+export function Delta({ text, dir, digits, before, tick = 0, flash, label, hidden, num, className }: DeltaProps) {
   const changed = before !== undefined && before !== text;
   const fx = flash ? { "data-fx": changed && dir !== "flat" ? `${dir}-${tick % 2 ? "a" : "b"}` : "" } : {};
-  const body = digits ? <RollText before={before} text={text} tick={tick} /> : <span>{text}</span>;
+  const body = digits ? <RollText before={before} text={text} tick={tick} /> : text;
   return (
-    <span aria-hidden={hidden || undefined} className="k-delta" data-dir={dir} {...fx}>
+    <span aria-hidden={hidden || undefined} className={clsx("k-delta", num && "num", className)} data-dir={dir} {...fx}>
       {label === undefined ? body : (
         <>
-          <span aria-hidden="true"><span>{text}</span></span>
-          <span className="vh"><span>{label}</span></span>
+          <span aria-hidden="true">{text}</span>
+          <span className="vh">{label}</span>
         </>
       )}
     </span>

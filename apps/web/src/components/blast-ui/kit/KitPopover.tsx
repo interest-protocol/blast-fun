@@ -36,6 +36,16 @@ type SurfaceProps = Readonly<{
 }> &
   Pick<HTMLAttributes<HTMLDivElement>, "aria-label" | "aria-labelledby" | "id">;
 
+type PopoverSurfaceProps = SurfaceProps &
+  Readonly<{
+    /**
+     * What takes focus on open; Base UI's default is the popup's first tabbable control. Pass a
+     * ref, or `false` to leave focus on the trigger. (A menu has no such prop: Base UI focuses
+     * its first row on a keyboard open and the popup itself on a pointer open.)
+     */
+    initialFocus?: ComponentProps<typeof Popover.Popup>["initialFocus"];
+  }>;
+
 function surfaceClass({ placement = "below-end", solid = false, className }: SurfaceProps) {
   return clsx("k-glass-thick", solid && "is-solid", "k-pop", PLACEMENT[placement], className);
 }
@@ -59,9 +69,9 @@ export const KitPopoverTrigger = Popover.Trigger;
  * over the trigger's box, so kit.css's own offsets (`top: calc(100% + 8px);
  * right: 0` and the `from-*` corners) place it as on the board.
  */
-export function KitPopoverPopup(props: SurfaceProps) {
+export function KitPopoverPopup(props: PopoverSurfaceProps) {
   const container = usePortalContainer();
-  const { children, id, "aria-label": label, "aria-labelledby": labelledBy } = props;
+  const { children, id, initialFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
   return (
     <Popover.Portal container={container}>
       <Popover.Positioner {...overlayAnchor}>
@@ -71,6 +81,7 @@ export function KitPopoverPopup(props: SurfaceProps) {
           className={surfaceClass(props)}
           data-kit=""
           id={id}
+          initialFocus={initialFocus}
           render={(attrs, state) => <div {...attrs} aria-hidden={exitHidden(state)} />}
         >
           {children}
@@ -80,10 +91,10 @@ export function KitPopoverPopup(props: SurfaceProps) {
   );
 }
 
-/** `h3.k-pop-title`, which also names the popover for assistive tech. */
-export function KitPopoverTitle({ children }: Readonly<{ children: ReactNode }>) {
+/** `h3.k-pop-title`, which also names the popover for assistive tech. `id` keeps the board's id (e.g. for `aria-labelledby` from outside). */
+export function KitPopoverTitle({ children, id }: Readonly<{ children: ReactNode; id?: string }>) {
   return (
-    <Popover.Title className="k-pop-title" render={<h3 />}>
+    <Popover.Title className="k-pop-title" id={id} render={<h3 />}>
       {children}
     </Popover.Title>
   );
@@ -160,10 +171,15 @@ export function KitMenuItem({ onClick, disabled, ...row }: RowProps & Readonly<{
   );
 }
 
-/** A menu row that navigates (`a.mm-i`), through Next's router. Closes the menu on click, as the board does. */
-export function KitMenuLinkItem({ href, ...row }: RowProps & Readonly<{ href: string }>) {
+/**
+ * A menu row that navigates (`a.mm-i`), through Next's router. Closes the menu on click, as the
+ * board does. `target="_blank"` opens another site in a new tab (with `rel="noopener noreferrer"`);
+ * say so in `aria-label` ("Docs, opens in a new tab").
+ */
+export function KitMenuLinkItem({ href, target, "aria-label": label, ...row }: RowProps & Readonly<{ href: string; target?: "_blank"; "aria-label"?: string }>) {
+  const link = target === "_blank" ? <a href={href} rel="noopener noreferrer" target="_blank" /> : <Link href={href} />;
   return (
-    <Menu.LinkItem className={clsx("mm-i", row.className)} closeOnClick render={<Link href={href} />}>
+    <Menu.LinkItem aria-label={label} className={clsx("mm-i", row.className)} closeOnClick render={link}>
       <RowContent {...row} />
     </Menu.LinkItem>
   );

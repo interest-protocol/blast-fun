@@ -54,6 +54,8 @@ type KitSheetPopupProps = Readonly<{
   className?: string;
   /** The sheet's content after the handle: usually {@link KitSheetHeader}, a body and `.k-actions`. */
   children: ReactNode;
+  /** Where it portals to; the Blast UI root by default. A sheet that must sit inside a screen's own layer passes it. */
+  container?: ComponentProps<typeof Dialog.Portal>["container"];
 }> &
   Pick<ComponentProps<typeof Dialog.Popup>, "id" | "aria-label" | "initialFocus" | "finalFocus">;
 
@@ -64,8 +66,9 @@ type KitSheetPopupProps = Readonly<{
  * `sheet-gesture.ts`); a pull past half its height closes it and the kit's
  * own transition carries it out from where the finger left it.
  */
-export function KitSheetPopup({ variant, className, children, ...popup }: KitSheetPopupProps) {
-  const container = usePortalContainer();
+export function KitSheetPopup({ variant, className, children, container: own, ...popup }: KitSheetPopupProps) {
+  const root = usePortalContainer();
+  const container = own ?? root;
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [scrim, setScrim] = useState<HTMLElement | null>(null);
   const actions = use(SheetActions);

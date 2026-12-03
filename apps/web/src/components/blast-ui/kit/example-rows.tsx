@@ -4,6 +4,7 @@
  * The rows themselves belong to the block layer; these copy the board's markup exactly.
  */
 import styles from "./example-rows.module.css";
+import { CopyControl } from "./CopyControl.tsx";
 import { Delta, RollText } from "./Delta.tsx";
 import { Price } from "./Price.tsx";
 import { QuickBuy, QuickBuyDock } from "./QuickBuy.tsx";
@@ -55,13 +56,7 @@ export function DesktopRadRow({ busy = false, disabled = false }: Readonly<{ bus
           <span className="k-row-main">
             <span className="lr2-l1">
               <b><span>RAD</span></b>
-              {/* eslint-disable-next-line blast-ui/shared-controls -- the board's copy control, drawn as plain markup until the row block owns it */}
-              <button aria-label="Copy Radial address" className="lr2-cp" data-on="false" title="Copy address" type="button">
-                <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-                  <rect height="11" rx="2.5" width="11" x="9" y="9" />
-                  <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
-                </svg>
-              </button>
+              <CopyControl aria-label="Copy Radial address" value="0x2a7f9c1e::rad::RAD" />
               <HotTag form="desktop" />
             </span>
             <span className="lr2-l2">

@@ -94,10 +94,10 @@ export function FieldBox({
   );
 }
 
-export type FieldBoxInputProps = Omit<
-  ComponentPropsWithRef<"input">,
-  "size" | "style" | "className"
->;
+export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "style"> & {
+  /** Layout or the place's board class (e.g. the search field's input); the box still gives it its look. */
+  className?: string;
+};
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
 export function FieldBoxInput({ type = "text", ...props }: FieldBoxInputProps) {
