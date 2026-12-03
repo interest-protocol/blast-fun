@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
+import { DesktopCoinCard, DesktopCoinGrid } from "./DesktopCoinCard.tsx";
 import { DesktopLane, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import styles from "./example-home.module.css";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
@@ -96,6 +97,29 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
             }} />
         ))}
       </DesktopLane>
+    </div>
+  );
+}
+
+/** Cards in the grid, each buying on press like `RowsExample`. */
+export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2_SUI }: Readonly<{
+  coins: readonly DesktopCoin[];
+  label?: string;
+  quickBuy?: QuickBuySetting | null;
+}>) {
+  const [buying, setBuying] = useState<string | undefined>();
+  return (
+    <div className={styles.grid}>
+      <KitDefs />
+      <DesktopCoinGrid label={label}>
+        {coins.map((coin) => (
+          <DesktopCoinCard busy={buying === coin.key} coin={coin} key={coin.key} quickBuy={quickBuy}
+            onQuickBuy={(picked) => {
+              setBuying(picked.key);
+              setTimeout(() => setBuying(undefined), 1200);
+            }} />
+        ))}
+      </DesktopCoinGrid>
     </div>
   );
 }

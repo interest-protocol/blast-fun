@@ -12,3 +12,4 @@
   display: grid;
   gap: 8px;
 }
+.grid { width: 1100px; margin: 8px 16px; will-change: transform; }

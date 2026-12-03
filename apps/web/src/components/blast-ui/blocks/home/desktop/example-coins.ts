@@ -62,3 +62,22 @@ export const EDGE_COINS: readonly DesktopCoin[] = [
   coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true }),
   coin("QUIET", "Quiet", { progress: 41, priceUsd: "0.0000410", marketCap: "$41K", change: { text: "0.0%", dir: "flat" }, age: "1d" }),
 ];
+
+/** The grid view's extras for the New lane on the board: each card's creator and day line, by ticker. */
+const GRID_EXTRAS: Readonly<Record<string, readonly [string, readonly number[]]>> = {
+  MOON: ["Mira", [0, 0.064, 0.068, 1]],
+  PICO: ["Juno", [0, 0.268, 1, 0.788]],
+  HALO: ["Sol", [0, 0.932, 0.24, 1]],
+  PLANET: ["Sol", [0.32, 0, 0.484, 1]],
+  RAD: ["Reed", [0.888, 1, 0, 0.352]],
+  EMBER: ["Kai", [0.296, 0.332, 0, 0.772, 1]],
+  FERN: ["Mira", [0, 0.44, 0.988, 0.856, 1, 0.988]],
+  QUILL: ["Nova", [0.296, 0, 0.112, 0.528, 0.752, 0.844, 1]],
+  TIDE: ["Juno", [0.872, 0.652, 0.548, 1, 0.332, 0.72, 0, 0.12]],
+};
+
+/** The New lane as grid cards. */
+export const NEW_GRID: readonly DesktopCoin[] = NEW_LANE.map((entry) => {
+  const [creator, spark] = GRID_EXTRAS[entry.symbol]!;
+  return { ...entry, creator: { name: creator, avatar: null }, spark };
+});

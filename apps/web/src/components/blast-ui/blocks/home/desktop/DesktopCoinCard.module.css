@@ -1,0 +1,17 @@
+/*
+ * Glue for the grid card. The board paints each picture and creator ball with inline colours;
+ * the server renders no inline style, so the tints are rules: the picture takes the coin tile's
+ * four tints (letter in the tint's ink), the ball the board's four creator tints. Doubled class
+ * weight out-ranks kit.css's `[data-blast-ui] .gc-img { color: #FFF }` as the inline style did.
+ */
+.img.img[data-tone="violet"] { background: rgba(169,152,255,0.16); color: var(--c-violet-ink,#C9BEFF); }
+.img.img[data-tone="cyan"] { background: rgba(95,214,242,0.14); color: var(--c-cyan-ink,#9BE5F7); }
+.img.img[data-tone="warn"] { background: rgba(244,192,99,0.14); color: var(--c-warn,#F4D08F); }
+.img.img[data-tone="neutral"] { background: rgba(var(--c-fg-rgb,255,255,255),0.08); color: var(--c-ink-2,#D1D1D6); }
+.av[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
+.av[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
+.av[data-tone="gold"] { background: #5C4318; color: #F4D08F; }
+.av[data-tone="pink"] { background: #5A1F3A; color: #FFB3CF; }
+
+.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.av > .logo { position: static; border-radius: 999px; }
