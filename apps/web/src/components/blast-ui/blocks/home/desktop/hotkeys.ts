@@ -6,15 +6,16 @@
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./DesktopTabs.tsx";
 
 /** What a Home hotkey does, in the Hotkeys popover's order. */
-export type HomeAction = "search" | "launch" | "blast" | "swap" | "sound" | "pay" | "view" | "help";
+export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "help";
 
-export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "sound", "pay", "view", "help"];
+export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "help"];
 
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
   launch: "Launch",
   blast: "Blast mode",
   swap: "Swap",
+  portfolio: "Portfolio",
   sound: "Sound",
   pay: "SUI / USDC",
   view: "List / Grid",
@@ -28,7 +29,7 @@ export type HomeHotkeys = Readonly<{
 
 /** The board's keys; Reset goes back to them. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
-  actions: { search: "/", launch: "L", blast: "B", swap: "S", sound: "M", pay: "U", view: "G", help: "?" },
+  actions: { search: "/", launch: "L", blast: "B", swap: "S", portfolio: "P", sound: "M", pay: "U", view: "G", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 

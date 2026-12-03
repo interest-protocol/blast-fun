@@ -17,4 +17,4 @@
  * so the text sits where the board's does and the flash still fills the same box.
  */
 .dock.dock :global(.pos-i) :global(.k-delta) { padding: 0; }
-.dock.dock :global(.pos-i) :global(.k-delta) > span { display: block; padding: 1px 4px; border-radius: 6px; }
+.dock.dock :global(.pos-i) :global(.k-delta) > span { display: block; padding: 1px 4px; border-radius: var(--rd-xs, 4px); }

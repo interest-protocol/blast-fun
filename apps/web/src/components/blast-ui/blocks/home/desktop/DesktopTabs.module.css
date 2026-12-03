@@ -6,7 +6,7 @@
  * these put back the board's own look over the kit's circle. Delete them once the kit has it.
  * The key button's glue is shared with the Hotkeys popover (key-capture.module.css).
  */
-.handle.handle.handle { position: static; border-radius: 10px; color: var(--c-muted, #98989F); cursor: grab; }
+.handle.handle.handle { position: static; border-radius: var(--rd-s, 6px); color: var(--c-muted, #98989F); cursor: grab; }
 .handle.handle.handle::before { display: none; }
 :global(.tb-list.drag) .handle.handle.handle { cursor: grabbing; }
 .handle.handle.handle:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: -2px; }
