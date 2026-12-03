@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -36,6 +36,13 @@ export type LaunchState = Readonly<{
   version: number;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
+  /**
+   * The quote whose default amounts wait for its price: set on a new draft, on
+   * a coin switch, and when a stored draft comes back with both amounts empty
+   * and untouched; cleared once they fill, once the creator types one, or when
+   * a stored draft with amounts loads.
+   */
+  amountsFor: string | null;
   /** Edited since the last save went out. */
   dirty: boolean;
   logoUrl: string | null;
@@ -59,7 +66,8 @@ export type LaunchState = Readonly<{
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-const MIN_RAISE_SUI = 2_000;
+/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The $3,000 default clears it while SUI is under $6. */
+const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
@@ -75,6 +83,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     version: 0,
     draft: { ...draft, ...pool },
     raiseMinimum: null,
+    amountsFor: quote,
     dirty: false,
     logoUrl: null,
     logoPreview: null,
@@ -163,17 +172,59 @@ export function useLaunchState(): LaunchState {
   return useSyncExternalStore(launchStore.subscribe, launchStore.get, () => SERVER_STATE);
 }
 
-/** Convert the SUI floor, rounding up to the two places the money field accepts. */
-export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null): number | null {
+/** Convert the SUI floor, rounding up to the places the money field accepts (`launchAmountDecimals`). */
+export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null, places: number): number | null {
   const sui = exactDecimal(suiUsd);
   const quote = exactDecimal(quoteUsd);
   if (!sui?.n || !quote?.n) return null;
 
   const minimumUsd = multiplyExact({ n: BigInt(MIN_RAISE_SUI), scale: 0 }, sui);
-  const roundedDown = divideExact(minimumUsd, quote, 2)!;
+  const roundedDown = divideExact(minimumUsd, quote, places)!;
   const needsRounding = compareExact(multiplyExact(roundedDown, quote), minimumUsd) < 0;
   const amount = Number(exactText({ ...roundedDown, n: roundedDown.n + (needsRounding ? 1n : 0n) }));
   return Number.isFinite(amount) ? amount : null;
+}
+
+/** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
+const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
+/** The amounts that get a default (first buy has none). */
+const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
+
+/**
+ * Raising in another coin: the amounts were in the old coin, so they empty and
+ * the new coin's defaults fill them once its price is known.
+ */
+export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
+  if (state.publishing || state.draft.quote_type === quoteType) return;
+  launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
+  launchStore.set({ amountsFor: quoteType, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+}
+
+/** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
+export function typeLaunchField(path: string, change: (draft: LaunchDraft) => LaunchDraft): void {
+  launchStore.edit(change);
+  if (DEFAULT_PATHS.includes(path) && state.amountsFor !== null) launchStore.set({ amountsFor: null });
+}
+
+/**
+ * Fills the waiting default amounts from one price snapshot, unless the
+ * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so
+ * viewing the page stores nothing; a draft already saved or edited saves them.
+ */
+export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
+  const { amountsFor, draft, phase, publishing } = state;
+  if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
+  if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
+    launchStore.set({ amountsFor: null });
+    return;
+  }
+  const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
+  if (!amounts) {
+    // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null });
+    return;
+  }
+  launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /** What is left to fix before publishing from the form. */
@@ -195,7 +246,7 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
     if (minimum === null) {
       issues.push({ section: "curve", path: "graduation_target", message: "A price is needed to check the raise minimum. Wait for prices or choose another coin" });
     } else if (draft.graduation_target < minimum) {
-      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum)}\u00a0${quote.symbol}` });
+      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
     }
   }
   if (poolQuoteBps(rules) < MIN_POOL_BPS) {
@@ -204,9 +255,36 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
   return issues;
 }
 
-/** The error a field shows: after it was left once, or after Review was pressed. */
-export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed">, issues: readonly LaunchIssue[], path: string): string {
-  const issue = issues.find((one) => one.path === path);
+/**
+ * Whether a stored draft that came back should wait for default amounts: both
+ * are empty and the creator never left either field (a cleared field stays
+ * cleared).
+ */
+export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<string>): boolean {
+  return draft.virtual_quote === 0 && draft.graduation_target === 0 && !touched.has("virtual_quote") && !touched.has("graduation_target");
+}
+
+/**
+ * The default amounts for this draft's coin are on their way: both are still
+ * empty, the coin is admitted (a delisted coin gets no price read) and the
+ * read has not settled (a failed read ends the wait).
+ */
+export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">): boolean {
+  const { amountsFor, draft, rules } = current;
+  return amountsFor === draft.quote_type && !!rules?.quotes.includes(amountsFor) && draft.virtual_quote === 0 && draft.graduation_target === 0;
+}
+
+/** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
+export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
+  return amountsPending(current) ? issues.filter((issue) => !DEFAULT_PATHS.includes(issue.path)) : issues;
+}
+
+/**
+ * The error a field shows: after it was left once, or after Review was
+ * pressed; never for an amount whose default is on its way.
+ */
+export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[], path: string): string {
+  const issue = visibleIssues(current, issues).find((one) => one.path === path);
   return issue && (current.reviewed || current.touched.has(path)) ? issue.message : "";
 }
 

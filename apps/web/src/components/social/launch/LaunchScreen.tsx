@@ -12,6 +12,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
@@ -22,13 +23,13 @@ import { networkFeesOf, selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
-import { useQuoteUsd } from "../prices/use-quote-usd";
+import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -85,9 +86,31 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   const suiUsd = useQuoteUsd(needsPrices ? SUI_COIN_TYPE : null);
   const quoteUsd = useQuoteUsd(minimumQuoteType, { marketRate: true });
   useLayoutEffect(() => {
-    const amount = minimumQuoteTarget(suiUsd, quoteUsd);
+    const amount = minimumQuoteType ? minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(minimumQuoteType)) : null;
     launchStore.set({ raiseMinimum: minimumQuoteType && amount !== null ? { quoteType: minimumQuoteType, amount } : null });
   }, [minimumQuoteType, suiUsd, quoteUsd]);
+}
+
+/** The raise coin whose default amounts this page waits for, while the form can take them. */
+function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): string | null {
+  return phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+}
+
+/**
+ * A new draft's or a switched coin's starting liquidity and raise target, from
+ * one price snapshot. The wait ends, and the read stops, once they fill, once
+ * the creator types an amount, or when the read settles with no price. The
+ * page mounts this once per wait, so each wait's read starts pending, even for
+ * a price this page had before.
+ */
+function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft" | "rules">; quoteType: string }>) {
+  const empty = amountsPending(state);
+  const quote = useQuoteUsdState(empty ? quoteType : null, { marketRate: true });
+  useEffect(() => {
+    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null });
+    else fillLaunchAmounts(quoteType, quote.rate);
+  }, [quoteType, empty, quote.rate, quote.pending]);
+  return null;
 }
 
 /**
@@ -104,6 +127,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   }, [context]);
   const state = useLaunchState();
   useRaiseMinimum(state);
+  const waiting = defaultsWait(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -131,6 +155,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
+      {waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
       </div>
