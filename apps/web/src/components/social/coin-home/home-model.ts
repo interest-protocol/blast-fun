@@ -3,6 +3,7 @@ import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDoll
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
@@ -353,6 +354,22 @@ export function marketVolume(coin: Pick<HomeCoin, "activity"> & Readonly<{ dex_v
   const hasAmounts = activity.bought.length + activity.sold.length + activity.committed.length > 0;
   const text = hasAmounts ? volumeText(activity) : null;
   return { text, label: volumeLabel(activity.window, text, activity.scope) };
+}
+
+/**
+ * Home's one 24h volume figure, for the list's Vol column and the featured cards alike: the live rank row's volume
+ * while the list ranks live (`metrics`), else the coin's own read (`marketVolume`). A rank-only row with no read shows none.
+ */
+export function homeVolume(coin: Parameters<typeof marketVolume>[0] | null, metrics: HomeRankSnapshot["rows"][number] | undefined): Readonly<{ text: string | null; label: string }> {
+  if (!metrics) return coin ? marketVolume(coin) : { text: null, label: volumeLabel("24h", null) };
+  const text = rankVolumeText(metrics);
+  return { text, label: volumeLabel("24h", text, metrics.volume_source === "activity" ? "pool" : undefined) };
+}
+
+function rankVolumeText(metrics: HomeRankSnapshot["rows"][number]): string | null {
+  if (metrics.volume_usd === null) return null;
+  if (metrics.volume_below_cent && metrics.volume_complete) return "<$0.01";
+  return usdVolumeText({ usd: metrics.volume_usd, usd_complete: metrics.volume_complete });
 }
 
 /**
