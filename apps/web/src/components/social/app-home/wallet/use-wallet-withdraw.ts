@@ -1,0 +1,237 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
+import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { resolveSuiName } from "#web/lib/sui-address-input.ts";
+
+import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
+import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup } from "./wallet-model.ts";
+
+/** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
+const NAME_LOOKUP_DELAY_MS = 400;
+/** The board's Undo window. */
+const UNDO_SECONDS = 3;
+
+export type WithdrawSendResult =
+  | Readonly<{ status: "sent"; digest: string }>
+  | Readonly<{ status: "failed" | "pending"; message: string }>;
+
+export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
+
+export type WalletWithdrawInput = Readonly<{
+  /** False once the wallet closes: an Undo window still open then sends nothing. */
+  active: boolean;
+  /** Every coin of the Blast wallet; null while the read is out. */
+  coins: readonly WalletCoinView[] | null;
+  fee: SocialTransferFee;
+  /** The Blast wallet's own address (sending to it is refused). */
+  own: string;
+  /** Builds, signs and sends one withdrawal (the V1 flow). */
+  send: (coin: WalletCoinView, atoms: bigint, recipient: string) => Promise<WithdrawSendResult>;
+  /** Done after Sent, or a send that lands after the wallet closed: the toast and the close. */
+  onSent: (sent: WithdrawSent, closing: boolean) => void;
+}>;
+
+export function coinMark(coin: WalletCoinView): WalletCoinMark {
+  const pay = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
+  return { symbol: coin.symbol, pay, src: coin.iconUrl, toneKey: coin.coinType };
+}
+
+function rowOf(coin: WalletCoinView): WalletWithdrawRow {
+  return { key: coin.key, mark: coinMark(coin), name: coin.name, usd: coin.value === null ? "" : shortUsd(coin.value), amount: `${kfmt(coin.amount)} ${coin.symbol}`, aria: rowAria(coin) };
+}
+
+type Ready = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
+type Done = WithdrawSent & Readonly<{ usdText: string | null }>;
+
+/**
+ * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
+ * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
+ * wallet's open, so each open starts fresh; closing (`active` false) cancels an Undo window still open.
+ */
+export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: WalletWithdrawInput): WalletWithdrawView {
+  const [query, setQuery] = useState("");
+  const [coinKey, setCoinKey] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [preset, setPreset] = useState<WithdrawPreset | null>(null);
+  const [to, setTo] = useState("");
+  const [lookup, setLookup] = useState<NameLookup | null>(null);
+  const [count, setCount] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const timer = useRef<number | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current !== null) window.clearInterval(timer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (active || timer.current === null) return;
+    window.clearInterval(timer.current);
+    timer.current = null;
+  }, [active]);
+
+  const name = nameToLookUp(to);
+  useEffect(() => {
+    if (name === null) return;
+    let live = true;
+    const wait = window.setTimeout(() => {
+      resolveSuiName(name).then(
+        (address) => { if (live) setLookup({ name, status: address ? "resolved" : "missing", address }); },
+        () => { if (live) setLookup({ name, status: "error", address: null }); },
+      );
+    }, NAME_LOOKUP_DELAY_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(wait);
+    };
+  }, [name]);
+
+  if (done) {
+    const sub = `${done.amountText} to ${done.toText}`;
+    return {
+      step: "done",
+      sub,
+      amount: done.usdText ? `${done.amountText} · ${done.usdText}` : done.amountText,
+      to: done.toText,
+      fee,
+      onDone: () => onSent(done, true),
+      announce: `Sent ${done.amountText}.`,
+    };
+  }
+
+  const coin = coinKey === null ? null : (coins?.find((each) => each.key === coinKey) ?? null);
+  if (coin === null) {
+    const rows = coins === null ? null : withdrawRows(coins, query);
+    const held = coins !== null && coins.some((each) => each.atoms > 0n);
+    return {
+      step: "list",
+      query,
+      onQuery: setQuery,
+      rows: rows?.map(rowOf) ?? null,
+      onPick: (key) => {
+        setCoinKey(key);
+        setAmount("");
+        setPreset(null);
+        setFailure(null);
+        focusWithdrawField("amount");
+      },
+      note: rows === null || rows.length > 0 ? null : held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.",
+    };
+  }
+
+  const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure });
+  const busy = count > 0 || sending;
+  const max = maxWithdrawAtoms(coin, fee);
+
+  const fire = async (ready: Ready) => {
+    setSending(true);
+    const result = await send(ready.coin, ready.atoms, ready.recipient);
+    const sent = { amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText };
+    if (!mounted.current) {
+      if (result.status === "sent") onSent({ ...sent, digest: result.digest }, false);
+      return;
+    }
+    setSending(false);
+    if (result.status === "sent") setDone({ ...sent, digest: result.digest });
+    else setFailure(result.message);
+  };
+
+  const start = (ready: Ready) => {
+    let left = UNDO_SECONDS;
+    setFailure(null);
+    setCount(left);
+    timer.current = window.setInterval(() => {
+      left -= 1;
+      if (left > 0) {
+        setCount(left);
+        return;
+      }
+      if (timer.current !== null) window.clearInterval(timer.current);
+      timer.current = null;
+      setCount(0);
+      void fire(ready);
+    }, 1000);
+  };
+
+  return {
+    step: "form",
+    mark: coinMark(coin),
+    available: form.available,
+    onMax: () => {
+      if (busy) return;
+      setAmount(presetText(coin, max, 100));
+      setPreset(100);
+      setFailure(null);
+    },
+    amount,
+    onAmount: (text) => {
+      setAmount(cleanAmount(text));
+      setPreset(null);
+      setFailure(null);
+    },
+    amountBad: form.amountBad,
+    usd: form.usd,
+    preset,
+    onPreset: (next) => {
+      if (busy) return;
+      setAmount(presetText(coin, max, next));
+      setPreset(next);
+      setFailure(null);
+    },
+    to,
+    onTo: (text) => {
+      setTo(text);
+      setFailure(null);
+    },
+    toBad: form.toBad,
+    onPaste: () => {
+      const field = () => focusWithdrawField("to");
+      try {
+        navigator.clipboard.readText().then((text) => {
+          setTo(text.trim());
+          setFailure(null);
+        }, field);
+      } catch {
+        field();
+      }
+    },
+    resolved: form.resolved,
+    fee,
+    line: form.line,
+    label: form.label,
+    off: form.off,
+    sending,
+    counting: count > 0,
+    onPress: () => {
+      if (busy) return;
+      if (form.ready === null) {
+        if (form.focus) focusWithdrawField(form.focus);
+        return;
+      }
+      start({ coin, ...form.ready });
+    },
+    onUndo: () => {
+      if (timer.current !== null) window.clearInterval(timer.current);
+      timer.current = null;
+      setCount(0);
+    },
+    onChange: () => {
+      if (busy) return;
+      setCoinKey(null);
+      setAmount("");
+      setPreset(null);
+      setFailure(null);
+      focusWithdrawField("query");
+    },
+    announce: form.announce,
+  };
+}
