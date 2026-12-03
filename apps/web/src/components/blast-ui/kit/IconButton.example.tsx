@@ -1,0 +1,104 @@
+import type { KitExample } from "./catalog/example.ts";
+import styles from "./IconButton.example.module.css";
+import { IconButton, IconButtonLink } from "./IconButton.tsx";
+import { BellIcon, FiltersIcon, SortIcon, SoundIcon } from "./icons.tsx";
+
+const examples: KitExample[] = [
+  {
+    // The phone board's header bell: a link with a 44 px tall tap area.
+    id: "iconbutton-bell-phone",
+    title: "Bell link, phone header",
+    frame: "phone",
+    height: 100,
+    render: () => (
+      <div className={styles.row}>
+        <IconButtonLink
+          aria-label="Notifications"
+          hit
+          href="/notifications"
+          size="sm"
+        >
+          <BellIcon />
+        </IconButtonLink>
+      </div>
+    ),
+  },
+  {
+    // The desktop board's Home toolbar: Filters and Tabs.
+    id: "iconbutton-raised-desktop",
+    title: "Raised, desktop toolbar",
+    frame: "desktop",
+    height: 100,
+    render: () => (
+      <div className={styles.inline}>
+        <IconButton
+          aria-expanded={false}
+          aria-haspopup="dialog"
+          aria-label="Filters"
+          title="Filters"
+          tone="raised"
+        >
+          <FiltersIcon />
+        </IconButton>
+        <IconButton
+          aria-expanded={false}
+          aria-haspopup="dialog"
+          aria-label="Tabs"
+          title="Tabs"
+          tone="raised"
+        >
+          <SortIcon />
+        </IconButton>
+      </div>
+    ),
+  },
+  {
+    id: "iconbutton-dot",
+    title: "Raised with the active-filter dot",
+    frame: "desktop",
+    height: 100,
+    render: () => (
+      <div className={styles.row}>
+        <IconButton aria-label="Filters, on" dot title="Filters" tone="raised">
+          <FiltersIcon />
+        </IconButton>
+      </div>
+    ),
+  },
+  {
+    // The desktop bottom bar's Sound button; its hotkey chip shows on hover or focus.
+    id: "iconbutton-muted-hotkey",
+    title: "Muted, extra small, with hotkey",
+    frame: "desktop",
+    height: 100,
+    render: () => (
+      <div className={styles.row}>
+        <IconButton
+          aria-keyshortcuts="M"
+          aria-label="Sound"
+          hotkey={{ key: "M" }}
+          size="xs"
+          title="Sound"
+          tone="muted"
+        >
+          <SoundIcon />
+        </IconButton>
+      </div>
+    ),
+  },
+  {
+    id: "iconbutton-busy",
+    title: "Busy",
+    frame: "both",
+    height: 100,
+    render: () => (
+      <div className={styles.row}>
+        <IconButton aria-label="Filters" busy tone="raised">
+          <FiltersIcon className="k-ico" />
+        </IconButton>
+      </div>
+    ),
+  },
+];
+
+export default examples;
