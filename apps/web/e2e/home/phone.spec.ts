@@ -160,47 +160,50 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
 });
 
-const QUICK_BUY_RACE = "APP BUG: QuickBuyRunner.tsx:133-145 submits once the curve is read without waiting for the trade wallet (CoinTradeSignerProvider.tsx:91-110); the first tap fails with \"The signer did not connect\" when the curve read lands first";
-
-test("phone: a bonding coin's one-tap buy takes its curve, never the swap route", { todo: QUICK_BUY_RACE }, async (t) => {
-  const home = await openHome(t, { frame: "phone", signedIn: true });
-  const quotes: Request[] = [];
-  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
-    quotes.push(route.request());
-    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+// A bonding coin's one-tap buy: the curve runner builds the sponsored curve buy (the stub's curve-buy route), waits
+// for the trade wallet, and asks it once. No swap quote is read for a coin on its curve.
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: a bonding coin's one-tap buy takes its curve, never the swap route`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const quotes: Request[] = [];
+    await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+      quotes.push(route.request());
+      return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+    });
+    await home.row("MOON").waitFor();
+    await home.live();
+    await home.quickBuy("MOON");
+    const request = await home.wallet.next(15_000);
+    assert.equal(request.kind, "signTransaction");
+    await home.expectNoDialog();
+    assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
+    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
+    assert.equal(home.wallet.requests().length, 1, "one signing request");
+    assert.equal(await home.page.getByText(/No market|no_pool|did not connect/).count(), 0);
+    await home.wallet.reject();
   });
-  await home.row("MOON").waitFor();
-  await home.buyButton("MOON").click();
-  // The curve runner builds the sponsored curve buy (the stub's curve-buy route) and asks the wallet once.
-  const request = await home.wallet.next(15_000);
-  assert.equal(request.kind, "signTransaction");
-  await home.expectNoDialog();
-  assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
-  assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
-  assert.equal(home.wallet.requests().length, 1, "one signing request");
-  assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
-  await home.wallet.reject();
-});
 
-test("phone: a bonding coin's one-tap buy signs on its curve", { todo: QUICK_BUY_RACE }, async (t) => {
-  const home = await openHome(t, { frame: "phone", signedIn: true });
-  await home.row("MOON").waitFor();
-  const pill = home.buyButton("MOON");
-  await pill.click();
-  await home.wallet.next(15_000);
-  await home.expectNoDialog();
-  await home.wallet.approve();
-  const until = Date.now() + 15_000;
-  let kinds: string[] = [];
-  while (Date.now() < until) {
-    kinds = (await stub.trades()).map((each) => `${each.kind} ${each.symbol}`);
-    if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
-    await home.page.waitForTimeout(200);
-  }
-  assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
-  assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
-  assert.equal(home.wallet.requests().length, 1, "one signing request");
-});
+  test(`${frame}: a bonding coin's one-tap buy signs on its curve`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await home.row("MOON").waitFor();
+    await home.live();
+    const pill = home.buyButton("MOON");
+    await home.quickBuy("MOON");
+    await home.wallet.next(15_000);
+    await home.expectNoDialog();
+    await home.wallet.approve();
+    const until = Date.now() + 15_000;
+    let kinds: string[] = [];
+    while (Date.now() < until) {
+      kinds = (await stub.trades()).map((each) => `${each.kind} ${each.symbol}`);
+      if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
+      await home.page.waitForTimeout(200);
+    }
+    assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
+    assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
+    assert.equal(home.wallet.requests().length, 1, "one signing request");
+  });
+}
 
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
