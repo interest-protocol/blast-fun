@@ -1,0 +1,200 @@
+"use client";
+
+/*
+ * The Swap dialog's controls for a coin on its bonding curve: the coin page's curve controller
+ * (`CurveTradeProvider`, the path quick buy drives) instead of the swap's quotes. The get line is the
+ * SDK preview from the last curve read; the press submits on the curve and confirms in the wallet,
+ * after the dialog's own count with Undo.
+ *
+ * Requests: the curve read when it mounts (one launch object, and the wallet's two balances once a
+ * wallet is attached), again after a trade; each press reads fresh, simulates and signs once.
+ * Typing asks nothing: the estimate is computed in the browser.
+ */
+import { use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
+
+import { amtExact } from "@blast/core/web/exact-amount.ts";
+import { minimumOut } from "@blast/core/lib/bps.ts";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
+import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import { AMOUNT_REFUSALS, parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
+import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
+import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
+
+import type { WalletCoinView } from "../../coins/coin-model.ts";
+import { flippedField } from "../../coins/swap-model.ts";
+import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
+import { useSocialViewer } from "../../SignInGate.tsx";
+import type { TradeAmount } from "../../trade/trade-ticket.ts";
+import { curveControls, curveUsd, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
+import type { SwapTradeEnd } from "./use-swap-trading.ts";
+
+type CurveSwapProps = Readonly<{
+  launchId: string;
+  direction: CurveDirection;
+  /** The coin on its curve (the one bought or sold). */
+  coin: WalletCoinView;
+  pair: SwapPair;
+  field: TradeAmount;
+  /** The curve was read: its quote coin, and whether it still trades (a migrated coin goes to the swap). */
+  onCurve: (curve: Curve) => void;
+  onFlip: (next: TradeAmount) => void;
+  onEnd: (end: SwapTradeEnd) => void;
+  children: (controls: SwapControls) => ReactNode;
+}>;
+
+/** Mounts the curve controller for one launch (as `QuickBuyRunner` does) and hands the dialog its controls. */
+export function CurveSwap(props: CurveSwapProps) {
+  const setup = use(CurveTradeSetupContext);
+  const config = setup?.availability.status === "available" ? setup.availability.config : null;
+  if (!setup || !config) return null;
+  return <CurveSwapMount {...props} config={config} connection={setup.connection} />;
+}
+
+function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Readonly<{
+  config: Parameters<typeof useLaunchpadChain>[0];
+  connection: Readonly<{ privyAppId: string | null; nonce: string }>;
+}>) {
+  const chain = useLaunchpadChain(config);
+  return (
+    <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
+      <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive}>
+        <CurveSwapControls {...props} />
+      </CurveTradeProvider>
+    </CoinTradeSignerProvider>
+  );
+}
+
+/** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
+function keepLive() {}
+
+function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
+  const viewer = useSocialViewer();
+  const session = useCurveTrade();
+  const controller = session.controllers[direction];
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  const curve = session.curve.status === "ok" ? session.curve.curve : null;
+
+  const onCurveRef = useRef(onCurve);
+  useEffect(() => {
+    onCurveRef.current = onCurve;
+  }, [onCurve]);
+  useEffect(() => {
+    if (session.curve.status === "ok") onCurveRef.current(session.curve.curve);
+  }, [session.curve]);
+
+  // The controller follows the typed amount while nothing is in flight or done.
+  useEffect(() => {
+    const current = controller.getState();
+    if (!["editing", "blocked", "failed", "rejected"].includes(current.phase)) return;
+    if (current.input.amount === field.typed && current.input.direction === direction) return;
+    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
+  }, [controller, direction, field.typed]);
+
+  const { moved, clearMoved } = useQuickBuySigning(controller, state);
+  useEndOnce(state, pair, onEnd);
+
+  const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
+  const amountAtoms = parsed.ok ? parsed.atomic : null;
+  const estimate = curve === null || amountAtoms === null ? null : curveEstimate(curve, direction, amountAtoms);
+  const balance = payBalance(session.balances, direction, pair);
+  const rate = useQuoteUsd(curve?.quote.coinType ?? null);
+
+  const base = curveControls({
+    pair, direction, signedIn: viewer.signedIn, typed: field.typed,
+    refusal: parsed.ok ? null : AMOUNT_REFUSALS[parsed.reason], amountAtoms, balance,
+    curve: curveStatus(session.curve),
+    estimate, state, moved,
+  });
+  const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
+  const outDecimals = pair.get?.decimals ?? 0;
+
+  const controls: SwapControls = {
+    ...base,
+    inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
+    inBalanceShown: balance !== null,
+    usesExactBalance: false,
+    panels: { inUsd: usd, out: base.out, outUsd: usd },
+    press: () => {
+      if (!base.cta.enabled) return;
+      clearMoved();
+      controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
+      controller.submit({ confirmInWallet: true });
+    },
+    flip: () => {
+      clearMoved();
+      onFlip(flippedField(estimate?.out ?? null, outDecimals));
+    },
+  };
+  return children(controls);
+}
+
+type Controller = ReturnType<typeof useCurveTrade>["controllers"]["buy"];
+type State = ReturnType<Controller["getState"]>;
+
+/** Signing as quick buy does: the session's first wallet, confirmed in the wallet; a moved price stops the press. */
+function useQuickBuySigning(controller: Controller, state: State) {
+  const signers = useLaunchpadSigners();
+  const [reviewed, setReviewed] = useState<number | null>(null);
+  if (state.phase === "review" && reviewed !== state.attempt) setReviewed(state.attempt);
+  const chosen = useRef(-1);
+  useEffect(() => {
+    if (state.phase === "choosing-signer" && chosen.current !== state.attempt && signers.kinds[0]) {
+      chosen.current = state.attempt;
+      controller.chooseSigner(signers.kinds[0]);
+    }
+    if (state.phase === "review") controller.cancel();
+  }, [state, signers, controller]);
+  // Cancelling a review returns to editing on the next attempt.
+  return { moved: reviewed !== null && state.phase === "editing" && state.attempt === reviewed + 1, clearMoved: () => setReviewed(null) };
+}
+
+/** Tells the dialog once per digest that the trade filled or was sent. */
+function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => void) {
+  const ended = useRef<string | null>(null);
+  const onEndRef = useRef(onEnd);
+  useEffect(() => {
+    onEndRef.current = onEnd;
+  }, [onEnd]);
+  useEffect(() => {
+    if ((state.phase !== "succeeded" && state.phase !== "ambiguous") || ended.current === state.digest || pair.get === null) return;
+    ended.current = state.digest;
+    onEndRef.current({ status: state.phase === "succeeded" ? "traded" : "pending", inCoin: pair.pay, outCoin: pair.get });
+  }, [state, pair]);
+}
+
+type Session = ReturnType<typeof useCurveTrade>;
+
+/** The paid coin's decimals: the curve's quote coin on a buy, the curve coin on a sell. */
+function payDecimals(curve: Curve | null, direction: CurveDirection, pair: SwapPair): number {
+  if (curve === null) return pair.pay.decimals;
+  return direction === "buy" ? curve.quote.decimals : curve.decimals;
+}
+
+/** The paid coin's balance from the curve session, else the wallet's list, else unknown. */
+function payBalance(balances: Session["balances"], direction: CurveDirection, pair: SwapPair): bigint | null {
+  const held = balances === null ? null : direction === "buy" ? balances.quote : balances.meme;
+  return held ?? (pair.pay.atoms > 0n ? pair.pay.atoms : null);
+}
+
+function curveStatus(read: Session["curve"]): CurveControlsInput["curve"] {
+  if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
+  return read.status === "unavailable" ? { status: "unavailable", message: read.message } : { status: "reading" };
+}
+
+/** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */
+function curveEstimate(curve: Curve, direction: CurveDirection, atoms: bigint): CurveEstimate | null {
+  if (curve.launch.lifecycle !== "Live") return null;
+  try {
+    const out = direction === "buy" ? previewBuy(curve.launch, atoms).memeOutNet : previewSell(curve.launch, atoms, curve.launch.sellBurnBps).quoteOutNet;
+    const decimals = direction === "buy" ? curve.decimals : curve.quote.decimals;
+    const min = minimumOut(out, DEFAULT_SLIPPAGE_BPS);
+    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }) };
+  } catch {
+    return null;
+  }
+}

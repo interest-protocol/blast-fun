@@ -4,14 +4,18 @@
  * The V2 Swap dialog, wired: the board's dialog (`blocks/home/swap`) over the V1 swap controller
  * (`useSwapFormControls`), so the quote, the sealed press, the review and the trade are the one V1
  * swap path. Only the words and the steps around the press are new: the board counts three seconds
- * with Undo before the press, then shows Buying while it signs and Bought when it fills.
+ * with Undo before the press, then shows Buying while it signs and Bought when it fills. A coin still
+ * on its bonding curve (bought for, or sold into, its curve's quote coin) trades on the coin page's
+ * curve controller instead (`SwapCurve.tsx`), the path quick buy uses: the aggregator has no pool for it.
  *
  * Requests: none while closed. Open, the identity read (cached 5 s) and the V1 controller's quotes
  * (the browser's route while typing, one sealed server quote per press); a search asks the coins
- * route once per settled query (250 ms) and shares the V1 picker's one-minute cache.
+ * route once per settled query (250 ms) and shares the V1 picker's one-minute cache. A coin with no
+ * launch id from its opener asks the shared curve-launch read once (cached per coin); a curve coin
+ * reads its launch from Sui once per open (see `SwapCurve.tsx`).
  */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -19,7 +23,10 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SwapDialog, type SwapDialogView, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 
+import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch.ts";
 import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
@@ -30,8 +37,10 @@ import { useSocialViewer } from "../../SignInGate.tsx";
 import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, choosePair, COUNT_SECONDS, DONE_CLOSE_MS, focusKey, OPEN_AMOUNT, openingPair, payBalance, pickerView, portfolioCoinViews, PRESETS,
-  quickPicks, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent, type SwapMarket, type SwapOpen, type SwapPair,
+  quickPicks, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
+import { CurveSwap } from "./SwapCurve.tsx";
+import { curveCandidate, curveRoute, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import { useSwapTrading, type SwapTradeEnd } from "./use-swap-trading.ts";
 
 type SwapRequest = SwapOpen & Readonly<{ id: number }>;
@@ -74,7 +83,7 @@ export function SwapHost({ request, onClose, markets = [], onTraded }: SwapHostP
 
 type Picking = Readonly<{ side: SwapSide; query: string }>;
 
-function SwapSession({ request, active, onClose, markets, recent, onRecent, onTraded }: Readonly<{
+type SessionProps = Readonly<{
   request: SwapRequest;
   active: boolean;
   onClose: () => void;
@@ -82,31 +91,110 @@ function SwapSession({ request, active, onClose, markets, recent, onRecent, onTr
   recent: readonly WalletCoinView[];
   onRecent: (coin: WalletCoinView) => void;
   onTraded?: (end: SwapTradeEnd) => void;
-}>) {
-  const { amountsHidden } = useShellPrefs();
+}>;
+
+/** The dialog's own state (the pair, the amount, the picker), and the controller that trades the pair. */
+type ViewState = SessionProps & Readonly<{
+  held: readonly WalletCoinView[];
+  pair: SwapPair;
+  setPair: (pair: SwapPair) => void;
+  field: TradeAmount;
+  setField: (field: TradeAmount) => void;
+  picking: Picking | null;
+  setPicking: Dispatch<SetStateAction<Picking | null>>;
+  turns: number;
+}>;
+
+/**
+ * A coin on its bonding curve trades on the curve controller (the path quick buy uses); everything
+ * else, graduated coins and sale coins with a pool included, on the V1 swap controller.
+ */
+function SwapSession(props: SessionProps) {
+  const { request, active, onTraded, onClose } = props;
   const { portfolio } = useShellPortfolioContext();
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [turns, setTurns] = useState(0);
-  const [counting, setCounting] = useState<number | null>(null);
-  const query = useSettledQuery(picking?.query ?? "", active && picking !== null);
+  const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
+  const route = useCurveRoute(pair, request, active, migrated);
 
   const ended = (end: SwapTradeEnd) => {
     if (end.status === "pending") onClose();
     else onTraded?.(end);
   };
+  const flipTo = (next: TradeAmount) => {
+    setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
+    setField(next);
+    setTurns((count) => count + 1);
+  };
+  const state: ViewState = { ...props, held, pair, setPair, field, setField, picking, setPicking, turns };
+
+  if (route.kind === "curve") {
+    // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
+    const onCurve = (curve: Curve) => {
+      const quote = quoteCoinOf(curve.launch.quoteType, held);
+      if (curve.launch.lifecycle === "Migrated" || quote === null) {
+        setMigrated((current) => new Set(current).add(route.coin.coinType));
+        return;
+      }
+      const next = withQuoteCoin(pair, route.direction, quote);
+      if (next === null) return;
+      setPair(next);
+      if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
+    };
+    return (
+      <CurveSwap coin={route.coin} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair}>
+        {(controls) => <SwapView controls={controls} state={state} />}
+      </CurveSwap>
+    );
+  }
+  if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
+  return <AggregatorSwap ended={ended} flipTo={flipTo} state={state} />;
+}
+
+/** The route: the coin's curve when it has a live launch, read once per coin (the opener's launch id needs no read). */
+function useCurveRoute(pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>): CurveRoute {
+  const setup = use(CurveTradeSetupContext);
+  const client = useAppQueryClient();
+  const candidate = curveCandidate(pair);
+  const given = candidate === null ? null : givenLaunchId(request, candidate.coin.coinType);
+  const enabled = setup?.availability.status === "available";
+  const lookup = useQuery({
+    ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: candidate?.coin.coinType ?? "", presale_id: null }),
+    enabled: active && enabled && candidate !== null && given === null && !migrated.has(candidate.coin.coinType),
+  }, client);
+  return curveRoute({ candidate, enabled, given, lookup: { status: lookup.status, data: lookup.data }, migrated });
+}
+
+/** While the coin's launch is looked up: the pair drawn, nothing to press. */
+function waitingControls(pair: SwapPair): SwapControls {
+  return {
+    cta: { label: "", enabled: false, busy: false, action: "trade" }, successful: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
+    locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, usesExactBalance: false,
+    panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
+  };
+}
+
+/** The V1 swap controller over the dialog's pair: the aggregator's quotes and the one trade path. */
+function AggregatorSwap({ state, ended, flipTo }: Readonly<{ state: ViewState; ended: (end: SwapTradeEnd) => void; flipTo: (next: TradeAmount) => void }>) {
+  const { amountsHidden } = useShellPrefs();
+  const { active, pair, field, setField } = state;
   const { trading, walletFee } = useSwapTrading(active, ended);
   // With no coin to get yet, the controller reads the pay side only (a pair of one coin asks no quote).
   const controls = useSwapFormControls({
     active, inCoin: pair.pay, outCoin: pair.get ?? pair.pay, field, onField: setField, detail: false, onDetail: () => undefined,
-    focus: focusKey(pair), onFlip: (next) => {
-      setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
-      setField(next);
-      setTurns((count) => count + 1);
-    }, onPick: () => undefined, trading, walletFee, hidden: amountsHidden, focusAmount: false,
+    focus: focusKey(pair), onFlip: flipTo, onPick: () => undefined, trading, walletFee, hidden: amountsHidden, focusAmount: false,
   });
+  return <SwapView controls={controls} state={state} />;
+}
+
+function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
+  const { active, onClose, markets, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
+  const { amountsHidden } = useShellPrefs();
+  const [counting, setCounting] = useState<number | null>(null);
+  const query = useSettledQuery(picking?.query ?? "", active && picking !== null);
 
   const press = useEffectEvent(() => controls.press());
   useEffect(() => {
@@ -226,7 +314,7 @@ function useBuyPrice(coin: WalletCoinView | null, market: SwapMarket | undefined
   return text === null ? null : { text, change: market?.change ?? null };
 }
 
-type Panels = ReturnType<typeof useSwapFormControls>["panels"];
+type Panels = SwapControls["panels"];
 /** The get side: the coin and its quoted amount, or the quick picks while no coin is chosen. */
 function getSide(pair: SwapPair, panels: Panels, market: SwapMarket | undefined, typed: boolean, picks: readonly WalletCoinView[]): SwapDialogView["get"] {
   if (pair.get === null) return { coin: null, amount: "0", usd: "$0.00", quickPicks: picks.map((coin) => swapCoinOf(coin)) };

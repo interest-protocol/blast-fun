@@ -15,6 +15,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
+import type { WalletCoinView } from "../../coins/coin-model.ts";
 import type { CoinSheetTrading, TradeAsk, TradeOutcome } from "../../coins/SwapForm.tsx";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
@@ -26,7 +27,8 @@ import { requestTradeQuote } from "../../trades/trades-client.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
-export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; ask: TradeAsk }>;
+/** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
+export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk }>;
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SocialTransferFee }> {
   const viewer = useSocialViewer();
@@ -60,7 +62,7 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
-    onEnd({ status: result.status, ask });
+    onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
     return { status: result.status };
   };
 

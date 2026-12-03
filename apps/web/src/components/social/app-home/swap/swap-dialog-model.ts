@@ -231,6 +231,20 @@ export type ControlsState = Readonly<{
   cost: string | null;
 }>;
 
+/**
+ * What the dialog reads from whichever controller trades the pair: the V1 swap controller
+ * (`useSwapFormControls`) or the curve controller (`SwapCurve.tsx`).
+ */
+export type SwapControls = ControlsState & Readonly<{
+  locked: boolean;
+  inCoin: WalletCoinView;
+  inBalanceShown: boolean;
+  usesExactBalance: boolean;
+  panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
+  press: () => void;
+  flip: () => void;
+}>;
+
 const ENTER_AMOUNT = "Enter an amount.";
 
 /** The button, its line and what is read out: the board's words over the V1 controller's state. */
