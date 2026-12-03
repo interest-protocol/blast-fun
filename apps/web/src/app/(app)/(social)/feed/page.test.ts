@@ -6,9 +6,8 @@ const requests: string[] = [];
 let homeSections: string;
 let holdPosts: Promise<void> | null = null;
 let holdMarket: Promise<void> | null = null;
-let bondingFails = false;
 const fixture = "blast.test.homeRequest";
-const state = { requests, sections: () => homeSections, holdPosts: () => holdPosts, holdMarket: () => holdMarket, bondingFails: () => bondingFails };
+const state = { requests, sections: () => homeSections, holdPosts: () => holdPosts, holdMarket: () => holdMarket };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -27,12 +26,6 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule("export async function connection() {}");
       }
-      if (specifier === "#web/lib/backend-api/bonding.ts") {
-        return localModule(`export async function readBondingHeroFromBackend() {
-          if (globalThis[${JSON.stringify(fixture)}].bondingFails()) throw new Error("bonding hero down");
-          return null;
-        }`);
-      }
       if (specifier === "#web/lib/launch-flags.server.ts") {
         return localModule("export async function requestLaunchFlags() { return { trading: false }; }");
       }
@@ -47,9 +40,6 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
           }
           return new Response(null, { status: 404 });
         }`);
-      }
-      if (specifier === "#web/lib/backend-api/presales.ts") {
-        return localModule("export async function readFeaturedPresalesFromBackend() { return { presales: [] }; }");
       }
       return next(specifier, context);
     },
@@ -70,7 +60,8 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
     homeSections = "coins.-posts.-traders";
     const market = Promise.withResolvers<void>();
     holdMarket = market.promise;
-    const relevant = Home({ searchParams: Promise.resolve({}) });
+    // An old link to the 1-hour window reads the last 24 hours, Home's only window.
+    const relevant = Home({ searchParams: Promise.resolve({ w: "1h" }) });
     try {
       const shell = await Promise.race([
         relevant,
@@ -79,7 +70,7 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
       assert.ok(shell, "Home can return its shell before the market resolves");
       assert.deepEqual(requests.map((path) => path.split("?")[0]), ["/api/social/home"], "the default Trending view reads only the market");
       const read = new URL(requests[0], "http://home").searchParams;
-      assert.deepEqual([read.get("stage"), read.get("sort"), read.get("presales")], [null, null, "1"], "Home opens on Trending, with its presales");
+      assert.deepEqual([read.get("stage"), read.get("sort"), read.get("window"), read.get("presales")], [null, null, null, "1"], "Home opens on 24-hour Trending, with its presales");
       assert.ok(shell.props.initial instanceof Promise, "the shell streams before the market is ready");
       market.resolve();
       const seed = await shell.props.initial;
@@ -105,13 +96,7 @@ test("Home starts visible reads, uses the 24-hour leaderboard, and can render wh
       pending.resolve();
       await page;
     }
-
-    homeSections = "-coins.-posts.-traders";
-    bondingFails = true;
-    const withoutCurves = await Home({ searchParams });
-    assert.equal(withoutCurves.props.pinned.curves, null, "a failed bonding read leaves the launch highlights without curves");
   } finally {
-    bondingFails = false;
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);
   }

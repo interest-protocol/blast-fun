@@ -579,12 +579,12 @@ test("unchanged rank data expires when either committed pipeline stalls, even if
   }
 });
 
-test("public Trending 1h ranks and counts only eligible quote types before filling its first page", { skip }, () =>
+test("public Trending ranks and counts only eligible quote types before filling its first page", { skip }, () =>
   withFixture(async ({ admin, now, replicaPool, discoverInstance }) => {
     async function compare() {
       return withTransaction(replicaPool, async tx => {
         const db = tx.forModule("social");
-        const page = await discoverInstance({ database: () => db, now: () => now })(withHomeDiscoverDetails("?window=1h&presales=1"));
+        const page = await discoverInstance({ database: () => db, now: () => now })(withHomeDiscoverDetails("?presales=1"));
         const http = homeCoinsPageReadSchema.parse(await page.json());
         const rank = await readDiscoverShadow(db, { nowMs: now, terms, hiddenKinds: [] }, 1);
         assert.deepEqual(rank.rows.map(row => row.key), http.coins.map(coin => coin.presale_id ?? coin.coin_type));
@@ -606,9 +606,9 @@ test("public Trending 1h ranks and counts only eligible quote types before filli
   }),
 );
 
-test("Discover 1h shadow matches a full HTTP read as an off-page market enters and its last trade expires", { skip }, async (t) =>
+test("Discover shadow matches a full HTTP read as an off-page market enters and its last trade expires", { skip }, async (t) =>
   withFixture(async ({ admin, now, replicaPool, discoverInstance }) => {
-    const path = withHomeDiscoverDetails("?window=1h&presales=1");
+    const path = withHomeDiscoverDetails("?presales=1");
     async function compare(revision: number, at: number) {
       return withTransaction(replicaPool, async (tx) => {
         const db = tx.forModule("social");
@@ -664,10 +664,10 @@ test("Discover 1h shadow matches a full HTTP read as an off-page market enters a
     assert.ok(second.shadow.rows.some(row => row.coin_type === entrant.coin_type && row.activity_events > 0));
     const halo = second.shadow.rows.find(row => row.key === P.halo);
     assert.ok(halo && halo.participants > 0 && halo.trades === null);
-    await admin.query("UPDATE public.watermarks SET timestamp_ms_hi_inclusive=$1", [now + HOUR]);
-    const before = await compare(3, now + HOUR - 1);
+    await admin.query("UPDATE public.watermarks SET timestamp_ms_hi_inclusive=$1", [now + DAY]);
+    const before = await compare(3, now + DAY - 1);
     assert.ok(before.shadow.rows.some(row => row.coin_type === entrant.coin_type && row.activity_events > 0));
-    const third = await compare(4, now + HOUR);
+    const third = await compare(4, now + DAY);
     assert.ok(!third.shadow.rows.some(row => row.coin_type === entrant.coin_type), "the cutoff removes the entrant without a new trade");
   }));
 
@@ -963,6 +963,8 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    // The rank counts the last 24 hours, so its tracked swaps are covered once coverage starts a day back.
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - DAY]);
     const coveredRank = await shadow();
     const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
     assert.deepEqual([dexOrbit?.volume_source, dexOrbit?.volume_usd], ["dex_volume", "0.011"]);

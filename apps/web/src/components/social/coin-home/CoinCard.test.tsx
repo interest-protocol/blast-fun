@@ -467,11 +467,11 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
   assert.deepEqual(Object.keys(tradeCoinOf(coin, "swap")).sort(), ["coin_type", "decimals", "icon_url", "name", "presale_id", "symbol", "usd_price"]);
 });
 
-test("only the first ten unfiltered public Trending 1h rows subscribe", () => {
-  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
+test("only the first ten unfiltered public Trending 24h rows subscribe", () => {
+  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true };
   assert.ok(isHomeRankQuery(pilot));
   for (const change of [
-    { window: "24h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
+    { window: "1h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
     { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
   ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
@@ -510,11 +510,11 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     live_inputs: { total_supply: "100000000000", circulating_supply: "100000000000", price_checkpoint: 1, open_1h_usd: null, open_24h_usd: null, baselines_until_ms: 1000 } };
   const wal = INDEXED_POOL_COINS.find((poolCoin) => poolCoin.symbol === "WAL")!;
   const entrant = { ...coin, coin_type: wal.coinType, symbol: wal.symbol };
-  const page: HomeCoinsPage = { coins: [first], page: 1, pages: 1, total: 1, next_cursor: null, window: "1h", clock_ms: 100, as_of: { checkpoint: 1, timestamp_ms: 10, lag_ms: 0 } };
-  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true };
+  const page: HomeCoinsPage = { coins: [first], page: 1, pages: 1, total: 1, next_cursor: null, window: "24h", clock_ms: 100, as_of: { checkpoint: 1, timestamp_ms: 10, lag_ms: 0 } };
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true };
   const noop = () => {};
   const freshness = { name: "test", subscribe: () => noop };
-  const props: ListProps = { source: "discover", sort: "relevant", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
+  const props: ListProps = { source: "discover", sort: "relevant", window: "24h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
     <DiscoverList freshness={freshness} initial={page} props={props} query={query} />
   </QueryProvider></AppRouterContext>));
@@ -531,7 +531,7 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     icon_url: null, score: 1, volume_usd: trades === null ? null : "12", volume_complete: trades !== null, volume_below_cent: false, volume_source: "dex_volume",
     activity_events: 7, participants: 3, trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
   });
-  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_discover_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_discover_24h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
   const rows = () => Array.from(host.querySelectorAll<HTMLElement>("[data-list-row]")).map(r => r.dataset.listRow);
   const accessibleCount = () => host.querySelector('p[aria-live="off"]')?.textContent;
   const find = (key: string) => host.querySelector<HTMLElement>(`[data-list-row="${key}"]`)!;

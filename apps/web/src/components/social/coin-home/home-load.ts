@@ -1,9 +1,7 @@
 import type { SocialFeedPage } from "@blast/core/modules/social/contracts/feed.ts";
 import type { HomeCoinsPage, HomeQuery, HomeTradersPage, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import type { FeaturedPresalesRead } from "@blast/core/modules/social/contracts/presales.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/web/contracts/home.ts";
-import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 
 import { isHomeSectionShown, type HomeSectionPrefs } from "./home-sections.ts";
 import { discoverQueryOf, type HomeViewState } from "./home-state.ts";
@@ -13,18 +11,13 @@ export type HomeReaders = Readonly<{
   coins: (query: HomeQuery) => Promise<HomeCoinsPage | null>;
   traders: (window: HomeV1Window) => Promise<HomeTradersPage | null>;
   posts: () => Promise<SocialFeedPage>;
-  presales: () => Promise<FeaturedPresalesRead>;
-  curves: () => Promise<BondingHeroSeed | null>;
 }>;
 
-const coinsPending = Symbol("coins pending");
-
 /**
- * Start Home's visible reads together. Only the launch highlights gate the
- * first paint; a ready coins result paints directly and an unfinished one
+ * Start Home's visible reads together. None gates the first paint: each
  * streams into its card. A failed read is null, and the browser asks again.
  */
-export async function loadHome(
+export function loadHome(
   readers: HomeReaders,
   state: HomeViewState,
   sections: HomeSectionPrefs,
@@ -36,13 +29,5 @@ export async function loadHome(
   const coins = shown("coins") && state.source === "discover" ? readers.coins(discoverQueryOf(state, rows)).catch(failed("discover")) : null;
   const traders = shown("traders") ? readers.traders(HOME_DEFAULT_WINDOW).catch(failed("traders")) : null;
   const posts = shown("posts") ? readers.posts().catch(failed("posts")) : null;
-  const [pinnedPresales, pinnedCurves, initial] = await Promise.all([
-    readers.presales().catch(failed("pinned-presales")),
-    readers.curves().then((seed) => seed ?? failed("pinned-curves")(), failed("pinned-curves")),
-  ]).then(async ([presales, curves]) => [presales, curves, await Promise.race([coins, coinsPending] as const)] as const);
-  return {
-    coins: initial === coinsPending ? coins : initial,
-    traders, posts,
-    pinned: { presales: pinnedPresales, curves: pinnedCurves, seed: crypto.randomUUID() },
-  };
+  return { coins, traders, posts };
 }

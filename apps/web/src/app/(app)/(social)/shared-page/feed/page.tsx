@@ -34,7 +34,6 @@ export default async function SharedHomePage() {
         initialRows={home.rows}
         initialState={home.state}
         nowMs={home.nowMs}
-        pinned={home.pinned}
         sections={home.sections}
         traders={home.traders}
         posts={home.posts}

@@ -7,8 +7,6 @@ import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState
 
 import { HOME_SOURCES, HOME_TRADERS_LIMIT, type HomeCoinsPage, type HomeQuery, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
-import type { FeaturedPresalesRead } from "@blast/core/web/contracts/presales.ts";
-import type { BondingHeroSeed } from "#web/lib/backend-api/bonding.ts";
 
 import { blastModeCovering, onUncover } from "../blast-mode/live/mode-cover";
 import { happeningStore } from "../happening/happening-store";
@@ -30,7 +28,6 @@ import { setHomeRows, useHomeRows } from "./use-home-rows";
 import { FollowedTape } from "./FollowedTape";
 import { CoinsListControls, CoinTabs, HomeSearch, HomeSettingsMenu, SourceTabs } from "./HomeControls";
 import { HomeSections, type SectionChange, type SectionSpec } from "./HomeSections";
-import { PinnedLaunches } from "./PinnedLaunches";
 import { PostsSection } from "./PostsSection";
 import { HeaderRankingControls } from "./RankingControls";
 import { createRankingsStore, RankingsSlot } from "./rankings-store.ts";
@@ -99,8 +96,6 @@ export type CoinHomeProps = Readonly<{
   /** The confirmed server result for the initial Discover view, when available. */
   initial: HomeCoinsPage | null;
   initialState: HomeViewState;
-  /** The server's reads of Blast's pins (presales, bonding curves); null when a read failed, and the browser then asks. */
-  pinned?: Readonly<{ presales: FeaturedPresalesRead | null; curves: BondingHeroSeed | null; seed: string }>;
   /** The server's traders read; null when hidden or failed. */
   traders: HomeTradersPage | null;
   posts?: SocialFeedPage | null;
@@ -137,7 +132,7 @@ function scrollToCoins(animate = true): void {
  * to coins), Posts and Top traders (tables) — movable and hideable from
  * Customize Home, the hidden ones never read. The page has no right column.
  */
-export function CoinHome({ initial, initialState, pinned, traders, posts = null, sections, initialRows, nowMs, trading }: CoinHomeReadProps) {
+export function CoinHome({ initial, initialState, traders, posts = null, sections, initialRows, nowMs, trading }: CoinHomeReadProps) {
   const [state, setState] = useViewState(initialState);
   const phone = usePhoneLayout();
   const prefs = useHomeSections(sections);
@@ -199,7 +194,6 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
     rows,
     onPage,
     onRows,
-    onWindow: (window) => change({ ...state, window, page: 1 }),
     onAge: (age) => change({ ...state, age }),
     // New's age is its control, not a filter, so a reset keeps it.
     onReset: () => change({ ...HOME_DEFAULT_FEED, stage: state.stage, sort: state.sort, age: state.stage === "new" ? state.age : HOME_DEFAULT_FEED.age }),
@@ -265,7 +259,6 @@ export function CoinHome({ initial, initialState, pinned, traders, posts = null,
       <PageHeader actions={phone ? undefined : customize} title="Home" />
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
-        <PinnedLaunches curves={pinned?.curves} now={now} nowMs={nowMs} initialPinSeed={pinned?.seed ?? ""} presales={pinned?.presales} />
         {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>

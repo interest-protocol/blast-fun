@@ -38,7 +38,7 @@ export function readPublicHomeRank(signal: AbortSignal) {
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
-  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_1h", signal });
+  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_24h", signal });
 }
 
 /** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */

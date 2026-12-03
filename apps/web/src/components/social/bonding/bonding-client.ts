@@ -67,23 +67,6 @@ export async function readBondingCatalog(
   return readVisiblePage(cursor, read, withoutTestLaunches, discoveryRows, discoveryNext);
 }
 
-/** Continue past a page of migration-ready launches only when Home needs a live curve. */
-export function closestLiveCurveQuery(cursor: string | null) {
-  return queryOptions({
-    queryKey: ["blast", "public", "bonding-catalog", "closest-live", cursor],
-    queryFn: ({ signal }) => readVisiblePage(
-      cursor,
-      (next) => fetchBondingPage("bonding", "progress", "", next, 100, signal),
-      withoutTestLaunches,
-      (page) => Number(closestLiveCurve(page) !== undefined),
-      discoveryNext,
-    ),
-    enabled: cursor !== null,
-    retry: false,
-    staleTime: 15_000,
-  });
-}
-
 /** Every legacy pool is in the first Graduated answer, even when its launch rows are filtered out. */
 export function legacyCoinMarketQuery() {
   return queryOptions({

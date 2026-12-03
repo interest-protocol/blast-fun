@@ -117,12 +117,12 @@ function CompactCoinCells({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; 
 function rankVolume(row: HomeRankRow) {
   const text = row.volume_usd === null ? null : row.volume_below_cent && row.volume_complete ? "<$0.01"
     : usdVolumeText({ usd: row.volume_usd, usd_complete: row.volume_complete });
-  return { text, label: volumeLabel("1h", text, row.volume_source === "activity" ? "pool" : undefined) };
+  return { text, label: volumeLabel("24h", text, row.volume_source === "activity" ? "pool" : undefined) };
 }
 
 function VolumeCell({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {
   const metrics = rankMetrics === "live" ? coin.metrics : undefined;
-  const fallback = () => "rankOnly" in coin ? { text: null, label: volumeLabel("1h", null) } : marketVolume(coin);
+  const fallback = () => "rankOnly" in coin ? { text: null, label: volumeLabel("24h", null) } : marketVolume(coin);
   const { text, label } = metrics ? rankVolume(metrics) : fallback();
   const trades = metrics?.trade_scope === "cetus_bluefin" ? metrics.trades : null;
   return <span className={clsx("num", styles.vol)} data-rank-metrics={rankMetrics} role="cell">

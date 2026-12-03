@@ -61,7 +61,6 @@ export type ListProps = Readonly<{
   nowMs: number;
   trading: boolean;
   onReset?: () => void;
-  onWindow?: (window: HomeV1Window) => void;
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
@@ -251,14 +250,10 @@ function FreshnessNote({ asOf }: Readonly<{ asOf: AsOf | null | undefined }>) {
   );
 }
 
-/** The Following source's empty states: nobody followed yet, or a quiet window. */
-function FollowingEmpty({ following, props, onDiscover }: Readonly<{ following: number; props: ListProps; onDiscover: () => void }>) {
+/** The Following source's empty states: nobody followed yet, or a quiet day. */
+function FollowingEmpty({ following, onDiscover }: Readonly<{ following: number; onDiscover: () => void }>) {
   if (following === 0) return <EmptyState action={<Button onClick={onDiscover} size="sm">Discover coins</Button>} title="You’re not following anyone yet" />;
-  const hourly = props.window === "1h";
-  return <EmptyState
-    action={hourly && props.onWindow ? <Button onClick={() => props.onWindow?.("24h")} size="sm">View 24 hours</Button> : undefined}
-    title={hourly ? "No activity in the last hour" : "No activity in the last 24 hours"}
-  />;
+  return <EmptyState title="No activity in the last 24 hours" />;
 }
 
 /** Discover: the public ranking, with the server's first page as its first answer. */
@@ -461,7 +456,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
         props={{ ...props, marketLoading: read.isFetching, loadingMarkets, ...listTiming(read) }}
-        result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
+        result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} /> : null}
         empty
       />
       {error}

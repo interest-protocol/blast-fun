@@ -4,7 +4,7 @@ import { homeRankEvent, type HomeRankSnapshot } from "@blast/core/modules/social
 import { HomeRankFeed } from "./home-rank-feed.ts";
 
 const snapshot = (revision: number): HomeRankSnapshot => ({
-  kind: "home_discover_1h", revision, clock_ms: 10, dex_clock_ms: null, market_checkpoint: 5, presale_checkpoint: 0, total: 0, rows: [],
+  kind: "home_discover_24h", revision, clock_ms: 10, dex_clock_ms: null, market_checkpoint: 5, presale_checkpoint: 0, total: 0, rows: [],
 });
 const wire = (revision: number) => JSON.stringify(snapshot(revision));
 const unavailable = "event: home_rank_unavailable\ndata: {}\n\n";

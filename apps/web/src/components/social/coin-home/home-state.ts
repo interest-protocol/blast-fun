@@ -8,7 +8,7 @@ import {
   isHomeSort,
   isHomeSource,
   isHomeStage,
-  HOME_V1_WINDOWS,
+  HOME_DEFAULT_WINDOW,
   type HomeAge,
   type HomeNewAge,
   type HomeQuery,
@@ -20,19 +20,22 @@ import {
 
 /**
  * Home's view state and its URL (the brief's §14): the source chooses what
- * qualifies, the stage narrows Discover to a tab's coins, the sort orders, the filters narrow, the window scopes every
- * count, the page says which rows of the list. Nothing personal goes in
- * the URL: a source name, a stage, a sort, a window, three filters and a page
- * number, each left out at its default so equal views share one address.
- * An unknown value reads as the default, never as an error, so a stale
- * link still opens Home. The rows per page are the device's (a cookie,
- * `home-rows.ts`), not the URL's.
+ * qualifies, the stage narrows Discover to a tab's coins, the sort orders, the
+ * filters narrow, the page says which rows of the list. Home always counts the
+ * last 24 hours: our coins trade too slowly for an hour to show anything
+ * (Jose, 2026-12-03), so the window is not in the URL and an old `w` is
+ * ignored. Nothing personal goes in the URL: a source name, a stage, a sort,
+ * the filters and a page number, each left out at its default so equal views
+ * share one address. An unknown value reads as the default, never as an error,
+ * so a stale link still opens Home. The rows per page are the device's (a
+ * cookie, `home-rows.ts`), not the URL's.
  */
 export type HomeViewState = Readonly<{
   source: HomeSource;
   /** Which coins Discover lists: every coin, the curves closest to graduating, the newest launches, or coins on a DEX. */
   stage: HomeStage;
   sort: HomeSort;
+  /** Always 24h, on Home and in Blast mode; the type is the shared read contract's. */
   window: HomeV1Window;
   minParticipants: number;
   age: HomeAge;
@@ -47,7 +50,7 @@ export const HOME_DEFAULT_VIEW: HomeViewState = Object.freeze({
   source: "discover",
   stage: "all",
   sort: "held",
-  window: "1h",
+  window: HOME_DEFAULT_WINDOW,
   minParticipants: 0,
   age: "all",
   tradable: false,
@@ -65,7 +68,7 @@ export const HOME_DEFAULT_FEED: HomeViewState = Object.freeze({ ...HOME_DEFAULT_
 export const MIN_PARTICIPANT_CHOICES = [0, 2, 5, 10] as const;
 
 /** The URL's names: short, stable, nothing a reader would mistake for data. */
-const KEYS = { source: "src", stage: "stage", sort: "sort", window: "w", minParticipants: "min", age: "age", tradable: "tradable", knownDeployer: "known", page: "page" } as const;
+const KEYS = { source: "src", stage: "stage", sort: "sort", minParticipants: "min", age: "age", tradable: "tradable", knownDeployer: "known", page: "page" } as const;
 
 export function hasHomeViewSearch(params: URLSearchParams): boolean {
   return Object.values(KEYS).some((key) => params.has(key));
@@ -82,12 +85,11 @@ export function viewStateOf(params: URLSearchParams): HomeViewState {
   const source = params.get(KEYS.source);
   const rawStage = params.get(KEYS.stage);
   const sort = params.get(KEYS.sort);
-  const window = params.get(KEYS.window);
   const age = params.get(KEYS.age);
   const min = params.get(KEYS.minParticipants);
   const minParticipants = min !== null && /^[0-9]{1,4}$/.test(min) && (MIN_PARTICIPANT_CHOICES as readonly number[]).includes(Number(min)) ? Number(min) : 0;
   const filters = {
-    window: (HOME_V1_WINDOWS as readonly (string | null)[]).includes(window) ? window as HomeV1Window : HOME_DEFAULT_VIEW.window,
+    window: HOME_DEFAULT_VIEW.window,
     minParticipants,
     // New offers its own ages only; any other reads as its default. New is never implied, so its link names it.
     age: rawStage === "new" ? (isHomeNewAge(age) ? age : HOME_NEW_DEFAULT_AGE) : isHomeAge(age) ? age : HOME_DEFAULT_VIEW.age,
@@ -121,7 +123,6 @@ export function viewSearchOf(state: HomeViewState): string {
   if (state.source !== HOME_DEFAULT_VIEW.source) params.set(KEYS.source, state.source);
   if (state.stage !== HOME_DEFAULT_VIEW.stage) params.set(KEYS.stage, state.stage);
   if (state.sort !== impliedSort(state.stage, hasRankedQueryFields(state))) params.set(KEYS.sort, state.sort);
-  if (state.window !== HOME_DEFAULT_VIEW.window) params.set(KEYS.window, state.window);
   if (state.minParticipants !== 0) params.set(KEYS.minParticipants, String(state.minParticipants));
   if (state.age !== stageDefaultAge(state.stage)) params.set(KEYS.age, state.age);
   if (state.tradable) params.set(KEYS.tradable, "1");
@@ -131,8 +132,8 @@ export function viewSearchOf(state: HomeViewState): string {
   return text ? `?${text}` : "";
 }
 
-function hasRankedQueryFields(state: Pick<HomeViewState, "age" | "minParticipants" | "tradable" | "knownDeployer" | "page" | "window">): boolean {
-  return state.page > 1 || activeFilterCount(state) > 0 || state.window !== HOME_DEFAULT_VIEW.window;
+function hasRankedQueryFields(state: Pick<HomeViewState, "age" | "minParticipants" | "tradable" | "knownDeployer" | "page">): boolean {
+  return state.page > 1 || activeFilterCount(state) > 0;
 }
 
 /** Whether two states show the same list apart from its page (a new list starts on page 1; see `withView`). */
@@ -220,7 +221,6 @@ export function tabOf(state: Pick<HomeViewState, "stage" | "sort">): HomeTab | n
 /** The orders a column header can pick, within any tab: market cap, volume, holders. */
 export type HeaderSort = Extract<HomeSort, "market_cap" | "trending" | "held">;
 
-export const WINDOW_LABELS: Readonly<Record<HomeV1Window, string>> = { "1h": "1h", "24h": "24h" };
 export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
 /** New's ages, one word each (its control on the tab). */
 export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };

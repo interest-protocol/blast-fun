@@ -81,10 +81,7 @@ Home's strict page and its twin call the same loader (`loadHome`) with
 different readers; the twin waits for every read before the copy is stored.
 Saved Home sections or rows live in a cookie, and any query (`?src=`,
 `?sort=`, `?ref=`) takes the strict page, so a visitor with their own Home
-never gets the shared one. Ours: the launch highlights' shuffle seed is drawn
-once per rebuild, so visitors of one copy share an order and the next copy
-draws a new one (a seed drawn in the browser would reorder the bar after
-first paint). A twin read that answers "missing" (404) for a shown section is
+never gets the shared one. A twin read that answers "missing" (404) for a shown section is
 refused like a failure, so no copy is stored without that section's seed. An
 empty Trending list that answers 200 is stored, as the strict page shows it.
 

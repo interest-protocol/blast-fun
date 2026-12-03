@@ -165,7 +165,7 @@ test("New is its own stage with one age control: it opens on the last day, its l
   assert.equal(withTab({ ...fresh, age: "7d" }, "trending").age, "all");
   assert.equal(withTab({ ...HOME_DEFAULT_FEED, age: "30d" }, "graduated").age, "30d", "the Launched filter stays between other tabs");
   assert.equal(withTab({ ...fresh, age: "1h" }, "new").age, "1h");
-  assert.equal(resultsAnnouncement(fresh, 3), "Discover · New · 3 coins · sorted by Newest · last hour");
+  assert.equal(resultsAnnouncement(fresh, 3), "Discover · New · 3 coins · sorted by Newest · last 24 hours");
 });
 
 test("the Status cell says where a coin is in one line: its curve, its sale, its listing or its venue", () => {
@@ -207,14 +207,14 @@ test("a sale opens its presale page, a curve coin its coin page, and a coin with
 test("Home's Trending asks for presales; every other tab's URL is unchanged, and Blast mode never asks", () => {
   const path = (state: HomeViewState) => socialHomePath(discoverQueryOf(state));
   const trending = HOME_DEFAULT_FEED;
-  assert.equal(path(trending), "/api/social/home?window=1h&presales=1");
-  assert.equal(path({ ...trending, window: "24h", page: 2 }), "/api/social/home?presales=1&page=2");
+  assert.equal(path(trending), "/api/social/home?presales=1");
+  assert.equal(path({ ...trending, page: 2 }), "/api/social/home?presales=1&page=2");
   for (const key of HOME_TAB_KEYS.filter((tab) => tab !== "trending")) {
     const { stage, sort } = HOME_TABS[key];
     assert.doesNotMatch(path({ ...HOME_DEFAULT_FEED, stage, sort }), /presales/, key);
   }
   assert.doesNotMatch(path({ ...trending, sort: "held" }), /presales/, "a header sort");
-  assert.equal(socialHomePath(workspaceDiscoverQuery(trending, 10)), "/api/social/home?window=1h");
+  assert.equal(socialHomePath(workspaceDiscoverQuery(trending, 10)), "/api/social/home");
 });
 
 test("the view state round-trips through the URL, with defaults left out and unknown values read as defaults", () => {
@@ -224,16 +224,17 @@ test("the view state round-trips through the URL, with defaults left out and unk
   assert.deepEqual(viewStateOf(new URLSearchParams("")), HOME_DEFAULT_FEED);
   const defaultQuery = discoverQueryOf(viewStateOf(new URLSearchParams("")));
   assert.deepEqual([defaultQuery.stage, defaultQuery.sort, defaultQuery.presales], ["all", "relevant", true]);
-  assert.equal(defaultQuery.window, "1h");
+  // Home always counts the last 24 hours (Jose, 2026-12-03): an old `w` link reads the default view.
+  assert.equal(defaultQuery.window, "24h");
   assert.equal(discoverQueryOf(HOME_DEFAULT_FEED, 5).limit, 5);
-  assert.equal(viewStateOf(new URLSearchParams("w=24h")).window, "24h");
-  assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("w=1h"))), "");
+  assert.deepEqual(viewStateOf(new URLSearchParams("w=1h")), HOME_DEFAULT_FEED);
+  assert.deepEqual(viewStateOf(new URLSearchParams("w=24h")), HOME_DEFAULT_FEED);
   // An old Trending link still opens Trending, now the bare address; a link filtered or paged without a tab keeps its old list.
   assert.deepEqual(viewStateOf(new URLSearchParams("sort=relevant")), HOME_DEFAULT_FEED);
-  const legacy = viewStateOf(new URLSearchParams("w=24h"));
+  const legacy = viewStateOf(new URLSearchParams("min=5"));
   assert.deepEqual([legacy.stage, legacy.sort], ["all", "held"]);
   const state = { source: "following", stage: "all", sort: "newest", window: "24h", minParticipants: 5, age: "7d", tradable: true, knownDeployer: true, page: 3 } as const;
-  assert.equal(viewSearchOf(state), "?src=following&sort=newest&w=24h&min=5&age=7d&tradable=1&known=1&page=3");
+  assert.equal(viewSearchOf(state), "?src=following&sort=newest&min=5&age=7d&tradable=1&known=1&page=3");
   assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(state))), state);
   assert.equal(viewSearchOf(HOME_DEFAULT_FEED), "");
   assert.equal(viewSearchOf(HOME_DEFAULT_VIEW), "?sort=held");
@@ -242,17 +243,16 @@ test("the view state round-trips through the URL, with defaults left out and unk
   const almost = viewStateOf(new URLSearchParams("stage=almost"));
   assert.deepEqual([almost.stage, almost.sort], ["almost", "progress"]);
   assert.equal(viewSearchOf(almost), "?stage=almost");
-  assert.equal(viewSearchOf({ ...almost, window: "24h" }), "?stage=almost&w=24h");
   assert.equal(viewSearchOf({ ...almost, sort: "held" }), "?stage=almost&sort=held");
   assert.equal(viewStateOf(new URLSearchParams("stage=graduated")).sort, "market_cap");
   assert.equal(viewStateOf(new URLSearchParams("stage=moon")).stage, "all");
   assert.equal(viewSearchOf(viewStateOf(new URLSearchParams("sort=last_trade"))), "?sort=last_trade");
-  // Every tab's own link opens that tab again, with and without a saved window.
-  for (const key of HOME_TAB_KEYS) for (const window of ["1h", "24h"] as const) {
-    const view = { ...withTab(HOME_DEFAULT_FEED, key), window };
-    assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(view))), view, `${key} ${window}`);
+  // Every tab's own link opens that tab again.
+  for (const key of HOME_TAB_KEYS) {
+    const view = withTab(HOME_DEFAULT_FEED, key);
+    assert.deepEqual(viewStateOf(new URLSearchParams(viewSearchOf(view))), view, key);
   }
-  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Graduating · 12 coins · page 1 of 3 · sorted by Progress · last hour");
+  assert.equal(resultsAnnouncement(almost, 12, 3), "Discover · Graduating · 12 coins · page 1 of 3 · sorted by Progress · last 24 hours");
   // The page: an integer from 1; anything else (0, a fraction, a word, beyond the last page allowed) is page 1.
   assert.equal(viewStateOf(new URLSearchParams("page=12")).page, 12);
   assert.equal(viewStateOf(new URLSearchParams("page=12")).sort, "held");
@@ -264,7 +264,7 @@ test("the view state round-trips through the URL, with defaults left out and unk
   assert.equal(discoverQueryOf(state, 20).limit, 20);
   assert.equal(resultsAnnouncement(state, 3), "Following · 3 coins · last 24 hours");
   assert.equal(resultsAnnouncement(state, 47, 5), "Following · 47 coins · page 3 of 5 · last 24 hours");
-  assert.equal(resultsAnnouncement(HOME_DEFAULT_VIEW, 1), "Discover · 1 coin · sorted by Most held · last hour");
+  assert.equal(resultsAnnouncement(HOME_DEFAULT_VIEW, 1), "Discover · 1 coin · sorted by Most held · last 24 hours");
   // Any change but the page itself starts the list on page 1; the page alone keeps the list.
   assert.deepEqual(withView(state, { ...state, page: 5 }), { ...state, page: 5 });
   assert.deepEqual(withView(state, { ...state, sort: "trending" }), { ...state, sort: "trending", page: 1 });

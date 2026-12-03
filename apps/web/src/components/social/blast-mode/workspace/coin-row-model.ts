@@ -1,5 +1,5 @@
 import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
-import type { HomeCoin, HomeQuery, HomeSort } from "@blast/core/web/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeQuery, type HomeSort } from "@blast/core/web/contracts/home.ts";
 import { discoverQueryOf, type HomeViewState } from "../../coin-home/home-state";
 import type { useWorkspace } from "./workspace-context";
 import type { DataControls } from "@blast/core/modules/social/blast-workspace/setup.ts";
@@ -48,9 +48,9 @@ export function ecosystemSlot(
   return read.page === page ? Math.min(before - (page - 1) * limit, count) : null;
 }
 
-/** Blast mode's saved Coins controls as Home's view state: every stage, the saved filters. */
+/** Blast mode's saved Coins controls as Home's view state: every stage, the saved filters, always the last 24 hours (a setup saved on 1h included). */
 export function workspaceViewState(controls: DataControls["Coins"]): HomeViewState {
-  return { ...controls, stage: "all", minParticipants: controls.min_participants, knownDeployer: controls.known_deployer === true };
+  return { ...controls, window: HOME_DEFAULT_WINDOW, stage: "all", minParticipants: controls.min_participants, knownDeployer: controls.known_deployer === true };
 }
 
 /**

@@ -860,11 +860,11 @@ test("Filters retains its controlled panel on pointer open and close while exclu
     assert.equal(document.getElementById(id), panel);
     assert.equal(panel.hasAttribute("inert"), false);
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    // Following keeps the window (it applies to every source) but drops the Discover-only filters.
+    // Following drops the Discover-only filters; there is no window to pick (always the last 24 hours).
     await page.click("Following");
     assert.equal(document.getElementById(id), panel);
     assert.equal(panel.hasAttribute("inert"), false);
-    assert.ok(panel.querySelector('button[aria-label^="Activity window:"]'));
+    assert.equal(panel.querySelector('button[aria-label^="Activity window:"]'), null);
     assert.equal(panel.querySelector('[aria-label="Trades in the app only"]'), null);
     assert.ok(
       page.store
