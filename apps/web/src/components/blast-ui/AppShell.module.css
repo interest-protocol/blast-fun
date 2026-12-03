@@ -658,6 +658,11 @@
   .shell:has(:global(.presale-discovery)) .main { grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 0.8125rem; }
   .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
+  /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
+  .shell.shell.shell:has([data-phone-home]) { padding-inline: 0; }
+  .shell:has([data-phone-home]) :is(.topbar, .tabbar) { display: none; }
+  .shell:has([data-phone-home]) .main { padding-bottom: 0; }
+
   .shell { --shell-header-height: 3.75rem; }
   .topbar {
     flex-wrap: wrap;
