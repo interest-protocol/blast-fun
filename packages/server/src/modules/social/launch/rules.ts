@@ -21,10 +21,14 @@ export function launchDeployment(): BlastDeployment | null {
   }
 }
 
+class LaunchConfigUnreadable extends Error {
+  override name = "LaunchConfigUnreadable";
+}
+
 async function sharedContent(client: ClientWithCoreApi, objectId: string) {
   const { objects } = await client.core.getObjects({ objectIds: [objectId], include: { content: true } });
   const object = objects[0];
-  if (!object || object instanceof Error || object.owner.$kind !== "Shared") throw new Error("A launch configuration object could not be read.");
+  if (!object || object instanceof Error || object.owner.$kind !== "Shared") throw new LaunchConfigUnreadable("A launch configuration object could not be read.");
   return { objectId: object.objectId, initialSharedVersion: object.owner.Shared.initialSharedVersion, type: object.type, content: object.content };
 }
 

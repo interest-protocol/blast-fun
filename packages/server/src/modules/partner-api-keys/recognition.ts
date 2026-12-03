@@ -50,6 +50,7 @@ const WAKE_FLOOR_MS = 1_000;
 
 /** Another transaction holds the recognition lock; recovery does not queue behind it. */
 export class RecognitionLockBusy extends Error {
+  override name = "RecognitionLockBusy";
   constructor() {
     super("Partner recognition is being updated elsewhere.");
   }

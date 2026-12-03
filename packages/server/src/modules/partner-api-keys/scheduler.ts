@@ -16,6 +16,7 @@ type ResponseLane = string | typeof INTERNAL_LANE;
 type ResponseWaiter = { tenantId: string; keyId: string; grant: () => void };
 
 export class PartnerResponseUnavailable extends RecognitionUnavailable {
+  override name = "PartnerResponseUnavailable";
   readonly reason: "response_queue_full" | "response_queue_timeout" | "response_cancelled";
 
   constructor(reason: PartnerResponseUnavailable["reason"]) {

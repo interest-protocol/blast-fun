@@ -3,6 +3,14 @@ import type { MemeCreatorRecipientInput } from "@interest-protocol/blast-sdk/lau
 
 import { requestWorkSignal } from "@blast/server/lib/request-work.ts";
 
+/** A bytecode build failure, named so logs and metrics can tell the steps apart. */
+class MemeBytecodeError extends Error {
+  constructor(name: string, message: string) {
+    super(message);
+    this.name = name;
+  }
+}
+
 /**
  * A launch coin's package: the launchpad's `launch_ticket_template`
  * (`meme.move`) with the draft's name, ticker, line, logo, decimals, supply
@@ -33,7 +41,7 @@ export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number;
     async bytecode(input) {
       const signal = requestWorkSignal();
       signal?.throwIfAborted();
-      if (active === 2) throw new Error("Meme bytecode busy");
+      if (active === 2) throw new MemeBytecodeError("MemeBytecodeBusy", "Meme bytecode busy");
       active++;
       let worker: Worker | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,14 +54,14 @@ export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number;
         worker.stdout.resume();
         worker.stderr.resume();
         const result: unknown = await new Promise((resolve, reject) => {
-          cancel = () => reject(new Error("Meme bytecode cancelled"));
+          cancel = () => reject(new MemeBytecodeError("MemeBytecodeCancelled", "Meme bytecode cancelled"));
           signal?.addEventListener("abort", cancel, { once: true });
           worker!.once("message", resolve);
           worker!.once("error", reject);
-          worker!.once("exit", () => reject(new Error("Meme bytecode worker exited")));
+          worker!.once("exit", () => reject(new MemeBytecodeError("MemeBytecodeWorkerExited", "Meme bytecode worker exited")));
           if (signal?.aborted) cancel();
         });
-        if (typeof result !== "string" || result.length === 0 || result.length > MAX_BYTES) throw new Error("Meme bytecode unavailable");
+        if (typeof result !== "string" || result.length === 0 || result.length > MAX_BYTES) throw new MemeBytecodeError("MemeBytecodeUnavailable", "Meme bytecode unavailable");
         return result;
       } finally {
         clearTimeout(timer);
