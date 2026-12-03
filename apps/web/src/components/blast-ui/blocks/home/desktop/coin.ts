@@ -1,5 +1,5 @@
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
-import { priceParts } from "../../../kit/Price.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
 
 /**
@@ -69,15 +69,11 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
   return { tier, text: `${pop.side === "sell" ? "−" : "+"}$${amount}` };
 }
 
-const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
-
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
 export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   const parts = [coin.name, coin.symbol];
   if (coin.priceUsd) {
-    const price = priceParts(coin.priceUsd);
-    const zeros = [...price.zeros].map((digit) => SUBSCRIPT[Number(digit)]).join("");
-    parts.push(`price ${price.lead}${zeros}${price.tail}`);
+    parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.change) parts.push(`${coin.change.text} in 24 hours`);

@@ -1,3 +1,4 @@
+import { readableUsdPrice } from "../../../lib/market-format.ts";
 import { PhoneMoonRow, DesktopRadRow } from "./example-rows.tsx";
 import type { KitExample } from "./catalog/example.ts";
 import { Price } from "./Price.tsx";
@@ -30,10 +31,10 @@ const examples: KitExample[] = [
     render: () => (
       <div className={styles.row}>
         {PRICES.map((usd) => (
-          <span className="k-row-sub lr-l2" key={usd}><Price form="phone" usd={usd} /></span>
+          <span className="k-row-sub lr-l2" key={usd}><Price form="phone" text={readableUsdPrice(usd)} /></span>
         ))}
         {PRICES.map((usd) => (
-          <span className="lr2-l2" key={`d${usd}`}><Price form="desktop" usd={usd} /></span>
+          <span className="lr2-l2" key={`d${usd}`}><Price form="desktop" text={readableUsdPrice(usd)} /></span>
         ))}
       </div>
     ),

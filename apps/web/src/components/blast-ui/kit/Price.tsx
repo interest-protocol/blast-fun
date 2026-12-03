@@ -1,14 +1,11 @@
-import { readableUsdPrice } from "../../../lib/market-format.ts";
-
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 
 /**
- * A unit price split for display: `lead` and `tail` around the count of zeros written small
- * (`$0.0` `₅` `94` for $0.0000094), and `plain`, the whole figure spelled out for screen readers.
- * A price without a run of four zeros has only `lead`.
+ * A unit price, as `readableUsdPrice` writes it, split for display: `lead` and `tail` around the
+ * count of zeros written small (`$0.0` `₅` `94` for "$0.0₅94"), and `plain`, the whole figure spelled
+ * out for screen readers. A price without a run of four zeros has only `lead`.
  */
-export function priceParts(raw: string): Readonly<{ lead: string; zeros: string; tail: string; plain: string }> {
-  const text = readableUsdPrice(raw);
+export function priceParts(text: string): Readonly<{ lead: string; zeros: string; tail: string; plain: string }> {
   const match = /^\$0\.0([₀-₉]+)(\d+)$/.exec(text);
   if (!match) return { lead: text, zeros: "", tail: "", plain: text };
   const count = Number([...match[1]!].map((char) => SUBSCRIPT.indexOf(char)).join(""));
@@ -16,8 +13,8 @@ export function priceParts(raw: string): Readonly<{ lead: string; zeros: string;
 }
 
 export type PriceProps = Readonly<{
-  /** The price in dollars as a decimal string, e.g. "0.0000094". */
-  usd: string;
+  /** The price as `readableUsdPrice` writes it, e.g. "$0.0₅94" for $0.0000094. */
+  text: string;
   /**
    * `phone`: the rich row's price, drawn for the eye (`<sub>` zeros) with "Price $0.0000094"
    * spoken; `desktop`: the desktop rich row's `lr2-px`, its zeros in subscript digits.
@@ -26,12 +23,12 @@ export type PriceProps = Readonly<{
 }>;
 
 /**
- * A coin's unit price in a list row, the site's way (`readableUsdPrice`): cents from a dollar,
+ * A coin's unit price in a list row, written the site's way (`readableUsdPrice`): cents from a dollar,
  * significant digits under it, and four or more leading zeros counted in a small subscript.
  * Its size and colour come from the row line it sits in (`lr-l2`, `lr2-l2`).
  */
-export function Price({ usd, form }: PriceProps) {
-  const { lead, zeros, tail, plain } = priceParts(usd);
+export function Price({ text, form }: PriceProps) {
+  const { lead, zeros, tail, plain } = priceParts(text);
   if (form === "desktop") {
     return (
       <span className="num lr2-px">

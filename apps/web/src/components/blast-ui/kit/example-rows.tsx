@@ -24,7 +24,7 @@ export function PhoneMoonRow({ busy = false }: Readonly<{ busy?: boolean }>) {
               <span className="lr-tk"><span>MOON</span><span className="vh">, <span>Paper Moon</span></span></span>
             </span>
             <span className="k-row-sub lr-l2">
-              <Price form="phone" usd="0.0000094" />
+              <Price form="phone" text="$0.0₅94" />
               <span aria-hidden="true" className="lr-soc">
                 <svg aria-hidden="true" fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="13">
                   <path d="M4 4h4.5L20 20h-4.5zM19.5 4l-6.3 7.2M4.5 20l6.3-7.2" />
@@ -60,7 +60,7 @@ export function DesktopRadRow({ busy = false, disabled = false }: Readonly<{ bus
               <HotTag form="desktop" />
             </span>
             <span className="lr2-l2">
-              <Price form="desktop" usd="0.0000126" />
+              <Price form="desktop" text="$0.0₄126" />
               <span className="num"><span>2h</span></span>
               <a aria-label="Radial on X" className="lr2-so" href="#x-rad">
                 <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">

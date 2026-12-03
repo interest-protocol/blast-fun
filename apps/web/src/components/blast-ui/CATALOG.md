@@ -201,7 +201,7 @@ The board's full-width "More" under a list (`.k-more`): a quiet 44 px row with a
 
 [kit/Price.tsx](kit/Price.tsx) · examples [kit/Price.example.tsx](kit/Price.example.tsx) · `/dev/ui#kit/Price`
 
-A coin's unit price in a list row, the site's way (`readableUsdPrice`): cents from a dollar, significant digits under it, and four or more leading zeros counted in a small subscript.
+A coin's unit price in a list row, written the site's way (`readableUsdPrice`): cents from a dollar, significant digits under it, and four or more leading zeros counted in a small subscript.
 
 | Example | Title | Frame |
 | --- | --- | --- |

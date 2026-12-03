@@ -46,6 +46,7 @@ export type TrendingRowInput = Readonly<{
 export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy }: TrendingRowInput): DesktopTrendingRow {
   const day = timeframe === "24h" ? figures : other;
   const dayChange = day.changeWindow === "24h" ? changeView(day.changeBps) : null;
+  const price = figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null;
   const { events, buyers, sellers } = row.activity;
   const people = buyers + sellers;
   return {
@@ -53,7 +54,7 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     rank,
     sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
     blast: true,
-    price: figures.priceUsd ? { text: readableUsdPrice(figures.priceUsd), say: priceParts(figures.priceUsd).plain } : null,
+    price: price ? { text: price, say: priceParts(price).plain } : null,
     c1: trendingChange(figures, timeframe),
     c2: trendingChange(other, OTHER_WINDOW[timeframe]),
     chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, type RefObject } from "react";
 
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -82,7 +83,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
-          {coin.priceUsd ? <Price form="phone" usd={coin.priceUsd} /> : null}
+          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : null}
           <Links links={coin.links} />
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>

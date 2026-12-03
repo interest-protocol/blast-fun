@@ -4,6 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
@@ -85,7 +86,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <span className="lr2-l2">
-          {coin.priceUsd ? <Price form="desktop" usd={coin.priceUsd} /> : null}
+          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : null}
           {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
           <CoinLinks coin={coin} />
         </span>
