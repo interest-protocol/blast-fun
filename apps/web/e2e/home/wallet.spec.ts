@@ -103,6 +103,9 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in 3/);
     assert.equal(await root.locator("#ws-wd-amt").getAttribute("readonly"), "");
     assert.equal(await root.locator("#ws-wd-to").getAttribute("readonly"), "");
+    for (const name of ["Max", "Paste"]) {
+      assert.equal(await root.getByRole("button", { name, exact: true }).getAttribute("aria-disabled"), "true", `${name} holds while counting`);
+    }
     if (frame === "desktop") {
       await dialog(home.page).getByRole("tab", { name: "Deposit" }).click();
       await dialog(home.page).getByRole("tab", { name: "Withdraw" }).click();

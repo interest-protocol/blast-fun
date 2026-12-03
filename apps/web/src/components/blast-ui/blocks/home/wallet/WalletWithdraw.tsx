@@ -171,6 +171,8 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
 }
 
 function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }> }>) {
+  // While it counts or sends, the amount, coin and address hold still.
+  const held = view.counting || view.sending;
   return (
     <>
       <AmountField
@@ -179,11 +181,11 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         id={WITHDRAW_FIELD.amount}
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
-        readOnly={view.counting || view.sending}
+        readOnly={held}
         sub={<span>{view.usd}</span>}
-        top={<span className="num ws-bl">{view.available}<Button className="ws-lk" onClick={view.onMax}>Max</Button></span>}
+        top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
-          <KitButton aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
+          <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
             <Mark mark={view.mark} size={28} />
             <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
             <CoinCaretIcon />
@@ -193,6 +195,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
       />
       <Presets
         aria-label="Amount presets"
+        disabled={held}
         onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
         options={PRESETS}
         value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
@@ -206,11 +209,11 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           id={WITHDRAW_FIELD.to}
           onChange={(event) => view.onTo(event.currentTarget.value)}
           placeholder="To: 0x… or name.sui"
-          readOnly={view.counting || view.sending}
+          readOnly={held}
           spellCheck={false}
           value={view.to}
         />
-        <KitButton onClick={view.onPaste} size="sm">Paste</KitButton>
+        <KitButton aria-disabled={held || undefined} onClick={view.onPaste} size="sm">Paste</KitButton>
       </FieldBox>
       {view.resolved ? <p className="ws-res num">{view.resolved}</p> : null}
       <dl className="ws-rows">
