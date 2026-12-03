@@ -48,14 +48,12 @@
 /* A failed first read keeps the skeletons' height, so the lists below never move. */
 .failed.failed { min-height: 5.5rem; }
 
-/* A card with its volume line stays one row tall from 28rem. Where two fit side by side, every coin shows at once in
-   one row: two or three share it, one keeps a pair's width instead of stretching, and more than fit scroll, up to four
-   in view. Below that the row gives way to the rotating carousel, one card at a time. */
-.row { display: none; }
+/* A card with its volume line stays one row tall from 28rem. Where two fit side by side (two cards and the gap), the
+   coins sit in a row of two; one keeps a pair's width instead of stretching, and past two the pairs rotate. Below
+   that the row gives way to the rotating carousel, one card at a time. */
+.wide { display: none; }
+.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 @container (min-width: 56.75rem) {
   .rotating { display: none; }
-  .row { --gap: 0.75rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28rem, 1fr); gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; }
-  .row > * { min-width: 0; scroll-snap-align: start; }
-  .row[data-single] { grid-auto-columns: calc((100% - var(--gap)) / 2); }
-  .row[data-many] { grid-auto-columns: max(28rem, (100% - 3 * var(--gap)) / 4); }
+  .wide { display: block; }
 }

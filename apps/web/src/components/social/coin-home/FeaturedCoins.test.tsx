@@ -7,8 +7,8 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsByIds, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
-import { FeaturedCoins, featuredSnapshots } from "./FeaturedCoins";
-import { HOME_FEATURED_COINS } from "./featured-coins";
+import { FeaturedCoins } from "./FeaturedCoins";
+import { featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
@@ -52,7 +52,7 @@ test("Home features only NOGAS and JOEY, opens on a random one, and leads each w
       </QueryProvider></AppRouterContext>,
     ));
     // Where two fit, the row shows both at once, in the same order as the carousel that takes over on narrow screens.
-    const row = [...host.querySelectorAll("section > div:first-child > .card")];
+    const row = [...host.querySelectorAll("section > div:first-child > div > .card")];
     assert.equal(row.length, 2);
     assert.match(row[0]?.querySelector("a")?.textContent ?? "", new RegExp(first));
     const slides = [...host.querySelectorAll("[data-slide-key]")];

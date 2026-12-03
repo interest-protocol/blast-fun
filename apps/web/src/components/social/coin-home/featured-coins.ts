@@ -1,4 +1,7 @@
+import type { HomeCoin, HomeCoinsPage } from "@blast/core/web/contracts/home.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+
+import { homeCoinKey } from "./home-model";
 
 /**
  * Home's top carousel shows these coins only (Jose, 2026-12-03: "carousel for nogas + joey only random").
@@ -14,3 +17,20 @@ export const HOME_FEATURED_COINS = [
  * it, so a full page of graduated rows never pushes these slides, or two rows, off the live price.
  */
 export const HOME_LIST_PRICE_COINS = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient - HOME_FEATURED_COINS.length;
+
+export type FeaturedSnapshot = Readonly<{ coin: HomeCoin; checkpoint: number }>;
+
+/**
+ * Each featured coin as the coin list below shows it: when the list's own read holds the coin, its figures and
+ * checkpoint win, so the card and the row reprice the same snapshot with the same stream and say the same 24h move.
+ * The list re-reads on every trade hint; the featured read only once a minute, so the two could otherwise differ.
+ */
+export function featuredSnapshots(coins: readonly HomeCoin[], checkpoint: number, list: HomeCoinsPage | undefined): readonly FeaturedSnapshot[] {
+  const listed = new Map((list?.coins ?? []).map((coin) => [homeCoinKey(coin), coin]));
+  const listCheckpoint = list?.as_of?.checkpoint ?? 0;
+  return coins.map((coin) => {
+    const row = listed.get(homeCoinKey(coin));
+    return row ? { coin: row, checkpoint: listCheckpoint } : { coin, checkpoint };
+  });
+}
+

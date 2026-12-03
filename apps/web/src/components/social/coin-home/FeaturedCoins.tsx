@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import Link from "next/link";
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -18,7 +18,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsPage, type HomeQuery } from "@blast/core/web/contracts/home.ts";
 
 import { PresaleMark } from "../post/PostMedia";
-import { HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
 import styles from "./FeaturedCoins.module.css";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { changeText, homeBuyRoute, homeCoinHref, homeCoinKey, marketVolume } from "./home-model";
@@ -36,29 +36,14 @@ function featuredOrder<T>(coins: readonly T[], flip: boolean): readonly T[] {
   return flip ? [...coins].reverse() : coins;
 }
 
-type Snapshot = Readonly<{ coin: HomeCoin; checkpoint: number }>;
-
-/**
- * Each featured coin as the coin list below shows it: when the list's own read holds the coin, its figures and
- * checkpoint win, so the card and the row reprice the same snapshot with the same stream and say the same 24h move.
- * The list re-reads on every trade hint; the featured read only once a minute, so the two could otherwise differ.
- */
-export function featuredSnapshots(coins: readonly HomeCoin[], checkpoint: number, list: HomeCoinsPage | undefined): readonly Snapshot[] {
-  const listed = new Map((list?.coins ?? []).map((coin) => [homeCoinKey(coin), coin]));
-  const listCheckpoint = list?.as_of?.checkpoint ?? 0;
-  return coins.map((coin) => {
-    const row = listed.get(homeCoinKey(coin));
-    return row ? { coin: row, checkpoint: listCheckpoint } : { coin, checkpoint };
-  });
-}
-
 /**
  * The list's settled read from the query cache, without adding a reader: an observer here would create the query
  * before the list mounts and drop the server seed the list passes as `initialData`.
  */
 function useListPage(query: HomeQuery | undefined): HomeCoinsPage | undefined {
   const client = useAppQueryClient();
-  const key = useMemo(() => query ? discoverQuery(query, true).queryKey : null, [query]);
+  // The card always says 24h: a list counting another window keeps its figures to itself.
+  const key = useMemo(() => query?.window === HOME_DEFAULT_WINDOW ? discoverQuery(query, true).queryKey : null, [query]);
   const subscribe = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client]);
   // Only while the list is on screen: a hidden list stops refreshing, and its cached page would freeze the cards.
   const read = useCallback(() => {
@@ -68,8 +53,18 @@ function useListPage(query: HomeQuery | undefined): HomeCoinsPage | undefined {
   return useSyncExternalStore(subscribe, read, () => undefined);
 }
 
+/** Coins shown side by side on a wide bar; more than this rotate a pair at a time (Jose, 2026-12-03). */
+const PER_VIEW = 2;
+
+function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
+  return Array.from({ length: Math.ceil(cards.length / PER_VIEW) }, (_, index) => {
+    const page = cards.slice(index * PER_VIEW, (index + 1) * PER_VIEW);
+    return <div className={styles.row} key={page.map((card) => card.key).join("+")}>{page}</div>;
+  });
+}
+
 /**
- * Side by side where two cards fit (up to four in view, more scroll); one at a time, rotating, where they do not.
+ * Side by side where two cards fit; past two, the pairs rotate. One at a time, rotating, where two do not fit.
  * Both layouts are drawn and a container query shows one, so the server's first paint already has the right one.
  * The first visit's order is random. Nothing seeds this read on the server, so server and first client render both
  * show the placeholders in a fixed order and `Math.random` never reaches hydrated markup.
@@ -104,7 +99,7 @@ export function FeaturedCoins({ listQuery, nowMs, trading }: Readonly<{ listQuer
   return (
     <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={unread ? "pending" : "settled"}>
       {failed ? <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} className={styles.failed} compact role="alert" title="Coins couldn’t load" /> : <>
-        <div className={styles.row} data-many={count > 4 || undefined} data-single={count === 1 || undefined}>{cards}</div>
+        <div className={styles.wide}>{count > PER_VIEW ? <FeaturedCarousel kind="coins">{pairs(cards)}</FeaturedCarousel> : <div className={styles.row}>{cards}</div>}</div>
         <div className={styles.rotating}><FeaturedCarousel kind="coins">{cards}</FeaturedCarousel></div>
       </>}
     </section>
