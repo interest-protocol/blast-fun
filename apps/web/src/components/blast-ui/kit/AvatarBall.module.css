@@ -1,0 +1,15 @@
+/*
+ * Glue for AvatarBall: the ball's tint, which the board writes inline as --k-av-bg and --k-av-fg.
+ * The server renders no inline style, so each tint is a rule. The first four are the coin tile's
+ * tints (phone ticker, Posts, search); the six buyer tints are the desktop ticker's, stronger.
+ */
+.ball[data-tone="violet"] { --k-av-bg: rgba(169,152,255,0.16); --k-av-fg: var(--c-violet-ink,#C9BEFF); }
+.ball[data-tone="cyan"] { --k-av-bg: rgba(95,214,242,0.14); --k-av-fg: var(--c-cyan-ink,#9BE5F7); }
+.ball[data-tone="warn"] { --k-av-bg: rgba(244,192,99,0.14); --k-av-fg: var(--c-warn,#F4D08F); }
+.ball[data-tone="neutral"] { --k-av-bg: rgba(var(--c-fg-rgb,255,255,255),0.08); --k-av-fg: var(--c-ink-2,#D1D1D6); }
+.ball[data-tone="buyer-pink"] { --k-av-bg: rgba(255,76,152,.22); --k-av-fg: #FF80B8; }
+.ball[data-tone="buyer-green"] { --k-av-bg: rgba(63,211,139,.22); --k-av-fg: #7FE5B2; }
+.ball[data-tone="buyer-cyan"] { --k-av-bg: rgba(155,229,247,.22); --k-av-fg: #9BE5F7; }
+.ball[data-tone="buyer-violet"] { --k-av-bg: rgba(201,190,255,.22); --k-av-fg: #C9BEFF; }
+.ball[data-tone="buyer-gold"] { --k-av-bg: rgba(244,192,99,.22); --k-av-fg: #F4C063; }
+.ball[data-tone="buyer-rose"] { --k-av-bg: rgba(255,128,184,.22); --k-av-fg: #FF80B8; }
