@@ -53,6 +53,13 @@
 /* One content edge on every route: the view fills the page column from its left gutter. */
 .view { min-width: 0; margin: 0; }
 
+/* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
+@media (min-width: 761px) {
+  .shell:has(:global([data-desktop-home])) { display: block; }
+  .shell:has(:global([data-desktop-home])) :is(.rail, .topbar, .aside) { display: none; }
+  .shell:has(:global([data-desktop-home])) .main { padding: 0; }
+}
+
 /* Presale navigation owns a row above both cards; other routes keep their alignment. */
 @media (min-width: 1220px) {
   .shell:has(:global([data-sale-page])) { grid-template-rows: var(--shell-header-height) auto auto 1fr; }
