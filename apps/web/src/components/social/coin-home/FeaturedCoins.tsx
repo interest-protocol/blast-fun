@@ -45,10 +45,11 @@ function useListPage(query: HomeQuery | undefined): HomeCoinsPage | undefined {
   // The card always says 24h: a list counting another window keeps its figures to itself.
   const key = useMemo(() => query?.window === HOME_DEFAULT_WINDOW ? discoverQuery(query, true).queryKey : null, [query]);
   const subscribe = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client]);
-  // Only while the list is on screen: a hidden list stops refreshing, and its cached page would freeze the cards.
+  // Only while the list is on screen and its last read worked: a hidden list stops refreshing, and a failed refresh
+  // keeps its old page, so either would freeze the cards' figures and Buy on an outdated row.
   const read = useCallback(() => {
     const entry = key ? client.getQueryCache().find<HomeCoinsPage>({ queryKey: key, exact: true }) : undefined;
-    return entry && entry.getObserversCount() > 0 ? entry.state.data : undefined;
+    return entry && entry.getObserversCount() > 0 && entry.state.status === "success" ? entry.state.data : undefined;
   }, [client, key]);
   return useSyncExternalStore(subscribe, read, () => undefined);
 }

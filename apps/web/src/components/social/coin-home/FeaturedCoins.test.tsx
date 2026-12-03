@@ -156,6 +156,12 @@ test("a featured coin on the list below takes the list's read, so both show the 
   const unwatch = await act(async () => new QueryObserver(client, { queryKey: listKey, enabled: false }).subscribe(() => {}));
   assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/);
   assert.doesNotMatch(host.textContent ?? "", /0\.77%/);
+  // A failed refresh keeps the list's old page: the card goes back to its own read until the list reads again.
+  const entry = client.getQueryCache().find({ queryKey: listKey, exact: true });
+  await act(async () => { entry?.setState({ status: "error", error: new Error("offline") }); });
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "a failed list refresh does not hold the card");
+  await act(async () => { client.setQueryData(listKey, page); });
+  assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/);
   await act(async () => unwatch());
   assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "the list hides: back to the card's own read");
   await act(async () => root.unmount());
