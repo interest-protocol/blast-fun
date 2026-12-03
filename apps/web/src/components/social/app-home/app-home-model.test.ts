@@ -57,7 +57,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.filters.new.minHolders, 0);
   const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "graduated", laneChosen: true, tab: "posts" }));
   assert.equal(junk.slippageBps, 100);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 100, "an old 10% choice falls back: quotes take at most 5%");
+  assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
   assert.equal("lane" in junk, false, "a stored lane is ignored: Home opens on New every visit");
   assert.equal(junk.tab, "launches");
 });

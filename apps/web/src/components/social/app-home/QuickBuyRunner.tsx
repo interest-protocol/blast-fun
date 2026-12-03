@@ -14,7 +14,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { isOffered } from "../trades/trade-quote-view";
 import type { RowBuy } from "./phone-home-model";
-import { curveStep, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
+import { curveStep, homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
 
 /** One ⚡ tap: the row's coin and what it buys. */
 export type QuickBuyJob = Readonly<{ id: number; key: string; href: string; symbol: string; buy: RowBuy }>;
@@ -142,7 +142,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
     started.current = true;
-    buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount, slippageBps: BigInt(job.buy.action.slippageBps ?? 100) });
+    buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount, slippageBps: BigInt(homeSlippage(job.buy.action.slippageBps)) });
     buy.submit({ confirmInWallet: true });
   }, [session.curve, walletPending, buy, job, onSettled, onDone]);
 

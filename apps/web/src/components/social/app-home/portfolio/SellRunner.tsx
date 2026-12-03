@@ -14,7 +14,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { isOffered } from "../../trades/trade-quote-view";
-import { curveStep, NOT_SENT, shortMessage } from "../quick-buy-model";
+import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
 
 /** The words when a sale stops for a reason the trade path did not name. */
 export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
@@ -90,8 +90,7 @@ function SwapJob({ job, onSettled, onDone }: JobProps) {
 async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<SellOutcome> {
   if (!kit || !kit.signedIn || job.atoms <= 0n) return { kind: "fallback" };
   try {
-    const slippage = Math.min(500, Math.max(1, Math.round(job.slippageBps)));
-    const answer = await kit.quote({ in_coin: job.coin.coin_type, out_coin: SUI_COIN_TYPE, side: "sell", amount_in: job.atoms.toString(), slippage_bps: slippage });
+    const answer = await kit.quote({ in_coin: job.coin.coin_type, out_coin: SUI_COIN_TYPE, side: "sell", amount_in: job.atoms.toString(), slippage_bps: homeSlippage(job.slippageBps) });
     if (answer.status !== "ok" || !isOffered(answer.quote, Date.now()) || answer.quote.offer_refused) {
       return { kind: "failed", message: answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance" ? `Not enough ${job.coin.symbol}. Nothing was sent.` : NOT_SOLD };
     }
@@ -147,7 +146,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
     started.current = true;
-    sell.edit({ ...sell.getState().input, direction: "sell", amount: job.amount, slippageBps: BigInt(job.slippageBps) });
+    sell.edit({ ...sell.getState().input, direction: "sell", amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
     sell.submit({ confirmInWallet: true });
   }, [session.curve, sell, job, onSettled, onDone]);
 

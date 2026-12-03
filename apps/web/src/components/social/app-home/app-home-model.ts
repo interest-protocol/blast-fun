@@ -169,7 +169,10 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     pay,
     amount,
     amounts: { sui: pay === "sui" ? amount : amountOf(saved.sui, "sui"), usdc: pay === "usdc" ? amount : amountOf(saved.usdc, "usdc") },
-    slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
+    // A choice saved above today's top (the old 10%) keeps the most the menu offers.
+    slippageBps: typeof prefs.slippageBps === "number" && prefs.slippageBps > SOCIAL_TRADE_MAX_SLIPPAGE_BPS
+      ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
+      : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
     phone: choicesOf(prefs.phone),
