@@ -25,6 +25,7 @@ import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
+import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
@@ -88,6 +89,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),
+  ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),

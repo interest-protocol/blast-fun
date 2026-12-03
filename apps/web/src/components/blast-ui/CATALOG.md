@@ -321,6 +321,18 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-sizes` | Sizes and tints, letter and logo | both |
 | `tile-broken-logo` | Logo fails, letter shows | both |
 
+### BridgeLiveFrame
+
+[kit/catalog/BridgeLiveFrame.tsx](kit/catalog/BridgeLiveFrame.tsx) · examples [kit/catalog/BridgeLiveFrame.example.tsx](kit/catalog/BridgeLiveFrame.example.tsx) · `/dev/ui#kit/catalog/BridgeLiveFrame`
+
+The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `BridgeLive`: its own hooks, Mayan's SDK and the quote, with a stub in place of Privy (a session that never starts, and Connect answering at once with a MetaMask on Base that refuses every ask).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bridge-live` | Wallet, Bridge, live panel: signed in, stub Privy | desktop |
+| `bridge-live-signed-out` | Wallet, Bridge, live panel: signed out | desktop |
+| `bridge-live-phone` | Phone wallet, Bridge, live panel: signed in, stub Privy | phone |
+
 ## Layer 3: blocks
 
 ### BridgeView

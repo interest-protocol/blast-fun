@@ -176,11 +176,11 @@ Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
   with another site origin), the harness answers it from the stub with the same method, path, body and cookies and
   lists it in `net.relayed`. `E2E_RELAY=next` turns this off.
 - Graduated coins (AUG) trade through the backend's routed trade (`stub/trades.ts`); their swap reaches no node.
-- Bridge: `useBridge()` needs a mounted Privy session (`PRIVY_APP_ID`), and the card starts Privy's real SDK, which
-  needs Privy's servers. The harness serves no Privy, so the Bridge tab shows "Bridge is off here" and its cases stay
-  todo (`home/bridge.spec.ts`). A `/dev` fixture page waits on the owner's ruling on `src/app/dev`; the bridge is
-  checked live on dev.blast.fun with real Privy.
-- One-tap curve buy (phone and desktop ⚡ on MOON): the first tap fails with "The signer did not connect" when the
-  curve read lands before the trade wallet read (an app race in `QuickBuyRunner.tsx`). The phone curve cases stay
-  todo with that reason; the buy dialog's curve case runs.
+- Bridge: on Home, `useBridge()` needs a mounted Privy session (`PRIVY_APP_ID`) and Privy's real SDK, which needs
+  Privy's servers, so the harness checks the Bridge tab on catalog frames instead (`home/bridge.spec.ts`): the live
+  panel (`BridgeLive`, its own hooks and Mayan's SDK) on `/dev/ui/frame/bridge-live*`, with a stub in place of Privy
+  (`kit/catalog/BridgeLiveFrame.tsx`), and the signing, on-the-way and arrived screens on the board's demo frames.
+  The page answers Mayan's hosts (quote, the swap leg, and its Base RPC for balance and gas), so Max and the ask to
+  send run for real up to the wallet, which records the ask and refuses it. Nothing is ever sent, so Mayan's live
+  status after a send stays todo and is checked on dev.blast.fun with real Privy.
 - A routed curve buy (paying with a coin other than SUI, `quote_id`) answers 400.
