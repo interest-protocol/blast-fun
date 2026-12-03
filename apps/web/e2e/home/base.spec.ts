@@ -76,6 +76,13 @@ for (const frame of FRAMES) {
     await home.page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${COINS.MOON!.coinType}`);
   });
 
+  test(`${frame}: a team-verified coin shows the pink mark, an unverified one none`, async (t) => {
+    const home = await openHome(t, { frame });
+    const mark = { name: "Team verified by Blast" } as const;
+    await home.row("EMBER").getByRole("img", mark).first().waitFor();
+    assert.equal(await home.row("MOON").getByRole("img", mark).count(), 0);
+  });
+
   test(`${frame}: price, market cap and change tick live for each kind of coin`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
@@ -91,7 +98,7 @@ for (const frame of FRAMES) {
         const now = await rowText(row);
         const shown = marketCap(now);
         return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && /33\.3%/.test(now);
-      }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and 33.3% (row says "${await rowText(row)}")`);
+      }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and 33.3% (row says "${await rowText(row)}"; before "${before}")`);
     }
   });
 
