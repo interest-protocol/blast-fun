@@ -36,7 +36,7 @@ const RULES: LaunchRules = {
 
 function ready(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, name: "Pip", symbol: "PIP" }, ...change };
+  return { ...base, phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -93,7 +93,7 @@ test("Curve offers every admitted coin with its venues, lets the creator choose 
   const smallTarget = ready();
   const smallWords = text(renderToStaticMarkup(<CurveStep form={form({ ...smallTarget, draft: { ...smallTarget.draft, graduation_target: 10 } })} />));
   assert.ok(smallWords.includes("Graduates at"));
-  assert.ok(smallWords.includes("Curve 78.23%, pool 19.27%"));
+  assert.ok(smallWords.includes("Curve 81.94%, pool 15.56%"));
   // No control picks a share of the raise, and no opening round is offered.
   assert.doesNotMatch(words, /Opening round/);
   assert.doesNotMatch(html, /aria-label="[^"]*SUI share"/);
@@ -122,12 +122,12 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   const state = ready({ rules, reviewed: true, step: "curve" });
   const quote_type = CREATE_WAL_QUOTE_TYPE;
   const draft = { ...state.draft, ...compatibleLaunchPool(state.draft, rules, quote_type), quote_type, graduation_target: 3_142.86 };
-  const amount = minimumQuoteTarget("1.1", "0.7");
+  const amount = minimumQuoteTarget("1.1", "0.7", 2);
   assert.strictEqual(amount, 3_142.86);
   const minimum = { ...state, draft, raiseMinimum: { quoteType: quote_type, amount } };
-  assert.equal(minimumQuoteTarget("1.00001", "1"), 2_000.02);
-  assert.equal(minimumQuoteTarget("3.42", "1"), 6_840);
-  assert.equal(minimumQuoteTarget("1.1", "0"), null);
+  assert.equal(minimumQuoteTarget("1.00001", "1", 2), 2_000.02);
+  assert.equal(minimumQuoteTarget("3.42", "1", 2), 6_840);
+  assert.equal(minimumQuoteTarget("1.1", "0", 2), null);
   assert.deepEqual(issuesOf(minimum), []);
 
   const below = { ...minimum, rules: { ...rules, protocol_quote_bps: 3_001 }, draft: { ...draft, graduation_target: 3_142.85 } };
@@ -153,7 +153,7 @@ test("launch conversion can use the indexed USDC price without changing display 
   function RaiseMinimum() {
     const quoteUsd = useQuoteUsd(USDC, { marketRate: true });
     const displayUsd = useQuoteUsd(USDC);
-    return <>{minimumQuoteTarget("1", quoteUsd)} / {displayUsd}</>;
+    return <>{minimumQuoteTarget("1", quoteUsd, 2)} / {displayUsd}</>;
   }
   assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "2020.21 / 1");
 });
@@ -165,7 +165,7 @@ test("Curve stays open and the rest fold into rows that show their values; a sho
   assert.deepEqual(rowsOf(html), [
     "pool folded: Pool · Cetus, 1% fee",
     "trading folded: Curve trading fees · You get 35%",
-    "split folded: Token split · Curve 78.23%, pool 19.27%",
+    "split folded: Token split · Curve 81.94%, pool 15.56%",
     "raise folded: Raise split · Pool 98.5%, Blast 1.5%",
     "fees folded: Pool fees · You 50%, holders 50%",
   ]);

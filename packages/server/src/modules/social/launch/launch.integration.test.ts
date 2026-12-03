@@ -192,7 +192,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
   }
 }
 
-const named = (change: Partial<LaunchDraft> = {}): LaunchDraft => ({ ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), name: "Pip", symbol: "PIP", description: "The smallest seed on Sui.", first_buy: 100, ...change });
+const named = (change: Partial<LaunchDraft> = {}): LaunchDraft => ({ ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP", description: "The smallest seed on Sui.", first_buy: 100, ...change });
 
 /** Creates Kai's draft with a logo; answers its id and version. */
 async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = named()): Promise<LaunchDraftResponse> {
@@ -208,7 +208,7 @@ test("drafts save, resume and answer their issues against the deployed rules", {
     const id = uuid(0x101);
     const created = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft: blankLaunchDraft(CREATE_SUI_QUOTE_TYPE) } }), testClient()), 201);
     assert.equal(created.version, 1);
-    assert.deepEqual(created.issues.map((issue) => issue.path), ["logo", "name", "symbol"]);
+    assert.deepEqual(created.issues.map((issue) => issue.path), ["logo", "name", "symbol", "virtual_quote", "graduation_target"]);
     assert.deepEqual(created.rules, RULES);
 
     const saved = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: 1, draft: named() } }), testClient()));
@@ -225,7 +225,7 @@ test("drafts save, resume and answer their issues against the deployed rules", {
 
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     const resumed = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
-    assert.equal(resumed.draft.pool_bps, 1_927);
+    assert.equal(resumed.draft.pool_bps, 1_556);
     assert.deepEqual(resumed.issues, []);
 
     const list = await ok<{ drafts: { draft_id: string }[] }>(await routes.list.GET(request(KAI.did, path()), testClient()));
@@ -656,7 +656,7 @@ test("a fixed-supply legacy coin resumes after its publication without changing 
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     const resumed = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
     assert.equal(resumed.draft.burnable, false);
-    assert.equal(resumed.draft.pool_bps, 1_927);
+    assert.equal(resumed.draft.pool_bps, 1_556);
     assert.deepEqual(resumed.issues, []);
     await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
       version: saved.version, step: "register_currency", creator: KAI.wallet,

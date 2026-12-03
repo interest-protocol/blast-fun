@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -36,6 +36,12 @@ export type LaunchState = Readonly<{
   version: number;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
+  /**
+   * The quote whose default amounts wait for its price: set on a new draft and
+   * on a coin switch; cleared once they fill, once the creator types one, or
+   * when a stored draft loads.
+   */
+  amountsFor: string | null;
   /** Edited since the last save went out. */
   dirty: boolean;
   logoUrl: string | null;
@@ -75,6 +81,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     version: 0,
     draft: { ...draft, ...pool },
     raiseMinimum: null,
+    amountsFor: quote,
     dirty: false,
     logoUrl: null,
     logoPreview: null,
@@ -163,17 +170,48 @@ export function useLaunchState(): LaunchState {
   return useSyncExternalStore(launchStore.subscribe, launchStore.get, () => SERVER_STATE);
 }
 
-/** Convert the SUI floor, rounding up to the two places the money field accepts. */
-export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null): number | null {
+/** Convert the SUI floor, rounding up to the places the money field accepts (`launchAmountDecimals`). */
+export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null, places: number): number | null {
   const sui = exactDecimal(suiUsd);
   const quote = exactDecimal(quoteUsd);
   if (!sui?.n || !quote?.n) return null;
 
   const minimumUsd = multiplyExact({ n: BigInt(MIN_RAISE_SUI), scale: 0 }, sui);
-  const roundedDown = divideExact(minimumUsd, quote, 2)!;
+  const roundedDown = divideExact(minimumUsd, quote, places)!;
   const needsRounding = compareExact(multiplyExact(roundedDown, quote), minimumUsd) < 0;
   const amount = Number(exactText({ ...roundedDown, n: roundedDown.n + (needsRounding ? 1n : 0n) }));
   return Number.isFinite(amount) ? amount : null;
+}
+
+const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
+
+/**
+ * Raising in another coin: the amounts were in the old coin, so they empty and
+ * the new coin's defaults fill them once its price is known.
+ */
+export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
+  if (state.publishing || state.draft.quote_type === quoteType) return;
+  launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
+  launchStore.set({ amountsFor: quoteType, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+}
+
+/**
+ * Fills the waiting default amounts from one price snapshot, unless the
+ * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so
+ * viewing the page stores nothing; a draft already saved or edited saves them.
+ */
+export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, suiUsd: string | null): void {
+  const { amountsFor, draft, touched, phase, publishing } = state;
+  if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
+  if (draft.virtual_quote !== 0 || draft.graduation_target !== 0 || touched.has("virtual_quote") || touched.has("graduation_target")) {
+    launchStore.set({ amountsFor: null });
+    return;
+  }
+  const inSui = quotePriceType(quoteType) === SUI_COIN_TYPE;
+  const floor = inSui ? MIN_RAISE_SUI : minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(quoteType));
+  const amounts = floor === null ? null : launchDefaultAmounts(quoteType, Number(quoteUsd), floor);
+  if (!amounts) return;
+  launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /** What is left to fix before publishing from the form. */
@@ -195,7 +233,7 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
     if (minimum === null) {
       issues.push({ section: "curve", path: "graduation_target", message: "A price is needed to check the raise minimum. Wait for prices or choose another coin" });
     } else if (draft.graduation_target < minimum) {
-      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum)}\u00a0${quote.symbol}` });
+      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
     }
   }
   if (poolQuoteBps(rules) < MIN_POOL_BPS) {

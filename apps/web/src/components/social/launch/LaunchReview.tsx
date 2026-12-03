@@ -10,7 +10,7 @@ import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { atomsValue, fieldNumber, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
+import { atomsValue, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
 import { firstBuyMemeOut, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
@@ -26,7 +26,7 @@ import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
-import { compact, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import { launchBlockedReason } from "./launch-review-model";
 
@@ -171,10 +171,10 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const venue = draft.venue === "cetus" ? "Cetus" : "Bluefin";
   return [
     { title: "Coin", summary: `${draft.burnable ? "Burn only" : "Fixed supply"}, ${draft.decimals} decimals`, sections: ["coin"], rows: [["Supply", `1,000,000,000 · ${draft.burnable ? "burn only" : "fixed"}`], ["Decimals", String(draft.decimals)], ["Sell burn", draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off"]] },
-    { title: "Curve", summary: `Raise ${fieldNumber(draft.graduation_target)} ${unit}`, sections: ["curve"], rows: [
+    { title: "Curve", summary: `Raise ${launchAmount(draft.graduation_target, draft.quote_type)} ${unit}`, sections: ["curve"], rows: [
       ["Raise in", unit],
-      ["Starting liquidity", `${fieldNumber(draft.virtual_quote)}\u00a0${unit}${figures ? ` · starts at ${compact(figures.opening)}\u00a0${unit}\u00a0FDV` : ""}`],
-      ["Raise target", `${fieldNumber(draft.graduation_target)}\u00a0${unit}${figures ? ` · graduates at ~${compact(figures.terminal)}\u00a0${unit}\u00a0FDV` : ""}`],
+      ["Starting liquidity", `${launchAmount(draft.virtual_quote, draft.quote_type)}\u00a0${unit}${figures ? ` · starts at ${compact(figures.opening)}\u00a0${unit}\u00a0FDV` : ""}`],
+      ["Raise target", `${launchAmount(draft.graduation_target, draft.quote_type)}\u00a0${unit}${figures ? ` · graduates at ~${compact(figures.terminal)}\u00a0${unit}\u00a0FDV` : ""}`],
       ["Curve trading fee", { text: `You get ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
     ] },
     { title: "Splits", summary: `Curve ${pct(split.curve_bps)}, pool ${pct(split.pool_bps)}`, sections: ["split"], rows: [
@@ -209,7 +209,7 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
   const unit = quoteLabel(state.draft.quote_type);
   const attention = reviewAttention(issues, ["buy"]);
   const value = attention ? <span className={cx("cr-fold-attn")}>{attention}</span>
-    : state.draft.first_buy > 0 ? amountWith(fieldNumber(state.draft.first_buy), unit) : "None";
+    : state.draft.first_buy > 0 ? amountWith(launchAmount(state.draft.first_buy, state.draft.quote_type), unit) : "None";
   const form: LaunchForm = { state, issues, rules };
   return (
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
@@ -286,7 +286,7 @@ function launchCostSentence(state: LaunchState): string | null {
   const fee = amountWith(coinQuantity(atomsValue(feeMist, 9) ?? 0), "SUI");
   if (draft.first_buy <= 0) return feeMist === 0n ? LAUNCH_LOCK : `You pay a ${fee} creation fee. ${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(fieldNumber(draft.first_buy), quoteLabel(draft.quote_type));
+  const buy = amountWith(launchAmount(draft.first_buy, draft.quote_type), quoteLabel(draft.quote_type));
   return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${LAUNCH_LOCK}`;
 }
 

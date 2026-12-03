@@ -12,6 +12,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
@@ -28,7 +29,7 @@ import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -85,9 +86,22 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   const suiUsd = useQuoteUsd(needsPrices ? SUI_COIN_TYPE : null);
   const quoteUsd = useQuoteUsd(minimumQuoteType, { marketRate: true });
   useLayoutEffect(() => {
-    const amount = minimumQuoteTarget(suiUsd, quoteUsd);
+    const amount = minimumQuoteType ? minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(minimumQuoteType)) : null;
     launchStore.set({ raiseMinimum: minimumQuoteType && amount !== null ? { quoteType: minimumQuoteType, amount } : null });
   }, [minimumQuoteType, suiUsd, quoteUsd]);
+}
+
+/**
+ * A new draft's or a switched coin's starting liquidity and raise target, from
+ * one price snapshot: the reads stop once the amounts fill or the creator types.
+ */
+function useDefaultAmounts({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): void {
+  const quoteType = phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+  const quoteUsd = useQuoteUsd(quoteType, { marketRate: true });
+  const suiUsd = useQuoteUsd(quoteType && quotePriceType(quoteType) !== SUI_COIN_TYPE ? SUI_COIN_TYPE : null);
+  useEffect(() => {
+    if (quoteType) fillLaunchAmounts(quoteType, quoteUsd, suiUsd);
+  }, [quoteType, quoteUsd, suiUsd]);
 }
 
 /**
@@ -104,6 +118,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   }, [context]);
   const state = useLaunchState();
   useRaiseMinimum(state);
+  useDefaultAmounts(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {

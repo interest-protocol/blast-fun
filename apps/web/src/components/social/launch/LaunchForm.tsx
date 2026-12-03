@@ -20,6 +20,7 @@ import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_MAX_RECIPIENTS,
   LAUNCH_VENUES,
+  launchAmountDecimals,
   launchFigures,
   launchRecipientLimit,
   launchSplit,
@@ -41,8 +42,8 @@ import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCove
 import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
-import { compatibleLaunchPool, goToLaunchStep, launchStore, reviewLaunch, shownIssue, type LaunchState } from "./launch-store";
-import { compact, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
+import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { compact, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
 type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
@@ -86,6 +87,7 @@ function Field(props: Readonly<{ form: Form; path: string; type: FieldType; labe
       path={path}
       placeholder={props.placeholder}
       pre={props.pre}
+      precision={props.type === "money" ? launchAmountDecimals(form.state.draft.quote_type) : undefined}
       size={props.size ?? "lg"}
       suf={props.suf}
       type={props.type}
@@ -280,7 +282,7 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
           />
         }
       >
-        <BlastMenuRadioGroup onValueChange={(quote_type: string) => edit({ quote_type, ...compatibleLaunchPool(draft, form.rules, quote_type) })} value={draft.quote_type}>
+        <BlastMenuRadioGroup onValueChange={(quote_type: string) => switchLaunchQuote(quote_type, form.rules)} value={draft.quote_type}>
           {form.rules.quotes.map((quote) => (
             <BlastMenuRadioItem closeOnClick className={lcx("lc-quote-option")} key={quote} label={quoteLabel(quote)} value={quote}>
               <QuoteMark size={28} symbol={quoteLabel(quote)} />
@@ -399,7 +401,7 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
 
         <TokenSplit form={form} />
 
-        <Card aside={`${fieldNumber(draft.graduation_target)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
+        <Card aside={`${launchAmount(draft.graduation_target, draft.quote_type)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
           <SplitSummary bps={10_000} parts={[[poolQuoteBps(rules), raisePool!, "Liquidity pool"], [rules.protocol_quote_bps, raiseBlast!, "Blast"]]} />
           <div className={cx("cr-tiles")}>
             <Tile color={raisePool!} label="Liquidity pool" locked sub={figures ? `${compact(figures.poolQuote)} ${unit}, paired with ${compact(figures.poolTokens)} ${draft.symbol || "tokens"}` : undefined} value={<Figure text={pct(poolQuoteBps(rules))} />} />

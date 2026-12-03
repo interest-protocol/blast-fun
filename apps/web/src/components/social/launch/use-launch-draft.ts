@@ -38,6 +38,8 @@ function adopt(body: LaunchDraftResponse, keepTyping: boolean): void {
     publishedLaunchId: body.published_launch_id,
     // A swapped coin is saved back, so the stored draft stops holding it.
     ...(keepTyping && current.dirty ? {} : { draft, dirty: draft !== body.draft }),
+    // A stored draft keeps its own amounts: defaults only fill a new draft or a coin switch.
+    ...(keepTyping ? {} : { amountsFor: null }),
   });
 }
 
