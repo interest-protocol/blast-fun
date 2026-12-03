@@ -64,3 +64,6 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1))), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 8px 16px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
 }
 .ball > svg { width: 16px; height: 16px; }
+
+/* The external arrow inside the kit row's 14 px end slot. */
+.end { display: block; width: 14px; height: 14px; }

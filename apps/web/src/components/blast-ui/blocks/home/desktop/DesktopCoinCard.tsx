@@ -8,7 +8,7 @@ import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
-import { tileTone } from "../../../kit/Tile.tsx";
+import { tileFace } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 
@@ -97,14 +97,16 @@ export function cardLabel(coin: DesktopCoin): string {
 }
 
 /**
- * The square picture (`gc-img`): the coin's logo filling it, or its letter on the tile tint, with
- * the day's line across the foot. The kit tile is a fixed-size `k-tile`, so this is the card's own.
+ * The square picture (`gc-img`): the coin's logo filling it, or its letter on the coin's generated
+ * art (`tileFace`), with the day's line across the foot. The kit tile is a fixed-size `k-tile`, so
+ * this square is the card's own.
  */
 function CardImage({ coin }: Readonly<{ coin: DesktopCoin }>) {
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
+  const face = tileFace(coin.key);
   return (
-    <span aria-hidden="true" className={`gc-img ${styles.img}`} data-tone={tileTone(coin.key)}>
+    <span aria-hidden="true" className={`gc-img ${face.className}`} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element

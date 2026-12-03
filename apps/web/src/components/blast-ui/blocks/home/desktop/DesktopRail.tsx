@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
-import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
 import Link from "next/link";
 import { Fragment, useId, useState, type ReactNode } from "react";
@@ -150,17 +149,11 @@ function MoreMenu({ groups, open, onOpenChange }: Readonly<{ groups: DesktopRail
             <Fragment key={group.map((row) => row.label).join()}>
               {index ? <KitMenuSeparator /> : null}
               {group.map((row) =>
-                row.external ? (
-                  // The kit's link row takes no target or name; Base UI's carries both.
-                  <Menu.LinkItem aria-label={`${row.label}, opens in a new tab`} className="mm-i" closeOnClick key={row.label}
-                    render={<a href={row.href} rel="noopener noreferrer" target="_blank" />}>
-                    {row.icon}
-                    {row.label}
-                    <ExternalArrow className="mm-end" />
-                  </Menu.LinkItem>
-                ) : (
-                  <KitMenuLinkItem href={row.href} icon={row.icon} key={row.label}>{row.label}</KitMenuLinkItem>
-                ),
+                <KitMenuLinkItem aria-label={row.external ? `${row.label}, opens in a new tab` : undefined}
+                  end={row.external ? <ExternalArrow className={styles.end} /> : undefined} href={row.href} icon={row.icon} key={row.label}
+                  {...(row.external ? { target: "_blank" as const } : {})}>
+                  {row.label}
+                </KitMenuLinkItem>
               )}
             </Fragment>
           ))}

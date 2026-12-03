@@ -17,7 +17,7 @@ import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "./DesktopTabs.tsx";
-import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -51,6 +51,8 @@ export type DesktopDockHotkeys = Readonly<{
   tabOrder: readonly DesktopHomeTab[];
   /** The keys after a change or Reset; the screen keeps them (the board saves "blast.keys"). */
   onChange: (keys: HomeHotkeys) => void;
+  /** Actions the screen does not offer yet (Blast mode): their rows stay out; their keys still clash. */
+  hidden?: readonly HomeAction[];
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -122,8 +124,8 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                 <HotkeysButton hotkeys={hotkeys} />
                 <span className="vh" role="status">{announce}</span>
               </div>
-              <IconButtonLink aria-label="X" href={links.x} size="xs" title="X" tone="muted"><XIcon /></IconButtonLink>
-              <IconButtonLink aria-label="Telegram" href={links.telegram} size="xs" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
+              <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
+              <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
             </div>
           </div>
         </Glass>
@@ -235,7 +237,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
 }
 
 function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
-  const { keys, tabOrder, onChange } = hotkeys;
+  const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
   const [own, setOwn] = useState(false);
   const [editing, setEditing] = useState<HotkeyId | null>(null);
   const [error, setError] = useState<Readonly<{ id: HotkeyId; text: string }> | null>(null);
@@ -286,7 +288,7 @@ function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
   };
 
   const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
-    { title: "Home", rows: HOME_ACTIONS.map((action): HotkeyId => `a:${action}`) },
+    { title: "Home", rows: HOME_ACTIONS.filter((action) => !hidden.includes(action)).map((action): HotkeyId => `a:${action}`) },
     { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },
   ];
 

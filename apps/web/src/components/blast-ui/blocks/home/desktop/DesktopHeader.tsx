@@ -41,11 +41,8 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-export type DesktopAccountItem = Readonly<{
-  label: string;
-  href: string;
-  icon: ReactNode;
-}>;
+/** An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback). */
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
   homeHref: string;
@@ -130,11 +127,9 @@ function AccountMenu({
           <ProfileIcon />
         </KitMenuTrigger>
         <KitMenuPopup aria-label="Account" className="am" id={id}>
-          {account.menu.map((item) => (
-            <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>
-              {item.label}
-            </KitMenuLinkItem>
-          ))}
+          {account.menu.map((item) => "onPress" in item
+            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
+            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
           <KitMenuSeparator />
           <KitMenuItem
             className="am-out"
