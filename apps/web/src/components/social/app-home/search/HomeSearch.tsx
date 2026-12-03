@@ -6,7 +6,7 @@ import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/Desk
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { panelRows, readPicks, rememberPick, topicKey } from "./search-panel-model.ts";
+import { panelRowIds, readPicks, rememberPick, topicKey } from "./search-panel-model.ts";
 import { useHomeSearch } from "./use-home-search.ts";
 
 export type HomeSearchProps = Readonly<{
@@ -56,12 +56,15 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const [raw, setRaw] = useState("");
   const [open, setOpen] = useState(false);
   const [topic, setTopic] = useState<SearchTopic>("all");
-  const [active, setActive] = useState(0);
+  // The lit row by its group and key, so a group that arrives late does not move the highlight to another result.
+  const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>([]);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
   const { groups, loading, typed } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
-  const count = panelRows(groups).length;
-  const lit = Math.min(active, Math.max(count - 1, 0));
+  const rowIds = panelRowIds(groups);
+  const count = rowIds.length;
+  const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
+  const setActive = (index: number) => setLitId(rowIds[index] ?? null);
   const topicKeys = Object.fromEntries(SEARCH_TOPICS.map((value, n) => [value, `${mac ? "⌥" : "Alt "}${n + 1}`])) as Record<SearchTopic, string>;
 
   useEffect(() => {
@@ -79,13 +82,13 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const openChange = (next: boolean) => {
     if (next && !open) {
       setPicks(readPicks(storage()));
-      setActive(0);
+      setLitId(null);
     }
     setOpen(next);
   };
   const pickTopic = (next: SearchTopic) => {
     setTopic(next);
-    setActive(0);
+    setLitId(null);
     document.querySelector<HTMLInputElement>(`[aria-controls="${listId}"]`)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -117,7 +120,7 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
       onKeyDown={onKeyDown} onOpenChange={openChange}
       onQueryChange={(text) => {
         setRaw(text);
-        setActive(0);
+        setLitId(null);
       }}>
       <SearchPanel active={lit} groups={groups} helpKey={helpKey} listId={listId} loading={loading} onActive={setActive} onHotkeys={onHotkeys}
         onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}

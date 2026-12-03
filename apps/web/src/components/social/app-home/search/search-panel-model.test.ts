@@ -8,7 +8,7 @@ import {
   homeCoinRow,
   livePicks,
   panelGroups,
-  panelRows,
+  panelRowIds,
   personRow,
   PICKS_KEY,
   postMatches,
@@ -85,8 +85,9 @@ test("a post row says who, what and when, and links the post", () => {
   assert.deepEqual(postMatches(posts, "stonecut").map((p) => p.entryId), ["e1"]);
 });
 
+const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
+
 test("groups: nothing typed shows Recent, Trending, People, Posts; a term drops Recent and names Coins", () => {
-  const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
   const input = { recents: rows(5, "c"), coins: rows(9, "c"), people: rows(9, "p"), posts: rows(9, "q") };
   const idle = panelGroups({ term: "", topic: "all", ...input });
   assert.deepEqual(idle.map((g) => [g.title, g.rows.length]), [["Recent", 3], ["Trending", 4], ["People", 3], ["Posts", 3]]);
@@ -97,7 +98,18 @@ test("groups: nothing typed shows Recent, Trending, People, Posts; a term drops 
   const people = panelGroups({ term: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
   assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
   assert.deepEqual(panelGroups({ term: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [] }), [], "nothing matched");
-  assert.equal(panelRows(idle).length, 13);
+  assert.equal(panelRowIds(idle).length, 13);
+});
+
+test("a row's id holds its group, so a late group shifts the index but not the lit result", () => {
+  const input = { recents: [], coins: rows(2, "c"), people: rows(2, "p"), posts: rows(2, "q") };
+  const early = panelRowIds(panelGroups({ term: "s", topic: "all", ...input, coins: [] }));
+  const late = panelRowIds(panelGroups({ term: "s", topic: "all", ...input }));
+  const lit = early[1]!;
+  assert.equal(early.indexOf(lit), 1);
+  assert.equal(late.indexOf(lit), 3, "the coins arrived above it; the same person stays lit");
+  const both = panelRowIds([{ id: "recent", title: "Recent", rows: rows(1, "c") }, { id: "coins", title: "Trending", rows: rows(1, "c") }]);
+  assert.equal(new Set(both).size, 2, "a coin under Recent and Trending is two rows");
 });
 
 test("Alt+1..4 pick the topics, read from the key's code; other keys do not", () => {

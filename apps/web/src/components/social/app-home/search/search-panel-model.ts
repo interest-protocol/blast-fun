@@ -139,9 +139,9 @@ export function panelGroups({ term, topic, recents, coins, people, posts }: Pane
   return groups.filter((group) => group.rows.length);
 }
 
-/** Rows counted across groups, in the order the highlight walks them. */
-export function panelRows(groups: readonly SearchPanelGroup[]): SearchPanelRow[] {
-  return groups.flatMap((group) => group.rows);
+/** Each row's id ("group/key") across groups, in the order the highlight walks them. A coin can sit under Recent and Trending at once, so the group is part of the id. */
+export function panelRowIds(groups: readonly SearchPanelGroup[]): string[] {
+  return groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`));
 }
 
 /** Alt+1..4 picks All, Coins, People, Posts (read from `code`, so a Mac's Option symbols count); null for any other key. */
