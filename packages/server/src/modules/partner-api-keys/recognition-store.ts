@@ -51,15 +51,19 @@ export type RecognitionDecision = Readonly<{
   limit?: RecognitionLimit;
 }>;
 export class RecognitionUnavailable extends Error {
+  override name = "RecognitionUnavailable";
   constructor() {
     super("Partner recognition is unavailable.");
   }
 }
 
-export class RecognitionIntegrityError extends RecognitionUnavailable {}
+export class RecognitionIntegrityError extends RecognitionUnavailable {
+  override name = "RecognitionIntegrityError";
+}
 
 /** A request-scoped input refusal; it says nothing about the map and never touches readiness. */
 export class RecognitionRequestInvalid extends Error {
+  override name = "RecognitionRequestInvalid";
   constructor() {
     super("Partner recognition input is invalid.");
   }

@@ -9,6 +9,7 @@ import {
 } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
+import { nameDriverError } from "./availability.ts";
 import {
   observeAcquire,
   transactionTimeoutsFor,
@@ -229,7 +230,7 @@ function beginStatement(
 // a listener that is an uncaught exception that takes down the whole instance.
 // The failed query or COMMIT still rejects to the caller.
 function onLentClientError(error: Error): void {
-  recordMetric("db.client_error", { error: errorLabel(error) });
+  recordMetric("db.client_error", { error: errorLabel(nameDriverError(error)) });
 }
 
 const lentAborts = new WeakMap<PoolClient, { signal: AbortSignal; abort: () => void; released: boolean }>();
@@ -254,7 +255,7 @@ async function checkout(pool: Pool, signal?: AbortSignal): Promise<PoolClient> {
       signal.throwIfAborted();
     }
   } catch (error) {
-    observeAcquire(pool, performance.now() - acquireStarted, error);
+    observeAcquire(pool, performance.now() - acquireStarted, nameDriverError(error));
     throw error;
   }
   observeAcquire(pool, performance.now() - acquireStarted);
@@ -311,6 +312,7 @@ async function begin(
       // client-side query timeout ("Query read timeout", no SQLSTATE) met a
       // saturated pooler, not a dead socket: resending it would double the
       // load, as in `autocommit`.
+      nameDriverError(error);
       giveBack(client, error instanceof Error ? error : new Error("BEGIN failed"));
       const timedOut = timeouts !== undefined &&
         performance.now() - started >= timeouts.statementTimeoutMs;
@@ -339,6 +341,7 @@ async function runOnce<Result>(
     }
     return result;
   } catch (error) {
+    nameDriverError(error);
     try {
       if (!signal?.aborted) await client.query("ROLLBACK");
     } catch (rollbackError) {
@@ -394,7 +397,9 @@ export async function withTransaction<Result>(
   }
 }
 
-class ReadBatchCompletionError extends Error {}
+class ReadBatchCompletionError extends Error {
+  override name = "ReadBatchCompletionError";
+}
 
 function committedReadResult<Row extends QueryResultRow>(results: QueryResult<Row> | QueryResult<Row>[]): QueryResult<Row> {
   const result = Array.isArray(results) ? results.at(-2) : undefined;
@@ -409,6 +414,7 @@ async function runReadBatch<Row extends QueryResultRow>(client: PoolClient, batc
   try {
     return committedReadResult(await client.query<Row>(batch));
   } catch (error) {
+    nameDriverError(error);
     if (!(error instanceof DatabaseError) || error.severity === "FATAL" || error.severity === "PANIC") {
       releaseError = error instanceof Error ? error : new Error("Read-only batch failed.");
     } else {
@@ -510,6 +516,7 @@ async function autocommit<Row extends QueryResultRow>(
     try {
       return await client.query<Row, unknown[]>(config);
     } catch (error) {
+      nameDriverError(error);
       if (!(error instanceof DatabaseError) || error.severity === "FATAL" || error.severity === "PANIC") {
         releaseError = error instanceof Error ? error : new Error("Autocommit statement failed.");
       }

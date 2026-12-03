@@ -14,6 +14,7 @@
   transport. Read `node_modules/effect/AGENTS.md` before changing Effect code.
   Follow the [backend layout](apps/backend-api/README.md#source-organization)
   for contracts, handlers and Layer wiring. Import Effect modules directly.
+  Give runtime errors a stable name, tag or code ([errors](docs/errors.md#backend-convention)).
 
 ## Before changing behavior
 
