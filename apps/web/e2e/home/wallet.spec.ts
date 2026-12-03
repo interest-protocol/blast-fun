@@ -4,8 +4,6 @@
  * The stub wallet records each signing request; nothing reaches a chain.
  *
  * Tests marked `todo` run and report but do not fail the suite. Each names the step that stops it today:
- * - MOUNT: the screens do not mount `WalletHost` yet (DesktopHome still runs the V1 `openDeposit` sheets, the
- *   phone pill opens the portfolio page). The wallet module (`social/app-home/wallet`) is ready to mount.
  * - FULLNODE: a withdrawal is built against the Sui fullnode before it is signed, and a name.sui is looked up
  *   there; the harness serves no fullnode, so those requests would leave loopback.
  */
@@ -16,7 +14,6 @@ import type { Page } from "playwright-core";
 
 import { openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
-const MOUNT = "the screens do not mount WalletHost yet (screen owners; notes/wallet.md)";
 const FULLNODE = "the withdrawal is built and name.sui resolved on the Sui fullnode, which the harness does not serve";
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
@@ -48,7 +45,7 @@ async function pick(page: Page, frame: Frame, query: string) {
 }
 
 for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: Deposit shows the wallet's address and its QR, and Copy copies it`, { todo: MOUNT }, async (t: TestContext) => {
+  test(`${frame}: Deposit shows the wallet's address and its QR, and Copy copies it`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Deposit");
     const root = panel(home.page, frame);
@@ -60,7 +57,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await home.readClipboard(), VIEWER.address);
   });
 
-  test(`${frame}: Withdraw finds a coin, fills the amount with Max and a preset, and checks the address`, { todo: MOUNT }, async (t: TestContext) => {
+  test(`${frame}: Withdraw finds a coin, fills the amount with Max and a preset, and checks the address`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -84,7 +81,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Not enough SUI/);
   });
 
-  test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, { todo: MOUNT }, async (t: TestContext) => {
+  test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -99,7 +96,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(home.wallet.requests().length, 0);
   });
 
-  test(`${frame}: Withdraw search with no match says so`, { todo: MOUNT }, async (t: TestContext) => {
+  test(`${frame}: Withdraw search with no match says so`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
@@ -151,15 +148,16 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator(".ws-stt").count(), 0);
   });
 
-  test(`${frame}: signed out, the wallet opener leads to sign-in`, { todo: MOUNT }, async (t: TestContext) => {
+  test(`${frame}: signed out, the wallet opener leads to sign-in`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: false });
+    // Signed out, the phone header draws Sign in where the wallet pill goes; the desktop dock draws no funds
+    // buttons (they sit on the portfolio), so its opener is the header's Sign in.
     const opener = frame === "desktop"
-      ? home.page.getByRole("group", { name: "Move funds" }).getByRole("button").first()
-      : home.page.locator(".mp").first();
+      ? home.page.getByRole("button", { name: "Sign in", exact: true })
+      : home.page.locator("header.bar").getByRole("button", { name: "Sign in" });
     await opener.click({ timeout: 20_000 });
-    await home.page.waitForTimeout(800);
+    // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
+    await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
     assert.equal(await home.page.locator("#wal-sheet, #wl-sheet, #ws-sheet").filter({ visible: true }).count(), 0);
-    const signIn = home.page.getByRole("dialog", { name: /sign in/i }).or(home.page.locator("[data-sign-in]"));
-    assert.ok((await signIn.count()) > 0 || /sign-?in/.test(home.page.url()), "sign-in opened");
   });
 }

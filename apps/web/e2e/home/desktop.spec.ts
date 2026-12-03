@@ -17,8 +17,13 @@ const dockButton = (page: Page, name: string | RegExp) => page.getByRole("button
 
 /** Opens a dock or toolbar popover; its controls are then found on the page (one popover is open at a time). */
 async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {
-  await trigger.click();
-  await page.getByRole("heading", { name: title, exact: true }).waitFor();
+  // A click that lands before the dock hydrates is lost (the server's button has no handler yet): press again.
+  const heading = page.getByRole("heading", { name: title, exact: true });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await trigger.click();
+    if (await heading.waitFor({ timeout: 2_000 }).then(() => true, () => false)) return page;
+  }
+  await heading.waitFor();
   return page;
 }
 
@@ -240,6 +245,12 @@ test("desktop: Trending's timeframe changes the read and Show more raises its li
   await table.waitFor({ timeout: 15_000 });
   assert.equal(windowOf(asked.at(-1)), "1h");
   assert.equal(asked.at(-1)?.get("limit"), "12");
+
+  // A column head sorts the rows in place: no read.
+  const reads = asked.length;
+  await table.getByRole("button", { name: /^Sort by market cap/ }).click();
+  await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
+  assert.equal(asked.length, reads);
 
   await home.page.getByRole("button", { name: "Show more" }).click();
   await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");

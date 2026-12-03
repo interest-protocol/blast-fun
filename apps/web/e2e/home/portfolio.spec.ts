@@ -4,11 +4,8 @@
  * they cost, 140.1 SUI, 25 USDC, valued at the board's prices) and its trade routes. The stub wallet records each
  * signing request; nothing reaches a chain.
  *
- * Tests marked `todo` run and report but do not fail the suite. Each names the step that stops it today: the
- * screens still mount the old dock wiring, which builds the sheet from the shell's summary read (no coins in the
- * stub's, no cost in the backend's) and opens the trade sheet on Sell. The portfolio module
- * (`social/app-home/portfolio`, `usePortfolio`) reads the full portfolio when the sheet opens, prices it live and
- * sells in place; DesktopHome and PhoneHome mount it (notes/portfolio.md).
+ * The portfolio module (`social/app-home/portfolio`, `usePortfolio`) reads the full portfolio when the sheet
+ * opens, prices it live and sells in place; DesktopHome and PhoneHome mount it.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -41,10 +38,19 @@ async function watch(page: Page, pattern: RegExp): Promise<Request[]> {
   return seen;
 }
 
+/** No dialog but the portfolio sheet itself (a sell or a quick buy from the sheet opens nothing over it). */
+async function noOtherDialog(page: Page) {
+  const open = page.locator("[role=dialog], [role=alertdialog], dialog[open]").filter({ visible: true }).and(page.locator(":not(#pf-sheet)"));
+  assert.equal(await open.count(), 0, `a dialog is open over the sheet: ${await open.first().getAttribute("aria-label").catch(() => "?")}`);
+}
+
 async function openSheet(page: Page) {
   await totalButton(page).click({ timeout: 20_000 });
   await sheet(page).waitFor();
 }
+
+// STUB: the stub's trade create looks up out_coin on its board, and a sale's out_coin is SUI, which is not a board coin.
+const NO_SELL_ROUTE = "STUB: the stub has no sell route (its trade create looks up out_coin, SUI, on its board)";
 
 test("desktop: the total and today's change show; the total button and P open the sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
@@ -79,9 +85,7 @@ test("desktop: signed out, the dock has no portfolio and P opens nothing", async
   assert.equal(await sheet(home.page).count(), 0);
 });
 
-const MOUNT = "stops at the sheet's rows: DesktopHome builds them from the summary read (no coins, no cost); mount usePortfolio (notes/portfolio.md)";
-
-test("desktop: each holding shows its value, what went in and its gain", { todo: MOUNT }, async (t) => {
+test("desktop: each holding shows its value, what went in and its gain", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   for (const symbol of ["AUG", "SNOW", "MOON"]) {
@@ -95,14 +99,14 @@ test("desktop: each holding shows its value, what went in and its gain", { todo:
   assert.equal(await home.page.locator("#pf-sheet .pf-n").innerText(), "3 coins");
 });
 
-test("desktop: tapping a holding opens its coin page", { todo: MOUNT }, async (t) => {
+test("desktop: tapping a holding opens its coin page", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   await holding(home.page, "SNOW").locator("a.pf-c").click({ timeout: 10_000 });
   await home.page.waitForURL((url) => decodeURIComponent(url.pathname).includes(COINS.SNOW!.coinType), { timeout: 15_000 });
 });
 
-test("desktop: the total, today's change and a holding move on a stub tick", { todo: MOUNT }, async (t) => {
+test("desktop: the total, today's change and a holding move on a stub tick", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const total = totalButton(home.page);
   await total.waitFor({ timeout: 20_000 });
@@ -116,7 +120,7 @@ test("desktop: the total, today's change and a holding move on a stub tick", { t
   assert.match((await total.getAttribute("aria-label")) ?? "", /today/);
 });
 
-test("desktop: each sell preset fills the money line and the button", { todo: MOUNT }, async (t) => {
+test("desktop: each sell preset fills the money line and the button", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
@@ -128,10 +132,10 @@ test("desktop: each sell preset fills the money line and the button", { todo: MO
     assert.ok(money, `the ${pct}% line: ${line}`);
     assert.equal(await row.locator(".pf-go").innerText(), `Sell ${money[1]}`);
   }
-  await home.expectNoDialog();
+  await noOtherDialog(home.page);
 });
 
-test("desktop: Sell $X sends one signing request for that coin and amount, goes busy, then toasts", { todo: MOUNT }, async (t) => {
+test("desktop: Sell $X sends one signing request for that coin and amount, goes busy, then toasts", { todo: NO_SELL_ROUTE }, async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
   await openSheet(home.page);
@@ -152,7 +156,7 @@ test("desktop: Sell $X sends one signing request for that coin and amount, goes 
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
-test("desktop: a refused signature shows the error toast and keeps the row", { todo: MOUNT }, async (t) => {
+test("desktop: a refused signature shows the error toast and keeps the row", { todo: NO_SELL_ROUTE }, async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
@@ -167,7 +171,7 @@ test("desktop: a refused signature shows the error toast and keeps the row", { t
   await row.waitFor();
 });
 
-test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", { todo: MOUNT }, async (t) => {
+test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
   await openSheet(home.page);
@@ -176,7 +180,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", { tod
   const body = quotes[0]!.postDataJSON() as { out_coin: string; side: string };
   assert.equal(body.side, "buy");
   assert.equal(body.out_coin, COINS.AUG!.coinType);
-  await home.expectNoDialog();
+  await noOtherDialog(home.page);
   await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
 });

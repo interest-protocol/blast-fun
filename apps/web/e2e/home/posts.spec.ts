@@ -59,6 +59,9 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions = {}
   const home = await openHome(t, { frame, ...options });
   if (reshape) await reshapeFeed(home.page, reshape);
   await home.row("MOON").waitFor();
+  // Both screens mount only the open tab: the posts' pools join the socket Launches opened, with no new
+  // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
+  await home.live();
   await home.page.getByRole("tab", { name: "Posts", exact: true }).click();
   const panel = home.page.getByRole("tabpanel", { name: "Posts" });
   const first = home.page.locator("article[data-pid]").first();
@@ -184,7 +187,10 @@ for (const frame of FRAMES) {
       if (request.url().includes("/reactions/rocket")) sent += 1;
     });
     await posts.post(MOON_POST).getByRole("button", { name: /^Rocket, / }).click();
-    await posts.page.getByRole("dialog").filter({ hasText: /sign in|connect/i }).first().waitFor();
+    // The shell's sign-in sheet mounts with a Privy session; the e2e app has none, so the gate falls back to the
+    // sign-in page on both frames, as the header's Sign in (and the desktop dock's Swap) does.
+    await posts.page.waitForURL(/\/sign-in/);
+    await posts.page.getByRole("heading", { name: "Join Blast" }).waitFor();
     assert.equal(sent, 0);
   });
 

@@ -13,6 +13,7 @@ import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, type Frame } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
 const PICKS_KEY = "blast.srRecent";
@@ -60,7 +61,25 @@ async function openDesk(t: TestContext, storage: Record<string, string> = {}): P
     t.skip("HomeSearch is not mounted in DesktopHome yet (desktop owner: see notes/search.md)");
     return null;
   }
+  // Home is live (hydrated): before that the shell alone hears "/" and opens the app's search sheet.
+  await home.live();
   return { page: home.page, field, panel: home.page.locator('[data-home-search="open"]'), asked };
+}
+
+/**
+ * Opens Home again and waits until it is live: its live socket (opened by Home's effects, so after hydration) says
+ * fresh. Before that the shell alone hears "/" and opens the app's search sheet.
+ */
+async function reloadLive(page: Page) {
+  const stubHost = new URL(STUB_URL).host;
+  const fresh = new Promise<void>((resolve) => {
+    page.on("websocket", (ws) => {
+      if (new URL(ws.url()).host !== stubHost) return;
+      ws.on("framereceived", (frame) => { if (String(frame.payload).includes('"state":"fresh"')) resolve(); });
+    });
+  });
+  await page.goto(SEARCH_PATH);
+  await fresh;
 }
 
 const group = (panel: Locator, title: string) => panel.getByRole("group", { name: title });
@@ -163,6 +182,14 @@ test("desktop: Escape closes the panel", async (t) => {
   assert.equal(await desk.field.getAttribute("aria-expanded"), "false");
 });
 
+test("desktop: the rail's Search focuses the field and opens the panel", async (t) => {
+  const desk = await openDesk(t);
+  if (!desk) return;
+  await desk.page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search" }).click();
+  await desk.panel.waitFor();
+  assert.equal(await desk.field.evaluate((el) => el === document.activeElement), true, "the field has focus");
+});
+
 test("desktop: an opened coin is under Recent after a reload", async (t) => {
   const desk = await openDesk(t);
   if (!desk) return;
@@ -172,8 +199,7 @@ test("desktop: an opened coin is under Recent after a reload", async (t) => {
   await desk.page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
   const stored = await desk.page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]") as { name: string }[], PICKS_KEY);
   assert.equal(stored[0]?.name, "Stone Cut");
-  await desk.page.goto(SEARCH_PATH);
-  await desk.field.waitFor();
+  await reloadLive(desk.page);
   await desk.page.keyboard.press("/");
   await group(desk.panel, "Recent").waitFor();
   assert.match(await options(group(desk.panel, "Recent")).first().innerText(), /Stone Cut/);

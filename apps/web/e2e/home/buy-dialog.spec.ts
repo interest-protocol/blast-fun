@@ -13,10 +13,18 @@ import { openHome } from "../lib/home.ts";
 
 async function buyThroughDialog(t: TestContext, symbol: string): Promise<void> {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
+  // STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
+  // It answers "unavailable" here, and the dialog quotes from the backend as it does when the aggregator is down.
+  let aggregator = 0;
+  await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => {
+    aggregator += 1;
+    return route.fulfill({ status: 503, body: "" });
+  });
   await home.row(symbol).waitFor();
-  await home.row(symbol).hover();
   const bolt = home.buyButton(symbol);
   await bolt.waitFor();
+  // The bolt takes the pointer only while its row is hovered: put the pointer on the bolt's own spot first.
+  await bolt.hover({ force: true });
   await bolt.click({ modifiers: ["Shift"] });
 
   const dialog = home.page.getByRole("dialog", { name: new RegExp(`Buy ${symbol}`) });
@@ -27,8 +35,8 @@ async function buyThroughDialog(t: TestContext, symbol: string): Promise<void> {
     await buy.elementHandle(),
     { timeout: 15_000 },
   );
-  const line = await dialog.innerText();
-  assert.match(line, new RegExp(`at least [\\d.,]+[KMB]? ${symbol}`), "the get line shows a quote");
+  // The get line shows a quote once the balance and the quote are both in.
+  await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${symbol}`)).waitFor({ timeout: 15_000 });
 
   const before = home.wallet.requests().length;
   await buy.click();
@@ -38,19 +46,31 @@ async function buyThroughDialog(t: TestContext, symbol: string): Promise<void> {
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
   assert.equal(home.wallet.requests().length - before, 1, "one signing request");
-  process.stderr.write(`buy-dialog ${symbol}: ${JSON.stringify(home.net.relayed)}\n`);
+  process.stderr.write(`buy-dialog ${symbol}: aggregator ${aggregator}, relayed ${JSON.stringify(home.net.relayed)}\n`);
 }
 
-const TRIGGER = "TRIGGER: DesktopHome does not mount <SwapHost /> or call openBuy on Shift+click / Shift+Enter of the ⚡ pill yet";
-
 test("desktop: a bonding coin buys on its curve", {
-  todo: "FULLNODE: the curve read (launch object and balances) and the adapter's build and simulate go to the Sui node over gRPC, which the loopback-only harness does not serve; also " + TRIGGER,
+  todo: "FULLNODE: the curve read (launch object and balances) and the adapter's build and simulate go to the Sui node over gRPC, which the loopback-only harness does not serve",
 });
 
-test("desktop: a graduated coin buys on the swap", { todo: TRIGGER }, async (t) => {
+test("desktop: a graduated coin buys on the swap", async (t) => {
   await buyThroughDialog(t, "AUG");
 });
 
+test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
+  await home.row("AUG").waitFor();
+  await home.row("AUG").hover();
+  const bolt = home.buyButton("AUG");
+  await bolt.waitFor();
+  await bolt.focus();
+  await home.page.keyboard.press("Shift+Enter");
+  const dialog = home.page.getByRole("dialog", { name: /Buy AUG/ });
+  await dialog.waitFor({ timeout: 15_000 });
+  assert.equal(home.wallet.requests().length, 0, "the dialog asks nothing of the wallet until Buy");
+});
+
 test("desktop: a presale coin with a pool buys on the swap", {
-  todo: "STUB: the stub board has no presale coin with a pool (every coin has presale_id null); also " + TRIGGER,
+  todo: "STUB: the stub board has no presale coin with a pool (every coin has presale_id null)",
 });
