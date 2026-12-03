@@ -26,11 +26,16 @@ const CONNECTION_FAILURE_NAMES = new Map([
 /**
  * Names a pg driver error where it enters our code, so `errorLabel` reports
  * `PgQueryReadTimeout` instead of `Error`. Its class and message are kept.
+ * It never throws, so callers may use it on cleanup paths.
  */
 export function nameDriverError<E>(error: E): E {
-  if (error instanceof Error && error.name === "Error") {
-    const name = CONNECTION_FAILURE_NAMES.get(error.message);
-    if (name) error.name = name;
+  try {
+    if (error instanceof Error && error.name === "Error") {
+      const name = CONNECTION_FAILURE_NAMES.get(error.message);
+      if (name) error.name = name;
+    }
+  } catch {
+    // Naming is diagnostic only: it must never stop ROLLBACK or a client release.
   }
   return error;
 }
