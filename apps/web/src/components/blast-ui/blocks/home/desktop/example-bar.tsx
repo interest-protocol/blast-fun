@@ -4,10 +4,13 @@
  * Client wrappers for the desktop Home bar examples (header, rail, dock): they hold the open
  * menus and pass the callbacks a server-rendered example cannot, and replay sample buys.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
+import { DocsIcon } from "./desktop-icons.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy, type DesktopWallet } from "./DesktopHeader.tsx";
+import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
 import styles from "./example-home.module.css";
 
 /** The board's account menu, top to bottom; Log out follows the line. */
@@ -70,6 +73,34 @@ export function HeaderExample({ buy = BOARD_BUY, wallet = BOARD_WALLET, signedOu
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
         }} />
+    </div>
+  );
+}
+
+/** The board's rail: Home (here), Swap S, Search; More holds Vesting and Docs. */
+const RAIL_ITEMS: readonly DesktopRailItem[] = [
+  { id: "home", label: "Home", icon: <HomeIcon />, href: "#home" },
+  { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: "S", onPress: () => undefined },
+  { id: "search", label: "Search", icon: <SearchIcon />, href: "#search" },
+];
+const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
+  [{ label: "Vesting", href: "#vesting", icon: <VestingIcon /> }],
+  [{ label: "Docs", href: "#docs", icon: <DocsIcon />, external: true }],
+];
+
+export function RailExample({ active = "home", moreOpen = false, signedOut = false }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean }>) {
+  const [more, setMore] = useState(moreOpen);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const page = useRef<HTMLDivElement>(null);
+  // The frame picks the theme; the button names the one showing, as the board does.
+  useEffect(() => {
+    if (page.current?.closest("[data-theme]")?.getAttribute("data-theme") === "light") setTheme("light");
+  }, []);
+  return (
+    <div className={styles.railPage} ref={page}>
+      <DesktopRail active={active} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
+        moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
+        theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>
   );
 }
