@@ -131,12 +131,3 @@ export function RowChevron() {
     </svg>
   );
 }
-
-/** The Known dev box's check, inside its hidden `<i>`. */
-export function BoxCheck() {
-  return (
-    <svg {...line} strokeWidth="2.6">
-      <path d="m5 12.5 4.5 4.5L19 7.5" />
-    </svg>
-  );
-}

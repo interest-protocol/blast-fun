@@ -3,6 +3,7 @@
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 
+import { Delta } from "../../../kit/Delta.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
 import { IconButtonLink } from "../../../kit/IconButton.tsx";
 import { BellIcon } from "../../../kit/icons.tsx";
@@ -53,7 +54,7 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
       {wallet ? (
         <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
           <span className="mp-v">{wallet.value}</span>
-          {wallet.today ? <span className="k-delta mp-d" data-dir={wallet.today.dir}>{wallet.today.text}</span> : null}
+          {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
         </Button>
       ) : (
         // No signed-out header on the board: Sign in takes the wallet pill's place and size.

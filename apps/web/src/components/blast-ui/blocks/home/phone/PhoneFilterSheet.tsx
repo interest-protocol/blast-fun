@@ -3,11 +3,12 @@
 import { Button } from "@base-ui/react/button";
 import { useId } from "react";
 
+import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import type { LaneFilterGroup, LaneFilterOption } from "./home-filters.ts";
-import { BoxCheck, ListGlyph, RowChevron } from "./phone-icons.tsx";
+import { ListGlyph, RowChevron } from "./phone-icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
 import { PHONE_TAB_NAME, type PhoneHomeTab } from "./PhoneTabs.tsx";
 
@@ -84,9 +85,7 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
             </div>
           ))}
           {known ? (
-            <Button aria-checked={known.on} className="flt-ck" onClick={() => known.onChange(!known.on)} role="checkbox">
-              <i aria-hidden="true"><BoxCheck /></i>Known dev
-            </Button>
+            <Checkbox checked={known.on} onCheckedChange={known.onChange}>Known dev</Checkbox>
           ) : null}
           {verified ? (
             <div className="flt-ver">
