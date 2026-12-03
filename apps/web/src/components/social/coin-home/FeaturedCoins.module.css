@@ -1,4 +1,4 @@
-/* Home's two featured coins: one compact row per slide, the same height loading or loaded, so the lists below never move. */
+/* Home's featured coins: one compact card per coin, the same height loading or loaded, so the lists below never move. */
 /* The board's flex gap spaces the bar from what follows; the carousel's own bottom margin is not added to it. */
 .bar.bar { margin-bottom: 0; }
 .slide { position: relative; min-height: 5.5rem; border-radius: var(--r-md); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.875rem; padding: 1rem 1.25rem; }
@@ -11,7 +11,11 @@
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.875rem; }
 .figures { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mcap { font-family: var(--display); font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.moveLine { display: flex; align-items: baseline; gap: 0.3125rem; font-size: 0.875rem; }
 .change { font-size: 0.875rem; font-weight: 600; color: var(--ink-2); }
+/* "−4.08% 24h · $12K vol": the volume follows the move in the window's quiet ink. */
+.volume { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.change + .volume::before { content: "· "; }
 .window { color: var(--muted); font-weight: 400; }
 .up { color: var(--up); }
 .down { color: var(--down); }
@@ -37,6 +41,21 @@
   .name { display: none; }
   .symbol { font-size: 1.125rem; }
   .mcap { font-size: 1.25rem; }
+  /* The volume needs the width a phone card does not have; the move stays. */
+  .volume { display: none; }
 }
 /* A failed first read keeps the skeletons' height, so the lists below never move. */
 .failed.failed { min-height: 5.5rem; }
+
+/* A card with its volume line stays one row tall from 28rem. Where two fit side by side, every coin shows at once in
+   one row: two or three share it, one keeps a pair's width instead of stretching, and more than fit scroll, up to four
+   in view. Below that the row gives way to the rotating carousel, one card at a time. */
+.row { display: none; }
+@container (min-width: 56.75rem) {
+  .rotating { display: none; }
+  .row { --gap: 0.75rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(28rem, 1fr); gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .row::-webkit-scrollbar { display: none; }
+  .row > * { min-width: 0; scroll-snap-align: start; }
+  .row[data-single] { grid-auto-columns: calc((100% - var(--gap)) / 2); }
+  .row[data-many] { grid-auto-columns: max(28rem, (100% - 3 * var(--gap)) / 4); }
+}
