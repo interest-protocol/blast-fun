@@ -1,0 +1,348 @@
+"use client";
+
+/*
+ * Home on a desktop (761 px and wider): the board's page. The rail, the header with the latest buy,
+ * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
+ * Trending, Following or Posts), and the dock with your portfolio and the ⚡ amount. Every control
+ * runs on what the phone Home and the shell already read; nothing here polls.
+ */
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
+import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
+import { HomeIcon, SearchIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
+import { DocsIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
+import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
+import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
+import { DesktopFilterPopover, DesktopSearch, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
+import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { DEFAULT_HOTKEYS, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { compactFigure } from "#web/lib/market-format.ts";
+import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+
+import { FeedList } from "../../FeedList";
+import { HOME_FEED_ENDPOINT } from "../../feed-client";
+import { useSoundSwitch } from "../../settings/use-sound-switch";
+import { useShellPortfolioContext } from "../../shell-portfolio-context";
+import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import { encodeTradeAction } from "../../coins/swap-model";
+import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "../app-home-model";
+import { tickerBuy, type TrendingWindow } from "../phone-home-model";
+import { useHomeBoard } from "../use-home-board";
+import type { HomeController } from "../use-home-controller";
+import { useQuickBuy } from "../use-quick-buy";
+import { desktopBuyOf, dockFigures, hotkeyTarget, moveTab, portfolioCoinOf } from "./desktop-home-model";
+import { DEFAULT_DESKTOP_PREFS, keysFrom, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
+import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext } from "./DesktopHomeLists";
+import { usePayBalances } from "./use-desktop-rows";
+import styles from "./DesktopHome.module.css";
+
+/** One-press amounts in each pay coin, the phone sheet's (QuickBuy.tsx keeps its own copy private). */
+const PRESETS: Readonly<Record<QuickPay, readonly string[]>> = { sui: ["1", "2", "5", "10"], usdc: ["5", "10", "25", "50"] };
+const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
+const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
+const slippageText = (bps: number) => String(bps / 100);
+
+const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
+  [{ label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> }],
+  [{ label: "Docs", href: SITE_DOCS_URL, icon: <DocsIcon />, external: true }],
+];
+
+type DockPopover = "quick-buy" | "sound" | "hotkeys";
+
+export type DesktopHomeProps = Readonly<{
+  home: HomeController;
+  initial: AppHomeRead | null;
+  /** The display clock's start (the server time on first paint). */
+  nowMs: number;
+  trading: boolean;
+  /** False until the width is known to be a desktop's: the lane stream waits for it. */
+  live: boolean;
+}>;
+
+/** Typing in a field, or a dialog over the page: Home's keys stay quiet. */
+function keysQuiet(target: EventTarget | null): boolean {
+  if (document.querySelector('dialog[open], [aria-modal="true"]')) return true;
+  return target instanceof HTMLElement && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable);
+}
+
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming }: DesktopHomeProps) {
+  const nowMs = useNow(serverNowMs, 30_000);
+  const router = useRouter();
+  const run = useShellActions();
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const dark = useIsDark();
+  const soundOn = useSoundEnabled();
+  const setSound = useSoundSwitch();
+  const { keys, tabs } = useDesktopPrefs();
+  const { tap, runner } = useQuickBuy(home);
+  const balances = usePayBalances();
+
+  const tab: DesktopHomeTab = home.tab;
+  const launches = tab === "launches";
+  // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
+  const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
+  const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
+  const { read, board, live, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, followed, viewed: viewed.rows });
+  const onViewed = useCallback((rows: readonly string[]) => {
+    const key = rows.join(",");
+    setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
+  }, []);
+
+  const [timeframe, setTimeframe] = useState<TrendingWindow>("1h");
+  const [verified, setVerified] = useState(false);
+  const [query, setQuery] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [feedback, setFeedback] = useState(false);
+
+  const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
+  const openSearch = () => {
+    // The sheet returns focus where it opened; off the field, so closing it does not reopen it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    run("openSearch");
+  };
+  const quick = home.quick;
+  const pay = (next: QuickPay) => home.setQuick({ ...quick, pay: next, amount: next === quick.pay ? quick.amount : DEFAULT_QUICK_AMOUNT[next] });
+  const viewable = tab === "launches" || tab === "trending";
+  const dockAccount = useDockAccount(sheetOpen, setSheetOpen, balances);
+  const figures = dockAccount?.portfolio ?? null;
+  const announce = useHomeKeys({
+    keys, home, pay, viewable, sheet: figures !== null, setSheetOpen,
+    onHelp: () => setDockOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
+  });
+
+  const keyChange = (changed: DesktopHomeTab, key: string) => {
+    const next = setHotkey(keys, `t:${changed}`, key);
+    if ("why" in next) return next.why;
+    saveDesktopPrefs({ keys: next.keys });
+    return null;
+  };
+  const ordered = tabs.some((each, index) => each !== DESKTOP_TAB_ORDER[index]);
+
+  const railItems: readonly DesktopRailItem[] = [
+    { id: "home", label: "Home", icon: <HomeIcon />, href: HOME_PATH },
+    { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => run("openTrade") },
+    { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: openSearch },
+  ];
+  const account: readonly DesktopAccountItem[] = [
+    ...(viewer.callsign ? [{ label: "Profile", href: profilePath(viewer.callsign), icon: <ProfileIcon /> }] : []),
+    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
+    { label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> },
+    { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
+  ];
+  const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
+
+  const ctx: DesktopListContext = { home, nowMs, trading, balances, tap: (buy, coin) => tap(buy, coin) };
+  return <div className={styles.page} data-desktop-home="">
+    <div className={styles.kit} data-kit="">
+      <KitDefs />
+      <DesktopRail
+        active="home" blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
+        onFeedback={() => setFeedback(true)} onMoreOpenChange={setMoreOpen} profileHref={viewer.callsign ? profilePath(viewer.callsign) : null}
+        theme={{ current: dark ? "dark" : "light", onToggle: () => applyTheme(dark ? "light" : "dark", document.activeElement) }}
+      />
+    </div>
+    <div className={styles.column}>
+      <div className={styles.kit} data-kit="">
+        <DesktopHeader
+          buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          account={viewer.signedIn ? { menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
+        />
+      </div>
+      <main className={`gut ${styles.gut}`}>
+        <h1 className="vh">Home</h1>
+        <section aria-label="Lists" className={styles.lists}>
+          <div className={styles.kit} data-kit="">
+            <DesktopTabs
+              filters={tab === "trending" || tab === "following"
+                ? <TabFilters home={home} onOpenChange={setFiltersOpen} onVerified={setVerified} open={filtersOpen} tab={tab} verified={verified} />
+                : undefined}
+              keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs}
+              view={viewable ? home.view : null} viewKey={keys.actions.view}
+              search={<DesktopSearch hotkey={keys.actions.search} onOpenChange={(open) => { if (open) openSearch(); }} onQueryChange={setQuery} open={false} query={query} />}
+              order={{
+                onMove: (moved, to) => saveDesktopPrefs({ tabs: moveTab(tabs, moved, to) }),
+                onKeyChange: keyChange,
+                // A tab key an action took meanwhile clashes: then every key goes back to the board's.
+                onReset: () => saveDesktopPrefs({ tabs: DEFAULT_DESKTOP_PREFS.tabs, keys: keysFrom({ ...keys, tabs: DEFAULT_HOTKEYS.tabs }) }),
+                changed: ordered || hotkeysChanged({ actions: DEFAULT_HOTKEYS.actions, tabs: keys.tabs }),
+                open: orderOpen,
+                onOpenChange: setOrderOpen,
+              }}
+            />
+          </div>
+          <div className={styles.body}>
+            <span className="vh" ref={announcement} role="status" />
+            {tab === "posts"
+              // Posts is a pre-kit list: it stays out of `data-kit`, whose resets would restyle it.
+              ? <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
+              : <div className={styles.kit} data-kit="">
+                {tab === "launches" ? <LaunchesPanel {...ctx} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} view={home.view} />
+                  : tab === "trending" ? <TrendingPanel {...ctx} onWindow={setTimeframe} view={home.view} window={timeframe} />
+                    : <FollowingPanel {...ctx} onSignIn={signIn} verified={verified} />}
+              </div>}
+          </div>
+        </section>
+      </main>
+      <div className={styles.kit} data-kit="">
+        <DesktopDock
+          account={dockAccount}
+          announce={announce}
+          hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), ...popover("hotkeys") }}
+          links={{ x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
+          onPay={(coin) => pay(coin === "SUI" ? "sui" : "usdc")}
+          onSwap={() => run("openTrade")}
+          pay={PAY_COIN[quick.pay]}
+          quickBuy={{
+            amount: quick.amount || null, presets: PRESETS[quick.pay], onAmount: (amount) => home.setQuick({ ...quick, amount }),
+            slippage: slippageText(quick.slippageBps), slippages: SLIPPAGE_CHOICES.map(slippageText),
+            onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
+          }}
+          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }}
+        />
+      </div>
+    </div>
+    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
+    {runner}
+  </div>;
+}
+
+type HomeKeysInput = Readonly<{
+  keys: HomeHotkeys;
+  home: HomeController;
+  pay: (next: QuickPay) => void;
+  /** The open tab has the list and grid switch. */
+  viewable: boolean;
+  /** Signed in with a portfolio: its key opens the sheet. */
+  sheet: boolean;
+  setSheetOpen: (open: (now: boolean) => boolean) => void;
+  onHelp: () => void;
+}>;
+
+/**
+ * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
+ * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
+ * Returns what the last key did, for the dock to read out.
+ */
+function useHomeKeys({ keys, home, pay, viewable, sheet, setSheetOpen, onHelp }: HomeKeysInput): string {
+  const router = useRouter();
+  const run = useShellActions();
+  const soundOn = useSoundEnabled();
+  const setSound = useSoundSwitch();
+  const [said, setSaid] = useState("");
+  const act = (action: HomeAction): string | null => {
+    switch (action) {
+      case "launch": router.push(LAUNCH_PATH); return "Launch";
+      case "swap": run("openTrade"); return "Swap";
+      case "portfolio":
+        if (!sheet) return null;
+        setSheetOpen((open) => !open);
+        return "Portfolio";
+      case "sound": setSound(!soundOn); return soundOn ? "Sound off" : "Sound on";
+      case "pay": {
+        const next = home.quick.pay === "sui" ? "usdc" : "sui";
+        pay(next);
+        return `Pay with ${PAY_COIN[next]}`;
+      }
+      case "view":
+        if (!viewable) return null;
+        home.setView(home.view === "list" ? "grid" : "list");
+        return home.view === "list" ? "Grid" : "List";
+      case "help": onHelp(); return "Hotkeys";
+      default: return null;
+    }
+  };
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const target = hotkeyTarget(event, keys, keysQuiet(event.target));
+    if (!target) return;
+    if (target.kind === "tab") home.openTab(target.tab);
+    const done = target.kind === "tab" ? DESKTOP_TAB_NAME[target.tab] : act(target.action);
+    if (done === null) return;
+    event.preventDefault();
+    setSaid(done);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, []);
+  return said;
+}
+
+/**
+ * The dock's account side, signed in once the portfolio read lands: the total and today's move, your
+ * coins (Sell and Buy open the trade sheet on that coin, or its page), the money actions and each pay
+ * coin's balance. Null signed out or before the figures are known.
+ */
+function useDockAccount(open: boolean, onOpenChange: (open: boolean) => void, balances: Readonly<Record<QuickPay, string>> | null): DesktopDockProps["account"] {
+  const router = useRouter();
+  const run = useShellActions();
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const { state, portfolio } = useShellPortfolioContext();
+  const { amountsHidden } = useShellPrefs();
+  const figures = viewer.signedIn ? dockFigures(state, amountsHidden) : null;
+  if (!figures) return null;
+  const trade = (side: "buy" | "sell", key: string) => {
+    const coin = portfolio?.coins?.find((held) => held.coin_type === key);
+    if (!coin) return;
+    const opened = typeof coin.decimals === "number" && run("openTrade", encodeTradeAction({
+      side,
+      coin: { coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null },
+    }));
+    if (!opened) router.push(coinPagePath(coin.coin_type));
+  };
+  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "0";
+  return {
+    portfolio: {
+      ...figures,
+      coins: portfolio?.coins ? portfolio.coins.map((coin) => portfolioCoinOf(coin, amountsHidden)) : null,
+      profileHref: viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref,
+      onDeposit: () => run("openDeposit"),
+      onWithdraw: () => run("openWithdraw"),
+      onBridge: () => run("openBridge"),
+      onSell: (key) => trade("sell", key),
+      onBuy: (key) => trade("buy", key),
+      open,
+      onOpenChange,
+    },
+    balances: { SUI: balance("sui"), USDC: balance("usdc") },
+  };
+}
+
+type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
+
+/**
+ * The tabs row's Filters: Trending's sort, Following's Verified. Their market cap, volume and
+ * liquidity ranges stay out until the Home read can apply them.
+ */
+function TabFilters({ tab, home, verified, onVerified, open, onOpenChange }: Readonly<{
+  tab: "trending" | "following";
+  home: HomeController;
+  verified: boolean;
+  onVerified: (on: boolean) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}>) {
+  const shared = { onOpenChange, onRangeChange: () => undefined, open, ranges: [], values: {} } as const;
+  if (tab === "following") return <DesktopFilterPopover {...shared} onReset={() => onVerified(false)} onVerifiedOnlyChange={onVerified} verifiedOnly={verified} />;
+  const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
+  return <DesktopFilterPopover<TrendingSortValue> {...shared} onReset={() => home.setSort("trending")} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
+}
