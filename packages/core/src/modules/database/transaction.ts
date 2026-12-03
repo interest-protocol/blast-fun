@@ -343,6 +343,7 @@ async function runOnce<Result>(
     return result;
   } catch (error) {
     // Drizzle wraps the pg error; name the driver error at the bottom of the chain.
+    nameDriverError(error);
     nameDriverError(databaseErrorCause(error));
     try {
       if (!signal?.aborted) await client.query("ROLLBACK");
