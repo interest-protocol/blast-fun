@@ -35,6 +35,9 @@ export const NEW_LANE: readonly DesktopCoin[] = [
   coin("PLANET", "Little Planet", { progress: 13, priceUsd: "0.0000049", marketCap: "$4.9K", change: { text: "+2.3%", dir: "up" }, age: "38m", links: { x: "#x-planet", web: "#web-planet" } }),
   coin("RAD", "Radial", { progress: 32, priceUsd: "0.0000126", marketCap: "$12.6K", change: { text: "−1.8%", dir: "down" }, age: "2h", links: { x: "#x-rad", web: "#web-rad" }, hot: true }),
   coin("EMBER", "Ember", { progress: 16.6, priceUsd: "0.0000091", marketCap: "$9.1K", change: { text: "+2.0%", dir: "up" }, age: "5h", links: { x: "#x-ember", web: "#web-ember", telegram: "#tg-ember" }, verified: true }),
+  coin("FERN", "Fern", { progress: 12.7, priceUsd: "0.0000071", marketCap: "$7.1K", change: { text: "+14.6%", dir: "up" }, age: "6h", links: { x: "#x-fern", web: "#web-fern", telegram: "#tg-fern" } }),
+  coin("QUILL", "Quill", { progress: 31.9, priceUsd: "0.0000171", marketCap: "$17.1K", change: { text: "+11.8%", dir: "up" }, age: "7h", links: { x: "#x-quill", web: "#web-quill" }, hot: true }),
+  coin("TIDE", "Tide", { progress: 24.5, priceUsd: "0.0000133", marketCap: "$13.3K", change: { text: "−5.9%", dir: "down" }, age: "8h", links: { x: "#x-tide", web: "#web-tide", telegram: "#tg-tide" }, hot: true }),
 ];
 
 /** The Graduating lane's first rows. */

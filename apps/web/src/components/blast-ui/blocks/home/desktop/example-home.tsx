@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
+import { DesktopLane, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import styles from "./example-home.module.css";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
 
@@ -66,5 +67,35 @@ export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
     <LaneFrame>
       <DesktopCoinRow coin={live} lane="new" pop={pop} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => undefined} />
     </LaneFrame>
+  );
+}
+
+/** A lane with its rows, filters held here, buying on press like `RowsExample`. */
+export function LaneExample({ lane, title, coins, initialFilter = {}, open = false, loading = false, arrival }: Readonly<{
+  lane: DesktopLaneKey;
+  title: string;
+  coins: readonly DesktopCoin[];
+  initialFilter?: DesktopLaneFilter;
+  open?: boolean;
+  loading?: boolean;
+  arrival?: number;
+}>) {
+  const [filter, setFilter] = useState<DesktopLaneFilter>(initialFilter);
+  const [filtersOpen, setFiltersOpen] = useState(open);
+  const [buying, setBuying] = useState<string | undefined>();
+  return (
+    <div className={styles.lane}>
+      <KitDefs />
+      <DesktopLane arrival={arrival} filter={filter} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
+        onFilterChange={setFilter} onFiltersOpenChange={setFiltersOpen}>
+        {coins.map((coin) => (
+          <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}
+            onQuickBuy={(picked) => {
+              setBuying(picked.key);
+              setTimeout(() => setBuying(undefined), 1200);
+            }} />
+        ))}
+      </DesktopLane>
+    </div>
   );
 }
