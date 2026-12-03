@@ -54,7 +54,7 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup>
-        <KitSheetHeader title={<span>Filters</span>} />
+        <KitSheetHeader title="Filters" />
         <div className={styles.body}>
           {onTabs ? (
             <Button aria-haspopup="dialog" className="tb-open" onClick={onTabs}>

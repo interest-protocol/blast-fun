@@ -43,11 +43,11 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
     <div className="lg-cw" ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
-          <span className="lg-l"><span>{[...coin.symbol][0] ?? ""}</span></span>
+          <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
           {coin.spark && coin.spark.length > 1 ? <Sparkline form="image" values={coin.spark} /> : null}
         </span>
         <span className="lg-nm k-name">
-          <span><span>{coin.name}</span></span>
+          <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
         <span className="lg-sub">

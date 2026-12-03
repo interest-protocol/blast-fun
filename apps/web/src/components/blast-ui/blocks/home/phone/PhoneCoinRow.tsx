@@ -77,14 +77,14 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
       <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       <span className="k-row-main">
         <span className="lr-l1">
-          <span className="lr-tk"><span>{coin.symbol}</span><span className="vh">, <span>{coin.name}</span></span></span>
+          <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
           {coin.priceUsd ? <Price form="phone" usd={coin.priceUsd} /> : null}
           <Links links={coin.links} />
-          {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
+          {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
       </span>
       <span className="num lr-end">
@@ -105,11 +105,11 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
       <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       <span className="k-row-main">
         <span className="k-row-title k-name">
-          <span><span>{coin.name}</span></span>
+          <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
         <span className="k-row-sub">
-          <span className="lr-tk"><span>{coin.symbol}</span></span>
+          <span className="lr-tk">{coin.symbol}</span>
           {coin.spark && coin.spark.length > 1 ? <Sparkline form="sub" values={coin.spark} /> : null}
         </span>
       </span>
@@ -119,7 +119,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
           <span className="lr-mc">
             <span className="vh">Market cap </span>
             <span aria-hidden="true">{marketCap}</span>
-            <span className="vh"><span>{coin.marketCap}</span></span>
+            <span className="vh">{coin.marketCap}</span>
           </span>
         ) : null}
         {change}

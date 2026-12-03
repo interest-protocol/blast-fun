@@ -49,10 +49,10 @@ export function PhoneProfileMenu({ profileHref, quickBuy, onQuickBuy, open, onOp
               <MenuBolt />
               <span className="t">Quick buy</span>
               <span className="v">
-                <span className="n num"><span>{quickBuy.amount}</span></span>
+                <span className="n num">{quickBuy.amount}</span>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a 16 px local coin mark, as the board draws it */}
                 <img alt="" src={PAY_COIN_ICON[quickBuy.coin]} />
-                <span><span>{quickBuy.coin}</span></span>
+                <span>{quickBuy.coin}</span>
               </span>
             </Menu.Item>
           </Menu.Popup>

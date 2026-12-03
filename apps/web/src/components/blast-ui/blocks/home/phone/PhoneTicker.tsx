@@ -77,11 +77,11 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
   return (
     <span aria-hidden="true" className={className}>
       <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} />
-      <span className="tk-who"><span>{buy.who.name}</span></span>
-      <span><span>{buy.verb}</span></span>
-      <b className="num tk-amt"><span>{`+${paid(buy)}`}</span></b>
+      <span className="tk-who">{buy.who.name}</span>
+      <span>{buy.verb}</span>
+      <b className="num tk-amt">{`+${paid(buy)}`}</b>
       <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
-      <b><span>{buy.coin.symbol}</span></b>
+      <b>{buy.coin.symbol}</b>
     </span>
   );
 }
