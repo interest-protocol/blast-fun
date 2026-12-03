@@ -26,13 +26,12 @@ import { DesktopFilterPopover, HOME_RANGES, trendingRanges, TRENDING_SORTS } fro
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { DEFAULT_HOTKEYS, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
-import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
@@ -43,8 +42,7 @@ import { tickerBuy, type TrendingWindow } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { focusHomeSearch, HomeSearch, isHomeSearchOpen } from "../search";
-import { SwapHost, useSwap, type SwapTradeEnd } from "../swap";
-import { isBaseCoin } from "../swap/swap-dialog-model";
+import { SwapHost, useSwap } from "../swap";
 import { useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
@@ -140,7 +138,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   });
   const dockAccount = useDockAccount(portfolio.desktop, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
-  const celebrate = useCelebrate();
+  const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
   // A short or unset amount opens the dock's amount with the board's toast (the ⚡ and the portfolio's bolts).
   useShellAction("openQuickBuy", () => {
@@ -266,7 +264,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </div>
     </div>
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
-    <SwapHost {...swap.host} markets={markets} onTraded={celebrate} />
+    <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <WalletHost frame="desktop" />
     {runner}
     {portfolio.runner}
@@ -343,23 +341,11 @@ function useDockAccount(portfolio: Portfolio["desktop"], balances: Readonly<Reco
 }
 
 /**
- * A filled swap, as the board ends its buy: the footer toast ("Bought STONE for 10 SUI", View opens the
- * coin) and the portfolio read once more, so the dock's total takes the trade.
+ * A filled swap reads the portfolio once more, so the dock's total takes the trade. The trade path
+ * already toasts the fill (as quick buy and Sell do), so there is no second toast here.
  */
-function useCelebrate(): (end: SwapTradeEnd) => void {
-  const { refresh } = useShellPortfolioContext();
-  return useCallback((end: SwapTradeEnd) => {
-    refresh();
-    const { inCoin, outCoin } = end;
-    const selling = isBaseCoin(outCoin.coinType) && !isBaseCoin(inCoin.coinType);
-    const coin = selling ? inCoin : outCoin;
-    const paid = end.ask ? compactFigure(end.ask.quote.amount_in, inCoin.decimals) : null;
-    kitToast({
-      text: <>{selling ? "Sold" : "Bought"} <KitToastStrong>{coin.symbol}</KitToastStrong>{paid && !selling ? ` for ${paid} ${inCoin.symbol}` : ""}</>,
-      num: true,
-      action: { label: "View", href: coinPagePath(coin.coinType) },
-    }, { id: "swap-traded" });
-  }, [refresh]);
+function useTradedRefresh(): () => void {
+  return useShellPortfolioContext().refresh;
 }
 
 type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
