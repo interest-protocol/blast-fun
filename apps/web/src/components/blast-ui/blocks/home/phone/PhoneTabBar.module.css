@@ -10,7 +10,7 @@
   bottom: 12px;
   height: 60px;
   padding: 6px;
-  border-radius: 22px;
+  border-radius: var(--rd-l, 12px);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
@@ -18,7 +18,7 @@
 
 [data-blast-ui] .tab.tab {
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--rd-m, 8px);
   display: flex;
   align-items: center;
   justify-content: center;
