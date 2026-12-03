@@ -209,14 +209,15 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // Closed before the answer: the held Enter is dropped, and reopening opens nothing.
-  await typeTerm(desk, "stone cut");
+  await typeTerm(desk, "sto");
   await desk.page.keyboard.press("Enter");
   await desk.page.keyboard.press("Escape");
   await desk.panel.waitFor({ state: "detached" });
   release();
   await desk.field.click();
-  await group(desk.panel, "Coins").waitFor();
-  await wait(1_000);
+  // People come only from the answer: once they show, a held Enter would have fired.
+  await group(desk.panel, "People").waitFor();
+  await wait(500);
   assert.doesNotMatch(desk.page.url(), /\/coin\//, "no row opened on its own");
 
   // Held open: Enter waits for the answer, then opens the top match.

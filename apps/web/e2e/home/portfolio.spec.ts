@@ -154,6 +154,25 @@ test("desktop: Sell $X sends one signing request for that coin and amount, goes 
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
+test("desktop: a second 50% right after the first sells half of what is left", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
+  await openSheet(home.page);
+  const row = holding(home.page, "AUG");
+  for (const turn of [1, 2]) {
+    await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
+    await row.getByRole("radio", { name: "50%" }).click();
+    await row.locator(".pf-go").click();
+    await assertEventually(() => quotes.length >= turn, `sale ${turn}'s quote`);
+    await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await assertEventually(async () => (await row.locator(".pf-go").count()) === 0, `sale ${turn} closes the row`, 15_000);
+  }
+  const asked = quotes.map((quote) => (quote.postDataJSON() as { amount_in: string }).amount_in);
+  // 300,000 AUG held: half, then half of the 150,000 left, whether or not the balance read has moved yet.
+  assert.deepEqual(asked, [String(150_000n * 10n ** 9n), String(75_000n * 10n ** 9n)]);
+});
+
 test("desktop: a refused signature shows the error toast and keeps the row", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);

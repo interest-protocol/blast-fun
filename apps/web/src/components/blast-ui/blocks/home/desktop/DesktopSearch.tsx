@@ -91,8 +91,8 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
             if (!open) onOpenChange(true);
           }}
           onKeyDown={(event) => {
-            // During composition Escape only cancels the composition.
-            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            // During composition Escape only cancels the composition (Safari flags it with keyCode 229 only).
+            if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault();
               onOpenChange(false);
               const back = from.current;

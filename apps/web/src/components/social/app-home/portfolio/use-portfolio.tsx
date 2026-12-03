@@ -133,6 +133,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
+  const forgetSpent = useCallback((key: string) => setSpent((current) => {
+    const kept = new Map(current);
+    kept.delete(key);
+    return kept;
+  }), []);
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -151,13 +156,15 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 
   /** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
-  const planOf = async (coin: PortfolioCoin): Promise<SellPlan> => {
+  const planOf = async (coin: PortfolioCoin, fresh = false): Promise<SellPlan> => {
     const row = boardCoin(board?.board, coin.coin_type, coinKey);
     if (row) return boardPlan(row, nowMs, coinKey);
     if (coin.presale_id) return { route: "sheet" };
-    const launchId = await client.fetchQuery(curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }));
+    // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
+    const stale = fresh ? { staleTime: 0 } : {};
+    const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
     if (!launchId) return { route: "swap" };
-    const pool = await client.fetchQuery(curvePoolQuery(launchId));
+    const pool = await client.fetchQuery({ ...curvePoolQuery(launchId), ...stale });
     const out = payOfQuote(pool.quoteType, coinKey);
     return out ? { route: "curve", launchId, out } : { route: "sheet" };
   };
@@ -191,7 +198,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     replan.current = (key) => {
       const coin = held(key);
       if (!coin || boardCoin(board?.board, coin.coin_type, coinKey)) return;
-      void planOf(coin).then((plan) => setPlans((current) => new Map(current).set(key, plan)), () => undefined);
+      void planOf(coin, true).then((plan) => setPlans((current) => new Map(current).set(key, plan)), () => undefined);
     };
   });
 
@@ -222,6 +229,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     });
     if (outcome.kind === "failed") {
       replan.current(job.key);
+      // An earlier sale cut from this read may have failed too: the next sale goes by the read alone.
+      forgetSpent(job.key);
       kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
       return;
     }
@@ -232,8 +241,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
       return;
     }
-    // Only a landed sale is cut from the balance: one still pending may fail, and the next read settles it.
-    if (!outcome.sent) setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
+    // A pending sale is cut too, so 50% twice never sells it all; a failed sale or a newer read undoes the cut.
+    setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (outcome.toasted) return;
     kitToast({
@@ -243,7 +252,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       num: true,
       action: { label: "View", href: job.href },
     }, { id: `sell:${job.key}` });
-  }, [refresh, run, router, trade]);
+  }, [forgetSpent, refresh, run, router, trade]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -254,11 +263,17 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
     if (plan.route === "sheet") return openSheet(coin, "sell");
     const from = coin.balance;
-    const atoms = sellAtoms(unsold(from, spent.get(key)), pct);
-    if (atoms <= 0n) {
+    const left = unsold(from, spent.get(key));
+    if (left === "0") {
       kitToast({ text: <>All your <KitToastStrong>{coin.symbol}</KitToastStrong> is sold</> }, { id: `sell:${key}` });
+      // If a pending sale failed on chain, the cut would hold forever: drop it and read the balance again.
+      forgetSpent(key);
+      refresh();
       return;
     }
+    // A percentage of dust can floor to nothing: sell what is left.
+    const cut = sellAtoms(left, pct);
+    const atoms = cut > 0n ? cut : BigInt(left);
     next.current += 1;
     const job: SellJob = {
       id: next.current,
