@@ -63,7 +63,7 @@ import styles from "./bridge.module.css";
 
 type Approval = MayanBridgeOutTerms["approval"];
 type OutboundQuote = Readonly<{ approval: Approval; display?: MayanBridgeOutQuoteDisplay }>;
-type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
+export type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
 type FeeReview = Readonly<{ key: string; approval: Approval }>;
 const noToken = async () => null;
 const ZERO_ATOMS = 0n;
@@ -348,7 +348,7 @@ function useBridgeOutQuote({ chain, from, to, amount, sender, recipient, signedI
   return { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, refund, repriced, short, slippageBps, waitingForAmount };
 }
 
-function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
+export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
   const { chain } = chainChoice;
   const info = CHAINS[chain];
   const [from, setFrom] = useState<"SUI" | "USDC">("SUI");
@@ -493,9 +493,9 @@ function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }
   };
 }
 
-type BridgeOutView = ReturnType<typeof useBridgeOut>;
+export type BridgeOutView = ReturnType<typeof useBridgeOut>;
 
-function bridgeOutProgress({ transfer, pending, step, resolution, history }: BridgeOutView) {
+export function bridgeOutProgress({ transfer, pending, step, resolution, history }: BridgeOutView) {
   if (!transfer) return { inFlight: null, tracked: null };
   const { hash } = transfer;
   const sourceConfirmed = transfer.seenOnSource || (
@@ -670,7 +670,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   );
 }
 
-function bridgeOutReadyLine({ ask, balance, sender, wallet }: BridgeOutView): string | null {
+export function bridgeOutReadyLine({ ask, balance, sender, wallet }: BridgeOutView): string | null {
   if (wallet?.kind === "solana" && !wallet.signMessage) return "Use a Solana wallet that can sign messages.";
   if (!ask) return "Enter an amount.";
   if (!sender) return "Getting your Blast wallet ready…";

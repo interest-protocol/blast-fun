@@ -84,6 +84,36 @@ function BridgeRowView({ focusFallback, row, sdk, onArrived, now, hidden, transf
   hidden: boolean;
   transfer?: BridgeTransfer;
 }>) {
+  const { age, refundedTo, seenOnSource, state, toAmount } = useBridgeRowStatus({ row, sdk, onArrived, now });
+  const info = row.chain ? CHAINS[row.chain] : null;
+  const chain = info?.label ?? "another chain";
+  const sentText = displayAmount(row.fromAmount, row.fromSymbol);
+  const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
+  if (transfer && (state === "pending" || state === "done") && age < STATUS_GIVE_UP_MS) {
+    return <TrackedTransferRow focusFallback={focusFallback} hash={row.hash} hidden={hidden} received={toAmount} seenOnSource={seenOnSource} state={state} transfer={transfer} />;
+  }
+  return (
+    <li className={styles.row} data-state={state} hidden={hidden}>
+      <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
+      <div className={styles.rowText}>
+        <b><TickerText text={sentText} symbols={[row.fromSymbol]} /> {row.outbound ? "to" : "from"} {chain}</b>
+        <span role={state === "pending" ? undefined : "status"}>
+          {state === "failed"
+            ? <DiagnosticText message={diagnosticMessage("Bridge send failed.", { code: "bridge_send_failed" })} />
+            : <TickerText text={line} symbols={[row.toSymbol, "USDC"]} />}
+        </span>
+      </div>
+      <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
+    </li>
+  );
+}
+
+/**
+ * One bridge's live state: Mayan's status, read every 2 seconds while it is
+ * pending, the page is visible and the row is mounted, for at most 30 minutes.
+ * An arrival is announced once per hash across every screen that shows it.
+ */
+export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row: BridgeRow; sdk: BridgeSdk; onArrived: OnArrived; now: () => number }>) {
   const age = now() - Date.parse(row.at);
   const queryClient = useQueryClient();
   const statusKey = ["bridge", "status", row.hash] as const;
@@ -114,30 +144,11 @@ function BridgeRowView({ focusFallback, row, sdk, onArrived, now, hidden, transf
       announceBridgeArrival(queryClient, onArrived, row, toAmount);
     }
   }, [age, onArrived, queryClient, row, state, toAmount]);
-  const info = row.chain ? CHAINS[row.chain] : null;
-  const chain = info?.label ?? "another chain";
-  const sentText = displayAmount(row.fromAmount, row.fromSymbol);
+  const chain = row.chain ? CHAINS[row.chain].label : "another chain";
   // Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the recipient, not the coin sent.
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = row.outbound ? `as USDC on ${chain}` : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
-  const line = statusLine(state, refundedTo, toAmount, row.toSymbol, age >= STATUS_GIVE_UP_MS);
-  if (transfer && (state === "pending" || state === "done") && age < STATUS_GIVE_UP_MS) {
-    return <TrackedTransferRow focusFallback={focusFallback} hash={row.hash} hidden={hidden} received={toAmount} seenOnSource={status.data?.seenOnSource} state={state} transfer={transfer} />;
-  }
-  return (
-    <li className={styles.row} data-state={state} hidden={hidden}>
-      <span className={styles.rowLogo}><BridgeLogo size={24} src={info?.logo ?? null} /></span>
-      <div className={styles.rowText}>
-        <b><TickerText text={sentText} symbols={[row.fromSymbol]} /> {row.outbound ? "to" : "from"} {chain}</b>
-        <span role={state === "pending" ? undefined : "status"}>
-          {state === "failed"
-            ? <DiagnosticText message={diagnosticMessage("Bridge send failed.", { code: "bridge_send_failed" })} />
-            : <TickerText text={line} symbols={[row.toSymbol, "USDC"]} />}
-        </span>
-      </div>
-      <TransactionLink href={explorerLink(row.hash)} label="View on Mayan" />
-    </li>
-  );
+  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
 }
 
 function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{
@@ -158,7 +169,7 @@ function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSourc
   );
 }
 
-function statusLine(state: TransferState, refundedTo: string, toAmount: string | null | undefined, symbol: string, gaveUp: boolean): string {
+export function statusLine(state: TransferState, refundedTo: string, toAmount: string | null | undefined, symbol: string, gaveUp: boolean): string {
   const received = toAmount ? displayAmount(toAmount, symbol) : null;
   if (state === "done") return `Arrived · ${received ?? symbol}`;
   if (state === "refunded") return `Refunded ${refundedTo}`;

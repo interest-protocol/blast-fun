@@ -705,7 +705,12 @@ function FeeStep({ send }: Readonly<{ send: ReturnType<typeof useBridgeSend> }>)
   return <BridgeFeeSheet onBack={send.dismissFee} onClosed={() => send.clearFee(feeReview)} onSend={send.confirmFee} open={send.feeOpen} />;
 }
 
-export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onArrived, flipRef, onFlip, chainChoice, now = Date.now }: BridgeFormProps) {
+/**
+ * Everything the bridge-in card decides: the inputs, Mayan's quote, the
+ * source reads, the send and the one action. `BridgeForm` draws it; the V2
+ * Home wallet draws the same state with the board's markup.
+ */
+export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, chainChoice, now = Date.now }: BridgeFormProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const { selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken } = useBridgeInputs(chainChoice);
@@ -756,9 +761,26 @@ export function BridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, onA
     send.dismissFailed();
   };
   const source = wallets.sources[info.kind];
-  const noteId = `${id}-bridge-note`;
   const rows = mergeRows(send.sent, reads.history.data ?? []);
   const tracking = rows.some((row) => row.hash === send.transfer?.hash);
+  return {
+    id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, paused, wallet, solanaAddress, signature,
+    solanaPending, unconfirmed, amountError, atoms, reads, send, switchingNetwork, action, balance, balanceFailed, balanceLoading, error,
+    insufficient, message, pending, press, locked, inputsDisabled, changed, source, rows, tracking,
+  };
+}
+
+export type BridgeFormView = ReturnType<typeof useBridgeForm>;
+
+export function BridgeForm(props: BridgeFormProps) {
+  const { sdk, wallets, blastAddress, onArrived, flipRef, onFlip, chainChoice, now = Date.now } = props;
+  const {
+    id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, signature, amountError, reads, send,
+    switchingNetwork, action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending, press, locked, inputsDisabled,
+    changed, source, rows, tracking,
+  } = useBridgeForm(props);
+  const { chain, info, token } = selection;
+  const noteId = `${id}-bridge-note`;
   const footer = <BridgeFooter key="bridge-history" focusFallback={button} now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
 
   return (

@@ -173,6 +173,14 @@ function useSourceChoice<W extends Readonly<{ disconnect(): void | Promise<void>
  * runtime publishes, showing the skeleton until they arrive.
  */
 export default function BridgeCard(props: BridgeCardProps) {
+  const { source, failed } = useBridgeStartup();
+  // `BridgeScreen`'s boundary says the card could not load and offers a retry, which starts Privy again.
+  if (!source) return failed ? <BridgeStartupFailure /> : <BridgeLoading />;
+  return <BridgeReady {...props} source={source} />;
+}
+
+/** Starts Privy for Bridge and reads the source wallets it publishes; `source` is null until they arrive. */
+export function useBridgeStartup(): Readonly<{ source: PrivySourceWallets | null; failed: boolean }> {
   // WalletConnect QR and Coinbase only list once the picker is prepared; this also starts Privy.
   usePreparePrivyWalletPicker(true);
   const { load } = usePrivySession();
@@ -181,9 +189,7 @@ export default function BridgeCard(props: BridgeCardProps) {
   useEffect(() => {
     startPrivy(load).catch(() => setFailed(true));
   }, [load]);
-  // `BridgeScreen`'s boundary says the card could not load and offers a retry, which starts Privy again.
-  if (!source) return failed ? <BridgeStartupFailure /> : <BridgeLoading />;
-  return <BridgeReady {...props} source={source} />;
+  return { source: source ?? null, failed };
 }
 
 function BridgeStartupFailure(): never {
@@ -194,7 +200,19 @@ const subscribeOrigin = () => () => undefined;
 const noReverse = () => false;
 const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
 
-function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
+function BridgeReady(props: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
+  const { form, outgoing, reverse, onFlip } = useBridgeCard(props);
+  return outgoing && reverse
+    ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
+    : <BridgeForm {...form} onFlip={reverse ? onFlip : undefined} />;
+}
+
+/**
+ * The card's wiring once Privy is up: the Mayan SDK, the source wallets of each
+ * kind, the EVM network, the direction and what an arrival does. `BridgeReady`
+ * draws it; the V2 Home wallet draws the same props with the board's markup.
+ */
+export function useBridgeCard({ blastAddress, signedIn, onSignIn, reverseEnabled, source }: BridgeCardProps & Readonly<{ source: PrivySourceWallets }>) {
   const { evm: evmWallets, solana: solanaWallets, connectWallet, signSolanaMessage: signMessage, signSolanaTransaction: signTransaction } = source;
   const toast = useToast();
   const balances = useBalancesContext();
@@ -292,7 +310,7 @@ function BridgeReady({ blastAddress, signedIn, onSignIn, reverseEnabled, source 
     networkError: network.error,
   };
   const form = { blastAddress, chainChoice, flipRef, onArrived, onSignIn, sdk, signedIn, wallets };
-  return outgoing && reverse
-    ? <BridgeOutForm {...form} chainChoice={form.chainChoice} onFlip={onFlip} />
-    : <BridgeForm {...form} onFlip={reverse ? onFlip : undefined} />;
+  return { form, outgoing, reverse, onFlip };
 }
+
+export type BridgeCardView = ReturnType<typeof useBridgeCard>;
