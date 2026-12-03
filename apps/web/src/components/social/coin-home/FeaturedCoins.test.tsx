@@ -75,7 +75,7 @@ test("Home features only NOGAS and JOEY, opens on a random one, and leads each w
   live.restore();
 });
 
-test("before its read lands the carousel holds two skeleton slides, and a failed read keeps them", async (t) => {
+test("before its read lands the carousel holds two skeleton slides; a failed read says so in their space and Retry waits again", async (t) => {
   const dom = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -92,12 +92,24 @@ test("before its read lands the carousel holds two skeleton slides, and a failed
     </QueryProvider></AppRouterContext>,
   ));
   const key = coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey;
-  await waitFor(() => client.getQueryState(key)?.status === "error", "the ids read fails");
   const section = host.querySelector('section[aria-label="Featured coins"]');
   assert.ok(section, "the space is held, not given back");
   assert.equal(section?.getAttribute("aria-busy"), "true");
   assert.equal(section?.querySelectorAll("[data-slide-key] > [aria-hidden=true]").length, 2);
+  await waitFor(() => client.getQueryState(key)?.status === "error", "the ids read fails");
+  await waitFor(() => section?.querySelector('[role="alert"]') !== null, "the failure shows");
+  assert.match(section?.querySelector('[role="alert"]')?.textContent ?? "", /Coins couldn’t load/);
+  assert.equal(section?.getAttribute("aria-busy"), null, "a failed read is not busy");
   assert.equal(section?.querySelector("a"), null, "no slide claims a coin it has not read");
+  // Retry starts another read (left hanging here): the skeletons and the busy flag come back.
+  t.mock.restoreAll();
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const retry = [...section?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Retry");
+  assert.ok(retry, "the failure offers Retry");
+  await act(async () => retry?.click());
+  await waitFor(() => section?.getAttribute("aria-busy") === "true", "Retry waits again");
+  assert.equal(section?.querySelector('[role="alert"]'), null);
+  assert.equal(section?.querySelectorAll("[data-slide-key] > [aria-hidden=true]").length, 2);
   await act(async () => root.unmount());
   host.remove();
   client.clear();

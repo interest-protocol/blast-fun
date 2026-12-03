@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { FeaturedCarousel } from "#web/components/presale-pages/FeaturedCarousel.tsx";
@@ -50,13 +51,15 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
   const { cues, onTradeCue } = useHomeSolid(coins, coins.length > 0);
   const latest = useHomePrices(coins, coins.length > 0, onTradeCue);
   const checkpoint = read.data?.as_of?.checkpoint ?? 0;
-  // Until a read lands the placeholders hold the space, a failed first read included (its retry and poll fill
-  // them); only a read that finds neither coin gives the space back.
-  const waiting = read.data === undefined;
-  if (!waiting && coins.length === 0) return null;
+  // Until a read lands the placeholders hold the space. A failed first read says so in the same space, with a
+  // retry, until another read starts; only a read that finds neither coin gives the space back.
+  const unread = read.data === undefined;
+  const failed = unread && read.isError && !read.isFetching;
+  const waiting = unread && !failed;
+  if (!unread && coins.length === 0) return null;
   return (
-    <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={waiting ? "pending" : "settled"}>
-      <FeaturedCarousel kind="coins">
+    <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={unread ? "pending" : "settled"}>
+      {failed ? <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} className={styles.failed} compact role="alert" title="Coins couldn’t load" /> : <FeaturedCarousel kind="coins">
         {/* Two skeleton slides hold the carousel's height until a read lands, so the lists below never move. */}
         {waiting ? HOME_FEATURED_COINS.map((id) => <SkeletonBox className={styles.placeholder} key={`pending:${id}`} />) : coins.map((coin) => {
           const cue = cues.get(homeCoinKey(coin));
@@ -64,7 +67,7 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
             ? { at: cue.receivedAt, direction: cue.kind === "buy" ? 1 as const : -1 as const } : null;
           return <FeaturedCoin coin={coin} key={homeCoinKey(coin)} livePrice={newerHomePrice(latest, coin, checkpoint)} nowMs={nowMs} trade={trade} trading={trading} />;
         })}
-      </FeaturedCarousel>
+      </FeaturedCarousel>}
     </section>
   );
 }

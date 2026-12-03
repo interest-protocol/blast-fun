@@ -13,6 +13,8 @@ const READ_BUDGET_MS = 6_000;
 // source floors stay durable when failed reads let the delivery itself expire.
 const FRESH_MS = 15_000;
 // Five seconds: a 24-hour ranking barely moves faster, and prices and trade cues arrive on their own stream (Jose, 2026-12-03).
+// A snapshot expires when its data turns 60 s old, so while the source lags more than 55 s the key can lapse
+// between passes and viewers fall back to HTTP reads; that brief gap is accepted over reading more often.
 export const HOME_RANK_POLL_MS = 5_000;
 
 const claim = redisScript(`

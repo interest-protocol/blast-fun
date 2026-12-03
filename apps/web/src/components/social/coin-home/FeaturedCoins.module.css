@@ -38,3 +38,5 @@
   .symbol { font-size: 1.125rem; }
   .mcap { font-size: 1.25rem; }
 }
+/* A failed first read keeps the skeletons' height, so the lists below never move. */
+.failed.failed { min-height: 5.5rem; }
