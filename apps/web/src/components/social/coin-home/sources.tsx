@@ -61,7 +61,6 @@ export type ListProps = Readonly<{
   nowMs: number;
   trading: boolean;
   onReset?: () => void;
-  onWindow?: (window: HomeV1Window) => void;
   /** New's launch age, which its empty state widens to 7 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
@@ -79,6 +78,8 @@ export type ListProps = Readonly<{
   /** The order a sorted header returns to when pressed again. */
   defaultSort?: HomeSort;
   streamPrices?: boolean;
+  /** At most this many coins stream prices; Home keeps slots for its featured coins (`HOME_LIST_PRICE_COINS`). */
+  priceCoinLimit?: number;
   rankMetrics?: CoinCardProps["rankMetrics"];
   rankMotionVersion?: number;
   onSort?: (sort: HomeSort) => void;
@@ -91,7 +92,7 @@ export type ListProps = Readonly<{
 
 /** Each source owns its result announcement alongside the data it renders. */
 function ResultsAnnouncement({ props, count, pages, quiet = false }: Readonly<{ props: ListProps; count: number; pages: number; quiet?: boolean }>) {
-  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant", window: props.window }, count, pages)}</p>;
+  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant" }, count, pages)}</p>;
 }
 
 /** The footer under a list: rows per page and the count ("45 coins") on the left, the pager on the right. */
@@ -163,7 +164,7 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
   const streamPrices = props.streamPrices === true && !result;
   const { cues, onTradeCue, announcement } = useHomeSolid(coins, streamPrices && !swapping);
-  const latest = useHomePrices(coins, streamPrices, onTradeCue);
+  const latest = useHomePrices(coins, streamPrices, onTradeCue, props.priceCoinLimit);
   // Home shows new-coin admissions in the Coins header.
   const slotted = useRankingsSlot(rankings);
   const controls = rankings && !slotted ? <RankingControls rankings={rankings} /> : null;
@@ -218,7 +219,6 @@ function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings
       marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
-      window={props.window}
     />;
     })}
   </ol>;
@@ -251,14 +251,10 @@ function FreshnessNote({ asOf }: Readonly<{ asOf: AsOf | null | undefined }>) {
   );
 }
 
-/** The Following source's empty states: nobody followed yet, or a quiet window. */
-function FollowingEmpty({ following, props, onDiscover }: Readonly<{ following: number; props: ListProps; onDiscover: () => void }>) {
+/** The Following source's empty states: nobody followed yet, or a quiet day. */
+function FollowingEmpty({ following, onDiscover }: Readonly<{ following: number; onDiscover: () => void }>) {
   if (following === 0) return <EmptyState action={<Button onClick={onDiscover} size="sm">Discover coins</Button>} title="You’re not following anyone yet" />;
-  const hourly = props.window === "1h";
-  return <EmptyState
-    action={hourly && props.onWindow ? <Button onClick={() => props.onWindow?.("24h")} size="sm">View 24 hours</Button> : undefined}
-    title={hourly ? "No activity in the last hour" : "No activity in the last 24 hours"}
-  />;
+  return <EmptyState title="No activity in the last 24 hours" />;
 }
 
 /** Discover: the public ranking, with the server's first page as its first answer. */
@@ -461,7 +457,7 @@ function FollowingContent({ props, onDiscover }: Readonly<{ props: ListProps; on
         coins={coins}
         end={listPager(props, props.page, data.pages, data.total, read.isPlaceholderData)}
         props={{ ...props, marketLoading: read.isFetching, loadingMarkets, ...listTiming(read) }}
-        result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} props={props} /> : null}
+        result={coins.length === 0 ? <FollowingEmpty following={data.following ?? 0} onDiscover={onDiscover} /> : null}
         empty
       />
       {error}

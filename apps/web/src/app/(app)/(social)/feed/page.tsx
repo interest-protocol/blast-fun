@@ -11,8 +11,6 @@ import { HOME_ROWS_COOKIE, parseHomeRows } from "#web/components/social/coin-hom
 import { HOME_SECTIONS_COOKIE, parseHomeSections } from "#web/components/social/coin-home/home-sections.ts";
 import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
-import { readBondingHeroFromBackend } from "#web/lib/backend-api/bonding.ts";
-import { readFeaturedPresalesFromBackend } from "#web/lib/backend-api/presales.ts";
 import { readFeedPageFromBackend, readHomeFromBackend, readHomeTradersFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 // Home's title is the brand alone (FEATURE-MAP §0.3). `/` serves this page, so `/` is its address.
@@ -25,14 +23,12 @@ const readers: HomeReaders = {
   coins: (query) => readHomeFromBackend(query),
   traders: (window) => readHomeTradersFromBackend(window),
   posts: () => readFeedPageFromBackend(),
-  presales: readFeaturedPresalesFromBackend,
-  curves: readBondingHeroFromBackend,
 };
 
 /**
  * `/` while the social feed is on (an internal rewrite): the coin-centred
- * Home. The URL's view (`?src=&sort=&w=…`) chooses the source, sort, window
- * and filters; the `blast.home` cookie (the device's choice, never the
+ * Home. The URL's view (`?src=&sort=…`) chooses the source, sort and
+ * filters; the window is always the last 24 hours; the `blast.home` cookie (the device's choice, never the
  * server's) chooses which sections show and in what order. Discover's first
  * page is read on the server exactly as `GET /api/social/home` reads it (on
  * the replica), the traders and the posts beside it, each only when its
@@ -57,7 +53,6 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
       initialRows={rows}
       initialState={state}
       nowMs={requestNow()}
-      pinned={loaded.pinned}
       sections={sections}
       traders={loaded.traders}
       posts={loaded.posts}

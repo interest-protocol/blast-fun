@@ -6,8 +6,9 @@ then choose **Pin to top** or **Unpin**. Only pending sales and open sales whose
 end time has not passed are available to pin. Ended, funded, migrated and
 cancelled sales are omitted, including exact-ID lookups. The same eligibility
 check runs when saving a pin, so a sale that ends after the list loads cannot
-be newly pinned. Home and the Presales **Featured** carousel
-share this single selection; there is no separate list to maintain. The complete
+be newly pinned. The Presales **Featured** carousel uses this single selection;
+there is no separate list to maintain. Home shows no pins: its top carousel
+shows NOGAS and JOEY only (Jose, 2026-12-03). The complete
 presales list and its sort choices keep their existing order.
 
 The homepage **Presales** table lists eligible saved pins first, marked **Featured
@@ -67,7 +68,7 @@ headers or credentials. No browser-held API token, wallet signature or on-chain
 administration capability is needed. The password gate runs on Vercel; Vite
 local development does not run it.
 
-Saved pins automatically stop appearing in Home’s featured gallery and lose their pinned feed placement when the sale ends or becomes funded, migrated, or cancelled. Pins stay stored for audit/unpin operations. An open gallery removes expired cards on its next one-second clock tick; cached feed pins disappear on the feed’s next 30-second clock tick. Ordinary activity posts remain eligible for normal feed ranking.
+Saved pins automatically lose their pinned feed placement when the sale ends or becomes funded, migrated, or cancelled. Pins stay stored for audit/unpin operations. Cached feed pins disappear on the feed’s next 30-second clock tick. Ordinary activity posts remain eligible for normal feed ranking.
 
 ## Reward blacklist administration
 

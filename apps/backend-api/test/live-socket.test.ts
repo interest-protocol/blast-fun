@@ -296,7 +296,7 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     deployment: fingerprint,
   });
   const snapshot: HomeRankSnapshot = {
-    kind: "home_discover_1h",
+    kind: "home_discover_24h",
     revision: 8,
     clock_ms: 10,
     dex_clock_ms: null,

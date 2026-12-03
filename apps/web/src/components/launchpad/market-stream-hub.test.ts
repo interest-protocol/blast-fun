@@ -1248,7 +1248,7 @@ test("the first Home rank after coming online is quiet and the next revision is 
     listener: { state: () => {}, homeRank: ({ revision }, catchUp) => ranks.push([revision, catchUp]) },
   });
   const rank = (revision: number) => s.source().emit("home_rank", {
-    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    kind: "home_discover_24h", revision, clock_ms: NOW, dex_clock_ms: null,
     market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
   });
   const join = () => {
@@ -1288,7 +1288,7 @@ test("a returning rank subscriber replays the held snapshot while another set is
   };
   answer([CURVE]);
   const frame = (revision: number) => source.emit("home_rank", {
-    kind: "home_discover_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    kind: "home_discover_24h", revision, clock_ms: NOW, dex_clock_ms: null,
     market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
   });
   frame(1);

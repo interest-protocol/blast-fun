@@ -5,8 +5,6 @@ import { HOME_ROWS_DEFAULT } from "#web/components/social/coin-home/home-rows.ts
 import { HOME_SECTIONS_DEFAULT } from "#web/components/social/coin-home/home-sections.ts";
 import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
 
-import { readSharedBondingHero } from "./bonding.ts";
-import { readSharedFeaturedPresales } from "./presales.ts";
 import { readFeedPageFromBackend, readHomeFromBackend, readHomeTradersFromBackend, SHARED_PAGE_READ } from "./social-reads.ts";
 
 /**
@@ -24,8 +22,6 @@ export async function readSharedHome() {
     coins: (query) => readHomeFromBackend(query, SHARED_PAGE_READ),
     traders: (window) => readHomeTradersFromBackend(window, SHARED_PAGE_READ),
     posts: () => readFeedPageFromBackend(SHARED_PAGE_READ),
-    presales: readSharedFeaturedPresales,
-    curves: () => readSharedBondingHero().then((seed) => (seed?.answer.section.state === "unavailable" ? null : seed)),
   }, state, HOME_SECTIONS_DEFAULT, HOME_ROWS_DEFAULT, (read) => failed.push(read));
   const [coins, traders, posts] = await Promise.all([home.coins, home.traders, home.posts]);
   // A missing answer (404) stores no seed, so every visitor of the copy would read it again: refuse it too.

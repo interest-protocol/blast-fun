@@ -130,7 +130,7 @@ test("a sale that lists asks its list to read once, spread, and shows loading on
     });
     const waiting = useListedRefresh(coins, live, read);
     const coin = live[0];
-    return coin && <CoinCard coin={coin} window="1h" nowMs={0} trading={false} marketLoading={waiting.has(coin.presale_id ?? "")} />;
+    return coin && <CoinCard coin={coin} nowMs={0} trading={false} marketLoading={waiting.has(coin.presale_id ?? "")} />;
   }
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   client.setQueryData(listKey, [open]);

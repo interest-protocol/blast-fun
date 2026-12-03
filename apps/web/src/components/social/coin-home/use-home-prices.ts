@@ -17,19 +17,23 @@ export type HomeTrade = Readonly<{ at: number; direction: 1 | -1 }>;
 type Observation = DisplayPrice & Readonly<{ checkpoint: number }>;
 
 /**
- * The coins a Home list streams prices for, at most `maxPriceCoinsPerClient` migrated coins on the page. Sticky,
+ * The coins a Home list streams prices for, at most `max` migrated coins on the page (the tab's whole budget unless
+ * another part of the page keeps slots: the hub serves its newest subscriber first and drops what overflows). Sticky,
  * so a poll that swaps rows 20 and 21 does not resubscribe every tab: a coin already streamed stays while it is
  * still a migrated row on the page, and free slots fill in row order, so the visible rows get live prices.
  * Sorted, so the result changes only when the membership does.
  */
-export function homePriceCoins(coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[], previous: readonly string[] = []): readonly string[] {
+export function homePriceCoins(
+  coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[],
+  previous: readonly string[] = [],
+  max: number = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient,
+): readonly string[] {
   const onPage = new Set<string>();
   for (const coin of coins) {
     if (coin.lifecycle !== "migrated") continue;
     const type = coinKey(coin.coin_type);
     if (type && displayPriceCoinSchema.safeParse(type).success ) onPage.add(type);
   }
-  const max = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
   const kept = new Set(previous.filter((type) => onPage.has(type)).slice(0, max));
   for (const type of onPage) {
     if (kept.size >= max) break;
@@ -38,12 +42,17 @@ export function homePriceCoins(coins: readonly Pick<HomeCoin, "lifecycle" | "coi
   return [...kept].sort();
 }
 
-export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[], enabled: boolean, onTradeCue?: (cue: MarketTradeCue) => void) {
+export function useHomePrices(
+  coins: readonly Pick<HomeCoin, "lifecycle" | "coin_type">[],
+  enabled: boolean,
+  onTradeCue?: (cue: MarketTradeCue) => void,
+  max?: number,
+) {
   const tradeCues = onTradeCue !== undefined;
   const receiveCue = useEffectEvent((cue: MarketTradeCue) => onTradeCue?.(cue));
   const [latest, setLatest] = useState<ReadonlyMap<string, Observation>>(() => new Map());
   const [streamed, setStreamed] = useState<readonly string[]>([]);
-  const picked = enabled ? homePriceCoins(coins, streamed) : [];
+  const picked = enabled ? homePriceCoins(coins, streamed, max) : [];
   const subscriptionKey = picked.join("|");
   // Remembered for the next render's pick (React's "adjust state while rendering"): set only on a change.
   if (subscriptionKey !== streamed.join("|")) setStreamed(picked);

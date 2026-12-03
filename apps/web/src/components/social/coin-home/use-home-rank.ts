@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isHomeRankStreamEnabled } from "#web/lib/site.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
-import type { HomeCoin, HomeCoinsPage, HomeQuery } from "@blast/core/web/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsPage, type HomeQuery } from "@blast/core/web/contracts/home.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { homeCoinKey } from "./home-model";
 
@@ -13,7 +13,7 @@ export type CompactCoin = RankIdentity & Readonly<{ rankOnly: true; metrics: Hom
 export type HomeListCoin = (HomeCoin & Readonly<{ metrics?: HomeRankRow }>) | CompactCoin;
 
 export function isHomeRankQuery(query: HomeQuery): boolean {
-  return query.window === "1h" && query.sort === "relevant" && query.stage === "all"
+  return query.window === HOME_DEFAULT_WINDOW && query.sort === "relevant" && query.stage === "all"
     && query.page === 1 && query.limit === 10 && query.presales === true && !query.ranked && query.cursor === null
     && query.age === "all" && query.minParticipants === 0 && !query.knownDeployer && !query.tradable;
 }

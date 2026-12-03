@@ -14,12 +14,12 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 
-import { HOME_LAUNCHED_AGES, HOME_NEW_AGES, HOME_NEW_DEFAULT_AGE, HOME_ROWS_CHOICES, HOME_SOURCES, HOME_V1_WINDOWS, isHomeNewAge, type HomeNewAge, type HomeSource } from "@blast/core/web/contracts/home.ts";
+import { HOME_LAUNCHED_AGES, HOME_NEW_AGES, HOME_NEW_DEFAULT_AGE, HOME_ROWS_CHOICES, HOME_SOURCES, isHomeNewAge, type HomeNewAge, type HomeSource } from "@blast/core/web/contracts/home.ts";
 
 import styles from "./CoinHome.module.css";
 import { HOME_SECTIONS_MENU_ID, type SectionChange } from "./HomeSections";
 import { HOME_SECTIONS_DEFAULT, moveHomeSection, HOME_SECTION_TITLES, isHomeSectionShown, setHomeSectionShown, shownHomeSections, type HomeSectionPrefs } from "./home-sections";
-import { AGE_LABELS, HOME_DEFAULT_FEED, HOME_TAB_KEYS, HOME_TABS, NEW_AGE_LABELS, activeFilterCount, MIN_PARTICIPANT_CHOICES, SORT_LABELS, SOURCE_LABELS, WINDOW_LABELS, controlsApply, stageDefaultAge, stageDefaultSort, tabOf, withTab, type HeaderSort, type HomeTab, type HomeViewState } from "./home-state";
+import { AGE_LABELS, HOME_DEFAULT_FEED, HOME_TAB_KEYS, HOME_TABS, NEW_AGE_LABELS, activeFilterCount, MIN_PARTICIPANT_CHOICES, SORT_LABELS, SOURCE_LABELS, controlsApply, stageDefaultAge, stageDefaultSort, tabOf, withTab, type HeaderSort, type HomeTab, type HomeViewState } from "./home-state";
 
 const SOURCE_OPTIONS = HOME_SOURCES.map((key) => [key, SOURCE_LABELS[key]] as const);
 
@@ -83,11 +83,6 @@ export function Pick<Key extends string>({ label, value, options, labels, onPick
 }
 
 type ViewProps = Readonly<{ state: HomeViewState; onChange: (next: HomeViewState) => void }>;
-
-/** The window (1h, 24h), which applies to every section. */
-export function WindowPick({ state, onChange, size }: Readonly<{ state: HomeViewState; onChange: (next: HomeViewState) => void; size?: ControlSize }>) {
-  return <Pick label="Activity window" labels={WINDOW_LABELS} onPick={(window) => onChange({ ...state, window })} options={HOME_V1_WINDOWS} size={size} value={state.window} />;
-}
 
 /** Customize Home's glyph (the Main board's sliders), the chip's 18px, in the current colour. */
 function SlidersIcon() {
@@ -165,34 +160,27 @@ export function NewLaunchEmpty({ age, onAge, compact }: Readonly<{ age: HomeView
 }
 
 export function CoinsListControls({ state, onChange }: ViewProps) {
-  const discover = controlsApply(state.source);
-  const newest = discover && state.stage === "new";
   const phone = usePhoneLayout();
+  // Following and the Watchlist have no filters, and Home always counts the last 24 hours.
+  if (!controlsApply(state.source)) return null;
+  const newest = state.stage === "new";
   // The tab's own order first: a narrowed stage opens on its default, a whole-list tab on the order it names.
   const tabSort = state.stage === "all" && tabOf(state) ? state.sort : stageDefaultSort(state.stage);
   // The active order stays listed, so a shared link with another order still shows it.
   const sorts = [...new Set([tabSort, ...HEADER_SORTS, state.sort])];
-  const changed = discover
-    ? state.window !== HOME_DEFAULT_FEED.window || activeFilterCount(state) > 0
-    : state.window !== HOME_DEFAULT_FEED.window;
-  const label = ["Filters", WINDOW_LABELS[state.window], changed ? "active" : null].filter(Boolean).join(", ");
-  return <>{newest ? <NewAgePick age={isHomeNewAge(state.age) ? state.age : HOME_NEW_DEFAULT_AGE} onAge={(age) => onChange({ ...state, age })} /> : null}<FilterMenu active={changed} label={label}>
-    {discover && phone ? <label>Sort<SelectField aria-label="Sort" value={state.sort} onChange={event => onChange({ ...state, sort: event.target.value as HomeViewState["sort"] })}>
+  const changed = activeFilterCount(state) > 0;
+  return <>{newest ? <NewAgePick age={isHomeNewAge(state.age) ? state.age : HOME_NEW_DEFAULT_AGE} onAge={(age) => onChange({ ...state, age })} /> : null}<FilterMenu active={changed} label={changed ? "Filters, active" : "Filters"}>
+    {phone ? <label>Sort<SelectField aria-label="Sort" value={state.sort} onChange={event => onChange({ ...state, sort: event.target.value as HomeViewState["sort"] })}>
       {sorts.map(key => <option key={key} value={key}>{SORT_LABELS[key]}</option>)}
     </SelectField></label> : null}
-    <label>Activity window<SelectField aria-label="Activity window" value={state.window} onChange={event => onChange({ ...state, window: event.target.value as HomeViewState["window"] })}>
-      {HOME_V1_WINDOWS.map(key => <option key={key} value={key}>{WINDOW_LABELS[key]}</option>)}
+    <label>Participants<SelectField aria-label="Participants" value={state.minParticipants} onChange={event => onChange({ ...state, minParticipants: Number(event.target.value) })}>
+      {MIN_PARTICIPANT_CHOICES.map(value => <option key={value} value={value}>{value ? `${value} or more` : "Any"}</option>)}
     </SelectField></label>
-    {discover ? <>
-      <label>Participants<SelectField aria-label="Participants" value={state.minParticipants} onChange={event => onChange({ ...state, minParticipants: Number(event.target.value) })}>
-        {MIN_PARTICIPANT_CHOICES.map(value => <option key={value} value={value}>{value ? `${value} or more` : "Any"}</option>)}
-      </SelectField></label>
-      {newest ? null : <label>Launched<SelectField aria-label="Launched" value={state.age} onChange={event => onChange({ ...state, age: event.target.value as HomeViewState["age"] })}>
-        {[...new Set([...HOME_LAUNCHED_AGES, state.age])].map(key => <option key={key} value={key}>{AGE_LABELS[key]}</option>)}
-      </SelectField></label>}
-      <label><Checkbox checked={state.tradable} onChange={event => onChange({ ...state, tradable: event.target.checked })} />Trades in the app only</label>
-      <label><Checkbox checked={state.knownDeployer} onChange={event => onChange({ ...state, knownDeployer: event.target.checked })} />Known deployer only</label>
-    </> : null}
-    {changed ? <Button onClick={() => onChange(discover ? { ...HOME_DEFAULT_FEED, source: state.source, stage: state.stage, sort: state.sort, age: newest ? state.age : stageDefaultAge(state.stage) } : { ...state, window: HOME_DEFAULT_FEED.window })} size="sm">Reset filters</Button> : null}
+    {newest ? null : <label>Launched<SelectField aria-label="Launched" value={state.age} onChange={event => onChange({ ...state, age: event.target.value as HomeViewState["age"] })}>
+      {[...new Set([...HOME_LAUNCHED_AGES, state.age])].map(key => <option key={key} value={key}>{AGE_LABELS[key]}</option>)}
+    </SelectField></label>}
+    <label><Checkbox checked={state.tradable} onChange={event => onChange({ ...state, tradable: event.target.checked })} />Trades in the app only</label>
+    <label><Checkbox checked={state.knownDeployer} onChange={event => onChange({ ...state, knownDeployer: event.target.checked })} />Known deployer only</label>
+    {changed ? <Button onClick={() => onChange({ ...HOME_DEFAULT_FEED, source: state.source, stage: state.stage, sort: state.sort, age: newest ? state.age : stageDefaultAge(state.stage) })} size="sm">Reset filters</Button> : null}
   </FilterMenu></>;
 }

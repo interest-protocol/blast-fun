@@ -104,9 +104,9 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: Home
   return { tracked: tracked.length > 0, values: tracked.length > 0 ? [...values, tracked] : values };
 }
 
-/** Physical Cetus and Bluefin swaps per coin. Coverage is independent of whether each swap was priced. */
-export async function readCoveredDexSwaps(db: ReadableDatabase, coins: readonly DexCoin[], bounds: HomeBounds, kinds: readonly string[]) {
-  const args = dexReadArgs(coins, "1h", bounds, kinds, 0);
+/** Physical Cetus and Bluefin swaps per coin over `window`. Coverage is independent of whether each swap was priced. */
+export async function readCoveredDexSwaps(db: ReadableDatabase, coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[]) {
+  const args = dexReadArgs(coins, window, bounds, kinds, 0);
   if (!args) return new Map<string, number>();
   const sql = `SELECT c.coin_type, (SELECT count(*)::text FROM chain_read_v1.dex_swap_volume s
     WHERE s.coin_type = c.coin_type AND s.timestamp_ms >= $2::bigint AND s.timestamp_ms <= $3::bigint

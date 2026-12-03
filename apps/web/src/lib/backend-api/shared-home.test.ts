@@ -30,12 +30,6 @@ test("the shared Home copy reads the default view with no visitor, waits for eve
           return Response.json({ traders: [] });
         }`);
       }
-      if (specifier === "./bonding.ts" && context.parentURL?.endsWith("/shared-home.ts")) {
-        return localModule("export async function readSharedBondingHero() { return { answer: { section: { state: 'available' } }, details: {}, nowMs: 1 }; }");
-      }
-      if (specifier === "./presales.ts" && context.parentURL?.endsWith("/shared-home.ts")) {
-        return localModule("export async function readSharedFeaturedPresales() { return { presales: [] }; }");
-      }
       return next(specifier, context);
     },
   });

@@ -10,7 +10,7 @@ import {
   type SocialPresaleListPage,
   type SocialPresaleSummary,
 } from "@blast/core/modules/social/contracts/presales.ts";
-import { backendFirstPartyRead, backendSharedPageRead } from "#web/modules/partner-api/v1/relay.ts";
+import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
 import { readVisiblePage, withoutTestPresalePage, withoutTestPresales } from "#web/lib/test-launches.ts";
 
 type Dependencies = Readonly<{
@@ -68,7 +68,3 @@ export const readPresaleListFromBackend = (
 ) => reads().list(query);
 export const readFeaturedPresalesFromBackend = () => reads().featured();
 export const readPresaleFromBackend = (id: string) => reads().detail(id);
-
-/** The featured presales for a shared page copy's render: no visitor, so no request headers. */
-export const readSharedFeaturedPresales = () =>
-  presaleBackendPageReads({ headers: async () => new Headers(), relay: backendSharedPageRead, origin: SITE_ORIGIN }).featured();

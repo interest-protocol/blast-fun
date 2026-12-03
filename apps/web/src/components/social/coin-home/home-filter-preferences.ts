@@ -4,7 +4,7 @@ import { HOME_DEFAULT_FEED, HOME_DEFAULT_VIEW, hasHomeViewSearch, viewSearchOf, 
 const STORAGE_KEY = "blast.homeFilters.v1";
 
 /**
- * The saved part of a view: its filters and window, never its tab (nor New's
+ * The saved part of a view: its filters, never its tab (nor New's
  * own age), so a bare Home always opens on Trending (Jose, 2026-11-28). A URL
  * that names a tab, such as a shared link or Back, still opens that tab.
  */

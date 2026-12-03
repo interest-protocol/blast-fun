@@ -101,6 +101,13 @@ test("Home streams prices for the first 20 migrated coins by row order, not by s
   assert.equal(refilled.includes(rows[3].coin_type), false, "the coin that left is dropped");
   assert.equal(refilled.includes(rows[20].coin_type), true, "its slot goes to the next row");
   assert.equal(refilled.includes(rows[21].coin_type), false);
+
+  // Fails if Home's list takes the whole budget: the hub serves the newest subscriber first, so 20 graduated rows
+  // plus the two featured coins would push two of them off the live price.
+  const { HOME_FEATURED_COINS, HOME_LIST_PRICE_COINS } = await import("./featured-coins");
+  const homeList = homePriceCoins(rows, [], HOME_LIST_PRICE_COINS);
+  assert.equal(homeList.length + HOME_FEATURED_COINS.length, 20, "Home's list leaves the featured coins their slots");
+  assert.deepEqual(new Set(homeList), new Set(rows.slice(0, 18).map(coin => coin.coin_type)), "the top rows keep theirs");
 });
 
 test("a USD price move on the only watched coin carries no trade identity", async () => {

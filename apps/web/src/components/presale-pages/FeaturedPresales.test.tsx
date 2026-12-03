@@ -43,7 +43,7 @@ test("carousel position follows scrolling and disappears for a single presale", 
   assert.equal(container.querySelector('[class*="arrows"]')?.hasAttribute("hidden"), true);
 });
 
-test("launches entering and leaving ahead of the focused card keep it selected", async (t) => {
+test("coins entering and leaving ahead of the focused card keep it selected", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -54,7 +54,7 @@ test("launches entering and leaving ahead of the focused card keep it selected",
   const firstPresale = <a href="#first" key="first">First presale</a>;
   const secondPresale = <a href="#second" key="second">Second presale</a>;
   const render = (...cards: (typeof firstPresale)[]) => act(async () => root.render(
-    <FeaturedCarousel kind="launches">{cards}</FeaturedCarousel>,
+    <FeaturedCarousel kind="coins">{cards}</FeaturedCarousel>,
   ));
   await render(firstPresale, secondPresale);
   const track = container.querySelector<HTMLElement>('[aria-roledescription="carousel"]')!;
@@ -73,14 +73,14 @@ test("launches entering and leaving ahead of the focused card keep it selected",
   assert.equal(track.querySelector(".slide:not([inert]) a")?.getAttribute("href"), "#first");
   assert.ok(document.activeElement === first);
   assert.equal(track.scrollLeft, 624);
-  assert.equal(container.querySelector(".position")?.getAttribute("aria-label"), "Launch 2 of 3");
+  assert.equal(container.querySelector(".position")?.getAttribute("aria-label"), "Coin 2 of 3");
 
   await render(firstPresale, secondPresale, <a href="#next" key="next">Next curve</a>);
 
   assert.equal(track.querySelector(".slide:not([inert]) a")?.getAttribute("href"), "#first");
   assert.ok(document.activeElement === first);
   assert.equal(track.scrollLeft, 312);
-  assert.equal(container.querySelector(".position")?.getAttribute("aria-label"), "Launch 1 of 3");
+  assert.equal(container.querySelector(".position")?.getAttribute("aria-label"), "Coin 1 of 3");
 });
 
 test("a completed carousel fill advances and wraps; pause, focus and pointer-down prevent rotation", async (t) => {

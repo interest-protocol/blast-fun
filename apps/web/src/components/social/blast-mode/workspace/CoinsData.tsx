@@ -43,10 +43,7 @@ import {
   useWatchlistSnapshot,
   useWatchlistRetry,
 } from "../../watchlist/Watchlist";
-import {
-  Pick,
-  WindowPick,
-} from "../../coin-home/HomeControls";
+import { Pick } from "../../coin-home/HomeControls";
 import { HOME_LAUNCHED_AGES } from "@blast/core/web/contracts/home.ts";
 import {
   activeFilterCount,
@@ -132,7 +129,7 @@ function CoinsContent() {
       source: next.source,
       // Blast mode's saved setup keeps the four orders it offers.
       sort: isHomeViewSort(next.sort) ? next.sort : controls.sort,
-      window: next.window,
+      window: HOME_DEFAULT_WINDOW,
       min_participants: next.minParticipants as 0 | 2 | 5 | 10,
       // The hour is New's alone (Home's tab); a saved setup keeps the Launched ages it offers.
       age: next.age === "1h" ? controls.age : next.age,
@@ -255,15 +252,11 @@ function DiscoveryFilterTray({ state, change, ecosystem, showEcosystem }: Readon
       )}
       {!ecosystem && (
         <>
-          <div className={styles.filterRow}>
-            <span>Window</span>
-            <WindowPick state={state} onChange={change} />
-          </div>
           <CoinsTools />
           {controlsApply(state.source) && <CoinsFilters state={state} change={change} />}
         </>
       )}
-      {!ecosystem && trayChanges(state) > 0 && <Button variant="ghost" size="sm" className={styles.clearFilters} type="button" onClick={() => change({ ...HOME_DEFAULT_VIEW, window: HOME_DEFAULT_WINDOW, source: state.source, sort: state.sort })}>Clear filters</Button>}
+      {!ecosystem && trayChanges(state) > 0 && <Button variant="ghost" size="sm" className={styles.clearFilters} type="button" onClick={() => change({ ...HOME_DEFAULT_VIEW, source: state.source, sort: state.sort })}>Clear filters</Button>}
     </div>
   );
 }
@@ -271,13 +264,9 @@ function DiscoveryFilterTray({ state, change, ecosystem, showEcosystem }: Readon
 /** Opens the full ecosystem list from the rows that lead Trending and New. */
 const ShowEcosystem = createContext<(() => void) | null>(null);
 
-/** How many tray settings differ from the defaults: sort and filters on Discover, and the window everywhere. */
+/** How many tray settings differ from the defaults: sort and filters on Discover. */
 function trayChanges(state: HomeViewState): number {
-  const discover = state.source === "discover";
-  return (
-    (discover ? activeFilterCount(state) : 0) +
-    (state.window === HOME_DEFAULT_WINDOW ? 0 : 1)
-  );
+  return state.source === "discover" ? activeFilterCount(state) : 0;
 }
 
 /** One labelled control for secondary lists, ranking settings and active filters. */
@@ -595,7 +584,7 @@ function FollowingCoins({
   const options = followingCoinsQuery(
     token,
     scope,
-    controls.window,
+    HOME_DEFAULT_WINDOW,
     controls.page,
     controls.rows,
   );
@@ -617,11 +606,11 @@ function FollowingCoins({
     <CoinsResult
       controls={controls}
       read={read}
-      viewKey={`following:${scope}:${controls.window}:${controls.page}:${controls.rows}`}
+      viewKey={`following:${scope}:${controls.page}:${controls.rows}`}
       empty={<EmptyState
         action={read.data?.following === 0
           ? <Button onClick={() => dispatch.patchDataControls("Coins", { ...controls, source: "discover", page: 1 })} size="sm">Discover coins</Button>
-          : controls.window === "1h" ? <Button onClick={() => dispatch.patchDataControls("Coins", { ...controls, window: "24h", page: 1 })} size="sm">View 24 hours</Button> : undefined}
+          : undefined}
         compact
         role="status"
         title={read.data?.following === 0 ? "You’re not following anyone yet" : "No followed activity in this window"}
@@ -639,7 +628,7 @@ function WatchlistCoins({
   const client = useAppQueryClient();
   const ids = [...snapshot.ids].slice(0, HOME_COINS_MAX_IDS);
   const limited = snapshot.ids.size > HOME_COINS_MAX_IDS;
-  const options = coinsByIdsQuery(ids, controls.window);
+  const options = coinsByIdsQuery(ids, HOME_DEFAULT_WINDOW);
   const read = useQuery<HomeCoinsByIds>(
     {
       retry: options.retry,
@@ -690,7 +679,7 @@ function WatchlistCoins({
       <CoinsResult
         controls={controls}
         read={{ data, isError: read.isError, isFetching: read.isFetching, isPlaceholderData: read.isPlaceholderData, refetch: read.refetch }}
-        viewKey={`watchlist:${controls.window}:${page}:${controls.rows}`}
+        viewKey={`watchlist:${page}:${controls.rows}`}
         empty={<EmptyState compact role="status" title={limited
           ? `No available coins among your ${HOME_COINS_MAX_IDS} most recently saved`
           : "No available coins in your watchlist"} />}

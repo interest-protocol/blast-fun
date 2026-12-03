@@ -7,7 +7,8 @@ import { readCoveredDexSwaps } from "./dex-volume.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
 import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
 
-const query = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true } as const;
+// Home always counts the last 24 hours (HOME_DEFAULT_QUERY's window).
+const query = { ...HOME_DEFAULT_QUERY, presales: true } as const;
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
@@ -27,7 +28,7 @@ export async function readDiscoverRankSource(
   });
   const { page, total } = selectHomeDiscoverPage(base, query, null);
   const dexCoins = page.filter(candidate => !candidate.sale && base.dexVolumes?.has(candidate.coinType)).map(candidate => candidate.facts);
-  const swaps = await readCoveredDexSwaps(db, dexCoins, base.bounds, base.kinds);
+  const swaps = await readCoveredDexSwaps(db, dexCoins, query.window, base.bounds, base.kinds);
   const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;
     const dex = base.dexVolumes?.get(candidate.coinType);
@@ -47,7 +48,7 @@ export async function readDiscoverRankSource(
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
     };
   });
-  const snapshot: HomeRankSnapshot = { kind: "home_discover_1h", revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
+  const snapshot: HomeRankSnapshot = { kind: "home_discover_24h", revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
     presale_checkpoint: base.bounds.presaleCheckpoint, total, rows };
   return { snapshot, asOf: base.asOf };
 }
