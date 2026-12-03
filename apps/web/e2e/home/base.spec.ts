@@ -23,8 +23,9 @@ async function eventually(check: () => boolean | Promise<boolean>, what: string 
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
 const checkedLane = (page: Page) => lanePill(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label");
-/** The selected tab's name (a desktop tab also shows its key, on its own line). */
-const selectedTab = async (page: Page) => (await page.getByRole("tab", { selected: true }).innerText()).split("\n")[0]!.trim();
+/** The selected Home list's name (a desktop tab also shows its key, on its own line); other tab rows on the screen do not count. */
+const selectedTab = async (page: Page) =>
+  (await page.getByRole("tablist", { name: "Home lists" }).getByRole("tab", { selected: true }).innerText()).split("\n")[0]!.trim();
 
 /** What a row says about its coin: the coin link's label, or its text (the graduated line row has no label). */
 async function rowText(row: Locator): Promise<string> {
@@ -306,11 +307,15 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.getByRole("button", { name: "Sound, on" }).waitFor();
 
   await press("s");
-  await page.getByRole("dialog").filter({ hasText: /swap/i }).first().waitFor();
+  const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
+  await swap.waitFor();
   await page.keyboard.press("Escape");
+  // Home's keys stay quiet while a modal is up, so P waits for Swap to finish closing.
+  await swap.waitFor({ state: "detached" });
+  await eventually(() => page.evaluate(() => !document.querySelector('dialog[open], [aria-modal="true"]')), "no modal over Home");
 
   await press("p");
-  await page.getByRole("dialog").or(page.getByRole("region")).filter({ hasText: /portfolio/i }).first().waitFor();
+  await page.getByRole("dialog", { name: "Portfolio" }).waitFor();
   await page.keyboard.press("Escape");
 
   await press("l");
