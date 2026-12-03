@@ -76,7 +76,21 @@ const examples: KitExample[] = [
   },
   {
     // The desktop rich row's ring, here around a real logo.
+    // The desktop New lane's Radial row: no logo, so the generated art under the letter.
     id: "tile-ring-desktop",
+    title: "Desktop rich row ring, generated art, 32%",
+    frame: "desktop",
+    height: 96,
+    render: () => (
+      <div className={styles.lane}>
+        <div className="k-row lr2">
+          <TileRing form="desktop" progress={32} symbol="RAD" />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: "tile-ring-desktop-logo",
     title: "Desktop rich row ring, logo, 32%",
     frame: "desktop",
     height: 96,

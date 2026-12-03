@@ -20,6 +20,17 @@ export function tileTone(key: string): TileTone {
   return TONES[(Math.imul(hash, 2654435761) >>> 0) % 4]!;
 }
 
+/**
+ * The desktop board's generated art for a coin with no logo: the key's hue (its 2654435761-hash
+ * from 17, one UTF-16 unit at a time, modulo 360) on the board's gradient. Spread it on any
+ * element drawn as that art (a tile, a grid card's picture, a post's art).
+ */
+export function tileFace(key: string) {
+  let hash = 17;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 2654435761) >>> 0;
+  return { className: styles.face, "data-face": hash % 360 };
+}
+
 export type TileProps = Readonly<{
   /** The ticker; its first character is the letter when there is no image. */
   symbol: string;
@@ -31,6 +42,8 @@ export type TileProps = Readonly<{
   toneKey?: string;
   /** A fixed tint, overriding `toneKey`. */
   tone?: TileTone;
+  /** Draws the generated art (`tileFace` of `toneKey` or the symbol) under the letter instead of a tint. */
+  face?: boolean;
   size?: TileSize;
   /** Cuts a ring of the surface colour around the tile, for a tile laid over another. */
   cut?: boolean;
@@ -46,12 +59,13 @@ export type TileProps = Readonly<{
  * site's image policy (`coinLogoUrl`), stays transparent until it decodes and falls back to the
  * letter after a failure.
  */
-export function Tile({ symbol, src, canonical, toneKey, tone, size = "default", cut, className, decorative }: TileProps) {
+export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
   const url = coinLogoUrl(src, canonical, images.failed);
-  const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile].filter(Boolean).join(" ");
+  const art = face ? tileFace(toneKey ?? symbol) : null;
+  const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (
-    <span aria-hidden={decorative || undefined} className={classes} data-tone={tone ?? tileTone(toneKey ?? symbol)}>
+    <span aria-hidden={decorative || undefined} className={classes} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
@@ -93,7 +107,8 @@ export function ringColor(progress: number) {
 /**
  * Where the ring sits: `line` is a compact list row (32 px tile, unlabelled ring, the whole
  * piece hidden from assistive tech); `rich` is the phone's rich row (40 px tile, 48 px ring
- * labelled with the fill); `desktop` is the desktop rich row (40 px tile, rounder 48 px ring).
+ * labelled with the fill); `desktop` is the desktop rich row (40 px tile, rounder 48 px ring,
+ * the generated art under the letter unless `face={false}`).
  */
 export type TileRingForm = "line" | "rich" | "desktop";
 
@@ -126,7 +141,7 @@ export function TileRing({ form, progress, ...tile }: TileRingProps) {
   const label = line ? {} : { role: "img", "aria-label": fill === null ? "Graduated" : `Bonding ${bondingPercent(fill)}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
-      <Tile {...tile} decorative={!line} size={line ? "sm" : "default"} />
+      <Tile {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} />
       {fill !== null ? (
         <svg {...label} {...ringColor(fill)} className={`lr-rsvg ${ringColor(fill).className}`} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
