@@ -7,7 +7,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { SegThumb } from "./SegThumb";
 
 export type SegmentedOption<Key extends string | number | boolean> = readonly [key: Key, label: ReactNode];
-export type SegmentedSize = "sm" | "md" | "chip" | "toolbar" | "touch";
+export type SegmentedSize = "sm" | "md" | "lg" | "chip" | "toolbar" | "touch";
 
 type SegmentedProps<Key extends string | number | boolean> = Readonly<{
   label: string;
@@ -20,7 +20,8 @@ type SegmentedProps<Key extends string | number | boolean> = Readonly<{
   tabs?: boolean;
   /** `md` 38 (32px segments), `sm` 34, `chip` 36, `toolbar` 28, `touch` 44px targets for icon segments. */
   size?: SegmentedSize;
-  variant?: "outline";
+  /** `float`: a bar of its own over the page (a phone's sub menu above the tab bar), solid with pill segments. */
+  variant?: "outline" | "float";
   /** Fill the container, each segment an equal share. */
   stretch?: boolean;
   /** Let labels in a stretched control wrap before the track needs to scroll. */

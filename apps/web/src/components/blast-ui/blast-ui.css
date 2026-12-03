@@ -47,6 +47,11 @@
   --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
   --thumb: #ffffff; --thumb-sh: 0 1px 0.1875rem rgba(15, 14, 19, .12), 0 0 0 .5px rgba(15, 14, 19, .16);
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
+  /* Floating glass (the rail and the phone tab bar) and the account ball. */
+  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(255, 255, 255, .6);
+  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(29, 29, 31, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .225);
+  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
+  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff; --tip-link: #ff80b8;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
@@ -75,7 +80,7 @@
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
-  --rail: 15.5rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --rail: 4.75rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.625rem; --page-title-gap: 1.25rem;
   --stick-top: 0.8125rem;
@@ -100,6 +105,10 @@
     --field: #16161b; --chip: #1d1d23;
     --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
+    --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
+    --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
+    --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
+    --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
@@ -132,6 +141,10 @@
   --field: #16161b; --chip: #1d1d23;
   --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
+  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
+  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
+  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
+  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
@@ -156,11 +169,11 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
@@ -279,7 +292,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 }
 
 :where([data-blast-ui]) * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
-:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; letter-spacing: inherit; }
+/* Native checkboxes and radios keep the browser's own colour, so a kit native box draws as the board's does. */
+:where([data-blast-ui]) :where(button, input:not([type="checkbox"], [type="radio"]), textarea, select) { color: inherit; }
 :where([data-blast-ui]) button {
   min-width: 0;
   min-height: 0;
@@ -290,15 +305,16 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
   -webkit-tap-highlight-color: transparent;
 }
 :where([data-blast-ui]) a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select):focus-visible,
-[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):focus-visible { outline: none; box-shadow: var(--focus); }
+/* Kit controls draw the board's own focus outline (kit.css), so this ring skips them. */
+[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select, [data-kit] *):focus-visible,
+[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):not([data-kit] *):focus-visible { outline: none; box-shadow: var(--focus); }
 /* The page's main takes focus from script (leaving Blast mode with B then Esc); it is a landmark, not a control, so it draws no ring. */
 [data-blast-ui] main[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* A heading the page focuses itself (a sheet's title, a new state) takes focus for screen readers but draws no ring: it is not a control. */
 [data-blast-ui] :is(h1, h2, h3)[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* One inset treatment for standalone fields and their composite wrappers. */
 [data-blast-ui] { --field-focus: inset 0 0 0 0.125rem var(--ink); }
-[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not([data-kit] *)):focus-visible {
   outline: none;
   border-color: var(--ink);
   box-shadow: var(--field-focus);
@@ -342,7 +358,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] [hidden]:not([hidden="until-found" i]) { display: none !important; }
 
 /* ---------- shared primitives (tokens.md §9) ---------- */
-[data-blast-ui] .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+[data-blast-ui] .num { font-variant-numeric: tabular-nums; }
+/* The board's figures use tabular-nums alone; the feature setting stays for the older screens. */
+[data-blast-ui] .num:not([data-kit] *) { font-feature-settings: "tnum" 1; }
 /* A ticker ($PIP), the one shared class: whole when it fits its line, broken anywhere only when it cannot,
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
@@ -443,6 +461,10 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* An icon segment keeps its 16px glyph: inside the flex segment it must never shrink (the presale layout toggle drew 4px slivers). */
 [data-blast-ui] .seg :is(button, a) > svg { flex: none; width: 1rem; height: 1rem; }
 [data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
+/* Large (a page's own tabs): 34px segments with 9px corners in a 12px track. */
+[data-blast-ui] .seg[data-size="lg"] { border-radius: .75rem; }
+[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2.125rem; padding: 0 .625rem; border-radius: .5625rem; }
+[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: .5625rem; }
 [data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--r-inner); }
 [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.625rem; }
 [data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; }
@@ -467,6 +489,10 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* Unplaced (server render, before the first layout pass) the thumb is hidden rather than a sliver at the left edge. */
 [data-blast-ui] .seg-ind:not([style]) { visibility: hidden; }
 [data-blast-ui] .seg[data-variant="outline"] { background: transparent; box-shadow: none; }
+/* Float: its own solid bar over the page, 24px corners around 40px pill segments. */
+[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 1.5rem; background: var(--raised); box-shadow: var(--sh-pop), inset 0 0 0 1px var(--hair); }
+[data-blast-ui] .seg[data-variant="float"] :is(button, a) { height: 2.5rem; border-radius: 1.25rem; font-size: .875rem; }
+[data-blast-ui] .seg[data-variant="float"] .seg-ind { top: .25rem; bottom: .25rem; border-radius: 1.25rem; }
 [data-blast-ui] .seg[data-variant="outline"] .seg-ind { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
 @media (forced-colors: active) {
   [data-blast-ui] .seg[data-variant="outline"] .seg-ind { outline: 1px solid ButtonText; outline-offset: -1px; }
@@ -777,6 +803,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 @media (scripting: enabled) { img[data-coin-img]:not([data-ready]) { opacity: 0; } }
 /* Until then a coin mark shows its generated gradient (CoinMark), the same fallback a coin without a logo gets. No `scripting` query: Safari 16 lacks it, and a served image covers the gradient anyway. */
 [data-coin-mark]:has(> img[data-coin-img]:not([data-ready])) { background: var(--coin-fallback, none); }
+[data-coin-mark][data-coin-size="14"] { width: .875rem; height: .875rem; border-radius: .25rem; }
 [data-coin-mark][data-coin-size="16"] { width: 1rem; height: 1rem; border-radius: var(--r-inner); }
 [data-coin-mark][data-coin-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--r-inner); }
 [data-coin-mark][data-coin-size="22"] { width: 1.375rem; height: 1.375rem; border-radius: var(--r-inner); }

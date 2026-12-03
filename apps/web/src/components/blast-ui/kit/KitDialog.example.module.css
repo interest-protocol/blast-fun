@@ -1,0 +1,10 @@
+/* The board's Swap dialog sets its own spacing inline; these mirror it. */
+[data-blast-ui] .swap {
+  width: 460px;
+  padding: 20px 12px 12px;
+  gap: 12px;
+}
+
+[data-blast-ui] .swapHead {
+  padding: 0 8px 0 12px;
+}

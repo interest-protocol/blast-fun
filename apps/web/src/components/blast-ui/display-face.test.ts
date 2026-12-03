@@ -87,7 +87,6 @@ const ROLES = [
 
 // Only the inventory remains here; browser tests own these roles' effective type.
 const BROWSER_DISPLAY_ROLES = [
-  "components/blast-ui/AppShell.module.css .brand b",
   "components/blast-ui/PageHeader.module.css .phead h1",
 ];
 
@@ -183,7 +182,8 @@ test("OA-32: nowhere else — no other rule uses the display face, and optical s
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(new URL(dir, SRC), { withFileTypes: true })) {
-      if (entry.isDirectory()) walk(`${dir}${entry.name}/`);
+      // `kit/` is the design board's stylesheet, generated value for value; the board places its own display face.
+      if (entry.isDirectory()) { if (entry.name !== "kit") walk(`${dir}${entry.name}/`); }
       else if (entry.name.endsWith(".css")) files.push(`${dir}${entry.name}`);
     }
   };

@@ -1,0 +1,201 @@
+"use client";
+
+import { Children, useId, type ReactNode } from "react";
+
+import { Checkbox } from "../../../kit/Checkbox.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
+import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { IconButton } from "../../../kit/IconButton.tsx";
+import { FiltersIcon } from "../../../kit/icons.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
+import styles from "./DesktopLane.module.css";
+
+/**
+ * One lane's filters. Every field left out is off. The screen applies them to its rows;
+ * the lane only draws and edits them.
+ */
+export type DesktopLaneFilter = Readonly<{
+  /** Launched within, minutes: 5, 15, 60 or 1440 (New). */
+  age?: number;
+  /** Market cap bounds as typed ("5K", "1.2M"); digits, a dot and K/M/B only. */
+  mcMin?: string;
+  mcMax?: string;
+  /** Holders at least. */
+  holders?: number;
+  /** Dev's share at most, percent (New). */
+  devMax?: number;
+  /** Bonding progress at least, percent (Graduating). */
+  progress?: number;
+  /** Volume in the last hour at least, dollars. */
+  volume1h?: number;
+  /** Top 10 holders' share at most, percent (Graduating). */
+  top10Max?: number;
+  /** Last trade within, minutes (Graduated). */
+  lastTrade?: number;
+  /** Only devs we know (New). */
+  knownDev?: boolean;
+}>;
+
+export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
+type FilterGroup = Readonly<{ field: ChipField; label: string; options: readonly (readonly [number, string])[] }> | "marketCap";
+
+/** Each lane filters on what it is for, in the board's order. */
+const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
+  new: [
+    { field: "age", label: "Launched within", options: [[5, "5m"], [15, "15m"], [60, "1h"], [1440, "24h"]] },
+    "marketCap",
+    { field: "holders", label: "Holders", options: [[25, "25+"], [50, "50+"], [100, "100+"]] },
+    { field: "devMax", label: "Dev max", options: [[5, "5%"], [10, "10%"], [20, "20%"]] },
+  ],
+  graduating: [
+    { field: "progress", label: "Bonding progress", options: [[50, "50%+"], [75, "75%+"], [90, "90%+"]] },
+    "marketCap",
+    { field: "volume1h", label: "Volume 1h", options: [[1000, "$1K+"], [5000, "$5K+"], [20000, "$20K+"]] },
+    { field: "holders", label: "Holders", options: [[50, "50+"], [100, "100+"], [250, "250+"]] },
+    { field: "top10Max", label: "Top 10 max", options: [[20, "20%"], [30, "30%"], [50, "50%"]] },
+  ],
+  graduated: [
+    "marketCap",
+    { field: "volume1h", label: "Volume 1h", options: [[5000, "$5K+"], [25000, "$25K+"], [100000, "$100K+"]] },
+    { field: "holders", label: "Holders", options: [[250, "250+"], [500, "500+"], [1000, "1K+"]] },
+    { field: "lastTrade", label: "Last trade", options: [[1, "1m"], [5, "5m"], [60, "1h"]] },
+  ],
+};
+
+/** The board's lane keys, which kit.css colours the titles by. */
+const BOARD_LANE: Record<DesktopLaneKey, string> = { new: "new", graduating: "almost", graduated: "grad" };
+
+const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
+  new: ["5K", "50K"],
+  graduating: ["5K", "50K"],
+  graduated: ["50K", "1M"],
+};
+
+export type DesktopLaneProps = Readonly<{
+  lane: DesktopLaneKey;
+  /** The lane's one-word title: "New", "Graduating", "Graduated". */
+  title: string;
+  filter: DesktopLaneFilter;
+  onFilterChange: (next: DesktopLaneFilter) => void;
+  /** The Filters popover, when the screen controls it (one lane popover open at a time). */
+  filtersOpen?: boolean;
+  onFiltersOpenChange?: (open: boolean) => void;
+  /** Counts coins landing in this lane; each new count glows the title once. */
+  arrival?: number;
+  /** More rows are on their way: the spinner row closes the lane. */
+  loading?: boolean;
+  /** Filter rows the screen cannot apply: left out of the popover. */
+  hidden?: readonly ChipField[];
+  /** The line over an empty lane with no filter on (the board's words by default). */
+  empty?: string;
+  /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
+  children?: ReactNode;
+}>;
+
+/**
+ * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
+ * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
+ */
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", children }: DesktopLaneProps) {
+  const on = isFilterOn(filter);
+  const empty = Children.toArray(children).length === 0;
+  return (
+    <div className={styles.lane}>
+      <div className="lane-hd">
+        <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
+        <div className={styles.anchor}>
+          <KitPopover onOpenChange={onFiltersOpenChange} open={filtersOpen}>
+            <KitPopoverTrigger render={
+              <IconButton aria-label={`Filters for ${title}${on ? ", on" : ""}`} className="lane-flt" dot={on} size="xs" title="Filters" tone="muted">
+                <FiltersIcon />
+              </IconButton>
+            } />
+            <KitPopoverPopup className="lane-pop">
+              <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
+            </KitPopoverPopup>
+          </KitPopover>
+        </div>
+      </div>
+      {empty && !loading ? (
+        <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
+      ) : null}
+      {children}
+      {loading ? <SpinnerRow label={`Loading ${title}`} /> : null}
+    </div>
+  );
+}
+
+/** Any filter set. */
+export function isFilterOn(filter: DesktopLaneFilter): boolean {
+  return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
+}
+
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: (next: DesktopLaneFilter) => void }>;
+
+/** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
+function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
+  const id = useId();
+  const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }));
+  const [minHint, maxHint] = MARKET_CAP_HINT[lane];
+  return (
+    <>
+      <KitPopoverTitle>Filters</KitPopoverTitle>
+      {GROUPS[lane].filter((group) => group === "marketCap" || !hidden.includes(group.field)).map((group) => {
+        if (group === "marketCap") {
+          return (
+            <div className="lane-fg" key="mc">
+              <span className="k-flabel" id={`${id}-mc`}>Market cap</span>
+              <div aria-labelledby={`${id}-mc`} className="lane-mc" role="group">
+                <FieldBox element="div" num size="sm">
+                  <span>$</span>
+                  <FieldBoxInput aria-label="Market cap at least, dollars" autoComplete="off" inputMode="decimal" placeholder={minHint}
+                    value={filter.mcMin ?? ""} onChange={(event) => set({ mcMin: cleanAmount(event.target.value) })} />
+                </FieldBox>
+                <span aria-hidden="true" className="lane-to">to</span>
+                <FieldBox element="div" num size="sm">
+                  <span>$</span>
+                  <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint}
+                    value={filter.mcMax ?? ""} onChange={(event) => set({ mcMax: cleanAmount(event.target.value) })} />
+                </FieldBox>
+              </div>
+            </div>
+          );
+        }
+        const labelId = `${id}-${group.field}`;
+        return (
+          <div className="lane-fg" key={group.field}>
+            <span className="k-flabel" id={labelId}>{group.label}</span>
+            <div aria-labelledby={labelId} className="lane-chips" role="group">
+              {group.options.map(([value, label]) => {
+                const pressed = filter[group.field] === value;
+                return (
+                  <Chip key={value} num pressed={pressed} onClick={() => set({ [group.field]: pressed ? undefined : value })}>{label}</Chip>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {lane === "new" ? (
+        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
+      ) : null}
+      {on ? (
+        <div className={`k-actions ${styles.actions}`}>
+          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => onChange({})}>Reset</KitButton>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** What a market cap box keeps: digits, a dot and K/M/B, eight characters at most (the board's rule). */
+function cleanAmount(text: string): string {
+  return text.replace(/[^0-9.kmbKMB]/g, "").slice(0, 8);
+}
+
+function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {
+  return Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined && value !== "" && value !== false));
+}

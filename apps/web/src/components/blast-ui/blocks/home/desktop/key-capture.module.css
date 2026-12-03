@@ -1,0 +1,17 @@
+/*
+ * The key button of the Tabs and Hotkeys popovers (`tb-kb`) has no kit control, so it is a kit
+ * Chip; this puts back the board's own look over the pill. Delete it once the kit has the control.
+ */
+.key.key.key {
+  position: static; min-width: 32px; height: 28px; padding: 0 8px; gap: normal; border-radius: var(--rd-xs, 4px); white-space: normal;
+  font-family: var(--font-geist-mono, 'Geist Mono'), ui-monospace, 'SF Mono', Menlo, monospace;
+  background: var(--c-fill, #1D1D23); box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .06);
+}
+.key.key.key:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: -2px; }
+.key.key.key[aria-pressed="true"] {
+  font-family: inherit; font-weight: 500; color: var(--c-ink, #F5F5F7);
+  background: var(--c-fill, #1D1D23); box-shadow: inset 0 0 0 1.5px var(--c-ink-3, #B4B4BB);
+}
+@media (hover: hover) and (pointer: fine) {
+  .key.key.key:hover { background: var(--c-fill-2, #26262D); }
+}

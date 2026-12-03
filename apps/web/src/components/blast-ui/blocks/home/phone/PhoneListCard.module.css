@@ -1,0 +1,14 @@
+/* The board's inline values on Home's list. */
+[data-blast-ui] .list.list {
+  margin-top: 16px;
+}
+
+[data-blast-ui] .flush.flush {
+  margin-top: 0;
+}
+
+[data-blast-ui] .empty.empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--c-muted, #98989f);
+}

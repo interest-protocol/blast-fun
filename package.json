@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "lint": "eslint . --max-warnings=0 --cache --cache-location node_modules/.cache/eslint/",
+    "lint": "eslint . --max-warnings=0 --cache --cache-location node_modules/.cache/eslint/ && npm run generate:ui-catalog -w @blast/web -- --check",
     "typecheck": "npm run typecheck --workspaces",
     "test": "node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts' && npm test --workspaces --if-present",
     "test:partner-live": "npm run test:partner-live --workspaces --if-present",

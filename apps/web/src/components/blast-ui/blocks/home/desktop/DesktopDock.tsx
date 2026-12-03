@@ -1,0 +1,346 @@
+"use client";
+
+import clsx from "clsx";
+import { useId, useState, type KeyboardEvent } from "react";
+
+import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
+import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { Glass } from "../../../kit/Glass.tsx";
+import { IconButton, IconButtonLink } from "../../../kit/IconButton.tsx";
+import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { SoundIcon, SwapIcon } from "../../../kit/icons.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
+import { Switch } from "../../../kit/Switch.tsx";
+import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import styles from "./DesktopDock.module.css";
+import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
+import type { DesktopHomeTab } from "./DesktopTabs.tsx";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
+import keyStyles from "./key-capture.module.css";
+import { useLandFocus } from "./land-focus.ts";
+
+export type DesktopDockQuickBuy = Readonly<{
+  /** What one tap spends in the pay coin, as shown ("2"); null before one is set ("Set"). */
+  amount: string | null;
+  /** The one-tap amounts for the pay coin (1, 2, 5, 10 SUI; 5, 10, 25, 50 USDC on the board). */
+  presets: readonly string[];
+  /** A preset, or the custom amount from Done or Enter (digits and a dot). */
+  onAmount: (amount: string) => void;
+  slippage: string;
+  /** "0.5", "1", "3": shown with a % sign. */
+  slippages: readonly string[];
+  onSlippage: (slippage: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}>;
+
+export type DesktopDockSound = Readonly<{
+  on: boolean;
+  /** 0 to 100, in steps of 5; leave out to hide the slider (no volume to keep). */
+  volume?: number;
+  onChange: (on: boolean, volume: number | undefined) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}>;
+
+export type DesktopDockHotkeys = Readonly<{
+  keys: HomeHotkeys;
+  /** The tabs in the user's order: the popover's Tabs group follows it. */
+  tabOrder: readonly DesktopHomeTab[];
+  /** The keys after a change or Reset; the screen keeps them (the board saves "blast.keys"). */
+  onChange: (keys: HomeHotkeys) => void;
+  /** Actions the screen does not offer yet (Blast mode): their rows stay out; their keys still clash. */
+  hidden?: readonly HomeAction[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}>;
+
+export type DesktopDockProps = Readonly<{
+  /**
+   * Signed in: the portfolio total, today's change and the portfolio sheet (its key is the
+   * `portfolio` hotkey), and your balance of each pay coin. Null is the signed-out dock: no
+   * portfolio, and the pay switch names the coins instead.
+   */
+  account: Readonly<{
+    portfolio: Omit<DesktopPortfolioProps, "hotkey">;
+    /** Each pay coin's balance as shown ("140.1", "1,930"). */
+    balances: Readonly<Record<PayCoin, string>>;
+  }> | null;
+  /** The coin every quick buy pays with. */
+  pay: PayCoin;
+  onPay: (coin: PayCoin) => void;
+  quickBuy: DesktopDockQuickBuy;
+  onSwap: () => void;
+  sound: DesktopDockSound;
+  hotkeys: DesktopDockHotkeys;
+  links: Readonly<{ x: string; telegram: string }>;
+  /** What a hotkey just did, read out ("Sound off", "Pay with USDC", "Grid"). */
+  announce?: string;
+}>;
+
+const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
+
+/**
+ * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
+ * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and
+ * Telegram links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
+ * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
+ * the board's own toast region is left out.
+ */
+export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
+  const keys = hotkeys.keys.actions;
+  const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
+  return (
+    <div className={clsx("gut", styles.gut)}>
+      <DesktopPortfolio portfolio={portfolio}>
+        {(left) => (
+        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer />}>
+          {left}
+          <div className="bb-right">
+            <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
+            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
+              items={PAY_COINS.map((coin) => {
+                const balance = account?.balances[coin];
+                return {
+                  value: coin,
+                  // A local static icon at a fixed size.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
+                  label: <span>{balance ?? coin}</span>,
+                  "aria-label": balance === undefined ? `Pay with ${coin}` : `Pay with ${coin}, balance ${balance}`,
+                  className: "num",
+                };
+              })} />
+            <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" hotkey={keys.swap} icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
+              Swap
+            </KitButton>
+            <div className="bb-tools">
+              <div>
+                <SoundButton hotkey={keys.sound} sound={sound} />
+              </div>
+              <div>
+                <HotkeysButton hotkeys={hotkeys} />
+                <span className="vh" role="status">{announce}</span>
+              </div>
+              <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
+              <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
+            </div>
+          </div>
+        </Glass>
+        )}
+      </DesktopPortfolio>
+    </div>
+  );
+}
+
+/** Keeps only digits and one run of dots, at most 10 characters, as the board's field does. */
+function cleanAmount(text: string): string {
+  return text.replace(/[^0-9.]/g, "").slice(0, 10);
+}
+
+function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: DesktopDockQuickBuy }>) {
+  const [own, setOwn] = useState(false);
+  const [draft, setDraft] = useState("");
+  const slipId = useId();
+  const popId = useId();
+  const shown = quickBuy.open ?? own;
+  // The board opens on the Custom field, ready to type.
+  useLandFocus(shown, popId, ".lane-amt input");
+  const setOpen = (open: boolean) => {
+    setOwn(open);
+    if (!open) setDraft("");
+    quickBuy.onOpenChange?.(open);
+  };
+  const { amount } = quickBuy;
+  const picked = draft ? "" : (quickBuy.presets.find((preset) => amount !== null && parseFloat(preset) === parseFloat(amount)) ?? "");
+  const apply = () => {
+    const value = parseFloat(draft);
+    if (value > 0) quickBuy.onAmount(String(value));
+    setOpen(false);
+  };
+  return (
+    <div className="bb-qb">
+      <svg aria-hidden="true" className="bb-qbi" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+      <KitPopover onOpenChange={setOpen} open={shown}>
+        <KitPopoverTrigger render={<Chip aria-label={`Quick buy amount${amount === null ? ", not set" : `: ${amount} ${pay}`}`} num title="Quick buy" />}>
+          {amount ?? "Set"}
+          {amount === null ? null : (
+            // A local static icon at a fixed size.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img alt={pay} className="ps-coin" height={14} src={PAY_COIN_ICON[pay]} width={14} />
+          )}
+        </KitPopoverTrigger>
+        <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start" solid>
+          <KitPopoverTitle>Quick buy</KitPopoverTitle>
+          <ChipGroup aria-label="Quick buy" className="bb-slip" num value={picked}
+            onValueChange={(preset) => {
+              quickBuy.onAmount(preset);
+              setOpen(false);
+            }}
+            options={quickBuy.presets.map((preset) => ({ value: preset, label: preset, "aria-label": `${preset} ${pay}` }))} />
+          <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
+            <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+            <FieldBoxInput aria-label={`Custom quick buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder="Custom" value={draft}
+              onChange={(event) => setDraft(cleanAmount(event.target.value))}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                apply();
+              }} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size */}
+            <img alt={pay} className="ps-coin" height={16} src={PAY_COIN_ICON[pay]} width={16} />
+          </FieldBox>
+          <div className="bb-sl">
+            <span id={slipId}>Slippage</span>
+            <ChipGroup aria-labelledby={slipId} className={styles.inline} num onValueChange={quickBuy.onSlippage} value={quickBuy.slippage}
+              options={quickBuy.slippages.map((slip) => ({ value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
+          </div>
+          <div className={clsx("k-actions", styles.actions)}>
+            <KitButton onClick={apply} variant="primary">Done</KitButton>
+          </div>
+        </KitPopoverPopup>
+      </KitPopover>
+    </div>
+  );
+}
+
+function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotkey: string }>) {
+  const [own, setOwn] = useState(false);
+  const labelId = useId();
+  const shown = sound.open ?? own;
+  return (
+    <KitPopover onOpenChange={(open) => { setOwn(open); sound.onOpenChange?.(open); }} open={shown}>
+      <KitPopoverTrigger render={
+        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Sound, ${sound.on ? "on" : "off"}`} hotkey={{ key: hotkey }} size="xs" title="Sound" tone="muted">
+          {sound.on ? <SoundIcon /> : <SoundOffIcon />}
+        </IconButton>
+      } />
+      <KitPopoverPopup className="lane-pop sm" placement="above-end" solid>
+        <KitPopoverTitle>Sound</KitPopoverTitle>
+        <div className={clsx("bb-vol", styles.soundRow)}>
+          <span id={labelId}>Sound</span>
+          <Switch aria-labelledby={labelId} checked={sound.on} onCheckedChange={(on) => sound.onChange(on, sound.volume)} size="sm" />
+        </div>
+        {sound.volume === undefined ? null : (
+          <div className={clsx("bb-vol", styles.volume)}>
+            <span>Volume</span>
+            {/* The kit has no slider; the board's native range, which kit.css tints. */}
+            <FieldBoxInput aria-label="Volume" max={100} min={0} onChange={(event) => sound.onChange(sound.on, Number(event.target.value))} step={5} type="range" value={sound.volume} />
+            <span className="num">{sound.volume}%</span>
+          </div>
+        )}
+      </KitPopoverPopup>
+    </KitPopover>
+  );
+}
+
+function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
+  const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
+  const [own, setOwn] = useState(false);
+  const [editing, setEditing] = useState<HotkeyId | null>(null);
+  const [error, setError] = useState<Readonly<{ id: HotkeyId; text: string }> | null>(null);
+  const [message, setMessage] = useState("");
+  const uid = useId();
+  const popId = `${uid}-pop`;
+  const shown = hotkeys.open ?? own;
+  // The board lands on the first key when the popover opens.
+  useLandFocus(shown, popId, ".tb-kb");
+  const help = keys.actions.help;
+
+  const setOpen = (open: boolean) => {
+    setOwn(open);
+    setEditing(null);
+    setError(null);
+    setMessage("");
+    hotkeys.onOpenChange?.(open);
+  };
+
+  const capture = (id: HotkeyId) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (editing !== id) return;
+    const { key } = event;
+    if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta" || key === "CapsLock") return;
+    if (key === "Tab") {
+      setEditing(null);
+      setError(null);
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === "Escape") {
+      setEditing(null);
+      setError(null);
+      setMessage("Hotkey unchanged");
+      return;
+    }
+    const change = setHotkey(keys, id, key, event.altKey);
+    if ("why" in change) {
+      setError({ id, text: change.why });
+      setMessage(change.why);
+      return;
+    }
+    if (change.keys !== keys) onChange(change.keys);
+    setEditing(null);
+    setError(null);
+    setMessage(change.said);
+  };
+
+  const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
+    { title: "Home", rows: HOME_ACTIONS.filter((action) => !hidden.includes(action)).map((action): HotkeyId => `a:${action}`) },
+    { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },
+  ];
+
+  return (
+    <KitPopover onOpenChange={setOpen} open={shown}>
+      <KitPopoverTrigger render={
+        <IconButton aria-keyshortcuts={keyShortcuts(help)} aria-label="Hotkeys" hotkey={{ key: help }} size="xs" title="Hotkeys" tone="muted">
+          <KeyboardIcon />
+        </IconButton>
+      } />
+      <KitPopoverPopup className="ky-pop" id={popId} placement="above-end" solid>
+        <div className="tb-hd">
+          <KitPopoverTitle>Hotkeys</KitPopoverTitle>
+          <KitButton aria-disabled={!hotkeysChanged(keys)} size="sm" variant="text"
+            onClick={() => {
+              onChange(DEFAULT_HOTKEYS);
+              setEditing(null);
+              setError(null);
+              setMessage("Hotkeys reset");
+              document.getElementById(popId)?.querySelector<HTMLElement>(".tb-kb")?.focus();
+            }}>Reset</KitButton>
+        </div>
+        {groups.map((group, index) => (
+          <div className="ky-g" key={group.title}>
+              <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
+              <ul aria-labelledby={`${uid}-g${index}`} className="tb-list">
+                {group.rows.map((id) => {
+                  const name = hotkeyName(id);
+                  const key = hotkeyOf(keys, id);
+                  const edit = editing === id;
+                  const errId = `${uid}-e-${id.replace(":", "-")}`;
+                  return (
+                    <li className="ky-r" data-ky={id} key={id}>
+                      <span className="tb-n">{name}</span>
+                      <span className="tb-k">
+                        <Chip aria-describedby={errId} aria-label={edit ? `Press a key for ${name}, Escape cancels` : `${name} hotkey, ${key}. Change`}
+                          className={`tb-kb ${keyStyles.key}`} onKeyDown={capture(id)} pressed={edit}
+                          onClick={() => {
+                            setEditing(edit ? null : id);
+                            setError(null);
+                            setMessage(edit ? "Hotkey unchanged" : `Press a key for ${name}`);
+                          }}>{edit ? "Press a key" : key}</Chip>
+                        <span className="tb-err" id={errId}>{error?.id === id ? error.text : ""}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        ))}
+        <span className="vh" role="status">{message}</span>
+      </KitPopoverPopup>
+    </KitPopover>
+  );
+}

@@ -1,0 +1,142 @@
+/**
+ * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
+ * lane membership (seed rows plus coins a spec adds), and the frames that move them.
+ */
+import { ADDED_BASE, coinTypeOf, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
+
+export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
+export type HomeWindowName = (typeof WINDOWS)[number];
+export type Stats = { cap: number; holders: number; progress: number; vol: number; change: number };
+
+const HUES = [[95, 140], [280, 320], [200, 250], [20, 50], [330, 10], [160, 200], [45, 80], [250, 290]] as const;
+function icon(symbol: string, i: number): string {
+  const [a, b] = HUES[(symbol.charCodeAt(0) + i) % HUES.length]!;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${a} 70% 62%)"/><stop offset="1" stop-color="hsl(${b} 72% 38%)"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><text x="32" y="42" font-family="Arial" font-weight="700" font-size="28" fill="#fff" text-anchor="middle">${symbol[0]}</text></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+function sparkOf(cap: number, changePct: number, seed: number, now: number): [number, string][] {
+  const pts: [number, string][] = [];
+  let s = seed * 7919 + 13, y = 0;
+  const raw: number[] = [];
+  for (let k = 0; k < 48; k++) { s = (s * 16807) % 2147483647; y += s / 2147483647 - 0.5; raw.push(y); }
+  const end = cap / 1e9, start = end / (1 + changePct / 100), a = raw[0]!, b = raw[47]!;
+  for (let k = 0; k < 48; k++) {
+    const base = start + (end - start) * k / 47;
+    const wobble = (raw[k]! - a - (b - a) * k / 47) * end * 0.012;
+    pts.push([now - (47 - k) * 1_800_000, Math.max(end * 0.2, base + wobble).toFixed(12)]);
+  }
+  return pts;
+}
+
+const linksOf = (sym: string, code: string) => ({
+  x: code.includes("x") ? `https://x.com/${sym.toLowerCase()}` : null,
+  telegram: code.includes("t") ? `https://t.me/${sym.toLowerCase()}` : null,
+  website: code.includes("w") ? `https://${sym.toLowerCase()}.example` : null,
+});
+const AMOUNT = { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "0", usd: "0.00", usd_complete: true };
+
+/** The board: every coin's stats, and each lane's membership in order (coins a spec added come first). */
+/** A seed coin's first-frame stats; numbered extras sit lower in their lane. */
+function seedStats(coin: BoardCoin, i: number): Stats {
+  const [, , cap0, chg, prog] = coin.seed;
+  const extraProgress = coin.lane === "new" ? 900 : 5_000 - (i - SEEDS[coin.lane].length) * 300;
+  return {
+    cap: coin.extra ? Math.round(cap0 * 0.7) : cap0,
+    holders: 40 + (coin.n * 7) % 900,
+    progress: coin.lane === "graduated" ? 10_000 : coin.extra ? extraProgress : prog * 100,
+    vol: coin.extra ? 100 : coin.seed[8],
+    change: Math.round(chg * 100),
+  };
+}
+
+export class Board {
+  freeze = true;
+  readonly stats = new Map<number, Stats>();
+  readonly coins = new Map<number, BoardCoin>();
+  readonly lanes: Record<Lane, number[]> = { new: [], graduating: [], graduated: [] };
+  readonly born = new Map<number, number>();
+  #added = 0;
+
+  constructor() { this.reset(); }
+
+  reset(): void {
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.#added = 0;
+    const now = Date.now();
+    for (const lane of LANES) {
+      this.lanes[lane] = [];
+      for (let i = 0; i < LANE_ROWS; i++) {
+        const coin = seedCoin(lane, i);
+        const ageH = coin.seed[5];
+        this.coins.set(coin.n, coin);
+        this.lanes[lane].push(coin.n);
+        this.born.set(coin.n, now - Math.round(ageH * 3_600_000) - (coin.extra ? i * 3_600_000 : 0));
+        this.stats.set(coin.n, seedStats(coin, i));
+      }
+    }
+  }
+
+  bySymbol(symbol: string): BoardCoin {
+    for (const coin of this.coins.values()) if (coin.symbol === symbol.toUpperCase()) return coin;
+    throw new Error(`no coin ${symbol} on the stub board`);
+  }
+
+  /** A new coin at the top of a lane (a fresh launch, or a coin that just graduated). */
+  add(lane: Lane, symbol: string, name: string, cap = 5_000, presale: PresaleOf | null = null): BoardCoin {
+    const n = ADDED_BASE + this.#added++;
+    const seed = [symbol, name, cap, 0, lane === "graduated" ? 100 : lane === "graduating" ? 60 : 1, 0, "x", false, 50] as const;
+    const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra: false, presale };
+    this.coins.set(n, coin);
+    this.born.set(n, Date.now());
+    this.stats.set(n, { cap, holders: 1, progress: lane === "graduated" ? 10_000 : seed[4] * 100, vol: 50, change: 0 });
+    this.lanes[lane].unshift(n);
+    if (this.lanes[lane].length > LANE_ROWS) this.lanes[lane].pop();
+    return coin;
+  }
+
+  row(n: number, window: string) {
+    const now = Date.now();
+    const coin = this.coins.get(n)!;
+    const s = this.stats.get(n)!;
+    const graduated = coin.lane === "graduated";
+    const born = this.born.get(n)!;
+    const index = this.lanes[coin.lane].indexOf(n);
+    // A presale coin with a pool has no curve and no launch (the contract's "any other coin").
+    const { presale } = coin;
+    return {
+      presale_id: presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, icon_url: this.freeze ? null : icon(coin.symbol, index),
+      ...(coin.seed[7] ? { verified_team: true } : {}),
+      decimals: 9, lifecycle: graduated ? "migrated" : "live", venue: presale?.venue ?? (graduated ? "cetus" : "blast_curve"), tradable: true,
+      opened_ms: born, launched_ms: born, launch_id: presale ? null : launchIdOf(n),
+      curve: presale ? null : { lifecycle: graduated ? "migrated" : "live", progress_bps: s.progress, quote_remaining: null },
+      graduated_ms: graduated && !presale ? born + 600_000 : null,
+      quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+      price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
+      live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },
+      spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], holders: s.holders, holders_as_of_ms: now - 5_000, fdv_usd: `${s.cap}.00`,
+      activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, buyers: 3, sellers: 1, backers: 0, claimers: 0, bought: [AMOUNT], sold: [], committed: [], latest_ms: now - 10_000, preview: [] },
+      sale: null, top_holders: { holders: [], share_bps: null },
+      discussion: { posts: 0 }, rank: { score: 100 - Math.max(0, index), why: "volume" },
+      market_cap_usd: `${s.cap}.00`, volume_usd: `${s.vol}.00`, last_trade_ms: now - 10_000, progress_bps: s.progress, known_deployer: coin.seed[7],
+      links: linksOf(coin.symbol, coin.seed[6]), pool_key: poolOf(n),
+    };
+  }
+
+  read(window: string) {
+    return {
+      window, clock_ms: Date.now(), as_of: { checkpoint: 100, timestamp_ms: Date.now() - 1_000, lag_ms: 1_000 },
+      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window))])),
+    };
+  }
+
+  /** The coin_stats frame for one coin, after its stats moved. */
+  statsFrame(n: number, checkpoint: number, provenance: unknown) {
+    const s = this.stats.get(n)!;
+    return {
+      type: "coin_stats", coin: this.coins.get(n)!.coinType, pool_key: poolOf(n), checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:${n}:0`, provenance,
+      market: { market_cap_usd: `${s.cap}.00`, change_24h_bps: String(s.change) }, holders: s.holders, progress_bps: s.progress,
+      windows: Object.fromEntries(WINDOWS.map((w) => [w, { volume_usd: `${s.vol}.00`, change_bps: String(s.change) }])),
+    };
+  }
+}
+

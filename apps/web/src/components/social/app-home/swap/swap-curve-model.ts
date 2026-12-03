@@ -1,0 +1,160 @@
+/*
+ * The Swap dialog on a coin still on its bonding curve, as plain functions: which side trades on the
+ * curve, which launch it is, the pair with the curve's quote coin, and the button and line words over
+ * the curve controller's state (the same `controllers.buy` / `controllers.sell` quick buy drives).
+ */
+import { normalizeStructTag } from "@mysten/sui/utils";
+
+import { NO_VALUE } from "@blast/core/web/format.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
+import type { WalletCoinView } from "../../coins/coin-model.ts";
+import { usdText } from "../../coins/swap-model.ts";
+import { shortMessage } from "../quick-buy-model.ts";
+import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+
+export type CurveDirection = "buy" | "sell";
+
+/** The coin a pair would trade on a curve: the coin bought, else the coin sold. A sale coin (presale) keeps the swap. */
+export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: CurveDirection; coin: WalletCoinView }> | null {
+  if (get !== null && !isBaseCoin(get.coinType)) return get.presale === null ? { direction: "buy", coin: get } : null;
+  if (!isBaseCoin(pay.coinType) && pay.presale === null) return { direction: "sell", coin: pay };
+  return null;
+}
+
+/** The launch the opener named for this coin (a board row on its curve carries it), else null. */
+export function givenLaunchId(open: SwapOpen, coinType: string): string | null {
+  const named = [open.to, open.from].find((coin): coin is SocialTradeCoin => coin !== undefined && sameType(coin.coin_type, coinType));
+  return named && named.presale_id === null && named.launch_id ? named.launch_id : null;
+}
+
+export type CurveRoute =
+  | Readonly<{ kind: "swap" }>
+  /** The launch is being looked up: nothing to quote yet. */
+  | Readonly<{ kind: "pending" }>
+  | Readonly<{ kind: "curve"; launchId: string; direction: CurveDirection; coin: WalletCoinView }>;
+
+/**
+ * Where the dialog trades: on the coin's curve when it has a launch that has not migrated, else the
+ * swap. `lookup` is the shared curve-launch read (`curveLaunchQuery`), asked only without a given launch.
+ */
+export function curveRoute(input: Readonly<{
+  candidate: ReturnType<typeof curveCandidate>;
+  /** Curve trading is set up on this request (`CurveTradeSetupContext` available). */
+  enabled: boolean;
+  given: string | null;
+  lookup: Readonly<{ status: "pending" | "error" | "success"; data: string | null | undefined }>;
+  /** Coins whose curve read said they left the curve: they trade on the swap. */
+  migrated: ReadonlySet<string>;
+}>): CurveRoute {
+  const { candidate } = input;
+  if (candidate === null || !input.enabled || input.migrated.has(candidate.coin.coinType)) return { kind: "swap" };
+  const launchId = input.given ?? input.lookup.data ?? null;
+  if (launchId !== null) return { kind: "curve", launchId, direction: candidate.direction, coin: candidate.coin };
+  return input.lookup.status === "pending" ? { kind: "pending" } : { kind: "swap" };
+}
+
+/** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */
+export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]): WalletCoinView | null {
+  const base = sameType(quoteType, SUI_COIN_TYPE) ? SUI_COIN : sameType(quoteType, USDC_COIN_TYPE) ? USDC_COIN : null;
+  return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
+}
+
+/**
+ * The pair with the curve coin's other side set to its quote coin: the curve takes only its own
+ * quote, so a dialog opened paying USDC on a SUI curve pays SUI. Null when the pair already fits.
+ */
+export function withQuoteCoin(pair: SwapPair, direction: CurveDirection, quote: WalletCoinView): SwapPair | null {
+  if (direction === "buy") return pair.pay.coinType === quote.coinType ? null : { pay: quote, get: pair.get };
+  return pair.get?.coinType === quote.coinType ? null : { pay: pair.pay, get: quote };
+}
+
+/** The amount a switched pay side opens with: the board's 10 SUI for a buy paying SUI, else empty. */
+export function switchedAmount(pair: SwapPair, direction: CurveDirection): string {
+  return direction === "buy" && pair.pay.coinType === SUI_COIN_TYPE ? OPEN_AMOUNT : "";
+}
+
+/** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; the dash without a rate. */
+export function curveUsd(atoms: bigint | null, decimals: number, rate: string | null): string {
+  if (atoms === null || rate === null || !Number.isFinite(Number(rate))) return NO_VALUE;
+  const usd = (Number(atoms) / 10 ** decimals) * Number(rate);
+  const text = usdText(usd.toFixed(6));
+  return text === NO_VALUE ? NO_VALUE : `≈ ${text}`;
+}
+
+/** The curve's figures for the typed amount: what you get and the fewest you accept (atoms), from the last curve read. */
+export type CurveEstimate = Readonly<{ out: bigint; min: bigint; outText: string; minText: string }>;
+
+export type CurveControlsInput = Readonly<{
+  pair: SwapPair;
+  direction: CurveDirection;
+  signedIn: boolean;
+  /** The typed amount as text, and why the curve refuses it (`Enter an amount.` when empty). */
+  typed: string;
+  refusal: string | null;
+  amountAtoms: bigint | null;
+  /** The pay coin's balance, null while unknown. */
+  balance: bigint | null;
+  curve: Readonly<{ status: "reading" }> | Readonly<{ status: "unavailable"; message: string }> | Readonly<{ status: "ok"; live: boolean }>;
+  estimate: CurveEstimate | null;
+  state: ActionState<unknown>;
+  /** A press the curve stopped before signing because its price moved. */
+  moved: boolean;
+}>;
+
+export const CURVE_CLOSED = "This coin isn’t trading on its curve right now.";
+export const CURVE_MOVED = "The price moved. Press again. Nothing was sent.";
+const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling", "review"]);
+
+/** The curve controller's state as the dialog's `actionView` reads the swap controller's. */
+export function curveControls(input: CurveControlsInput): ControlsState & Readonly<{ locked: boolean; out: Readonly<{ text: string; muted: boolean }> }> {
+  const { pair, state, estimate } = input;
+  const successful = state.phase === "succeeded" || state.phase === "ambiguous";
+  const busy = BUSY.has(state.phase);
+  const pay = pair.pay;
+  const get = pair.get;
+  const reason = curveReason(input);
+  const label = input.direction === "buy" ? `Buy ${get?.symbol ?? ""}` : `Sell ${pay.symbol}`;
+  const cost = estimate === null || get === null ? null
+    : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
+  return {
+    cta: { label, enabled: !busy && !successful && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn ? "trade" : "sign-in", ...(reason === null ? {} : { reason }) },
+    successful,
+    waiting: false,
+    review: null,
+    warning: null,
+    quoteError: curveError(input),
+    cost,
+    locked: busy || successful,
+    out: estimate === null ? { text: NO_VALUE, muted: true } : { text: estimate.outText, muted: false },
+  };
+}
+
+/** Why the button is off before anything is sent: the amount, the balance, or a closed curve. */
+function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveControlsInput): string | null {
+  if (refusal !== null) return refusal;
+  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return `Not enough ${pair.pay.symbol} for this amount.`;
+  if (curve.status === "ok" && !curve.live) return CURVE_CLOSED;
+  return null;
+}
+
+/** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */
+function curveError({ curve, state, moved }: CurveControlsInput): string | null {
+  if (curve.status === "unavailable") return shortMessage(curve.message);
+  switch (state.phase) {
+    case "failed":
+    case "rejected": return shortMessage(state.message);
+    case "blocked": return shortMessage(state.block.message);
+    case "editing": return state.notice ? shortMessage(state.notice.message) : moved ? CURVE_MOVED : null;
+    default: return null;
+  }
+}
+
+function sameType(a: string, b: string): boolean {
+  try {
+    return normalizeStructTag(a) === normalizeStructTag(b);
+  } catch {
+    return false;
+  }
+}

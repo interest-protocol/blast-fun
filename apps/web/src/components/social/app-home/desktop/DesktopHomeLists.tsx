@@ -1,0 +1,319 @@
+"use client";
+
+/*
+ * The desktop Home's lists: Launches (the three live lanes, or one lane's cards), Trending and
+ * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
+ */
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
+
+import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
+import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
+import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { DesktopTrending, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { withoutTestCoins } from "#web/lib/test-launches.ts";
+
+import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-client";
+import { homeCoinKey } from "../../coin-home/home-model";
+import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
+import { useSocialViewer } from "../../SignInGate";
+import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
+import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
+import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
+import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
+import { rowBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort, type RowBuy, type TrendingWindow } from "../phone-home-model";
+import { useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
+import type { HomeController } from "../use-home-controller";
+import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TabFilter, type TableSort } from "./desktop-home-model";
+import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
+import { useRowFigures } from "../use-home-rows";
+import styles from "./DesktopHome.module.css";
+
+/** An empty lane's one line: where its coins come from (the phone's words). */
+const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
+  new: "New launches land here live",
+  graduating: "Coins past 40% land here live",
+  graduated: "Graduations land here live",
+};
+/** A parked mouse stops holding its lane after this long (the wide Home's rule). */
+const IDLE_RELEASE_MS = 3_000;
+/** Each lane's first rows stream on a relay without lanes: the pool cap shared by three lanes. */
+const LANE_POOLS = Math.floor(APP_HOME_LIVE_POOLS / APP_HOME_COLUMNS.length);
+/** The Following read's page size (as the phone reads it). */
+const FOLLOWING_READ_LIMIT = 50;
+
+/** A tab's Filters and its Show more presses, which DesktopHome keeps per tab. */
+export type TabListing = Readonly<{ filter: TabFilter; presses: number; onMore: () => void }>;
+
+/** A row's dollar figures that the Filters' ranges read: market cap and volume in the list's window. */
+function rangeFigures(row: AppHomeCoin, figures: LiveFigures): RangeFigures {
+  return { mc: marketCapOf(row, figures), vol: figures.volumeUsd };
+}
+
+/** The board's "Show more" under a list, while the list or its read has more. */
+function ShowMore({ more, busy = false, onMore }: Readonly<{ more: boolean; busy?: boolean; onMore: () => void }>) {
+  return more ? <MoreButton busy={busy} label="Show more" onClick={onMore} /> : null;
+}
+
+/** What every list needs to draw a coin and buy it: one tap, or the buy dialog (`dialog`, Shift on the ⚡). */
+export type DesktopListContext = Readonly<{
+  home: HomeController;
+  nowMs: number;
+  trading: boolean;
+  balances: Readonly<Record<QuickPay, string>> | null;
+  tap: (buy: RowBuy, coin: DesktopCoin, dialog: boolean) => void;
+}>;
+
+type CoinContext = DesktopListContext & Readonly<{
+  column: AppHomeColumn;
+  figures: LiveFigures;
+  hot?: boolean;
+  trail?: Trail;
+  pop?: TradePop | null;
+  arrival?: number;
+}>;
+
+/** One coin as a desktop row or card, from the read and its live figures. */
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, column, figures, hot = false, trail, pop = null, arrival }: CoinContext): ReactNode {
+  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+  const buy = rowBuy(row, home.quick, nowMs, trading, balances);
+  const shared = {
+    busy: home.buys.busy.has(homeCoinKey(row)),
+    coin,
+    quickBuy: buy?.pill ?? null,
+    onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy) tap(buy, picked, dialog); },
+  };
+  return view === "grid"
+    ? <DesktopCoinCard key={coin.key} {...shared} />
+    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
+}
+
+const mouse = (event: PointerEvent) => event.pointerType === "mouse";
+
+type Board = ReturnType<typeof useHomeBoard>;
+
+/** Each lane's rows through its saved filter (the phone's) and the Launches Filters, kept while nothing they read changes. */
+function useLanes(board: Board["board"], choices: HomeController["choices"], nowMs: number, figuresOf: Board["figuresOf"], filter: TabFilter) {
+  return useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
+    board ? phoneFilter(board[column], column, choices[column], nowMs, figuresOf)
+      .filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true)) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
+  [board, nowMs, figuresOf, choices, filter]);
+}
+
+/** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
+export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onViewed, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
+  read: Board["read"];
+  board: Board["board"];
+  live: Board["live"];
+  figuresOf: Board["figuresOf"];
+  pops: Board["trades"]["pops"];
+  view: DesktopView;
+  /** The rows to stream on a relay without lanes: each shown lane's first rows, up to the pool cap. */
+  onViewed: (keys: readonly string[]) => void;
+}>) {
+  const ctx: DesktopListContext = rest;
+  const { home, nowMs } = ctx;
+  const { choices } = home;
+  const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
+  const lanes = useLanes(board, choices, nowMs, figuresOf, filter);
+  const limit = shownRows("launches", presses);
+  const { held, hold, release } = useLaneHold(lanes);
+  const shown = useMemo(() => {
+    if (!held) return lanes;
+    const current = lanes[held.column];
+    return current ? { ...lanes, [held.column]: heldLane(held.rows, current).rows } : lanes;
+  }, [lanes, held]);
+  const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
+  const failed = board === null && read.isError;
+  const viewedKey = (view === "grid" ? [home.lane] : APP_HOME_COLUMNS)
+    .flatMap((column) => (lanes[column] ?? []).slice(0, view === "grid" ? APP_HOME_LIVE_POOLS : LANE_POOLS).map((row) => statKey(row.coin_type)))
+    .join(",");
+  useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
+
+  const rowsOf = (column: AppHomeColumn, as: DesktopView) => {
+    const hot = board ? hotKeys(board[column]) : new Set<string>();
+    return (shown[column] ?? []).slice(0, limit).map((row) => {
+      const key = homeCoinKey(row);
+      const stat = statKey(row.coin_type);
+      return coinNode(row, as, {
+        ...ctx, column, figures: figuresOf(row), hot: hot.has(key), trail: live.trails.get(stat),
+        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined,
+      });
+    });
+  };
+
+  if (view === "grid") {
+    const lane = home.lane;
+    return <div aria-label="Launches" role="tabpanel">
+      <div className="gc-tabs">
+        <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
+          items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
+      </div>
+      <DesktopCoinGrid label={LANE_WORD[lane]}>{rowsOf(lane, "grid")}</DesktopCoinGrid>
+      <ShowMore more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} />
+      {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    </div>;
+  }
+
+  return <div aria-label="Launches" role="tabpanel">
+    <div className={styles.lanes}>
+      {APP_HOME_COLUMNS.map((column) => (
+        <div className={styles.lane} key={column}
+          onPointerLeave={(event) => { if (mouse(event)) release(); }}
+          onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
+          <DesktopLane
+            arrival={glow.lanes.has(column) ? glow.seq : undefined}
+            empty={failed ? "Home did not load" : (board?.[column].length ?? 0) > 0 ? "No match" : EMPTY_WORD[column]}
+            filter={laneFilterOf(column, home.choice(column))}
+            filtersOpen={filtersOpen === column}
+            hidden={UNBACKED_FIELDS[column]}
+            lane={column}
+            loading={board === null && !read.isError}
+            onFilterChange={(next) => home.setChoice(column, laneChoiceOf(column, next))}
+            onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
+            title={LANE_WORD[column]}
+          >
+            {rowsOf(column, "list")}
+          </DesktopLane>
+        </div>
+      ))}
+    </div>
+    <ShowMore more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} />
+    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+  </div>;
+}
+
+function Retry({ onRetry }: Readonly<{ onRetry: () => void }>) {
+  return <div className={styles.retry}><KitButton onClick={onRetry} size="sm">Retry</KitButton></div>;
+}
+
+/** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
+function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: Readonly<{
+  label: string;
+  rows: readonly AppHomeCoin[];
+  view: DesktopView;
+  figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  pops: ReadonlyMap<string, TradePop>;
+  ctx: DesktopListContext;
+  loading: boolean;
+  empty: string | null;
+}>) {
+  const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
+  if (rows.length === 0) {
+    return <p aria-busy={loading} className={`k-row-sub ${styles.note}`} role="status">{loading ? "Loading" : empty}</p>;
+  }
+  return view === "grid"
+    ? <DesktopCoinGrid label={label}>{nodes}</DesktopCoinGrid>
+    : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
+}
+
+/** Trending's table name: "Trending coins, 1 hour". */
+const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
+
+/**
+ * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
+ * board's table (each figure header sorts the rows shown); Show more reads a longer page, up to 50.
+ */
+export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{
+  view: DesktopView;
+  window: TrendingWindow;
+  onWindow: (window: TrendingWindow) => void;
+}>) {
+  const client = useAppQueryClient();
+  const sort = trendingSort(ctx.home.sort);
+  const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
+  const query = { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit };
+  const read = useQuery(discoverQuery(query, true), client);
+  useListLive(query, read.data !== undefined);
+  const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
+  const { figuresOf, pops } = useRowFigures(rows, window);
+  // A header sort holds for the order it was picked in; a sort chip starts over.
+  const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });
+  const tableSort = picked.order === sort ? picked.sort : null;
+  const other = OTHER_WINDOW[window];
+  const kept = rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true));
+  const ordered = sortByFigure(trendingRows(kept, sort, (row) => figuresOf(row).changeBps), tableSort,
+    (row, key) => trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key));
+  const failed = read.isError && !read.data;
+  const more = read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit;
+  const table = () => {
+    const buys = new Map<string, RowBuy>();
+    const tableRows = ordered.map((row, index) => {
+      const figures = figuresOf(row);
+      const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+      const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
+      if (buy) buys.set(coin.key, buy);
+      return trendingRow({
+        row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
+        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)),
+      });
+    });
+    return <DesktopTrending chartLabel="24h" label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} other={other} rows={tableRows}
+      sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
+      onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
+      onSort={(key) => setPicked({ order: sort, sort: nextTableSort(tableSort, key) })} />;
+  };
+  return <div aria-label="Trending" className="tr" role="tabpanel">
+    <div className="tr-ctl">
+      <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
+        items={TRENDING_TIMEFRAMES.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+    </div>
+    {view === "list" && ordered.length > 0 ? table() : (
+      <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
+        loading={!read.data && !read.isError} pops={pops} rows={ordered} view={view} />
+    )}
+    <ShowMore busy={read.isPlaceholderData && read.isFetching} more={more} onMore={onMore} />
+    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+  </div>;
+}
+
+/** An empty Following list's one line: sign in, retry, no verified match, or follow someone. */
+function followingEmpty(signedOut: boolean, failed: boolean, filtered: boolean): string {
+  if (signedOut) return "Sign in to see what the people you follow buy";
+  if (failed) return "Following did not load";
+  return filtered ? "No match" : "Follow traders to see their coins";
+}
+
+/** Following: the coins the people you follow traded today, newest first, live; Show more reads the next page when needed. */
+export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  const token = viewer.getAccessToken;
+  const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
+  const read = useInfiniteQuery({
+    ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", HOME_DEFAULT_WINDOW, FOLLOWING_READ_LIMIT),
+    enabled,
+  }, client);
+  const data = read.isPlaceholderData ? undefined : read.data;
+  const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
+  const { figuresOf, pops } = useRowFigures(all, HOME_DEFAULT_WINDOW);
+  const kept = all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true));
+  const want = shownRows("following", presses);
+  const rows = kept.slice(0, want);
+  const idle = enabled && !read.isFetching && !read.isError;
+  const fetchMore = data !== undefined && followingNeedsMore(kept.length, want, data.pages, idle);
+  const { fetchNextPage } = read;
+  useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
+  const last = data?.pages.at(-1);
+  const unread = last !== undefined && last.page < last.pages && data!.pages.length < FOLLOWING_PAGE_CAP;
+  const signedOut = !viewer.signedIn && !viewer.sessionPending;
+  const failed = read.isError && all.length === 0;
+  const waiting = enabled && !read.isError && (data === undefined || (kept.length === 0 && (fetchMore || read.isFetchingNextPage)));
+  const loading = !signedOut && (viewer.sessionPending || waiting);
+  const empty = followingEmpty(signedOut, failed, all.length > 0);
+  return <div aria-label="Following" role="tabpanel">
+    <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label="Following" loading={loading} pops={pops}
+      rows={signedOut ? [] : rows} view="list" />
+    {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
+    <ShowMore busy={read.isFetchingNextPage} more={!signedOut && (kept.length > want || unread)} onMore={onMore} />
+    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+  </div>;
+}

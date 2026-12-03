@@ -1,0 +1,5 @@
+/* Before the first measure the underline has no width, as on the board. */
+[data-blast-ui] .tabs {
+  --x: 0;
+  --w: 0;
+}

@@ -1,0 +1,106 @@
+"use client";
+
+import { Button } from "@base-ui/react/button";
+import Link from "next/link";
+import { useEffect, useRef, type RefObject } from "react";
+
+import { RollText } from "../../../kit/Delta.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { tileTone } from "../../../kit/Tile.tsx";
+import { popView, type TradePop } from "../desktop/coin.ts";
+import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
+import styles from "./PhoneCoinCard.module.css";
+
+/** How long a bought card wobbles: the board's `hm-shake` runs 600 ms. */
+const SHAKE_MS = 650;
+
+export type PhoneCoinCardProps = Readonly<{
+  coin: PhoneCoin;
+  /** The screen's one quick-buy amount; null hides the bolt (the pay coin's own card). */
+  quickBuy: PhoneQuickBuy | null;
+  /** Tapping the bolt. When `quickBuy.enough` is false the screen opens the amount instead of buying. */
+  onQuickBuy: (coin: PhoneCoin) => void;
+  busy?: boolean;
+  /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
+  pop?: TradePop | null;
+  /** Counts the user's own finished buys of this coin; each new count wobbles the card once. */
+  bought?: number;
+  /** A card that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
+  enter?: number;
+}>;
+
+/**
+ * A coin in Launches' two-column grid: the tinted square with the coin's letter and its line,
+ * the name, ticker and creator, and the live market cap with the coin's age. The card is one
+ * link; the bolt in its corner buys.
+ */
+export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const before = useBefore(coin);
+  useShake(wrap, bought);
+  return (
+    <div className="lg-cw" ref={wrap}>
+      <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
+        <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
+          <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
+          {coin.spark && coin.spark.length > 1 ? <Sparkline form="image" values={coin.spark} /> : null}
+        </span>
+        <span className="lg-nm k-name">
+          <span>{coin.name}</span>
+          {coin.verified ? <VerifiedMark /> : null}
+        </span>
+        <span className="lg-sub">
+          <span>{coin.symbol}</span>
+          {coin.creator ? <> · <span>{`@${coin.creator.name}`}</span></> : null}
+        </span>
+        <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
+      </Link>
+      {quickBuy ? (
+        <Button aria-busy={busy} aria-label={quickBuyLabel(quickBuy, coin.name)} className="lg-qb" onClick={() => {
+          if (!busy) onQuickBuy(coin);
+        }}>
+          <span>
+            <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
+              <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />
+            </svg>
+          </span>
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The market cap line: the trade bubble, the rolling figure and the age, one spoken sentence. */
+function CardMarketCap({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before: string | undefined; pop?: TradePop | null }>) {
+  const bubble = pop ? popView(pop) : null;
+  const { marketCap, change, age } = coin;
+  return (
+    <span className="lg-mcl num">
+      {pop && bubble ? <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
+      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : null}
+      <span aria-hidden="true">{marketCap ? (age ? " MC · " : " MC") : null}{age ? <span>{age}</span> : null}</span>
+      <span className="vh">
+        {marketCap ? <>Market cap <span>{marketCap}</span></> : null}
+        {change ? <>{marketCap ? ", " : null}<span>{spokenChange(change)}</span></> : null}
+        {age ? <>{marketCap || change ? ", " : null}<span>{age}</span> old</> : null}
+      </span>
+    </span>
+  );
+}
+
+/** The user's own buy wobbles the card once; kit.css drops it under reduced motion. */
+function useShake(wrap: RefObject<HTMLDivElement | null>, bought: number) {
+  const seen = useRef(bought);
+  useEffect(() => {
+    const node = wrap.current;
+    if (bought === seen.current || !node) return;
+    seen.current = bought;
+    node.classList.add("hm-shake");
+    const timer = setTimeout(() => node.classList.remove("hm-shake"), SHAKE_MS);
+    return () => {
+      clearTimeout(timer);
+      node.classList.remove("hm-shake");
+    };
+  }, [bought, wrap]);
+}

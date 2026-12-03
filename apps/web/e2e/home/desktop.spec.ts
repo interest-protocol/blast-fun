@@ -1,0 +1,289 @@
+/**
+ * The desktop Home (1440 px): one test per control the desktop owner wires. The quote route is answered
+ * in the page, so a buy stops at its first request; everything else is the stub's.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Locator, Page, Request } from "playwright-core";
+
+import { openHome } from "../lib/home.ts";
+
+const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
+const short = (type: string) => type.replace(/^0x0+/, "0x");
+
+const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
+const dockButton = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+
+/** Opens a dock or toolbar popover; its controls are then found on the page (one popover is open at a time). */
+async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {
+  // A click that lands before the dock hydrates is lost (the server's button has no handler yet): press again.
+  const heading = page.getByRole("heading", { name: title, exact: true });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await trigger.click();
+    if (await heading.waitFor({ timeout: 2_000 }).then(() => true, () => false)) return page;
+  }
+  await heading.waitFor();
+  return page;
+}
+
+/** The Home read's window: the read leaves out its default, 24 hours. */
+const windowOf = (query: URLSearchParams | undefined) => query && (query.get("window") ?? "24h");
+
+async function assertEventually(check: () => boolean | Promise<boolean>, what: string | (() => string), timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : what()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Every Home read the page makes: the query of each `/api/social/home` call. */
+function homeReads(page: Page): URLSearchParams[] {
+  const asked: URLSearchParams[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/social/home") asked.push(url.searchParams);
+  });
+  return asked;
+}
+
+test("desktop: Launches' Filters narrow every lane by market cap, and Reset brings them back", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  // The button names what is on ("Filters: market cap …"); the lanes' own are "Filters for …".
+  const filters = home.page.getByRole("button", { name: /^Filters(: .*)?$/ });
+  let pop = await openPopover(home.page, filters, "Filters");
+  await pop.getByRole("textbox", { name: "Min" }).first().fill("40000");
+  await pop.getByRole("button", { name: "Apply" }).click();
+  await pop.getByRole("heading", { name: "Filters", exact: true }).waitFor({ state: "hidden" });
+  await home.row("MOON").waitFor({ state: "detached" });
+  await home.row("SNOW").waitFor();
+  assert.equal(await home.row("DRIFT").count(), 0, "a $29K coin is filtered out");
+  await home.page.getByText("No match").first().waitFor();
+
+  pop = await openPopover(home.page, filters, "Filters");
+  await pop.getByRole("button", { name: "Reset" }).click();
+  await home.row("MOON").waitFor();
+});
+
+test("desktop: Show more grows the lanes by four rows a press", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const before = await laneRows(home.page, "New").count();
+  await home.page.getByRole("button", { name: "Show more" }).click();
+  await assertEventually(async () => (await laneRows(home.page, "New").count()) === before + 4, `New at ${before + 4} rows`);
+});
+
+test("desktop: a lane's own filter narrows only that lane", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("SNOW").waitFor();
+  const pop = await openPopover(home.page, home.page.getByRole("button", { name: "Filters for Graduating" }), "Filters");
+  await pop.getByRole("textbox", { name: "Market cap at least, dollars" }).fill("45000");
+  await home.page.keyboard.press("Escape");
+  await home.row("DRIFT").waitFor({ state: "detached" });
+  await home.row("SNOW").waitFor();
+  await home.row("MOON").waitFor();
+  assert.match((await home.page.getByRole("button", { name: /^Filters for Graduating/ }).getAttribute("aria-label")) ?? "", /Graduating/);
+});
+
+test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist and reset", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  let pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+
+  // A symbol on a tab is refused: Search's "/" cannot go to Launches.
+  await pop.getByRole("button", { name: "Search hotkey, /. Change" }).click();
+  await page.keyboard.press("q");
+  assert.match(await page.locator(".ky-pop [role=status]").innerText(), /Q is Launches\. Pick another key/);
+  await page.keyboard.press("Escape");
+
+  // Sound takes K; its dock chip follows.
+  await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
+  await page.keyboard.press("k");
+  await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
+  assert.equal(await dockButton(page, /^Sound, /).getAttribute("aria-keyshortcuts"), "K");
+
+  // A letter held by another action swaps: List / Grid takes U, SUI / USDC gets G.
+  await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).click();
+  await page.keyboard.press("u");
+  await pop.getByRole("button", { name: "SUI / USDC hotkey, G. Change" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+
+  // Every key fires.
+  await page.locator("body").press("k");
+  await dockButton(page, "Sound, off").waitFor();
+  await page.locator("body").press("u");
+  await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.locator("body").press("g");
+  await page.getByRole("radio", { name: "Pay with USDC" }).and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.locator("body").press("w");
+  await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
+  await page.locator("body").press("?");
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+
+  // Saved: a reload keeps them.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+  await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
+  // Blast mode stays hidden.
+  assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 0);
+
+  await pop.getByRole("button", { name: "Reset" }).click();
+  await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).waitFor();
+  await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).waitFor();
+});
+
+test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const quotes: Request[] = [];
+  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+    quotes.push(route.request());
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  });
+  await home.row("AUG").waitFor();
+  const pop = await openPopover(home.page, dockButton(home.page, /^Quick buy amount/), "Quick buy");
+  // Slippage first: a preset amount closes the popover.
+  await pop.getByRole("radio", { name: "Slippage 3%" }).click();
+  await pop.getByRole("radio", { name: "2 SUI" }).click();
+  await pop.getByRole("heading", { name: "Quick buy", exact: true }).waitFor({ state: "hidden" });
+
+  const buy = home.buyButton("AUG");
+  await assertEventually(async () => /2 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 2 SUI pill");
+  // The pill floats in over the row's chart on hover, as on the board.
+  await home.row("AUG").hover();
+  await buy.click();
+  await assertEventually(() => quotes.length > 0, "the buy's quote request");
+  const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string; slippage_bps: number };
+  assert.equal(body.side, "buy");
+  assert.equal(body.amount_in, "2000000000", "2 SUI in atoms");
+  assert.equal(short(body.in_coin), short(SUI_TYPE));
+  assert.equal(body.slippage_bps, 300);
+});
+
+test("desktop: Sound turns off from its popover and stays off after a reload", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const pop = await openPopover(home.page, dockButton(home.page, "Sound, on"), "Sound");
+  await pop.getByRole("switch", { name: "Sound" }).click();
+  await dockButton(home.page, "Sound, off").waitFor();
+  assert.equal(await pop.getByRole("slider", { name: "Volume" }).count(), 0, "no volume without a real setting");
+  await home.page.reload({ waitUntil: "domcontentloaded" });
+  await dockButton(home.page, "Sound, off").waitFor();
+});
+
+test("desktop: the rail's links, More menu, theme and dock links go where the board says", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  const rail = page.getByRole("navigation", { name: "Main" });
+  assert.equal(await rail.getByRole("link", { name: "Home" }).getAttribute("href"), "/");
+  assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
+
+  await rail.getByRole("button", { name: "More" }).click();
+  const more = page.getByRole("menu", { name: "More" });
+  await more.waitFor();
+  assert.equal(await more.getByRole("menuitem", { name: "Vesting" }).getAttribute("href"), "/vesting");
+  const docs = more.getByRole("menuitem", { name: "Docs, opens in a new tab" });
+  assert.equal(await docs.getAttribute("target"), "_blank");
+  assert.match((await docs.getAttribute("href")) ?? "", /^https:\/\//);
+  await page.keyboard.press("Escape");
+
+  const theme = rail.getByRole("button", { name: /^Theme: / });
+  const was = await theme.getAttribute("aria-label");
+  await theme.click();
+  await assertEventually(async () => (await theme.getAttribute("aria-label")) !== was, "the theme to change");
+
+  await rail.getByRole("button", { name: "Send feedback" }).click();
+  await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  for (const name of ["X", "Telegram"]) {
+    const link = page.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
+    assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
+    assert.match((await link.getAttribute("href")) ?? "", /^https:\/\//);
+  }
+  assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
+});
+
+test("desktop: tab order moves by keys and is saved", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  const pop = await openPopover(page, page.getByRole("button", { name: "Tabs", exact: true }), "Tabs");
+  await pop.getByRole("button", { name: "Move Launches, position 1 of 4" }).focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await pop.getByRole("button", { name: "Move Launches, position 2 of 4" }).waitFor();
+  await page.keyboard.press("Escape");
+  const order = async () => (await page.getByRole("tab").allInnerTexts()).map((text) => text.replace(/\s+\S$/, "").trim()).join(" ");
+  let last = "";
+  const moved = async () => (last = await order()).startsWith("Trending Launches");
+  await assertEventually(moved, () => `Trending first; tabs are ${last}`);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("tab").first().waitFor();
+  await assertEventually(moved, () => `Trending first after a reload; tabs are ${last}`);
+});
+
+test("desktop: List and Grid switch the view and the choice is kept", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("radio", { name: "Grid" }).click();
+  await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
+  await home.page.reload({ waitUntil: "domcontentloaded" });
+  await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
+});
+
+test("desktop: Trending's timeframe changes the read and Show more raises its limit", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  const asked = homeReads(home.page);
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("tab", { name: "Trending" }).click();
+  const table = home.page.getByRole("table", { name: /^Trending coins/ });
+  await table.waitFor({ timeout: 15_000 });
+  assert.equal(windowOf(asked.at(-1)), "1h");
+  assert.equal(asked.at(-1)?.get("limit"), "12");
+
+  // A column head sorts the rows in place: no read.
+  const reads = asked.length;
+  await table.getByRole("button", { name: /^Sort by market cap/ }).click();
+  await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
+  assert.equal(asked.length, reads);
+
+  await home.page.getByRole("button", { name: "Show more" }).click();
+  await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
+
+  await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "24 hours" }).click();
+  await assertEventually(() => windowOf(asked.at(-1)) === "24h" && asked.at(-1)?.get("limit") === "12", () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+  await home.page.getByRole("table", { name: "Trending coins, 24 hours" }).waitFor();
+});
+
+test("desktop: Following asks a signed-out visitor to sign in", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("tab", { name: "Following" }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Following" });
+  await panel.getByText("Sign in to see what the people you follow buy").waitFor();
+  await panel.getByRole("button", { name: "Sign in" }).waitFor();
+});
+
+test("desktop: Following lists the coins the people you follow traded", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("tab", { name: "Following" }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Following" });
+  for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name: new RegExp(`^${name}, `) }).waitFor({ timeout: 15_000 });
+});
+
+test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("button", { name: "Account" }).click();
+  const menu = home.page.getByRole("menu", { name: "Account" });
+  await menu.waitFor();
+  assert.equal(await menu.getByRole("menuitem", { name: "Settings" }).getAttribute("href"), "/settings");
+  await menu.getByRole("menuitem", { name: "Feedback" }).click();
+  await home.page.getByRole("dialog", { name: "Send feedback" }).waitFor();
+});

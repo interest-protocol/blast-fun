@@ -1,0 +1,45 @@
+/* The board's inline values on a grid card: the image square's tint (one of the four letter
+   tints) and the "load more" stagger, 28 ms apart. */
+[data-blast-ui] .img[data-tone="violet"] {
+  --k-tile-bg: rgba(169, 152, 255, 0.16);
+  --k-tile-fg: var(--c-violet-ink, #c9beff);
+}
+
+[data-blast-ui] .img[data-tone="cyan"] {
+  --k-tile-bg: rgba(95, 214, 242, 0.14);
+  --k-tile-fg: var(--c-cyan-ink, #9be5f7);
+}
+
+[data-blast-ui] .img[data-tone="warn"] {
+  --k-tile-bg: rgba(244, 192, 99, 0.14);
+  --k-tile-fg: var(--c-warn, #f4d08f);
+}
+
+[data-blast-ui] .img[data-tone="neutral"] {
+  --k-tile-bg: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  --k-tile-fg: var(--c-ink-2, #d1d1d6);
+}
+
+[data-blast-ui] .enter[data-enter="1"] {
+  animation-delay: 28ms;
+}
+
+[data-blast-ui] .enter[data-enter="2"] {
+  animation-delay: 56ms;
+}
+
+[data-blast-ui] .enter[data-enter="3"] {
+  animation-delay: 84ms;
+}
+
+[data-blast-ui] .enter[data-enter="4"] {
+  animation-delay: 112ms;
+}
+
+[data-blast-ui] .enter[data-enter="5"] {
+  animation-delay: 140ms;
+}
+
+[data-blast-ui] .enter[data-enter="6"] {
+  animation-delay: 168ms;
+}

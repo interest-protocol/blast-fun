@@ -1,0 +1,8 @@
+/*
+ * The phone board's list section: its side gutter (set inline there, `padding: 0 16px`), inside the
+ * page's scroller, which Chrome draws on its own layer (grayscale text antialiasing, as on the board).
+ */
+.lane {
+  padding: 0 16px;
+  will-change: transform;
+}

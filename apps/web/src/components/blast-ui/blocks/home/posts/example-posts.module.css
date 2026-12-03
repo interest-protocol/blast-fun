@@ -1,0 +1,6 @@
+/* Example glue only: the board's Posts panel at 1440 is 1100px wide; its sort bar sticks 64px down, under the app bar.
+   A composited layer, as the board's panel is, so text draws with the same anti-aliasing. */
+.desk { width: 1100px; margin: 64px 16px 8px; will-change: transform; }
+/* One card or the rail alone, at the board's column widths. */
+.card { width: 600px; margin: 8px 16px; will-change: transform; }
+.rail { width: 300px; margin: 8px 16px; will-change: transform; }

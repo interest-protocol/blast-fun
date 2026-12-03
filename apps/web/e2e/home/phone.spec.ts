@@ -1,0 +1,247 @@
+/**
+ * The phone Home screen (390 px): one test per control the phone owner wires. Reads the stub does not
+ * serve yet (Trending's Home read, the trade quote, the unread count) are answered in the page with
+ * `page.route`; everything else is the stub's.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Page, Request } from "playwright-core";
+
+import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
+import { openHome, stub } from "../lib/home.ts";
+
+const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
+
+const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
+const lane = (page: Page, name: "New" | "Graduating" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
+
+async function checkedLane(page: Page): Promise<string> {
+  const checked = lanePill(page).locator('[role="radio"][aria-checked="true"]');
+  await checked.waitFor();
+  return (await checked.getAttribute("aria-label")) ?? "";
+}
+
+/** Waits for the pill to show this lane (a pick or a swipe settles over a few frames). */
+async function laneBecomes(page: Page, name: string) {
+  await lanePill(page).locator(`[role="radio"][aria-checked="true"][aria-label="${name}"]`).waitFor({ timeout: 5_000 });
+}
+
+/** The Home read's window: the read leaves out its default, 24 hours. */
+const windowOf = (query: URLSearchParams | undefined) => query && (query.get("window") ?? "24h");
+
+/** Answers Trending's Home read with the fixture coins; returns every query string it was asked with. */
+async function answerTrending(page: Page, total = POPULATED.length): Promise<URLSearchParams[]> {
+  const asked: URLSearchParams[] = [];
+  await page.route(/\/api\/social\/home(\?|$)/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query);
+    return route.fulfill({ json: { ...homePage(POPULATED), window: query.get("window") ?? "1h", total, pages: Math.ceil(total / 10) } });
+  });
+  return asked;
+}
+
+/**
+ * A finger dragging across the screen: raw touch points, so Chrome scrolls whichever way the drag goes
+ * (headless Chrome's synthesized scroll gesture does not move the nested horizontal pager).
+ */
+async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const steps = 12;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+test("phone: the first visit lands on New, even with a lane remembered from before", async (t) => {
+  // An older cookie that still carries the lane the phone showed last time.
+  const remembered = encodeURIComponent(JSON.stringify({ lane: "graduated", laneChosen: true, view: "list" }));
+  const home = await openHome(t, { frame: "phone", cookies: { "blast.appHome.v2": remembered } });
+  await home.row("MOON").waitFor();
+  assert.equal(await checkedLane(home.page), "New");
+
+  await lane(home.page, "Graduated").click();
+  await laneBecomes(home.page, "Graduated");
+  await home.page.reload({ waitUntil: "domcontentloaded" });
+  await home.row("MOON").waitFor();
+  assert.equal(await checkedLane(home.page), "New", "a new visit opens on New again");
+});
+
+test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  await home.row("MOON").waitFor();
+  const pager = home.page.locator(".ln-pg");
+  const box = (await pager.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + 100;
+
+  await swipe(home.page, x, y + 200, 0, -300);
+  await home.page.waitForTimeout(600);
+  assert.equal(await checkedLane(home.page), "New", "scrolling down keeps the lane");
+
+  await swipe(home.page, x, y, -300, 0);
+  await laneBecomes(home.page, "Graduating");
+  await home.row("SNOW").waitFor({ timeout: 5_000 });
+
+  await lane(home.page, "Graduated").click();
+  await laneBecomes(home.page, "Graduated");
+  await home.row("AUG").waitFor({ timeout: 5_000 });
+});
+
+test("phone: the tab bar's Launch opens the launch page", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const launch = home.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Launch a coin" });
+  assert.equal(await launch.getAttribute("href"), "/launch");
+  await Promise.all([home.page.waitForURL(/\/launch$/, { timeout: 60_000 }), launch.click()]);
+});
+
+test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const asked = await answerTrending(home.page);
+  await home.page.getByRole("tab", { name: /^Trending/ }).click();
+  const timeframe = home.page.getByRole("radiogroup", { name: "Timeframe" });
+  await timeframe.waitFor();
+  await home.page.getByText("Kestrel").or(home.page.getByText("KSTL")).first().waitFor();
+  assert.equal(windowOf(asked.at(-1)), "1h", "Trending opens on 1 hour");
+
+  await timeframe.getByRole("radio", { name: "24 hours" }).click();
+  await home.page.waitForFunction(() => document.querySelector('[aria-label="24 hours"]')?.getAttribute("aria-checked") === "true");
+  await assertEventually(() => windowOf(asked.at(-1)) === "24h", "a 24 h read");
+  // Only the read's windows are offered: 5 m and 6 h are not yet.
+  assert.equal(await timeframe.getByRole("radio").count(), 2);
+});
+
+test("phone: Trending's More reads ten more rows while the read holds more", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const asked = await answerTrending(home.page, 25);
+  await home.page.getByRole("tab", { name: /^Trending/ }).click();
+  const more = home.page.getByRole("button", { name: "More", exact: true });
+  await more.waitFor();
+  await more.click();
+  await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
+  await timeframeTo(home.page, "24 hours");
+  await assertEventually(() => windowOf(asked.at(-1)) === "24h" && (asked.at(-1)?.get("limit") ?? "10") === "10", () => `a new window at ten rows; asked ${asked.map(String).join(" | ")}`);
+});
+
+test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const quotes: Request[] = [];
+  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+    quotes.push(route.request());
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  });
+  await home.row("MOON").waitFor();
+
+  await home.page.getByRole("button", { name: "Your profile" }).click();
+  await home.page.getByRole("menuitem", { name: /^Quick buy amount/ }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
+  await sheet.waitFor();
+  const field = sheet.getByRole("textbox", { name: "Amount" });
+  await field.fill("");
+  assert.match(await sheet.getByRole("status").innerText(), /Enter an amount/);
+  await field.fill("7");
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await sheet.waitFor({ state: "hidden" });
+
+  await lane(home.page, "Graduated").click();
+  const buy = home.buyButton("AUG");
+  await buy.waitFor();
+  assert.match((await buy.getAttribute("aria-label")) ?? "", /7 SUI/);
+  await buy.click();
+  await assertEventually(() => quotes.length > 0, "the buy's quote request");
+  const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
+  assert.equal(body.side, "buy");
+  assert.equal(body.amount_in, "7000000000", "7 SUI in atoms");
+  assert.equal(body.in_coin.replace(/^0x0+/, "0x"), SUI_TYPE.replace(/^0x0+/, "0x"));
+  assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
+});
+
+// A bonding coin's one-tap buy: the curve runner builds the sponsored curve buy (the stub's curve-buy route), waits
+// for the trade wallet, and asks it once. No swap quote is read for a coin on its curve.
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: a bonding coin's one-tap buy takes its curve, never the swap route`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const quotes: Request[] = [];
+    await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+      quotes.push(route.request());
+      return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+    });
+    await home.row("MOON").waitFor();
+    await home.live();
+    await home.quickBuy("MOON");
+    const request = await home.wallet.next(15_000);
+    assert.equal(request.kind, "signTransaction");
+    await home.expectNoDialog();
+    assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
+    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
+    assert.equal(home.wallet.requests().length, 1, "one signing request");
+    assert.equal(await home.page.getByText(/No market|no_pool|did not connect/).count(), 0);
+    await home.wallet.reject();
+  });
+
+  test(`${frame}: a bonding coin's one-tap buy signs on its curve`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await home.row("MOON").waitFor();
+    await home.live();
+    const pill = home.buyButton("MOON");
+    await home.quickBuy("MOON");
+    await home.wallet.next(15_000);
+    await home.expectNoDialog();
+    await home.wallet.approve();
+    const until = Date.now() + 15_000;
+    let kinds: string[] = [];
+    while (Date.now() < until) {
+      kinds = (await stub.trades()).map((each) => `${each.kind} ${each.symbol}`);
+      if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
+      await home.page.waitForTimeout(200);
+    }
+    assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
+    assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
+    assert.equal(home.wallet.requests().length, 1, "one signing request");
+  });
+}
+
+test("phone: the bell shows the dot while notifications are unread", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  let unread = 3;
+  await home.page.route(/\/api\/social\/me\/notifications\/unread(\?|$)/, (route) => route.fulfill({ json: { unread_count: unread } }));
+  await home.page.reload({ waitUntil: "domcontentloaded" });
+  const bell = home.page.getByRole("link", { name: /^Notifications/ });
+  await home.page.getByRole("link", { name: "Notifications, unread" }).waitFor({ timeout: 15_000 });
+  unread = 0;
+  await home.page.reload({ waitUntil: "domcontentloaded" });
+  await home.page.getByRole("link", { name: "Notifications", exact: true }).waitFor({ timeout: 15_000 });
+  assert.equal(await bell.getAttribute("href"), "/notifications");
+});
+
+test("phone: the wallet pill's total and today's move tick with live prices, and the pill opens the wallet", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const pill = home.page.locator("header.bar .mp");
+  await home.page.waitForFunction(() => /\$\d/.test(document.querySelector("header.bar .mp")?.textContent ?? ""), null, { timeout: 20_000 });
+  await home.live();
+  const before = await pill.innerText();
+  await stub.tick({ symbol: "MOON", capPct: 10 });
+  const end = Date.now() + 10_000;
+  while ((await pill.innerText()) === before && Date.now() < end) await home.page.waitForTimeout(100);
+  assert.notEqual(await pill.innerText(), before, "the pill moved on a price tick");
+  assert.equal(await pill.getAttribute("aria-expanded"), "false");
+  await pill.click();
+  await home.page.locator("#wl-sheet").waitFor({ timeout: 10_000 });
+  assert.equal(await pill.getAttribute("aria-expanded"), "true");
+});
+
+async function timeframeTo(page: Page, name: string) {
+  await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name }).click();
+}
+
+async function assertEventually(check: () => boolean, what: string | (() => string), timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!check()) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : what()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}

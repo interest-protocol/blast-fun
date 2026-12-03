@@ -1,0 +1,99 @@
+import type { MouseEventHandler, ReactNode } from "react";
+
+import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
+import styles from "./QuickBuy.module.css";
+import { Spinner } from "./Spinner.tsx";
+
+export type QuickBuyProps = Readonly<{
+  /**
+   * `phone`: the phone row's button (`m-qb`), the amount then the pay coin's icon, pinned to the
+   * row's right edge inside an `m-qbw` wrapper. `desktop`: the bolt, the amount, then the pay
+   * coin's icon when `coin` is set.
+   */
+  form: "phone" | "desktop";
+  /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
+  amount?: string;
+  /** The coin it pays with; its icon follows the amount (always on the phone). */
+  coin?: PayCoin;
+  /** What the tap does, spoken in full, e.g. "Quick buy 10 SUI of Paper Moon". */
+  label: string;
+  /** A buy in flight: the content hides and the spinner turns. Further taps should be ignored. */
+  busy?: boolean;
+  /** Desktop only: the board's `aria-disabled` (no wallet funds, a closed market); it stays focusable. */
+  disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+}>;
+
+/**
+ * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
+ * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
+ */
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
+  const post = amount === undefined;
+  const variant = form === "phone" ? " m-qb" : "";
+  const disabledState = disabled ? "true" : "false";
+  return (
+    <button aria-busy={busy ? "true" : "false"} aria-disabled={form === "desktop" ? disabledState : undefined}
+      aria-label={label} className={`k-qbuy ct-bolt${post ? " hp-qb" : variant}`} onClick={onClick} type="button">
+      <span className={styles.in} data-form={form}>
+        {post ? <PostContent form={form} /> : <AmountContent amount={amount} coin={coin} form={form} />}
+      </span>
+      <Spinner />
+    </button>
+  );
+}
+
+/** The Posts tab's button: a bolt, then "Buy". */
+function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
+  return (
+    <>
+      {form === "desktop" ? <Bolt /> : <PostBolt />}
+      Buy
+    </>
+  );
+}
+
+/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone). */
+function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin }>) {
+  const pay = coin ?? (form === "phone" ? "SUI" : undefined);
+  const size = form === "desktop" ? 14 : 16;
+  return (
+    <>
+      {form === "desktop" ? <Bolt /> : null}
+      <span>{amount}</span>
+      {pay ? (
+        // A local static icon at a fixed size.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt={form === "desktop" ? pay : ""} className={styles.coin} height={size} src={PAY_COIN_ICON[pay]} width={size} />
+      ) : null}
+    </>
+  );
+}
+
+function Bolt() {
+  return (
+    <svg aria-hidden="true" className={styles.glyph} fill="currentColor" height="14" viewBox="0 0 24 24" width="14">
+      <path d={BOLT_PATH} />
+    </svg>
+  );
+}
+
+/** The phone Posts tab's outlined bolt before "Buy". */
+function PostBolt() {
+  return (
+    <svg aria-hidden="true" className={styles.glyph} fill="none" height="16" stroke="currentColor" strokeLinecap="round"
+      strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
+      <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+    </svg>
+  );
+}
+
+/**
+ * Where a desktop quick buy floats (`k-qbo`), shown by kit.css on the row's hover or focus:
+ * `row` over a rich list row (`lr-qbo`), `card` over a grid card (`ct-qbo`), `table` in a
+ * Trending table row (`tr-qbo`).
+ */
+export function QuickBuyDock({ place, children }: Readonly<{ place: "row" | "card" | "table"; children: ReactNode }>) {
+  if (place === "table") return <span className="k-qbo tr-qbo">{children}</span>;
+  return <div className={place === "row" ? "k-qbo row lr-qbo" : "k-qbo row ct-qbo"}>{children}</div>;
+}

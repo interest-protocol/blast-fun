@@ -1,0 +1,153 @@
+"use client";
+
+/*
+ * The frozen desktop board's Swap dialog, for the Swap block examples only: the board's coins,
+ * holdings, prices and figures (Main.dc.html, 10 SUI paid from a 140.1 SUI balance).
+ */
+import { useState } from "react";
+
+import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
+import type { TileTone } from "../../../kit/Tile.tsx";
+import { SwapDialog, type SwapCoin, type SwapDialogView, type SwapPickRow, type SwapPicker } from "./SwapDialog.tsx";
+
+function coin(symbol: string, name: string, tone?: TileTone, verified?: boolean): SwapCoin {
+  return { key: symbol, symbol, name, logo: null, tone, verified };
+}
+
+export const SWAP_COINS = {
+  SUI: { key: "SUI", symbol: "SUI", name: "Sui", logo: PAY_COIN_ICON.SUI },
+  USDC: { key: "USDC", symbol: "USDC", name: "USD Coin", logo: PAY_COIN_ICON.USDC },
+  STONE: coin("STONE", "Stone Cut", "cyan", true),
+  SNOW: coin("SNOW", "Snowball", "violet"),
+  AUG: coin("AUG", "August", "warn"),
+  VELA: coin("VELA", "Vela", "cyan", true),
+  SUN: coin("SUN", "Sun", "warn"),
+  DRIFT: coin("DRIFT", "Drift", "neutral"),
+  CLOUD: coin("CLOUD", "Cloudline", "warn"),
+  PRISM: coin("PRISM", "Prism"),
+  MOON: coin("MOON", "Paper Moon"),
+  MINT: coin("MINT", "Mint"),
+  ZEST: coin("ZEST", "Zest", "neutral"),
+  KELP: coin("KELP", "Kelp"),
+  NIGHT: coin("NIGHT", "Night Shift", "violet"),
+  RAD: coin("RAD", "Radial"),
+  QUILL: coin("QUILL", "Quill"),
+} satisfies Record<string, SwapCoin>;
+
+type Symbol = keyof typeof SWAP_COINS;
+
+/** What you hold: worth and amount. */
+const HELD: Partial<Record<Symbol, [string, string]>> = {
+  STONE: ["$2,677.68", "55.6M STONE"],
+  SNOW: ["$945.92", "18.2M SNOW"],
+  AUG: ["$4,298.42", "29.0M AUG"],
+  USDC: ["$1,930.12", "1,930 USDC"],
+  VELA: ["$982.01", "10.4M VELA"],
+  SUN: ["$572.19", "4.7M SUN"],
+  SUI: ["$448.32", "140.1 SUI"],
+  DRIFT: ["$412.98", "14.2M DRIFT"],
+  CLOUD: ["$378.13", "15.2M CLOUD"],
+};
+
+/** Market cap and the day's change of what you do not hold. */
+const MARKET: Partial<Record<Symbol, [string, string]>> = {
+  PRISM: ["$40.6K", "+16.1%"],
+  MOON: ["$9.4K", "+15.2%"],
+  MINT: ["$38.3K", "+14.8%"],
+  ZEST: ["$4.1K", "+13.7%"],
+  KELP: ["$39.6K", "+13.1%"],
+  NIGHT: ["$86K", "+12.5%"],
+  RAD: ["$12.6K", "+10.7%"],
+  QUILL: ["$17.1K", "+6.5%"],
+};
+
+function row(symbol: Symbol, current: Symbol | null): SwapPickRow {
+  const c = SWAP_COINS[symbol];
+  const held = HELD[symbol];
+  const market = MARKET[symbol] ?? ["", ""];
+  return held
+    ? { coin: c, top: held[0], sub: held[1], dir: "flat", label: `${c.name}, ${symbol}, you hold ${held[0]}`, current: symbol === current }
+    : { coin: c, top: market[0], sub: market[1], dir: "up", label: `${c.name}, ${symbol}, market cap ${market[0]}`, current: symbol === current };
+}
+
+function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPicker {
+  const chips = (["SUI", "USDC", "PRISM", "DRIFT"] as const).map((s) => ({ coin: SWAP_COINS[s], current: s === current }));
+  if (query === "st") return { side, query, chips, groups: [{ id: "results", title: "Results", rows: (["AUG", "STONE", "ZEST"] as const).map((s) => row(s, current)) }], empty: false };
+  if (query) return { side, query, chips, groups: [], empty: true };
+  return {
+    side,
+    query,
+    chips,
+    empty: false,
+    groups: [
+      { id: "recent", title: "Recent", rows: (["STONE", "SNOW"] as const).map((s) => row(s, current)) },
+      { id: "yours", title: "Yours", rows: (["AUG", "STONE", "USDC", "VELA", "SNOW", "SUN", "SUI", "DRIFT", "CLOUD"] as const).map((s) => row(s, current)) },
+      { id: "trending", title: "Trending", rows: (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] as const).map((s) => row(s, current)) },
+    ],
+  };
+}
+
+const PRESETS = ["25%", "50%", "75%", "100%"] as const;
+const PAY = { coin: SWAP_COINS.SUI, amount: "10", balance: "140.1", usd: "$32.00" };
+
+/** Opened from Swap: 10 SUI, no coin picked yet. */
+export const EMPTY_VIEW: SwapDialogView = {
+  title: "Swap",
+  price: null,
+  picker: null,
+  pay: PAY,
+  get: { coin: null, amount: "0", usd: "$0.00", quickPicks: [SWAP_COINS.USDC, SWAP_COINS.PRISM, SWAP_COINS.DRIFT, SWAP_COINS.MOON] },
+  flip: { off: true, turns: 0 },
+  presets: PRESETS,
+  preset: null,
+  line: null,
+  action: { label: "Select a coin", off: true, status: "idle", counting: false },
+  announce: "",
+};
+
+/** STONE picked: the quote, the line and Buy. */
+export const BUY_VIEW: SwapDialogView = {
+  ...EMPTY_VIEW,
+  title: "Buy STONE",
+  price: { text: "$0.0000482", change: { text: "+2.9%", dir: "up" } },
+  get: { coin: SWAP_COINS.STONE, amount: "661,909", usd: "$31.90", quickPicks: [] },
+  flip: { off: false, turns: 0 },
+  line: { text: "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
+  action: { label: "Buy STONE", off: false, status: "idle", counting: false },
+};
+
+export const SWAP_VIEWS = {
+  empty: EMPTY_VIEW,
+  buy: BUY_VIEW,
+  pickPay: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI") },
+  pickGet: { ...BUY_VIEW, title: "Get", picker: picker("get", "STONE") },
+  search: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI", "st") },
+  searchNone: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI", "zzz") },
+  short: {
+    ...BUY_VIEW,
+    pay: { ...PAY, amount: "200", usd: "$640.00" },
+    get: { ...BUY_VIEW.get, amount: "13,238,174", usd: "$638.08" },
+    line: { text: "Not enough SUI for this amount.", strong: true },
+    action: { label: "Not enough SUI", off: true, status: "idle", counting: false },
+  },
+  counting: {
+    ...BUY_VIEW,
+    line: null,
+    flip: { off: true, turns: 0 },
+    action: { label: "Buying in 3", off: false, status: "idle", counting: true },
+    announce: "Buying in 3 seconds. Undo to cancel.",
+  },
+  busy: { ...BUY_VIEW, line: null, flip: { off: true, turns: 0 }, action: { label: "Buying", off: false, status: "busy", counting: false } },
+  done: { ...BUY_VIEW, line: null, action: { label: "Bought", off: false, status: "done", counting: false }, announce: "Bought." },
+} satisfies Record<string, SwapDialogView>;
+
+/** The dialog, open on one board state (named, since a server example cannot hand a client file its data); the controls answer as no-ops so the frame stays put. */
+export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS }>) {
+  const view = SWAP_VIEWS[state];
+  const [open, setOpen] = useState(true);
+  const none = () => undefined;
+  return (
+    <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
+      onPress={none} onQuery={none} onQueryEnter={none} onUndo={none} open={open} view={view} />
+  );
+}

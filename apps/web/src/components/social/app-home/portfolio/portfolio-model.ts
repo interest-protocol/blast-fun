@@ -1,0 +1,264 @@
+/*
+ * Home's portfolio as decisions: the shell's portfolio read moved by live prices, the coins the
+ * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
+ * wires these to the read, the stream and the trade paths.
+ */
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
+import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
+import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+
+import { homeBuyRoute } from "../../coin-home/home-model.ts";
+import type { Board } from "../app-home-live.ts";
+import { DEFAULT_QUICK_AMOUNT, type QuickBuy, type QuickPay } from "../app-home-model.ts";
+import { sheetDollars } from "../desktop/desktop-home-model.ts";
+import { payAtoms, type RowBuy } from "../phone-home-model.ts";
+
+/** Live USD prices by normalized coin type. */
+export type LivePrices = ReadonlyMap<string, number>;
+
+/** `atoms` / 10^`decimals` as a number: a display estimate, never an amount to sign. */
+export function atomsNumber(atoms: string, decimals: number): number {
+  const value = BigInt(atoms);
+  const scale = 10n ** BigInt(decimals);
+  return Number(value / scale) + Number(value % scale) / Number(scale);
+}
+
+/** `atoms` / 10^`decimals` exactly, as a decimal string ("1234.5"): what a trade form takes. */
+export function atomsDecimal(atoms: bigint, decimals: number): string {
+  const scale = 10n ** BigInt(decimals);
+  const fraction = decimals === 0 ? "" : (atoms % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return fraction ? `${atoms / scale}.${fraction}` : `${atoms / scale}`;
+}
+
+/**
+ * The coins the stream prices for the portfolio: SUI (the wallet's own balance) and the held
+ * coins, biggest first, within the tab's price budget. Sorted, so it changes only with the set.
+ */
+export function portfolioPriceCoins(portfolio: SocialPortfolio | null, key: (type: string) => string | null): readonly string[] {
+  if (!portfolio?.coins) return [];
+  const biggest = portfolio.coins.toSorted((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
+  const types = [SUI_COIN_TYPE, ...biggest.map((coin) => coin.coin_type)].flatMap((type) => {
+    const normal = key(type);
+    return normal ? [normal] : [];
+  });
+  return [...new Set(types)].slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).sort();
+}
+
+/** A held coin's worth at a live price; null without decimals or a price. */
+function liveValue(coin: PortfolioCoin, price: number | undefined): number | null {
+  if (price === undefined || typeof coin.decimals !== "number") return null;
+  return atomsNumber(coin.balance, coin.decimals) * price;
+}
+
+/**
+ * A held coin at its live price: value, and (when the cost is known in full) the gain against it.
+ * Without a live price the coin keeps the read's figures.
+ */
+export function liveCoin(coin: PortfolioCoin, price: number | undefined): PortfolioCoin {
+  const value = liveValue(coin, price);
+  if (value === null) return coin;
+  const basis = coin.basis_complete && coin.basis_usd !== null ? Number(coin.basis_usd) : null;
+  return {
+    ...coin,
+    value_usd: value.toFixed(2),
+    pnl_usd: basis === null ? coin.pnl_usd : (value - basis).toFixed(2),
+    pnl_multiple: basis === null || !(basis > 0) ? coin.pnl_multiple : (value / basis).toFixed(4),
+  };
+}
+
+/**
+ * The shell's summary moved by live prices: each priced coin (and the wallet's SUI) adds what it
+ * gained or lost since the read to the total and to today's change. A coin the read could not value
+ * stays out, as it is in the read's total. The day's starting value does not move, so today's
+ * percent scales with its dollars.
+ */
+export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null): PortfolioSummaryState {
+  if (state.status !== "ready" || !portfolio || prices.size === 0) return state;
+  const suiPrice = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
+  const moved = movedSinceRead(portfolio, prices, key, suiPrice);
+  if (moved === 0) return state;
+  const { summary } = state;
+  const today = summary.today;
+  return {
+    status: "ready",
+    summary: {
+      ...summary,
+      total_usd: summary.total_usd === null ? null : summary.total_usd + moved,
+      ...(summary.known_value_usd === undefined ? {} : { known_value_usd: summary.known_value_usd + moved }),
+      today: today === null ? null : { usd: today.usd + moved, pct: today.usd === 0 ? today.pct : today.pct * (today.usd + moved) / today.usd },
+      ...(summary.wallet && suiPrice !== undefined ? { wallet: { ...summary.wallet, sui: { units: summary.wallet.sui.units, usd: summary.wallet.sui.units * suiPrice } } } : {}),
+    },
+  };
+}
+
+/** What the priced coins and the wallet's SUI gained or lost since the read, in dollars. */
+function movedSinceRead(portfolio: SocialPortfolio, prices: LivePrices, key: (type: string) => string | null, suiPrice: number | undefined): number {
+  let moved = 0;
+  for (const coin of portfolio.coins ?? []) {
+    const type = key(coin.coin_type);
+    const value = liveValue(coin, type ? prices.get(type) : undefined);
+    if (value !== null && coin.value_usd !== null) moved += value - Number(coin.value_usd);
+  }
+  const sui = portfolio.balances?.sui;
+  if (sui && sui.usd !== null && suiPrice !== undefined) moved += atomsNumber(sui.atoms, 9) * suiPrice - Number(sui.usd);
+  return moved;
+}
+
+/** Which way a figure went since the last frame: the flash's colour. */
+export function moveOf(before: number | null, now: number | null): "up" | "down" | null {
+  if (before === null || now === null || Math.abs(now - before) < 0.005) return null;
+  return now > before ? "up" : "down";
+}
+
+/** The share of a balance a preset sells, in atoms: 100 % is the whole balance, exactly. */
+export function sellAtoms(balance: string, pct: PortfolioSellPct): bigint {
+  const atoms = BigInt(balance);
+  return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
+}
+
+/** "1%", "0.5%": the slippage the quick buy uses, as the board's line says it. */
+function slipText(bps: number): string {
+  return `${Number((bps / 100).toFixed(2))}%`;
+}
+
+/**
+ * The sell row's line and button for a pick: about what it gets, in what, and how far the price may
+ * move. Without a price (or with amounts hidden) no dollar figure is shown.
+ */
+export function sellCopy(input: Readonly<{ pct: PortfolioSellPct; symbol: string; valueUsd: number | null; out: string; slippageBps: number; hidden: boolean }>): Readonly<{ line: string; go: string }> {
+  const { pct, symbol, valueUsd, out, slippageBps, hidden } = input;
+  const get = valueUsd === null ? null : valueUsd * pct / 100;
+  const slip = `Price can move ${slipText(slippageBps)} before it lands.`;
+  if (get === null || hidden) {
+    return { line: `You sell ${pct}% of your ${symbol} for ${out}. ${slip}`, go: hidden && get !== null ? `Sell ${HIDDEN_AMOUNT}` : `Sell ${pct}%` };
+  }
+  const money = sheetDollars(get);
+  return { line: `You sell ${pct}% of your ${symbol} for about ${money} in ${out}. ${slip}`, go: `Sell ${money}` };
+}
+
+/**
+ * How a sale from the sheet runs: on the coin's live curve (its quote coin comes back), through the
+ * swap (into SUI), or in the trade sheet when one press cannot do it (a sale to join, another quote coin).
+ */
+export type SellPlan =
+  | Readonly<{ route: "curve"; launchId: string; out: QuickPay }>
+  | Readonly<{ route: "swap" }>
+  | Readonly<{ route: "sheet" }>;
+
+/** The pay coin of a quote coin type; null for any other quote. */
+export function payOfQuote(type: string, key: (type: string) => string | null): QuickPay | null {
+  const normal = key(type);
+  if (normal === null) return null;
+  if (normal === key(SUI_COIN_TYPE)) return "sui";
+  if (normal === key(USDC_COIN_TYPE)) return "usdc";
+  return null;
+}
+
+/** The Home board's row for a coin, when the board lists it. */
+export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null): AppHomeCoin | null {
+  if (!board) return null;
+  const wanted = key(coinType);
+  if (wanted === null) return null;
+  for (const column of Object.values(board)) {
+    const found = column.find((coin) => key(coin.coin_type) === wanted);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A board row's sell plan: its live curve, its swap, else the trade sheet. */
+export function boardPlan(row: AppHomeCoin, nowMs: number, key: (type: string) => string | null): SellPlan {
+  const route = homeBuyRoute(row as unknown as HomeCoin, nowMs);
+  if (route === "swap") return { route: "swap" };
+  const out = payOfQuote(row.quote.type, key);
+  if (route === "curve" && row.launch_id !== null && out !== null) return { route: "curve", launchId: row.launch_id, out };
+  return { route: "sheet" };
+}
+
+/** A held coin as the trade paths name it; null without its decimals. */
+export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTradeCoin | null {
+  if (typeof coin.decimals !== "number") return null;
+  const base = { coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null };
+  return plan?.route === "curve" ? { ...base, launch_id: plan.launchId } : base;
+}
+
+const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
+
+/**
+ * A holding's ⚡, as a board row's: a swap spends the saved amount in the saved coin; a curve is
+ * paid in its quote coin (that coin's own saved amount). Null when one tap cannot buy it.
+ */
+export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
+  const tradeCoin = heldTradeCoin(coin, plan);
+  if (!tradeCoin || plan.route === "sheet") return null;
+  const pay = plan.route === "swap" ? quick.pay : plan.out;
+  const amount = pay === quick.pay ? quick.amount : quick.amounts?.[pay] ?? DEFAULT_QUICK_AMOUNT[pay];
+  const action = plan.route === "swap"
+    ? { side: "buy" as const, coin: tradeCoin, pay, amount, slippageBps: quick.slippageBps }
+    : { side: "buy" as const, coin: tradeCoin, amount, slippageBps: quick.slippageBps };
+  const want = payAtoms(amount, pay);
+  const held = balances?.[pay];
+  const enough = held === undefined || want === null || BigInt(held) >= want;
+  return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], enough } };
+}
+
+/** The out coin's word in the sell line. */
+export function sellOut(plan: SellPlan): PayCoin | null {
+  if (plan.route === "curve") return PAY_COIN[plan.out];
+  return plan.route === "swap" ? "SUI" : null;
+}
+
+/** Each figure's last flashed value and its flash: the update count and which way it went. */
+export type Ticks = Readonly<{ values: Readonly<Record<string, number>>; marks: Readonly<Record<string, Readonly<{ tick: number; fx: DeltaDir }>>> }>;
+export const NO_TICKS: Ticks = Object.freeze({ values: Object.freeze({}), marks: Object.freeze({}) });
+
+/**
+ * The flashes after a new set of figures: a figure that moved (by a cent or more) counts one more
+ * update, in its direction. A figure seen for the first time does not flash. Unchanged: the same object.
+ */
+export function nextTicks(seen: Ticks, figures: Readonly<Record<string, number | null>>): Ticks {
+  let values: Record<string, number> | null = null;
+  let marks: Record<string, Readonly<{ tick: number; fx: DeltaDir }>> | null = null;
+  for (const [key, now] of Object.entries(figures)) {
+    if (now === null) continue;
+    const before = seen.values[key];
+    if (before === undefined) {
+      values ??= { ...seen.values };
+      values[key] = now;
+      continue;
+    }
+    const dir = moveOf(before, now);
+    if (!dir) continue;
+    values ??= { ...seen.values };
+    marks ??= { ...seen.marks };
+    values[key] = now;
+    marks[key] = { tick: (seen.marks[key]?.tick ?? 0) + 1, fx: dir };
+  }
+  return values ? { values, marks: marks ?? seen.marks } : seen;
+}
+
+const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const CENTS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The wallet sheet's SUI and USDC ("140.10", "$507.16"); empty until the read has them. Hidden amounts stay hidden. */
+export function walletBalances(summary: PortfolioSummary | null, hidden: boolean): readonly PortfolioWalletBalance[] {
+  const wallet = summary?.wallet;
+  if (!wallet) return [];
+  return (["sui", "usdc"] as const).map((pay) => {
+    const coin = wallet[pay];
+    return {
+      symbol: PAY_COIN[pay],
+      amount: hidden ? HIDDEN_AMOUNT : UNITS.format(coin.units),
+      usd: hidden || coin.usd === null ? null : CENTS.format(coin.usd),
+    };
+  });
+}

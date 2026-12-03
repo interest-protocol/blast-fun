@@ -1,0 +1,301 @@
+/**
+ * The stub's chain: what its fullnode serves and what its sponsor and node execute against. It holds the mainnet
+ * manifest's shared objects, one bonding-curve `Launch` per curve coin of the board, and the viewer's balance changes.
+ * Every byte is the SDK's own encoding (`launchBcs`, `launchpadEventBcs`, the admin SDK's `PackageVersion`), every
+ * trade follows the contract's rules through the SDK's previews, as packages/core's trade fixture node does, and it
+ * starts from that fixture's curve. Nothing here reaches a real node; "executing" changes only this memory.
+ *
+ * - Curve coins (lanes "new" and "graduating") open Live at their board progress; a graduated coin's launch is
+ *   Migrated. Buys and sells abort as the contract does: lifecycle (15), slippage (16).
+ * - A gasless `0x2::balance::send_funds` (the USDC withdrawal) moves the viewer's address balance.
+ * - Executed transactions land in a checkpoint at once, so a wait for one finds it.
+ */
+import { createHash } from "node:crypto";
+
+import { BLAST_DEPLOYMENTS, sharedObjectEntries } from "@interest-protocol/blast-sdk/deployments";
+import { launchBcs, launchpadEventBcs, memeAtomicSupply, previewBuy, previewSell, type CurveState } from "@interest-protocol/blast-sdk/launchpad";
+import { venueWitnessType } from "@interest-protocol/blast-sdk/migrators";
+import { bcs } from "@mysten/sui/bcs";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58 } from "@mysten/sui/utils";
+import { verifyTransactionSignature } from "@mysten/sui/verify";
+
+// The same fixtures packages/core's trade and preflight tests read (relative, as web tests import them).
+import { tradeFixtureCurve } from "../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { fixtureSharedContent, runtimeFor } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/deployment-runtime.ts";
+
+import { launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
+import type { Board } from "./home-read.ts";
+
+/** The deployment the app expects (`BLAST_NETWORK=mainnet`), and what the node reports for it. */
+const mainnet = BLAST_DEPLOYMENTS.mainnet;
+if (!mainnet) throw new Error("The SDK names no mainnet deployment.");
+export const MANIFEST = mainnet;
+export const EPOCH = 900n;
+export const REFERENCE_GAS_PRICE = 1_000n;
+export const SUI_TYPE = normalizeStructTag("0x2::sui::SUI");
+const LAUNCHPAD = normalizeSuiAddress(MANIFEST.packages.launchpad.originalPackageId);
+const RUNTIME = runtimeFor(MANIFEST);
+const SHARED = new Map(sharedObjectEntries(MANIFEST.sharedObjects).map(([path, identity]) => [normalizeSuiAddress(identity.objectId), { path, identity }]));
+const LAUNCH_SHARED_VERSION = 12n;
+const CHECKPOINT_BASE = 250_000_000n;
+
+export const digestOf = (seed: string) => toBase58(createHash("sha256").update(`digest:${seed}`).digest());
+const idOf = (seed: string) => `0x${createHash("sha256").update(seed).digest("hex")}`;
+
+type Lifecycle = "Live" | "MigrationReady" | "Migrated";
+type Launch = { id: string; coin: BoardCoin; memeType: string; curve: CurveState; lifecycle: Lifecycle; pendingBurn: bigint; sellBurnBps: bigint; version: bigint };
+
+/** An object as the node answers it; `owner.kind` is the gRPC owner kind (1 address, 3 shared). */
+export type NodeObject = { objectId: string; version: bigint; digest: string; owner: { kind: number; address?: string; version?: bigint }; objectType: string; contents: Uint8Array };
+export type ChainEvent = { packageId: string; module: string; sender: string; eventType: string; contents: Uint8Array };
+export type Abort = { code: number; module: string; functionName: string; command: number };
+/** A transaction the chain ran: simulated (checkpoint null) or executed (checkpointed at once). */
+export type Ran = {
+  digest: string;
+  sender: string;
+  bytes: Uint8Array;
+  error: { description: string; abort: Abort | null } | null;
+  events: ChainEvent[];
+  changed: { objectId: string; objectType: string; inputVersion: bigint; outputVersion: bigint; initialSharedVersion: bigint }[];
+  checkpoint: bigint | null;
+  timestampMs: number;
+  /** A curve trade's coin, side and SUI amount, for the live socket's activity line. */
+  trade: { symbol: string; side: "buy" | "sell"; sui: number } | null;
+};
+
+const launches = new Map<string, Launch>();
+const landed = new Map<string, Ran>();
+/** The viewer's balance changes by coin type, since the board's starting wallet. */
+export const walletDelta = new Map<string, bigint>();
+let checkpoint = CHECKPOINT_BASE;
+
+export function resetChain() {
+  launches.clear();
+  landed.clear();
+  walletDelta.clear();
+  checkpoint = CHECKPOINT_BASE;
+}
+
+/** The fixture's curve, opened and bought up to `progressPct` of its graduation target through the SDK's preview. */
+function curveAt(progressPct: number): CurveState {
+  const start = { ...tradeFixtureCurve(), realQuoteReserve: 0n };
+  const raised = (start.graduationTarget * BigInt(Math.round(Math.min(progressPct, 99) * 10))) / 1_000n;
+  if (raised <= 0n) return start;
+  const bought = previewBuy(start, (raised * 10_000n) / (10_000n - start.quoteFeeBps));
+  return { ...start, memeReserve: bought.memeReserveAfter, realQuoteReserve: bought.realQuoteReserveAfter };
+}
+
+/** A board coin's launch, opened on first read from its board progress. */
+function launchOf(board: Board, objectId: string): Launch | null {
+  const id = normalizeSuiAddress(objectId);
+  const known = launches.get(id);
+  if (known) return known;
+  // A presale coin with a pool has no launch.
+  const coin = [...board.coins.values()].find((c) => !c.presale && normalizeSuiAddress(launchIdOf(c.n)) === id);
+  if (!coin) return null;
+  const launch: Launch = {
+    id, coin, memeType: normalizeStructTag(coin.coinType), curve: curveAt(coin.seed[4]),
+    lifecycle: coin.kind === "graduated" ? "Migrated" : "Live", pendingBurn: 0n, sellBurnBps: 200n, version: 40n,
+  };
+  launches.set(id, launch);
+  return launch;
+}
+
+const launchType = (launch: Launch) => `${LAUNCHPAD}::launch::Launch<${launch.memeType}, ${SUI_TYPE}>`;
+
+/** The launch's `Launch` BCS, laid out as packages/core's trade fixture encodes it. */
+function launchContents(launch: Launch): Uint8Array {
+  const zero = 0n;
+  return launchBcs.serialize({
+    id: { id: { bytes: launch.id } },
+    lifecycle: { [launch.lifecycle]: true } as never,
+    public_start_ms: BigInt(Date.now() - 3_600_000), opening_round_ms: zero, opening_round_bids: zero, opening_round_quote: zero, opening_round_meme: zero,
+    sell_burn_bps: launch.sellBurnBps,
+    virtual_quote: launch.curve.virtualQuote, graduation_target: launch.curve.graduationTarget,
+    quote_fee_bps: launch.curve.quoteFeeBps, meme_fee_bps: launch.curve.memeFeeBps,
+    venue: venueWitnessType(MANIFEST.packages.migrators, "bluefin"),
+    lp_fee_split: { routes: [{ destination: { kind: "Owner" }, bps: 5000n }, { destination: { kind: "AutoLp" }, bps: 2500n }, { destination: { kind: "HolderRewards" }, bps: 2500n }] },
+    atomic_supply: memeAtomicSupply(9),
+    meme_reserve: launch.curve.memeReserve, real_quote_reserve: launch.curve.realQuoteReserve, pending_burn: launch.pendingBurn,
+    allocation_plan: { curveMemeBps: 6_900n, lpMemeBps: 2_000n, lpQuoteBps: 9_450n, protocolMemeBps: 100n, protocolQuoteBps: 100n, recipients: [] },
+    allocated_meme: zero,
+    protocol_fees: { packageWitness: `${LAUNCHPAD}::blast_fun::PackageWitness`, origin: launch.id, partnerId: null, meme: zero, quote: zero, sui: zero },
+    creator_meme_fees: zero, creator_quote_fees: zero,
+    metadata_cap: { id: { id: { bytes: idOf(`cap:${launch.id}`) } } },
+    curve_fee_cap_reassignment: { parent: launch.id, key: null, delay_ms: 172_800_000n, pending: null },
+    creator_metadata_cap_reassignment: { parent: launch.id, key: null, delay_ms: 172_800_000n, pending: null },
+    creator: null, curve_fee_cap_id: null, creator_metadata_cap_id: null, partner_id: null,
+  }).toBytes();
+}
+
+/** An object the chain holds: a manifest shared object, or a board coin's launch; null for any other id. */
+export function objectOf(board: Board, objectId: string): NodeObject | null {
+  const id = normalizeSuiAddress(objectId);
+  const shared = SHARED.get(id);
+  if (shared) {
+    return {
+      objectId: id, version: 90n, digest: digestOf(`object:${id}:90`),
+      owner: { kind: 3, version: BigInt(shared.identity.initialSharedVersion) },
+      objectType: RUNTIME.sharedObjects[shared.path]!.type, contents: fixtureSharedContent(shared.path, id),
+    };
+  }
+  const launch = launchOf(board, id);
+  if (!launch) return null;
+  return {
+    objectId: id, version: launch.version, digest: digestOf(`object:${id}:${launch.version}`),
+    owner: { kind: 3, version: LAUNCH_SHARED_VERSION }, objectType: launchType(launch), contents: launchContents(launch),
+  };
+}
+
+type Data = ReturnType<Transaction["getData"]>;
+type Balances = (coinType: string) => bigint;
+const inputIndex = (argument: unknown) => (argument as { Input?: number }).Input;
+
+function pureU64(data: Data, argument: unknown): bigint | null {
+  const index = inputIndex(argument);
+  const bytes = index === undefined ? undefined : data.inputs[index]?.Pure?.bytes;
+  return bytes ? BigInt(bcs.u64().parse(fromBase64(bytes))) : null;
+}
+
+/**
+ * The amount a coin or balance argument carries: a split's amount, an address-balance withdrawal's reservation,
+ * a whole owned coin (the sender's balance of that type), or what a redeem or into_balance call passes on.
+ */
+function amountOf(data: Data, argument: unknown, balance: Balances, coinType: string): bigint | null {
+  const index = inputIndex(argument);
+  if (index !== undefined) {
+    const input = data.inputs[index] as { FundsWithdrawal?: { reservation: { MaxAmountU64?: string } }; Object?: { ImmOrOwnedObject?: unknown } } | undefined;
+    if (input?.FundsWithdrawal?.reservation.MaxAmountU64) return BigInt(input.FundsWithdrawal.reservation.MaxAmountU64);
+    return input?.Object?.ImmOrOwnedObject ? balance(coinType) : null;
+  }
+  const nested = (argument as { NestedResult?: [number, number] }).NestedResult;
+  const result = (argument as { Result?: number }).Result ?? nested?.[0];
+  const command = result === undefined ? undefined : data.commands[result];
+  if (command?.SplitCoins) return pureU64(data, command.SplitCoins.amounts[nested?.[1] ?? 0]);
+  const call = command?.MoveCall;
+  if (call && ["redeem_funds", "into_balance", "from_balance"].includes(call.function)) return amountOf(data, call.arguments[0], balance, coinType);
+  return null;
+}
+
+const failure = (description: string): Outcome => ({ error: { description, abort: null } });
+function aborted(fn: string, code: number, command: number) {
+  return { error: { description: `MoveAbort in command ${command}, abort code: ${code}, in '${LAUNCHPAD}::launch::${fn}'`, abort: { code, module: "launch", functionName: fn, command } } };
+}
+const move = (coinType: string, amount: bigint) => walletDelta.set(normalizeStructTag(coinType), (walletDelta.get(normalizeStructTag(coinType)) ?? 0n) + amount);
+
+type Outcome = Pick<Ran, "error"> & Partial<Pick<Ran, "events" | "changed" | "trade">>;
+
+/** A curve buy or sell under the contract's checks; `commit` applies it. */
+function curveTrade(board: Board, data: Data, sender: string, balance: Balances, commit: boolean): Outcome | null {
+  const at = data.commands.findIndex((c) => c.MoveCall?.module === "launch" && ["buy", "sell"].includes(c.MoveCall.function));
+  const call = data.commands[at]?.MoveCall;
+  if (!call) return null;
+  const launch = call.arguments.map((a) => inputIndex(a)).map((i) => (i === undefined ? undefined : data.inputs[i]?.Object?.SharedObject?.objectId))
+    .map((id) => (id ? launchOf(board, id) : null)).find(Boolean);
+  if (!launch) return failure("The e2e chain has no launch for this trade.");
+  const side = call.function as "buy" | "sell";
+  const amount = amountOf(data, call.arguments[3], balance, side === "buy" ? SUI_TYPE : launch.memeType);
+  const minimum = pureU64(data, call.arguments[4]);
+  if (amount === null || minimum === null) return failure("The trade's coin or minimum could not be read.");
+  if (launch.lifecycle !== "Live") return aborted(side, 15, at);
+  const before = launch.version;
+  const trade: CurveTrade = {
+    launch, at, amount, minimum, balance, commit,
+    changed: [{ objectId: launch.id, objectType: launchType(launch), inputVersion: before, outputVersion: before + 1n, initialSharedVersion: LAUNCH_SHARED_VERSION }],
+    event: (name, contents) => ({ packageId: LAUNCHPAD, module: "launch", sender, eventType: `${LAUNCHPAD}::events::${name}<${launch.memeType},${SUI_TYPE}>`, contents }),
+  };
+  return side === "buy" ? curveBuy(trade) : curveSell(trade);
+}
+
+type CurveTrade = Readonly<{
+  launch: Launch; at: number; amount: bigint; minimum: bigint; balance: Balances; commit: boolean;
+  changed: Ran["changed"]; event(name: "Bought" | "Sold", contents: Uint8Array): ChainEvent;
+}>;
+
+function curveBuy({ launch, at, amount, minimum, balance, commit, changed, event }: CurveTrade): Outcome {
+  if (balance(SUI_TYPE) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this purchase.");
+  const p = previewBuy(launch.curve, amount);
+  if (p.memeOutNet < minimum) return aborted("buy", 16, at);
+  if (commit) {
+    launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
+    if (p.crossedThreshold) launch.lifecycle = "MigrationReady";
+    launch.version += 1n;
+    move(SUI_TYPE, -(p.quoteInGross - p.quoteRefund));
+    move(launch.memeType, p.memeOutNet);
+  }
+  const contents = launchpadEventBcs.Bought.serialize({
+    launch_id: launch.id, quote_in: p.quoteInGross, meme_out_gross: p.memeOutGross, meme_out_net: p.memeOutNet, quote_refund: p.quoteRefund,
+    protocol_meme_fee: 0n, creator_meme_fee: p.memeFee, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
+    meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
+  }).toBytes();
+  return { error: null, events: [event("Bought", contents)], changed, trade: { symbol: launch.coin.symbol, side: "buy", sui: Number(p.quoteInGross - p.quoteRefund) / 1e9 } };
+}
+
+function curveSell({ launch, at, amount, minimum, balance, commit, changed, event }: CurveTrade): Outcome {
+  if (balance(launch.memeType) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this sale.");
+  const p = previewSell(launch.curve, amount, launch.sellBurnBps);
+  if (p.quoteOutNet < minimum) return aborted("sell", 16, at);
+  if (commit) {
+    launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
+    launch.pendingBurn += p.pendingBurnDelta;
+    launch.version += 1n;
+    move(launch.memeType, -amount);
+    move(SUI_TYPE, p.quoteOutNet);
+  }
+  const contents = launchpadEventBcs.Sold.serialize({
+    launch_id: launch.id, meme_in_gross: p.memeInGross, pending_burn: p.pendingBurnDelta, quote_out_gross: p.quoteOutGross,
+    protocol_meme_fee: p.memeFee, creator_meme_fee: 0n, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
+    meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
+  }).toBytes();
+  return { error: null, events: [event("Sold", contents)], changed, trade: { symbol: launch.coin.symbol, side: "sell", sui: Number(p.quoteOutNet) / 1e9 } };
+}
+
+/** `0x2::balance::send_funds<T>(balance, recipient)`: the gasless transfer from the sender's address balance. */
+function sendFunds(data: Data, balance: Balances, commit: boolean): Outcome | null {
+  const call = data.commands.map((c) => c.MoveCall).find((c) => c?.module === "balance" && c.function === "send_funds");
+  if (!call) return null;
+  const coinType = call.typeArguments[0] ?? "";
+  const amount = amountOf(data, call.arguments[0], balance, coinType);
+  if (amount === null) return failure("The transfer's balance could not be read.");
+  if (balance(coinType) < amount) return failure("InsufficientFundsForWithdraw: the address balance cannot cover this transfer.");
+  if (commit) move(coinType, -amount);
+  return { error: null };
+}
+
+function run(board: Board, bytes: Uint8Array, sender: string, balanceOf: (owner: string, coinType: string) => bigint, commit: boolean): Ran {
+  const data = Transaction.from(bytes).getData();
+  const balance: Balances = (coinType) => balanceOf(sender, coinType);
+  const outcome = curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit)
+    ?? failure("The e2e chain runs curve buys and sells and gasless balance transfers only.");
+  return {
+    digest: TransactionDataBuilder.getDigestFromBytes(bytes), sender, bytes, error: outcome.error,
+    events: outcome.error ? [] : outcome.events ?? [], changed: outcome.error ? [] : outcome.changed ?? [],
+    checkpoint: null, timestampMs: Date.now(), trade: outcome.error ? null : outcome.trade ?? null,
+  };
+}
+
+/** Dry-runs signed-or-not bytes as their sender; nothing changes. */
+export function simulate(board: Board, bytes: Uint8Array, balanceOf: (owner: string, coinType: string) => bigint): Ran {
+  return run(board, bytes, normalizeSuiAddress(Transaction.from(bytes).getData().sender ?? "0x0"), balanceOf, false);
+}
+
+/**
+ * Executes bytes the sender signed (`signature` must verify for the sender); lands them in the next checkpoint.
+ * Executing the same digest again answers what landed.
+ */
+export async function execute(board: Board, bytes: Uint8Array, signature: string, balanceOf: (owner: string, coinType: string) => bigint): Promise<Ran> {
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const seen = landed.get(digest);
+  if (seen) return seen;
+  const sender = normalizeSuiAddress(Transaction.from(bytes).getData().sender ?? "0x0");
+  await verifyTransactionSignature(bytes, signature, { offline: true, address: sender });
+  const ran = { ...run(board, bytes, sender, balanceOf, true), checkpoint: (checkpoint += 1n) };
+  landed.set(digest, ran);
+  return ran;
+}
+
+export const transactionOf = (digest: string): Ran | null => landed.get(digest) ?? null;
+
+/** The viewer's starting balance plus what the chain moved. */
+export const viewerOwns = (owner: string) => normalizeSuiAddress(owner) === VIEWER.address;

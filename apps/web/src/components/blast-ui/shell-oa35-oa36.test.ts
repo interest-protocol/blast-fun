@@ -52,8 +52,9 @@ const find = (list: Rule[], selector: string, media: string | null = null) => {
 };
 const has = (body: string, declaration: string) => assert.ok(body.includes(declaration), `${declaration} in { ${body} }`);
 
-test("boards: the rail is 248px, the right column 300px and 20px from the view, the page 1180px with 40px gutters", () => {
-  has(find(base, "[data-blast-ui]"), "--rail: 248px; --aside: 300px; --gap: 20px; --page-gutter: 40px; --page-max: 1180px;");
+test("boards: the floating rail takes 76px, the right column 300px (Home's 220px) and 20px from the view, the page 1180px with 40px gutters", () => {
+  has(find(base, "[data-blast-ui]"), "--rail: 76px; --aside: 300px; --gap: 20px; --page-gutter: 40px; --page-max: 1180px;");
+  has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
   // Nothing in the shell still carries an old column (344/368/396/420) or a width derived from it.
@@ -67,40 +68,31 @@ test("boards: the rail is 248px, the right column 300px and 20px from the view, 
 });
 
 test("boards: the page column ends 40px inside 1180px beside the right column, and the view fills it from the content edge", () => {
-  has(find(shell, ".shell"), "grid-template-columns: var(--rail) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
+  // The rail's column grows by `--lead`, half the free space, so the page sits centred beside the rail.
+  has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");
   // Without a right column the page takes the whole 1180px, gutters on both sides.
-  has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: var(--rail) minmax(0, var(--page-max)) minmax(0, 1fr);");
+  has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   has(find(shell, ".shell[data-no-aside] .main"), "padding-right: var(--page-gutter);");
   // Below 1220 the column goes and the page takes its place.
   has(find(shell, ".aside", "(max-width: 1219px)"), "display: none;");
   has(find(shell, ".main", "(max-width: 1219px)"), "padding-right: var(--page-gutter);");
 });
 
-test("the rail scrolls with no visible scrollbar and keeps its row spacing", () => {
-  for (const declaration of ["padding: 20px 16px;", "gap: 4px;", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
+test("the floating rail scrolls with no visible scrollbar and keeps 48px targets, its quiet tools at the foot", () => {
+  for (const declaration of ["width: 64px;", "padding: 24px 8px 10px;", "gap: 2px;", "background: var(--float);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
   assert.equal(find(shell, ".rail::-webkit-scrollbar"), "display: none;");
   has(find(shell, ".rail > *"), "flex-shrink: 0;");
-  assert.equal(find(shell, ".rail .navItem"), "height: 42px; gap: 12px; border-radius: 11px; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--muted);");
-  assert.equal(find(shell, ".railSpacer"), "flex: 1 0 34px;");
-  for (const gone of [".bal", ".cashRows", ".cashAdd", ".cashActs", ".fold", ".eye"]) assert.ok(!shell.some((rule) => rule.selector.split(/[ ,:]/).includes(gone)), gone);
-});
-
-test("a window 760px tall or less uses 40px rail rows, 13px padding, and a 21px spacer", () => {
-  const short = "(max-height: 760px)";
-  assert.equal(find(shell, ".rail", short), "padding-block: 13px;");
-  assert.equal(find(shell, ".railTop", short), "margin-bottom: 13px;");
-  assert.equal(find(shell, ".rail .navItem", short), "height: 40px;");
-  assert.equal(find(shell, ".railSpacer", short), "flex-basis: 21px;");
+  has(find(shell, ".navItem"), "width: 48px; height: 48px;");
+  has(find(shell, ".railFooter"), "margin-top: auto;");
+  for (const gone of [".bal", ".cashRows", ".cashAdd", ".cashActs", ".fold", ".eye", ".railSpacer", ".railToggle"]) assert.ok(!shell.some((rule) => rule.selector.split(/[ ,:]/).includes(gone)), gone);
 });
 
 test("the account menu ends in an 18px faint chevron", () => {
   assert.equal(find(shell, ".mitem.acctMe > svg:last-child"), "width: 18px; height: 18px; color: var(--faint); flex: none;");
 });
 
-test("Mobile board (#594): a visitor's top bar stays one 52px row at 320px: Sign in takes the chip's 12px sides, flush after the bell", () => {
+test("Mobile board (#594): a visitor's top bar stays one row at 320px: Sign in takes the chip's 12px sides, flush after the bell", () => {
   has(find(shell, ".shell .topbar .topbarSignin:global(.btn)", "(max-width: 360px)"), "margin-left: 0; padding-inline: 12px;");
-  // Search, Audio and the service-status icon need the wordmark space on narrow phones.
-  has(find(shell, '.shell .topbar:has([aria-label^="Service status"]) .brand b', "(max-width: 390px)"), "display: none;");
 });

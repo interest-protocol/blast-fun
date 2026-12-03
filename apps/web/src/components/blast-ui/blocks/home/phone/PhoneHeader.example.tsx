@@ -1,0 +1,34 @@
+import type { KitExample } from "../../../kit/catalog/example.ts";
+import { PhoneHeader } from "./PhoneHeader.tsx";
+
+const examples: KitExample[] = [
+  {
+    // The phone board's first frame: $14,251, up $96 today, no unread.
+    id: "phone-header",
+    title: "Header, signed in",
+    frame: "phone",
+    height: 60,
+    render: () => (
+      <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
+    ),
+  },
+  {
+    id: "phone-header-down-unread",
+    title: "Header, a red day, unread notifications",
+    frame: "phone",
+    height: 60,
+    render: () => (
+      <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread wallet={{ value: "$1,204,880", today: { text: "−$2,310", dir: "down" } }} />
+    ),
+  },
+  {
+    // No board frame draws a signed-out header: Sign in takes the pill's place, in its style.
+    id: "phone-header-signed-out",
+    title: "Header, signed out",
+    frame: "phone",
+    height: 60,
+    render: () => <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={null} />,
+  },
+];
+
+export default examples;

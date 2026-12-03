@@ -1,0 +1,69 @@
+/* The board's rail, from its inline styles: a 64 px glass column, sticky beside the page. */
+.rail {
+  position: sticky;
+  top: 12px;
+  z-index: 30;
+  flex: 0 0 64px;
+  width: 64px;
+  height: calc(100vh - 24px);
+  min-height: 600px;
+  margin: 12px 0 12px 12px;
+  padding: 14px 8px 10px;
+  border-radius: var(--rd-l, 12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.navs { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.host { position: relative; display: flex; }
+
+.nav {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rd-m, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-ink, #F5F5F7);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.nav > svg { width: 20px; height: 20px; }
+.nav > .bolt { width: 14px; height: 21px; }
+/* Beats the kit's button reset (`color: inherit`). */
+.nav.muted { color: var(--c-muted, #98989F); }
+
+.nav[aria-current="page"] {
+  color: var(--c-ink, #F5F5F7);
+  background: linear-gradient(180deg, rgba(var(--c-fg-rgb, 255, 255, 255), 0.11), rgba(var(--c-fg-rgb, 255, 255, 255), 0.05));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 6px 12px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
+}
+/* The current place's icon is pink (`th-stroke-pink-ink` on the board): #FF4C98, the light ink in light. */
+.nav[aria-current="page"] > svg { stroke: #FF4C98; }
+:global([data-blast-ui][data-theme="light"]) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
+@media (prefers-color-scheme: light) {
+  :global([data-blast-ui]:not([data-theme="dark"])) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
+}
+
+/* The profile ball: the account ball's material at 28 px. */
+.ball {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-ink-2, #D1D1D6);
+  background: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, 0.16), transparent 46%), linear-gradient(150deg, var(--c-ball-hi, #36363E), var(--c-ball-lo, #1D1D23) 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1))), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 8px 16px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
+}
+.ball > svg { width: 16px; height: 16px; }
+
+/* The external arrow inside the kit row's 14 px end slot. */
+.end { display: block; width: 14px; height: 14px; }

@@ -27,7 +27,7 @@ type CoinMarkIdentity = Readonly<{
  * coin header draws the gate's default 44 px mark; Portfolio's coin rows and
  * Rewards' rows the gate's `s40` (OA-44, OA-46).
  */
-export function CoinMark({ coin, size = 34 }: Readonly<{ coin: CoinMarkIdentity; size?: 16 | 18 | 22 | 28 | 30 | 32 | 34 | 40 | 44 | 55 }>) {
+export function CoinMark({ coin, size = 34 }: Readonly<{ coin: CoinMarkIdentity; size?: 14 | 16 | 18 | 22 | 28 | 30 | 32 | 34 | 40 | 44 | 55 }>) {
   const type = coin.coinType ?? (coin.key === "sui" ? CREATE_SUI_QUOTE_TYPE : coin.key === "usdc" ? CREATE_QUOTE_TYPE : coin.key);
   const network = coin.network ?? "mainnet";
   const round = network === "mainnet" && (!!coreCoin(type) || coinArtworkIdentity(type, "") === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, ""));

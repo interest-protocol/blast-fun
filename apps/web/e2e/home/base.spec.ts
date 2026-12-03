@@ -1,0 +1,332 @@
+/**
+ * Home's shared behaviour on the phone (390x844) and the desktop (1440x900): where a first visit lands, the tabs,
+ * lanes, views and filters, the live numbers of each kind of coin, the trade pop and ticker, the one-tap quick buy
+ * through the stub wallet, and the desktop keys. Each area's own spec covers its controls in depth.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Locator, Page } from "playwright-core";
+
+import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
+
+const FRAMES: readonly Frame[] = ["phone", "desktop"];
+const KINDS = Object.entries(ONE_OF_EACH_KIND);
+
+async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
+const checkedLane = (page: Page) => lanePill(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label");
+/** The selected Home list's name (a desktop tab also shows its key, on its own line); other tab rows on the screen do not count. */
+const selectedTab = async (page: Page) =>
+  (await page.getByRole("tablist", { name: "Home lists" }).getByRole("tab", { selected: true }).innerText()).split("\n")[0]!.trim();
+
+/** What a row says about its coin: the coin link's label, or its text (the graduated line row has no label). */
+async function rowText(row: Locator): Promise<string> {
+  const link = row.locator("a[href^='/coin/']").first();
+  return (await link.getAttribute("aria-label")) ?? (await link.innerText()).replace(/\s+/g, " ");
+}
+
+/** Shows the row on the phone: a coin of another stage needs that lane picked first. */
+async function showRow(page: Page, frame: Frame, symbol: string) {
+  if (frame !== "phone") return;
+  const lane = COINS[symbol]!.lane;
+  const name = lane === "new" ? "New" : lane === "graduating" ? "Graduating" : "Graduated";
+  if ((await checkedLane(page)) !== name) await lanePill(page).getByRole("radio", { name }).click();
+}
+
+/** The row's market cap in dollars ("Market cap $17.8K" is 17800). */
+function marketCap(text: string): number | undefined {
+  const match = /market cap \$([\d.]+)([KMB]?)/i.exec(text);
+  if (!match) return undefined;
+  const unit = { K: 1e3, M: 1e6, B: 1e9 }[match[2]!.toUpperCase()] ?? 1;
+  return Number(match[1]) * unit;
+}
+
+for (const frame of FRAMES) {
+  test(`${frame}: a first visit lands on Launches, New first, and a remembered Graduated does not take over`, async (t) => {
+    const remembered = encodeURIComponent(JSON.stringify({ lane: "graduated", laneChosen: true, view: "list" }));
+    const home = await openHome(t, { frame, cookies: { "blast.appHome.v2": remembered } });
+    await home.row("MOON").waitFor();
+    assert.equal(await selectedTab(home.page), "Launches");
+    if (frame === "phone") assert.equal(await checkedLane(home.page), "New");
+    else assert.equal(await home.page.locator("h3").first().innerText(), "New");
+  });
+
+  test(`${frame}: the Launches, Trending, Following and Posts tabs each open their list`, async (t) => {
+    const home = await openHome(t, { frame });
+    await home.row("MOON").waitFor();
+    for (const name of ["Trending", "Following", "Posts", "Launches"]) {
+      await home.page.getByRole("tab", { name, exact: true }).click();
+      await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
+    }
+    await home.row("MOON").waitFor();
+  });
+
+  test(`${frame}: a row opens its coin page`, async (t) => {
+    const home = await openHome(t, { frame });
+    // The row's left edge: the coin link (the copy and quick-buy controls sit further right).
+    await home.row("MOON").click({ position: { x: 24, y: 12 } });
+    await home.page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${COINS.MOON!.coinType}`);
+  });
+
+  test(`${frame}: a team-verified coin shows the pink mark, an unverified one none`, async (t) => {
+    const home = await openHome(t, { frame });
+    const mark = { name: "Team verified by Blast" } as const;
+    await home.row("EMBER").getByRole("img", mark).first().waitFor();
+    assert.equal(await home.row("MOON").getByRole("img", mark).count(), 0);
+  });
+
+  test(`${frame}: price, market cap and change tick live for each kind of coin`, async (t) => {
+    const home = await openHome(t, { frame });
+    await home.row("MOON").waitFor();
+    await home.live();
+    for (const [kind, symbol] of KINDS) {
+      await showRow(home.page, frame, symbol);
+      const row = home.row(symbol);
+      await row.waitFor();
+      const before = await rowText(row);
+      const state = await stub.tick({ symbol, capPct: 20, change: 33.3 });
+      // The row rounds to its own precision ($17.8K, $178K): match the stub's cap within that rounding.
+      await eventually(async () => {
+        const now = await rowText(row);
+        const shown = marketCap(now);
+        return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && /33\.3%/.test(now);
+      }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and 33.3% (row says "${await rowText(row)}"; before "${before}")`);
+    }
+  });
+
+  test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {
+    const home = await openHome(t, { frame });
+    await home.row("MOON").waitFor();
+    await home.live();
+    const pops = home.page.locator(".hm-pop");
+
+    await stub.tick({ symbol: "MOON", capPct: 5 });
+    await home.page.waitForTimeout(800);
+    assert.equal(await pops.count(), 0, "a price frame alone pops nothing");
+
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    await home.row("MOON").locator(".hm-pop").waitFor();
+    assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
+    const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
+    await ticker.waitFor();
+    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
+
+    await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
+    await home.page.getByRole("link", { name: /bought 7 SUI of Pico/ }).waitFor();
+
+    await home.setReducedMotion(true);
+    await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
+    const still = home.row("HALO").locator(".hm-pop");
+    await still.waitFor();
+    assert.equal(await still.evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm", "reduced motion: the pop fades in place");
+    await home.page.getByRole("link", { name: /bought 9 SUI of Halo/ }).waitFor();
+    const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
+    assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
+  });
+
+  test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {
+    const home = await openHome(t, { frame });
+    await showRow(home.page, frame, "AUG");
+    await home.row("AUG").waitFor();
+    await home.quickBuy("AUG");
+    await home.page.waitForURL((url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/");
+    assert.deepEqual(await stub.trades(), []);
+    assert.deepEqual(home.wallet.requests(), []);
+  });
+
+  test(`${frame}: one tap buys: the wallet asks at once, the pill waits in place, approve shows the win`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await showRow(home.page, frame, "AUG");
+    await home.row("AUG").waitFor();
+    await home.live();
+    const pill = home.buyButton("AUG");
+    const width = (await pill.boundingBox())!.width;
+
+    await home.quickBuy("AUG");
+    const request = await home.wallet.next(15_000);
+    assert.equal(request.kind, "signTransaction");
+    await home.expectNoDialog();
+    assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
+    assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
+
+    await home.wallet.approve();
+    // The toast keeps amounts and tickers together with non-breaking spaces, so match any space.
+    await waitForToast(home.page, /Traded\s*1\s*SUI\s*for\s*[\d,]+\s*AUG/, 15_000);
+    await home.row("AUG").locator(".hm-pop").waitFor();
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
+    await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
+  });
+
+  test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await showRow(home.page, frame, "AUG");
+    await home.row("AUG").waitFor();
+    // A tap before the page is live (hydrated, socket open) is lost under next dev, as in the approve test above.
+    await home.live();
+    await home.quickBuy("AUG");
+    await home.wallet.next(15_000);
+    await home.wallet.reject();
+    await waitForToast(home.page, /didn.t confirm it/i, 10_000);
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create"]);
+  });
+}
+
+test("phone: the lane pill switches New, Graduating and Graduated", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  await home.row("MOON").waitFor();
+  for (const [name, symbol] of [["Graduating", "SNOW"], ["Graduated", "AUG"], ["New", "MOON"]] as const) {
+    await lanePill(home.page).getByRole("radio", { name }).click();
+    await eventually(async () => (await checkedLane(home.page)) === name, `${name} checked`);
+    await home.row(symbol).waitFor();
+  }
+});
+
+test("phone: grid and list switch the Launches view", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("button", { name: "Show as grid" }).click();
+  await home.page.locator(".lg-cw").first().waitFor();
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("button", { name: "Show as list" }).click();
+  await home.page.locator(".m-qbw").first().waitFor();
+  assert.equal(await home.page.locator(".lg-cw").filter({ visible: true }).count(), 0);
+});
+
+test("phone: the filter sheet narrows New by launch time, and Trending's sorts by gainers", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const page = home.page;
+  await home.row("PICO").waitFor();
+  await page.getByRole("button", { name: "New filters" }).click();
+  let sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+  await sheet.getByRole("radiogroup", { name: "Launched within" }).getByRole("radio", { name: "5m", exact: true }).click();
+  await sheet.getByRole("button", { name: "Apply" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await eventually(async () => (await home.row("PICO").count()) === 0, "PICO (6m old) filtered out");
+  await home.row("MOON").waitFor();
+
+  // Gainers orders the Trending read by each coin's move, best first, in the browser.
+  await page.getByRole("tab", { name: "Trending" }).click();
+  await page.getByRole("button", { name: "Filters" }).click();
+  sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+  await sheet.getByRole("radiogroup", { name: "Sort by" }).getByRole("radio", { name: "Gainers" }).click();
+  await sheet.getByRole("button", { name: "Apply" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Filters: sorted by Gainers" }).waitFor();
+  const moves = async () => {
+    const rows = await page.locator(".m-qbw").filter({ visible: true }).all();
+    const labels = await Promise.all(rows.map(rowText));
+    return labels.map((label) => Number(/([+\-−]\d[\d.,]*)%/.exec(label)?.[1]?.replace("−", "-").replaceAll(",", "") ?? -Infinity));
+  };
+  await eventually(async () => {
+    const list = await moves();
+    return list.length > 1 && list.every((move, i) => i === 0 || move <= list[i - 1]!);
+  }, async () => `Trending rows by move, best first; moves ${JSON.stringify(await moves())}`);
+});
+
+test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("button", { name: "Your profile" }).click();
+  await home.page.getByRole("menuitem", { name: /^Quick buy amount/ }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
+  await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  await eventually(async () => /3 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 3 SUI pill");
+});
+
+test("desktop: list and grid switch the view", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const view = home.page.getByRole("radiogroup", { name: "View" });
+  await view.getByRole("radio", { name: "Grid" }).click();
+  await view.getByRole("radio", { name: "Grid", checked: true }).waitFor();
+  await home.row("MOON").waitFor();
+  await view.getByRole("radio", { name: "List" }).click();
+  await view.getByRole("radio", { name: "List", checked: true }).waitFor();
+});
+
+test("desktop: a lane's filter narrows that lane by launch time", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("PICO").waitFor();
+  await home.page.getByRole("button", { name: "Filters for New" }).click();
+  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Filters" }) }).filter({ visible: true });
+  await pop.getByRole("group", { name: "Launched within" }).getByRole("button", { name: "5m", exact: true }).click();
+  await home.page.keyboard.press("Escape");
+  await eventually(async () => (await home.row("PICO").count()) === 0, "PICO (6m old) filtered out of New");
+  await home.row("MOON").waitFor();
+  await home.row("SNOW").waitFor();
+});
+
+test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
+  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Quick buy", exact: true }) });
+  await pop.getByRole("radio", { name: "2 SUI" }).click();
+  if (await pop.isVisible()) await home.page.keyboard.press("Escape");
+  await eventually(async () => /2 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 2 SUI pill");
+});
+
+test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  await home.row("MOON").hover();
+  await home.page.getByRole("button", { name: "Copy Paper Moon address" }).click();
+  await eventually(async () => (await home.readClipboard()) === COINS.MOON!.coinType, async () => `the clipboard holds MOON's type (has "${await home.readClipboard()}")`);
+});
+
+test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const page = home.page;
+  await home.row("MOON").waitFor();
+  const press = (key: string) => page.locator("body").press(key);
+
+  for (const [key, name] of [["w", "Trending"], ["e", "Following"], ["r", "Posts"], ["q", "Launches"]] as const) {
+    await press(key);
+    await eventually(async () => (await selectedTab(page)) === name, `${key.toUpperCase()} opens ${name}`);
+  }
+  await press("g");
+  await page.getByRole("radio", { name: "Grid", checked: true }).waitFor();
+  await press("g");
+  await page.getByRole("radio", { name: "List", checked: true }).waitFor();
+
+  await press("/");
+  await eventually(() => page.evaluate(() => document.activeElement?.getAttribute("role") === "combobox"), "/ focuses Search");
+  await page.keyboard.press("Escape");
+  await page.locator("body").click({ position: { x: 5, y: 890 } });
+
+  await press("?");
+  const keys = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Hotkeys", exact: true }) });
+  await keys.waitFor();
+  await page.keyboard.press("Escape");
+  await keys.waitFor({ state: "hidden" });
+
+  await press("m");
+  await page.getByRole("button", { name: "Sound, off" }).waitFor();
+  await press("m");
+  await page.getByRole("button", { name: "Sound, on" }).waitFor();
+
+  await press("s");
+  const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
+  await swap.waitFor();
+  await page.keyboard.press("Escape");
+  // Home's keys stay quiet while a modal is up, so P waits for Swap to finish closing.
+  await swap.waitFor({ state: "detached" });
+  await eventually(() => page.evaluate(() => !document.querySelector('dialog[open], [aria-modal="true"]')), "no modal over Home");
+
+  await press("p");
+  await page.getByRole("dialog", { name: "Portfolio" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await press("l");
+  await page.waitForURL((url) => url.pathname.startsWith("/launch"));
+});

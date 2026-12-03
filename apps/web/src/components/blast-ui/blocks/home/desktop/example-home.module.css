@@ -1,0 +1,25 @@
+/*
+ * Example glue only: the board's lane width, so right-aligned figures land on the same pixels,
+ * and a composited layer, as the board's lanes are, so text draws with the same anti-aliasing.
+ */
+.lane {
+  width: 356px;
+  margin: 8px 16px;
+  will-change: transform;
+}
+
+.stack {
+  display: grid;
+  gap: 8px;
+}
+.grid { width: 1100px; margin: 8px 16px; will-change: transform; }
+.row { width: 1100px; margin: 8px 16px; will-change: transform; }
+.end { display: flex; justify-content: flex-end; width: 1100px; margin: 8px 16px; will-change: transform; }
+/* The board's header, rail and dock sit beside the 76px rail column: the bar is 1364px wide. */
+.bar { width: 1364px; will-change: transform; }
+/* The rail on the board's full-height page. */
+.railPage { display: flex; height: 900px; will-change: transform; }
+/* The dock at the foot of the board's page, with room above it for its popovers. */
+.dockPage { display: flex; flex-direction: column; width: 1364px; height: 100vh; min-height: 80px; will-change: transform; }
+/* The board's Trending panel at 1440: 1084px, the table's container; its header sticks 64px down, under the app bar. */
+.table { width: 1084px; margin: 64px 16px 8px; will-change: transform; }

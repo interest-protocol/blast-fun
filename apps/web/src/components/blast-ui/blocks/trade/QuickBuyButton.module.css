@@ -1,0 +1,21 @@
+/* ⚡: a neutral pill (the coin rows' quiet action): bolt in pink, the amount, the pay coin's logo. The shared
+   Button (sm, 32) owns the press, focus and touch height; the pill is drawn behind the content at 32, so a
+   44 px touch target keeps the board's pill. */
+.button.button[data-ui-button] { --control-radius: 62.4375rem; --control-gap: .25rem; --control-icon: .875rem; --control-surface: transparent; --control-hover: transparent; --control-shadow: none; isolation: isolate; font-variant-numeric: tabular-nums; white-space: nowrap; touch-action: manipulation; }
+.button::before { content: ""; position: absolute; z-index: -1; top: 50%; right: 0; left: 0; height: 2rem; border-radius: 62.4375rem; background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 11%, var(--card)), color-mix(in srgb, var(--ink) 7%, var(--card))); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); transform: translateY(-50%); transition: filter .15s var(--ease-std); }
+.button::after { content: ""; position: absolute; inset: -.25rem; }
+.bolt { color: var(--pink-text); }
+.coin { display: inline-flex; flex: none; }
+.coin > * { width: .875rem; height: .875rem; }
+.coin > svg { width: .6875rem; }
+@media (hover: hover) and (pointer: fine) { .button:hover::before { filter: brightness(1.1); } }
+
+/* Phone: the pill stays on every row, so it drops the bolt and shows amount and coin a little larger. */
+@media (max-width: 760px) {
+  .button.button[data-ui-button] { --control-pad: .625rem; --control-gap: .3125rem; min-width: 3.75rem; }
+  .bolt { display: none; }
+  .coin > * { width: 1rem; height: 1rem; }
+  .coin > svg { width: .78125rem; }
+}
+
+@media (prefers-reduced-motion: reduce) { .button::before { transition: none; } }

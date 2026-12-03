@@ -18,7 +18,8 @@ const ROOTS = ["blast-ui", "social", "presale-pages", "sign-in"].map((dir) => jo
 function cssFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return cssFiles(path);
+    // `kit/` is the design board's stylesheet, generated value for value; its presses are the board's.
+    if (statSync(path).isDirectory()) return name === "kit" ? [] : cssFiles(path);
     return name.endsWith(".css") ? [path] : [];
   });
 }

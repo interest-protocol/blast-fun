@@ -1,0 +1,191 @@
+"use client";
+
+import { Menu } from "@base-ui/react/menu";
+import { Popover } from "@base-ui/react/popover";
+import clsx from "clsx";
+import Link from "next/link";
+import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
+
+import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
+
+import { CloseIcon } from "./icons-overlay.tsx";
+import { overlayAnchor } from "./overlay-anchor.ts";
+
+/**
+ * Which trigger corner the popup grows from, as the board's `.k-pop` classes
+ * name them: under the trigger, right edges aligned (the default, `.k-pop`),
+ * or left edges aligned (`from-tl`); above it (`from-br`, `from-bl`).
+ * The rail's More menu opens to the trigger's right through its `mm` class.
+ */
+export type KitPopPlacement = "below-end" | "below-start" | "above-end" | "above-start";
+
+const PLACEMENT: Record<KitPopPlacement, string | undefined> = {
+  "below-end": undefined,
+  "below-start": "from-tl",
+  "above-end": "from-br",
+  "above-start": "from-bl",
+};
+
+type SurfaceProps = Readonly<{
+  placement?: KitPopPlacement;
+  /** `.is-solid`: the raised fill with no blur (Quick buy, Sound, Hotkeys). The default is the board's translucent glass. */
+  solid?: boolean;
+  /** The board's width and spacing variants: `am`, `mm`, `wal`, `lane-pop`, `lane-pop sm`, `tb-pop`, `ky-pop`, `sr-pop`. */
+  className?: string;
+  children: ReactNode;
+}> &
+  Pick<HTMLAttributes<HTMLDivElement>, "aria-label" | "aria-labelledby" | "id">;
+
+type PopoverSurfaceProps = SurfaceProps &
+  Readonly<{
+    /**
+     * What takes focus on open; Base UI's default is the popup's first tabbable control. Pass a
+     * ref, or `false` to leave focus on the trigger. (A menu has no such prop: Base UI focuses
+     * its first row on a keyboard open and the popup itself on a pointer open.)
+     */
+    initialFocus?: ComponentProps<typeof Popover.Popup>["initialFocus"];
+  }>;
+
+function surfaceClass({ placement = "below-end", solid = false, className }: SurfaceProps) {
+  return clsx("k-glass-thick", solid && "is-solid", "k-pop", PLACEMENT[placement], className);
+}
+
+/**
+ * kit.css runs `k-pop-out` on `.k-pop[aria-hidden="true"]`; Base UI keeps the
+ * popup mounted until that animation ends, so the exit plays as on the board.
+ */
+function exitHidden(state: Readonly<{ transitionStatus?: string }>) {
+  return state.transitionStatus === "ending" ? true : undefined;
+}
+
+/** A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escape. */
+export const KitPopover = Popover.Root;
+
+/** Renders a `<button>`; pass `render` to use a kit button as the trigger. */
+export const KitPopoverTrigger = Popover.Trigger;
+
+/**
+ * The board's `.k-pop` surface: portalled into the Blast UI root and laid
+ * over the trigger's box, so kit.css's own offsets (`top: calc(100% + 8px);
+ * right: 0` and the `from-*` corners) place it as on the board.
+ */
+export function KitPopoverPopup(props: PopoverSurfaceProps) {
+  const container = usePortalContainer();
+  const { children, id, initialFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
+  return (
+    <Popover.Portal container={container}>
+      <Popover.Positioner {...overlayAnchor}>
+        <Popover.Popup
+          aria-label={label}
+          aria-labelledby={labelledBy}
+          className={surfaceClass(props)}
+          data-kit=""
+          id={id}
+          initialFocus={initialFocus}
+          render={(attrs, state) => <div {...attrs} aria-hidden={exitHidden(state)} />}
+        >
+          {children}
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  );
+}
+
+/** `h3.k-pop-title`, which also names the popover for assistive tech. `id` keeps the board's id (e.g. for `aria-labelledby` from outside). */
+export function KitPopoverTitle({ children, id }: Readonly<{ children: ReactNode; id?: string }>) {
+  return (
+    <Popover.Title className="k-pop-title" id={id} render={<h3 />}>
+      {children}
+    </Popover.Title>
+  );
+}
+
+/** The board's round close (`.k-x`), for a popover head (`.k-head`). */
+export function KitPopoverClose({ label = "Close" }: Readonly<{ label?: string }>) {
+  return (
+    <Popover.Close aria-label={label} className="k-x">
+      <CloseIcon />
+    </Popover.Close>
+  );
+}
+
+/**
+ * A menu (Account, the rail's More): arrow keys, typeahead, Escape. Non-modal
+ * by default, like the board, which leaves the page scrollable behind it.
+ */
+export function KitMenu({ modal = false, ...props }: ComponentProps<typeof Menu.Root>) {
+  return <Menu.Root modal={modal} {...props} />;
+}
+
+/** Renders a `<button>`; pass `className` (e.g. `am-b press`) or `render` for the board's trigger. */
+export const KitMenuTrigger = Menu.Trigger;
+
+/** The `.k-pop` surface as a `role="menu"` popup; same placement and variants as {@link KitPopoverPopup}. */
+export function KitMenuPopup(props: SurfaceProps) {
+  const container = usePortalContainer();
+  const { children, id, "aria-label": label, "aria-labelledby": labelledBy } = props;
+  return (
+    <Menu.Portal container={container}>
+      <Menu.Positioner {...overlayAnchor}>
+        <Menu.Popup
+          aria-label={label}
+          aria-labelledby={labelledBy}
+          className={surfaceClass(props)}
+          data-kit=""
+          id={id}
+          render={(attrs, state) => <div {...attrs} aria-hidden={exitHidden(state)} />}
+        >
+          {children}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  );
+}
+
+type RowProps = Readonly<{
+  /** The row's leading glyph (18 px, from `icons-overlay.tsx` or `icons.tsx`). */
+  icon?: ReactNode;
+  /** A trailing glyph (`.mm-end`, 14 px), e.g. an external-link arrow. */
+  end?: ReactNode;
+  /** Extra board classes (e.g. `am-out`). */
+  className?: string;
+  children: ReactNode;
+}>;
+
+function RowContent({ icon, end, children }: RowProps) {
+  return (
+    <>
+      {icon}
+      {children}
+      {end === undefined ? null : <span className="mm-end">{end}</span>}
+    </>
+  );
+}
+
+/** A menu row that acts (`button.mm-i`, e.g. Log out). Closes the menu on click. */
+export function KitMenuItem({ onClick, disabled, ...row }: RowProps & Readonly<{ onClick?: () => void; disabled?: boolean }>) {
+  return (
+    <Menu.Item className={clsx("mm-i", row.className)} disabled={disabled} nativeButton onClick={onClick} render={<button type="button" />}>
+      <RowContent {...row} />
+    </Menu.Item>
+  );
+}
+
+/**
+ * A menu row that navigates (`a.mm-i`), through Next's router. Closes the menu on click, as the
+ * board does. `target="_blank"` opens another site in a new tab (with `rel="noopener noreferrer"`);
+ * say so in `aria-label` ("Docs, opens in a new tab").
+ */
+export function KitMenuLinkItem({ href, target, "aria-label": label, ...row }: RowProps & Readonly<{ href: string; target?: "_blank"; "aria-label"?: string }>) {
+  const link = target === "_blank" ? <a href={href} rel="noopener noreferrer" target="_blank" /> : <Link href={href} />;
+  return (
+    <Menu.LinkItem aria-label={label} className={clsx("mm-i", row.className)} closeOnClick render={link}>
+      <RowContent {...row} />
+    </Menu.LinkItem>
+  );
+}
+
+/** `.mm-sep`: the hairline between a menu's groups. */
+export function KitMenuSeparator() {
+  return <Menu.Separator className="mm-sep" />;
+}

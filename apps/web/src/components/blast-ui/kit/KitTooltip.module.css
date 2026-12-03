@@ -1,0 +1,23 @@
+/*
+ * On the board the tip sits inside its rail link, on the rail's glass layer:
+ * it inherits the link's pointer and its text renders greyscale-antialiased.
+ * Portalled out of the rail, it gets both back here; the layer hint also
+ * suits the tip's own opacity and transform fade.
+ */
+.tip {
+  cursor: pointer;
+  will-change: opacity, transform;
+}
+
+/*
+ * Base UI marks a tip that opens right after another one closed
+ * (`data-instant`); the board does the same with `.warm`: no fade.
+ */
+[data-blast-ui] .tip[data-instant] {
+  transition-duration: 0s;
+}
+
+/* The board's inline `style="margin-left: 8px"` on the key chip inside a tip. */
+.key {
+  margin-left: 8px;
+}

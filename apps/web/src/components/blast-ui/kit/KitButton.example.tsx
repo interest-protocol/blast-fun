@@ -1,0 +1,121 @@
+import type { KitExample } from "./catalog/example.ts";
+import { CheckIcon, PlusIcon, SwapIcon } from "./icons.tsx";
+import styles from "./KitButton.example.module.css";
+import { KitButton, KitButtonLink } from "./KitButton.tsx";
+
+const examples: KitExample[] = [
+  {
+    // The desktop board's header: Launch, a link dressed as the primary action.
+    id: "kitbutton-launch",
+    title: "Primary link with hotkey (Launch)",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.header}>
+        <KitButtonLink
+          aria-keyshortcuts="L"
+          hotkey="L"
+          href="/launch"
+          icon={<PlusIcon className="k-ico" />}
+          size="sm"
+          variant="primary"
+        >
+          <span>Launch</span>
+        </KitButtonLink>
+      </div>
+    ),
+  },
+  {
+    // The desktop bottom bar's Swap.
+    id: "kitbutton-line",
+    title: "Line, extra small, with hotkey (Swap)",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.dock}>
+        <KitButton
+          aria-haspopup="dialog"
+          aria-keyshortcuts="S"
+          className="bb-swap"
+          hotkey="S"
+          icon={<SwapIcon />}
+          size="xs"
+          variant="line"
+        >
+          Swap
+        </KitButton>
+      </div>
+    ),
+  },
+  {
+    id: "kitbutton-variants",
+    title: "Default, primary, line, text",
+    frame: "both",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <KitButton>Reset</KitButton>
+        <KitButton variant="primary">Apply</KitButton>
+        <KitButton variant="line">Deposit</KitButton>
+        <KitButton variant="text">Reset</KitButton>
+      </div>
+    ),
+  },
+  {
+    id: "kitbutton-xl-done",
+    title: "Extra large with icon (Done)",
+    frame: "phone",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <KitButton block icon={<CheckIcon />} size="xl" variant="primary">
+          Done
+        </KitButton>
+      </div>
+    ),
+  },
+  {
+    id: "kitbutton-busy",
+    title: "Busy",
+    frame: "both",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <KitButton size="xl" status="busy" variant="primary">
+          <span className="num">Buy</span>
+        </KitButton>
+      </div>
+    ),
+  },
+  {
+    id: "kitbutton-done",
+    title: "Done (green check)",
+    frame: "both",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <KitButton size="xl" status="done" variant="primary">
+          <span className="num">Bought</span>
+        </KitButton>
+      </div>
+    ),
+  },
+  {
+    id: "kitbutton-disabled",
+    title: "Unavailable (focusable)",
+    frame: "both",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <KitButton aria-disabled size="xl" variant="primary">
+          Buy
+        </KitButton>
+        <KitButton aria-disabled size="sm" variant="text">
+          Reset
+        </KitButton>
+      </div>
+    ),
+  },
+];
+
+export default examples;

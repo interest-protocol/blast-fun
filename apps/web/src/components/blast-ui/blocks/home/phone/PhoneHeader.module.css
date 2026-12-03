@@ -1,0 +1,23 @@
+/*
+ * The board's inline layout on the phone header, its spacer and its bell dock. Inline style
+ * outranks kit.css on the board, so these rules carry the root attribute to do the same.
+ */
+[data-blast-ui] .bar.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 60px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-blast-ui] .spacer {
+  flex: 1 1 0px;
+}
+
+[data-blast-ui] .dock.dock {
+  flex: 0 0 auto;
+  gap: 2px;
+}

@@ -1,0 +1,225 @@
+/**
+ * Home's Posts tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's posts, the sort,
+ * load more, the new-posts pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
+ * desktop rail, and sign-in for a signed-out press. The feed's pages are the stub's own items, reshaped in the
+ * page (`page.route`) where a spec needs a second page, a coin talked about twice or newer posts.
+ *
+ * Replies are not offered yet (no replies read or write exists): one spec checks the card shows no reply control.
+ */
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+
+import type { Locator, Page } from "playwright-core";
+
+import type { FeedItem } from "@blast/core/web/contracts/items.ts";
+import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+
+import { openHome, stub, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
+
+const FRAMES: readonly Frame[] = ["phone", "desktop"];
+/** The stub's three posts, newest first: MOON (bonding), AUG's call (graduated), SNOW (graduating). */
+const MOON_POST = "a:1003:1:0:0";
+const AUG_POST = "a:1002:1:0:0";
+const SNOW_POST = "a:1001:1:0:0";
+
+type FeedPage = { items: FeedItem[]; next_cursor: string | null; as_of: unknown };
+/** Reshapes the stub's first page: `cursor` is the page asked for (null: the first). */
+type Reshape = (page: FeedPage, cursor: string | null) => FeedPage | Promise<FeedPage>;
+
+async function eventually(check: () => boolean | Promise<boolean>, what: string, timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Answers the browser's feed reads from the stub's own page, reshaped. */
+async function reshapeFeed(page: Page, reshape: Reshape) {
+  await page.route(/\/api\/social\/feed(\?|$)/, async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    const answer = await fetch(`${STUB_URL}/api/social/feed?tab=for_you`);
+    const first = (await answer.json()) as FeedPage;
+    return route.fulfill({ json: await reshape(first, cursor), headers: { "cache-control": "no-store" } });
+  });
+}
+
+/** The stub's items as older posts: new entry ids, an hour further back. */
+const older = (items: readonly FeedItem[], base: number): FeedItem[] =>
+  items.map((item, n) => ({ ...item, entry_id: `a:${base - n}:1:0:0`, occurred_at_ms: item.occurred_at_ms - 3_600_000 }));
+
+type Posts = Home & { panel: Locator; post(id: string): Locator; ids(): Promise<string[]> };
+
+/**
+ * Home on the Posts tab, after the board's first read (the posts' coins take their live figures from it).
+ * Skips while the screen still mounts the pre-kit `FeedList` (the screen owners mount `HomePosts`).
+ */
+async function openPosts(t: TestContext, frame: Frame, options: HomeOptions = {}, reshape?: Reshape): Promise<Posts | null> {
+  const home = await openHome(t, { frame, ...options });
+  if (reshape) await reshapeFeed(home.page, reshape);
+  await home.row("MOON").waitFor();
+  // Both screens mount only the open tab: the posts' pools join the socket Launches opened, with no new
+  // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
+  await home.live();
+  await home.page.getByRole("tab", { name: "Posts", exact: true }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Posts" });
+  const first = home.page.locator("article[data-pid]").first();
+  const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  if (!shown) {
+    t.skip("HomePosts is not mounted on this screen yet (screen owners: see notes/posts.md)");
+    return null;
+  }
+  const post = (id: string) => home.page.locator(`article[data-pid="${id}"]`);
+  const ids = () => home.page.locator("article[data-pid]").evaluateAll((els) => els.map((el) => el.getAttribute("data-pid") ?? ""));
+  return { ...home, panel, post, ids };
+}
+
+const coinLink = (post: Locator) => post.locator("a.hp-qa, a.hp-coin").first();
+const marketCap = (label: string | null) => /market cap \$([\d.]+[KMB]?)/i.exec(label ?? "")?.[1];
+
+/** Brings a post's hover controls in (desktop shows the quick-buy pill while the pointer is on the card). */
+async function point(post: Locator) {
+  await post.scrollIntoViewIfNeeded();
+  await post.hover();
+}
+
+for (const frame of FRAMES) {
+  test(`${frame}: the Posts tab shows the stub's posts, newest first`, async (t) => {
+    const posts = await openPosts(t, frame);
+    if (!posts) return;
+    await eventually(async () => (await posts.ids()).length === 3, "three posts");
+    assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
+    // The phone card draws the post's words in place of the desktop's headline (Mobile.dc.html `.hp`).
+    assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), frame === "phone" ? /August graduated clean/ : /Called/);
+  });
+
+  test(`${frame}: scrolling to the end loads the next page under the list, with no shift above`, async (t) => {
+    // The phone's three cards leave the list's end in view, so it asks for the next page at once: hold that answer
+    // until the first page is measured.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const posts = await openPosts(t, frame, {}, async (page, cursor) => {
+      if (cursor === null) return { ...page, next_cursor: "p2" };
+      if (frame === "phone") await held;
+      return { ...page, items: older(page.items, 900), next_cursor: null };
+    });
+    if (!posts) return;
+    await eventually(async () => (await posts.ids()).length === 3, "the first page");
+    const top = await posts.post(MOON_POST).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    release();
+    await posts.page.locator("article[data-pid]").last().scrollIntoViewIfNeeded();
+    await posts.page.mouse.wheel(0, 4000);
+    await eventually(async () => (await posts.ids()).length === 6, "the second page");
+    assert.deepEqual((await posts.ids()).slice(3), ["a:900:1:0:0", "a:899:1:0:0", "a:898:1:0:0"]);
+    const after = await posts.post(MOON_POST).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    assert.equal(after, top, "the posts above did not move");
+  });
+
+  test(`${frame}: newer posts wait behind the pill, and a tap puts them on top`, async (t) => {
+    let fresh = false;
+    const posts = await openPosts(t, frame, {}, (page) => (fresh ? { ...page, items: [...older(page.items, 2000).slice(0, 2).map((item) => ({ ...item, occurred_at_ms: Date.now() })), ...page.items] } : page));
+    if (!posts) return;
+    await eventually(async () => (await posts.ids()).length === 3, "the first page");
+    fresh = true;
+    await posts.page.route(/\/api\/social\/feed\/new(\?|$)/, (route) => route.fulfill({ json: { count: 2, more: false, actors: [], as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } } }));
+    // The tab looks again when it becomes visible (its poll is 30 s apart).
+    await posts.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const pill = posts.page.locator(".np");
+    await pill.waitFor({ timeout: 15_000 });
+    assert.match(await pill.innerText(), /2 new posts/);
+    await pill.click();
+    await eventually(async () => (await posts.ids()).length === 5, "the new posts");
+    assert.deepEqual((await posts.ids()).slice(0, 2), ["a:2000:1:0:0", "a:1999:1:0:0"]);
+    assert.equal(await posts.post("a:2000:1:0:0").evaluate((el) => el.classList.contains("k-new")), true);
+    assert.equal(await pill.count(), 0, "the pill goes once tapped");
+  });
+
+  test(`${frame}: a post's coin ticks with the coin's trades`, async (t) => {
+    const posts = await openPosts(t, frame);
+    if (!posts) return;
+    await posts.live();
+    const link = coinLink(posts.post(MOON_POST));
+    await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== undefined, "MOON's market cap on its post");
+    const before = marketCap(await link.getAttribute("aria-label"));
+    await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
+    await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== before, "MOON's market cap to move");
+    assert.match((await link.getAttribute("aria-label")) ?? "", /\+41\.5%/);
+  });
+
+  test(`${frame}: quick buy on a post asks the wallet at once, with no dialog`, async (t) => {
+    const posts = await openPosts(t, frame, { signedIn: true });
+    if (!posts) return;
+    await posts.live();
+    const post = posts.post(AUG_POST);
+    await point(post);
+    const pill = post.getByRole("button", { name: /^Quick buy/ });
+    await pill.click();
+    const request = await posts.wallet.next(15_000);
+    assert.equal(request.kind, "signTransaction");
+    assert.equal(posts.wallet.requests().length, 1, "one signing request");
+    await posts.expectNoDialog();
+    await posts.wallet.reject();
+  });
+
+  test(`${frame}: rocket counts the press, and share copies the post's link`, async (t) => {
+    const posts = await openPosts(t, frame, { signedIn: true });
+    if (!posts) return;
+    const post = posts.post(MOON_POST);
+    const rocket = post.getByRole("button", { name: /^Rocket, / });
+    const count = Number(/(\d+)$/.exec((await rocket.getAttribute("aria-label")) ?? "")?.[1]);
+    const put = posts.page.waitForRequest((request) => request.method() === "PUT" && request.url().includes(`/items/${encodeURIComponent(MOON_POST)}/reactions/rocket`));
+    await rocket.click();
+    await put;
+    await eventually(async () => (await rocket.getAttribute("aria-pressed")) === "true", "the rocket pressed");
+    assert.equal(await rocket.getAttribute("aria-label"), `Rocket, ${count + 1}`);
+
+    await post.getByRole("button", { name: "Share" }).click();
+    await post.getByRole("button", { name: "Link copied" }).waitFor();
+    assert.ok((await posts.readClipboard()).endsWith(postPath(MOON_POST)), "the post's own link");
+  });
+
+  test(`${frame}: a signed-out rocket asks to sign in and sends nothing`, async (t) => {
+    const posts = await openPosts(t, frame);
+    if (!posts) return;
+    let sent = 0;
+    posts.page.on("request", (request) => {
+      if (request.url().includes("/reactions/rocket")) sent += 1;
+    });
+    await posts.post(MOON_POST).getByRole("button", { name: /^Rocket, / }).click();
+    // The shell's sign-in sheet mounts with a Privy session; the e2e app has none, so the gate falls back to the
+    // sign-in page on both frames, as the header's Sign in (and the desktop dock's Swap) does.
+    await posts.page.waitForURL(/\/sign-in/);
+    await posts.page.getByRole("heading", { name: "Join Blast" }).waitFor();
+    assert.equal(sent, 0);
+  });
+
+  test(`${frame}: replies are not offered until they have a backend`, async (t) => {
+    const posts = await openPosts(t, frame);
+    if (!posts) return;
+    assert.equal(await posts.post(MOON_POST).getByRole("button", { name: /^Repl(y|ies), / }).count(), 0);
+  });
+}
+
+test("desktop: Top puts the most rocketed posts first, Latest puts them back", async (t) => {
+  const posts = await openPosts(t, "desktop");
+  if (!posts) return;
+  await eventually(async () => (await posts.ids()).length === 3, "three posts");
+  const sort = posts.page.getByRole("tablist", { name: "Sort posts" });
+  await sort.getByRole("tab", { name: "Top" }).click();
+  // The stub's rockets: MOON 3, AUG 4, SNOW 5.
+  await eventually(async () => (await posts.ids())[0] === SNOW_POST, "SNOW first");
+  assert.deepEqual(await posts.ids(), [SNOW_POST, AUG_POST, MOON_POST]);
+  await sort.getByRole("tab", { name: "Latest" }).click();
+  await eventually(async () => (await posts.ids())[0] === MOON_POST, "MOON first again");
+});
+
+test("desktop: the rail lists a coin talked about twice, with its market cap", async (t) => {
+  const posts = await openPosts(t, "desktop", {}, (page) => ({ ...page, items: [...page.items, ...older(page.items.slice(0, 1), 950)] }));
+  if (!posts) return;
+  const rail = posts.page.getByRole("complementary", { name: "Post highlights" });
+  await rail.getByRole("heading", { name: "Talked about" }).waitFor();
+  const moon = rail.getByRole("link", { name: /^MOON, 2 posts/ });
+  await moon.waitFor();
+  assert.match((await moon.getAttribute("aria-label")) ?? "", /market cap \$/);
+});

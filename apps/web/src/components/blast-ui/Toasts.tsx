@@ -61,6 +61,15 @@ export function useToast(): ShowToast {
   return useContext(ToastContext);
 }
 
+/**
+ * Sends the toasts of everything inside to `show` instead of the shell's region: a surface that
+ * says the outcome in its own words (Home's one-tap buy, through the kit toast) keeps a shared
+ * trade path from saying it twice.
+ */
+export function ToastRoute({ show, children }: Readonly<{ show: ShowToast; children: ReactNode }>) {
+  return <ToastContext value={show}>{children}</ToastContext>;
+}
+
 /** sonner's two wrappers around a custom toast's markup take no box, so the gate's children lay out in the toast. */
 const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles.contents };
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */

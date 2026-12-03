@@ -1,0 +1,200 @@
+"use client";
+
+import clsx from "clsx";
+import Link from "next/link";
+import { useId, useState, type ReactNode } from "react";
+
+import { HelmetMark } from "../../../Icons.tsx";
+import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { PlusIcon } from "../../../kit/icons.tsx";
+import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
+import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import {
+  KitMenu,
+  KitMenuItem,
+  KitMenuLinkItem,
+  KitMenuPopup,
+  KitMenuSeparator,
+  KitMenuTrigger,
+} from "../../../kit/KitPopover.tsx";
+import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import styles from "./DesktopHeader.module.css";
+import { useLandFocus } from "./land-focus.ts";
+
+/** One real buy from the trade feed, for the live pill. */
+export type DesktopBuy = Readonly<{
+  /** The trade's own id: a new id slides the pill in once and flashes it. */
+  id: string;
+  who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
+  /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
+  amount: string;
+  /** A presale commit reads "put … into"; a trade reads "bought … of". */
+  presale?: boolean;
+  coin: Readonly<{
+    symbol: string;
+    name: string;
+    logo?: string | null;
+    tone?: TileTone;
+  }>;
+  href: string;
+  /** Over 100 SUI: the flash is gold instead of green. */
+  big?: boolean;
+}>;
+
+/** An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback). */
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
+
+export type DesktopHeaderProps = Readonly<{
+  homeHref: string;
+  /** The latest buy; null before the first one arrives (the pill stays out). */
+  buy: DesktopBuy | null;
+  launch: Readonly<{ href: string; hotkey?: string }>;
+  /** Signed in: the account menu. Null shows Sign in in its place. */
+  account: Readonly<{
+    menu: readonly DesktopAccountItem[];
+    onLogOut: () => void;
+    menuOpen?: boolean;
+    onMenuOpenChange?: (open: boolean) => void;
+  }> | null;
+  onSignIn?: () => void;
+}>;
+
+/**
+ * The desktop Home bar: the logo, the live buy pill, then Launch and the account menu. Signed
+ * out, Sign in takes the account menu's place. The portfolio lives in the dock.
+ */
+export function DesktopHeader({
+  homeHref,
+  buy,
+  launch,
+  account,
+  onSignIn,
+}: DesktopHeaderProps) {
+  return (
+    <header className={`bar ${styles.bar}`}>
+      <div className={`gut wrap-s ${styles.in}`}>
+        <Link aria-label="Blast home" className="press hm-logo" href={homeHref}>
+          <HelmetMark className={styles.logo} />
+        </Link>
+        {buy ? <BuyPill buy={buy} /> : null}
+        <div className="hd-r">
+          <KitButtonLink
+            aria-keyshortcuts={launch.hotkey}
+            hotkey={launch.hotkey}
+            href={launch.href}
+            icon={<PlusIcon className="k-ico" />}
+            id="launch-b"
+            size="sm"
+            variant="primary"
+          >
+            <span>Launch</span>
+          </KitButtonLink>
+          {account ? (
+            <AccountMenu account={account} />
+          ) : (
+            // Not on the board: the signed-out bar is ours, a primary button like Launch beside it.
+            <KitButton size="sm" variant="primary" onClick={onSignIn}>
+              Sign in
+            </KitButton>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function AccountMenu({
+  account,
+}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]> }>) {
+  const id = useId();
+  const [own, setOwn] = useState(false);
+  const shown = account.menuOpen ?? own;
+  // The board lands on the first row when the menu opens.
+  useLandFocus(shown, id, ".mm-i");
+  return (
+    <div className="am-host">
+      <KitMenu
+        onOpenChange={(open) => {
+          setOwn(open);
+          account.onMenuOpenChange?.(open);
+        }}
+        open={shown}
+      >
+        <KitMenuTrigger
+          aria-label="Account"
+          className={`am-b press ${styles.ball}`}
+        >
+          <ProfileIcon />
+        </KitMenuTrigger>
+        <KitMenuPopup aria-label="Account" className="am" id={id}>
+          {account.menu.map((item) => "onPress" in item
+            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
+            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
+          <KitMenuSeparator />
+          <KitMenuItem
+            className="am-out"
+            icon={<LogOutIcon />}
+            onClick={account.onLogOut}
+          >
+            Log out
+          </KitMenuItem>
+        </KitMenuPopup>
+      </KitMenu>
+    </div>
+  );
+}
+
+/** Counts buys since the pill appeared; the first one shows still, each later one slides in. */
+function useArrivals(id: string): number {
+  const [seen, setSeen] = useState({ id, count: 0 });
+  if (seen.id !== id) {
+    const next = { id, count: seen.count + 1 };
+    setSeen(next);
+    return next.count;
+  }
+  return seen.count;
+}
+
+function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
+  const count = useArrivals(buy.id);
+  const half = count % 2 ? "a" : "b";
+  const said = buy.presale
+    ? `put ${buy.amount} into`
+    : `bought ${buy.amount} of`;
+  return (
+    <Link
+      aria-label={`${buy.who.name} ${said} ${buy.coin.name}. Open ${buy.coin.symbol}`}
+      className="tk press"
+      data-fx={count ? `${buy.big ? "gold" : "up"}-${half}` : ""}
+      href={buy.href}
+    >
+      {/* A new key remounts the inner line, so its slide replays on every buy. */}
+      <span
+        aria-hidden="true"
+        className={clsx("tk-in", count && `tk-${half}`)}
+        key={buy.id}
+      >
+        <AvatarBall
+          name={buy.who.name}
+          place="ticker"
+          src={buy.who.avatar}
+          tone={buy.who.tone}
+        />
+        <span className="tk-tx">
+          <b className="tk-who">{buy.who.name}</b>{" "}
+          {buy.presale ? "put in" : "bought"}{" "}
+          <b className="num tk-amt">{buy.amount}</b>
+        </span>
+        <Tile
+          className="tk-c"
+          size="xs"
+          src={buy.coin.logo}
+          symbol={buy.coin.symbol}
+          tone={buy.coin.tone}
+          toneKey={buy.coin.symbol}
+        />
+        <b className="tk-t">{buy.coin.symbol}</b>
+      </span>
+    </Link>
+  );
+}

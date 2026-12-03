@@ -1,0 +1,734 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+
+import {
+  BridgeView,
+  focusBridgeField,
+  type BridgePanelView,
+  type BridgeRecentRow,
+  type BridgeViewActions,
+} from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
+import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
+
+import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
+import { useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
+import { bridgeOutReadyLine, useBridgeOut, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
+import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
+import { quoteFacts } from "../../bridge/bridge-guard.ts";
+import {
+  actionDisabled,
+  actionLabel,
+  amountText,
+  bridgeAmountField,
+  bridgeBalanceText,
+  CHAINS,
+  DESTINATIONS,
+  displayAmount,
+  presetField,
+  type TransferState,
+} from "../../bridge/bridge-model.ts";
+import { explorerLink, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
+import type { BridgeChain } from "../../bridge/bridge-config.ts";
+import { useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
+import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
+import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
+import {
+  OTHER_WALLET,
+  formStep,
+  pickStep,
+  plainLine,
+  recentRow,
+  statusStep,
+  walletsStep,
+  type FormInputs,
+  type PickToken,
+  type WalletChoice,
+} from "./bridge-view.ts";
+
+export type BridgeLiveProps = Readonly<{
+  blastAddress: string | null;
+  signedIn: boolean;
+  onSignIn: () => void;
+  onDone?: () => void;
+}>;
+
+/** Which screen of the panel shows: the form, a picker, the wallet list, or one bridge's status. */
+type Screen =
+  | Readonly<{ kind: "form" }>
+  | Readonly<{ kind: "pick"; side: "pay" | "get" }>
+  | Readonly<{ kind: "wallets" }>
+  | Readonly<{ kind: "status"; hash: string }>;
+
+type Watched = Readonly<{
+  state: TransferState;
+  toAmount: string | null;
+  seenOnSource: boolean;
+  arrivedAt: number | null;
+}>;
+/** What this tab knew of a bridge's quote when it sent it. */
+type SentQuote = Readonly<{
+  fee: string | null;
+  eta: number | null;
+  estimate: string | null;
+}>;
+
+const FORM: Screen = { kind: "form" };
+const SECOND = 1_000;
+
+/**
+ * The live Bridge panel: the V1 card's own hooks (Privy's source wallets, Mayan's SDK, the quote, guard and
+ * send) drawn with the board's markup. Loaded on its own chunk when the Bridge tab opens.
+ */
+export default function BridgeLive(props: BridgeLiveProps) {
+  const { source, failed } = useBridgeStartup();
+  if (!source) return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView(failed ? "privy" : "loading")} />;
+  return <BridgeReady {...props} source={source} />;
+}
+
+function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWallets }>) {
+  const card = useBridgeCard({
+    blastAddress: props.blastAddress,
+    signedIn: props.signedIn,
+    onSignIn: props.onSignIn,
+    source: props.source,
+  });
+  const outgoing = card.outgoing && card.reverse;
+  return outgoing ? <Outbound card={card} onDone={props.onDone} /> : <Inbound card={card} onDone={props.onDone} />;
+}
+
+/** The panel's own screen, the search, the open details and every bridge it watches. */
+function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
+  const [screen, setScreen] = useState<Screen>(FORM);
+  const [query, setQuery] = useState("");
+  const [allChains, setAllChains] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [watched, setWatched] = useState<Readonly<Record<string, Watched>>>({});
+  // What each sent bridge's quote said; filled once per hash, read while drawing its status.
+  const [sentQuotes] = useState(() => new Map<string, SentQuote>());
+  const watch = useCallback(
+    (hash: string, next: Omit<Watched, "arrivedAt">) =>
+      setWatched((all) => {
+        const before = all[hash];
+        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource) return all;
+        const arrivedAt = before?.arrivedAt ?? (next.state === "done" && before?.state === "pending" ? Date.now() : null);
+        return { ...all, [hash]: { ...next, arrivedAt } };
+      }),
+    [],
+  );
+  const go = (next: Screen) => {
+    setQuery("");
+    setScreen(next);
+  };
+  const watchers = (rows: readonly BridgeRow[]) => rows.map((row) => <RowWatch key={row.hash} onArrived={onArrived} onWatch={watch} row={row} sdk={sdk} />);
+  return {
+    screen,
+    go,
+    query,
+    setQuery,
+    allChains,
+    setAllChains,
+    details,
+    setDetails,
+    watched,
+    sentQuotes,
+    watchers,
+  };
+}
+
+type Panel = ReturnType<typeof usePanel>;
+
+/** One row's live state through the V1 hook: Mayan's status every 2 s while pending and visible, never after it settles. */
+function RowWatch({
+  row,
+  sdk,
+  onArrived,
+  onWatch,
+}: Readonly<{
+  row: BridgeRow;
+  sdk: BridgeSdk;
+  onArrived: OnArrived;
+  onWatch: (hash: string, next: Omit<Watched, "arrivedAt">) => void;
+}>) {
+  const { state, toAmount, seenOnSource } = useBridgeRowStatus({
+    row,
+    sdk,
+    onArrived,
+    now: Date.now,
+  });
+  useEffect(() => {
+    onWatch(row.hash, {
+      state,
+      toAmount: toAmount ?? null,
+      seenOnSource: seenOnSource === true,
+    });
+  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
+  return null;
+}
+
+/** A clock for the status card's countdown: ticks once a second only while a bridge is on the way on screen. */
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setNow(Date.now()), SECOND);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  return now;
+}
+
+function rowState(row: BridgeRow, watched: Watched | undefined): Readonly<{ state: TransferState; got: string | null }> {
+  const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
+  const amount = state === "pending" ? null : (watched?.toAmount ?? (state === "done" ? row.toAmount : null));
+  return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };
+}
+
+function recentRows(rows: readonly BridgeRow[], watched: Panel["watched"]): BridgeRecentRow[] {
+  return rows.map((row) =>
+    recentRow({
+      hash: row.hash,
+      chain: row.chain,
+      outbound: row.outbound === true,
+      sent: displayAmount(row.fromAmount, row.fromSymbol),
+      ...rowState(row, watched[row.hash]),
+    }),
+  );
+}
+
+function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView {
+  const watched = panel.watched[row.hash];
+  const sent = panel.sentQuotes.get(row.hash);
+  const { state, got } = rowState(row, watched);
+  const view = statusStep({
+    hash: row.hash,
+    chain: row.chain,
+    outbound: row.outbound === true,
+    sent: displayAmount(row.fromAmount, row.fromSymbol),
+    state,
+    got,
+    seenOnSource: watched?.seenOnSource === true,
+    startedAt: Date.parse(row.at),
+    arrivedAt: watched?.arrivedAt ?? null,
+    etaSeconds: sent?.eta ?? null,
+    fee: sent?.fee ?? null,
+    estimate: sent?.estimate ?? null,
+    href: explorerLink(row.hash),
+    now,
+  });
+  return {
+    ...view,
+    announce: state === "done" && got ? `Arrived: ${got}.` : "",
+  };
+}
+
+/** Shows a just-sent bridge's status card once Mayan has its hash, and keeps what its quote said. */
+function useShowSent(hash: string | undefined, panel: Panel, quote: SentQuote) {
+  const shownHash = useRef<string | undefined>(undefined);
+  const latest = useRef(quote);
+  useEffect(() => {
+    latest.current = quote;
+  });
+  const { go, sentQuotes } = panel;
+  useEffect(() => {
+    if (!hash || shownHash.current === hash) return;
+    shownHash.current = hash;
+    if (!sentQuotes.has(hash)) sentQuotes.set(hash, latest.current);
+    go({ kind: "status", hash });
+    // `go` is a fresh closure each render; the hash alone decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash]);
+}
+
+function walletChoices(card: BridgeCardView, kind: "evm" | "solana"): WalletChoice[] {
+  const { current, options } = card.form.wallets.sources[kind];
+  return options.map((option) => ({
+    id: option.id,
+    name: option.name,
+    address: option.address,
+    current: option.id === current?.id,
+  }));
+}
+
+function flip(card: BridgeCardView) {
+  // The V1 flip restores focus only when its own button had it; this panel's flip keeps its own focus.
+  card.onFlip({
+    currentTarget: null,
+  } as unknown as MouseEvent<HTMLButtonElement>);
+}
+
+function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+  const form = useBridgeForm(card.form);
+  const panel = usePanel(card.form.sdk, card.form.onArrived);
+  const { selection, reads, send, action } = form;
+  // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
+  const opened = useRef(false);
+  const { chooseToken, setToIndex } = form;
+  useLayoutEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    const usdc = selection.info.tokens.find((option) => option.symbol === "USDC");
+    if (!usdc) return;
+    chooseToken(usdc);
+    setToIndex(0);
+  }, [chooseToken, setToIndex, selection.info]);
+  const { chain, info, token, to } = selection;
+  const facts = reads.facts;
+  useShowSent(send.transfer?.hash, panel, {
+    fee: facts?.fee ?? null,
+    eta: reads.shown?.etaSeconds ?? null,
+    estimate: facts ? `${facts.amount} ${to.symbol}` : null,
+  });
+  const tokens = useQuery({
+    queryKey: ["bridge", "tokens", chain],
+    queryFn: () => card.form.sdk.tokens(chain),
+    enabled: panel.screen.kind === "pick" && panel.screen.side === "pay",
+    staleTime: 30 * 60_000,
+    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const shownRow = panel.screen.kind === "status" ? form.rows.find((row) => panel.screen.kind === "status" && row.hash === panel.screen.hash) : undefined;
+  const now = useNow(shownRow !== undefined);
+  const wallet = form.source.current;
+
+  const on: BridgeViewActions = {
+    ...BRIDGE_IDLE,
+    onBack: () => panel.go(FORM),
+    onChain: (key) => {
+      form.changed(form.chooseChain)(key as BridgeChain);
+      panel.setQuery("");
+    },
+    onMore: () => panel.setAllChains((open) => !open),
+    onQuery: panel.setQuery,
+    onPick: (key) => {
+      if (panel.screen.kind === "pick" && panel.screen.side === "get") form.changed(form.setToIndex)(key === "USDC" ? 1 : 0);
+      else {
+        const next = (tokens.data ?? info.tokens).find((option) => option.mayan === key);
+        if (next) form.changed(form.chooseToken)(next);
+      }
+      panel.go(FORM);
+    },
+    onWallet: (key) => {
+      if (key === OTHER_WALLET) card.form.wallets.connect(info.kind);
+      else form.changed((id: string) => card.form.wallets.choose(info.kind, id))(key);
+      panel.go(FORM);
+    },
+    onAmount: form.changed(form.setAmount),
+    onMax: () => {
+      if (form.balance !== undefined) form.changed(form.setAmount)(presetField(form.balance, token, "max"));
+    },
+    onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
+    onPickGet: () => panel.go({ kind: "pick", side: "get" }),
+    onFlip: () => {
+      if (card.reverse) flip(card);
+    },
+    onPress: () => {
+      if (action.kind === "connect") panel.go({ kind: "wallets" });
+      else form.press();
+    },
+    onDetails: () => panel.setDetails((open) => !open),
+    onRecent: (hash) => panel.go({ kind: "status", hash }),
+    onStatusButton: () => {
+      const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
+      send.clearTransfer();
+      panel.go(FORM);
+      if (done) onDone?.();
+      else focusBridgeField("amount");
+    },
+  };
+
+  const view = inboundView(form, card, panel, {
+    tokens: tokens.data,
+    shownRow,
+    now,
+    wallet,
+    reverse: card.reverse,
+  });
+  return (
+    <>
+      <BridgeView on={on} view={view} />
+      {panel.watchers(form.rows)}
+      {send.feeReview ? (
+        <BridgeFeeSheet onBack={send.dismissFee} onClosed={() => send.clearFee(send.feeReview!)} onSend={send.confirmFee} open={send.feeOpen} />
+      ) : null}
+    </>
+  );
+}
+
+type InboundExtras = Readonly<{
+  tokens: readonly import("../../bridge/bridge-model.ts").SourceToken[] | undefined;
+  shownRow: BridgeRow | undefined;
+  now: number;
+  wallet: Readonly<{ name: string; address: string }> | null;
+  /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
+  reverse: boolean;
+}>;
+
+function inboundView(form: BridgeFormView, card: BridgeCardView, panel: Panel, extras: InboundExtras): BridgePanelView {
+  const { selection } = form;
+  const { chain, info, token, to } = selection;
+  const busy = form.send.busy;
+  const announce = busy && form.send.transfer ? `Confirm in ${extras.wallet?.name ?? "your wallet"}.` : "";
+  if (extras.shownRow) return statusView(extras.shownRow, panel, extras.now);
+  if (panel.screen.kind === "wallets")
+    return {
+      ...walletsStep(chain, true, walletChoices(card, info.kind), false),
+      announce,
+    };
+  if (panel.screen.kind === "pick") {
+    const held = form.balance === undefined ? "" : `${bridgeBalanceText(form.balance, token.decimals)} ${token.symbol}`;
+    const pay = panel.screen.side === "pay";
+    const sourceTokens: PickToken[] = (extras.tokens ?? info.tokens).map((option) => ({
+      key: option.mayan,
+      symbol: option.symbol,
+      name: option.name,
+      logo: option.logo,
+      address: option.mayan,
+      native: option.native,
+    }));
+    return {
+      ...pickStep(
+        pay
+          ? {
+              title: "From",
+              chain,
+              chains: { expanded: panel.allChains },
+              query: panel.query,
+              tokens: sourceTokens,
+              current: token.mayan,
+              held,
+            }
+          : {
+              title: "Get on Sui",
+              chain: "sui",
+              chains: null,
+              query: "",
+              tokens: DESTINATIONS.map((option) => ({
+                key: option.symbol,
+                symbol: option.symbol,
+                logo: option.logo,
+              })),
+              current: to.symbol,
+              held: "",
+            },
+      ),
+      announce,
+    };
+  }
+  return { ...formStep(inboundForm(form, panel, extras)), announce };
+}
+
+function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: number | null }> {
+  const shown = form.reads.shown;
+  const crossChain = shown?.blinkQuote?.crossChain;
+  const pay = shown ? (quoteFacts(shown, form.selection.token).amountInUsd ?? null) : null;
+  const out = Number(crossChain?.amountOutUsdMicros ?? 0);
+  return { pay, get: out > 0 ? out / 1e6 : null };
+}
+
+function inboundLine(form: BridgeFormView, extras: InboundExtras): FormInputs["line"] {
+  const { facts } = form.reads;
+  const { token, to, info } = form.selection;
+  if (form.amountError) return { text: plainLine(form.amountError), err: true };
+  if (form.send.rateChanged && facts)
+    return {
+      text: `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
+      err: false,
+    };
+  const line = form.message.line;
+  if (line && line.tone !== "busy")
+    return {
+      text: plainLine(line.text),
+      err: line.tone === "error" || line.tone === "short",
+    };
+  if (facts && extras.wallet && form.action.kind === "bridge") {
+    return {
+      text: `Send ${form.amount} ${token.symbol} on ${info.label}. Get at least ${facts.minimum} ${to.symbol} on Sui. Fee ${facts.fee}.`,
+      err: false,
+    };
+  }
+  return { text: "", err: false };
+}
+
+function inboundLabel(form: BridgeFormView, extras: InboundExtras): string {
+  const { info, token } = form.selection;
+  switch (form.action.kind) {
+    case "busy":
+      return form.send.transfer ? `Confirm in ${extras.wallet?.name ?? "your wallet"}` : "Sending";
+    case "enter":
+      return "Enter an amount";
+    case "short":
+      return `Not enough ${token.symbol}`;
+    case "quoting":
+      return "Getting rate";
+    case "bridge":
+      return `Bridge ${form.amount} ${token.symbol}`;
+    default:
+      return actionLabel(form.action, info, token);
+  }
+}
+
+function inboundDetails(form: BridgeFormView): FormInputs["details"] {
+  const { facts, shown } = form.reads;
+  const { token, to, info } = form.selection;
+  if (!facts || !shown) return null;
+  const quoted = quoteFacts(shown, token);
+  const per = quoted.amountIn && quoted.expectedAmountOut ? quoted.amountIn / quoted.expectedAmountOut : null;
+  return {
+    rate: per === null ? "" : `1 ${to.symbol} = ${amountText(per, token.decimals)} ${token.symbol}`,
+    minimum: `${facts.minimum} ${to.symbol}`,
+    fee: facts.fee,
+    slippage: `${shown.slippageBps / 100}%`,
+    // Mayan's refunds page: a Blink order refunds on the source chain; an auction route refunds USDC on Sui.
+    refund: shown.type !== "BLINK" && shown.hasAuction ? "USDC back on Sui" : `Refund on ${info.label}`,
+  };
+}
+
+function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras): FormInputs {
+  const { selection, reads, balance } = form;
+  const { chain, token, to } = selection;
+  const usd = inboundUsd(form);
+  const pending = form.pending !== null || form.switchingNetwork;
+  return {
+    into: true,
+    chain,
+    pay: { symbol: token.symbol, logo: token.logo, chain },
+    get: { symbol: to.symbol, logo: to.logo, chain: "sui" },
+    amount: form.amount,
+    balance: balance === undefined ? null : bridgeBalanceText(balance, token.decimals),
+    max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled,
+    invalid: Boolean(form.amountError) || form.insufficient,
+    payUsd: form.amount ? usd.pay : null,
+    out: reads.facts?.amount ?? null,
+    outUsd: reads.facts ? usd.get : null,
+    quoting: reads.waiting && !reads.facts && !form.error,
+    wallet: extras.wallet,
+    route:
+      reads.facts || (reads.waiting && !form.error)
+        ? {
+            type: reads.shown?.type ?? null,
+            eta: reads.shown?.etaSeconds ?? null,
+          }
+        : null,
+    line: inboundLine(form, extras),
+    action: {
+      label: inboundLabel(form, extras),
+      off: form.switchingNetwork || actionDisabled(form.action),
+      busy: pending,
+    },
+    locked: form.inputsDisabled,
+    flipOff: form.locked || !extras.reverse,
+    details: inboundDetails(form),
+    detailsOpen: panel.details,
+    recent: recentRows(form.rows, panel.watched),
+  };
+}
+
+function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+  const form = useBridgeOut({
+    ...card.form,
+    chainChoice: card.form.chainChoice,
+    onFlip: card.onFlip,
+  });
+  const panel = usePanel(card.form.sdk, card.form.onArrived);
+  useShowSent(form.transfer?.hash, panel, {
+    fee: null,
+    eta: null,
+    estimate: form.estimated ? `${form.estimated} ${form.output.symbol}` : null,
+  });
+  const shownRow = panel.screen.kind === "status" ? form.rows.find((row) => panel.screen.kind === "status" && row.hash === panel.screen.hash) : undefined;
+  const now = useNow(shownRow !== undefined);
+  const { info } = form;
+
+  const on: BridgeViewActions = {
+    ...BRIDGE_IDLE,
+    onBack: () => panel.go(FORM),
+    onChain: (key) => {
+      form.edit(() => card.form.chainChoice.choose(key as BridgeChain));
+      panel.setQuery("");
+    },
+    onMore: () => panel.setAllChains((open) => !open),
+    onQuery: panel.setQuery,
+    onPick: (key) => {
+      if (panel.screen.kind === "pick" && panel.screen.side === "get") form.edit(() => form.setTo(key === "USDC" ? "USDC" : "native"));
+      else
+        form.edit(() => {
+          form.setFrom(key === "USDC" ? "USDC" : "SUI");
+          form.setAmount("");
+        });
+      panel.go(FORM);
+    },
+    onWallet: (key) => {
+      if (key === OTHER_WALLET) card.form.wallets.connect(info.kind);
+      else form.edit(() => card.form.wallets.choose(info.kind, key));
+      panel.go(FORM);
+    },
+    onAmount: (text) => form.edit(() => form.setAmount(text)),
+    onMax: () => {
+      if (form.balance.status !== "ready") return;
+      const { atoms } = form.balance;
+      form.edit(() => form.setAmount(bridgeAmountField(sellPresetAtoms("max", { atoms, decimals: form.input.decimals }), form.input.decimals)));
+    },
+    onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
+    onPickGet: () => panel.go({ kind: "pick", side: "get" }),
+    onFlip: () => flip(card),
+    onPress: () => {
+      if (card.form.signedIn && !form.wallet) panel.go({ kind: "wallets" });
+      else form.onPress();
+    },
+    onDetails: () => panel.setDetails((open) => !open),
+    onRecent: (hash) => panel.go({ kind: "status", hash }),
+    onStatusButton: () => {
+      const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
+      panel.go(FORM);
+      if (done) onDone?.();
+      else focusBridgeField("amount");
+    },
+  };
+
+  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel);
+  const { feeReview } = form;
+  return (
+    <>
+      <PrivyCoinSignerBridge onChange={form.onPrivy} />
+      <BridgeView on={on} view={view} />
+      {panel.watchers(form.rows)}
+      {feeReview ? (
+        <BridgeFeeSheet
+          onBack={() => form.setFeeOpen(false)}
+          onClosed={() => form.setFeeReview((active) => (active === feeReview ? null : active))}
+          onSend={() => {
+            form.setFeeOpen(false);
+            if (feeReview.key === form.key) void form.send(feeReview);
+          }}
+          open={form.feeOpen && feeReview.key === form.key}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): BridgePanelView {
+  const { chain, info, from } = form;
+  const announce = form.step ?? "";
+  if (panel.screen.kind === "wallets")
+    return {
+      ...walletsStep(chain, false, walletChoices(card, info.kind), false),
+      announce,
+    };
+  if (panel.screen.kind === "pick") {
+    const get = panel.screen.side === "get";
+    const [native, usdc] = info.tokens;
+    return {
+      ...pickStep(
+        get
+          ? {
+              title: "To",
+              chain,
+              chains: { expanded: panel.allChains },
+              query: panel.query,
+              tokens: [
+                {
+                  key: "native",
+                  symbol: native.symbol,
+                  name: native.name,
+                  logo: native.logo,
+                  native: true,
+                },
+                {
+                  key: "USDC",
+                  symbol: usdc.symbol,
+                  name: usdc.name,
+                  logo: usdc.logo,
+                  address: usdc.mayan,
+                },
+              ],
+              current: form.to,
+              held: "",
+            }
+          : {
+              title: "Send from Blast",
+              chain: "sui",
+              chains: null,
+              query: "",
+              tokens: DESTINATIONS.map((option) => ({
+                key: option.symbol,
+                symbol: option.symbol,
+                logo: option.logo,
+              })),
+              current: from,
+              held: form.balance.status === "ready" ? `${bridgeBalanceText(form.balance.atoms, form.input.decimals)} ${from}` : "",
+            },
+      ),
+      announce,
+    };
+  }
+  return { ...formStep(outboundForm(form, card, panel)), announce };
+}
+
+function outboundDetails(form: BridgeOutView): FormInputs["details"] {
+  if (!form.estimated || !form.minimum) return null;
+  return {
+    rate: "",
+    minimum: `${form.minimum} ${form.output.symbol}`,
+    fee: "",
+    slippage: form.slippageBps === undefined ? "" : `${form.slippageBps / 100}%`,
+    refund: form.refund ? `${form.refund} USDC back on Sui` : "USDC back on Sui",
+  };
+}
+
+function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel): FormInputs {
+  const { chain, info, from, output } = form;
+  const wallet = form.source.current;
+  const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
+  const outLogo = form.to === "native" ? info.tokens[0].logo : info.tokens[1].logo;
+  return {
+    into: false,
+    chain,
+    pay: {
+      symbol: from,
+      logo: from === "SUI" ? DESTINATIONS[0].logo : DESTINATIONS[1].logo,
+      chain: "sui",
+    },
+    get: { symbol: output.symbol, logo: outLogo, chain },
+    amount: form.amount,
+    balance: atoms === null ? null : bridgeBalanceText(atoms, form.input.decimals),
+    max: atoms !== null && atoms > 0n && !form.locked,
+    invalid: Boolean(form.amountError) || form.short,
+    payUsd: null,
+    out: form.estimated,
+    outUsd: null,
+    quoting: (form.waitingForAmount || form.quote.isFetching) && !form.estimated && Boolean(form.ask),
+    wallet,
+    route: form.estimated || form.quote.isFetching ? { type: null, eta: null } : null,
+    line: outboundLine(form, card.form.signedIn),
+    action: {
+      label: form.step ?? form.actionLabel,
+      off: form.locked || form.disableSend,
+      busy: form.busy,
+    },
+    locked: form.locked,
+    flipOff: form.locked,
+    details: outboundDetails(form),
+    detailsOpen: panel.details,
+    recent: recentRows(form.rows, panel.watched),
+  };
+}
+
+function outboundLine(form: BridgeOutView, signedIn: boolean): FormInputs["line"] {
+  if (form.notice) return { text: plainLine(form.notice), err: true };
+  if (form.amountError) return { text: plainLine(form.amountError), err: true };
+  if (form.short) return { text: `Not enough ${form.from}.`, err: true };
+  if (!signedIn || !form.wallet) return { text: "", err: false };
+  const ready = bridgeOutReadyLine(form);
+  if (ready && form.ask) return { text: plainLine(ready), err: false };
+  if (form.estimated && form.minimum) {
+    return {
+      text: `Send ${form.amount} ${form.from} on Sui. Get at least ${form.minimum} ${form.output.symbol} on ${CHAINS[form.chain].label}.`,
+      err: false,
+    };
+  }
+  return { text: "", err: false };
+}

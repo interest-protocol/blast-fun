@@ -58,6 +58,8 @@ export type WebConfig = Readonly<{
    */
   bridge: boolean;
   bridgeOut: boolean;
+  /** The dev component catalog (`/dev/ui`) is on in every deployment but production. */
+  catalog: boolean;
   /** The dev.blast.fun custom environment stays out of search results. */
   searchIndexingAllowed: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
@@ -99,6 +101,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presale,
     bridge,
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    catalog: !production,
     searchIndexingAllowed: target !== "dev",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),

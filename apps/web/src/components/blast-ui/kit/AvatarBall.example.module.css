@@ -1,0 +1,46 @@
+/* Example glue only. */
+
+/*
+ * The phone board's ticker strip: a 16 px gutter (inline there), inside the page's scroller, so
+ * the browser draws its text on its own layer with greyscale smoothing. The layer hint matches it.
+ */
+.phoneTicker {
+  padding: 0 16px;
+  will-change: transform;
+}
+
+/* The phone header's box (sticky, 60 px, full width) so its glass fade lies over the ticker. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 60px;
+  margin: 0 -16px;
+}
+
+/*
+ * The desktop header centres the ticker between the logo and the right cluster, which leaves it
+ * at a fraction of a pixel (x .203125) on a layer of its own (the board's ticker marquee); the
+ * same fraction and the layer hint here draw the same anti-aliasing.
+ */
+.deskTicker {
+  padding-left: 0.203125px;
+  will-change: transform;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+/* A stack of `p` faces overlapping, each cut from the surface. */
+.stack {
+  display: inline-flex;
+}
+
+.stack > * + * {
+  margin-left: -6px;
+}

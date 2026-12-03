@@ -236,5 +236,7 @@ export default defineConfig([
     "**/.vercel/**",
     "**/out/**",
     "**/tmp/**",
+    // The design boards' own runtime (bundled React and the board engine), served only to view a board.
+    "docs/design-system/boards/*/support.js",
   ]),
 ]);

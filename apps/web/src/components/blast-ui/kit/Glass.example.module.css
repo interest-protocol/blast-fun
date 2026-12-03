@@ -1,0 +1,21 @@
+/* The phone header row: the dock sizes to its content at the right end (`flex: 0 0 auto` inline on the board). */
+.headerEnd {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 16px 0;
+}
+
+/* A thick layer needs content behind it to show the blur; this stands in for the page under a popover. */
+.stage {
+  padding: 24px 16px;
+}
+
+.panel {
+  padding: 16px;
+  border-radius: var(--rd-l, 12px);
+}
+
+/* Set inline on the board's header dock; the row class lifts it over the kit's `.k-dock` gap. */
+.headerEnd > .tight {
+  gap: 2px;
+}

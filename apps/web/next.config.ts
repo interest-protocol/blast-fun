@@ -1,7 +1,20 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
-const nextConfig: NextConfig = {
+/**
+ * The dev component catalog (`src/app/dev/ui`, Jose 2026-12-03) is named `page.dev.tsx`, so it is a
+ * route only in `next dev` and on non-production Vercel builds (dev.blast.fun, behind its password).
+ * Production builds, and every local production build, leave it out. Its pages also 404 themselves
+ * wherever `catalogEnabled` says off.
+ */
+function withDevPages(phase: string): readonly string[] {
+  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || (process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "production");
+  return devBuild ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
+}
+
+const nextConfig = (phase: string): NextConfig => ({
+  pageExtensions: [...withDevPages(phase)],
   reactCompiler: true,
   async redirects() {
     return [
@@ -45,6 +58,6 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "pbs.twimg.com" },
     ],
   },
-};
+});
 
 export default nextConfig;

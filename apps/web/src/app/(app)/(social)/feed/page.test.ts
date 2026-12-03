@@ -9,14 +9,14 @@ function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
 }
 
-test("Home reads the app Home for the device's window and paints without it when the read fails", async () => {
+test("Home reads the Launches board at its fixed window and paints without it when the read fails", async () => {
   Object.defineProperty(globalThis, fixture, { value: state, configurable: true });
   const at = `globalThis[${JSON.stringify(fixture)}]`;
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "next/headers") {
         return localModule(`export async function headers() { return new Headers(); }
-        export async function cookies() { return { get: (name) => name === "blast.appHome.v1" && ${at}.cookie ? { value: ${at}.cookie } : undefined }; }`);
+        export async function cookies() { return { get: (name) => name === "blast.appHome.v2" && ${at}.cookie ? { value: ${at}.cookie } : undefined }; }`);
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule("export async function connection() {}");
@@ -38,13 +38,12 @@ test("Home reads the app Home for the device's window and paints without it when
   try {
     const { default: Home } = await import("./page.tsx");
     const first = await Home();
-    assert.deepEqual(state.requests.splice(0), ["/api/app/home"], "the default window shares one URL");
-    assert.equal(first.props.initialPrefs.window, "1h");
+    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "every reader shares one URL");
     assert.equal(first.props.trading, true);
 
     state.cookie = encodeURIComponent(JSON.stringify({ window: "5m", view: "grid" }));
     const saved = await Home();
-    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=5m"]);
+    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "a saved window does not change the board read");
     assert.equal(saved.props.initialPrefs.view, "grid");
 
     state.cookie = encodeURIComponent(JSON.stringify({ tab: "following" }));

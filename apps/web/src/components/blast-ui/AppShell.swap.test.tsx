@@ -49,7 +49,7 @@ for (const navigation of ["Primary", "Tabs"]) {
     assert.ok(dialog.querySelector('[aria-label="Change sell token (USDC)"]'));
     assert.ok(dialog.querySelector('[aria-label="Change receive token (SUI)"]'));
     assert.ok(dialog.querySelector("[data-trade]"));
-    assert.equal(container.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.textContent, "Portfolio");
+    assert.equal(container.querySelector('nav[aria-label="Primary"] [aria-current="page"]')?.getAttribute("aria-label"), "Portfolio");
     assert.equal(push.mock.callCount(), 0);
     assert.equal(router.replace.mock.callCount(), 0);
 

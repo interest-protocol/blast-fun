@@ -1,0 +1,11 @@
+/* Placeholder rows while the first answer is read: quiet bars in the name and line slots, the rows' own height. */
+.bar {
+  display: block;
+  width: 60%;
+  height: 12px;
+  margin: 3px 0;
+  border-radius: var(--rd-xs, 4px);
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+}
+
+.short { width: 32%; }

@@ -17,7 +17,10 @@ const LAUNCH_ID = `0x${"5f".repeat(32)}`;
 
 const LAUNCHPAD_PAGES = ["/coin", `/coin/${LAUNCH_ID}`, "/launch", "/launch/new"];
 const LAUNCHPAD_APIS = ["/api/launchpad", "/api/launchpad/csrf", "/api/launchpad/search", "/api/launchpad/launches/feed.json"];
-const REMOVED_DEV_PAGES = ["/dev/launchpad", "/dev/social/shell"];
+const REMOVED_DEV_PAGES = ["/dev/launchpad", "/dev/social/shell", "/dev/ui/nope"];
+// The dev component catalog: on in this local run, off in production (web-config.test.ts).
+const CATALOG_INDEX = "/dev/ui";
+const CATALOG_FRAME = "/dev/ui/frame/spinner-default";
 const ROOT_WITH_QUERY = "/?ref=abc&utm_source=x";
 const PNL_PAGE = `/card/pnl/${"a".repeat(64)}`;
 const PNL_WITH_REFERRAL = `${PNL_PAGE}?ref=nova&utm_source=x`;
@@ -26,7 +29,7 @@ const PNL_IMAGE = `${PNL_PAGE}/image`;
 const APEX_COIN = `/coin/${LAUNCH_ID}?ref=nova`;
 // CDN-cached public reads: the proxy must leave them without a cookie or its own Cache-Control.
 const PUBLIC_READS = [`/api/launchpad/launch-details/${LAUNCH_ID}?ref=abc`, "/api/launchpad/market/status"];
-const PATHS = ["/", ROOT_WITH_QUERY, PNL_PAGE, PNL_WITH_REFERRAL, PNL_IMAGE, "/presale", "/api/presale/presales", "/team", "/privacy", ...LAUNCHPAD_PAGES, ...LAUNCHPAD_APIS, ...REMOVED_DEV_PAGES, ...PUBLIC_READS];
+const PATHS = ["/", ROOT_WITH_QUERY, PNL_PAGE, PNL_WITH_REFERRAL, PNL_IMAGE, "/presale", "/api/presale/presales", "/team", "/privacy", ...LAUNCHPAD_PAGES, ...LAUNCHPAD_APIS, ...REMOVED_DEV_PAGES, CATALOG_INDEX, CATALOG_FRAME, ...PUBLIC_READS];
 
 type Answer = Readonly<{
   status: number;
@@ -41,6 +44,7 @@ type Answer = Readonly<{
   rewrite: string | null;
   forwardedNonce: string | null;
   forwardedCsp: string | null;
+  frameOptions: string | null;
 }>;
 
 // Runs in the child: `server-only` is a bundler marker with no Node entry.
@@ -81,6 +85,7 @@ for (const { key, path, userAgent, host, extra } of paths) {
     rewrite: response.headers.get("x-middleware-rewrite"),
     forwardedNonce: response.headers.get("x-middleware-request-x-nonce"),
     forwardedCsp: response.headers.get("x-middleware-request-content-security-policy"),
+    frameOptions: response.headers.get("x-frame-options"),
   };
 }
 process.stdout.write(JSON.stringify(answers));
@@ -177,6 +182,28 @@ test("removed development pages answer 404 regardless of launch or experience fl
     assert.equal(answer.status, 404, `${path} ${label(flags)}`);
     assert.equal(answer.rewrite, null, path);
     assert.equal(answer.next, false, path);
+  }
+});
+
+test("the dev catalog reaches its pages, and only its frame pages may be framed, by the same origin", () => {
+  for (const url of [CATALOG_INDEX, CATALOG_FRAME]) assert.equal(doesProxyMatch({ config, nextConfig: {}, url }), true, url);
+  for (const flags of COMBINATIONS) {
+    const answers = outcome(flags);
+    const index = answers[CATALOG_INDEX]!;
+    const frame = answers[CATALOG_FRAME]!;
+    for (const answer of [index, frame]) {
+      assert.equal(answer.next, true, label(flags));
+      assert.equal(answer.forwardedNonce, nonceOf(answer.csp), label(flags));
+      assert.equal(answer.forwardedCsp, answer.csp, label(flags));
+    }
+    assert.match(index.csp ?? "", /frame-src 'self' /);
+    assert.match(index.csp ?? "", /frame-ancestors 'none'/);
+    assert.equal(index.frameOptions, "DENY");
+    assert.doesNotMatch(frame.csp ?? "", /frame-src 'self'/);
+    assert.match(frame.csp ?? "", /frame-ancestors 'self'/);
+    assert.equal(frame.frameOptions, "SAMEORIGIN");
+    assert.doesNotMatch(answers["/"]!.csp ?? "", /frame-src 'self'|frame-ancestors 'self'/);
+    assert.equal(answers["/"]!.frameOptions, "DENY");
   }
 });
 

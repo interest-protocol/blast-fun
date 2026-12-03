@@ -1,0 +1,17 @@
+/* Example glue only: a row of lines, and a picture-sized box for the forms that fill one. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.pic {
+  position: relative;
+  width: 120px;
+  height: 90px;
+  border-radius: var(--rd-s, 6px);
+  overflow: hidden;
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
+}

@@ -309,7 +309,7 @@ function swapButtonView(cta: ReturnType<typeof swapCta>, title: string, balanceP
   return { action: confirming ? { ...cta, label: "Confirm swap" } : cta, cost: pending ? PENDING_LINE : cta.reason ?? money };
 }
 
-function useSwapFormControls({
+export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
   outCoin,
@@ -490,8 +490,9 @@ function useSwapFormControls({
       return;
     }
     if (outcome.status !== "failed") return;
-    const insufficient = outcome.code === "insufficient_balance";
-    setFailure({ key, message: outcome.message, retry: insufficient });
+    // Not enough coin, or a wallet that declined or could not sign: nothing was sent, so the same amount may be pressed again.
+    const retry = outcome.code === "insufficient_balance" || outcome.code === "rejected" || outcome.code === "sign_failed";
+    setFailure({ key, message: outcome.message, retry });
     // The quote moved or lapsed: the estimate is asked again, and the next press seals afresh.
     if (outcome.code === "price_moved" || outcome.code === "quote_expired") estimate.refresh({ cancel: true });
   };

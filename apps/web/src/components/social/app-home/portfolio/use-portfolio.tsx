@@ -1,0 +1,405 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import type { PortfolioSellPct, PortfolioSellView } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
+import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+
+import { curveLaunchQuery, curvePoolQuery } from "../../blast-mode/workspace/panels/curve-launch";
+import { encodeTradeAction } from "../../coins/swap-model";
+import { portfolioQuery } from "../../queries";
+import { useShellPortfolioContext } from "../../shell-portfolio-context";
+import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import type { AccessTokenSource } from "../../viewer-state-client";
+import type { Board } from "../app-home-live";
+import type { LiveFigures, QuickPay } from "../app-home-model";
+import { dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { phoneWallet, type RowBuy } from "../phone-home-model";
+import type { HomeController } from "../use-home-controller";
+import {
+  atomsDecimal,
+  boardCoin,
+  boardPlan,
+  heldBuy,
+  heldTradeCoin,
+  liveCoin,
+  liveSummary,
+  nextTicks,
+  NO_TICKS,
+  payOfQuote,
+  portfolioPriceCoins,
+  sellAtoms,
+  sellCopy,
+  sellOut,
+  walletBalances,
+  type LivePrices,
+  type SellPlan,
+  type Ticks,
+} from "./portfolio-model";
+import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
+
+type Runner = typeof SellRunner;
+type TapCoin = Readonly<{ key: string; href: string; symbol: string }>;
+
+/** The wallet's own money actions (the wallet owns these flows). */
+export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge: () => void }>;
+
+export type PortfolioInput = Readonly<{
+  home: HomeController;
+  /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
+  tap: (buy: RowBuy, coin: TapCoin) => void;
+  /** The screen's live board (`useHomeBoard`): its rows' streamed prices move the coins they list. */
+  board: Readonly<{ board: Board | null; figuresOf: (coin: AppHomeCoin) => LiveFigures }> | null;
+  /** The wallet's pay coin balances in atoms (`usePayBalances`). */
+  balances: Readonly<Record<QuickPay, string>> | null;
+  trading: boolean;
+  nowMs: number;
+  /** The screen's own sheet state (its P key); the hook keeps one when absent. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  funds: PortfolioFunds;
+  /** The screen's own trade on a coin (the desktop Swap dialog); without it, the shell's trade sheet. */
+  trade?: (side: "buy" | "sell", coin: SocialTradeCoin) => void;
+}>;
+
+export type Portfolio = Readonly<{
+  /** The shell's summary at live prices: the one source for the dock's and the header's figures. */
+  state: PortfolioSummaryState;
+  /** The dock's portfolio and its sheet; null signed out or before the read. */
+  desktop: Omit<DesktopPortfolioProps, "hotkey"> | null;
+  /** The phone wallet sheet's money; null signed out or before the read. */
+  phone: PortfolioWalletProps | null;
+  /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
+  runner: ReactNode;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  toggle: () => void;
+}>;
+
+type Selling = Readonly<{ key: string; pct: PortfolioSellPct | null }>;
+
+/**
+ * Home's portfolio: the shell's read moved by live prices (the price stream for every held coin the
+ * tab can afford, and the board's own rows), each holding's sell row signing on the shared trade
+ * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
+ */
+export function usePortfolio(input: PortfolioInput): Portfolio {
+  const { home, tap, board, balances, trading, nowMs, funds, trade } = input;
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const run = useShellActions();
+  const router = useRouter();
+  const client = useAppQueryClient();
+  const { state: read, portfolio, refresh } = useShellPortfolioContext();
+  const { amountsHidden: hidden } = useShellPrefs();
+  const signedIn = viewer.signedIn;
+
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = input.open ?? ownOpen;
+  const { holdings, owned } = useHoldings({ token: viewer.getAccessToken, signedIn, open, summary: portfolio });
+
+  const streamed = usePortfolioPrices(signedIn ? owned : null);
+  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey), [read, portfolio, prices]);
+  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  const ticks = useTicks(state, coins);
+
+  const { onOpenChange } = input;
+  const setOpen = useCallback((next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  }, [onOpenChange]);
+
+  const [selling, setSelling] = useState<Selling | null>(null);
+  const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const [jobs, setJobs] = useState<readonly SellJob[]>([]);
+  const [Runner, setRunner] = useState<Runner | null>(null);
+  const loading = useRef(false);
+  const next = useRef(0);
+
+  const loadRunner = () => {
+    if (Runner || loading.current) return;
+    loading.current = true;
+    import("./SellRunner").then((module) => setRunner(() => module.SellRunner), () => {
+      setJobs([]);
+      setBusy(new Set());
+      kitToast({ tone: "err", text: "Couldn’t sell. Nothing was sent." });
+    }).finally(() => {
+      loading.current = false;
+    });
+  };
+
+  /** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
+  const planOf = async (coin: PortfolioCoin): Promise<SellPlan> => {
+    const row = boardCoin(board?.board, coin.coin_type, coinKey);
+    if (row) return boardPlan(row, nowMs, coinKey);
+    if (coin.presale_id) return { route: "sheet" };
+    const launchId = await client.fetchQuery(curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }));
+    if (!launchId) return { route: "swap" };
+    const pool = await client.fetchQuery(curvePoolQuery(launchId));
+    const out = payOfQuote(pool.quoteType, coinKey);
+    return out ? { route: "curve", launchId, out } : { route: "sheet" };
+  };
+
+  const resolve = async (coin: PortfolioCoin): Promise<SellPlan> => {
+    const known = plans.get(coin.coin_type);
+    if (known) return known;
+    const plan = await planOf(coin).catch((): SellPlan => ({ route: "sheet" }));
+    setPlans((current) => new Map(current).set(coin.coin_type, plan));
+    return plan;
+  };
+
+  /** The V1 trade sheet on this coin, or its page. */
+  const openSheet = (coin: PortfolioCoin, side: "buy" | "sell") => {
+    const tradeCoin = heldTradeCoin(coin);
+    if (tradeCoin && trade) return trade(side, tradeCoin);
+    if (!tradeCoin || !run("openTrade", encodeTradeAction({ side, coin: tradeCoin }))) router.push(coinPagePath(coin.coin_type));
+  };
+
+  const held = (key: string) => coins?.find((coin) => coin.coin_type === key) ?? null;
+
+  const onSell = (key: string) => {
+    if (busy.has(key)) return;
+    if (selling?.key === key) {
+      setSelling(null);
+      return;
+    }
+    const coin = held(key);
+    if (!coin) return;
+    setSelling({ key, pct: null });
+    loadRunner();
+    void resolve(coin).then((plan) => {
+      if (plan.route !== "sheet") return;
+      setSelling((current) => current?.key === key ? null : current);
+      openSheet(coin, "sell");
+    });
+  };
+
+  const onSellPct = (key: string, pct: PortfolioSellPct) => setSelling((current) => current?.key === key ? { key, pct } : current);
+
+  const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
+    setBusy((current) => {
+      const left = new Set(current);
+      left.delete(job.key);
+      return left;
+    });
+    if (outcome.kind === "failed") {
+      kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
+      return;
+    }
+    setSelling((current) => current?.key === job.key ? null : current);
+    if (outcome.kind === "fallback") {
+      const tradeCoin = { coin_type: job.coin.coin_type, symbol: job.coin.symbol, name: job.coin.symbol, decimals: job.coin.decimals, icon_url: job.coin.icon_url, usd_price: null, presale_id: null };
+      if (trade) return trade("sell", tradeCoin);
+      if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
+      return;
+    }
+    refresh();
+    if (outcome.toasted) return;
+    kitToast({
+      text: outcome.sent
+        ? <>Selling <KitToastStrong>{job.coin.symbol}</KitToastStrong></>
+        : <>Sold <KitToastStrong>{job.coin.symbol}</KitToastStrong></>,
+      num: true,
+      action: { label: "View", href: job.href },
+    }, { id: `sell:${job.key}` });
+  }, [refresh, run, router, trade]);
+
+  const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
+
+  const onSellGo = (key: string) => {
+    const coin = held(key);
+    const plan = plans.get(key);
+    const pct = selling?.key === key ? selling.pct : null;
+    if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
+    if (plan.route === "sheet") return openSheet(coin, "sell");
+    const atoms = sellAtoms(coin.balance, pct);
+    if (atoms <= 0n) return;
+    next.current += 1;
+    const job: SellJob = {
+      id: next.current,
+      key,
+      href: coinPagePath(coin.coin_type),
+      coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
+      route: plan.route === "curve" ? { kind: "curve", launchId: plan.launchId } : { kind: "swap" },
+      atoms,
+      amount: atomsDecimal(atoms, coin.decimals),
+      slippageBps: home.quick.slippageBps,
+    };
+    setBusy((current) => new Set(current).add(key));
+    setJobs((current) => [...current, job]);
+    loadRunner();
+  };
+
+  const onBuy = (key: string) => {
+    const coin = held(key);
+    if (!coin) return;
+    const href = coinPagePath(coin.coin_type);
+    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol }) : router.push(href);
+    const row = boardCoin(board?.board, coin.coin_type, coinKey);
+    if (!trading) return router.push(href);
+    if (row) return go(heldBuy(coin, boardPlan(row, nowMs, coinKey), home.quick, balances));
+    void resolve(coin).then((plan) => go(heldBuy(coin, plan, home.quick, balances)));
+  };
+
+  const sellView = (coin: PortfolioCoin): PortfolioSellView | null => {
+    if (selling?.key !== coin.coin_type) return null;
+    const plan = plans.get(coin.coin_type);
+    const out = plan ? sellOut(plan) : null;
+    const copy = selling.pct !== null && out
+      ? sellCopy({ pct: selling.pct, symbol: coin.symbol, valueUsd: coin.value_usd === null ? null : Number(coin.value_usd), out, slippageBps: home.quick.slippageBps, hidden })
+      : null;
+    return { pct: selling.pct, line: copy?.line ?? null, go: copy?.go ?? "", busy: busy.has(coin.coin_type) };
+  };
+
+  const coinView = (coin: PortfolioCoin): DesktopPortfolioCoin => {
+    const base = portfolioCoinOf(coin, hidden);
+    const mark = ticks.marks[`gain:${coin.coin_type}`];
+    const row = boardCoin(board?.board, coin.coin_type, coinKey);
+    // Before a coin off the board is resolved, its ⚡ reads as a swap would spend.
+    const plan = plans.get(coin.coin_type) ?? (row ? boardPlan(row, nowMs, coinKey) : { route: "swap" as const });
+    const bolt = boltOf(coin, heldBuy(coin, plan, home.quick, balances));
+    return {
+      ...base,
+      gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
+      buy: { label: bolt.label, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
+      selling: sellView(coin),
+    };
+  };
+
+  const figures = signedIn ? dockFigures(state, hidden) : null;
+  const todayMark = ticks.marks.today;
+  const profileHref = viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref;
+  const desktop: Portfolio["desktop"] = figures ? {
+    total: figures.total,
+    today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
+    coins: coins ? coins.map(coinView) : null,
+    profileHref,
+    ...funds,
+    onSell,
+    onBuy,
+    onSellPct,
+    onSellGo,
+    open,
+    onOpenChange: setOpen,
+  } : null;
+
+  const wallet = signedIn && state.status === "ready" ? phoneWallet(state, hidden) : null;
+  const phone: Portfolio["phone"] = wallet ? {
+    // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
+    total: figures?.total ?? wallet.value,
+    today: wallet.today,
+    balances: walletBalances(state.status === "ready" ? state.summary : null, hidden),
+    profileHref,
+  } : null;
+
+  return {
+    state,
+    desktop,
+    phone,
+    runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
+    open,
+    setOpen,
+    toggle: () => setOpen(!open),
+  };
+}
+
+/** The ⚡'s words, as the board says them: what one tap spends, or why it cannot. */
+function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; disabled: boolean }> {
+  const name = coin.name ?? coin.symbol;
+  if (!buy) return { label: `Buy ${name}`, disabled: false };
+  const spend = `${buy.pill.amount} ${buy.pill.coin}`;
+  return buy.pill.enough
+    ? { label: `Quick buy ${spend} of ${name}`, disabled: false }
+    : { label: `Not enough ${buy.pill.coin} to quick buy ${spend} of ${name}`, disabled: true };
+}
+
+function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
+  const type = coinKey(coin.coin_type);
+  return type ? prices.get(type) : undefined;
+}
+
+const noToken = async () => null;
+
+/**
+ * The shell reads the summary view, which leaves out what each coin cost. The sheet's rows ("In $X" and the gain)
+ * need the full read: one request when the sheet opens (shared and kept a minute). `holdings` is that read, the
+ * summary if it fails, null while it loads; `owned` is the best read there is (the summary until the full one).
+ */
+function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; signedIn: boolean; open: boolean; summary: SocialPortfolio | null }>) {
+  const { token, signedIn, open, summary } = input;
+  const client = useAppQueryClient();
+  const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: signedIn && open && token !== undefined, retry: false }, client);
+  const holdings = full.data ?? (full.isError ? summary : null);
+  return { holdings, owned: holdings ?? summary };
+}
+
+/** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
+function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
+  if (!board?.board || !portfolio?.coins?.length) return streamed;
+  let prices: Map<string, number> | null = null;
+  for (const coin of portfolio.coins) {
+    const row = boardCoin(board.board, coin.coin_type, coinKey);
+    const type = coinKey(coin.coin_type);
+    const price = row ? Number(board.figuresOf(row).priceUsd) : Number.NaN;
+    if (!type || !(price > 0) || !Number.isFinite(price)) continue;
+    prices ??= new Map(streamed);
+    prices.set(type, price);
+  }
+  return prices ?? streamed;
+}
+
+/** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
+function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
+  const [prices, setPrices] = useState<LivePrices>(() => new Map());
+  const wanted = portfolioPriceCoins(portfolio, coinKey).filter((type) => displayPriceCoinSchema.safeParse(type).success);
+  const subscriptionKey = wanted.join("|");
+  useEffect(() => {
+    if (!subscriptionKey) return;
+    const priceCoins = subscriptionKey.split("|");
+    const receive = (frame: DisplayPriceFrame) => setPrices((previous) => withFrame(previous, priceCoins, frame));
+    const subscription = tabMarketStream()?.subscribe({ pools: [], priceCoins, expected: null, listener: { state: () => {}, prices: receive } });
+    return () => subscription?.stop();
+  }, [subscriptionKey]);
+  return prices;
+}
+
+function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame): LivePrices {
+  let next: Map<string, number> | null = null;
+  for (const price of frame.prices) {
+    const type = coinKey(price.coin_type);
+    const usd = Number(price.usd_price);
+    if (!type || !priceCoins.includes(type) || !(usd > 0) || previous.get(type) === usd) continue;
+    next ??= new Map(previous);
+    next.set(type, usd);
+  }
+  return next ?? previous;
+}
+
+/** Today's move and each gain, counted per update so the figure flashes its direction once. */
+function useTicks(state: PortfolioSummaryState, coins: readonly PortfolioCoin[] | null): Ticks {
+  const [seen, setSeen] = useState<Ticks>(NO_TICKS);
+  const figures: Record<string, number | null> = { today: state.status === "ready" ? state.summary.today?.usd ?? null : null };
+  for (const coin of coins ?? []) figures[`gain:${coin.coin_type}`] = coin.pnl_usd === null ? null : Number(coin.pnl_usd);
+  const updated = nextTicks(seen, figures);
+  // React's "adjust state while rendering": set only when a figure moved, so it settles at once.
+  if (updated !== seen) setSeen(updated);
+  return updated;
+}
+

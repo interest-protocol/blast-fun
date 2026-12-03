@@ -1,0 +1,29 @@
+/* The board's inline values on a row: the wrapper anchors the quick buy, and rows that came in
+   with "load more" fade in 28 ms apart. */
+[data-blast-ui] .wrap {
+  position: relative;
+}
+
+[data-blast-ui] .enter[data-enter="1"] {
+  animation-delay: 28ms;
+}
+
+[data-blast-ui] .enter[data-enter="2"] {
+  animation-delay: 56ms;
+}
+
+[data-blast-ui] .enter[data-enter="3"] {
+  animation-delay: 84ms;
+}
+
+[data-blast-ui] .enter[data-enter="4"] {
+  animation-delay: 112ms;
+}
+
+[data-blast-ui] .enter[data-enter="5"] {
+  animation-delay: 140ms;
+}
+
+[data-blast-ui] .enter[data-enter="6"] {
+  animation-delay: 168ms;
+}

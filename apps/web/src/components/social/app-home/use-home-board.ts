@@ -1,0 +1,310 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
+import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { solidLarge } from "#web/components/launchpad/activity/solid-event.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { tabActivityHints } from "../home/activity-hints.ts";
+import type { FreshnessHint } from "../home/feed-freshness.ts";
+import { homeCoinKey } from "../coin-home/home-model";
+import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
+import { useHomeSolid } from "../coin-home/use-home-solid.ts";
+import type { HomeListCoin } from "../coin-home/use-home-rank";
+import { appHomeQuery } from "./app-home-client";
+import { laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board, type LiveStats } from "./app-home-live";
+import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
+import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
+import { useHomePools } from "./use-home-pools";
+
+/** How often the read refetches while the stream is down or stale (ours: the stream is the live path; this only keeps a stuck tab moving). */
+const STUCK_REFETCH_MS = 30_000;
+const NO_STATS: LiveStats = new Map();
+/** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
+const FRESH_TRADE_MS = 60_000;
+
+/** The latest real buy on a coin this Home lists, for the phone's ticker. */
+export type HomeBuy = Readonly<{ id: string; coin: AppHomeCoin; actor: string | null; amount: number; pay: string; big: boolean }>;
+
+export type HomeTrades = Readonly<{ pops: ReadonlyMap<string, TradePop>; buy: HomeBuy | null; seq: number }>;
+const NO_TRADES: HomeTrades = { pops: new Map(), buy: null, seq: 0 };
+
+export type HomeBoardInput = Readonly<{
+  initial: AppHomeRead | null;
+  initialAt: number;
+  /** The lanes to stream: one on a phone, all three wider, none before the width is known. */
+  followed: readonly AppHomeColumn[];
+  /**
+   * On a relay without lanes, the rows to stream by `statKey` instead of the rows seen in view (the
+   * phone's rows carry no `data-stat`: it passes its shown lane's first rows).
+   */
+  viewed?: ReadonlySet<string>;
+}>;
+
+/** The phone layout's width bound (one lane at a time); matches the Home CSS. */
+const PHONE_QUERY = "(max-width: 760px)";
+const phone = {
+  subscribe(listener: () => void) {
+    const query = window.matchMedia?.(PHONE_QUERY);
+    query?.addEventListener("change", listener);
+    return () => query?.removeEventListener("change", listener);
+  },
+  get: () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
+  /** Unknown until hydration, so a phone never asks for all three lanes first. */
+  server: () => null,
+};
+
+/** True on a phone, false wider, null until hydration (then both Home trees render and CSS picks one). */
+export function useOnPhone(): boolean | null {
+  return useSyncExternalStore(phone.subscribe, phone.get, phone.server);
+}
+
+/**
+ * The Home's board and its live state, shared by the phone and desktop trees: the read, the lane
+ * feed (or, on a relay without it, the rows in view on their pools), graduated coins' prices, and
+ * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
+ * the latest buy, from the tab's existing activity hints and price stream; no new reads.
+ */
+export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }: HomeBoardInput) {
+  const client = useAppQueryClient();
+  const [streamStuck, setStreamStuck] = useState(false);
+  const read = useQuery({
+    ...appHomeQuery(LAUNCHES_WINDOW),
+    initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
+    initialDataUpdatedAt: initialAt,
+    // Only while the stream is down or stale: then the read is the one source that still moves.
+    refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
+  }, client);
+  const data = read.data;
+  const lanesLive = useHomeLive(data !== undefined, followed);
+  const laneless = lanesLive.laneless;
+  // Without lanes (an older relay, or the lane feed off), Home streams as before it: launches from the
+  // bonding views' New page, and each row in view on its pool.
+  const boardRef = useRef<Board | null>(null);
+  const pools = useHomePools(data !== undefined && laneless, boardRef, LAUNCHES_WINDOW);
+  const live = laneless ? pools : lanesLive;
+  // While the lanes are down or stale, the 30 s recovery read is the board: kept lanes would hide its coins.
+  const lanesUp = !laneless && lanesLive.health === "live";
+  const stats = useMemo(() => {
+    if (laneless) return pools.stats;
+    return lanesUp ? laneStats(lanesLive.views) : NO_STATS;
+  }, [laneless, lanesUp, lanesLive.views, pools.stats]);
+  const board = useMemo(() => {
+    if (!data) return null;
+    if (laneless) return liveBoard(data.columns, pools.launches, stats);
+    return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, LAUNCHES_WINDOW) : data.columns, [], stats);
+  }, [data, laneless, lanesUp, lanesLive.views, pools.launches, stats]);
+  useLayoutEffect(() => { boardRef.current = board; }, [board]);
+  if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
+
+  const streamWord = useStreamWord(live.health, () => void read.refetch());
+
+  // Without lanes, stream the rows a reader can see; the pool set changes at most once per delay.
+  const [rowsInView, observeRow] = useRowsInView();
+  const inView = shownRows ?? rowsInView;
+  const viewed = useMemo(() => board && laneless ? viewedPools(board, inView) : [], [board, laneless, inView]);
+  const poolKey = viewed.join(",");
+  const { setPools } = pools;
+  // `viewed` is read through its key: a new board with the same pools sets nothing.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setPools(viewed), [poolKey, setPools]);
+
+  const all = useMemo(() => board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [], [board]);
+  const graduated = useMemo(() => board?.graduated ?? [], [board]);
+  const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], data !== undefined);
+  const trades = useHomeTrades(all, data !== undefined);
+  const onPriceTrade = onTradeCue === undefined ? undefined : (trade: MarketTradeCue) => {
+    onTradeCue(trade);
+    trades.onTrade(trade);
+  };
+  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], data !== undefined, onPriceTrade);
+  const { curves } = pools;
+  // A new function whenever a figure input changes, so lanes derived from it recompute then.
+  const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
+    price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
+    ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
+    stat: stats.get(statKey(coin.coin_type)),
+    window: LAUNCHES_WINDOW,
+  }), [prices, laneless, curves, stats]);
+
+  return {
+    read, data, board, live, laneless, stats, cues, announcement, figuresOf, streamWord,
+    /** Watches a row (by `data-stat`) so its pool streams while in view; only on a relay without lanes. */
+    observe: laneless ? observeRow : undefined,
+    trades: trades.state,
+    refetch: () => void read.refetch(),
+  };
+}
+
+/**
+ * Pops and the latest buy from real trades: Blast coins' trade hints (the tab's activity socket,
+ * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
+ * `useHomePrices`). Any list of Home rows can use it (the phone's Trending and Following do).
+ */
+export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean) {
+  const [state, setState] = useState<HomeTrades>(NO_TRADES);
+  const push = (row: AppHomeCoin, side: "buy" | "sell", usd: number, buy: Omit<HomeBuy, "coin"> | null) => setState((previous) => {
+    const seq = previous.seq + 1;
+    const pops = new Map(previous.pops);
+    pops.set(homeCoinKey(row), { id: seq, side, usd: Math.max(1, Math.round(usd)), huge: solidLarge(String(usd)) });
+    return { pops, seq, buy: buy ? { ...buy, coin: row } : previous.buy };
+  });
+  const fromHint = useEffectEvent((hint: FreshnessHint) => {
+    const trade = hint.trade;
+    if (!trade?.kind || !trade.timestampMs || Date.now() - trade.timestampMs > FRESH_TRADE_MS) return;
+    const row = all.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) || (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
+    if (!row) return;
+    const usd = Number(trade.usd ?? 0);
+    const quote = trade.quoteType ? createQuoteOf(trade.quoteType) : null;
+    const amount = quote && trade.quoteAtoms ? Number(trade.quoteAtoms) / 10 ** quote.decimals : null;
+    const buy = trade.kind === "trade_buy" && quote && amount && amount > 0
+      ? { id: trade.cursor, actor: trade.actor ?? null, amount, pay: quote.symbol, big: solidLarge(trade.usd) }
+      : null;
+    push(row, trade.kind === "trade_buy" ? "buy" : "sell", usd, buy);
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    return tabActivityHints()?.subscribeHints((hint) => fromHint(hint));
+  }, [enabled]);
+  const onTrade = (trade: MarketTradeCue) => {
+    if (Date.now() - trade.timestamp_ms > FRESH_TRADE_MS) return;
+    const row = all.find((coin) => coinKey(coin.coin_type) === trade.coin_type);
+    if (row) push(row, trade.side, Number(trade.usd ?? 0), null);
+  };
+  return { state, onTrade };
+}
+
+/**
+ * The rows in view, by `data-stat` key: one IntersectionObserver over every row. A lane off screen
+ * (another phone page, a hidden grid lane) has none in view.
+ */
+export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | null) => (() => void) | undefined] {
+  const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const seen = useRef(new Set<string>());
+  const observer = useRef<IntersectionObserver | null>(null);
+  const publish = useCallback(() => setKeys(new Set(seen.current)), []);
+  const observe = useCallback((node: HTMLElement | null) => {
+    const key = node?.dataset.stat;
+    if (!node || !key) return undefined;
+    if (typeof IntersectionObserver !== "function") {
+      seen.current.add(key);
+      publish();
+      return () => { seen.current.delete(key); publish(); };
+    }
+    observer.current ??= new IntersectionObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const at = (entry.target as HTMLElement).dataset.stat;
+        if (!at) continue;
+        if (entry.isIntersecting && !seen.current.has(at)) { seen.current.add(at); changed = true; }
+        if (!entry.isIntersecting && seen.current.delete(at)) changed = true;
+      }
+      if (changed) publish();
+    });
+    const watching = observer.current;
+    watching.observe(node);
+    return () => {
+      watching.unobserve(node);
+      if (seen.current.delete(key)) publish();
+    };
+  }, [publish]);
+  useEffect(() => () => observer.current?.disconnect(), []);
+  return [keys, observe];
+}
+
+/** How long "Live" shows after the stream comes back. */
+const BACK_MS = 2_000;
+const STREAM_WORD = { down: "Reconnecting", stale: "Syncing" } as const;
+
+/**
+ * The stream's word on screen: "Reconnecting" while the socket is down, "Syncing" while the relay is
+ * up but its numbers stopped, "Live" for a moment once back (which also refetches the read).
+ */
+function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting" | "Syncing" | "Live" | null {
+  const [seen, setSeen] = useState(health);
+  const [back, setBack] = useState(false);
+  if (health !== seen) {
+    setSeen(health);
+    setBack(health === "live");
+  }
+  const onBack = useEffectEvent(refetch);
+  useEffect(() => {
+    if (!back) return;
+    onBack();
+    const timer = window.setTimeout(() => setBack(false), BACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [back]);
+  if (health !== "live") return STREAM_WORD[health];
+  return back ? "Live" : null;
+}
+
+/** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
+const TOUCH_RELEASE_MS = 300;
+
+type HeldLane = Readonly<{ column: AppHomeColumn; rows: readonly AppHomeCoin[] }>;
+export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>;
+
+/**
+ * The lane held still under the reader's pointer or finger. A hold ends when the mouse leaves, after
+ * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
+ * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
+ */
+export function useLaneHold(lanes: HomeLanes) {
+  const [held, setHeld] = useState<HeldLane | null>(null);
+  const timer = useRef<number | null>(null);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const release = () => {
+    stop();
+    setHeld(null);
+  };
+  /** Holds `column`; with `after`, the hold ends that long from now unless held again. */
+  const hold = (column: AppHomeColumn, after?: number) => {
+    stop();
+    const rows = lanes[column];
+    if (rows && held?.column !== column) setHeld({ column, rows });
+    if (after !== undefined) timer.current = window.setTimeout(release, after);
+  };
+  const releaseSoon = () => {
+    stop();
+    timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
+  };
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  return { held, hold, release, releaseSoon };
+}
+
+export type HomeGlow = Readonly<{ rows: ReadonlySet<string>; lanes: ReadonlySet<AppHomeColumn>; seq: number }>;
+
+/**
+ * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
+ * One sound per batch with any; rank churn and filtered-out coins never glow or sound. An arrival
+ * into a held lane waits and glows when that lane's hold ends, whichever lane is held next.
+ */
+export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes, held: AppHomeColumn | null): HomeGlow {
+  const [seen, setSeen] = useState(0);
+  const [waiting, setWaiting] = useState<readonly Arrival[]>([]);
+  const [glow, setGlow] = useState<HomeGlow>({ rows: new Set(), lanes: new Set(), seq: 0 });
+  const fresh = arrivals.seq !== seen ? arrivals.items : [];
+  const released = waiting.filter((item) => item.column !== held);
+  if (arrivals.seq !== seen || released.length) {
+    setSeen(arrivals.seq);
+    const visible = visibleArrivals([...released, ...fresh], lanes);
+    const kept = waiting.filter((item) => item.column === held);
+    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.rows.has(item.key))];
+    if (wait.length !== waiting.length || released.length) setWaiting(wait);
+    if (visible.rows.size) setGlow({ ...visible, seq: glow.seq + 1 });
+  }
+  const { play } = useFeelSound();
+  const chime = useEffectEvent(() => play({ kind: "notification" }));
+  useEffect(() => { if (glow.seq > 0) chime(); }, [glow.seq]);
+  return glow;
+}

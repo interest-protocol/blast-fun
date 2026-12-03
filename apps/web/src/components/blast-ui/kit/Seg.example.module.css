@@ -1,0 +1,58 @@
+/*
+ * Desktop Home's list header: the tabs take up to 520 px of a flex row. On the board it sits under
+ * the header's glass fade, so its text paints on a layer (greyscale smoothing); the hint matches.
+ */
+.header {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  will-change: transform;
+}
+
+/* The view switch sits at x .0625 on the board; the same fraction draws the same edges. */
+.viewSpot {
+  padding: 11px 16px 16px 16.0625px;
+}
+
+/*
+ * The desktop header's box (sticky, 64 px, full width): its glass fade reaches 24 px below it, over
+ * the top of the list header, so the view switch and search draw under the same fade here.
+ */
+.deskBar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 64px;
+}
+
+.tabs {
+  flex: 0 1 520px;
+  min-width: 0;
+}
+
+/* The view switch's icons, as Home sizes them. */
+.view > button > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/*
+ * Phone Trending's bar: timeframe and coin scope share one row. On the board it scrolls inside the
+ * page's scroller, so its text paints on a layer (greyscale smoothing); the hint matches.
+ */
+.bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  will-change: transform;
+}
+
+.timeframe {
+  flex: 4 1 0;
+  min-width: 0;
+}
+
+.scope {
+  flex: 3 1 0;
+  min-width: 0;
+}

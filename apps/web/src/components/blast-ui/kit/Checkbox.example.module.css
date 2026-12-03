@@ -1,0 +1,17 @@
+/* The filter sheet's body: one column, 16 px between groups. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* The desktop lane popover's width and padding. */
+.pop {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 316px;
+  margin: 16px;
+  padding: 16px;
+  border-radius: var(--rd-l, 12px);
+}

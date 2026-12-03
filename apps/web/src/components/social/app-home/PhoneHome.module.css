@@ -1,0 +1,51 @@
+/* Glue for the phone Home: the blocks place themselves (kit.css); these only seat them on the page. */
+
+/* Clear of the floating tab bar and lane pill at the end of the list. */
+.screen {
+  position: relative;
+  min-height: 100dvh;
+  padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */
+.sentinel {
+  display: block;
+  height: 0;
+}
+
+/* Home's list section under the ticker (the board's 16 px gutter; the tabs row bleeds over it). */
+.section {
+  margin-top: 16px;
+  padding: 0 16px;
+}
+
+/* The shown lane holds its order under a finger. */
+.lanes {
+  display: block;
+}
+
+.retry {
+  margin-top: 12px;
+}
+
+/* The viewport layer the tab bar, lane pill and profile menu float in (they place themselves inside it). */
+.over {
+  position: fixed;
+  inset: 0 0 env(safe-area-inset-bottom, 0px) 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* The board's fade behind the pill and the bar: the list sinks into the page colour at the bottom. */
+.over::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
+  height: calc(148px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(var(--c-bg-rgb, 10, 10, 13), 0), rgba(var(--c-bg-rgb, 10, 10, 13), 0.9) 58%, rgb(var(--c-bg-rgb, 10, 10, 13)) 80%);
+}
+
+.over > *,
+.over :global(*) {
+  pointer-events: auto;
+}

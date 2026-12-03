@@ -1,0 +1,25 @@
+/* The board sets --p on the lane bar and --n on each lane inline; here they come from data
+   attributes (a swipe overrides --p from a ref while the finger moves). */
+[data-blast-ui] .lanes[data-p="0"] {
+  --p: 0;
+}
+
+[data-blast-ui] .lanes[data-p="1"] {
+  --p: 1;
+}
+
+[data-blast-ui] .lanes[data-p="2"] {
+  --p: 2;
+}
+
+[data-blast-ui] .lane[data-n="0"] {
+  --n: 0;
+}
+
+[data-blast-ui] .lane[data-n="1"] {
+  --n: 1;
+}
+
+[data-blast-ui] .lane[data-n="2"] {
+  --n: 2;
+}

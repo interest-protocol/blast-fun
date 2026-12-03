@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
@@ -143,6 +143,19 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
       if (run("openSignIn")) event.preventDefault();
     },
   };
+}
+
+/**
+ * Opens sign-in from a button (no link to follow): the shell's sign-in sheet, or the `/sign-in` page when no
+ * sheet is mounted (no Privy session).
+ */
+export function useOpenSignIn(): () => void {
+  const run = useShellActions();
+  const router = useRouter();
+  const href = signInHref(usePathname());
+  return useCallback(() => {
+    if (!run("openSignIn")) router.push(href);
+  }, [run, router, href]);
 }
 
 /**

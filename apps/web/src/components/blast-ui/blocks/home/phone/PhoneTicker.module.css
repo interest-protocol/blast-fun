@@ -1,0 +1,4 @@
+/* The board's inline gutter around the ticker pill. */
+[data-blast-ui] .wrap {
+  padding: 0 16px;
+}

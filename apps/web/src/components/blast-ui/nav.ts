@@ -71,6 +71,8 @@ export const {
   launch: LAUNCH_PATH,
   bonding: BONDING_PATH,
 } = SOCIAL_PAGE_PATHS;
+/** Vesting schedules (the app route, outside the social pages). */
+export const VESTING_PATH = "/vesting";
 
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
@@ -106,7 +108,9 @@ export type ShellActionName =
   // Coins (UI-14 §14.2): the whole list, which is a screen and not a coin.
   | "openAllCoins"
   // Coins (R3-33/R3-34): the trade screen for a sale's coin, Buy or Sell (a sale page's phone bar); with no argument the plain swap.
-  | "openTrade";
+  | "openTrade"
+  // Home (V2): the quick-buy amount, from the phone's Profile tab.
+  | "openQuickBuy";
 
 type SearchKey = Readonly<{
   key: string;

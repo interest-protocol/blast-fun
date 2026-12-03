@@ -1,0 +1,250 @@
+"use client";
+
+import { Button } from "@base-ui/react/button";
+
+import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { Spinner, SpinnerRow } from "../../../kit/Spinner.tsx";
+import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { SentCheck } from "./wallet-icons.tsx";
+
+/** The fields' ids, as the board names them: the host focuses them after a pick, a change or an unready press. */
+export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to", line: "ws-wd-line" } as const;
+
+/** Focuses one of the Withdraw fields once it is on screen. */
+export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
+  requestAnimationFrame(() => document.getElementById(WITHDRAW_FIELD[field])?.focus());
+}
+
+/** A coin's mark: SUI and USDC draw their local logo; any other coin its tile (logo or letter on a tint). */
+export type WalletCoinMark = Readonly<{
+  symbol: string;
+  pay: PayCoin | null;
+  src: string | null;
+  toneKey: string;
+  tone?: TileTone;
+}>;
+
+export type WalletWithdrawRow = Readonly<{
+  key: string;
+  mark: WalletCoinMark;
+  name: string;
+  /** "$4,298.42", or "" without a price. */
+  usd: string;
+  /** "29.04M AUG". */
+  amount: string;
+  /** "AUG, 29.04M, worth $4,298.42. Withdraw". */
+  aria: string;
+}>;
+
+export type WithdrawPreset = 25 | 50 | 75 | 100;
+const PRESETS = [25, 50, 75, 100].map((n) => ({ value: String(n) as `${WithdrawPreset}`, label: `${n}%` }));
+
+export type WalletWithdrawView =
+  | Readonly<{
+      step: "list";
+      query: string;
+      onQuery: (text: string) => void;
+      /** Null while the wallet loads. */
+      rows: readonly WalletWithdrawRow[] | null;
+      onPick: (key: string) => void;
+      /** Under the list: no match, or nothing to withdraw yet. */
+      note: string | null;
+    }>
+  | Readonly<{
+      step: "form";
+      mark: WalletCoinMark;
+      /** "Available 140.1 ". */
+      available: string;
+      onMax: () => void;
+      amount: string;
+      onAmount: (text: string) => void;
+      amountBad: boolean;
+      /** "≈ $6.40". */
+      usd: string;
+      preset: WithdrawPreset | null;
+      onPreset: (preset: WithdrawPreset) => void;
+      to: string;
+      onTo: (text: string) => void;
+      toBad: boolean;
+      onPaste: () => void;
+      /** "pal.sui → 0x5c3e…9e1a". */
+      resolved: string | null;
+      /** Who pays the network fee. */
+      fee: "sponsored" | "wallet";
+      line: Readonly<{ text: string; err: boolean }>;
+      label: string;
+      /** Greyed (still focusable: a press goes to the field that needs work). */
+      off: boolean;
+      /** With the wallet or the chain: the ring shows. */
+      sending: boolean;
+      /** The 3 s before the send: Undo shows. */
+      counting: boolean;
+      onPress: () => void;
+      onUndo: () => void;
+      onChange: () => void;
+      announce: string;
+    }>
+  | Readonly<{
+      step: "done";
+      /** "2 SUI to pal.sui". */
+      sub: string;
+      /** "2 SUI · $6.40". */
+      amount: string;
+      to: string;
+      fee: "sponsored" | "wallet";
+      onDone: () => void;
+      announce: string;
+    }>;
+
+function Mark({ mark, size }: Readonly<{ mark: WalletCoinMark; size: 28 | 32 }>) {
+  return (
+    <span className="ws-ic">
+      {mark.pay ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it
+        <img alt="" height={size} src={PAY_COIN_ICON[mark.pay]} width={size} />
+      ) : (
+        <Tile src={mark.src} symbol={mark.symbol} tone={mark.tone} toneKey={mark.toneKey} />
+      )}
+    </span>
+  );
+}
+
+function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
+  return (
+    <div>
+      <dt>Network fee</dt>
+      {fee === "sponsored" ? <dd data-g="true">Paid by Blast</dd> : <dd>Paid in SUI</dd>}
+    </div>
+  );
+}
+
+/**
+ * The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold,
+ * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
+ */
+export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>) {
+  return (
+    <>
+      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm view={view} /> : <WithdrawDone view={view} />}
+      <span className="vh" role="status">{view.step === "list" ? "" : view.announce}</span>
+    </>
+  );
+}
+
+function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "list" }> }>) {
+  return (
+    <>
+      <FieldBox className="ws-sr" element="div" size="md">
+        <SearchIcon />
+        <FieldBoxInput
+          aria-label="Search your coins"
+          autoComplete="off"
+          id={WITHDRAW_FIELD.query}
+          onChange={(event) => view.onQuery(event.currentTarget.value)}
+          placeholder="Search coin"
+          spellCheck={false}
+          type="search"
+          value={view.query}
+        />
+      </FieldBox>
+      {view.rows === null ? (
+        <SpinnerRow label="Loading your coins" />
+      ) : (
+        <ul aria-label="Your coins" className="ws-cl">
+          {view.rows.map((row) => (
+            <li key={row.key}>
+              <Button aria-label={row.aria} className="ws-cr" onClick={() => view.onPick(row.key)}>
+                <Mark mark={row.mark} size={32} />
+                <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
+                <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.note ? <p className="ws-note">{view.note}</p> : null}
+    </>
+  );
+}
+
+function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }> }>) {
+  return (
+    <>
+      <AmountField
+        aria-describedby={WITHDRAW_FIELD.line}
+        aria-invalid={view.amountBad}
+        id={WITHDRAW_FIELD.amount}
+        label="Send"
+        onChange={(event) => view.onAmount(event.currentTarget.value)}
+        sub={<span>{view.usd}</span>}
+        top={<span className="num ws-bl">{view.available}<Button className="ws-lk" onClick={view.onMax}>Max</Button></span>}
+        trailing={
+          <KitButton aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
+            <Mark mark={view.mark} size={28} />
+            <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
+            <CoinCaretIcon />
+          </KitButton>
+        }
+        value={view.amount}
+      />
+      <Presets
+        aria-label="Amount presets"
+        onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
+        options={PRESETS}
+        value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
+      />
+      <FieldBox className="ws-to" element="div">
+        <FieldBoxInput
+          aria-describedby={WITHDRAW_FIELD.line}
+          aria-invalid={view.toBad}
+          aria-label="To address or name.sui"
+          autoComplete="off"
+          id={WITHDRAW_FIELD.to}
+          onChange={(event) => view.onTo(event.currentTarget.value)}
+          placeholder="To: 0x… or name.sui"
+          spellCheck={false}
+          value={view.to}
+        />
+        <KitButton onClick={view.onPaste} size="sm">Paste</KitButton>
+      </FieldBox>
+      {view.resolved ? <p className="ws-res num">{view.resolved}</p> : null}
+      <dl className="ws-rows">
+        <FeeRow fee={view.fee} />
+        <div><dt>Arrives</dt><dd>In seconds</dd></div>
+      </dl>
+      <p aria-live="polite" className="ws-line" data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
+      <div className="ws-go">
+        {/* Base UI's Button, not KitButton: an unready press still runs, to focus the field that needs work. */}
+        <Button aria-busy={view.sending} aria-disabled={view.off} className="k-btn pri xl" onClick={view.onPress}>
+          <Spinner weight="thin" />
+          <CheckIcon className="k-ok" weight="thin" />
+          <span className="num">{view.label}</span>
+        </Button>
+        {view.counting ? <KitButton className="swap" onClick={view.onUndo} size="xl">Undo</KitButton> : null}
+      </div>
+    </>
+  );
+}
+
+function WithdrawDone({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "done" }> }>) {
+  return (
+    <>
+      <div className="ws-dn">
+        <SentCheck />
+        <p className="ws-stt">Sent</p>
+        <p className="ws-sts num">{view.sub}</p>
+      </div>
+      <dl className="ws-rows ws-q">
+        <div><dt>Amount</dt><dd className="num">{view.amount}</dd></div>
+        <div><dt>To</dt><dd className="num">{view.to}</dd></div>
+        <FeeRow fee={view.fee} />
+      </dl>
+      <div className="ws-go">
+        <KitButton onClick={view.onDone} size="xl" variant="primary">Done</KitButton>
+      </div>
+    </>
+  );
+}

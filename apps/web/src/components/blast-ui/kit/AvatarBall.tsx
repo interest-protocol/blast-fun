@@ -1,0 +1,76 @@
+"use client";
+
+import { useState } from "react";
+
+import { avatarImageSources, avatarSource } from "../avatar-source.ts";
+import styles from "./AvatarBall.module.css";
+import { tileTone, type TileTone } from "./Tile.tsx";
+
+/** The desktop ticker's six buyer tints, stronger than the tile tints. */
+export type BuyerTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold" | "buyer-rose";
+
+/** The coin tile's four tints, or one of the buyer tints. */
+export type AvatarTone = TileTone | BuyerTone;
+
+const BUYER_TONES: readonly BuyerTone[] = ["buyer-pink", "buyer-green", "buyer-cyan", "buyer-violet", "buyer-gold", "buyer-rose"];
+
+/** A buyer tint for a person (an address or a name): the tile's hash, modulo the six. The same key always gets the same tint. */
+export function buyerTone(key: string): BuyerTone {
+  let hash = 7;
+  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return BUYER_TONES[(Math.imul(hash, 2654435761) >>> 0) % BUYER_TONES.length]!;
+}
+
+/** `p` 20 (a face in a stack, cut from its surface), `xs` 24, `sm` 32, `default` 40, `xl` 64 px. */
+export type AvatarSize = "p" | "xs" | "sm" | "default" | "xl";
+
+export type AvatarBallProps = Readonly<{
+  /** The person's name or handle; its first character is the letter when there is no picture. */
+  name: string;
+  /** Their picture: an `https` URL (an X photo tries its original, then its 400 px size) or an inline raster. */
+  src?: string | null;
+  /** The tint behind the letter; defaults to a tile tint picked from `toneKey` or the name. */
+  tone?: AvatarTone;
+  /** Picks the default tint; pass the address so two people with one name can differ. */
+  toneKey?: string;
+  size?: AvatarSize;
+  /** No one yet (an empty seat): the plain grey ball, no tint. */
+  empty?: boolean;
+  /**
+   * Where it sits, for the board's tweaks there: `ticker` is the desktop live-buy pill (24 px, no
+   * shadow), `search` a search result (32 px).
+   */
+  place?: "ticker" | "search";
+  /** Hides the ball from assistive tech when the text beside it already says who. */
+  decorative?: boolean;
+}>;
+
+const PLACE = { ticker: "tk-av", search: "sr-av" } as const;
+
+/**
+ * The board's person ball (`k-av`): their picture filling the circle, or else their initial on a
+ * tint, with a soft top light. A picture that fails falls back to the initial.
+ */
+export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, place, decorative }: AvatarBallProps) {
+  const url = avatarSource(src ?? null);
+  const sources = url ? avatarImageSources(url) : [];
+  // Each failure moves to the next candidate; once all failed the initial stays.
+  const [failure, setFailure] = useState<{ url: string; count: number }>({ url: "", count: 0 });
+  const failedCount = failure.url === url ? failure.count : 0;
+  const image = sources[failedCount] ?? null;
+  const failed = () => setFailure({ url: url ?? "", count: failedCount + 1 });
+  const classes = ["k-av", size === "default" ? "" : size, place ? PLACE[place] : "", empty ? "empty" : "", styles.ball].filter(Boolean).join(" ");
+  return (
+    <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : (tone ?? tileTone(toneKey ?? name))}>
+      {image ? (
+        // A remote picture of any host; next/image would need every host configured.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt="" decoding="async" key={image} onError={failed} referrerPolicy="no-referrer" src={image}
+          ref={(element) => { if (element?.complete && element.naturalWidth === 0) failed(); }} />
+      ) : (
+        // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
+        <span>{[...name][0] ?? ""}</span>
+      )}
+    </span>
+  );
+}

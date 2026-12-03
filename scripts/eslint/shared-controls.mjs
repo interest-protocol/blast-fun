@@ -2,7 +2,7 @@ import { dirname, relative, resolve } from 'node:path';
 import legacy from './shared-controls-legacy.json' with { type: 'json' };
 
 const nativeControls = new Set(['button', 'input', 'textarea', 'select']);
-const primitives = /components\/blast-ui\/(Button|Checkbox|TextField|Segmented)\.tsx$/;
+const primitives = /components\/blast-ui\/(Button|Checkbox|TextField|Segmented|kit\/[A-Z]\w*)\.tsx$/;
 
 function importedControls(body) {
   const controlNames = new Set(['Button','ButtonLink','IconButton','DisclosureButton','DisclosureSummary','Checkbox','TextField','TextArea','SelectField','FieldGroup']);

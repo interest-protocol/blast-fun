@@ -1087,7 +1087,7 @@ test("the allowance is checked again on the fresh quote", async () => {
   }
 });
 
-test("a wallet rejection returns to the button without an error", async () => {
+test("a wallet rejection returns to the button with a quiet note, not an error", async () => {
   const calls = newCalls();
   const form = await mount(fakeSdk(calls, [QUOTE], { send: async () => { throw coded(4001); } }), calls);
   try {
@@ -1096,6 +1096,10 @@ test("a wallet rejection returns to the button without an error", async () => {
     await form.press();
     assert.equal(form.button().textContent, "Bridge");
     assert.equal(form.container.querySelector("[role=alert]")?.textContent ?? null, null);
+    assert.match(form.container.textContent ?? "", /Cancelled in your wallet\. Nothing was sent\./);
+    // New inputs (once the amount settles into a quote) clear the note.
+    await form.type("21");
+    await waitFor(() => !/Cancelled in your wallet/.test(form.container.textContent ?? ""), "the note to clear on new inputs");
   } finally {
     await form.unmount();
   }

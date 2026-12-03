@@ -1,0 +1,15 @@
+/* Glue for the board's inline styles on the list row (the CSP drops inline style attributes). */
+.tabs.tabs.tabs { flex: 0 1 520px; min-width: 0; }
+.anchor { position: relative; }
+/*
+ * The Tabs popover's drag handle (`tb-h`) has no kit control, so it is drawn with IconButton;
+ * these put back the board's own look over the kit's circle. Delete them once the kit has it.
+ * The key button's glue is shared with the Hotkeys popover (key-capture.module.css).
+ */
+.handle.handle.handle { position: static; border-radius: var(--rd-s, 6px); color: var(--c-muted, #98989F); cursor: grab; }
+.handle.handle.handle::before { display: none; }
+:global(.tb-list.drag) .handle.handle.handle { cursor: grabbing; }
+.handle.handle.handle:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .handle.handle.handle:hover { color: var(--c-ink, #F5F5F7); background: var(--c-fill, #1D1D23); }
+}

@@ -1,16 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 
-import { APP_HOME_TABS, appHomePrefsCookieLine, type AppHomePrefs, type AppHomeTab } from "./app-home-model";
-import { AppHome } from "./AppHome";
-import { AppHomeFollowing } from "./AppHomeFollowing";
+import { appHomePrefsCookieLine, type AppHomePrefs } from "./app-home-model";
+import { DesktopHome } from "./desktop/DesktopHome";
+import { PhoneHome } from "./PhoneHome";
+import { useOnPhone } from "./use-home-board";
+import { useHomeController } from "./use-home-controller";
 import styles from "./AppHomeScreen.module.css";
-
-const TAB_WORD: Readonly<Record<AppHomeTab, string>> = { launches: "Launches", following: "Following" };
 
 function writePrefs(prefs: AppHomePrefs) {
   try {
@@ -28,35 +28,23 @@ export type AppHomeScreenProps = Readonly<{
 }>;
 
 /**
- * Home: word tabs over the launch board (Launches) and the coins the people you follow trade
- * (Following). Only the open tab is mounted, so only its reads and live pools run. The device's
+ * Home. A phone gets the phone Home (`PhoneHome`: the board's phone screen); a wider screen gets the
+ * desktop Home (`DesktopHome`: the board's desktop page, with its own rail, header and dock). Before
+ * the width is known (the server's paint) both render and CSS shows one. Only the open tab is mounted, so only its reads and live pools run. The device's
  * choices, the tab included, live here and in one cookie.
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
   const [prefs, setPrefs] = useState(initialPrefs);
-  // A panel opened later starts its clock from the switch; the server board stays dated by the server time.
-  const [switchedAt, setSwitchedAt] = useState<number | null>(null);
-  const clock = switchedAt ?? nowMs;
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
-  const open = (next: AppHomeTab) => { setSwitchedAt(Date.now()); save({ ...prefs, tab: next }); };
-  const ids = useId();
-  const tab = prefs.tab;
-  const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
-  return <div className={styles.screen}>
-    <div className={styles.tabs} data-tab={tab}>
-      <div className={styles.track}>
-        <Segmented
-          label="Home" onChange={open} tabs value={tab}
-          options={APP_HOME_TABS.map((key) => [key, <span className={styles.word} key={key}>{TAB_WORD[key]}</span>] as const)}
-          panelId={(key) => `${ids}-${key}`} tabId={(key) => `${ids}-tab-${key}`}
-        />
-        <span aria-hidden="true" className={styles.underline} />
-      </div>
+  const home = useHomeController(prefs, save);
+  const onPhone = useOnPhone();
+  return <>
+    <div className={styles.phoneTree}>
+      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={onPhone === true} nowMs={nowMs} trading={trading} />}
     </div>
-    <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">
-      {tab === "launches"
-        ? <AppHome initial={initial} initialAt={nowMs} nowMs={clock} onPrefs={save} prefs={prefs} trading={trading} />
-        : <AppHomeFollowing nowMs={clock} onLaunches={() => open("launches")} onQuick={(next) => save({ ...prefs, ...next })} quick={quick} trading={trading} />}
+    <div className={styles.wideTree}>
+      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={onPhone === false} nowMs={nowMs} trading={trading} />}
     </div>
-  </div>;
+    <KitToaster />
+  </>;
 }

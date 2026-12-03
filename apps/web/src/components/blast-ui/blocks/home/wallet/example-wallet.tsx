@@ -1,0 +1,205 @@
+"use client";
+
+import { useState } from "react";
+
+import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
+import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
+import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
+import type { WalletTab } from "./wallet-icons.tsx";
+import { WalletDeposit } from "./WalletDeposit.tsx";
+import { WalletDialog } from "./WalletDialog.tsx";
+import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView } from "./WalletWithdraw.tsx";
+
+/** The boards' demo wallet address (Main.dc.html `ADDR`). */
+const ADDRESS = "0x7a3f9c2e5b8d41f06a2c9e7b3d5f81a4c6e0b29d7f3a5c8e1b4d6f9a2c7e0b3d";
+const SHORT = "0x7a3f…0b3d";
+const FRIEND = "0x5c3e" + "9a2c7e0b3d".repeat(5) + "7f3a5c" + "9e1a";
+
+/**
+ * The boards' stand-in QR (Main.dc.html `wsQr`), ported line for line so the catalog draws the same modules:
+ * three finders, the timing lines, a clear middle for the coin mark and a hash of the address elsewhere.
+ * The app draws the address's real QR (`qrMatrix`).
+ */
+const QR_SIZE = 29;
+
+/** -1 outside the finder at (ox, oy); else 1 for its dark rings, 0 for its light ring. */
+function finder(x: number, y: number, ox: number, oy: number): number {
+  const dx = x - ox;
+  const dy = y - oy;
+  if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return -1;
+  const ring = Math.max(Math.abs(dx - 3), Math.abs(dy - 3));
+  return ring === 3 || ring <= 1 ? 1 : 0;
+}
+
+/** Whether (x, y) is kept light: a finder's gap or the coin mark's middle. */
+function clear(x: number, y: number): boolean {
+  const edge = QR_SIZE - 8;
+  const gap = (x <= 7 && y <= 7) || (x >= edge && y <= 7) || (x <= 7 && y >= edge);
+  return gap || (x >= 11 && x <= 17 && y >= 11 && y <= 17);
+}
+
+function boardQr(address: string): string {
+  let d = "";
+  let hash = 2166136261;
+  for (let y = 0; y < QR_SIZE; y++) {
+    for (let x = 0; x < QR_SIZE; x++) {
+      const f = Math.max(finder(x, y, 0, 0), finder(x, y, QR_SIZE - 7, 0), finder(x, y, 0, QR_SIZE - 7));
+      let on = f === 1;
+      if (f < 0 && !clear(x, y)) {
+        if (x === 6 || y === 6) on = (x + y) % 2 === 0;
+        else {
+          hash = Math.imul(hash ^ (address.charCodeAt((x * QR_SIZE + y) % address.length) + x * 7 + y * 13), 16777619) >>> 0;
+          on = ((hash >>> 11) & 1) === 1;
+        }
+      }
+      if (on) d += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  return d;
+}
+
+const QR = { d: boardQr(ADDRESS), size: QR_SIZE };
+
+const tile = (symbol: string, tone: WalletCoinMark["tone"]): WalletCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
+const pay = (symbol: "SUI" | "USDC"): WalletCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
+
+/** The desktop board's held coins, by value. */
+const ROWS: readonly WalletWithdrawRow[] = [
+  [tile("AUG", "warn"), "August", "$4,298.42", "29.04M"],
+  [tile("STONE", "cyan"), "Stone Cut", "$2,677.68", "55.55M"],
+  [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
+  [tile("VELA", "cyan"), "Vela", "$982.01", "10.45M"],
+  [tile("SNOW", "violet"), "Snowball", "$945.92", "18.16M"],
+  [tile("SUN", "warn"), "Sun", "$572.19", "4.73M"],
+  [pay("SUI"), "Sui", "$448.32", "140.1"],
+  [tile("DRIFT", "neutral"), "Drift", "$412.98", "14.24M"],
+  [tile("CLOUD", "warn"), "Cloudline", "$378.13", "15.19M"],
+].map(([mark, name, usd, amount]) => {
+  const m = mark as WalletCoinMark;
+  return { key: m.symbol, mark: m, name: name as string, usd: usd as string, amount: `${amount as string} ${m.symbol}`, aria: `${m.symbol}, ${amount as string}, worth ${usd as string}. Withdraw` };
+});
+
+const noop = () => {};
+
+export type WithdrawDemo = "list" | "none" | "loading" | "form" | "ready" | "name" | "over" | "counting" | "sending" | "failed" | "done";
+
+type WalletWithdrawLine = Readonly<{ text: string; err: boolean }>;
+type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "loading" | "done">;
+
+const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
+const FORM_LINE: Readonly<Record<FormDemo, WalletWithdrawLine>> = {
+  form: { text: "", err: false },
+  counting: { text: "", err: false },
+  sending: { text: "", err: false },
+  over: { text: "Not enough SUI. You have 140.1.", err: true },
+  failed: { text: "Your wallet said no. Nothing was sent.", err: true },
+  ready: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  name: { text: SEND_LINE("pal.sui"), err: false },
+};
+const FORM_LABEL: Readonly<Record<FormDemo, string>> = {
+  form: "Enter an amount",
+  counting: "Sending in 3",
+  sending: "Sending",
+  over: "Not enough SUI",
+  failed: "Withdraw 2 SUI",
+  ready: "Withdraw 2 SUI",
+  name: "Withdraw 2 SUI",
+};
+
+function formView(demo: FormDemo): WalletWithdrawView {
+  const empty = demo === "form";
+  const over = demo === "over";
+  const counting = demo === "counting";
+  return {
+    step: "form",
+    mark: pay("SUI"),
+    available: "Available 140.1 ",
+    onMax: noop,
+    amount: empty ? "" : over ? "200" : "2",
+    onAmount: noop,
+    amountBad: over,
+    usd: empty ? "≈ $0.00" : over ? "≈ $640.00" : "≈ $6.40",
+    preset: null,
+    onPreset: noop,
+    to: empty ? "" : demo === "name" ? "pal.sui" : FRIEND,
+    onTo: noop,
+    toBad: false,
+    onPaste: noop,
+    resolved: demo === "name" ? "pal.sui → 0x5c3e…9e1a" : null,
+    fee: "sponsored",
+    line: FORM_LINE[demo],
+    label: FORM_LABEL[demo],
+    off: empty || over,
+    sending: demo === "sending",
+    counting,
+    onPress: noop,
+    onUndo: noop,
+    onChange: noop,
+    announce: counting ? "Sending 2 SUI in 3 seconds. Undo to cancel." : "",
+  };
+}
+
+/** One Withdraw state with the boards' demo coins (SUI at $3.20). */
+function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
+  if (demo === "done") {
+    return { step: "done", sub: "2 SUI to pal.sui", amount: "2 SUI · $6.40", to: "pal.sui", fee: "sponsored", onDone: noop, announce: "Sent 2 SUI." };
+  }
+  if (demo !== "list" && demo !== "none" && demo !== "loading") return formView(demo);
+  return {
+    step: "list",
+    query: demo === "none" ? "zz" : "",
+    onQuery: noop,
+    rows: demo === "loading" ? null : demo === "none" ? [] : ROWS,
+    onPick: noop,
+    note: demo === "none" ? "No coin matches. Try the ticker." : null,
+  };
+}
+
+function Panel({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
+  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
+  if (tab === "withdraw") return <WalletWithdraw view={withdrawView(withdraw)} />;
+  return <div data-bridge-panel="" />;
+}
+
+/** The desktop wallet dialog over an empty page, on `tab`. */
+export function WalletDialogExample({ tab: first, withdraw = "list" }: Readonly<{ tab: WalletTab; withdraw?: WithdrawDemo }>) {
+  const [tab, setTab] = useState(first);
+  return (
+    <WalletDialog onOpenChange={noop} onTab={setTab} open tab={tab}>
+      <Panel onBridge={() => setTab("bridge")} tab={tab} withdraw={withdraw} />
+    </WalletDialog>
+  );
+}
+
+/** The phone board's wallet money (Mobile.dc.html `wlBals`). */
+const PHONE_WALLET: PortfolioWalletProps = {
+  total: "$14,251.38",
+  today: { text: "+$96", dir: "up" },
+  balances: [
+    { symbol: "SUI", amount: "140.10", usd: "$507.16" },
+    { symbol: "USDC", amount: "1,930.12", usd: "$1,930.12" },
+  ],
+  profileHref: "#portfolio",
+};
+
+/** The phone wallet sheet; an action opens its flow sheet, Back returns. */
+export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
+  const [tab, setTab] = useState<WalletTab | null>(flow ?? null);
+  return (
+    <>
+      <PhoneWalletSheet onAction={setTab} onOpenChange={noop} open={tab === null} wallet={PHONE_WALLET} />
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) setTab(null); }} open={tab !== null} tab={tab ?? "deposit"}>
+        {tab === null ? null : <Panel onBridge={() => setTab("bridge")} tab={tab} withdraw="list" />}
+      </PhoneWalletFlowSheet>
+    </>
+  );
+}
+
+/** The phone flow sheet on `tab`, with a Withdraw state. */
+export function PhoneWalletFlowExample({ tab, withdraw = "list" }: Readonly<{ tab: WalletTab; withdraw?: WithdrawDemo }>) {
+  return (
+    <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={noop} open tab={tab}>
+      <Panel onBridge={noop} tab={tab} withdraw={withdraw} />
+    </PhoneWalletFlowSheet>
+  );
+}

@@ -1,0 +1,88 @@
+import { useState } from "react";
+
+import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import type { TileTone } from "../../../kit/Tile.tsx";
+
+/**
+ * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
+ * screen feeds both from one mapper.
+ */
+export type PhoneCoin = Readonly<{
+  key: string;
+  href: string;
+  symbol: string;
+  name: string;
+  logo: string | null;
+  kind: "bonding" | "graduating" | "graduated";
+  /** The bonding curve's fill, 0 to 100; null once graduated. */
+  progress: number | null;
+  /** Dollars per token as a decimal string ("0.0000094"); null before the first trade. */
+  priceUsd: string | null;
+  /** As shown: "$9.4K". */
+  marketCap: string | null;
+  /** The 24-hour change as shown ("+1.8%", "−6.0%"). */
+  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  /** How long ago it launched, short ("2m", "1h", "3d"). */
+  age: string | null;
+  links: Readonly<{ x?: string; web?: string; telegram?: string }>;
+  hot: boolean;
+  verified: boolean;
+  /** Market caps over the card's window, oldest first, the last one now. */
+  spark?: readonly number[];
+  /** Who launched it: `name` is the handle shown after "@". */
+  creator?: Readonly<{ name: string; avatar: string | null }>;
+  /** Counts live updates; each new value rolls the digits that changed. */
+  tick?: number;
+  /** A tint the screen picked for the letter tile; otherwise the key picks one. */
+  tone?: TileTone;
+}>;
+
+/** Which list a coin sits in: New shows its age, Graduated draws the compact line row. */
+export type PhoneLane = "new" | "graduating" | "graduated";
+
+/** The one quick-buy amount every bolt on the screen spends. */
+export type PhoneQuickBuy = Readonly<{
+  /** As typed, e.g. "10". */
+  amount: string;
+  coin: PayCoin;
+  /** False when the wallet holds less than the amount. */
+  enough: boolean;
+}>;
+
+/** The bolt's spoken name, the board's words for each state. */
+export function quickBuyLabel(setting: PhoneQuickBuy, name: string): string {
+  const amount = `${setting.amount} ${setting.coin}`;
+  return setting.enough
+    ? `Quick buy ${amount} of ${name}`
+    : `Not enough ${setting.coin} to quick buy ${amount} of ${name}. Change amount`;
+}
+
+/** "up 1.8%", "down 6.0%", "flat": the change as the row's label speaks it. */
+export function spokenChange(change: NonNullable<PhoneCoin["change"]>): string {
+  const figure = change.text.replace(/^[+−-]/, "");
+  return change.dir === "flat" ? figure : `${change.dir} ${figure}`;
+}
+
+/** "on X, web, Telegram": the links a coin has, in the board's order. */
+export function spokenLinks(links: PhoneCoin["links"]): string | null {
+  const names = [links.x ? "X" : null, links.web ? "web" : null, links.telegram ? "Telegram" : null].filter(Boolean);
+  return names.length ? `on ${names.join(", ")}` : null;
+}
+
+type Figures = Readonly<{ marketCap?: string; change?: string }>;
+
+/**
+ * The market cap and change as they stood before the latest `tick`, so a live update rolls only
+ * the digits that changed. Derived during render: no effect, no extra paint.
+ */
+export function useBefore(coin: PhoneCoin): Figures {
+  const tick = coin.tick ?? 0;
+  const now: Figures = { marketCap: coin.marketCap ?? undefined, change: coin.change?.text };
+  const [seen, setSeen] = useState<Readonly<{ tick: number; now: Figures; before: Figures }>>({ tick, now, before: {} });
+  if (seen.tick !== tick) {
+    const next = { tick, now, before: seen.now };
+    setSeen(next);
+    return next.before;
+  }
+  return seen.before;
+}

@@ -1,0 +1,6 @@
+/* A row's price line: 1.5 px whatever the box, green up and red down, over its own fading area. */
+.spark { display: block; overflow: visible; color: var(--muted); }
+.spark[data-trend="up"] { color: var(--up); }
+.spark[data-trend="down"] { color: var(--down); }
+.line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.area { stroke: none; }

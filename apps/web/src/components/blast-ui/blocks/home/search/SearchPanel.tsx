@@ -1,0 +1,139 @@
+"use client";
+
+import { Button } from "@base-ui/react/button";
+import Link from "next/link";
+import type { MouseEvent } from "react";
+
+import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { Delta } from "../../../kit/Delta.tsx";
+import { Glass } from "../../../kit/Glass.tsx";
+import { KeyChip } from "../../../kit/KeyChip.tsx";
+import { SegTabs } from "../../../kit/Seg.tsx";
+import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import styles from "./SearchPanel.module.css";
+
+/** The panel's topics, in the board's order; Alt+1..4 picks them while the field has focus. */
+export const SEARCH_TOPICS = ["all", "coins", "people", "posts"] as const;
+export type SearchTopic = (typeof SEARCH_TOPICS)[number];
+export const SEARCH_TOPIC_LABEL: Readonly<Record<SearchTopic, string>> = { all: "All", coins: "Coins", people: "People", posts: "Posts" };
+
+/** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
+export type SearchRowFace =
+  | Readonly<{ kind: "coin"; symbol: string; src?: string | null; toneKey?: string; tone?: TileTone }>
+  | Readonly<{ kind: "person"; name: string; src?: string | null; toneKey?: string; tone?: AvatarTone }>;
+
+/** One result as the board draws it (`.sr-r`): picture, name over a muted line, then a coin's figures or a post's age. */
+export type SearchPanelRow = Readonly<{
+  /** Stable across reads (`c:<coin type>`, `p:<callsign>`, `q:<post id>`). */
+  key: string;
+  href: string;
+  face: SearchRowFace;
+  name: string;
+  sub: string;
+  /** The whole row read out ("Snowball, SNOW, market cap $52.1K, +8.1%"). */
+  label: string;
+  /** A coin's right column: its market cap (or price) and 24 h move, either may be missing. */
+  figures?: Readonly<{ value: string; change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null }>;
+  /** A post's age ("2m"). */
+  ago?: string;
+}>;
+
+export type SearchPanelGroup = Readonly<{ id: string; title: string; rows: readonly SearchPanelRow[] }>;
+
+export type SearchPanelProps = Readonly<{
+  /** The listbox id the field's `aria-controls` names; option ids are `<listId>-o-<n>`. */
+  listId: string;
+  topic: SearchTopic;
+  onTopic: (topic: SearchTopic) => void;
+  /** Chip text per topic ("Alt 1", or "⌥1" on a Mac). */
+  topicKeys: Readonly<Record<SearchTopic, string>>;
+  groups: readonly SearchPanelGroup[];
+  /** The lit row, counted across groups. */
+  active: number;
+  onActive: (index: number) => void;
+  /** A row was opened (pointer or Enter): remember it and close. The link navigates on its own. */
+  onOpen: (row: SearchPanelRow, event: MouseEvent<HTMLAnchorElement>) => void;
+  /** `typed`: a term is in the field (the list reads "Results", else "Suggestions"). */
+  typed: boolean;
+  /** Waiting for the first answer: placeholder rows hold the panel's height. */
+  loading?: boolean;
+  /** The Hotkeys button's chip and action; left out, the button is not drawn. */
+  helpKey?: string;
+  onHotkeys?: () => void;
+}>;
+
+/** The option id of row `index`, for `aria-activedescendant`. */
+export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
+
+/**
+ * The search panel under Home's field (`sr-pop`): topic tabs, the grouped results as a listbox
+ * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
+ * nothing matched, and the key legend with the Hotkeys button. Focus stays in the field (a
+ * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
+ */
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {
+  let n = 0;
+  const none = !loading && groups.every((group) => group.rows.length === 0);
+  return (
+    <Glass aria-label="Search" className="k-pop from-tl sr-pop" data-home-search="open" id={`${listId}-pop`} role="dialog" solid weight="thick">
+      <SegTabs aria-label="Topics" className="sr-tabs" size="sm" value={topic} onValueChange={onTopic}
+        items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
+      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className="sr-list" id={listId} role="listbox">
+        {loading ? <Placeholder /> : groups.filter((group) => group.rows.length).map((group) => (
+          <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
+            <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>
+            {group.rows.map((row) => {
+              const index = n++;
+              return (
+                <Link aria-label={row.label} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
+                  key={`${group.id}:${row.key}`} role="option" tabIndex={-1}
+                  onClick={(event) => onOpen(row, event)}
+                  onPointerMove={() => { if (index !== active) onActive(index); }}>
+                  <Face face={row.face} />
+                  <span className="sr-m"><b className="sr-n">{row.name}</b><span className="sr-s">{row.sub}</span></span>
+                  {row.figures ? (
+                    <span className="sr-v num">
+                      <span>{row.figures.value}</span>
+                      {row.figures.change ? <Delta dir={row.figures.change.dir} text={row.figures.change.text} /> : null}
+                    </span>
+                  ) : null}
+                  {row.ago ? <span className="sr-ago num">{row.ago}</span> : null}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+        {none ? <p className="sr-none" role="presentation">Try a ticker or a name</p> : null}
+      </div>
+      <div className="sr-ft">
+        <span aria-hidden="true"><KeyChip>↑↓</KeyChip>Move</span>
+        <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
+        <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
+        {helpKey && onHotkeys ? (
+          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}><KeyChip>{helpKey}</KeyChip>Hotkeys</Button>
+        ) : null}
+      </div>
+    </Glass>
+  );
+}
+
+function Face({ face }: Readonly<{ face: SearchRowFace }>) {
+  return face.kind === "coin"
+    ? <Tile className="sr-av" decorative src={face.src} symbol={face.symbol} tone={face.tone} toneKey={face.toneKey} />
+    : <AvatarBall decorative name={face.name} place="search" src={face.src} tone={face.tone} toneKey={face.toneKey} />;
+}
+
+/** Three rows' worth of quiet bars while the first answer is read, so the panel does not jump when it lands. */
+function Placeholder() {
+  return (
+    <div aria-hidden="true" className="sr-g">
+      <div className="sr-gh">&nbsp;</div>
+      {[0, 1, 2].map((row) => (
+        <span className="sr-r" key={row}>
+          <Tile className="sr-av" decorative symbol=" " tone="neutral" />
+          <span className="sr-m"><b className={`sr-n ${styles.bar}`} /><span className={`sr-s ${styles.bar} ${styles.short}`} /></span>
+        </span>
+      ))}
+    </div>
+  );
+}

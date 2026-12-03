@@ -1,0 +1,17 @@
+import type { KitExample } from "../../../kit/catalog/example.ts";
+import { SwapExample } from "./example-swap.tsx";
+
+const examples: KitExample[] = [
+  { id: "swap-empty", title: "Swap (board: opened from Swap, no coin yet)", frame: "desktop", height: 900, render: () => <SwapExample state="empty" /> },
+  { id: "swap-buy", title: "Swap, STONE picked (quote, line, Buy)", frame: "desktop", height: 900, render: () => <SwapExample state="buy" /> },
+  { id: "swap-pick-pay", title: "Swap, picking the pay coin (Recent, Yours, Trending)", frame: "desktop", height: 900, render: () => <SwapExample state="pickPay" /> },
+  { id: "swap-pick-get", title: "Swap, picking the coin to get", frame: "desktop", height: 900, render: () => <SwapExample state="pickGet" /> },
+  { id: "swap-search", title: "Swap, search results", frame: "desktop", height: 900, render: () => <SwapExample state="search" /> },
+  { id: "swap-search-none", title: "Swap, search with no match", frame: "desktop", height: 900, render: () => <SwapExample state="searchNone" /> },
+  { id: "swap-short", title: "Swap, not enough SUI", frame: "desktop", height: 900, render: () => <SwapExample state="short" /> },
+  { id: "swap-counting", title: "Swap, counting down with Undo", frame: "desktop", height: 900, render: () => <SwapExample state="counting" /> },
+  { id: "swap-busy", title: "Swap, signing", frame: "desktop", height: 900, render: () => <SwapExample state="busy" /> },
+  { id: "swap-done", title: "Swap, bought", frame: "desktop", height: 900, render: () => <SwapExample state="done" /> },
+];
+
+export default examples;

@@ -239,6 +239,33 @@ export const TelegramIcon = (p: IconProps) => (
     <path d="m21 4-3.2 15.4c-.2 1-.8 1.2-1.7.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L5.9 13.4 1.3 12c-1-.3-1-1 .2-1.5L19.8 3.4c.8-.3 1.6.2 1.2.6z" />
   </LineIcon>
 );
+/** A coin's website (Home rows): a globe. */
+export const GlobeIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z" />
+  </LineIcon>
+);
+/** A lane's filters (Home board): two sliders. */
+export const SlidersIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </LineIcon>
+);
+/** The list layout (Home's List and Grid switch): three lines. */
+export const ListIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></LineIcon>
+);
+/** Quick buy's bolt, filled in `currentColor`. */
+/** Sui's drop, bare, in Sui blue: the pay coin beside an amount (Home's quick buy and dock). */
+export function SuiDropIcon({ className }: IconProps) {
+  return <svg aria-hidden="true" className={className} fill="#4DA2FF" viewBox="0 0 300 384"><path clipRule="evenodd" d="M240.057 159.914C255.698 179.553 265.052 204.39 265.052 231.407C265.052 258.424 255.414 284.019 239.362 303.768L237.971 305.475L237.608 303.31C237.292 301.477 236.929 299.613 236.502 297.749C228.46 262.421 202.265 232.134 159.148 207.597C130.029 191.071 113.361 171.195 108.985 148.586C106.157 133.972 108.258 119.294 112.318 106.717C116.379 94.1569 122.414 83.6187 127.549 77.2831L144.328 56.7754C147.267 53.1731 152.781 53.1731 155.719 56.7754L240.073 159.914H240.057ZM266.584 139.422L154.155 1.96703C152.007-0.655678 147.993-0.655678 145.845 1.96703L33.4316 139.422L33.0683 139.881C12.3868 165.555 0 198.181 0 233.698C0 316.408 67.1635 383.461 150 383.461C232.837 383.461 300 316.408 300 233.698C300 198.181 287.613 165.555 266.932 139.896L266.568 139.438L266.584 139.422ZM60.3381 159.472L70.3866 147.164L70.6868 149.439C70.9237 151.24 71.2239 153.041 71.5715 154.858C78.0809 189.001 101.322 217.456 140.173 239.496C173.952 258.724 193.622 280.828 199.278 305.064C201.648 315.176 202.059 325.129 201.032 333.835L200.969 334.372L200.479 334.609C185.233 342.05 168.09 346.237 149.984 346.237C86.4546 346.237 34.9484 294.826 34.9484 231.391C34.9484 204.153 44.4439 179.142 60.3065 159.44L60.3381 159.472Z" fillRule="evenodd" /></svg>;
+}
+export function BoltIcon({ className }: IconProps) {
+  return <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z" /></svg>;
+}
 /** "How Blast works" (map.blast.fun): a folded map. */
 export const MapIcon = (p: IconProps) => (
   <LineIcon {...p}>
@@ -247,6 +274,19 @@ export const MapIcon = (p: IconProps) => (
   </LineIcon>
 );
 /** Docs (docs.blast.fun): an open book. */
+export const SunIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
+  </LineIcon>
+);
+
+export const MoonIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+  </LineIcon>
+);
+
 export const BookIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M2.5 5H8a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2.5z" />

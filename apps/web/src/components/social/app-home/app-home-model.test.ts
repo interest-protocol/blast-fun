@@ -17,6 +17,8 @@ import {
   parseAppHomePrefs,
   quickAmountOf,
   quickBuyAction,
+  withPay,
+  withQuick,
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
@@ -37,8 +39,9 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, window: "5m", view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", tab: "following",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
+    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers",
   };
   const line = appHomePrefsCookieLine(prefs, true);
   assert.match(line, new RegExp(`^${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=`));
@@ -48,14 +51,32 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.deepEqual(parseAppHomePrefs(decodeURIComponent(encoded)), prefs);
   for (const bad of [undefined, "", "{", "%7B", "[]", "null"]) assert.deepEqual(parseAppHomePrefs(bad), APP_HOME_DEFAULT_PREFS, String(bad));
   const tampered = parseAppHomePrefs(JSON.stringify({ window: "7d", view: "table", pay: "usdc", amount: "0", filters: { new: { minHolders: 7 } } }));
-  assert.equal(tampered.window, "1h");
+  assert.equal("window" in tampered, false, "an old cookie's window is dropped: Launches is always the day");
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "top", tab: "posts" }));
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "graduated", laneChosen: true, tab: "posts" }));
   assert.equal(junk.slippageBps, 100);
-  assert.equal(junk.lane, "new");
+  assert.equal("lane" in junk, false, "a stored lane is ignored: Home opens on New every visit");
   assert.equal(junk.tab, "launches");
+});
+
+test("quick buy: each pay coin keeps its own amount; switching coin brings it back", () => {
+  const sui = withQuick(APP_HOME_DEFAULT_PREFS, { amount: "25", pay: "sui", slippageBps: 100 });
+  const usdc = withQuick(withPay(sui, "usdc"), { amount: "50", pay: "usdc", slippageBps: 100 });
+  assert.deepEqual(usdc.amounts, { sui: "25", usdc: "50" });
+  assert.deepEqual([withPay(usdc, "sui").pay, withPay(usdc, "sui").amount], ["sui", "25"]);
+  assert.equal(withPay(APP_HOME_DEFAULT_PREFS, "usdc").amount, "5", "a coin never set pays its default");
+  const read = parseAppHomePrefs(JSON.stringify({ pay: "usdc", amount: "50", amounts: { sui: "25", usdc: "9" } }));
+  assert.deepEqual(read.amounts, { sui: "25", usdc: "50" }, "the pay coin's amount wins over a stale copy");
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
+});
+
+test("lane: not stored; the cookie key ignores v1 cookies", () => {
+  assert.equal(APP_HOME_PREFS_COOKIE, "blast.appHome.v2", "v1 cookies carried unchosen lanes; the key moved so they are not read");
+  const odd = parseAppHomePrefs(JSON.stringify({ phone: { new: { rows: { win: "5", "<x>": "1", hold: { a: 1 } }, known: "yes" } }, sort: "drop table" }));
+  assert.deepEqual(odd.phone.new, { rows: { win: "5" }, known: false });
+  assert.equal(odd.sort, "trending");
 });
 
 test("quick amount: a comma decimal reads as a point", () => {
@@ -96,6 +117,14 @@ test("live figures: a newer discovery observation replaces the read's; an older 
   assert.equal(liveFigures(coin("g", { progress_bps: 10_000 }), { progressBps: 9_000 }).progressBps, 10_000, "a graduated curve stays whole");
 });
 
+test("live figures: a newer display price moves the market cap with it, also on a row without mobile_market", () => {
+  const row = coin("a", { lifecycle: "migrated", price_as_of_ms: NOW - 60_000, live_inputs: { circulating_supply: "1000000000000000000", total_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: NOW + 3_600_000 } });
+  assert.equal(row.mobile_market, undefined);
+  const live = liveFigures(row, { price: { coin_type: row.coin_type, usd_price: "0.00003", as_of_ms: NOW, checkpoint: 1 } as never });
+  assert.equal(live.priceUsd, "0.00003");
+  assert.equal(live.marketCapUsd, "30000.00");
+});
+
 test("ring: fills with progress, gold from 90 %, none once graduated", () => {
   assert.deepEqual(ringOf(null, "new"), { fill: 0, gold: false });
   assert.deepEqual(ringOf(4_250, "new"), { fill: 42.5, gold: false });
@@ -131,20 +160,24 @@ test("change follows the picked window and names it; volume too", () => {
   assert.deepEqual([noBase.changeBps, noBase.changeWindow], [77, "1h"]);
   const six = liveFigures(row, { window: "6h" });
   assert.deepEqual([six.changeBps, six.changeWindow], [100, "24h"], "without a 6 h figure the 24 h move shows, labelled 24h");
-  assert.equal(changeText(1_200, "1h"), "+12% 1h");
-  assert.equal(changeText(null, "1h"), "—");
-  assert.equal(changeText(-1_354, "1h"), "\u221213.5% 1h", "one decimal, a real minus");
-  assert.equal(changeText(3, "5m"), "0% 5m");
-  assert.equal(changeText(123_456, "24h"), "+1235% 24h");
+  assert.equal(changeText(1_200), "+12.0%");
+  assert.equal(changeText(null), "—");
+  assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
+  assert.equal(changeText(3), "0.0%");
+  assert.equal(changeText(123_456), "+1235%");
 });
 
-test("⚡: each route says whether it spends the saved amount", () => {
+test("⚡: every route names what it spends, in the coin it is paid in", () => {
   const quick = { amount: "2", pay: "sui", slippageBps: 300 } as const;
   const trade = { coin_type: "0xa::c::C", symbol: "A", name: "A", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
   const sui = coin("a", { quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } });
   const usdc = coin("b", { quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 } });
-  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, amount: true });
-  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade }, amount: false }, "a curve cannot pay in another coin");
-  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, amount: true });
-  assert.equal(quickBuyAction(usdc, "join", trade, quick).amount, false);
+  const other = coin("c", { quote: { type: "0xd::deep::DEEP", symbol: "DEEP", decimals: 6 } });
+  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
+  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "5", slippageBps: 300 }, spend: { amount: "5", pay: "usdc" } }, "a USDC curve spends USDC's default, never the SUI amount");
+  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
+  assert.deepEqual(quickBuyAction(usdc, "join", trade, quick), { action: { side: "buy", coin: trade, pay: "usdc", amount: "5" }, spend: { amount: "5", pay: "usdc" } });
+  assert.deepEqual(quickBuyAction(other, "curve", trade, quick), { action: { side: "buy", coin: trade }, spend: null }, "no quick amount for another quote coin");
+  const saved = { ...quick, amounts: { sui: "2", usdc: "40" } } as const;
+  assert.deepEqual(quickBuyAction(usdc, "curve", trade, saved).spend, { amount: "40", pay: "usdc" }, "a USDC curve spends USDC's own saved amount");
 });

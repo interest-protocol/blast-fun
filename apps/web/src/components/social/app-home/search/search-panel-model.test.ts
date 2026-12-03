@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { PostView } from "../../post/post-model.ts";
+import type { HomeCoinView } from "../home-coin-view.ts";
+import {
+  homeCoinMatches,
+  homeCoinRow,
+  livePicks,
+  panelGroups,
+  panelRowIds,
+  personRow,
+  PICKS_KEY,
+  postMatches,
+  postRow,
+  readPicks,
+  rememberPick,
+  searchTerm,
+  topicKey,
+} from "./search-panel-model.ts";
+
+function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
+  return {
+    key: symbol, href: `/coin/${symbol}`, symbol, name, address: `0x${symbol.toLowerCase().padEnd(8, "0")}::c::C`, logo: null, kind: "bonding",
+    progress: 40, priceUsd: "0.001", marketCap: "$52.1K", change: { text: "+8.1%", dir: "up" }, age: "2m", links: {}, hot: false, verified: false,
+    ...over,
+  };
+}
+
+const SNOW = coin("SNOW", "Snowball");
+const STONE = coin("STONE", "Stone Cut");
+const MOON = coin("MOON", "Paper Moon", { marketCap: null, change: null });
+
+function store(seed: Record<string, string> = {}) {
+  const map = new Map(Object.entries(seed));
+  return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), map };
+}
+
+function post(entryId: string, name: string, chip: "buy" | "call", symbol: string, occurredAtMs: number): PostView {
+  return {
+    entryId, postId: entryId, occurredAtMs,
+    lead: { kind: "account", callsign: name.toLowerCase(), name, avatarUrl: null, path: `/@${name.toLowerCase()}` },
+    header: { kind: "account", name, callsign: name.toLowerCase(), verified: false, path: `/@${name.toLowerCase()}`, own: false },
+    body: { kind: "action", chip, amount: chip === "buy" ? "12M" : null, presale: { symbol, name: `${symbol} coin` } as never, tail: null },
+    why: null,
+  } as unknown as PostView;
+}
+
+test("searchTerm trims, lowers and drops a leading $ or @", () => {
+  assert.equal(searchTerm("  $SNOW "), "snow");
+  assert.equal(searchTerm("@Kai"), "kai");
+  assert.equal(searchTerm(""), "");
+});
+
+test("Home coins match ticker or name, ticker prefix first, once each", () => {
+  assert.deepEqual(homeCoinMatches([MOON, STONE, SNOW, SNOW], "s").map((c) => c.symbol), ["STONE", "SNOW"]);
+  assert.deepEqual(homeCoinMatches([MOON, STONE], "moon").map((c) => c.symbol), ["MOON"]);
+  assert.deepEqual(homeCoinMatches([SNOW, MOON], "").map((c) => c.symbol), ["SNOW", "MOON"]);
+  assert.deepEqual(homeCoinMatches([SNOW, MOON], "0xsnow").map((c) => c.symbol), ["SNOW"], "a typed coin type prefix");
+});
+
+test("a coin row carries its live market cap and move; without figures it has no right column", () => {
+  const row = homeCoinRow(SNOW);
+  assert.equal(row.key, `c:${SNOW.address}`);
+  assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1%");
+  assert.deepEqual(row.figures, { value: "$52.1K", change: { text: "+8.1%", dir: "up" } });
+  assert.equal(homeCoinRow(MOON).figures, undefined);
+});
+
+test("a person row names them and links their profile", () => {
+  const row = personRow({ callsign: "kai", display_name: "Kai", avatar_url: null });
+  assert.equal(row.href, "/@kai");
+  assert.equal(row.sub, "@kai");
+  assert.equal(personRow({ callsign: "juno", display_name: null, avatar_url: null }).name, "juno");
+});
+
+test("a post row says who, what and when, and links the post", () => {
+  const row = postRow(post("e1", "Stonecutter", "buy", "STONE", 1_000), 1_000 + 120_000);
+  assert.equal(row.name, "Stonecutter");
+  assert.equal(row.sub, "Bought 12M $STONE");
+  assert.equal(row.ago, "2m");
+  assert.match(row.href, /^\/p\//);
+  const posts = [post("e1", "Stonecutter", "buy", "STONE", 0), post("e2", "Kai", "call", "AUG", 0)];
+  assert.deepEqual(postMatches(posts, "aug").map((p) => p.entryId), ["e2"]);
+  assert.deepEqual(postMatches(posts, "stonecut").map((p) => p.entryId), ["e1"]);
+});
+
+const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
+
+test("groups: nothing typed shows Recent, Trending, People, Posts; a term drops Recent and names Coins", () => {
+  const input = { recents: rows(5, "c"), coins: rows(9, "c"), people: rows(9, "p"), posts: rows(9, "q") };
+  const idle = panelGroups({ term: "", topic: "all", ...input });
+  assert.deepEqual(idle.map((g) => [g.title, g.rows.length]), [["Recent", 3], ["Trending", 4], ["People", 3], ["Posts", 3]]);
+  const typed = panelGroups({ term: "s", topic: "all", ...input });
+  assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Posts", 3]]);
+  const coinsOnly = panelGroups({ term: "s", topic: "coins", ...input });
+  assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 8]]);
+  const people = panelGroups({ term: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
+  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
+  assert.deepEqual(panelGroups({ term: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [] }), [], "nothing matched");
+  assert.equal(panelRowIds(idle).length, 13);
+});
+
+test("a row's id holds its group, so a late group shifts the index but not the lit result", () => {
+  const input = { recents: [], coins: rows(2, "c"), people: rows(2, "p"), posts: rows(2, "q") };
+  const early = panelRowIds(panelGroups({ term: "s", topic: "all", ...input, coins: [] }));
+  const late = panelRowIds(panelGroups({ term: "s", topic: "all", ...input }));
+  const lit = early[1]!;
+  assert.equal(early.indexOf(lit), 1);
+  assert.equal(late.indexOf(lit), 3, "the coins arrived above it; the same person stays lit");
+  const both = panelRowIds([{ id: "recent", title: "Recent", rows: rows(1, "c") }, { id: "coins", title: "Trending", rows: rows(1, "c") }]);
+  assert.equal(new Set(both).size, 2, "a coin under Recent and Trending is two rows");
+});
+
+test("Alt+1..4 pick the topics, read from the key's code; other keys do not", () => {
+  const key = (code: string, altKey = true) => topicKey({ altKey, ctrlKey: false, metaKey: false, code });
+  assert.equal(key("Digit1"), "all");
+  assert.equal(key("Digit4"), "posts");
+  assert.equal(key("Digit5"), null);
+  assert.equal(key("Digit2", false), null);
+  assert.equal(key("KeyQ"), null);
+});
+
+test("picks: newest first, five kept, no figures stored, unreadable entries dropped", () => {
+  const storage = store();
+  let picks = readPicks(storage);
+  for (const symbol of ["A", "B", "C", "D", "E", "F"]) picks = rememberPick(storage, picks, homeCoinRow(coin(symbol, symbol)));
+  picks = rememberPick(storage, picks, homeCoinRow(coin("C", "C")));
+  assert.deepEqual(picks.map((p) => p.name), ["C", "F", "E", "D", "B"]);
+  assert.equal(picks[0]!.figures, undefined);
+  assert.deepEqual(readPicks(storage).map((p) => p.name), ["C", "F", "E", "D", "B"]);
+  assert.deepEqual(rememberPick(storage, [], postRow(post("e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
+  assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
+  assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
+});
+
+test("a picked coin shows Home's live figures when Home has it", () => {
+  const stale = rememberPick(store(), [], homeCoinRow(SNOW))[0]!;
+  const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
+  assert.equal(livePicks([stale], [live])[0]!.figures?.value, "$60K");
+  assert.equal(livePicks([stale], [])[0]!.figures, undefined);
+});
