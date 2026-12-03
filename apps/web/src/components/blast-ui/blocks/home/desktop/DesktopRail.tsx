@@ -41,8 +41,11 @@ export type DesktopRailProps = Readonly<{
   more: readonly (readonly DesktopRailMoreItem[])[];
   moreOpen?: boolean;
   onMoreOpenChange?: (open: boolean) => void;
-  feedbackHref: string;
-  blastMode: Readonly<{ href: string; hotkey?: string }>;
+  /** Feedback: a page (`feedbackHref`) or a sheet this screen opens (`onFeedback`). */
+  feedbackHref?: string;
+  onFeedback?: () => void;
+  /** Null leaves Blast mode out (no place to go yet). */
+  blastMode: Readonly<{ href: string; hotkey?: string }> | null;
   /** The theme now showing; the button flips it. */
   theme: Readonly<{ current: "dark" | "light"; onToggle: () => void }>;
   notificationsHref: string;
@@ -55,7 +58,7 @@ export type DesktopRailProps = Readonly<{
  * notifications and the profile ball at the foot. Each place shows its name, and its key when it
  * has one, in a tip on hover or keyboard focus.
  */
-export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, blastMode, theme, notificationsHref, profileHref }: DesktopRailProps) {
+export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   return (
@@ -70,15 +73,23 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
       </div>
       <div className={clsx("rail-foot", styles.foot)}>
         <KitTooltip label="Send feedback">
-          <Link aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={feedbackHref}>
-            <FeedbackIcon />
-          </Link>
+          {onFeedback ? (
+            <Button aria-haspopup="dialog" aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={onFeedback}>
+              <FeedbackIcon />
+            </Button>
+          ) : (
+            <Link aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={feedbackHref ?? "/"}>
+              <FeedbackIcon />
+            </Link>
+          )}
         </KitTooltip>
-        <KitTooltip hotkey={blastMode.hotkey} label="Blast mode">
-          <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press k-tip-host bm", styles.nav)} href={blastMode.href}>
-            <BlastModeBolt className={styles.bolt} />
-          </Link>
-        </KitTooltip>
+        {blastMode === null ? null : (
+          <KitTooltip hotkey={blastMode.hotkey} label="Blast mode">
+            <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press k-tip-host bm", styles.nav)} href={blastMode.href}>
+              <BlastModeBolt className={styles.bolt} />
+            </Link>
+          </KitTooltip>
+        )}
         <KitTooltip label="Theme">
           <Button aria-label={`Theme: ${theme.current}`} className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={theme.onToggle}>
             {/* kit.css shows the moon in dark and the sun in light. */}

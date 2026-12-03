@@ -1,6 +1,5 @@
 /* Repeated classes outrank kit.css (`[data-blast-ui] .k-dock` and the like). The board's inline styles on the dock, and glue where a kit piece differs from the board's markup. */
 .gut.gut.gut { position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px; background: var(--c-bg, #0A0A0D); }
-.stack { position: relative; }
 .dock.dock.dock { padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px; }
 .payIcon.payIcon { flex: 0 0 auto; width: 16px; height: 16px; object-fit: contain; }
 .amount.amount :global(.ps-coin) { width: 16px; height: 16px; }
@@ -12,9 +11,3 @@
 .volume.volume.volume input { color-scheme: light; color: revert; background-color: revert; border-color: revert; }
 .soundRow.soundRow.soundRow { grid-template-columns: minmax(0, 1fr) auto; }
 .actions.actions.actions { margin-top: 0; }
-/*
- * The kit's Delta wraps its text in a span: the board's padded figure box moves onto that span,
- * so the text sits where the board's does and the flash still fills the same box.
- */
-.dock.dock :global(.pos-i) :global(.k-delta) { padding: 0; }
-.dock.dock :global(.pos-i) :global(.k-delta) > span { display: block; padding: 1px 4px; border-radius: var(--rd-xs, 4px); }

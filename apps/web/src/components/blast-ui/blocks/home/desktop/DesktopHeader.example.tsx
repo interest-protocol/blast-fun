@@ -25,14 +25,13 @@ const examples: KitExample[] = [
     render: () => <HeaderExample live />,
   },
   {
-    id: "desktop-header-down",
-    title: "Header, a down day, a presale commit",
+    id: "desktop-header-presale",
+    title: "Header, a presale commit",
     frame: "desktop",
     height: 64,
     render: () => (
       <HeaderExample
-        buy={{ id: "pre-1", who: { name: "Reed", tone: "buyer-green" }, amount: "250 USDC", coin: { symbol: "VELA", name: "Vela", tone: "cyan" }, href: "#vela", presale: true }}
-        wallet={{ total: "$9,804.12", today: { amount: "$212.77", dir: "down" } }} />
+        buy={{ id: "pre-1", who: { name: "Reed", tone: "buyer-green" }, amount: "250 USDC", coin: { symbol: "VELA", name: "Vela", tone: "cyan" }, href: "#vela", presale: true }} />
     ),
   },
   {

@@ -10,7 +10,7 @@ import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import { DesktopCoinCard, DesktopCoinGrid } from "./DesktopCoinCard.tsx";
-import { DesktopLane, type DesktopLaneFilter } from "./DesktopLane.tsx";
+import { DesktopLane, type ChipField, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import styles from "./example-home.module.css";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
 
@@ -72,7 +72,7 @@ export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
 }
 
 /** A lane with its rows, filters held here, buying on press like `RowsExample`. */
-export function LaneExample({ lane, title, coins, initialFilter = {}, open = false, loading = false, arrival }: Readonly<{
+export function LaneExample({ lane, title, coins, initialFilter = {}, open = false, loading = false, arrival, hidden }: Readonly<{
   lane: DesktopLaneKey;
   title: string;
   coins: readonly DesktopCoin[];
@@ -80,6 +80,7 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
   open?: boolean;
   loading?: boolean;
   arrival?: number;
+  hidden?: readonly ChipField[];
 }>) {
   const [filter, setFilter] = useState<DesktopLaneFilter>(initialFilter);
   const [filtersOpen, setFiltersOpen] = useState(open);
@@ -87,7 +88,7 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
   return (
     <div className={styles.lane}>
       <KitDefs />
-      <DesktopLane arrival={arrival} filter={filter} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
+      <DesktopLane arrival={arrival} filter={filter} hidden={hidden} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
         onFilterChange={setFilter} onFiltersOpenChange={setFiltersOpen}>
         {coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}

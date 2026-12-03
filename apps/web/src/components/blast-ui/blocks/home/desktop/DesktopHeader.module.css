@@ -2,6 +2,3 @@
 .in { max-width: 1180px; height: 64px; margin: 0 auto; padding: 12px 40px 0; display: flex; align-items: flex-start; justify-content: space-between; }
 .logo { width: 34px; height: 23px; }
 .ball > svg { width: 16px; height: 16px; }
-/* The kit's Delta has no className and wraps its text in a span: the board's `mp-d` sets the size, and its text is a block line. */
-.wallet :global(.k-delta) { font-size: 13px; line-height: 18px; }
-.wallet :global(.k-delta) > span { display: block; }

@@ -1,13 +1,11 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 
 import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
-import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PlusIcon } from "../../../kit/icons.tsx";
 import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
@@ -43,12 +41,6 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-/** The wallet pill: the total and today's move, both already formatted ("$14,251.95", "$96.40"). */
-export type DesktopWallet = Readonly<{
-  total: string;
-  today: Readonly<{ amount: string; dir: DeltaDir }>;
-}>;
-
 export type DesktopAccountItem = Readonly<{
   label: string;
   href: string;
@@ -60,12 +52,8 @@ export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
   buy: DesktopBuy | null;
   launch: Readonly<{ href: string; hotkey?: string }>;
-  /** Signed in: the wallet pill and the account menu. Null shows Sign in in their place. */
+  /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
-    wallet: DesktopWallet;
-    onWallet: () => void;
-    /** The wallet popover is open (the screen owns it). */
-    walletOpen?: boolean;
     menu: readonly DesktopAccountItem[];
     onLogOut: () => void;
     menuOpen?: boolean;
@@ -75,8 +63,8 @@ export type DesktopHeaderProps = Readonly<{
 }>;
 
 /**
- * The desktop Home bar: the logo, the live buy pill, then the wallet with today's move, Launch
- * and the account menu. Signed out, Sign in takes the wallet's and the account's place.
+ * The desktop Home bar: the logo, the live buy pill, then Launch and the account menu. Signed
+ * out, Sign in takes the account menu's place. The portfolio lives in the dock.
  */
 export function DesktopHeader({
   homeHref,
@@ -93,15 +81,6 @@ export function DesktopHeader({
         </Link>
         {buy ? <BuyPill buy={buy} /> : null}
         <div className="hd-r">
-          {account ? (
-            <div className="am-host">
-              <WalletPill
-                open={account.walletOpen ?? false}
-                wallet={account.wallet}
-                onPress={account.onWallet}
-              />
-            </div>
-          ) : null}
           <KitButtonLink
             aria-keyshortcuts={launch.hotkey}
             hotkey={launch.hotkey}
@@ -222,28 +201,5 @@ function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
         <b className="tk-t">{buy.coin.symbol}</b>
       </span>
     </Link>
-  );
-}
-
-function WalletPill({
-  wallet,
-  open,
-  onPress,
-}: Readonly<{ wallet: DesktopWallet; open: boolean; onPress: () => void }>) {
-  const { amount, dir } = wallet.today;
-  const sign = dir === "up" ? "+" : dir === "down" ? "−" : "";
-  const move = dir === "flat" ? `flat today` : `${dir} ${amount} today`;
-  return (
-    // The kit has no wallet pill (`mp`); Base UI's button carries the board's classes.
-    <Button
-      aria-expanded={open}
-      aria-haspopup="dialog"
-      aria-label={`Wallet ${wallet.total}, ${move}`}
-      className={`mp press num ${styles.wallet}`}
-      onClick={onPress}
-    >
-      <span className="mp-v">{wallet.total}</span>
-      <Delta dir={dir} text={`${sign}${amount} today`} />
-    </Button>
   );
 }

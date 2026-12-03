@@ -62,6 +62,14 @@ const examples: KitExample[] = [
     height: 600,
     render: () => <LaneExample coins={GRADUATING_LANE} lane="graduating" open title="Graduating" />,
   },
+  {
+    // What Home shows today: only the filters it can apply (no Volume 1h or Top 10 max yet).
+    id: "desktop-lane-graduating-applied",
+    title: "Graduating lane filters Home applies",
+    frame: "desktop",
+    height: 480,
+    render: () => <LaneExample coins={GRADUATING_LANE} hidden={["volume1h", "top10Max"]} lane="graduating" open title="Graduating" />,
+  },
 ];
 
 export default examples;

@@ -10,8 +10,9 @@ import { useEffect, useRef, useState } from "react";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
 import { DocsIcon } from "./desktop-icons.tsx";
-import { DesktopDock, type DesktopHolding } from "./DesktopDock.tsx";
-import { DesktopHeader, type DesktopAccountItem, type DesktopBuy, type DesktopWallet } from "./DesktopHeader.tsx";
+import { DesktopDock } from "./DesktopDock.tsx";
+import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
+import type { DesktopMove, DesktopPortfolioCoin } from "./DesktopPortfolio.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
 import { DESKTOP_TAB_ORDER } from "./DesktopTabs.tsx";
 import styles from "./example-home.module.css";
@@ -36,8 +37,6 @@ export const BOARD_BUY: DesktopBuy = {
   href: "#stone",
 };
 
-export const BOARD_WALLET: DesktopWallet = { total: "$14,251.95", today: { amount: "$96.40", dir: "up" } };
-
 /** More buys for the live example, as the feed would send them (at most one every 3 s). */
 const LIVE_BUYS: readonly DesktopBuy[] = [
   { id: "live-1", who: { name: "Kai", tone: "buyer-gold" }, amount: "12.4 SUI", coin: { symbol: "SNOW", name: "Snowball", tone: "violet" }, href: "#snow" },
@@ -48,16 +47,14 @@ const LIVE_BUYS: readonly DesktopBuy[] = [
 
 type HeaderStart = Readonly<{
   buy?: DesktopBuy | null;
-  wallet?: DesktopWallet;
   signedOut?: boolean;
   menuOpen?: boolean;
   /** Replays the sample buys, one every 3 s. */
   live?: boolean;
 }>;
 
-export function HeaderExample({ buy = BOARD_BUY, wallet = BOARD_WALLET, signedOut = false, menuOpen = false, live = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, signedOut = false, menuOpen = false, live = false }: HeaderStart) {
   const [menu, setMenu] = useState(menuOpen);
-  const [walletOpen, setWalletOpen] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -69,9 +66,6 @@ export function HeaderExample({ buy = BOARD_BUY, wallet = BOARD_WALLET, signedOu
     <div className={styles.bar}>
       <DesktopHeader buy={shown} homeHref="#home" launch={{ href: "#launch", hotkey: "L" }} onSignIn={() => undefined}
         account={signedOut ? null : {
-          wallet,
-          walletOpen,
-          onWallet: () => setWalletOpen((open) => !open),
           menu: ACCOUNT_MENU,
           menuOpen: menu,
           onMenuOpenChange: setMenu,
@@ -109,55 +103,97 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   );
 }
 
-/** The board's first frame: AUG, STONE and VELA, then four more; 140.1 SUI and 1,930 USDC. */
-export const BOARD_HOLDINGS: readonly DesktopHolding[] = [
-  { symbol: "AUG", tone: "warn", change: { text: "+42.6%", dir: "up" }, href: "#aug" },
-  { symbol: "STONE", tone: "cyan", change: { text: "+18.2%", dir: "up" }, href: "#stone" },
-  { symbol: "VELA", tone: "cyan", change: { text: "+6.3%", dir: "up" }, href: "#vela" },
-  ...["SNOW", "QUILL", "MOSS", "TIDE"].map((symbol): DesktopHolding => ({ symbol, change: { text: "+1.0%", dir: "up" }, href: `#${symbol.toLowerCase()}` })),
+type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string; gain: string; pct: string; dir: "up" | "down"; marketCap: string }>;
+
+/** The board's coins worth $1 or more, biggest first, as its portfolio sheet shows them. */
+const BOARD_HELD: readonly Held[] = [
+  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298", cost: "$3,014", gain: "$1,284", pct: "+42.6%", dir: "up", marketCap: "$148K" },
+  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,678", cost: "$2,265", gain: "$412.30", pct: "+18.2%", dir: "up", marketCap: "$48.2K" },
+  { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up", marketCap: "$94K" },
+  { symbol: "SNOW", name: "Snowball", tone: "violet", value: "$945.92", cost: "$849.12", gain: "$96.80", pct: "+11.4%", dir: "up", marketCap: "$52.1K" },
+  { symbol: "SUN", name: "Sun", tone: "warn", value: "$572.19", cost: "$564.29", gain: "$7.90", pct: "+1.4%", dir: "up", marketCap: "$121K" },
+  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down", marketCap: "$29K" },
+  { symbol: "CLOUD", name: "Cloudline", tone: "warn", value: "$378.12", cost: "$390.62", gain: "$12.50", pct: "−3.2%", dir: "down", marketCap: "$24.9K" },
 ];
+
+function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortfolioCoin {
+  return {
+    key: held.symbol,
+    symbol: held.symbol,
+    name: held.name,
+    tone: held.tone,
+    href: `#${held.symbol.toLowerCase()}`,
+    marketCap: held.marketCap,
+    value: held.value,
+    cost: held.cost,
+    gain: { amount: held.gain, dir: held.dir, pct: held.pct },
+    buy: quick
+      ? { label: `Quick buy ${quick} of ${held.name}`, busy }
+      : { label: "Quick buy: set an amount first", disabled: true },
+  };
+}
+
+/** The board's total and today's change. */
+export const BOARD_TOTAL = "$14,251.95";
+const BOARD_TODAY: DesktopMove = { amount: "$96.40", dir: "up" };
+const TODAY_MOVES = ["$96.40", "$101.18", "$98.75", "$104.02"];
 
 type Pay = "SUI" | "USDC";
 const PRESETS: Readonly<Record<Pay, readonly string[]>> = { SUI: ["1", "2", "5", "10"], USDC: ["5", "10", "25", "50"] };
-const MOVES = ["+42.6%", "+44.1%", "+43.8%", "+41.2%"];
-
 type DockStart = Readonly<{
-  holdings?: readonly DesktopHolding[];
+  /** The coins in the sheet (the board's seven by default). */
+  held?: readonly Held[];
+  total?: string;
+  today?: DesktopMove | null;
+  /** Opens the portfolio sheet. */
+  sheet?: boolean;
   signedOut?: boolean;
   open?: "quick-buy" | "sound" | "hotkeys";
   keys?: HomeHotkeys;
   sound?: Readonly<{ on: boolean; volume: number }>;
-  /** Moves the first coin every 2 s, so its figure flashes. */
+  /** Moves today's change every 2 s, so it flashes. */
   live?: boolean;
 }>;
 
-export function DockExample({ holdings = BOARD_HOLDINGS, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
+export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
   const [pay, setPay] = useState<Pay>("SUI");
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
   const [sound, setSound] = useState(startSound);
   const [keys, setKeys] = useState(startKeys);
   const [open, setOpen] = useState(start);
+  const [sheetOpen, setSheetOpen] = useState(sheet);
+  const [busy, setBusy] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!live) return;
     const timer = setInterval(() => setTick((n) => n + 1), 2000);
     return () => clearInterval(timer);
   }, [live]);
-  const shown = live && tick
-    ? holdings.map((coin, index) => index ? coin : { ...coin, change: { text: MOVES[tick % MOVES.length]!, before: MOVES[(tick - 1) % MOVES.length]!, tick, dir: "up" as const } })
-    : holdings;
+  const shownToday = live && tick ? { amount: TODAY_MOVES[tick % TODAY_MOVES.length]!, dir: "up" as const, tick } : today;
+  const quick = amounts[pay];
   const popover = (name: NonNullable<DockStart["open"]>) => ({ open: open === name, onOpenChange: (next: boolean) => setOpen(next ? name : undefined) });
   return (
     <div className={styles.dockPage}>
-      <DesktopDock account={signedOut ? null : { holdings: shown, portfolioHref: "#portfolio", balances: { SUI: "140.1", USDC: "1,930" } }}
+      <DesktopDock
+        account={signedOut ? null : {
+          portfolio: {
+            total, today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
+            profileHref: "#profile", onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
+            onSell: () => undefined, onBuy: (key) => {
+              setBusy(key);
+              setTimeout(() => setBusy(null), 1500);
+            }, open: sheetOpen, onOpenChange: setSheetOpen,
+          },
+          balances: { SUI: "140.1", USDC: "1,930" },
+        }}
         hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }} links={{ x: "#x", telegram: "#telegram" }}
         onPay={setPay} onSwap={() => undefined} pay={pay}
         quickBuy={{
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
           slippage, slippages: ["0.5", "1", "3"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
-        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }), ...popover("sound") }} />
+        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume: volume ?? sound.volume }), ...popover("sound") }} />
     </div>
   );
 }

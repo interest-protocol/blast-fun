@@ -1,11 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
 import { useId, useState, type KeyboardEvent } from "react";
 
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
-import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
 import { IconButton, IconButtonLink } from "../../../kit/IconButton.tsx";
@@ -15,31 +13,13 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopDock.module.css";
+import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "./DesktopTabs.tsx";
 import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 import { useLandFocus } from "./land-focus.ts";
-
-/** A coin you hold, with its move as shown ("+42.6%"). */
-export type DesktopHolding = Readonly<{
-  symbol: string;
-  logo?: string | null;
-  tone?: TileTone;
-  /** The coin type, so two coins with one ticker get their own tint. */
-  toneKey?: string;
-  change: Readonly<{
-    text: string;
-    dir: DeltaDir;
-    /** The text before this update: a change flashes the figure green or red. */
-    before?: string;
-    /** The update count; its parity replays the flash. */
-    tick?: number;
-  }>;
-  href: string;
-}>;
 
 export type DesktopDockQuickBuy = Readonly<{
   /** What one tap spends in the pay coin, as shown ("2"); null before one is set ("Set"). */
@@ -58,9 +38,9 @@ export type DesktopDockQuickBuy = Readonly<{
 
 export type DesktopDockSound = Readonly<{
   on: boolean;
-  /** 0 to 100, in steps of 5. */
-  volume: number;
-  onChange: (on: boolean, volume: number) => void;
+  /** 0 to 100, in steps of 5; leave out to hide the slider (no volume to keep). */
+  volume?: number;
+  onChange: (on: boolean, volume: number | undefined) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -77,12 +57,12 @@ export type DesktopDockHotkeys = Readonly<{
 
 export type DesktopDockProps = Readonly<{
   /**
-   * Signed in: the coins you hold (the first three, then "+N" to the portfolio) and your balance
-   * of each pay coin. Null is the signed-out dock: the pay switch names the coins instead.
+   * Signed in: the portfolio total, today's change and the portfolio sheet (its key is the
+   * `portfolio` hotkey), and your balance of each pay coin. Null is the signed-out dock: no
+   * portfolio, and the pay switch names the coins instead.
    */
   account: Readonly<{
-    holdings: readonly DesktopHolding[];
-    portfolioHref: string;
+    portfolio: Omit<DesktopPortfolioProps, "hotkey">;
     /** Each pay coin's balance as shown ("140.1", "1,930"). */
     balances: Readonly<Record<PayCoin, string>>;
   }> | null;
@@ -99,33 +79,23 @@ export type DesktopDockProps = Readonly<{
 }>;
 
 const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
-const SHOWN = 3;
 
 /**
- * The desktop Home dock: the coins you hold with today's move, then the quick-buy amount, the pay
- * coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links. Every key it shows
- * comes from `hotkeys`, so a key changed in the Hotkeys popover shows here at once. Buy toasts are
- * the kit's `KitToaster`, whose offset lifts them over the dock; the board's own toast region is
- * left out.
+ * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
+ * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and
+ * Telegram links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
+ * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
+ * the board's own toast region is left out.
  */
 export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
-  const held = account?.holdings ?? [];
-  const more = held.length - SHOWN;
+  const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
   return (
     <div className={clsx("gut", styles.gut)}>
-      <div className={styles.stack}>
-        <Glass aria-label="Your coins and quick buy" className={clsx("k-dock", styles.dock)} render={<footer />}>
-          {account && held.length ? (
-            <div aria-label="Your coins" className="pos" role="list">
-              {held.slice(0, SHOWN).map((coin) => <Holding coin={coin} key={coin.href} />)}
-              {more > 0 ? (
-                <Link aria-label={`${more} more coins. Open portfolio`} className="pos-i pos-more press num" href={account.portfolioHref} role="listitem">
-                  +{more}
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
+      <DesktopPortfolio portfolio={portfolio}>
+        {(left) => (
+        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer />}>
+          {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
             <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
@@ -157,20 +127,9 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
             </div>
           </div>
         </Glass>
-      </div>
+        )}
+      </DesktopPortfolio>
     </div>
-  );
-}
-
-function Holding({ coin }: Readonly<{ coin: DesktopHolding }>) {
-  const { text, dir, before, tick } = coin.change;
-  const move = dir === "flat" ? "flat" : `${dir} ${text.replace(/^[+\-−]/, "")}`;
-  return (
-    <Link aria-label={`${coin.symbol}, ${move}. Open coin`} className="pos-i press" href={coin.href} role="listitem">
-      <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
-      <span aria-hidden="true">{coin.symbol}</span>
-      <Delta before={before} dir={dir} flash hidden text={text} tick={tick} />
-    </Link>
   );
 }
 
@@ -262,12 +221,14 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
           <span id={labelId}>Sound</span>
           <Switch aria-labelledby={labelId} checked={sound.on} onCheckedChange={(on) => sound.onChange(on, sound.volume)} size="sm" />
         </div>
-        <div className={clsx("bb-vol", styles.volume)}>
-          <span>Volume</span>
-          {/* The kit has no slider; the board's native range, which kit.css tints. */}
-          <FieldBoxInput aria-label="Volume" max={100} min={0} onChange={(event) => sound.onChange(sound.on, Number(event.target.value))} step={5} type="range" value={sound.volume} />
-          <span className="num">{sound.volume}%</span>
-        </div>
+        {sound.volume === undefined ? null : (
+          <div className={clsx("bb-vol", styles.volume)}>
+            <span>Volume</span>
+            {/* The kit has no slider; the board's native range, which kit.css tints. */}
+            <FieldBoxInput aria-label="Volume" max={100} min={0} onChange={(event) => sound.onChange(sound.on, Number(event.target.value))} step={5} type="range" value={sound.volume} />
+            <span className="num">{sound.volume}%</span>
+          </div>
+        )}
       </KitPopoverPopup>
     </KitPopover>
   );

@@ -1,0 +1,8 @@
+/* The board's `div style="position: relative"` around the dock: the portfolio sheet rises from its top left corner. */
+.host { position: relative; }
+/*
+ * The board's Buy here is `k-qbuy ct-bolt pf-qb` (36 px tall, the bolt's own 12 px padding); the
+ * kit's QuickBuy without an amount renders the Posts button (`hp-qb`, 16 px padding), so its padding
+ * is set back. Gone once QuickBuy takes a class.
+ */
+.actions.actions :global(.k-qbuy.ct-bolt) { height: 36px; padding: 0 12px; }

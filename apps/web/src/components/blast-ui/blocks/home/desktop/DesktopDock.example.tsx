@@ -4,7 +4,7 @@ import { DEFAULT_HOTKEYS } from "./hotkeys.ts";
 
 const examples: KitExample[] = [
   {
-    // The board's first frame: three coins and +4, 2 SUI a tap, paying with SUI, sound on.
+    // The board's first frame: the total and today's change, 2 SUI a tap, paying with SUI, sound on.
     id: "desktop-dock",
     title: "Dock (board)",
     frame: "desktop",
@@ -50,26 +50,32 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-dock-live",
-    title: "Dock, live moves (AUG changes every 2 s and flashes)",
+    title: "Dock, live day (today's change moves every 2 s and flashes)",
     frame: "desktop",
     height: 80,
     render: () => <DockExample live />,
   },
   {
-    id: "desktop-dock-few",
-    title: "Dock, two coins and a down move (no +N)",
+    // The board after P: the sheet rises from the dock, Close focused.
+    id: "desktop-dock-portfolio",
+    title: "Dock, portfolio sheet open (Sell and a one-tap Buy per coin)",
     frame: "desktop",
-    height: 80,
+    height: 900,
+    render: () => <DockExample sheet />,
+  },
+  {
+    id: "desktop-dock-portfolio-one",
+    title: "Dock, one coin, a down day",
+    frame: "desktop",
+    height: 900,
     render: () => (
-      <DockExample holdings={[
-        { symbol: "AUG", tone: "warn", change: { text: "+42.6%", dir: "up" }, href: "#aug" },
-        { symbol: "MOSS", tone: "violet", change: { text: "−8.4%", dir: "down" }, href: "#moss" },
-      ]} />
+      <DockExample held={[{ symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down", marketCap: "$29K" }]}
+        sheet today={{ amount: "$36.40", dir: "down" }} total="$412.98" />
     ),
   },
   {
     id: "desktop-dock-signed-out",
-    title: "Dock, signed out (no coins; the pay switch names the coins)",
+    title: "Dock, signed out (no portfolio; the pay switch names the coins)",
     frame: "desktop",
     height: 80,
     render: () => <DockExample signedOut />,

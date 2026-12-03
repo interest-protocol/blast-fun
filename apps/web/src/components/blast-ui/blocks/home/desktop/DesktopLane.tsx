@@ -2,7 +2,7 @@
 
 import { Children, useId, type ReactNode } from "react";
 
-import { Checkbox } from "../../../Checkbox.tsx";
+import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -39,7 +39,7 @@ export type DesktopLaneFilter = Readonly<{
   knownDev?: boolean;
 }>;
 
-type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
+export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
 type FilterGroup = Readonly<{ field: ChipField; label: string; options: readonly (readonly [number, string])[] }> | "marketCap";
 
 /** Each lane filters on what it is for, in the board's order. */
@@ -87,6 +87,10 @@ export type DesktopLaneProps = Readonly<{
   arrival?: number;
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
+  /** Filter rows the screen cannot apply: left out of the popover. */
+  hidden?: readonly ChipField[];
+  /** The line over an empty lane with no filter on (the board's words by default). */
+  empty?: string;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
 }>;
@@ -95,7 +99,7 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   return (
@@ -110,13 +114,13 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
               </IconButton>
             } />
             <KitPopoverPopup className="lane-pop">
-              <LaneFilters filter={filter} lane={lane} on={on} onChange={onFilterChange} />
+              <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
             </KitPopoverPopup>
           </KitPopover>
         </div>
       </div>
       {empty && !loading ? (
-        <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : "No verified coins here yet."}</p>
+        <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
       ) : null}
       {children}
       {loading ? <SpinnerRow label={`Loading ${title}`} /> : null}
@@ -129,17 +133,17 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; on: boolean; onChange: (next: DesktopLaneFilter) => void }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: (next: DesktopLaneFilter) => void }>;
 
 /** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
-function LaneFilters({ lane, filter, on, onChange }: LaneFiltersProps) {
+function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   const id = useId();
   const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }));
   const [minHint, maxHint] = MARKET_CAP_HINT[lane];
   return (
     <>
       <KitPopoverTitle>Filters</KitPopoverTitle>
-      {GROUPS[lane].map((group) => {
+      {GROUPS[lane].filter((group) => group === "marketCap" || !hidden.includes(group.field)).map((group) => {
         if (group === "marketCap") {
           return (
             <div className="lane-fg" key="mc">
@@ -176,10 +180,7 @@ function LaneFilters({ lane, filter, on, onChange }: LaneFiltersProps) {
         );
       })}
       {lane === "new" ? (
-        <label className="lane-ck">
-          <Checkbox checked={filter.knownDev ?? false} onChange={(event) => set({ knownDev: event.target.checked })} />
-          <span>Known dev</span>
-        </label>
+        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>
