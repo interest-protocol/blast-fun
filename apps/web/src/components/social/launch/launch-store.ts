@@ -200,6 +200,12 @@ export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   launchStore.set({ amountsFor: quoteType, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
+/** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
+export function typeLaunchField(path: string, change: (draft: LaunchDraft) => LaunchDraft): void {
+  launchStore.edit(change);
+  if (DEFAULT_PATHS.includes(path) && state.amountsFor !== null) launchStore.set({ amountsFor: null });
+}
+
 /**
  * Fills the waiting default amounts from one price snapshot, unless the
  * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so

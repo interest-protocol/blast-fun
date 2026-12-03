@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -62,6 +62,11 @@ test("defaults never fill while loading, nor over what the creator typed", () =>
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   assert.deepEqual(amounts(), [0, 6_000]);
   assert.equal(launchStore.get().amountsFor, null);
+
+  launchStore.reset(fresh());
+  typeLaunchField("virtual_quote", (draft) => ({ ...draft, virtual_quote: 0 }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [0, 0], "typing 0 or clearing a field keeps the default away");
 });
 
 test("switching coin empties the old coin's amounts and first buy, then fills the new coin's and saves them", () => {

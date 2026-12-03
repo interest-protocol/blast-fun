@@ -42,7 +42,7 @@ import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCove
 import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
-import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
 import { compact, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
@@ -83,7 +83,7 @@ function Field(props: Readonly<{ form: Form; path: string; type: FieldType; labe
       label={props.label}
       maxLength={props.maxLength}
       onLeave={(left) => launchStore.touch(left)}
-      onValue={(value) => launchStore.edit((draft) => setPath(draft, path, normalize && typeof value === "string" ? normalize(value) : value))}
+      onValue={(value) => typeLaunchField(path, (draft) => setPath(draft, path, normalize && typeof value === "string" ? normalize(value) : value))}
       path={path}
       placeholder={props.placeholder}
       pre={props.pre}
