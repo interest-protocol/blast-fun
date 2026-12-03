@@ -258,6 +258,14 @@ test("desktop: Following asks a signed-out visitor to sign in", async (t) => {
   await panel.getByRole("button", { name: "Sign in" }).waitFor();
 });
 
+test("desktop: Following lists the coins the people you follow traded", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.page.getByRole("tab", { name: "Following" }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Following" });
+  for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name: new RegExp(`^${name}, `) }).waitFor({ timeout: 15_000 });
+});
+
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();

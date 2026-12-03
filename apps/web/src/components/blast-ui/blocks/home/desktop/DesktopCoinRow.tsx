@@ -11,7 +11,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
-import { popView, quickBuyLabel, richRowLabel, type DesktopCoin, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuySetting, type TradePop } from "./coin.ts";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -36,7 +36,9 @@ export type DesktopCoinRowProps = Readonly<{
 /**
  * A desktop Home lane row. New and Graduating draw the rich row (`k-row lr2`): one stretched
  * link to the coin, the ringed tile, ticker, copy, verified and HOT, price, age and links, and
- * the live market cap and change. Graduated draws the line row with its day chart and chevron.
+ * the live market cap and change. Graduated draws the line row with its day chart and chevron;
+ * both links say one label (name, ticker, price, market cap, change, age); the line row keeps the
+ * board's hidden text so its markup matches the board.
  * The quick buy floats in on hover or keyboard focus (kit.css).
  */
 export function DesktopCoinRow({ coin, lane, quickBuy, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
@@ -75,7 +77,7 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{ showAge: boolean }>) {
   return (
     <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-label={richRowLabel(coin, showAge)} className="lr2-lnk" href={coin.href} />
+      <Link aria-label={rowLabel(coin, showAge)} className="lr2-lnk" href={coin.href} />
       <TileRing form="desktop" progress={coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className="lr2-l1">
@@ -100,7 +102,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
 
 function LineRow({ coin, before, tick, arrived }: RowProps) {
   return (
-    <Link className={clsx("k-row", arrived)} href={coin.href}>
+    <Link aria-label={rowLabel(coin, true)} className={clsx("k-row", arrived)} href={coin.href}>
       <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className="k-row-title k-name">

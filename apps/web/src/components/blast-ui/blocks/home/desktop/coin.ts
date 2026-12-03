@@ -65,8 +65,8 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 
-/** The rich row link's spoken summary, in the board's order. */
-export function richRowLabel(coin: DesktopCoin, showAge: boolean): string {
+/** A lane row link's spoken summary (rich or line row), in the board's order. */
+export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   const parts = [coin.name, coin.symbol];
   if (coin.priceUsd) {
     const price = priceParts(coin.priceUsd);
