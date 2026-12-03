@@ -340,6 +340,40 @@ test("a rejected trade releases the busy controls and asks the person to check t
   }
 });
 
+test("a declined signature keeps its line and lets the same amount be pressed again", async () => {
+  const inCoin = FIXTURE_COINS[1]!;
+  const outCoin = FIXTURE_COINS[0]!;
+  const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  let calls = 0;
+  try {
+    await act(async () => root.render(withQueryClient(client,
+      <SwapForm
+        active
+        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+        onField={() => undefined} detail={false} onDetail={() => undefined}
+        onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
+        trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { calls += 1; return { status: "failed", code: "rejected", message: "You didn’t confirm it. Nothing was sent." }; } }}
+      />,
+    )));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
+    const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+    await pressTrade(button, client);
+    assert.equal(calls, 1);
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /You didn’t confirm it/);
+    assert.equal(button.disabled, false, "nothing was sent, so the button stays on");
+    await pressTrade(button, client);
+    assert.equal(calls, 2, "a second press asks the wallet again");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  }
+});
+
 test("the estimate stays on past the server quote's expiry; a press whose sealed quote already lapsed never trades", async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;

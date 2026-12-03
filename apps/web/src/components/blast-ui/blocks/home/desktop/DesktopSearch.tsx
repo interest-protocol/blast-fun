@@ -47,8 +47,9 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
       input.current?.focus();
       onOpenChange(true);
     };
-    document.addEventListener("keydown", jump);
-    return () => document.removeEventListener("keydown", jump);
+    // Capture: the field claims its key before the shell's "/" (which opens the app's search sheet) sees it.
+    document.addEventListener("keydown", jump, true);
+    return () => document.removeEventListener("keydown", jump, true);
   }, [hotkey, onOpenChange]);
 
   useEffect(() => {

@@ -21,7 +21,6 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SwapDialog, type SwapDialogView, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -33,7 +32,7 @@ import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useSwapFormControls } from "../../coins/SwapForm.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context.tsx";
-import { useSocialViewer } from "../../SignInGate.tsx";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, choosePair, COUNT_SECONDS, DONE_CLOSE_MS, focusKey, OPEN_AMOUNT, openingPair, payBalance, pickerView, portfolioCoinViews, PRESETS,
@@ -59,15 +58,15 @@ export type SwapHostProps = Readonly<{
  */
 export function useSwap() {
   const viewer = useSocialViewer();
-  const run = useShellActions();
+  const signIn = useOpenSignIn();
   const [request, setRequest] = useState<SwapRequest | null>(null);
   const open = useCallback((what: SwapOpen = {}) => {
     if (!viewer.signedIn) {
-      run("openSignIn");
+      signIn();
       return;
     }
     setRequest({ ...what, id: Date.now() });
-  }, [viewer.signedIn, run]);
+  }, [viewer.signedIn, signIn]);
   const onClose = useCallback(() => setRequest(null), []);
   return { open, host: { request, onClose } } as const;
 }

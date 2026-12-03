@@ -1,12 +1,12 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
+import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
@@ -95,19 +95,10 @@ export function DesktopTrending({ label, timeframe, other, chartLabel, liquidity
 }
 
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
-  const on = sort?.key === head.key;
-  const way = on ? (sort.asc ? ", lowest first" : ", highest first") : "";
+  const on = sort?.key === head.key ? sort : null;
   return (
-    <span aria-sort={on ? (sort.asc ? "ascending" : "descending") : "none"} className={`tr-h${head.cls}`} role="columnheader">
-      {/* No kit piece draws the board's header sort (`ct-sort`); Base UI's button carries kit.css's class. */}
-      <Button aria-label={`Sort by ${head.spoken ?? head.label.toLowerCase()}${way}`} aria-pressed={on} className="ct-sort" onClick={() => onSort(head.key)}>
-        <span>{head.label}</span>
-        {on ? (
-          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
-            <path d={sort.asc ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"} />
-          </svg>
-        ) : null}
-      </Button>
+    <span aria-sort={on ? (on.asc ? "ascending" : "descending") : "none"} className={`tr-h${head.cls}`} role="columnheader">
+      <SortButton label={head.label} onSort={() => onSort(head.key)} sort={on ? (on.asc ? "asc" : "desc") : null} spoken={head.spoken} />
     </span>
   );
 }

@@ -13,7 +13,6 @@ import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import type { CoinSheetTrading, TradeAsk, TradeOutcome } from "../../coins/SwapForm.tsx";
@@ -21,7 +20,7 @@ import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
-import { useSocialViewer } from "../../SignInGate.tsx";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
 
@@ -32,7 +31,7 @@ export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: Wall
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SocialTransferFee }> {
   const viewer = useSocialViewer();
-  const run = useShellActions();
+  const signIn = useOpenSignIn();
   const tradeKit = useTradeKit();
   const queries = useAppQueryClient();
   const accountId = viewer.signedIn ? walletIdentityScope(viewer) : null;
@@ -72,9 +71,7 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     sessionPending: !!viewer.sessionPending || (viewer.signedIn && active && !ready),
     walletAddress: viewer.signedIn && wallet ? wallet.address : null,
     balanceKnown: wallet !== null,
-    onSignIn: () => {
-      run("openSignIn");
-    },
+    onSignIn: signIn,
     requestQuote,
     findRoute: findBrowserRoute,
     listCoins,
