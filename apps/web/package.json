@@ -10,6 +10,7 @@
     "dev": "next dev",
     "generate:site-theme-colors": "node scripts/generate-site-theme-colors.mjs",
     "generate:relay-routes": "node --no-warnings --experimental-strip-types scripts/generate-relay-routes.ts",
+    "generate:ui-catalog": "node scripts/generate-ui-catalog.mjs",
     "doctor:react": "npx --yes react-doctor@0.9.17 . --verbose --scope full --no-parallel --blocking warning",
     "doctor:react:diff": "npx --yes react-doctor@0.9.17 . --verbose --scope changed --base origin/main --include-untracked --no-parallel --blocking warning",
     "launchpad:moderate": "node --no-warnings --experimental-strip-types scripts/launchpad-moderation.ts",
