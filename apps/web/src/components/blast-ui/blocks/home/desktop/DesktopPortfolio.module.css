@@ -6,3 +6,5 @@
  * is set back. Gone once QuickBuy takes a class.
  */
 .actions.actions :global(.k-qbuy.ct-bolt) { height: 36px; padding: 0 12px; }
+/* The sheet's loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
+.state { min-height: 60px; display: flex; align-items: center; justify-content: center; padding: 8px 16px; }

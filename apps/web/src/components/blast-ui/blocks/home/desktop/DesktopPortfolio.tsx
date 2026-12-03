@@ -2,14 +2,16 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
+import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { PortfolioSell, type PortfolioSellPct, type PortfolioSellView } from "../portfolio/PortfolioSell.tsx";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -20,6 +22,8 @@ export type DesktopMove = Readonly<{
   dir: DeltaDir;
   /** The update count; its parity replays the flash. 0 or absent: no flash. */
   tick?: number;
+  /** Which way the last update went (the flash's colour); `dir` when absent. */
+  fx?: DeltaDir;
 }>;
 
 /** One coin you hold, for the portfolio sheet. Every figure is already formatted. */
@@ -42,6 +46,8 @@ export type DesktopPortfolioCoin = Readonly<{
   gain: (DesktopMove & Readonly<{ pct: string }>) | null;
   /** The one-tap buy: "Quick buy 2 SUI of Stone Cut", in flight, or not possible (no amount, no funds). */
   buy: Readonly<{ label: string; busy?: boolean; disabled?: boolean }>;
+  /** Its sell row, while open (Sell pressed). */
+  selling?: PortfolioSellView | null;
 }>;
 
 export type DesktopPortfolioProps = Readonly<{
@@ -51,14 +57,19 @@ export type DesktopPortfolioProps = Readonly<{
   today: DesktopMove | null;
   /** The key that opens the sheet ("P"). */
   hotkey: string;
-  /** Your coins, biggest first; null while they load. */
+  /** Your coins, biggest first; null while they load (one loading row), empty for the empty line. */
   coins: readonly DesktopPortfolioCoin[] | null;
   profileHref: string;
   onDeposit: () => void;
   onWithdraw: () => void;
   onBridge: () => void;
+  /** Sell pressed: opens that coin's sell row, or closes it when open. */
   onSell: (key: string) => void;
   onBuy: (key: string) => void;
+  /** A preset picked in the open sell row. */
+  onSellPct?: (key: string, pct: PortfolioSellPct) => void;
+  /** "Sell $X" pressed. */
+  onSellGo?: (key: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
@@ -68,7 +79,8 @@ function sign(dir: DeltaDir): string {
 }
 
 function flash(move: DesktopMove): string {
-  return move.tick && move.dir !== "flat" ? `${move.dir}-${move.tick % 2 ? "a" : "b"}` : "";
+  const dir = move.fx ?? move.dir;
+  return move.tick && dir !== "flat" ? `${dir}-${move.tick % 2 ? "a" : "b"}` : "";
 }
 
 /** "$14,251.95" → ["$14,251", ".95"]: the board shows the cents small. */
@@ -93,7 +105,15 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   if (!portfolio) return <div className={styles.host}>{children(null)}</div>;
   const shown = portfolio.open ?? own;
-  const setOpen = (open: boolean) => {
+  const selling = portfolio.coins?.find((coin) => coin.selling);
+  const setOpen = (open: boolean, details?: Dialog.Root.ChangeEventDetails) => {
+    // Escape closes an open sell row first, then the sheet (the board's order).
+    if (!open && details?.reason === "escape-key" && selling) {
+      details.cancel();
+      portfolio.onSell(selling.key);
+      document.querySelector<HTMLElement>(`#pf-sheet [data-pt="${CSS.escape(selling.symbol)}"] .pf-sb`)?.focus();
+      return;
+    }
     setOwn(open);
     portfolio.onOpenChange?.(open);
   };
@@ -170,17 +190,32 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
       </div>
       <div aria-hidden="true" className="pf-th"><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
       <ul aria-label="Your coins" className="pf-list">
-        {(coins ?? []).map((coin) => <Row coin={coin} key={coin.key} onBuy={portfolio.onBuy} onSell={portfolio.onSell} />)}
+        {coins === null ? (
+          <li className={`pf-r ${styles.state}`} role="status">
+            <Spinner />
+            <span className="vh">Loading your coins</span>
+          </li>
+        ) : coins.length === 0 ? (
+          <li className={`pf-r k-row-sub ${styles.state}`}>No coins yet. Your first buy lands here.</li>
+        ) : coins.map((coin) => <Row coin={coin} key={coin.key} portfolio={portfolio} />)}
       </ul>
     </Dialog.Popup>
   );
 }
 
-function Row({ coin, onSell, onBuy }: Readonly<{ coin: DesktopPortfolioCoin; onSell: (key: string) => void; onBuy: (key: string) => void }>) {
-  const { gain } = coin;
+function Row({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps }>) {
+  const { gain, selling } = coin;
+  const { onSell, onBuy } = portfolio;
   const said = gain ? `, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}` : "";
+  const sell = useRef<HTMLButtonElement>(null);
+  const wasBusy = useRef(false);
+  // A sale that ends closes the row; focus goes back to its Sell, as the board's does.
+  useEffect(() => {
+    if (wasBusy.current && !selling?.busy) sell.current?.focus();
+    wasBusy.current = selling?.busy ?? false;
+  }, [selling?.busy]);
   return (
-    <li className="pf-r" data-pt={coin.symbol}>
+    <li className="pf-r" data-pt={coin.symbol} data-sell={selling ? "true" : "false"}>
       <div className="pf-row">
         <Link aria-label={`${coin.name}, worth ${coin.value}${said}. Open coin`} className="pf-c" href={coin.href}>
           <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
@@ -197,13 +232,16 @@ function Row({ coin, onSell, onBuy }: Readonly<{ coin: DesktopPortfolioCoin; onS
           {gain ? <><b>{sign(gain.dir)}{gain.amount}</b><span>{gain.pct}</span></> : null}
         </span>
         <span className={`pf-a ${styles.actions}`}>
-          <KitButton aria-label={`Sell ${coin.name}`} className="pf-sb" onClick={() => onSell(coin.key)} size="xs" variant="line">Sell</KitButton>
+          <KitButton aria-expanded={Boolean(selling)} aria-label={`Sell ${coin.name}`} className="pf-sb" onClick={() => onSell(coin.key)} ref={sell} size="xs" variant="line">Sell</KitButton>
           <QuickBuy busy={coin.buy.busy} disabled={coin.buy.disabled} form="desktop" label={coin.buy.label}
             onClick={() => {
               if (!coin.buy.busy) onBuy(coin.key);
             }} />
         </span>
       </div>
+      {selling ? (
+        <PortfolioSell name={coin.name} onGo={() => portfolio.onSellGo?.(coin.key)} onPct={(pct) => portfolio.onSellPct?.(coin.key, pct)} sell={selling} />
+      ) : null}
     </li>
   );
 }
