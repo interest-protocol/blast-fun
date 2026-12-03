@@ -1,0 +1,19 @@
+/*
+ * The phone board's lane: a 16 px gutter (inline there) and rows inside a horizontal pager that
+ * scrolls, so the browser draws their text on its own layer with greyscale smoothing. The layer
+ * hint gives the example the same text rendering.
+ */
+.lane {
+  padding: 8px 16px;
+  will-change: transform;
+}
+
+/* A plain strip to lay pieces side by side. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  will-change: transform;
+}
