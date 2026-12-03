@@ -12,7 +12,7 @@ const examples: KitExample[] = [
     render: () => (
       <KitDialog defaultOpen>
         <KitDialogPopup className={styles.swap}>
-          <KitDialogHeader className={styles.swapHead} title={<span className="sc-interp">Swap</span>} />
+          <KitDialogHeader className={styles.swapHead} title="Swap" />
         </KitDialogPopup>
       </KitDialog>
     ),
@@ -26,7 +26,7 @@ const examples: KitExample[] = [
     render: () => (
       <KitDialog defaultOpen>
         <KitDialogPopup className={styles.swap}>
-          <KitDialogHeader className={styles.swapHead} back={<KitDialogBack />} title={<span className="sc-interp">Pay with</span>} />
+          <KitDialogHeader className={styles.swapHead} back={<KitDialogBack />} title="Pay with" />
         </KitDialogPopup>
       </KitDialog>
     ),

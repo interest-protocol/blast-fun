@@ -13,7 +13,7 @@ const examples: KitExample[] = [
       <div className={styles.lane}>
         <KitTooltip
           defaultOpen
-          hotkey={<span className="sc-interp">S</span>}
+          hotkey="S"
           label="Swap"
         >
           <a aria-label="Swap" className={styles.trigger} href="#swap" />

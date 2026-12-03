@@ -8,7 +8,7 @@ function FilterSheet({ on }: Readonly<{ on: boolean }>) {
   return (
     <KitSheet defaultOpen>
       <KitSheetPopup>
-        <KitSheetHeader title={<span className="sc-interp">New filters</span>} />
+        <KitSheetHeader title="New filters" />
         <div className={styles.body}>
           <Checkbox defaultChecked={on}>Known dev</Checkbox>
         </div>

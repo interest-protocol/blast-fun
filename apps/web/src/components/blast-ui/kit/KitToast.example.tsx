@@ -16,10 +16,8 @@ const examples: KitExample[] = [
           text: (
             <>
               Bought{" "}
-              <KitToastStrong>
-                <span className="sc-interp">MOON</span>
-              </KitToastStrong>{" "}
-              for <span className="sc-interp">10 SUI</span>
+              <KitToastStrong>MOON</KitToastStrong>{" "}
+              for 10 SUI
             </>
           ),
           num: true,
@@ -41,11 +39,9 @@ const examples: KitExample[] = [
         content={{
           text: (
             <>
-              <span className="sc-interp">Bought</span>{" "}
-              <KitToastStrong>
-                <span className="sc-interp">MOON</span>
-              </KitToastStrong>{" "}
-              for <span className="sc-interp">2 SUI</span>
+              Bought{" "}
+              <KitToastStrong>MOON</KitToastStrong>{" "}
+              for 2 SUI
             </>
           ),
           num: true,

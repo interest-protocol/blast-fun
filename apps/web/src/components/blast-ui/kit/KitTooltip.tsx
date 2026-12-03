@@ -15,10 +15,7 @@ const HOVER_DELAY_MS = 300;
 type KitTooltipProps = Readonly<{
   /** One word: the board's tips name the place ("Home", "Swap"). */
   label: ReactNode;
-  /**
-   * The hotkey chip after the label. A string renders as is; pass a node to
-   * mirror the board's inner markup (e.g. `<span className="sc-interp">S</span>`).
-   */
+  /** The hotkey chip after the label ("S"). */
   hotkey?: ReactNode;
   /** The trigger. It must forward props and a ref to one element (a link or button). */
   children: ReactElement;
