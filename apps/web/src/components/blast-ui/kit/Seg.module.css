@@ -1,0 +1,54 @@
+/* The thumb's place and width: the kit reads --i and --n; the control sets
+ * them through data attributes so the server render carries no inline style.
+ * Doubled class to outrank the kit's own defaults on .k-seg. */
+.root {
+  display: contents;
+}
+
+.seg.seg[data-n="1"] {
+  --n: 1;
+}
+
+.seg.seg[data-n="2"] {
+  --n: 2;
+}
+
+.seg.seg[data-n="3"] {
+  --n: 3;
+}
+
+.seg.seg[data-n="4"] {
+  --n: 4;
+}
+
+.seg.seg[data-n="5"] {
+  --n: 5;
+}
+
+.seg.seg[data-n="6"] {
+  --n: 6;
+}
+
+.seg.seg[data-i="0"] {
+  --i: 0;
+}
+
+.seg.seg[data-i="1"] {
+  --i: 1;
+}
+
+.seg.seg[data-i="2"] {
+  --i: 2;
+}
+
+.seg.seg[data-i="3"] {
+  --i: 3;
+}
+
+.seg.seg[data-i="4"] {
+  --i: 4;
+}
+
+.seg.seg[data-i="5"] {
+  --i: 5;
+}

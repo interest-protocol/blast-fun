@@ -1,0 +1,225 @@
+"use client";
+
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import { Tabs } from "@base-ui/react/tabs";
+import clsx from "clsx";
+import { useState, type ReactNode } from "react";
+
+import { KeyChip } from "./KeyChip.tsx";
+import styles from "./Seg.module.css";
+
+type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
+
+type SegLook = {
+  /** `sm` 28 px tall segments (toolbars), `md` 34 (the default), `lg` 40. */
+  size?: "sm" | "md" | "lg";
+  /** `.fit`: each segment as wide as its content instead of an equal share of the row. */
+  fit?: boolean;
+  /** `.float`: a glass bar of its own, floating over content. */
+  float?: boolean;
+  /** `.in-glass`: a darker well, for a control sitting on a glass bar. */
+  inGlass?: boolean;
+  /** Layout only (flex basis, margins). */
+  className?: string;
+};
+
+export type SegItem<V extends string> = Readonly<{
+  value: V;
+  /** What the segment shows. A radio segment renders it as given; a tab wraps it in `.k-label` so it can ellipsize. */
+  label: ReactNode;
+  /** A leading icon from `kit/icons.tsx`, or a coin image. */
+  icon?: ReactNode;
+  /** The name when the label alone is not enough ("1 hour" for "1h", a coin balance). */
+  "aria-label"?: string;
+  /** A tab's desktop hotkey chip; its shortcut also goes on the tab as `aria-keyshortcuts`. */
+  hotkey?: string;
+  /** Tabs only: the pink dot of a list with something new in it (read out as ", new"). */
+  dot?: boolean;
+  /** Extra classes on the segment (`num` for figures). */
+  className?: string;
+  disabled?: boolean;
+}>;
+
+type Selection<V extends string> = {
+  items: readonly SegItem<V>[];
+  /** Controlled selection. */
+  value?: V;
+  /** Uncontrolled first selection; the first item when left out. */
+  defaultValue?: V;
+  onValueChange?: (value: V) => void;
+};
+
+/**
+ * Holds the selection so the thumb can sit under it: the kit slides
+ * `.k-thumb` by `--i` and sizes it by `--n`, which the module sets from
+ * `data-i` and `data-n` (no inline style, so the server render needs none).
+ */
+function useSelection<V extends string>({
+  items,
+  value,
+  defaultValue,
+  onValueChange,
+}: Selection<V>) {
+  const [own, setOwn] = useState<V | undefined>(
+    defaultValue ?? items[0]?.value,
+  );
+  const current = value ?? own;
+  const index = Math.max(
+    0,
+    items.findIndex((item) => item.value === current),
+  );
+  const select = (next: V) => {
+    if (value === undefined) setOwn(next);
+    onValueChange?.(next);
+  };
+  return { current, index, select };
+}
+
+function segClasses({
+  size = "md",
+  fit = false,
+  float = false,
+  inGlass = false,
+  className,
+}: SegLook) {
+  return clsx(
+    "k-seg",
+    styles.seg,
+    size !== "md" && size,
+    fit && "fit",
+    float && "float",
+    inGlass && "in-glass",
+    className,
+  );
+}
+
+export type SegProps<V extends string> = SegLook &
+  Selection<V> &
+  AccessibleName & {
+    /** A hotkey chip for the whole control, floating above it (or `below`) on hover or keyboard focus. */
+    hotkey?: Readonly<{ key: string; placement?: "above" | "below" }>;
+    "aria-keyshortcuts"?: string;
+    disabled?: boolean;
+  };
+
+/**
+ * The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a
+ * few options that changes what a view shows (List or Grid, a timeframe, a
+ * coin to pay with). Base UI gives the radio semantics and arrow keys.
+ */
+export function Seg<V extends string>({
+  items,
+  value,
+  defaultValue,
+  onValueChange,
+  hotkey,
+  size,
+  fit,
+  float,
+  inGlass,
+  className,
+  ...props
+}: SegProps<V>) {
+  const { current, index, select } = useSelection({
+    items,
+    value,
+    defaultValue,
+    onValueChange,
+  });
+  return (
+    <RadioGroup
+      {...props}
+      className={segClasses({ size, fit, float, inGlass, className })}
+      data-i={index}
+      data-n={items.length}
+      onValueChange={(next) => select(next as V)}
+      value={current}
+    >
+      <span aria-hidden="true" className="k-thumb" />
+      {hotkey ? (
+        <KeyChip placement={hotkey.placement ?? "above"}>{hotkey.key}</KeyChip>
+      ) : null}
+      {items.map((item) => (
+        <Radio.Root
+          aria-label={item["aria-label"]}
+          className={item.className}
+          disabled={item.disabled}
+          key={item.value}
+          nativeButton
+          render={<button type="button" />}
+          value={item.value}
+        >
+          {item.icon}
+          {item.label}
+        </Radio.Root>
+      ))}
+    </RadioGroup>
+  );
+}
+
+export type SegTabsProps<V extends string> = SegLook &
+  Selection<V> &
+  AccessibleName;
+
+/**
+ * The board's tab row (`.k-seg` with `role="tablist"`): switches between
+ * lists of the same page (New, Graduating, Graduated). Base UI gives the tab
+ * semantics, arrow keys and roving focus.
+ */
+export function SegTabs<V extends string>({
+  items,
+  value,
+  defaultValue,
+  onValueChange,
+  size,
+  fit,
+  float,
+  inGlass,
+  className,
+  ...props
+}: SegTabsProps<V>) {
+  const { current, index, select } = useSelection({
+    items,
+    value,
+    defaultValue,
+    onValueChange,
+  });
+  return (
+    <Tabs.Root
+      className={styles.root}
+      onValueChange={(next) => select(next as V)}
+      value={current}
+    >
+      <Tabs.List
+        {...props}
+        activateOnFocus
+        className={segClasses({ size, fit, float, inGlass, className })}
+        data-i={index}
+        data-n={items.length}
+      >
+        <span aria-hidden="true" className="k-thumb" />
+        {items.map((item) => (
+          <Tabs.Tab
+            aria-keyshortcuts={item.hotkey}
+            aria-label={item["aria-label"]}
+            className={item.className}
+            disabled={item.disabled}
+            key={item.value}
+            value={item.value}
+          >
+            {item.icon}
+            <span className="k-label">{item.label}</span>
+            {item.dot ? (
+              <>
+                <span aria-hidden="true" className="tdot" />
+                <span className="vh">, new</span>
+              </>
+            ) : null}
+            {item.hotkey ? <KeyChip>{item.hotkey}</KeyChip> : null}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+    </Tabs.Root>
+  );
+}
