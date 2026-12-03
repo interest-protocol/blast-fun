@@ -7,5 +7,5 @@
   display: block;
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--rd-m, 8px);
 }

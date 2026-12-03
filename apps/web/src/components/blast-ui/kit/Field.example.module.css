@@ -8,7 +8,7 @@
   max-width: 320px;
   margin: 16px;
   padding: 16px;
-  border-radius: 20px;
+  border-radius: var(--rd-l, 12px);
 }
 
 /* The filter popover's Min and Max, side by side. */
