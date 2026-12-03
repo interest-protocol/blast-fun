@@ -34,3 +34,11 @@ export function featuredSnapshots(coins: readonly HomeCoin[], checkpoint: number
   });
 }
 
+
+/** Coins shown side by side on a wide bar; more than this rotate a pair at a time (Jose, 2026-12-03). */
+export const FEATURED_PER_VIEW = 2;
+
+/** The wide bar's pages: the coins in order, two to a page, the last page holding what is left. */
+export function featuredPages<T>(items: readonly T[]): readonly (readonly T[])[] {
+  return Array.from({ length: Math.ceil(items.length / FEATURED_PER_VIEW) }, (_, index) => items.slice(index * FEATURED_PER_VIEW, (index + 1) * FEATURED_PER_VIEW));
+}

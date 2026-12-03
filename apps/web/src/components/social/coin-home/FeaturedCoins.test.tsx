@@ -8,7 +8,7 @@ import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsB
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { FeaturedCoins } from "./FeaturedCoins";
-import { featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredPages, featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
@@ -162,4 +162,11 @@ test("a featured coin on the list below takes the list's read, so both show the 
   host.remove();
   client.clear();
   live.restore();
+});
+
+test("past two coins, the wide bar rotates pairs and a lone last coin gets a page of its own", () => {
+  assert.deepEqual(featuredPages(["a", "b"]), [["a", "b"]]);
+  assert.deepEqual(featuredPages(["a", "b", "c"]), [["a", "b"], ["c"]]);
+  assert.deepEqual(featuredPages(["a", "b", "c", "d"]), [["a", "b"], ["c", "d"]]);
+  assert.deepEqual(featuredPages([]), []);
 });

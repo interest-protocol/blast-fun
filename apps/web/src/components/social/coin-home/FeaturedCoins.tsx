@@ -18,7 +18,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsPage, type HomeQuery } from "@blast/core/web/contracts/home.ts";
 
 import { PresaleMark } from "../post/PostMedia";
-import { featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredPages, featuredSnapshots, FEATURED_PER_VIEW, HOME_FEATURED_COINS } from "./featured-coins";
 import styles from "./FeaturedCoins.module.css";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { changeText, homeBuyRoute, homeCoinHref, homeCoinKey, marketVolume } from "./home-model";
@@ -53,14 +53,8 @@ function useListPage(query: HomeQuery | undefined): HomeCoinsPage | undefined {
   return useSyncExternalStore(subscribe, read, () => undefined);
 }
 
-/** Coins shown side by side on a wide bar; more than this rotate a pair at a time (Jose, 2026-12-03). */
-const PER_VIEW = 2;
-
 function pairs(cards: readonly ReactElement[]): readonly ReactElement[] {
-  return Array.from({ length: Math.ceil(cards.length / PER_VIEW) }, (_, index) => {
-    const page = cards.slice(index * PER_VIEW, (index + 1) * PER_VIEW);
-    return <div className={styles.row} key={page.map((card) => card.key).join("+")}>{page}</div>;
-  });
+  return featuredPages(cards).map((page) => <div className={styles.row} key={page.map((card) => card.key).join("+")}>{page}</div>);
 }
 
 /**
@@ -99,7 +93,7 @@ export function FeaturedCoins({ listQuery, nowMs, trading }: Readonly<{ listQuer
   return (
     <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={unread ? "pending" : "settled"}>
       {failed ? <EmptyState action={<Button onClick={() => void read.refetch()} size="sm">Retry</Button>} className={styles.failed} compact role="alert" title="Coins couldn’t load" /> : <>
-        <div className={styles.wide}>{count > PER_VIEW ? <FeaturedCarousel kind="coins">{pairs(cards)}</FeaturedCarousel> : <div className={styles.row}>{cards}</div>}</div>
+        <div className={styles.wide}>{count > FEATURED_PER_VIEW ? <FeaturedCarousel kind="coin pairs">{pairs(cards)}</FeaturedCarousel> : <div className={styles.row}>{cards}</div>}</div>
         <div className={styles.rotating}><FeaturedCarousel kind="coins">{cards}</FeaturedCarousel></div>
       </>}
     </section>
