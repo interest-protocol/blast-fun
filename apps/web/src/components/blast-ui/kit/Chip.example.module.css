@@ -1,0 +1,38 @@
+/* Desktop Trending's coin scope: chips in a row, 8 px apart. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Room around an example row. */
+.pad {
+  padding: 24px 16px;
+}
+
+/* A row as wide as its chips, as in a toolbar. */
+.fit {
+  display: flex;
+  padding: 24px 16px;
+}
+
+/* A chip row that wraps (Sort on the phone filter sheet). */
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A desktop lane filter's chips, 6 px apart. */
+.lane {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The phone filter sheet the sort chips sit on. */
+.sheet {
+  margin: 16px 8px;
+  padding: 20px;
+  border-radius: 34px;
+}
