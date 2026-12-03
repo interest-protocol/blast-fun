@@ -5,17 +5,25 @@
  *
  * - NameService/LookupName: `SUI_NAMES` (a SuiNS name typed in an address field); others NOT_FOUND.
  * - NameService/ReverseLookupName: NOT_FOUND (no wallet has a default name).
- * - StateService/GetBalance and ListOwnedObjects (coins): the viewer's wallet coins (`walletCoins`), one coin
- *   object each; any other owner or coin holds nothing. A withdrawal builds its transaction kind from these.
+ * - StateService/GetBalance and ListOwnedObjects (coins): the viewer's wallet coins (`walletCoins`, with what the
+ *   stub chain moved), one coin object each; USDC sits in the address balance (Sui's gasless transfer draws from
+ *   it). Any other owner or coin holds nothing. Trades and withdrawals build their transactions from these.
+ * - StateService/GetCoinInfo: SUI, USDC and board coins' metadata.
+ * - LedgerService/GetServiceInfo (the mainnet manifest's chain id), GetEpoch (epoch, gas price, system state),
+ *   GetObject and BatchGetObjects (the manifest's shared objects and each curve coin's `Launch`, chain.ts),
+ *   GetTransaction (what the chain executed, checkpointed).
+ * - TransactionExecutionService/SimulateTransaction (BCS bytes: the chain's dry run, with effects and the trade
+ *   event) and ExecuteTransaction (signed bytes: the chain lands them). Nothing reaches a real node.
  * Any other method answers UNIMPLEMENTED and is listed in `unanswered`, so a spec sees what its flow asked for.
  */
 import { createHash } from "node:crypto";
 
-import { normalizeStructTag, normalizeSuiAddress, toBase58 } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
+import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
 import type { StubLive } from "./route.ts";
-import { walletCoins } from "./trades.ts";
+import { heldAtoms, walletCoins } from "./trades.ts";
 
 /** SuiNS names the stub resolves: the name a person types, and the wallet it points at. */
 export const SUI_NAMES: Readonly<Record<string, string>> = {
@@ -33,7 +41,10 @@ const PROTO = new URL("../../../../node_modules/@mysten/sui/dist/grpc/proto/sui/
 type Message = { fromBinary(bytes: Uint8Array): any; toBinary(message: unknown): Uint8Array; create(value?: unknown): unknown };
 type Service = { typeName: string; methods: { name: string; I: Message; O: Message }[] };
 const services = new Map<string, Service>();
-for (const [file, name] of [["name_service.mjs", "NameService"], ["state_service.mjs", "StateService"]] as const) {
+for (const [file, name] of [
+  ["name_service.mjs", "NameService"], ["state_service.mjs", "StateService"], ["ledger_service.mjs", "LedgerService"],
+  ["transaction_execution_service.mjs", "TransactionExecutionService"],
+] as const) {
   const service = (await import(`${PROTO}${file}`))[name] as Service;
   services.set(service.typeName, service);
 }
@@ -47,6 +58,52 @@ class GrpcStatus extends Error {
 
 const sameType = (a: string, b: string) => normalizeStructTag(a) === normalizeStructTag(b);
 const digestOf = (seed: string) => toBase58(createHash("sha256").update(`digest:${seed}`).digest());
+const USDC_TYPE = normalizeStructTag("0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC");
+/** Coins held in the address balance rather than as coin objects. */
+const inAddressBalance = (coinType: string) => sameType(coinType, USDC_TYPE);
+
+/** An object as the gRPC `Object` message carries it. */
+const objectMessage = (o: NodeObject) => ({
+  objectId: o.objectId, version: o.version, digest: o.digest, owner: o.owner, objectType: o.objectType,
+  contents: { name: o.objectType, value: o.contents }, previousTransaction: digestOf(`previous:${o.objectId}`),
+});
+
+/** A transaction the chain ran, as the gRPC `ExecutedTransaction` message carries it. */
+function executedMessage(ran: Ran) {
+  const shared = (version: bigint) => ({ kind: 3, version });
+  return {
+    digest: ran.digest,
+    transaction: { bcs: { name: "TransactionData", value: ran.bytes }, digest: ran.digest, sender: ran.sender },
+    effects: {
+      status: ran.error
+        ? { success: false, error: { description: ran.error.description, ...(ran.error.abort ? {
+          command: BigInt(ran.error.abort.command), kind: 13,
+          errorDetails: { oneofKind: "abort", abort: { abortCode: BigInt(ran.error.abort.code), location: { package: MANIFEST.packages.launchpad.originalPackageId, module: ran.error.abort.module, functionName: ran.error.abort.functionName } } },
+        } : {}) } }
+        : { success: true },
+      epoch: EPOCH,
+      gasUsed: { computationCost: 1_000n, storageCost: 0n, storageRebate: 0n, nonRefundableStorageFee: 0n },
+      transactionDigest: ran.digest,
+      changedObjects: ran.changed.map((c) => ({
+        objectId: c.objectId, objectType: c.objectType, idOperation: 1,
+        inputState: 2, inputVersion: c.inputVersion, inputDigest: digestOf(`object:${c.objectId}:${c.inputVersion}`), inputOwner: shared(c.initialSharedVersion),
+        outputState: 2, outputVersion: c.outputVersion, outputDigest: digestOf(`object:${c.objectId}:${c.outputVersion}`), outputOwner: shared(c.initialSharedVersion),
+      })),
+      unchangedConsensusObjects: [],
+      dependencies: [],
+    },
+    events: { events: ran.events.map((e) => ({ ...e, contents: { name: e.eventType, value: e.contents } })) },
+    ...(ran.checkpoint === null ? {} : { checkpoint: ran.checkpoint }),
+    timestamp: { seconds: BigInt(Math.floor(ran.timestampMs / 1_000)), nanos: (ran.timestampMs % 1_000) * 1_000_000 },
+  };
+}
+
+/** The bytes of a request's `Transaction` (BCS only: the stub does not resolve unbuilt transactions). */
+function transactionBytes(input: { transaction?: { bcs?: { value?: Uint8Array } } }): Uint8Array {
+  const bytes = input.transaction?.bcs?.value;
+  if (!bytes?.length) throw new GrpcStatus(STATUS.UNIMPLEMENTED, "the e2e fullnode takes built transaction bytes only");
+  return bytes;
+}
 const idOf = (seed: string) => `0x${createHash("sha256").update(`coin:${seed}`).digest("hex")}`;
 
 /** The viewer's coins as the node holds them: type, total, and one coin object carrying it. */
@@ -54,6 +111,7 @@ function coinsOf(live: StubLive, owner: string) {
   if (!owner || normalizeSuiAddress(owner) !== VIEWER.address) return [];
   return walletCoins(live.board).map((coin) => ({ coinType: coin.coin_type, atoms: BigInt(coin.atoms) }));
 }
+const balanceOf = (live: StubLive) => (owner: string, coinType: string) => heldAtoms(live.board, owner, coinType);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- requests are the SDK's decoded messages
 type Handler = (input: any, live: StubLive) => unknown;
@@ -71,12 +129,13 @@ const handlers: Record<string, Handler> = {
   "sui.rpc.v2.StateService/GetBalance"(input: { owner?: string; coinType?: string }, live) {
     const coin = coinsOf(live, input.owner ?? "").find((c) => sameType(c.coinType, input.coinType ?? ""));
     const atoms = coin?.atoms ?? 0n;
-    return { balance: { coinType: input.coinType, balance: atoms, coinBalance: atoms, addressBalance: 0n } };
+    const address = inAddressBalance(input.coinType ?? "");
+    return { balance: { coinType: input.coinType, balance: atoms, coinBalance: address ? 0n : atoms, addressBalance: address ? atoms : 0n } };
   },
   "sui.rpc.v2.StateService/ListOwnedObjects"(input: { owner?: string; objectType?: string }, live) {
     const wanted = /^0x2::coin::Coin<(.+)>$/.exec(input.objectType ?? "")?.[1];
     if (!wanted) throw new GrpcStatus(STATUS.UNIMPLEMENTED, "the stub lists coins only");
-    const objects = coinsOf(live, input.owner ?? "").filter((c) => sameType(c.coinType, wanted)).map((c) => ({
+    const objects = coinsOf(live, input.owner ?? "").filter((c) => sameType(c.coinType, wanted) && c.atoms > 0n && !inAddressBalance(c.coinType)).map((c) => ({
       objectId: idOf(c.coinType),
       version: 1_000n,
       digest: digestOf(c.coinType),
@@ -85,6 +144,58 @@ const handlers: Record<string, Handler> = {
       balance: c.atoms,
     }));
     return { objects };
+  },
+  "sui.rpc.v2.StateService/GetCoinInfo"(input: { coinType?: string }, live) {
+    const type = input.coinType ?? "";
+    const known = sameType(type, SUI_TYPE) ? { decimals: 9, name: "Sui", symbol: "SUI" }
+      : sameType(type, USDC_TYPE) ? { decimals: 6, name: "USDC", symbol: "USDC" }
+      : [...live.board.coins.values()].filter((c) => sameType(c.coinType, type)).map((c) => ({ decimals: 9, name: c.name, symbol: c.symbol }))[0];
+    if (!known) throw new GrpcStatus(STATUS.NOT_FOUND, "coin not found");
+    return { coinType: type, metadata: { id: idOf(`metadata:${type}`), ...known, description: "", iconUrl: "" } };
+  },
+  "sui.rpc.v2.LedgerService/GetServiceInfo"() {
+    return { chainId: MANIFEST.chainIdentifier, chain: "mainnet", epoch: EPOCH, checkpointHeight: 250_000_000n };
+  },
+  "sui.rpc.v2.LedgerService/GetEpoch"() {
+    const startMs = BigInt(Date.now() - 3_600_000);
+    return {
+      epoch: {
+        epoch: EPOCH, referenceGasPrice: REFERENCE_GAS_PRICE,
+        start: { seconds: startMs / 1_000n, nanos: 0 },
+        systemState: { version: 2n, epoch: EPOCH, protocolVersion: 100n, referenceGasPrice: REFERENCE_GAS_PRICE, epochStartTimestampMs: startMs, safeMode: false },
+      },
+    };
+  },
+  "sui.rpc.v2.LedgerService/GetObject"(input: { objectId?: string }, live) {
+    const object = objectOf(live.board, input.objectId ?? "0x0");
+    if (!object) throw new GrpcStatus(STATUS.NOT_FOUND, "object not found");
+    return { object: objectMessage(object) };
+  },
+  "sui.rpc.v2.LedgerService/BatchGetObjects"(input: { requests?: { objectId?: string }[] }, live) {
+    return {
+      objects: (input.requests ?? []).map(({ objectId }) => {
+        const object = objectOf(live.board, objectId ?? "0x0");
+        return { result: object ? { oneofKind: "object", object: objectMessage(object) } : { oneofKind: "error", error: { code: STATUS.NOT_FOUND, message: `object ${objectId} not found` } } };
+      }),
+    };
+  },
+  "sui.rpc.v2.LedgerService/GetTransaction"(input: { digest?: string }) {
+    const ran = transactionOf(input.digest ?? "");
+    if (!ran) throw new GrpcStatus(STATUS.NOT_FOUND, "transaction not found");
+    return { transaction: executedMessage(ran) };
+  },
+  "sui.rpc.v2.TransactionExecutionService/SimulateTransaction"(input, live) {
+    return { transaction: executedMessage(simulate(live.board, transactionBytes(input), balanceOf(live))) };
+  },
+  async "sui.rpc.v2.TransactionExecutionService/ExecuteTransaction"(input: { transaction?: { bcs?: { value?: Uint8Array } }; signatures?: { bcs?: { value?: Uint8Array } }[] }, live) {
+    const signature = input.signatures?.[0]?.bcs?.value;
+    if (!signature) throw new GrpcStatus(STATUS.INVALID_ARGUMENT, "a signature is required");
+    try {
+      return { transaction: executedMessage(await execute(live.board, transactionBytes(input), toBase64(signature), balanceOf(live))) };
+    } catch (error) {
+      if (error instanceof GrpcStatus) throw error;
+      throw new GrpcStatus(STATUS.INVALID_ARGUMENT, error instanceof Error ? error.message : "invalid transaction");
+    }
   },
 };
 
@@ -119,7 +230,7 @@ export async function fullnode(request: Request, path: string, live: StubLive): 
   if (body.length < 5 || body[0] !== 0) return grpcError(STATUS.INVALID_ARGUMENT, "expected one uncompressed gRPC-web frame");
   const length = new DataView(body.buffer, body.byteOffset).getUint32(1);
   try {
-    const answer = method.O.create(handler(method.I.fromBinary(body.subarray(5, 5 + length)), live));
+    const answer = method.O.create(await handler(method.I.fromBinary(body.subarray(5, 5 + length)), live));
     const trailer = new TextEncoder().encode("grpc-status:0\r\ngrpc-message:\r\n");
     const message = frame(0, method.O.toBinary(answer));
     const out = new Uint8Array(message.length + trailer.length + 5);
@@ -134,4 +245,5 @@ export async function fullnode(request: Request, path: string, live: StubLive): 
 
 export function resetFullnode() {
   unanswered.length = 0;
+  resetChain();
 }

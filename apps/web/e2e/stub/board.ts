@@ -18,13 +18,17 @@ export const SEEDS: Readonly<Record<Lane, readonly Seed[]>> = {
 /** Rows per lane in the read (the seed rows, then numbered extras). */
 export const LANE_ROWS = 20;
 export const LANES: readonly Lane[] = ["new", "graduating", "graduated"];
-/** Each lane's coins are numbered from here: coin `n` has type `coinTypeOf(n)`. Coins added by a spec start at 300. */
+/** Each lane's coins are numbered from here: coin `n` has type `coinTypeOf(n, symbol)`. Coins added by a spec start at 300. */
 export const LANE_BASE: Readonly<Record<Lane, number>> = { new: 0, graduating: 100, graduated: 200 };
 export const ADDED_BASE = 300;
 export const KIND_OF_LANE: Readonly<Record<Lane, CoinKind>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
 
 const hex = (n: number) => n.toString(16).padStart(64, "0");
-export const coinTypeOf = (n: number) => `0x${hex(n + 1)}::coin${n}::COIN${n}`;
+/** Coin `n`'s Move type; its struct names the ticker (the curve review reads the ticker from the type). */
+export const coinTypeOf = (n: number, symbol: string) => {
+  const name = symbol.toUpperCase().replace(/\W/g, "");
+  return `0x${hex(n + 1)}::${name.toLowerCase()}::${name}`;
+};
 export const poolOf = (n: number) => `blast_curve:0x${hex(n + 5_000)}`;
 export const launchIdOf = (n: number) => `0x${hex(n + 9_000)}`;
 
@@ -36,7 +40,8 @@ export function seedCoin(lane: Lane, i: number): BoardCoin {
   const seed = list[i % list.length]!;
   const extra = i >= list.length;
   const n = LANE_BASE[lane] + i;
-  return { n, symbol: extra ? `${seed[0].slice(0, 4)}${i}` : seed[0], name: extra ? `${seed[1]} ${i}` : seed[1], lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n), seed, extra };
+  const symbol = extra ? `${seed[0].slice(0, 4)}${i}` : seed[0];
+  return { n, symbol, name: extra ? `${seed[1]} ${i}` : seed[1], lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra };
 }
 
 /** Every coin of the seed board, by symbol. */
@@ -46,6 +51,13 @@ export const COINS: Readonly<Record<string, BoardCoin>> = Object.fromEntries(
 
 /** One coin of each kind, for "every kind of coin" checks. */
 export const ONE_OF_EACH_KIND: Readonly<Record<CoinKind, string>> = { bonding: "MOON", graduating: "SNOW", graduated: "AUG" };
+
+/**
+ * The bonding-curve coin specs trade on the curve (quick buy, buy dialog, sell), next to AUG on a pool: its `Launch`
+ * is on the stub chain (chain.ts) at `launchIdOf(n)`, opened at its board progress from packages/core's trade
+ * fixture curve. Every curve coin of the board has one; this is the one the specs name.
+ */
+export const CURVE_COIN = "MOON";
 
 /**
  * The signed-in viewer the stub knows (wallet session and stub wallet share it). The stub wallet signs with

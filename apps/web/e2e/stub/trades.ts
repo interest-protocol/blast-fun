@@ -1,8 +1,11 @@
 /**
  * The stub's trade backend: the viewer's wallet read, quotes, built trades, the sponsor's execute and settlement,
- * each answer checked against its contract. Nothing reaches a chain: the built bytes are a valid Sui transaction
- * that names the viewer as sender (so the app's sender and digest checks pass) and is never executed. The sponsor's
- * execute "lands" the trade: the live socket gets the viewer's own buy frame, and settle answers it confirmed.
+ * each answer checked against its contract. Pool swaps (graduated coins) reach no chain: the built bytes are a valid
+ * Sui transaction that names the viewer as sender (so the app's sender and digest checks pass) and is never executed;
+ * the sponsor's execute "lands" the trade: the live socket gets the viewer's own buy frame, and settle answers it
+ * confirmed. Curve trades (bonding coins) are built as the backend builds them (`curve-buy.ts`: the SDK's
+ * `LaunchpadTransactions` against this stub's node) and execute on the stub chain (chain.ts), which emits the
+ * contract's `Bought`/`Sold` event; the wallet read follows what the chain moved.
  */
 import { randomUUID } from "node:crypto";
 
@@ -16,10 +19,15 @@ import {
 } from "@blast/core/modules/social/contracts/trades.ts";
 import { sponsorRequestSchema } from "@blast/core/modules/presale/contracts/sponsor-request.ts";
 import { executeResponseSchema, sponsorResponseSchema } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
+import { curveSponsorRequestSchema, curveSponsoredBuildSchema } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
+import { launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { decodeLaunchObject, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
+import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { fromBase64, normalizeStructTag, toBase58, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
+import { execute, MANIFEST, objectOf, walletDelta } from "./chain.ts";
 import { checked } from "./reads.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -39,6 +47,8 @@ const byReservation = new Map<string, string>();
 export const tradeLog: { kind: "quote" | "create" | "execute" | "settle" | "transfer" | "sponsor"; symbol: string | null; at: number }[] = [];
 /** Sponsored withdrawals by reservation id: the full bytes' digest, once the sponsor wrapped the wallet's kind. */
 const sponsored = new Map<string, { digest: string }>();
+/** Sponsored curve trades by reservation id: the full bytes the viewer signs. */
+const curveReservations = new Map<string, { bytes: Uint8Array; executed: boolean }>();
 /** Withdrawals by request id: the first body, and the record answered for it. */
 const transfers = new Map<string, { body: string; record: Record<string, unknown> }>();
 
@@ -49,24 +59,47 @@ export function resetTrades() {
   byReservation.clear();
   transfers.clear();
   sponsored.clear();
+  curveReservations.clear();
   tradeLog.length = 0;
 }
 
 const same = (a: string, b: string) => normalizeStructTag(a) === normalizeStructTag(b);
 
-/** The viewer's wallet coins: SUI and USDC, plus the held board coins (the portfolio's). The fullnode stub's balances. */
+/**
+ * The viewer's wallet coins: SUI and USDC, plus the held board coins (the portfolio's) and any coin the stub chain
+ * moved in since; each balance includes what the chain moved (chain.ts `walletDelta`). The fullnode stub's balances.
+ */
 export function walletCoins(board: RouteRequest["live"]["board"]) {
-  const held = [["MOON", 2_000_000n], ["SNOW", 500_000n], ["AUG", 300_000n]] as const;
+  const atoms = (coinType: string, start: bigint) => {
+    const total = start + (walletDelta.get(normalizeStructTag(coinType)) ?? 0n);
+    return total > 0n ? total : 0n;
+  };
+  const sui = atoms(SUI, 140_100_000_000n);
+  const usdc = atoms(USDC, 25_000_000n);
+  const start = new Map<string, bigint>([["MOON", 2_000_000n], ["SNOW", 500_000n], ["AUG", 300_000n]].map(([symbol, whole]) => [symbol as string, (whole as bigint) * 1_000_000_000n]));
+  const moved = [...board.coins.values()].filter((c) => !start.has(c.symbol) && (walletDelta.get(normalizeStructTag(c.coinType)) ?? 0n) > 0n).map((c) => c.symbol);
   return [
-    { coin_type: SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: "140100000000", usd_price: SUI_USD.toFixed(2), value_usd: (140.1 * SUI_USD).toFixed(2), icon_url: null, presale: null },
-    { coin_type: USDC, symbol: "USDC", name: "USD Coin", decimals: 6, atoms: "25000000", usd_price: "1", value_usd: "25.00", icon_url: null, presale: null },
-    ...held.map(([symbol, whole]) => {
+    { coin_type: SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: sui.toString(), usd_price: SUI_USD.toFixed(2), value_usd: ((Number(sui) / 1e9) * SUI_USD).toFixed(2), icon_url: null, presale: null },
+    { coin_type: USDC, symbol: "USDC", name: "USD Coin", decimals: 6, atoms: usdc.toString(), usd_price: "1", value_usd: (Number(usdc) / 1e6).toFixed(2), icon_url: null, presale: null },
+    ...[...start.keys(), ...moved].map((symbol) => {
       const coin = board.bySymbol(symbol);
+      const held = atoms(coin.coinType, start.get(symbol) ?? 0n);
       const price = Number(board.row(coin.n, "1h").price_usd ?? 0);
-      return { coin_type: coin.coinType, symbol, name: coin.name, decimals: 9, atoms: (whole * 1_000_000_000n).toString(), usd_price: String(price), value_usd: (Number(whole) * price).toFixed(2), icon_url: null, presale: null };
+      return { coin_type: coin.coinType, symbol, name: coin.name, decimals: 9, atoms: held.toString(), usd_price: String(price), value_usd: ((Number(held) / 1e9) * price).toFixed(2), icon_url: null, presale: null };
     }),
   ];
 }
+
+/** The atoms of `coinType` that `owner` holds: the viewer's wallet coins; any other owner holds nothing. */
+export function heldAtoms(board: RouteRequest["live"]["board"], owner: string, coinType: string): bigint {
+  if (normalizeSuiAddress(owner) !== VIEWER.address) return 0n;
+  const coin = walletCoins(board).find((c) => same(c.coin_type, coinType));
+  return coin ? BigInt(coin.atoms) : 0n;
+}
+
+/** The stub's own node, as the backend's chain client reads it (loopback). */
+let node: SuiGrpcClient | null = null;
+const stubNode = () => (node ??= new SuiGrpcClient({ network: "mainnet", baseUrl: `http://127.0.0.1:${process.env.STUB_PORT ?? 4518}` }));
 
 /** A coin's price in SUI per whole coin, from the board. */
 function priceInSui(r: RouteRequest, coinType: string): { symbol: string; perCoin: number } | null {
@@ -178,6 +211,40 @@ export function tradeRoutes(): Route[] {
         return json(checked(socialTradeSchema, trade), 201);
       },
     },
+    // The sponsored curve trade, as packages/server's `buildSponsoredCurveTrade` builds it: the Live launch read from
+    // the node, a balance check, the SDK's `buy`/`sell` kind against the node, then the sponsor's gas around it. The
+    // app signs only when these kind bytes equal its own build. A routed (quote_id) buy is not stubbed: 400.
+    {
+      method: "POST", path: "/api/social/trades/curve-buy", async handle(r) {
+        if (!sessionOf(r)) return unauthorized();
+        const parsed = curveSponsorRequestSchema.safeParse(await r.request.json().catch(() => null));
+        if (!parsed.success || parsed.data.quote_id) return json({ error: { code: "invalid_request", message: "Nothing was sent." } }, 400);
+        const input = parsed.data;
+        const object = objectOf(r.live.board, input.launch_id);
+        if (!object) return json({ error: { code: "invalid_request", message: "Nothing was sent." } }, 400);
+        const launch = decodeLaunchObject({ objectId: object.objectId, initialSharedVersion: String(object.owner.version), mutable: true, type: object.objectType, content: object.contents }, MANIFEST.packages.launchpad.originalPackageId);
+        if (launch.lifecycle !== "Live") return json({ error: { code: "invalid_request", message: "Nothing was sent." } }, 400);
+        const amount = BigInt(input.amount);
+        if (heldAtoms(r.live.board, VIEWER.address, input.direction === "buy" ? launch.quoteType : launch.memeType) < amount) {
+          return json({ error: { code: "insufficient_balance", message: "Nothing was sent." } }, 400);
+        }
+        const sdk = new LaunchpadTransactions(launchpadDeployment(MANIFEST));
+        const args = { launch: { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion, mutable: true as const }, memeType: launch.memeType, quoteType: launch.quoteType, recipient: VIEWER.address };
+        const tx = input.direction === "buy"
+          ? sdk.buy({ ...args, quoteAmount: amount, minMemeOut: BigInt(input.min_out), useGasCoin: false })
+          : sdk.sell({ ...args, memeAmount: amount, minQuoteOut: BigInt(input.min_out) });
+        tx.setSender(VIEWER.address);
+        const kind = await tx.build({ client: stubNode(), onlyTransactionKind: true });
+        const full = Transaction.fromKind(kind);
+        full.setSender(VIEWER.address);
+        onSponsorGas(full);
+        const bytes = await full.build();
+        const reservation = randomUUID();
+        curveReservations.set(reservation, { bytes, executed: false });
+        tradeLog.push({ kind: "sponsor", symbol: [...r.live.board.coins.values()].find((c) => same(c.coinType, launch.memeType))?.symbol ?? null, at: Date.now() });
+        return json(checked(curveSponsoredBuildSchema, { reservation_id: reservation, transaction_bytes: toBase64(bytes), expires_at_ms: Date.now() + 60_000, transaction_kind_bytes: toBase64(kind) }));
+      },
+    },
     // The sponsor wraps the wallet's transaction kind in its own gas, as the backend does: the app signs these bytes
     // only when their kind and sender are exactly its own. Only a withdrawal is sponsored here (trades come built).
     {
@@ -200,6 +267,16 @@ export function tradeRoutes(): Route[] {
       method: "POST", path: "/api/presale/sponsor/:reservation_id/execute", async handle(r) {
         if (!sessionOf(r)) return unauthorized();
         const { user_signature: signature } = await r.request.json() as { user_signature?: string };
+        const curve = curveReservations.get(r.params.reservation_id!);
+        if (curve && signature) {
+          // The sponsor co-signs and submits: the stub chain checks the viewer's signature and lands the trade.
+          const ran = await execute(r.live.board, curve.bytes, signature, (owner, coinType) => heldAtoms(r.live.board, owner, coinType));
+          tradeLog.push({ kind: "execute", symbol: ran.trade?.symbol ?? null, at: Date.now() });
+          const first = !curve.executed;
+          curve.executed = true;
+          if (ran.trade && !ran.error && first) r.live.trade({ symbol: ran.trade.symbol, side: ran.trade.side, sui: ran.trade.sui, actor: VIEWER.address });
+          return json(checked(executeResponseSchema, { digest: ran.digest, effects: { status: ran.error ? "failure" : "success", gas_used: "1000" } }));
+        }
         const withdrawal = sponsored.get(r.params.reservation_id!);
         if (withdrawal && signature) {
           tradeLog.push({ kind: "execute", symbol: null, at: Date.now() });

@@ -23,6 +23,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
+
 const { values: args } = parseArgs({
   options: {
     port: { type: "string", default: "4518" },
@@ -102,6 +104,9 @@ if (args.next) {
     BLAST_TRADING_ENABLED: "true",
     BLAST_LIVE_SCREEN_ENABLED: "true",
     BLAST_REDIS_NAMESPACE: "stub",
+    // Curve trades run only against the deployment the app expects: the stub node serves the mainnet manifest.
+    BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet),
   }, web);
 }
 

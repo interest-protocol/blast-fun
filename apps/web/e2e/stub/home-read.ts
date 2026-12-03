@@ -85,7 +85,7 @@ export class Board {
   add(lane: Lane, symbol: string, name: string, cap = 5_000): BoardCoin {
     const n = ADDED_BASE + this.#added++;
     const seed = [symbol, name, cap, 0, lane === "graduated" ? 100 : lane === "graduating" ? 60 : 1, 0, "x", false, 50] as const;
-    const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n), seed, extra: false };
+    const coin: BoardCoin = { n, symbol, name, lane, kind: KIND_OF_LANE[lane], coinType: coinTypeOf(n, symbol), seed, extra: false };
     this.coins.set(n, coin);
     this.born.set(n, Date.now());
     this.stats.set(n, { cap, holders: 1, progress: lane === "graduated" ? 10_000 : seed[4] * 100, vol: 50, change: 0 });
@@ -131,7 +131,7 @@ export class Board {
   statsFrame(n: number, checkpoint: number, provenance: unknown) {
     const s = this.stats.get(n)!;
     return {
-      type: "coin_stats", coin: coinTypeOf(n), pool_key: poolOf(n), checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:${n}:0`, provenance,
+      type: "coin_stats", coin: this.coins.get(n)!.coinType, pool_key: poolOf(n), checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:${n}:0`, provenance,
       market: { market_cap_usd: `${s.cap}.00`, change_24h_bps: String(s.change) }, holders: s.holders, progress_bps: s.progress,
       windows: Object.fromEntries(WINDOWS.map((w) => [w, { volume_usd: `${s.vol}.00`, change_bps: String(s.change) }])),
     };

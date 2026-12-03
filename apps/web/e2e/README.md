@@ -13,11 +13,12 @@ e2e/
   stub/start.mjs  starts the stub (and optionally next dev) in the background with throwaway secrets
   stub/route.ts   the route table type and checked(): validates a stub answer against the packages/core contract
   stub/board.ts   the seed board: the design board's first frame, one coin of each kind (MOON, SNOW, AUG)
+  stub/chain.ts   the stub chain: Launch objects, simulate and execute (curve buy and sell, gasless transfers)
   stub/home-read.ts  the board's live state: stats per coin, walking, frames for the socket
   stub/social.ts  session, sign-in, health
   stub/reads.ts   Home reads: home, portfolio, notifications, search, feed, following, prices
-  stub/trades.ts  wallet, quote, trade create, sponsor (withdraw) and execute, settle, transfers
-  stub/fullnode.ts  the Sui node the browser calls (gRPC-web): SuiNS names, the viewer's balances and coins
+  stub/trades.ts  wallet, quote, trade create, curve-buy, sponsor (withdraw) and execute, settle, transfers
+  stub/fullnode.ts  the Sui node the browser calls (gRPC-web): names, balances, coins, objects, simulate, execute
   home/*.spec.ts  one file per area
 ```
 
@@ -133,10 +134,28 @@ status). It answers:
 - `NameService/LookupName`: `pal.sui` resolves to `SUI_NAMES["pal.sui"]` (0xa1a1…); `outage.sui` (`SUI_NAME_DOWN`)
   fails as an outage does (UNAVAILABLE); any other name is not found. `ReverseLookupName`: no wallet has a name.
 - `StateService/GetBalance` and `ListOwnedObjects` (coins): the viewer's wallet coins (`walletCoins` in
-  `stub/trades.ts`), one coin object each. A sponsored withdrawal builds from these: the stub's
-  `POST /api/presale/sponsor` (intent `withdraw`) adds the sponsor's gas, the wallet signs, the execute route
-  answers a digest, and `PUT /api/social/me/transfers/:id` records it. `stub.trades()` lists sponsor, execute and
-  transfer.
+  `stub/trades.ts`), one coin object each; USDC sits in the address balance, as a gasless send needs. A sponsored
+  withdrawal builds from these: the stub's `POST /api/presale/sponsor` (intent `withdraw`) adds the sponsor's gas,
+  the wallet signs, the execute route answers a digest, and `PUT /api/social/me/transfers/:id` records it. A USDC
+  withdrawal is gasless: the app builds it from `LedgerService/GetServiceInfo` (chain id) and `GetEpoch` (system
+  state), and `ExecuteTransaction` lands it. `stub.trades()` lists sponsor, execute and transfer.
+- `StateService/GetCoinInfo`: metadata for SUI, USDC and every board coin.
+- `LedgerService/GetObject` and `BatchGetObjects`: the deployment's shared objects and each board coin's `Launch`,
+  encoded with the SDK's own BCS types from the core trade fixtures (`stub/chain.ts`). A coin's launch is at
+  `launchIdOf(n)`; graduated coins are `Migrated`, the rest `Live`. `GetTransaction` answers what landed.
+- `TransactionExecutionService/SimulateTransaction` (built bytes only) and `ExecuteTransaction`: `stub/chain.ts`
+  runs the bytes. A curve `launch::buy` or `launch::sell` moves the curve with the SDK's own preview math, emits the
+  `Bought` or `Sold` event and moves the wallet; a lifecycle or slippage failure aborts as the contract does (15,
+  16). `0x2::balance::send_funds` moves an address balance. Execute checks the sender's signature offline and lands
+  each digest once, in its own checkpoint. Nothing else runs.
+
+A sponsored curve trade (quick buy, buy dialog, sell) goes `POST /api/social/trades/curve-buy` (the stub rebuilds the
+same kind with the SDK and wraps the sponsor's gas around it), then `POST /api/presale/sponsor/:id/execute`, then
+`waitForTransaction` on the node. Use `CURVE_COIN` (MOON) from `stub/board.ts` for curve specs and AUG for a
+graduated coin. The curve path needs `next dev` started by `start.mjs --next` from this version (it sets
+`BLAST_NETWORK=mainnet` and `BLAST_DEPLOYMENT_FINGERPRINT`); an older `next dev` blocks the trade before it is built.
+
+Coin types name the ticker: `coinTypeOf(n, symbol)` is `0x<n+1>::<ticker>::<TICKER>`.
 
 Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
 
@@ -145,6 +164,6 @@ Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
 - RELAY: should the app's relay still answer a browser `/api/*` call with 503 `service_unavailable` (a stack started
   with another site origin), the harness answers it from the stub with the same method, path, body and cookies and
   lists it in `net.relayed`. `E2E_RELAY=next` turns this off.
-- Bonding-curve buys read the launch object, coin metadata, and simulate and execute on the node: not stubbed, so
-  quick-buy specs use a graduated coin (AUG), whose trade the backend builds. USDC withdrawals (not sponsored) build a
-  full transaction from the node's system state: not stubbed either.
+- Graduated coins (AUG) trade through the backend's routed trade (`stub/trades.ts`); their swap reaches no node.
+- The board has no presale coin with a pool yet, so no spec can trade one.
+- A routed curve buy (paying with a coin other than SUI, `quote_id`) answers 400.

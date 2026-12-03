@@ -162,6 +162,8 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame, signedIn: true });
     await showRow(home.page, frame, "AUG");
     await home.row("AUG").waitFor();
+    // A tap before the page is live (hydrated, socket open) is lost under next dev, as in the approve test above.
+    await home.live();
     await home.quickBuy("AUG");
     await home.wallet.next(15_000);
     await home.wallet.reject();
