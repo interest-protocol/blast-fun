@@ -25,14 +25,19 @@ const CONNECTION_FAILURE_NAMES = new Map([
 
 /**
  * Names a pg driver error where it enters our code, so `errorLabel` reports
- * `PgQueryReadTimeout` instead of `Error`. Its class and message are kept.
+ * `PgQueryReadTimeout` instead of `Error`, on the error and its causes. Its
+ * class and message are kept.
  * It never throws, so callers may use it on cleanup paths.
  */
 export function nameDriverError<E>(error: E): E {
   try {
-    if (error instanceof Error && error.name === "Error") {
-      const name = CONNECTION_FAILURE_NAMES.get(error.message);
-      if (name) error.name = name;
+    // Walk the cause chain too: Drizzle wraps the pg error inside a transaction.
+    const seen = new Set<Error>();
+    for (let current: unknown = error; current instanceof Error && !seen.has(current); current = current.cause) {
+      seen.add(current);
+      if (current.name !== "Error") continue;
+      const name = CONNECTION_FAILURE_NAMES.get(current.message);
+      if (name) current.name = name;
     }
   } catch {
     // Naming is diagnostic only: it must never stop ROLLBACK or a client release.

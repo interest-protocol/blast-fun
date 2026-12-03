@@ -17,7 +17,6 @@ import {
 } from "./pool.ts";
 import {
   DEFAULT_TRANSACTION_RETRY,
-  databaseErrorCause,
   retryTransient,
   type RetryPolicy,
 } from "./retry.ts";
@@ -342,9 +341,7 @@ async function runOnce<Result>(
     }
     return result;
   } catch (error) {
-    // Drizzle wraps the pg error; name the driver error at the bottom of the chain.
     nameDriverError(error);
-    nameDriverError(databaseErrorCause(error));
     try {
       if (!signal?.aborted) await client.query("ROLLBACK");
     } catch (rollbackError) {
