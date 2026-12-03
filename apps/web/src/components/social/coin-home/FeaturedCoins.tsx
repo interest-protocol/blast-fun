@@ -173,5 +173,5 @@ function Change({ bps, trade }: Readonly<{ bps: number | null; trade: HomeTrade 
 function Volume({ coin }: Readonly<{ coin: HomeCoin }>) {
   const { text, label } = marketVolume(coin);
   if (text === null || text === "$0") return null;
-  return <span className={clsx("num", styles.volume)}><span aria-hidden="true">· {text} vol</span><span className="sr-only">{label}</span></span>;
+  return <span className={clsx("num", styles.volume)}><span aria-hidden="true"><span className={styles.dot}>· </span>{text} vol</span><span className="sr-only">{label}</span></span>;
 }
