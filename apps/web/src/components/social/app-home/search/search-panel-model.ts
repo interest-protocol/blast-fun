@@ -1,0 +1,197 @@
+import { ago } from "@blast/core/web/format.ts";
+import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
+
+import type { SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import type { PostView } from "../../post/post-model.ts";
+import type { SearchCoin } from "../../search/search-model.ts";
+import { changeView, type HomeCoinView } from "../home-coin-view.ts";
+
+/**
+ * Home's search panel, as the board (V60) builds it: with nothing typed, Recent (picked rows),
+ * Trending (Home's coins), People and Posts; with a term, Coins, People and Posts. All shows 4
+ * coins and 3 of the rest, one topic up to 8. Empty groups drop out. Pure, so each rule is tested
+ * without a DOM.
+ */
+
+/** The term as matched: trimmed, lower case, a leading `$` or `@` dropped. */
+export function searchTerm(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^[$@]/, "");
+}
+
+const has = (text: string | null | undefined, term: string) => (text ?? "").toLowerCase().includes(term);
+
+/** Home's coins whose ticker or name holds the term (or whose type starts with a typed `0x…` of 4+), ticker-prefix first. */
+export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): HomeCoinView[] {
+  const seen = new Set<string>();
+  const unique = coins.filter((coin) => !seen.has(coin.address) && seen.add(coin.address));
+  if (!term) return unique;
+  const hit = unique.filter((coin) => has(coin.symbol, term) || has(coin.name, term)
+    || (term.length >= 4 && term.startsWith("0x") && coin.address.toLowerCase().startsWith(term)));
+  const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
+  return hit.sort((a, b) => lead(a) - lead(b));
+}
+
+export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
+  const value = coin.marketCap;
+  return {
+    key: `c:${coin.address}`,
+    href: coin.href,
+    face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
+    name: coin.name,
+    sub: coin.symbol,
+    label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change?.text].filter(Boolean).join(", "),
+    ...(value || coin.change ? { figures: { value: value ?? "", change: coin.change } } : {}),
+  };
+}
+
+/** A coin the coins route found that Home does not show: its price and 24 h move (no market cap in that read). */
+export function listedCoinRow(coin: SearchCoin, href: string): SearchPanelRow {
+  const price = coin.price === null ? null : usdPrice(coin.price);
+  const change = changeView(coin.changePct === null ? null : Math.round(coin.changePct * 100));
+  const type = coin.coinType ?? coin.key;
+  return {
+    key: `c:${type}`,
+    href,
+    face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
+    name: coin.name,
+    sub: coin.symbol,
+    label: [coin.name, coin.symbol, price ? `price ${price}` : null, change?.text].filter(Boolean).join(", "),
+    ...(price || change ? { figures: { value: price ?? "", change } } : {}),
+  };
+}
+
+function usdPrice(value: number): string {
+  if (value >= 1) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${Number(value.toPrecision(3))}`;
+}
+
+export function personRow(person: Pick<SocialPresalePerson, "callsign" | "display_name" | "avatar_url">): SearchPanelRow {
+  const name = person.display_name?.trim() || person.callsign;
+  return {
+    key: `p:${person.callsign}`,
+    href: profilePath(person.callsign),
+    face: { kind: "person", name, src: person.avatar_url, toneKey: person.callsign },
+    name,
+    sub: `@${person.callsign}`,
+    label: `${name}, @${person.callsign}`,
+  };
+}
+
+const VERB = { buy: "Bought", sell: "Sold", call: "Called", blast: "Blasted", claim: "Claimed" } as const;
+
+/** A post's line: what happened ("Bought 12M $STONE", "Called $AUG") or a news headline. */
+export function postTitle(post: PostView): string {
+  const body = post.body;
+  if (body.kind === "news") return body.headline;
+  return [VERB[body.chip], body.amount, body.presale ? `$${body.presale.symbol}` : null].filter(Boolean).join(" ");
+}
+
+function postWho(post: PostView): string {
+  const header = post.header;
+  return header.kind === "account" ? header.name : header.kind === "presale" ? header.presale.name : header.short;
+}
+
+export function postRow(post: PostView, nowMs: number): SearchPanelRow {
+  const who = postWho(post);
+  const title = postTitle(post);
+  const when = ago(post.occurredAtMs, nowMs);
+  const lead = post.lead;
+  const face: SearchPanelRow["face"] = lead.kind === "account"
+    ? { kind: "person", name: lead.name || lead.callsign, src: lead.avatarUrl, toneKey: lead.callsign }
+    : lead.kind === "presale"
+      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
+      : { kind: "person", name: lead.short, toneKey: lead.short };
+  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Post by ${who}: ${title}, ${when}` };
+}
+
+/** Posts whose author, line, coin or why holds the term. */
+export function postMatches(posts: readonly PostView[], term: string): PostView[] {
+  if (!term) return [...posts];
+  return posts.filter((post) => {
+    const presale = post.body.kind === "action" ? post.body.presale : null;
+    return has(postWho(post), term) || has(postTitle(post), term) || has(presale?.name, term) || has(presale?.symbol, term) || has(post.why, term);
+  });
+}
+
+export type PanelInput = Readonly<{
+  term: string;
+  topic: SearchTopic;
+  recents: readonly SearchPanelRow[];
+  coins: readonly SearchPanelRow[];
+  people: readonly SearchPanelRow[];
+  posts: readonly SearchPanelRow[];
+}>;
+
+/** The groups in the board's order and sizes. */
+export function panelGroups({ term, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
+  const all = topic === "all";
+  const limit = all ? 4 : 8;
+  const groups: SearchPanelGroup[] = [];
+  if (!term) {
+    const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
+    groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
+  }
+  if (all || topic === "coins") groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
+  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
+  if (all || topic === "posts") groups.push({ id: "posts", title: "Posts", rows: posts.slice(0, all ? 3 : limit) });
+  return groups.filter((group) => group.rows.length);
+}
+
+/** Rows counted across groups, in the order the highlight walks them. */
+export function panelRows(groups: readonly SearchPanelGroup[]): SearchPanelRow[] {
+  return groups.flatMap((group) => group.rows);
+}
+
+/** Alt+1..4 picks All, Coins, People, Posts (read from `code`, so a Mac's Option symbols count); null for any other key. */
+export function topicKey(event: Readonly<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; code: string }>): SearchTopic | null {
+  if (!event.altKey || event.ctrlKey || event.metaKey) return null;
+  const match = /^Digit([1-4])$/.exec(event.code);
+  return match ? (["all", "coins", "people", "posts"] as const)[Number(match[1]) - 1]! : null;
+}
+
+/** The board's key for picked rows (coins and people), newest first. */
+export const PICKS_KEY = "blast.srRecent";
+export const PICKS_MAX = 5;
+
+type PickStorage = Pick<Storage, "getItem" | "setItem">;
+
+function isRow(value: unknown): value is SearchPanelRow {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  const face = row.face as Record<string, unknown> | undefined;
+  return typeof row.key === "string" && /^[cp]:/.test(row.key) && typeof row.href === "string" && row.href.startsWith("/")
+    && typeof row.name === "string" && typeof row.sub === "string" && typeof row.label === "string"
+    && typeof face === "object" && face !== null && (face.kind === "coin" || face.kind === "person");
+}
+
+/** The picks kept on this device; anything unreadable is dropped. */
+export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(PICKS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts `row` first (once) and keeps five. Figures are not kept: they are drawn live when the coin is on Home. */
+export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
+  if (!/^[cp]:/.test(row.key)) return [...picks];
+  const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
+  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label };
+  const next = [kept, ...picks.filter((pick) => pick.key !== row.key)].slice(0, PICKS_MAX);
+  try {
+    storage?.setItem(PICKS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage full or blocked: the pick lasts this visit only.
+  }
+  return next;
+}
+
+/** Recent rows with a coin's live figures when Home shows it. */
+export function livePicks(picks: readonly SearchPanelRow[], homeRows: readonly SearchPanelRow[]): SearchPanelRow[] {
+  const live = new Map(homeRows.map((row) => [row.key, row]));
+  return picks.map((pick) => live.get(pick.key) ?? pick);
+}

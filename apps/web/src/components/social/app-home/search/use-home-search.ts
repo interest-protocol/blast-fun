@@ -1,0 +1,106 @@
+"use client";
+
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+
+import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+
+import type { SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { scheduleDelay } from "#web/lib/schedule-delay.ts";
+import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
+import { feedItems, feedQuery } from "../../feed-query.ts";
+import { postView, type PostView } from "../../post/post-model.ts";
+import { priceQuery } from "../../prices/price-client.ts";
+import { createSearchClient } from "../../search/search-client.ts";
+import { coinPriceAsk, listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
+import { useSocialViewer } from "../../SignInGate.tsx";
+import type { HomeCoinView } from "../home-coin-view.ts";
+import { homeCoinMatches, homeCoinRow, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+
+/** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
+const DEBOUNCE_MS = 90;
+
+type Read = Readonly<{ key: string; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+
+export type HomeSearchInput = Readonly<{
+  raw: string;
+  open: boolean;
+  topic: SearchTopic;
+  /** Home's coins with their live figures: Trending with nothing typed, the first matches with a term. */
+  coins: readonly HomeCoinView[];
+  picks: readonly SearchPanelRow[];
+  nowMs: number;
+}>;
+
+/**
+ * The panel's groups for the typed text. Reuses the app's search reads (`search-client.ts`: the
+ * shared query cache, ten seconds of memory, the fetch aborted when the last reader leaves) and
+ * its debounce. Only what the topic shows is read: People and All read `/api/social/search`,
+ * Coins and All with a term read `/api/social/trades/coins`; Posts reads nothing new (the Home
+ * feed already in the cache). The last answer stays on screen while the next is read.
+ */
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; loading: boolean; typed: boolean }> {
+  const queries = useAppQueryClient();
+  const client = useMemo(() => createSearchClient(undefined, undefined, queries), [queries]);
+  const viewer = useSocialViewer();
+  const term = searchTerm(raw);
+  const wantPeople = topic === "all" || topic === "people";
+  const wantCoins = term !== "" && (topic === "all" || topic === "coins");
+  const wantPosts = topic === "all" || topic === "posts";
+  const key = `${term}|${wantPeople}|${wantCoins}`;
+  const [read, setRead] = useState<Read>({ key: "", answer: null, coins: [] });
+
+  useEffect(() => {
+    if (!open || (!wantPeople && !wantCoins)) return;
+    const controller = new AbortController();
+    const run = async () => {
+      const [answer, found] = await Promise.all([
+        wantPeople ? client.search(term, controller.signal) : null,
+        wantCoins ? client.coins(term, controller.signal) : [],
+      ]);
+      if (!controller.signal.aborted) setRead({ key, answer, coins: found });
+    };
+    const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(term) !== null);
+    const cancel = remembered ? null : scheduleDelay(() => void run(), DEBOUNCE_MS);
+    if (remembered) void run();
+    return () => {
+      controller.abort();
+      cancel?.();
+    };
+  }, [client, key, term, open, wantPeople, wantCoins]);
+
+  const settled = (!wantPeople && !wantCoins) || read.key === key;
+
+  // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
+  const homeRows = useMemo(() => homeCoinMatches(coins, term).map(homeCoinRow), [coins, term]);
+  const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
+  const listed = useMemo(
+    () => (wantCoins ? listedCoins(term, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
+    [wantCoins, term, read.coins, onHome],
+  );
+  const prices = useQueries({ queries: listed.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: open })) }, queries);
+  const priced = pricedCoins(listed, prices.map((price) => price.data));
+  const foundRows = searchGroups("x", null, [], null, priced).flatMap((group) => group.rows)
+    .flatMap((row) => (row.kind === "coin" && row.href ? [listedCoinRow(row.coin, row.href)] : []));
+
+  // Posts: the Home feed the Posts tab reads (cached for the visit), filtered here.
+  const feed = useInfiniteQuery({ ...feedQuery(HOME_FEED_ENDPOINT, null), select: feedItems, enabled: open && wantPosts }, queries);
+  const posts = useMemo(
+    () => (feed.data ?? []).map((item) => postView(item, viewer.callsign)).filter((post): post is PostView => post !== null),
+    [feed.data, viewer.callsign],
+  );
+
+  const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
+  const groups = panelGroups({
+    term,
+    topic,
+    recents: livePicks(picks, coins.map(homeCoinRow)),
+    coins: [...homeRows, ...foundRows],
+    people: wantPeople ? people : [],
+    posts: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
+  });
+  const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
+  return { groups, loading: waiting && groups.length === 0, typed: term !== "" };
+}
