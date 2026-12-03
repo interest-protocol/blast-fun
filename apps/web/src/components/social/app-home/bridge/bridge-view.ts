@@ -182,6 +182,8 @@ export type StatusInputs = RecentInput & Readonly<{
   estimate: string | null;
   href: string;
   now: number;
+  /** Where a refund lands ("as USDC to Blast", `refundPlace`). */
+  refundedTo: string;
 }>;
 
 function bridging(input: StatusInputs): Readonly<{ left: number | null; progress: number }> {
@@ -211,7 +213,7 @@ function stoppedStatus(input: StatusInputs, from: string): Omit<BridgeStatusStep
   const refunded = input.state === "refunded";
   return {
     step: "status", state: "refund", title: RECENT_TEXT[input.state],
-    sub: refunded ? `${input.sent} back from Mayan` : "Nothing left your wallet",
+    sub: refunded ? `Back ${input.refundedTo}` : "Nothing left your wallet",
     progress: 1,
     steps: [
       { key: "sent", label: `Sent on ${from}`, value: input.sent, state: refunded ? "done" : "off" },
@@ -274,7 +276,7 @@ export type FormInputs = Readonly<{
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   locked: boolean;
   flipOff: boolean;
-  details: Readonly<{ rate: string; minimum: string; fee: string; slippage: string; refund: string }> | null;
+  details: Readonly<{ rate: string; minimum: string; fee: string; slippage: string; refund: string | null }> | null;
   detailsOpen: boolean;
   recent: readonly BridgeRecentRow[];
 }>;

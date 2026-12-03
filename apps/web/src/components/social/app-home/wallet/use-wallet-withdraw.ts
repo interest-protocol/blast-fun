@@ -21,7 +21,7 @@ export type WithdrawSendResult =
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
 export type WalletWithdrawInput = Readonly<{
-  /** False once the wallet closes: an Undo window still open then sends nothing. */
+  /** False once the wallet closes or leaves Withdraw: an Undo window still open then sends nothing. */
   active: boolean;
   /** Every coin of the Blast wallet; null while the read is out. */
   coins: readonly WalletCoinView[] | null;
@@ -49,7 +49,8 @@ type Done = WithdrawSent & Readonly<{ usdText: string | null }>;
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
  * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
- * wallet's open, so each open starts fresh; closing (`active` false) cancels an Undo window still open.
+ * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
+ * Undo window still open, and the amount and address hold still while it counts.
  */
 export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: WalletWithdrawInput): WalletWithdrawView {
   const [query, setQuery] = useState("");
@@ -64,6 +65,10 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
+  /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
+  const held = useRef(false);
+  /** Whether Withdraw is still open when a send lands (a send outlives leaving it). */
+  const shown = useRef(active);
 
   useEffect(() => {
     mounted.current = true;
@@ -74,10 +79,14 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   }, []);
 
   useEffect(() => {
+    shown.current = active;
     if (active || timer.current === null) return;
     window.clearInterval(timer.current);
     timer.current = null;
+    held.current = false;
   }, [active]);
+  // Leaving Withdraw ends its Undo window: back on it, nothing is counting.
+  if (!active && count > 0) setCount(0);
 
   const name = nameToLookUp(to);
   useEffect(() => {
@@ -135,9 +144,21 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   const fire = async (ready: Ready) => {
     setSending(true);
     const result = await send(ready.coin, ready.atoms, ready.recipient);
+    held.current = false;
     const sent = { amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText };
-    if (!mounted.current) {
+    if (!mounted.current || !shown.current) {
+      // Landed after Withdraw closed or was left: the toast says Sent, and Withdraw starts over.
       if (result.status === "sent") onSent({ ...sent, digest: result.digest }, false);
+      if (!mounted.current) return;
+      setSending(false);
+      if (result.status === "sent") {
+        setCoinKey(null);
+        setAmount("");
+        setPreset(null);
+        setTo("");
+      } else {
+        setFailure(result.message);
+      }
       return;
     }
     setSending(false);
@@ -147,6 +168,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
 
   const start = (ready: Ready) => {
     let left = UNDO_SECONDS;
+    held.current = true;
     setFailure(null);
     setCount(left);
     timer.current = window.setInterval(() => {
@@ -174,6 +196,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     },
     amount,
     onAmount: (text) => {
+      if (busy) return;
       setAmount(cleanAmount(text));
       setPreset(null);
       setFailure(null);
@@ -189,14 +212,17 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     },
     to,
     onTo: (text) => {
+      if (busy) return;
       setTo(text);
       setFailure(null);
     },
     toBad: form.toBad,
     onPaste: () => {
+      if (busy) return;
       const field = () => focusWithdrawField("to");
       try {
         navigator.clipboard.readText().then((text) => {
+          if (held.current) return;
           setTo(text.trim());
           setFailure(null);
         }, field);
@@ -222,6 +248,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     onUndo: () => {
       if (timer.current !== null) window.clearInterval(timer.current);
       timer.current = null;
+      held.current = false;
       setCount(0);
     },
     onChange: () => {

@@ -46,9 +46,12 @@ import {
   sellAtoms,
   sellCopy,
   sellOut,
+  spend,
+  unsold,
   walletBalances,
   type LivePrices,
   type SellPlan,
+  type Spent,
   type Ticks,
 } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
@@ -128,6 +131,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [selling, setSelling] = useState<Selling | null>(null);
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  // A second sale right after one lands is cut from what is left, not the read from before the first.
+  const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
+  const forgetSpent = useCallback((key: string) => setSpent((current) => {
+    const kept = new Map(current);
+    kept.delete(key);
+    return kept;
+  }), []);
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -146,13 +156,15 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 
   /** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
-  const planOf = async (coin: PortfolioCoin): Promise<SellPlan> => {
+  const planOf = async (coin: PortfolioCoin, fresh = false): Promise<SellPlan> => {
     const row = boardCoin(board?.board, coin.coin_type, coinKey);
     if (row) return boardPlan(row, nowMs, coinKey);
     if (coin.presale_id) return { route: "sheet" };
-    const launchId = await client.fetchQuery(curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }));
+    // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
+    const stale = fresh ? { staleTime: 0 } : {};
+    const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
     if (!launchId) return { route: "swap" };
-    const pool = await client.fetchQuery(curvePoolQuery(launchId));
+    const pool = await client.fetchQuery({ ...curvePoolQuery(launchId), ...stale });
     const out = payOfQuote(pool.quoteType, coinKey);
     return out ? { route: "curve", launchId, out } : { route: "sheet" };
   };
@@ -173,6 +185,22 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 
   const held = (key: string) => coins?.find((coin) => coin.coin_type === key) ?? null;
+
+  /** The plan a sale uses now: the live board row when it lists the coin (it may have graduated since), else the cached read. */
+  const planNow = (coin: PortfolioCoin): SellPlan | undefined => {
+    const row = boardCoin(board?.board, coin.coin_type, coinKey);
+    return row ? boardPlan(row, nowMs, coinKey) : plans.get(coin.coin_type);
+  };
+
+  // A failed sale may mean an off-board coin left its curve: read its plan again, keeping the old one until the new lands.
+  const replan = useRef<(key: string) => void>(() => undefined);
+  useEffect(() => {
+    replan.current = (key) => {
+      const coin = held(key);
+      if (!coin || boardCoin(board?.board, coin.coin_type, coinKey)) return;
+      void planOf(coin, true).then((plan) => setPlans((current) => new Map(current).set(key, plan)), () => undefined);
+    };
+  });
 
   const onSell = (key: string) => {
     if (busy.has(key)) return;
@@ -200,6 +228,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return left;
     });
     if (outcome.kind === "failed") {
+      // The cut for earlier sales stays: this failure says nothing about them, and a newer read or an
+      // "all sold" press clears it.
+      replan.current(job.key);
       kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
       return;
     }
@@ -210,6 +241,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
       return;
     }
+    // A pending sale is cut too, so 50% twice never sells it all; a failed sale or a newer read undoes the cut.
+    setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (outcome.toasted) return;
     kitToast({
@@ -225,12 +258,22 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const onSellGo = (key: string) => {
     const coin = held(key);
-    const plan = plans.get(key);
+    const plan = coin ? planNow(coin) : undefined;
     const pct = selling?.key === key ? selling.pct : null;
     if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
     if (plan.route === "sheet") return openSheet(coin, "sell");
-    const atoms = sellAtoms(coin.balance, pct);
-    if (atoms <= 0n) return;
+    const from = coin.balance;
+    const left = unsold(from, spent.get(key));
+    if (left === "0") {
+      kitToast({ text: <>All your <KitToastStrong>{coin.symbol}</KitToastStrong> is sold</> }, { id: `sell:${key}` });
+      // If a pending sale failed on chain, the cut would hold forever: drop it and read the balance again.
+      forgetSpent(key);
+      refresh();
+      return;
+    }
+    // A percentage of dust can floor to nothing: sell what is left.
+    const cut = sellAtoms(left, pct);
+    const atoms = cut > 0n ? cut : BigInt(left);
     next.current += 1;
     const job: SellJob = {
       id: next.current,
@@ -241,6 +284,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       atoms,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: home.quick.slippageBps,
+      from,
     };
     setBusy((current) => new Set(current).add(key));
     setJobs((current) => [...current, job]);
@@ -260,7 +304,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const sellView = (coin: PortfolioCoin): PortfolioSellView | null => {
     if (selling?.key !== coin.coin_type) return null;
-    const plan = plans.get(coin.coin_type);
+    const plan = planNow(coin);
     const out = plan ? sellOut(plan) : null;
     const copy = selling.pct !== null && out
       ? sellCopy({ pct: selling.pct, symbol: coin.symbol, valueUsd: coin.value_usd === null ? null : Number(coin.value_usd), out, slippageBps: home.quick.slippageBps, hidden })
@@ -271,9 +315,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const coinView = (coin: PortfolioCoin): DesktopPortfolioCoin => {
     const base = portfolioCoinOf(coin, hidden);
     const mark = ticks.marks[`gain:${coin.coin_type}`];
-    const row = boardCoin(board?.board, coin.coin_type, coinKey);
     // Before a coin off the board is resolved, its ⚡ reads as a swap would spend.
-    const plan = plans.get(coin.coin_type) ?? (row ? boardPlan(row, nowMs, coinKey) : { route: "swap" as const });
+    const plan = planNow(coin) ?? { route: "swap" as const };
     const bolt = boltOf(coin, heldBuy(coin, plan, home.quick, balances));
     return {
       ...base,

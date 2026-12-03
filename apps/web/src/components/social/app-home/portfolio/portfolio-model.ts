@@ -125,6 +125,21 @@ export function sellAtoms(balance: string, pct: PortfolioSellPct): bigint {
   return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
 }
 
+/** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
+export type Spent = Readonly<{ from: string; atoms: bigint }>;
+
+/** The balance left to sell: the read's, less the sales it does not show yet. */
+export function unsold(balance: string, spent: Spent | undefined): string {
+  if (!spent || spent.from !== balance) return balance;
+  const left = BigInt(balance) - spent.atoms;
+  return (left > 0n ? left : 0n).toString();
+}
+
+/** Adds a sale cut from `from` to what was spent; a newer read starts over. */
+export function spend(spent: Spent | undefined, from: string, atoms: bigint): Spent {
+  return spent?.from === from ? { from, atoms: spent.atoms + atoms } : { from, atoms };
+}
+
 /** "1%", "0.5%": the slippage the quick buy uses, as the board's line says it. */
 function slipText(bps: number): string {
   return `${Number((bps / 100).toFixed(2))}%`;

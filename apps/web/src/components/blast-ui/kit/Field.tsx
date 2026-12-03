@@ -262,6 +262,8 @@ export type PresetsProps<V extends string> = AccessibleName & {
   value?: V;
   onPick: (value: V) => void;
   num?: boolean;
+  /** Shown but not pickable, e.g. while a send counts down. */
+  disabled?: boolean;
   className?: string;
 };
 
@@ -275,6 +277,7 @@ export function Presets<V extends string>({
   value,
   onPick,
   num = false,
+  disabled = false,
   className,
   ...props
 }: PresetsProps<V>) {
@@ -287,11 +290,12 @@ export function Presets<V extends string>({
     >
       {options.map((option) => (
         <button
+          aria-disabled={disabled || undefined}
           aria-label={option["aria-label"]}
           aria-pressed={option.value === value}
           className={clsx("k-preset", num && "num")}
           key={option.value}
-          onClick={() => onPick(option.value)}
+          onClick={() => { if (!disabled) onPick(option.value); }}
           type="button"
         >
           {option.label}

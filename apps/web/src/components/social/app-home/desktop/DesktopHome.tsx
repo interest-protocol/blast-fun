@@ -82,12 +82,14 @@ export type DesktopHomeProps = Readonly<{
 }>;
 
 /**
- * Typing in a field, the search panel open, or a dialog over the page: Home's keys stay quiet. A field in a
- * dialog that is animating out (`data-closed`) keeps focus until the exit ends; a key then is not typing.
+ * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters, Quick
+ * buy, Hotkeys): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
+ * focus until the exit ends; a key then is not typing.
  */
 function keysQuiet(target: EventTarget | null): boolean {
   if (isHomeSearchOpen() || document.querySelector('dialog[open], [aria-modal="true"]')) return true;
   if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
+  if (target.closest('[role="dialog"]')) return true;
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 

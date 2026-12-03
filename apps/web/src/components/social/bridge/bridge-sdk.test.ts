@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { abortableProvider, explorerRows, mergeRows, type BridgeRow } from "./bridge-sdk.ts";
+import { abortableProvider, explorerRows, mergeRows, refundPlace, type BridgeRow } from "./bridge-sdk.ts";
 
 const BLAST = `0x${"ab".repeat(32)}`;
 const swap = (hash: string, at: string, extra: Record<string, unknown> = {}) => ({
@@ -53,4 +53,10 @@ test("a just-signed bridge stays first until the explorer lists it", () => {
   const sent: BridgeRow = { ...listed[0]!, hash: "b", state: "pending", at: "2026-11-26T11:00:00Z" };
   assert.deepEqual(mergeRows([sent], listed).map((row) => row.hash), ["b", "a"]);
   assert.deepEqual(mergeRows([{ ...listed[0]!, state: "pending" }], listed).map((row) => row.state), ["done"]);
+});
+
+test("a refund names where the money went: USDC for MCTP routes, the sent coin back for Blink", () => {
+  assert.equal(refundPlace({ chain: "base", refundOnSui: true }), "as USDC to Blast");
+  assert.equal(refundPlace({ chain: "base", refundOnSui: false }), "to your wallet");
+  assert.equal(refundPlace({ chain: "base", outbound: true }), "as USDC on Base");
 });

@@ -32,22 +32,27 @@ export type DesktopSearchProps = Readonly<{
 
 /**
  * Home's search field (`hm-srch`): a combobox over coins, people and posts with the "/" chip.
- * The hotkey focuses it from anywhere outside a text field; Escape, or focus or a press leaving
- * the field and its results, closes the results.
+ * The hotkey (any case) focuses it from anywhere outside a text field, dialog or popover; Escape closes
+ * the results and hands focus back, and focus or a press leaving the field and its results closes them.
  */
 export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  /** Where focus was when the hotkey jumped here; Escape gives it back so the page's keys work again. */
+  const from = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!hotkey) return;
     const jump = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== hotkey || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
+      if (event.key.toUpperCase() !== hotkey.toUpperCase() || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.repeat || event.isComposing || typing(event.target) || overlaid(event.target)) return;
       event.preventDefault();
+      from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       input.current?.focus();
       onOpenChange(true);
     };
     // Capture: the field claims its key before the shell's "/" (which opens the app's search sheet) sees it.
+    // So it must itself stay out of dialogs and popovers (the Hotkeys board takes keys to rebind them).
     document.addEventListener("keydown", jump, true);
     return () => document.removeEventListener("keydown", jump, true);
   }, [hotkey, onOpenChange]);
@@ -63,8 +68,15 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
 
   return (
     <div className="hm-sw" ref={wrap}
+      // A press on the panel's plain parts (a heading, the key legend) keeps focus in the field.
+      onMouseDown={(event) => {
+        if (event.target instanceof Element && !event.target.closest("input, button, a, [tabindex]")) event.preventDefault();
+      }}
       onBlur={(event) => {
-        if (open && !wrap.current?.contains(event.relatedTarget as Node | null)) onOpenChange(false);
+        if (wrap.current?.contains(event.relatedTarget as Node | null)) return;
+        // Focus left on its own: Escape later has nowhere to give it back to.
+        from.current = null;
+        if (open) onOpenChange(false);
       }}>
       <FieldBox className={open ? "hm-srch hm-sf is-open" : "hm-srch hm-sf"} size="md">
         <SearchIcon />
@@ -79,9 +91,14 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
             if (!open) onOpenChange(true);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && open) {
+            // During composition Escape only cancels the composition (Safari flags it with keyCode 229 only).
+            if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault();
               onOpenChange(false);
+              const back = from.current;
+              from.current = null;
+              if (back?.isConnected) back.focus();
+              else input.current?.blur();
               return;
             }
             onKeyDown?.(event);
@@ -95,6 +112,12 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
 
 function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+/** A dialog, popover or menu is open over the page, or the key landed in one. */
+function overlaid(target: EventTarget | null): boolean {
+  if (document.querySelector('dialog[open], [aria-modal="true"]')) return true;
+  return target instanceof Element && target.closest('[role="dialog"], [role="menu"], [role="listbox"]') !== null;
 }
 
 /** One sort order: its value and its one-word name ("Gainers"). */

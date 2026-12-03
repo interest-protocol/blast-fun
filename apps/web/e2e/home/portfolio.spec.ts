@@ -154,6 +154,41 @@ test("desktop: Sell $X sends one signing request for that coin and amount, goes 
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
+test("desktop: 50% twice sells half of what is left, and a refused sale between keeps that cut", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
+  await openSheet(home.page);
+  const row = holding(home.page, "AUG");
+  const go = row.locator(".pf-go");
+  /** One 50% sale: the amount its first quote asked for. */
+  const sellHalf = async (approve: boolean) => {
+    const start = quotes.length;
+    // A refused sale leaves Sell open on its line; a landed one closes it.
+    if ((await go.count()) === 0) {
+      await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
+      await row.getByRole("radio", { name: "50%" }).click();
+    }
+    await go.click();
+    await assertEventually(() => quotes.length > start, "the sale's quote");
+    const asked = (quotes[start]!.postDataJSON() as { amount_in: string }).amount_in;
+    await home.wallet.next(15_000);
+    if (approve) {
+      await home.wallet.approve();
+      await assertEventually(async () => (await go.count()) === 0, "the landed sale closes Sell", 15_000);
+    } else {
+      await home.wallet.reject();
+      await assertEventually(async () => /^Sell \$/.test(await go.innerText()), "Go is back after the refusal");
+    }
+    return asked;
+  };
+  const atoms = (aug: bigint) => String(aug * 10n ** 9n);
+  // 300,000 AUG held: half, then half of the 150,000 left whether or not the read has moved, and a refusal in
+  // between must not forget the first sale.
+  assert.equal(await sellHalf(true), atoms(150_000n));
+  assert.equal(await sellHalf(false), atoms(75_000n));
+  assert.equal(await sellHalf(true), atoms(75_000n));
+});
+
 test("desktop: a refused signature shows the error toast and keeps the row", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
@@ -168,6 +203,13 @@ test("desktop: a refused signature shows the error toast and keeps the row", asy
   await home.page.locator("[data-sonner-toast] .k-toast .err").first().waitFor({ timeout: 2_000 });
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
   await row.waitFor();
+  // The failed sale keeps its line and Go, and Go tries again.
+  await assertEventually(async () => /^Sell \$/.test(await row.locator(".pf-go").innerText()), "Go is back");
+  assert.match(await row.locator(".pf-line").innerText(), /^You sell 25% of your AUG/);
+  await row.locator(".pf-go").click();
+  await home.wallet.next(15_000);
+  await home.wallet.reject();
+  assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
 });
 
 test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async (t) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
@@ -60,7 +60,9 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>([]);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, loading, typed } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, loading, typed, settled } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
+  const enterHeld = useRef(false);
   const rowIds = panelRowIds(groups);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
@@ -73,6 +75,20 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
       if (mounted === listId) mounted = null;
     };
   }, [listId]);
+
+  // As a press on the row: the link navigates and the row is remembered.
+  const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
+  const openHeld = useEffectEvent(openLit);
+  useEffect(() => {
+    // A closed panel drops the held Enter: reopening later must not open a row on its own.
+    if (!open) {
+      enterHeld.current = false;
+      return;
+    }
+    if (!settled || !enterHeld.current) return;
+    enterHeld.current = false;
+    openHeld();
+  }, [settled, open]);
 
   // The lit row stays in view.
   useEffect(() => {
@@ -110,8 +126,8 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
     }
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      // As a press on the row: the link navigates and the row is remembered.
-      document.getElementById(searchOptionId(listId, lit))?.click();
+      if (settled) openLit();
+      else enterHeld.current = true;
     }
   };
 
@@ -121,6 +137,7 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
       onQueryChange={(text) => {
         setRaw(text);
         setLitId(null);
+        enterHeld.current = false;
       }}>
       <SearchPanel active={lit} groups={groups} helpKey={helpKey} listId={listId} loading={loading} onActive={setActive} onHotkeys={onHotkeys}
         onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}

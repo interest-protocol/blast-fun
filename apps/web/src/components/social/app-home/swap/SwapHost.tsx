@@ -195,15 +195,17 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const [counting, setCounting] = useState<number | null>(null);
   const query = useSettledQuery(picking?.query ?? "", active && picking !== null);
 
+  // Closing the dialog (Escape, backdrop, close) cancels a countdown still running: nothing trades unseen.
+  if (!active && counting !== null) setCounting(null);
   const press = useEffectEvent(() => controls.press());
   useEffect(() => {
-    if (counting === null) return;
+    if (counting === null || !active) return;
     const timer = setTimeout(() => {
       setCounting(counting > 1 ? counting - 1 : null);
       if (counting === 1) press();
     }, 1000);
     return () => clearTimeout(timer);
-  }, [counting]);
+  }, [counting, active]);
   useEffect(() => {
     if (!controls.successful) return;
     const timer = setTimeout(onClose, DONE_CLOSE_MS);

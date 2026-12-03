@@ -29,7 +29,7 @@ import {
   presetField,
   type TransferState,
 } from "../../bridge/bridge-model.ts";
-import { explorerLink, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
+import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
 import { useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
@@ -216,6 +216,7 @@ function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView 
     estimate: sent?.estimate ?? null,
     href: explorerLink(row.hash),
     now,
+    refundedTo: refundPlace(row),
   });
   return {
     ...view,
@@ -482,7 +483,8 @@ function inboundDetails(form: BridgeFormView): FormInputs["details"] {
     fee: facts.fee,
     slippage: `${shown.slippageBps / 100}%`,
     // Mayan's refunds page: a Blink order refunds on the source chain; an auction route refunds USDC on Sui.
-    refund: shown.type !== "BLINK" && shown.hasAuction ? "USDC back on Sui" : `Refund on ${info.label}`,
+    // A direct USDC route has no refund to state (as the V1 form).
+    refund: shown.type === "BLINK" ? `Refund on ${info.label}` : shown.hasAuction ? "USDC back on Sui" : null,
   };
 }
 

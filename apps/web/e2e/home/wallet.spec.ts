@@ -92,6 +92,37 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(home.wallet.requests().length, 0);
   });
 
+  test(`${frame}: Withdraw holds the amount and address while it counts; leaving Withdraw sends nothing`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await openWallet(home, frame, "Withdraw");
+    const root = panel(home.page, frame);
+    await pick(home.page, frame, "sui");
+    await root.locator("#ws-wd-amt").fill("2");
+    await root.locator("#ws-wd-to").fill(FRIEND);
+    await root.locator(".ws-go .k-btn.pri").click();
+    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in 3/);
+    // Presses while it counts change nothing: not the amount, not the coin.
+    for (const name of ["Max", "25%"]) await root.getByRole("button", { name, exact: true }).click({ force: true });
+    await root.getByRole("button", { name: /Change coin$/ }).click({ force: true });
+    assert.equal(await root.locator("#ws-wd-amt").inputValue(), "2", "the amount holds");
+    assert.equal(await root.locator(".ws-cr").count(), 0, "the coin list stays shut");
+    assert.equal(await root.locator("#ws-wd-amt").getAttribute("readonly"), "");
+    assert.equal(await root.locator("#ws-wd-to").getAttribute("readonly"), "");
+    for (const name of ["Max", "Paste"]) {
+      assert.equal(await root.getByRole("button", { name, exact: true }).getAttribute("aria-disabled"), "true", `${name} holds while counting`);
+    }
+    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/, "still counting, so the checks above ran in time");
+    if (frame === "desktop") {
+      await dialog(home.page).getByRole("tab", { name: "Deposit" }).click();
+      await dialog(home.page).getByRole("tab", { name: "Withdraw" }).click();
+      assert.doesNotMatch(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/);
+    } else {
+      await home.page.keyboard.press("Escape");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3_500));
+    assert.equal(home.wallet.requests().length, 0);
+  });
+
   test(`${frame}: Withdraw search with no match says so`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Withdraw");
