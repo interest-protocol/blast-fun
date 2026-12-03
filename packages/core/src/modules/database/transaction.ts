@@ -17,6 +17,7 @@ import {
 } from "./pool.ts";
 import {
   DEFAULT_TRANSACTION_RETRY,
+  databaseErrorCause,
   retryTransient,
   type RetryPolicy,
 } from "./retry.ts";
@@ -337,11 +338,12 @@ async function runOnce<Result>(
     const committed = await client.query("COMMIT");
     // COMMIT on an aborted transaction succeeds with a ROLLBACK tag.
     if (committed.command !== "COMMIT") {
-      throw new Error(`Transaction ended with ${committed.command} instead of COMMIT.`);
+      throw new TransactionNotCommitted(`Transaction ended with ${committed.command} instead of COMMIT.`);
     }
     return result;
   } catch (error) {
-    nameDriverError(error);
+    // Drizzle wraps the pg error; name the driver error at the bottom of the chain.
+    nameDriverError(databaseErrorCause(error));
     try {
       if (!signal?.aborted) await client.query("ROLLBACK");
     } catch (rollbackError) {
@@ -395,6 +397,10 @@ export async function withTransaction<Result>(
     }
     throw error;
   }
+}
+
+class TransactionNotCommitted extends Error {
+  override name = "TransactionNotCommitted";
 }
 
 class ReadBatchCompletionError extends Error {
