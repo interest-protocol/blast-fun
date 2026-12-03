@@ -179,6 +179,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         id={WITHDRAW_FIELD.amount}
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
+        readOnly={view.counting || view.sending}
         sub={<span>{view.usd}</span>}
         top={<span className="num ws-bl">{view.available}<Button className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
@@ -205,6 +206,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           id={WITHDRAW_FIELD.to}
           onChange={(event) => view.onTo(event.currentTarget.value)}
           placeholder="To: 0x… or name.sui"
+          readOnly={view.counting || view.sending}
           spellCheck={false}
           value={view.to}
         />

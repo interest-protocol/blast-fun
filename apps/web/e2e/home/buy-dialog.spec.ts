@@ -11,7 +11,8 @@ import { test, type TestContext } from "node:test";
 
 import { CURVE_COIN, openHome, PRESALE_COIN, stub } from "../lib/home.ts";
 
-async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>): Promise<void> {
+/** Opens the buy dialog for `symbol` from its ⚡ (Shift+click) and waits for a quote and an enabled Buy. */
+async function openBuyDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>) {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await setup?.();
   // STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
@@ -38,7 +39,11 @@ async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Pr
   );
   // The get line shows a quote once the balance and the quote are both in.
   await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${symbol}`)).waitFor({ timeout: 15_000 });
+  return { home, dialog, buy, aggregator: () => aggregator };
+}
 
+async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>): Promise<void> {
+  const { home, dialog, buy, aggregator } = await openBuyDialog(t, symbol, setup);
   const before = home.wallet.requests().length;
   await buy.click();
   await dialog.getByRole("button", { name: /Undo/ }).waitFor({ timeout: 2_000 });
@@ -47,7 +52,7 @@ async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Pr
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
   assert.equal(home.wallet.requests().length - before, 1, "one signing request");
-  process.stderr.write(`buy-dialog ${symbol}: aggregator ${aggregator}, relayed ${JSON.stringify(home.net.relayed)}\n`);
+  process.stderr.write(`buy-dialog ${symbol}: aggregator ${aggregator()}, relayed ${JSON.stringify(home.net.relayed)}\n`);
 }
 
 test("desktop: a bonding coin buys on its curve", async (t) => {
@@ -55,6 +60,18 @@ test("desktop: a bonding coin buys on its curve", async (t) => {
   const kinds = (await stub.trades()).map((each) => `${each.kind} ${each.symbol}`);
   assert.ok(kinds.includes(`sponsor ${CURVE_COIN}`), `the curve built the buy: ${kinds.join(", ")}`);
   assert.ok(!kinds.some((kind) => kind.startsWith("quote")), "no swap quote for a coin on its curve");
+});
+
+test("desktop: closing the dialog during the countdown buys nothing", async (t) => {
+  const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN);
+  const before = home.wallet.requests().length;
+  await buy.click();
+  await dialog.getByRole("button", { name: /Undo/ }).waitFor({ timeout: 2_000 });
+  await home.page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+  await new Promise((resolve) => setTimeout(resolve, 4_500));
+  assert.equal(home.wallet.requests().length, before, "no signing request after the dialog closed");
+  assert.ok(!(await stub.trades()).some((each) => each.symbol === CURVE_COIN), "no trade built");
 });
 
 test("desktop: a graduated coin buys on the swap", async (t) => {

@@ -171,7 +171,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     if (closing) showWallet(null);
   };
 
-  const withdraw = useWalletWithdraw({ active, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
+  const withdraw = useWalletWithdraw({ active: view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
 
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
 

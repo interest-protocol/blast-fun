@@ -21,7 +21,7 @@ export type WithdrawSendResult =
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
 export type WalletWithdrawInput = Readonly<{
-  /** False once the wallet closes: an Undo window still open then sends nothing. */
+  /** False once the wallet closes or leaves Withdraw: an Undo window still open then sends nothing. */
   active: boolean;
   /** Every coin of the Blast wallet; null while the read is out. */
   coins: readonly WalletCoinView[] | null;
@@ -49,7 +49,8 @@ type Done = WithdrawSent & Readonly<{ usdText: string | null }>;
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
  * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
- * wallet's open, so each open starts fresh; closing (`active` false) cancels an Undo window still open.
+ * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
+ * Undo window still open, and the amount and address hold still while it counts.
  */
 export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: WalletWithdrawInput): WalletWithdrawView {
   const [query, setQuery] = useState("");
@@ -78,6 +79,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     window.clearInterval(timer.current);
     timer.current = null;
   }, [active]);
+  // Leaving Withdraw ends its Undo window: back on it, nothing is counting.
+  if (!active && count > 0) setCount(0);
 
   const name = nameToLookUp(to);
   useEffect(() => {
@@ -174,6 +177,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     },
     amount,
     onAmount: (text) => {
+      if (busy) return;
       setAmount(cleanAmount(text));
       setPreset(null);
       setFailure(null);
@@ -189,11 +193,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     },
     to,
     onTo: (text) => {
+      if (busy) return;
       setTo(text);
       setFailure(null);
     },
     toBad: form.toBad,
     onPaste: () => {
+      if (busy) return;
       const field = () => focusWithdrawField("to");
       try {
         navigator.clipboard.readText().then((text) => {
