@@ -102,3 +102,31 @@ export function LogOutIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** Toast: done (`svg.ok`), e.g. a buy that landed. */
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeLinejoin="round" strokeWidth="2.2">
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+/** Toast: a reminder is set (the phone's "We'll tell you when … opens"). */
+export function BellIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeLinejoin="round" strokeWidth="2.2">
+      <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
+/** Toast: failed (`svg.err`). Ours: the board styles `.err` but draws no failed toast. */
+export function AlertIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeLinejoin="round" strokeWidth="2.2">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v4.5M12 16h.01" />
+    </svg>
+  );
+}

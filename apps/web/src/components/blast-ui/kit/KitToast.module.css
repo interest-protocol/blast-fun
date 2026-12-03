@@ -1,0 +1,58 @@
+/*
+ * The kit toaster is sonner's `ol[data-sonner-toaster] > li[data-sonner-toast]`
+ * with the board's `.k-toast-dock` class on the list. sonner injects its own
+ * stylesheet after ours at equal weight: it would centre the list with
+ * `left: 50%` and a translate, narrow it to 356 px, and slide and fade each
+ * row on its own. These rules put the dock back where kit.css has it and
+ * leave the motion to `.k-toast` (`k-toast-in`, and `k-toast-out` by
+ * `aria-hidden`), so the toast moves as on the board.
+ */
+[data-blast-ui] .dock[data-sonner-toaster] {
+  left: 12px;
+  right: 12px;
+  bottom: var(--k-dock-b, 24px);
+  width: auto;
+  transform: none;
+  font-family: inherit;
+}
+
+@media (max-width: 760px) {
+  [data-blast-ui] .dock[data-sonner-toaster] {
+    bottom: var(--k-dock-b-lg, 84px);
+  }
+}
+
+/* Repeated class: sonner's row states weigh up to five attributes. */
+[data-blast-ui] .row.row.row.row[data-sonner-toast] {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  display: flex;
+  justify-content: center;
+  opacity: 1;
+  transform: none;
+  transition: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* One toast at a time: a newer one covers the older, as the board replaces it. */
+[data-blast-ui] .row.row.row.row[data-sonner-toast][data-visible="false"] {
+  visibility: hidden;
+}
+
+/* sonner's row is focusable (`tabindex="0"`): show its ring on the toast. */
+[data-blast-ui] .row[data-sonner-toast]:focus-visible :global(.k-toast) {
+  outline: 2px solid var(--c-pink-text, #ff80b8);
+  outline-offset: 2px;
+}
+
+.contents {
+  display: contents;
+}
+
+.strong {
+  font-weight: 600;
+}
