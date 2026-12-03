@@ -1,0 +1,107 @@
+"use client";
+
+/*
+ * The desktop Home's own device choices, kept like the shell's (this device's storage, every reader
+ * told at once): the hotkeys ("blast.keys", the board's key) and the tab order ("blast.tabs").
+ */
+import { useSyncExternalStore } from "react";
+
+import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+
+export const KEYS_KEY = "blast.keys";
+export const TABS_KEY = "blast.tabs";
+
+export type DesktopPrefs = Readonly<{ keys: HomeHotkeys; tabs: readonly DesktopHomeTab[] }>;
+export const DEFAULT_DESKTOP_PREFS: DesktopPrefs = { keys: DEFAULT_HOTKEYS, tabs: DESKTOP_TAB_ORDER };
+
+const ONE_KEY = /^[A-Z0-9/?.,;'[\]\\=`-]$/;
+
+/** Saved keys, when every action and tab has one key and no two share it; else the board's. */
+export function keysFrom(raw: unknown): HomeHotkeys {
+  if (typeof raw !== "object" || raw === null) return DEFAULT_HOTKEYS;
+  const { actions, tabs } = raw as Record<string, unknown>;
+  if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return DEFAULT_HOTKEYS;
+  const a = actions as Record<string, unknown>;
+  const t = tabs as Record<string, unknown>;
+  const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
+  if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return DEFAULT_HOTKEYS;
+  return {
+    actions: Object.fromEntries(HOME_ACTIONS.map((id) => [id, a[id]])) as Record<HomeAction, string>,
+    tabs: Object.fromEntries(DESKTOP_TAB_ORDER.map((id) => [id, t[id]])) as Record<DesktopHomeTab, string>,
+  };
+}
+
+/** A saved order, when it holds each tab once; else the board's. */
+export function tabsFrom(raw: unknown): readonly DesktopHomeTab[] {
+  if (!Array.isArray(raw) || raw.length !== DESKTOP_TAB_ORDER.length) return DESKTOP_TAB_ORDER;
+  return DESKTOP_TAB_ORDER.every((tab) => raw.includes(tab)) ? raw as DesktopHomeTab[] : DESKTOP_TAB_ORDER;
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function read(key: string): unknown {
+  try {
+    const text = storage()?.getItem(key);
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+const listeners = new Set<() => void>();
+let cached: Readonly<{ text: string; prefs: DesktopPrefs }> | null = null;
+/** Choices this device would not keep (storage blocked or full): they hold for the visit. */
+let unsaved: Partial<DesktopPrefs> = {};
+let unsavedCount = 0;
+
+function stored(key: string): string {
+  try {
+    return storage()?.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function snapshot(): DesktopPrefs {
+  const text = `${stored(KEYS_KEY)}\n${stored(TABS_KEY)}\n${unsavedCount}`;
+  if (cached?.text !== text) cached = { text, prefs: { keys: keysFrom(read(KEYS_KEY)), tabs: tabsFrom(read(TABS_KEY)), ...unsaved } };
+  return cached.prefs;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEYS_KEY || event.key === TABS_KEY) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** This device's keys and tab order (the board's while hydrating). */
+export function useDesktopPrefs(): DesktopPrefs {
+  return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_DESKTOP_PREFS);
+}
+
+/** Keeps the keys or the tab order on this device and tells every reader; a refused write still holds for the visit. */
+export function saveDesktopPrefs(next: Partial<DesktopPrefs>): void {
+  const store = storage();
+  try {
+    if (!store) throw new Error("no storage");
+    if (next.keys) store.setItem(KEYS_KEY, JSON.stringify(next.keys));
+    if (next.tabs) store.setItem(TABS_KEY, JSON.stringify(next.tabs));
+  } catch {
+    unsaved = { ...unsaved, ...next };
+    unsavedCount += 1;
+  }
+  for (const listener of listeners) listener();
+}
