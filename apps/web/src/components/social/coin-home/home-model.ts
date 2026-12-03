@@ -718,3 +718,8 @@ export function tradeCoinOf(coin: HomeCoin, route: HomeBuyRoute): SocialTradeCoi
   if (route === "join") return { ...base, in_presale: true, quote_symbol: coin.quote.symbol, quote_type: coin.quote.type };
   return base;
 }
+
+/** A 24-hour move in basis points as a signed percent; no move reads "0%". */
+export function changeText(bps: number): string {
+  return bps === 0 ? "0%" : signPct(bps / 100);
+}

@@ -12,16 +12,15 @@ import { coinAtPrice } from "./live-market";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinVerifiedMark, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { bxAgo, NO_VALUE, signPct, utc } from "@blast/core/web/format.ts";
+import { bxAgo, NO_VALUE, utc } from "@blast/core/web/format.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
-import { encodeTradeAction } from "../coins/swap-model";
 import { useWatchStar } from "../watchlist/Watchlist";
 import { PresaleMark } from "../post/PostMedia";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
-import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, usdVolumeText, volumeLabel, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
+import { useStartBuy } from "./use-start-buy";
+import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, usdVolumeText, volumeLabel, quoteHasMark, shareText, changeText, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -166,17 +165,6 @@ function Missing({ what }: Readonly<{ what: string }>) {
   return <><span aria-hidden="true">{NO_VALUE}</span><span className="sr-only">{what} unknown</span></>;
 }
 
-/** Buying a coin opens the shell's transaction dialog with the coin chosen (nothing executes); with the page as a fallback. */
-export function useStartBuy(coin: HomeCoin, route: HomeBuyRoute): () => void {
-  const run = useShellActions();
-  return () => {
-    homeAnalytics.trade(homeCoinKey(coin), "buy");
-    if (!run("openTrade", encodeTradeAction({ side: "buy", coin: tradeCoinOf(coin, route) }))) {
-      window.location.assign(homeCoinHref(coin) ?? coinPagePath(coin.coin_type));
-    }
-  };
-}
-
 function RowBuy({ coin, route }: Readonly<{ coin: HomeCoin; route: HomeBuyRoute }>) {
   const startBuy = useStartBuy(coin, route);
   return <Button aria-haspopup="dialog" aria-label={`Buy ${coin.symbol}`} onClick={startBuy} size="sm" variant="primary">Buy</Button>;
@@ -285,10 +273,6 @@ function PriceChange({ coin, trade }: Readonly<{ coin: HomeCoin; trade: HomeTrad
       <span aria-hidden="true" className={styles.changeWindow}>≤24h </span>
     </> : null}<span className={styles.changeFigure} data-slot="coin-change" ref={node}>{display}</span>
   </span>;
-}
-
-export function changeText(bps: number): string {
-  return bps === 0 ? "0%" : signPct(bps / 100);
 }
 
 /** Where the coin is in its life, in one line: a filling curve or an open sale draws its bar; a coin with no Blast history, its venue. */

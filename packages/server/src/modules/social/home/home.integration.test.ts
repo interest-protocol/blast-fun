@@ -973,6 +973,10 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       ["cetus_bluefin", 3, null, "3", false], "unpriced physical swaps count without inventing their traders");
     const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
     assert.equal(quietDex?.traders, 0);
+    // Fails if the swap count reads the last hour: a swap two hours back is inside Home's 24 hours.
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [one.coinType, now - 2 * HOUR, marketCheckpoint]);
+    assert.equal((await shadow()).rows.find(row => row.coin_type === one.coinType)?.trades, 4);
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1 AND timestamp_ms=$2", [one.coinType, now - 2 * HOUR]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
     const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
