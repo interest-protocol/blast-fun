@@ -102,6 +102,8 @@ test("phone: the tab bar's Launch opens the launch page", async (t) => {
 test("phone: a tab picked from the keyboard keeps focus on the tabs row", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const page = home.page;
+  // Picking the tab already selected would not remount the screen, so the test would prove nothing.
+  assert.equal(await page.getByRole("tab", { name: /^Trending/ }).getAttribute("aria-selected"), "false", "Home opens on another tab");
   await page.getByRole("tab", { name: /^Trending/ }).focus();
   await page.keyboard.press("Enter");
   const trending = page.getByRole("tab", { name: /^Trending/ }).and(page.locator('[aria-selected="true"]'));

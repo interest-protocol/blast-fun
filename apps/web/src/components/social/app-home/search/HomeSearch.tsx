@@ -80,9 +80,14 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
   const openHeld = useEffectEvent(openLit);
   useEffect(() => {
+    // A closed panel drops the held Enter: reopening later must not open a row on its own.
+    if (!open) {
+      enterHeld.current = false;
+      return;
+    }
     if (!settled || !enterHeld.current) return;
     enterHeld.current = false;
-    if (open) openHeld();
+    openHeld();
   }, [settled, open]);
 
   // The lit row stays in view.

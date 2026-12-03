@@ -196,6 +196,40 @@ test("desktop: Escape closes the panel", async (t) => {
   assert.equal(await desk.field.getAttribute("aria-expanded"), "false");
 });
 
+test("desktop: Enter before the answer opens the top match when it lands; closing first drops it", async (t) => {
+  const desk = await openDesk(t);
+  if (!desk) return;
+  let release: () => void = () => undefined;
+  const hold = () => new Promise<void>((resolve) => { release = resolve; });
+  let gate = hold();
+  await desk.page.route(/\/api\/social\/search(\?|$)/, async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Closed before the answer: the held Enter is dropped, and reopening opens nothing.
+  await typeTerm(desk, "stone cut");
+  await desk.page.keyboard.press("Enter");
+  await desk.page.keyboard.press("Escape");
+  await desk.panel.waitFor({ state: "detached" });
+  release();
+  await desk.field.click();
+  await group(desk.panel, "Coins").waitFor();
+  await wait(1_000);
+  assert.doesNotMatch(desk.page.url(), /\/coin\//, "no row opened on its own");
+
+  // Held open: Enter waits for the answer, then opens the top match.
+  gate = hold();
+  await desk.field.fill("");
+  await desk.field.pressSequentially("stone");
+  await desk.page.keyboard.press("Enter");
+  await wait(1_000);
+  assert.doesNotMatch(desk.page.url(), /\/coin\//, "nothing opens before the answer");
+  release();
+  await desk.page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
+});
+
 test("desktop: the rail's Search focuses the field and opens the panel", async (t) => {
   const desk = await openDesk(t);
   if (!desk) return;

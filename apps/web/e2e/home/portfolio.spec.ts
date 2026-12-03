@@ -168,6 +168,13 @@ test("desktop: a refused signature shows the error toast and keeps the row", asy
   await home.page.locator("[data-sonner-toast] .k-toast .err").first().waitFor({ timeout: 2_000 });
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
   await row.waitFor();
+  // The failed sale keeps its line and Go, and Go tries again.
+  await assertEventually(async () => /^Sell \$/.test(await row.locator(".pf-go").innerText()), "Go is back");
+  assert.match(await row.locator(".pf-line").innerText(), /^You sell 25% of your AUG/);
+  await row.locator(".pf-go").click();
+  await home.wallet.next(15_000);
+  await home.wallet.reject();
+  assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
 });
 
 test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async (t) => {

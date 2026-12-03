@@ -211,7 +211,8 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
     section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   }, []);
   const openTab = (tab: PhoneHomeTab) => {
-    tabFocusMoves = section.current?.contains(document.activeElement) ?? false;
+    // Only a new tab remounts the screen; pressing the selected one must not leave the flag set.
+    tabFocusMoves = tab !== home.tab && (section.current?.contains(document.activeElement) ?? false);
     home.openTab(tab);
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };

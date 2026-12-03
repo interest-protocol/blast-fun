@@ -73,7 +73,10 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
         if (event.target instanceof Element && !event.target.closest("input, button, a, [tabindex]")) event.preventDefault();
       }}
       onBlur={(event) => {
-        if (open && !wrap.current?.contains(event.relatedTarget as Node | null)) onOpenChange(false);
+        if (wrap.current?.contains(event.relatedTarget as Node | null)) return;
+        // Focus left on its own: Escape later has nowhere to give it back to.
+        from.current = null;
+        if (open) onOpenChange(false);
       }}>
       <FieldBox className={open ? "hm-srch hm-sf is-open" : "hm-srch hm-sf"} size="md">
         <SearchIcon />
@@ -88,7 +91,8 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey
             if (!open) onOpenChange(true);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            // During composition Escape only cancels the composition.
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
               event.preventDefault();
               onOpenChange(false);
               const back = from.current;

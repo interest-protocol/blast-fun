@@ -106,6 +106,11 @@ for (const frame of ["desktop", "phone"] as const) {
     for (const name of ["Max", "Paste"]) {
       assert.equal(await root.getByRole("button", { name, exact: true }).getAttribute("aria-disabled"), "true", `${name} holds while counting`);
     }
+    // Presses while it counts change nothing: not the amount, not the coin.
+    for (const name of ["Max", "25%"]) await root.getByRole("button", { name, exact: true }).click({ force: true });
+    await root.getByRole("button", { name: /Change coin$/ }).click({ force: true });
+    assert.equal(await root.locator("#ws-wd-amt").inputValue(), "2", "the amount holds");
+    assert.equal(await root.locator(".ws-cr").count(), 0, "the coin list stays shut");
     if (frame === "desktop") {
       await dialog(home.page).getByRole("tab", { name: "Deposit" }).click();
       await dialog(home.page).getByRole("tab", { name: "Withdraw" }).click();

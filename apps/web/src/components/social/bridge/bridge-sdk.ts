@@ -119,6 +119,7 @@ export type BridgeRow = Readonly<{
  */
 export function refundPlace(row: Pick<BridgeRow, "chain" | "outbound" | "refundOnSui">): string {
   const chain = row.chain ? CHAINS[row.chain].label : "another chain";
+  // Outbound bridges are Fast MCTP only (the bridge-out quote contract), never Blink.
   if (row.outbound) return `as USDC on ${chain}`;
   return row.refundOnSui ? "as USDC to Blast" : "to your wallet";
 }

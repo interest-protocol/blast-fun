@@ -179,6 +179,22 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const held = (key: string) => coins?.find((coin) => coin.coin_type === key) ?? null;
 
+  /** The plan a sale uses now: the live board row when it lists the coin (it may have graduated since), else the cached read. */
+  const planNow = (coin: PortfolioCoin): SellPlan | undefined => {
+    const row = boardCoin(board?.board, coin.coin_type, coinKey);
+    return row ? boardPlan(row, nowMs, coinKey) : plans.get(coin.coin_type);
+  };
+
+  // A failed sale may mean an off-board coin left its curve: read its plan again, keeping the old one until the new lands.
+  const replan = useRef<(key: string) => void>(() => undefined);
+  useEffect(() => {
+    replan.current = (key) => {
+      const coin = held(key);
+      if (!coin || boardCoin(board?.board, coin.coin_type, coinKey)) return;
+      void planOf(coin).then((plan) => setPlans((current) => new Map(current).set(key, plan)), () => undefined);
+    };
+  });
+
   const onSell = (key: string) => {
     if (busy.has(key)) return;
     if (selling?.key === key) {
@@ -205,12 +221,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return left;
     });
     if (outcome.kind === "failed") {
-      // The coin may have moved off its curve since the plan was read: the next press reads it again.
-      setPlans((current) => {
-        const left = new Map(current);
-        left.delete(job.key);
-        return left;
-      });
+      replan.current(job.key);
       kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
       return;
     }
@@ -221,7 +232,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
       return;
     }
-    setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
+    // Only a landed sale is cut from the balance: one still pending may fail, and the next read settles it.
+    if (!outcome.sent) setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (outcome.toasted) return;
     kitToast({
@@ -237,15 +249,16 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const onSellGo = (key: string) => {
     const coin = held(key);
-    // The live board says how a coin it lists trades now (it may have graduated since the plan was read).
-    const row = coin ? boardCoin(board?.board, coin.coin_type, coinKey) : null;
-    const plan = row ? boardPlan(row, nowMs, coinKey) : plans.get(key);
+    const plan = coin ? planNow(coin) : undefined;
     const pct = selling?.key === key ? selling.pct : null;
     if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
     if (plan.route === "sheet") return openSheet(coin, "sell");
     const from = coin.balance;
     const atoms = sellAtoms(unsold(from, spent.get(key)), pct);
-    if (atoms <= 0n) return;
+    if (atoms <= 0n) {
+      kitToast({ text: <>All your <KitToastStrong>{coin.symbol}</KitToastStrong> is sold</> }, { id: `sell:${key}` });
+      return;
+    }
     next.current += 1;
     const job: SellJob = {
       id: next.current,
@@ -276,7 +289,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const sellView = (coin: PortfolioCoin): PortfolioSellView | null => {
     if (selling?.key !== coin.coin_type) return null;
-    const plan = plans.get(coin.coin_type);
+    const plan = planNow(coin);
     const out = plan ? sellOut(plan) : null;
     const copy = selling.pct !== null && out
       ? sellCopy({ pct: selling.pct, symbol: coin.symbol, valueUsd: coin.value_usd === null ? null : Number(coin.value_usd), out, slippageBps: home.quick.slippageBps, hidden })
@@ -287,9 +300,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const coinView = (coin: PortfolioCoin): DesktopPortfolioCoin => {
     const base = portfolioCoinOf(coin, hidden);
     const mark = ticks.marks[`gain:${coin.coin_type}`];
-    const row = boardCoin(board?.board, coin.coin_type, coinKey);
     // Before a coin off the board is resolved, its ⚡ reads as a swap would spend.
-    const plan = plans.get(coin.coin_type) ?? (row ? boardPlan(row, nowMs, coinKey) : { route: "swap" as const });
+    const plan = planNow(coin) ?? { route: "swap" as const };
     const bolt = boltOf(coin, heldBuy(coin, plan, home.quick, balances));
     return {
       ...base,
