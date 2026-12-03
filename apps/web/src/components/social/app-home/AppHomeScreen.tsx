@@ -3,7 +3,6 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { GridIcon, ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -13,7 +12,6 @@ import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { APP_HOME_TABS, appHomePrefsCookieLine, type AppHomePrefs, type AppHomeTab, type AppHomeView } from "./app-home-model";
 import { AppHome } from "./AppHome";
 import { AppHomeFollowing } from "./AppHomeFollowing";
-import { LaneFilter } from "./LaneFilter";
 import { PhoneHome } from "./PhoneHome";
 import { QuickBuyDock, QuickBuySheet } from "./QuickBuy";
 import { useOnPhone } from "./use-home-board";
@@ -78,7 +76,6 @@ function WideHome({ initial, nowMs, prefs, onPrefs: save, trading }: WideHomePro
   const launches = tab === "launches";
   const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
   const setQuick = (next: typeof quick) => save({ ...prefs, ...next });
-  const other: AppHomeView = prefs.view === "list" ? "grid" : "list";
   return <div className={styles.screen}>
     <div className={styles.bar}>
       <div className={styles.tabs}>
@@ -94,11 +91,6 @@ function WideHome({ initial, nowMs, prefs, onPrefs: save, trading }: WideHomePro
           className={styles.view} label="View" onChange={(view: AppHomeView) => save({ ...prefs, view })} size="sm" value={prefs.view}
           options={(["list", "grid"] as const).map((view) => [view, <>{VIEW_ICON[view]()}{VIEW_WORD[view]}</>] as const)}
         />
-        {/* A phone: one button that shows the view a tap gives, and the shown lane's filters. */}
-        <IconButton aria-label={`${VIEW_WORD[other]} view`} className={styles.phoneTool} onClick={() => save({ ...prefs, view: other })} size="touch">{VIEW_ICON[other]()}</IconButton>
-        <span className={styles.phoneTool}>
-          <LaneFilter column={prefs.lane} filters={prefs.filters[prefs.lane]} onChange={(filters) => save({ ...prefs, filters: { ...prefs.filters, [prefs.lane]: filters } })} size="touch" />
-        </span>
       </div> : null}
     </div>
     <div aria-labelledby={`${ids}-tab-${tab}`} id={`${ids}-${tab}`} role="tabpanel">

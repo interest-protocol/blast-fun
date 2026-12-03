@@ -36,7 +36,6 @@
 .laneMenu { display: none; }
 .laneWord { display: inline-flex; align-items: center; gap: .4375rem; color: var(--lane); opacity: .55; transition: opacity var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
 .laneMenu :global([aria-selected="true"]) .laneWord { opacity: 1; }
-.laneDot { flex: none; display: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--lane); }
 .titleWord[data-glow], .laneWord[data-glow] { animation: titleGlow 1s var(--ease-std) 1; }
 @keyframes titleGlow {
   0% { text-shadow: 0 0 0 currentColor; }
@@ -52,13 +51,11 @@
 /* The picked lane's head rides the lane menu's row: its filter at the right end, its name said once (by the menu). */
 .home[data-view="grid"] .laneHead { position: absolute; top: -3.5rem; right: 0; min-height: 2.5rem; padding: 0; }
 .home[data-view="grid"] .laneTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (min-width: 761px) {
-  /* A wide screen: the float bar becomes the board's small lane pick, the words in their lane colours. */
-  .laneMenu.laneMenu :global(.seg[data-variant]) { display: inline-grid; width: auto; grid-auto-columns: 1fr; padding: .1875rem; border-radius: var(--r-button); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
-  .laneMenu.laneMenu :global(.seg[data-variant]) :global(:is(button, a)) { height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: .8125rem; }
-  .laneMenu.laneMenu :global(.seg[data-variant]) :global(.seg-ind) { top: .1875rem; bottom: .1875rem; border-radius: var(--r-inner); }
-}
-@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+/* The float bar becomes the board's small lane pick, the words in their lane colours. */
+.laneMenu.laneMenu :global(.seg[data-variant]) { display: inline-grid; width: auto; grid-auto-columns: 1fr; padding: .1875rem; border-radius: var(--r-button); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
+.laneMenu.laneMenu :global(.seg[data-variant]) :global(:is(button, a)) { height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: .8125rem; }
+.laneMenu.laneMenu :global(.seg[data-variant]) :global(.seg-ind) { top: .1875rem; bottom: .1875rem; border-radius: var(--r-inner); }
+@media (hover: hover) and (pointer: fine) {
   .laneMenu :global(button:hover) .laneWord { opacity: .85; }
 }
 
@@ -144,28 +141,8 @@
   .holdings { display: none; }
 }
 
-/* ---------- phone: one lane per page of a swipe pager; the lane menu floats above the tab bar ---------- */
-@media (max-width: 760px) {
-  .home { margin-top: .5rem; padding-bottom: 4rem; }
-  .board { padding: .375rem; }
-  .list { gap: .25rem; }
-  .home[data-view="grid"] .board { padding: 0; }
-  .lanes, .home[data-view="grid"] .lanes { display: flex; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .lanes::-webkit-scrollbar { display: none; }
-  .lane, .home[data-view="grid"] .lane:not([data-picked]) { display: block; flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
-  .laneHead, .home[data-view="grid"] .laneHead { display: none; }
-  .laneMenu, .home[data-view="grid"] .laneMenu { position: fixed; z-index: 41; right: .75rem; bottom: calc(var(--shell-phone-nav-height, 5.25rem) + .5rem); left: .75rem; display: block; min-height: 0; margin: 0; transition: transform var(--t3) var(--ease-std); }
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .laneMenu { transform: translateY(var(--shell-phone-nav-height, 5.25rem)); }
-  .laneMenu :global(.seg) { display: grid; }
-  .laneWord { color: var(--muted); opacity: 1; }
-  .laneMenu :global([aria-selected="true"]) .laneWord { color: var(--lane); }
-  .laneDot { display: inline-block; }
-  .streamSlot { position: fixed; top: auto; bottom: calc(var(--shell-phone-nav-height, 5.25rem) + 4.25rem); transform: translateX(-50%); }
-  .dockSlot { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .titleWord[data-glow], .laneWord[data-glow], .card[data-glow], .stream, .stream::before { animation: none; }
-  .laneWord, .card, .cardBuy, .holding, .laneMenu { transition: none; }
+  .laneWord, .card, .cardBuy, .holding { transition: none; }
   .card:hover { transform: none; }
 }

@@ -3,8 +3,7 @@
 @media (min-width: 761px) { .phoneTree { display: none; } }
 @media (max-width: 760px) { .wideTree { display: none; } }
 
-/* Home's top row: the tabs, search, then the board's view at the right end. On a phone the tabs are
-   words over a 2 px pink line that slides (the Segmented thumb, restyled), sticky under the header. */
+/* The wide Home's top row: the tabs, search, then the board's view at the right end. */
 .screen { min-width: 0; padding-top: .5rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem .5rem; padding: 0; }
 .tabs { flex: 0 1 16.25rem; min-width: 0; }
@@ -12,7 +11,6 @@
 .search { flex: 1 1 12.5rem; max-width: 18.75rem; min-width: 0; }
 .tools { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 .view svg { width: .875rem; height: .875rem; margin-right: .375rem; }
-.phoneTool { display: none; }
 
 /* Following: one list, as wide as a lane is readable. */
 .following { display: grid; gap: .75rem; margin-top: 1.5rem; min-width: 0; }
@@ -29,19 +27,4 @@
 
 @media (hover: hover) and (pointer: fine) {
   .trader:hover { background: var(--chip); }
-}
-
-@media (max-width: 760px) {
-  .screen { padding-top: 0; }
-  .bar { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height, 3.25rem)); z-index: 19; flex-wrap: nowrap; gap: .25rem; min-height: 3rem; margin: 0 calc(var(--page-gutter) * -1); padding: 0 var(--page-gutter); background: var(--bg); }
-  .search, .tools .view.view { display: none; }
-  .tools { gap: .25rem; }
-  .phoneTool { display: inline-flex; }
-  /* The tabs as words: the thumb becomes the pink line under the picked one. */
-  .tabs { flex: 1 1 auto; }
-  .tabs.tabs :global(.seg[data-size]) { display: flex; gap: 1.25rem; width: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-  .tabs.tabs :global(.seg[data-size]) :global(:is(button, a)) { height: 2.75rem; min-height: 44px; padding: 0; border-radius: 0; font-size: .9375rem; font-weight: 600; letter-spacing: -.00625rem; }
-  .tabs.tabs :global(.seg[data-size]) :global(.seg-ind) { top: auto; bottom: 0; height: .125rem; border-radius: 0.125rem; background: var(--pink); box-shadow: none; }
-  .following { margin-top: .75rem; }
-  .panel { padding: .375rem; }
 }

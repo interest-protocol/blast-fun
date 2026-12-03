@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -44,7 +44,7 @@ export type AppHomeProps = Readonly<{
 const IDLE_RELEASE_MS = 3_000;
 
 /**
- * The app Home: New, Graduating and Graduated side by side (a pager on phones). Each lane, its order
+ * The wide Home (a phone gets `PhoneHome`): New, Graduating and Graduated side by side. Each lane, its order
  * and its coins' numbers come live from the relay's shared lane feed (or, on a relay without it, the
  * rows in view stream on their pools); new launches join New, a curve past 40 % joins
  * Graduating and a migration joins Graduated as they happen. Only such an arrival into a coin a
@@ -54,9 +54,9 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   const nowMs = useNow(serverNowMs, 30_000);
   const lane = prefs.lane;
 
-  // A phone follows the lane it shows; a wider screen shows and follows all three.
+  // All three lanes are shown and followed, once the width is known (before it, the phone tree may be the one shown).
   const onPhone = useOnPhone();
-  const followed = useMemo(() => onPhone === null ? [] : onPhone ? [lane] : APP_HOME_COLUMNS, [onPhone, lane]);
+  const followed = useMemo(() => onPhone === false ? APP_HOME_COLUMNS : [], [onPhone]);
   const { read, board, live, cues, announcement, figuresOf, streamWord, observe } = useHomeBoard({ initial, initialAt, followed });
   const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
     board ? filterColumn(board[column], column, prefs.filters[column], nowMs, figuresOf) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
@@ -73,30 +73,14 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
   }, [lanes, held]);
   const glow = useVisibleArrivals(live.arrivals, shown.lanes, held?.column ?? null);
 
-  // Nine rows a lane, nine more per press; one button serves every lane shown (the picked one alone on a phone or in the grid).
+  // Nine rows a lane, nine more per press; one button serves every lane shown (the picked one alone in the grid).
   const [limit, setLimit] = useState(LANE_ROWS);
-  const more = (onPhone || prefs.view === "grid" ? [lane] : APP_HOME_COLUMNS).some((column) => (shown.lanes[column]?.length ?? 0) > limit);
+  const more = (prefs.view === "grid" ? [lane] : APP_HOME_COLUMNS).some((column) => (shown.lanes[column]?.length ?? 0) > limit);
 
-  const pager = useRef<HTMLDivElement>(null);
   const ids = useId();
   const pickLane = (next: AppHomeColumn) => {
     if (next !== prefs.lane || !prefs.laneChosen) save({ ...prefs, lane: next, laneChosen: true });
-    const node = pager.current;
-    if (node && node.scrollWidth > node.clientWidth) node.scrollTo({ left: APP_HOME_COLUMNS.indexOf(next) * node.clientWidth, behavior: "smooth" });
   };
-  // The nearest page picks the lane, so the menu's thumb follows the finger.
-  const onPagerScroll = () => {
-    const node = pager.current;
-    if (!node || node.scrollWidth <= node.clientWidth) return;
-    const nearest = APP_HOME_COLUMNS[Math.round(node.scrollLeft / node.clientWidth)];
-    if (nearest && nearest !== lane) save({ ...prefs, lane: nearest, laneChosen: true });
-  };
-  // A phone opens on the saved lane, and stays on it when the layout changes (the pager's pages are rebuilt).
-  const restoreLane = useEffectEvent(() => {
-    const node = pager.current;
-    if (node && node.scrollWidth > node.clientWidth) node.scrollTo({ left: APP_HOME_COLUMNS.indexOf(lane) * node.clientWidth });
-  });
-  useEffect(() => restoreLane(), [prefs.view]);
 
   const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
   const filtersFor = (column: AppHomeColumn) => prefs.filters[column];
@@ -104,20 +88,20 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
 
   return <div className={styles.home} data-view={prefs.view}>
     <span className="sr-only" role="status" ref={announcement} />
-    {/* The lane menu: floats above the phone's tab bar; heads the grid (one lane at a time) on a wider screen. */}
+    {/* The lane menu: heads the grid (one lane at a time). */}
     <div className={styles.laneMenu}>
       <Segmented
         label="Launch stage" onChange={pickLane} stretch tabs value={lane} variant="float"
         options={APP_HOME_COLUMNS.map((column) => [column, <span className={styles.laneWord} data-glow={glow.lanes.has(column) || undefined} data-lane={column} key={`${column}:${glow.lanes.has(column) ? glow.seq : 0}`}>
-          <span aria-hidden="true" className={styles.laneDot} />{LANE_WORD[column]}
+          {LANE_WORD[column]}
         </span>] as const)}
         panelId={(column) => `${ids}-${column}`} tabId={(column) => `${ids}-tab-${column}`}
       />
     </div>
     <div className={styles.board}>
-      {/* Clear of every row: over the board's top edge (fixed over the pager on phones). */}
+      {/* Clear of every row: over the board's top edge. */}
       <span className={styles.streamSlot} role="status">{streamWord ? <span className={styles.stream} data-down={streamWord !== "Live" || undefined}>{streamWord}</span> : null}</span>
-      <div className={styles.lanes} onScroll={onPagerScroll} ref={pager}>
+      <div className={styles.lanes}>
         {APP_HOME_COLUMNS.map((column) => {
           const rows = shown.lanes[column];
           const holding = held?.column === column;
@@ -134,7 +118,7 @@ export function AppHome({ initial, initialAt, prefs, onPrefs: save, nowMs: serve
                 <span className={styles.titleWord} data-glow={glow.lanes.has(column) || undefined} key={glow.lanes.has(column) ? glow.seq : 0}>{LANE_WORD[column]}</span>
               </h2>
               {holding && shown.queued ? <Button className={styles.queued} onClick={release} size="xs" variant="ghost">+{shown.queued}<span className="sr-only"> new, show</span></Button> : null}
-              <LaneFilter column={column} filters={filtersFor(column)} onChange={(next) => setFilters(column, next)} size="sm" />
+              <LaneFilter column={column} filters={filtersFor(column)} onChange={(next) => setFilters(column, next)} />
             </header>
             <LaneBody
               error={read.isError} filtered={activeFilters(filtersFor(column)) > 0} onReset={() => setFilters(column, NO_FILTERS)} onRetry={() => void read.refetch()}

@@ -17,12 +17,11 @@ import {
 const WITHIN_WORD: Readonly<Record<ColumnFilters["within"], string>> = { any: "Any", "5m": "5 min", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
 const usdFloor = (value: number) => value ? `${readableUsd(String(value))}+` : "Any";
 
-/** A lane's filters: the quiet round sliders button in its header (`sm`), or the 44 px one in the phone's tab row. */
-export function LaneFilter({ column, filters, onChange, size }: Readonly<{
+/** A lane's filters: the quiet round sliders button in its header. */
+export function LaneFilter({ column, filters, onChange }: Readonly<{
   column: AppHomeColumn;
   filters: ColumnFilters;
   onChange: (filters: ColumnFilters) => void;
-  size: "sm" | "touch";
 }>) {
   const fields = COLUMN_FILTER_FIELDS[column];
   const count = activeFilters(filters);
@@ -42,7 +41,7 @@ export function LaneFilter({ column, filters, onChange, size }: Readonly<{
     minProgress: () => select("minProgress", "Bonded", PROGRESS_CHOICES, (value) => value ? `${value}%+` : "Any"),
     knownDeployer: () => <label key="knownDeployer"><Checkbox checked={filters.knownDeployer} onChange={(event) => set("knownDeployer", event.target.checked)} />Known creator</label>,
   };
-  return <FilterMenu active={count > 0} label={`${LANE_WORD[column]} filters`} quiet size={size}>
+  return <FilterMenu active={count > 0} label={`${LANE_WORD[column]} filters`} quiet size="sm">
     {fields.map((key) => field[key]())}
     {count ? <Button onClick={() => onChange(NO_FILTERS)} size="sm">Reset</Button> : null}
   </FilterMenu>;

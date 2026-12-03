@@ -131,7 +131,7 @@ function CurveFacts({ coin, column, figures, nowMs }: Readonly<{ coin: AppHomeCo
  * A lane's row. New and Graduating: the bonding ring, the ticker with copy and its marks over the
  * price, age (New), links and the latest trade; market cap over its 24 h change. Graduated: a quiet
  * full ring, the name over its ticker, the price line, then the same figures. ⚡ sits at the far
- * right on hover (always, on a phone), so the links stay pressable.
+ * right on hover, so the links stay pressable.
  */
 export function AppHomeRow({ coin, column, figures, hot, solid, nowMs, quick, trading, glow, trail, observe }: RowProps) {
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
