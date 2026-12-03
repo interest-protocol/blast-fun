@@ -46,6 +46,11 @@ test("a new draft fills from one price snapshot without saving, and waits while 
 
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.70");
   assert.deepEqual(amounts(), [1_694, 4_800], "a later price does not move them");
+
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.000000001");
+  assert.deepEqual(amounts(), [0, 0]);
+  assert.equal(launchStore.get().amountsFor, null, "a price with no usable amounts ends the wait");
 });
 
 test("defaults never fill while loading, nor over what the creator typed", () => {

@@ -219,7 +219,11 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
     return;
   }
   const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
-  if (!amounts) return;
+  if (!amounts) {
+    // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null });
+    return;
+  }
   launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
