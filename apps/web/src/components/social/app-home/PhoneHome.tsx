@@ -34,7 +34,6 @@ import { discoverQuery, followingCoinPagesQuery } from "../coin-home/home-client
 import { homeCoinKey } from "../coin-home/home-model";
 import { useHomeLive as useListLive } from "../coin-home/use-home-live";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
-import { encodeTradeAction } from "../coins/swap-model";
 import { FeedList } from "../FeedList";
 import { HOME_FEED_ENDPOINT } from "../feed-client";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
@@ -50,7 +49,8 @@ import {
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTrades, useLaneHold, useVisibleArrivals } from "./use-home-board";
 import { usePoolStats } from "./use-following-live";
-import { HOME_TABS, quickBuyStep, type HomeController } from "./use-home-controller";
+import { HOME_TABS, type HomeController } from "./use-home-controller";
+import { useQuickBuy } from "./use-quick-buy";
 import styles from "./PhoneHome.module.css";
 
 const LANES: readonly PhoneLane[] = APP_HOME_COLUMNS;
@@ -85,22 +85,26 @@ export type PhoneHomeProps = Readonly<{
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const tap = useTapBuy(home);
+  const { tap, runner } = useQuickBuy(home);
   const balances = usePayBalances();
   const shared = { home, nowMs, trading, tap, balances } as const;
-  if (home.tab === "launches") return <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} />;
-  if (home.tab === "trending") return <TrendingTab {...shared} />;
-  if (home.tab === "following") return <FollowingTab {...shared} />;
-  return <PhoneScreen filter={null} home={home} onFilter={() => undefined}>
-    <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
-  </PhoneScreen>;
+  // The buys in flight outlive a tab switch.
+  return <>
+    {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} />
+      : home.tab === "trending" ? <TrendingTab {...shared} />
+        : home.tab === "following" ? <FollowingTab {...shared} />
+          : <PhoneScreen filter={null} home={home} onFilter={() => undefined}>
+            <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
+          </PhoneScreen>}
+    {runner}
+  </>;
 }
 
 type TabProps = Readonly<{
   home: HomeController;
   nowMs: number;
   trading: boolean;
-  tap: (buy: RowBuy, key: string) => void;
+  tap: (buy: RowBuy, coin: PhoneCoin) => void;
   balances: Readonly<Record<QuickPay, string>> | null;
 }>;
 
@@ -184,30 +188,6 @@ function usePayBalances(): Readonly<Record<QuickPay, string>> | null {
   return useMemo(() => balances ? { sui: balances.sui.atoms, usdc: balances.usdc.atoms } : null, [balances]);
 }
 
-/**
- * A ⚡ tap: sign in first; nothing while that coin's buy is in flight; the quick-buy amount sheet
- * when the wallet is short; else the buy itself.
- */
-function useTapBuy(home: HomeController) {
-  const run = useShellActions();
-  const viewer = useSocialViewer();
-  const gate = useSignInGate();
-  const router = useRouter();
-  return (buy: RowBuy, key: string) => {
-    const step = quickBuyStep({ signedIn: viewer.signedIn, busy: home.buys.busy.has(key) });
-    if (step === "signIn") {
-      if (!run("openSignIn")) router.push(gate.signInHref);
-      return;
-    }
-    if (step === "wait") return;
-    if (!buy.pill.enough) {
-      run("openQuickBuy");
-      return;
-    }
-    run("openTrade", encodeTradeAction(buy.action));
-  };
-}
-
 type RowContext = Readonly<{
   column: AppHomeColumn;
   figures: LiveFigures;
@@ -220,13 +200,13 @@ type RowContext = Readonly<{
   bought: number | undefined;
   pop: TradePop | null;
   arrival?: number;
-  onBuy: (buy: RowBuy, key: string) => void;
+  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
 function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, onBuy }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
-  const onQuickBuy = () => { if (buy) onBuy(buy, coin.key); };
+  const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
     ? <PhoneCoinCard key={coin.key} {...shared} />
@@ -369,7 +349,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  onBuy: (buy: RowBuy, key: string) => void;
+  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
   loading: boolean;
   empty: string | null;
 }>) {

@@ -235,7 +235,7 @@ function CurveSession({
 }
 
 /** One node client per mounted execution, built from the server's signing config. */
-function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
+export function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
   const [chain] = useState<LaunchpadChain>(() => ({
     client: new SuiGrpcClient({
       network: config.network,
