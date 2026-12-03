@@ -66,7 +66,7 @@ export type LaunchState = Readonly<{
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-/** The launch raise floor: it only keeps a raise from being zero or tiny, and sits well under the $3,000 default. */
+/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The $3,000 default clears it while SUI is under $6. */
 const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
@@ -185,6 +185,7 @@ export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | nul
   return Number.isFinite(amount) ? amount : null;
 }
 
+/** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
 const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
 /** The amounts that get a default (first buy has none). */
 const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];

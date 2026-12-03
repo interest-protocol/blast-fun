@@ -91,21 +91,26 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   }, [minimumQuoteType, suiUsd, quoteUsd]);
 }
 
+/** The raise coin whose default amounts this page waits for, while the form can take them. */
+function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): string | null {
+  return phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+}
+
 /**
  * A new draft's or a switched coin's starting liquidity and raise target, from
  * one price snapshot. The wait ends, and the read stops, once they fill, once
- * the creator types an amount, or when the read settles with no price.
+ * the creator types an amount, or when the read settles with no price. The
+ * page mounts this once per wait, so each wait's read starts pending, even for
+ * a price this page had before.
  */
-function useDefaultAmounts(state: Pick<LaunchState, "amountsFor" | "draft" | "phase" | "publishing" | "rules">): void {
-  const { amountsFor, phase, publishing, rules } = state;
-  const waiting = phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft">; quoteType: string }>) {
   const empty = amountsPending(state);
-  const quote = useQuoteUsdState(waiting && empty ? waiting : null, { marketRate: true });
+  const quote = useQuoteUsdState(empty ? quoteType : null, { marketRate: true });
   useEffect(() => {
-    if (!waiting) return;
     if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null });
-    else fillLaunchAmounts(waiting, quote.rate);
-  }, [waiting, empty, quote.rate, quote.pending]);
+    else fillLaunchAmounts(quoteType, quote.rate);
+  }, [quoteType, empty, quote.rate, quote.pending]);
+  return null;
 }
 
 /**
@@ -122,7 +127,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   }, [context]);
   const state = useLaunchState();
   useRaiseMinimum(state);
-  useDefaultAmounts(state);
+  const waiting = defaultsWait(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -150,6 +155,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
+      {waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
       </div>
