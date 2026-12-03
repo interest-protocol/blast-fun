@@ -1,0 +1,50 @@
+/* The board's inline styles in the Quick buy sheet (#qb-sheet). Inline style outranks kit.css on the
+   board, so the rules carry the root attribute and a doubled class to do the same. */
+[data-blast-ui] .body.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+[data-blast-ui] .label.label {
+  color: var(--c-ink-3, #b4b4bb);
+}
+
+/* Pay with: 44 px segments (the board sets the Seg's height inline; the height is set here, not
+   through --h, which only runtime code may set). */
+[data-blast-ui] .pay.pay > button,
+[data-blast-ui] .pay.pay > :global(.k-thumb) {
+  height: 44px;
+}
+
+[data-blast-ui] .field.field {
+  font-size: 16px;
+}
+
+[data-blast-ui] .presets.presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+[data-blast-ui] .presets.presets > :global(.k-preset) {
+  gap: 5px;
+}
+
+/* The coin marks (images) keep their size in a squeezed row. */
+[data-blast-ui] .mark.mark {
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+[data-blast-ui] .note.note {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--c-ink-3, #b4b4bb);
+}
+
+[data-blast-ui] .note.note[data-low] {
+  color: var(--c-down, #ff6b7e);
+}

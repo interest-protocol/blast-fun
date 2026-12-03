@@ -17,6 +17,8 @@ import {
   parseAppHomePrefs,
   quickAmountOf,
   quickBuyAction,
+  withPay,
+  withQuick,
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
@@ -37,7 +39,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", laneChosen: true, tab: "following",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers",
   };
@@ -53,18 +55,24 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "top", tab: "posts" }));
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "graduated", laneChosen: true, tab: "posts" }));
   assert.equal(junk.slippageBps, 100);
-  assert.equal(junk.lane, "new");
+  assert.equal("lane" in junk, false, "a stored lane is ignored: Home opens on New every visit");
   assert.equal(junk.tab, "launches");
 });
 
-test("lane: Home opens on New unless the visitor chose a lane", () => {
-  assert.equal(APP_HOME_DEFAULT_PREFS.lane, "new");
-  assert.equal(parseAppHomePrefs(JSON.stringify({ lane: "graduated" })).lane, "new", "a lane saved without a choice is ignored");
-  const chosen = parseAppHomePrefs(JSON.stringify({ lane: "graduating", laneChosen: true }));
-  assert.deepEqual([chosen.lane, chosen.laneChosen], ["graduating", true]);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ lane: "top", laneChosen: true })).laneChosen, false);
+test("quick buy: each pay coin keeps its own amount; switching coin brings it back", () => {
+  const sui = withQuick(APP_HOME_DEFAULT_PREFS, { amount: "25", pay: "sui", slippageBps: 100 });
+  const usdc = withQuick(withPay(sui, "usdc"), { amount: "50", pay: "usdc", slippageBps: 100 });
+  assert.deepEqual(usdc.amounts, { sui: "25", usdc: "50" });
+  assert.deepEqual([withPay(usdc, "sui").pay, withPay(usdc, "sui").amount], ["sui", "25"]);
+  assert.equal(withPay(APP_HOME_DEFAULT_PREFS, "usdc").amount, "5", "a coin never set pays its default");
+  const read = parseAppHomePrefs(JSON.stringify({ pay: "usdc", amount: "50", amounts: { sui: "25", usdc: "9" } }));
+  assert.deepEqual(read.amounts, { sui: "25", usdc: "50" }, "the pay coin's amount wins over a stale copy");
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
+});
+
+test("lane: not stored; the cookie key ignores v1 cookies", () => {
   assert.equal(APP_HOME_PREFS_COOKIE, "blast.appHome.v2", "v1 cookies carried unchosen lanes; the key moved so they are not read");
   const odd = parseAppHomePrefs(JSON.stringify({ phone: { new: { rows: { win: "5", "<x>": "1", hold: { a: 1 } }, known: "yes" } }, sort: "drop table" }));
   assert.deepEqual(odd.phone.new, { rows: { win: "5" }, known: false });
@@ -162,4 +170,6 @@ test("⚡: every route names what it spends, in the coin it is paid in", () => {
   assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
   assert.deepEqual(quickBuyAction(usdc, "join", trade, quick), { action: { side: "buy", coin: trade, pay: "usdc", amount: "5" }, spend: { amount: "5", pay: "usdc" } });
   assert.deepEqual(quickBuyAction(other, "curve", trade, quick), { action: { side: "buy", coin: trade }, spend: null }, "no quick amount for another quote coin");
+  const saved = { ...quick, amounts: { sui: "2", usdc: "40" } } as const;
+  assert.deepEqual(quickBuyAction(usdc, "curve", trade, saved).spend, { amount: "40", pay: "usdc" }, "a USDC curve spends USDC's own saved amount");
 });

@@ -4,7 +4,7 @@ import { useReducer, useState } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import type { AppHomePrefs, AppHomeView, LaneChoice, QuickBuy } from "./app-home-model";
+import { withPay, withQuick, type AppHomePrefs, type AppHomeView, type LaneChoice, type QuickBuy, type QuickPay } from "./app-home-model";
 
 /** Home's phone tabs, in the board's order. Launches and Following are also the desktop's. */
 export const HOME_TABS = ["launches", "trending", "following", "posts"] as const;
@@ -38,14 +38,16 @@ export function quickBuyStep(input: Readonly<{ signedIn: boolean; busy: boolean 
 }
 
 /**
- * Home's choices, shared by the phone and desktop trees: the tab, the lane (stored only once the
- * visitor picks one), the view, each lane's Filters sheet choices, Trending's sort and the ⚡ amount,
- * plus the quick buys in flight. Saved choices go through `save` (state and the Home cookie).
+ * Home's choices, shared by the phone and desktop trees: the tab, the lane (this visit's only: Home
+ * opens on New, as both boards), the view, each lane's Filters sheet choices, Trending's sort and the
+ * ⚡ amount per pay coin, plus the quick buys in flight. Saved choices go through `save` (state and
+ * the Home cookie).
  */
 export function useHomeController(prefs: AppHomePrefs, save: (prefs: AppHomePrefs) => void) {
   const [tab, setTab] = useState<HomeTab>(prefs.tab);
+  const [lane, setLane] = useState<AppHomeColumn>("new");
   const [buys, dispatch] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
-  const quick: QuickBuy = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
+  const quick: QuickBuy = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, amounts: prefs.amounts };
   return {
     tab,
     /** Opens a tab; Launches and Following are remembered for the next visit. */
@@ -53,10 +55,8 @@ export function useHomeController(prefs: AppHomePrefs, save: (prefs: AppHomePref
       setTab(next);
       if ((next === "launches" || next === "following") && next !== prefs.tab) save({ ...prefs, tab: next });
     },
-    lane: prefs.lane,
-    pickLane(next: AppHomeColumn) {
-      if (next !== prefs.lane || !prefs.laneChosen) save({ ...prefs, lane: next, laneChosen: true });
-    },
+    lane,
+    pickLane: setLane,
     view: prefs.view,
     setView: (view: AppHomeView) => save({ ...prefs, view }),
     /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */
@@ -66,7 +66,10 @@ export function useHomeController(prefs: AppHomePrefs, save: (prefs: AppHomePref
     sort: prefs.sort,
     setSort: (sort: string) => save({ ...prefs, sort }),
     quick,
-    setQuick: (next: QuickBuy) => save({ ...prefs, ...next }),
+    /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
+    setQuick: (next: QuickBuy) => save(withQuick(prefs, next)),
+    /** Switches the pay coin and brings back that coin's own amount. */
+    setPay: (pay: QuickPay) => save(withPay(prefs, pay)),
     buys,
     buy: dispatch,
   };

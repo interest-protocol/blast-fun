@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -18,38 +19,41 @@ import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
+import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { PhoneTabs, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import { portfolioPath } from "#web/components/blast-ui/portfolio-navigation.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { discoverQuery, followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useHomeLive as useListLive } from "../coin-home/use-home-live";
-import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { FeedList } from "../FeedList";
 import { HOME_FEED_ENDPOINT } from "../feed-client";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { followingColumn, followingNeedsMore, followingPools, followingRows } from "./app-home-following";
+import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
-import { hotKeys, LANE_WORD, liveFigures, NO_CHOICE, type LaneChoice, type LiveFigures, type QuickPay } from "./app-home-model";
+import {
+  DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
+} from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
-  filterLabel, payAtoms, phoneWallet, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
+  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
   type RowBuy, type TrendingWindow,
 } from "./phone-home-model";
-import { useHomeBoard, useHomeTrades, useLaneHold, useVisibleArrivals } from "./use-home-board";
-import { usePoolStats } from "./use-following-live";
+import { useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
 import { HOME_TABS, type HomeController } from "./use-home-controller";
+import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useQuickBuy } from "./use-quick-buy";
 import styles from "./PhoneHome.module.css";
 
@@ -96,8 +100,57 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
           : <PhoneScreen filter={null} home={home} legacy onFilter={() => undefined}>
             <FeedList endpoint={HOME_FEED_ENDPOINT} heading="Posts" initial={null} nowMs={nowMs} />
           </PhoneScreen>}
+    <QuickBuySheet home={home} />
     {runner}
   </>;
+}
+
+const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
+
+/**
+ * The Quick buy sheet (the profile menu's "Quick buy", and a ⚡ the wallet cannot cover): it sets
+ * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
+ * uses. A good amount saves as it is typed; closing with none keeps the last good one.
+ */
+function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(home.quick.amount);
+  const { state } = useShellPortfolioContext();
+  const { amountsHidden } = useShellPrefs();
+  const atoms = usePayBalances();
+  const { pay } = home.quick;
+  useShellAction("openQuickBuy", () => {
+    setDraft(home.quick.amount);
+    setOpen(true);
+  });
+  const view = quickBuySheetView(draft, pay, state.status === "ready" ? state.summary.wallet ?? null : null, atoms);
+  const coin = pay === "sui" ? "SUI" : "USDC";
+  const onAmount = (typed: string) => {
+    const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
+    setDraft(amount);
+    if (isQuickAmount(amount)) home.setQuick({ ...home.quick, amount });
+  };
+  const onCoin = (next: "SUI" | "USDC") => {
+    const to = PAY_OF[next];
+    if (to === pay) return;
+    home.setPay(to);
+    setDraft(home.quick.amounts?.[to] ?? DEFAULT_QUICK_AMOUNT[to]);
+  };
+  return <PhoneQuickBuySheet
+    {...view}
+    amount={draft}
+    balances={amountsHidden ? { SUI: view.balances.SUI && HIDDEN_AMOUNT, USDC: view.balances.USDC && HIDDEN_AMOUNT } : view.balances}
+    coin={coin}
+    onAmount={onAmount}
+    onCoin={onCoin}
+    onOpenChange={(next) => {
+      setOpen(next);
+      if (!next) setDraft(home.quick.amount);
+    }}
+    open={open}
+    presets={QUICK_PRESETS.phone[pay]}
+    receipt={amountsHidden ? null : view.receipt}
+  />;
 }
 
 type TabProps = Readonly<{
@@ -185,12 +238,6 @@ function useStuck() {
     return () => observer.disconnect();
   }, [node]);
   return [on, setNode] as const;
-}
-
-/** The wallet's SUI and USDC in atoms, once the shell's portfolio read lands. */
-function usePayBalances(): Readonly<Record<QuickPay, string>> | null {
-  const balances = useShellPortfolioContext().portfolio?.balances ?? null;
-  return useMemo(() => balances ? { sui: balances.sui.atoms, usdc: balances.usdc.atoms } : null, [balances]);
 }
 
 type RowContext = Readonly<{
@@ -299,28 +346,19 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, initial, initialAt, 
   </PhoneScreen>;
 }
 
-/** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
-function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWindow | typeof HOME_DEFAULT_WINDOW) {
-  const all = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
-  const stats = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
-  const trades = useHomeTrades(rows, rows.length > 0);
-  const prices = useHomePrices(rows as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
-  const figuresOf = (coin: AppHomeCoin) => liveFigures(coin, {
-    price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
-    stat: stats.get(statKey(coin.coin_type)),
-    window,
-  });
-  return { figuresOf, pops: trades.state.pops };
-}
-
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
 function TrendingTab({ home, nowMs, trading, tap, balances }: TabProps) {
   const client = useAppQueryClient();
   const [window, setWindow] = useState<TrendingWindow>("1h");
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
-  const query = useMemo(() => ({ ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]! }), [window, sort]);
+  // "More" adds ten rows, up to the read's most; a new timeframe or order starts again at ten.
+  const order = `${window}:${sort}`;
+  const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
+  const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
+  const query = useMemo(() => ({ ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit }), [window, sort, limit]);
   const read = useQuery(discoverQuery(query, true), client);
+  const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
@@ -340,12 +378,15 @@ function TrendingTab({ home, nowMs, trading, tap, balances }: TabProps) {
       empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
+      more={read.data && limit < HOME_PAGE_MAX && read.data.total > limit
+        ? <MoreButton busy={growing} className="tr-more" onClick={() => growing || setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })} />
+        : null}
     />
   </PhoneScreen>;
 }
 
 /** One list of Home rows (Trending, Following), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty }: Readonly<{
+function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more }: Readonly<{
   heading: string;
   rows: readonly AppHomeCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -357,8 +398,9 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
   loading: boolean;
   empty: string | null;
+  more?: ReactNode;
 }>) {
-  return <PhoneListCard empty={empty} heading={heading} loading={loading} view="list" pages={[{
+  return <PhoneListCard empty={empty} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
     rows: rows.map((row) => {

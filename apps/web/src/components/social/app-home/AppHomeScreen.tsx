@@ -8,7 +8,6 @@ import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { appHomePrefsCookieLine, type AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";
 import { PhoneHome } from "./PhoneHome";
-import { QuickBuySheet } from "./QuickBuy";
 import { useOnPhone } from "./use-home-board";
 import { useHomeController } from "./use-home-controller";
 import styles from "./AppHomeScreen.module.css";
@@ -39,7 +38,6 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
   const save = (next: AppHomePrefs) => { setPrefs(next); writePrefs(next); };
   const home = useHomeController(prefs, save);
   const onPhone = useOnPhone();
-  const quick = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps };
   return <>
     <div className={styles.phoneTree}>
       {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={onPhone === true} nowMs={nowMs} trading={trading} />}
@@ -47,7 +45,6 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHome
     <div className={styles.wideTree}>
       {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={onPhone === false} nowMs={nowMs} trading={trading} />}
     </div>
-    <QuickBuySheet onChange={home.setQuick} quick={quick} />
     <KitToaster />
   </>;
 }

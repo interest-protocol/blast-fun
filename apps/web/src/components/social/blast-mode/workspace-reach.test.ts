@@ -65,7 +65,7 @@ function graph(entries: readonly string[], follow: (from: string, target: string
 test("the site shell cannot mount or restore Blast Mode", () => {
   assert.equal(resolve("#web/scripts/codemods/clsx-core.ts", join(SRC, "components/x.tsx")), join(SRC, "..", "scripts/codemods/clsx-core.ts"));
   const home = graph([join(SRC, "app/(app)/(social)/feed/page.tsx"), join(SRC, "app/(app)/layout.tsx")]);
-  assert.ok(home.has(join(SRC, "components/social/app-home/AppHome.tsx")));
+  assert.ok(home.has(join(SRC, "components/social/app-home/AppHomeScreen.tsx")));
   const shell = graph([join(SRC, "app/(app)/layout.tsx")]);
   for (const entry of ["BlastModeHost.tsx", "workspace/WorkspaceHost.tsx", "workspace/WorkspaceRestoreCover.tsx"]) {
     assert.equal(shell.has(join(MODE, entry)), false, entry);

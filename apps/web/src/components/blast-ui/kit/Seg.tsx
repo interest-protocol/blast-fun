@@ -34,6 +34,8 @@ export type SegItem<V extends string> = Readonly<{
   "aria-label"?: string;
   /** A tab's desktop hotkey chip; its shortcut also goes on the tab as `aria-keyshortcuts`. */
   hotkey?: string;
+  /** The shortcut as announced, when the chip reads otherwise (chip "Alt 1", shortcut "Alt+1"). */
+  keyshortcuts?: string;
   /** Tabs only: the pink dot of a list with something new in it (read out as ", new"). */
   dot?: boolean;
   /** Extra classes on the segment (`num` for figures). */
@@ -201,7 +203,7 @@ export function SegTabs<V extends string>({
         <span aria-hidden="true" className="k-thumb" />
         {items.map((item) => (
           <Tabs.Tab
-            aria-keyshortcuts={item.hotkey}
+            aria-keyshortcuts={item.keyshortcuts ?? item.hotkey}
             aria-label={item["aria-label"]}
             className={item.className}
             disabled={item.disabled}

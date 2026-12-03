@@ -131,3 +131,30 @@ export function RowChevron() {
     </svg>
   );
 }
+
+/** The Quick buy sheet's title glyph, a bag, 20 px. */
+export function BagGlyph() {
+  return (
+    <svg {...line} aria-hidden="true" height="20" strokeWidth="1.9" width="20">
+      <path d="M6 7h12l1 13H5zM9 7V6a3 3 0 0 1 6 0v1" />
+    </svg>
+  );
+}
+
+/** The wallet before a balance (Quick buy's Amount row), 14 px. */
+export function WalletGlyph() {
+  return (
+    <svg {...line} aria-hidden="true" height="14" strokeWidth="2" width="14">
+      <path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3" />
+    </svg>
+  );
+}
+
+/** The warning before a red line (the wallet holds less), 15 px. */
+export function AlertGlyph() {
+  return (
+    <svg {...line} aria-hidden="true" height="15" strokeWidth="2" width="15">
+      <path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    </svg>
+  );
+}

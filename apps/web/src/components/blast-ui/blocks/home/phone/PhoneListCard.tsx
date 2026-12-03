@@ -35,6 +35,8 @@ export type PhoneListCardProps = Readonly<{
   empty?: string | null;
   /** No gap above the card (Trending, whose bar sits right above it). */
   flush?: boolean;
+  /** Under the card: Trending's `MoreButton` while the read holds more rows. */
+  more?: ReactNode;
 }>;
 
 /** Pages that the user switched to fade in; the first render does not. */
@@ -54,7 +56,7 @@ function reducedMotion() {
  * "loading more" spinner under them, and a line of text when a list is empty. On Launches it
  * holds the three lanes as swipeable pages.
  */
-export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false }: PhoneListCardProps) {
+export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
   const pager = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef(false);
@@ -110,6 +112,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
       )}
       {loading ? <SpinnerRow label="Loading more" /> : null}
       </div>
+      {more}
     </>
   );
 }

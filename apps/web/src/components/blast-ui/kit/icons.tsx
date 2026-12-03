@@ -120,3 +120,12 @@ export function SearchIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** Show more, pointing down (`.k-chd`, sized by kit.css; `More` under a list). */
+export function ChevronDownIcon({ className = "k-chd" }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeWidth="1.8">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

@@ -10,10 +10,10 @@ import { homeCoinKey, type HomeBuyRoute } from "../coin-home/home-model.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 
-/** The device's Home choices, kept in one cookie so the server paints the first frame as the reader left it. */
 /**
- * v2: v1 saved the lane a phone happened to show (a swipe, a default), so a visitor who never chose
- * one could open on Graduated. v2 keeps a lane only with `laneChosen`; v1 cookies are ignored.
+ * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
+ * left it. v1 saved the lane a phone showed, so a visitor could open on Graduated; v1 cookies are
+ * ignored, and the lane is no longer stored at all (Home opens on New every visit, as the boards).
  */
 export const APP_HOME_PREFS_COOKIE = "blast.appHome.v2";
 export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
@@ -41,12 +41,10 @@ export type AppHomePrefs = Readonly<{
   /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
   amount: string;
   pay: QuickPay;
+  /** Each pay coin's own amount (`amounts[pay]` is `amount`): switching coin brings its amount back. */
+  amounts: Readonly<Record<QuickPay, string>>;
   /** The ⚡ buys' max slippage, in basis points. */
   slippageBps: number;
-  /** The lane a phone shows. */
-  lane: AppHomeColumn;
-  /** The visitor picked `lane` (tap or swipe); otherwise Home opens on New. */
-  laneChosen: boolean;
   /** The word tab Home opens on. */
   tab: AppHomeTab;
   filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
@@ -65,6 +63,12 @@ export const NO_FILTERS: ColumnFilters = Object.freeze({ within: "any", minMarke
 
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "1", usdc: "5" });
 
+/** The quick-buy amount presets each board draws: the phone sheet's and the desktop popover's. */
+export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record<QuickPay, readonly string[]>>>> = Object.freeze({
+  phone: Object.freeze({ sui: ["5", "10", "25", "50"], usdc: ["10", "25", "50", "100"] }),
+  desktop: Object.freeze({ sui: ["1", "2", "5", "10"], usdc: ["5", "10", "25", "50"] }),
+});
+
 export const SLIPPAGE_CHOICES = [50, 100, 300, 1_000] as const;
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
@@ -74,9 +78,8 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   view: "list",
   amount: DEFAULT_QUICK_AMOUNT.sui,
   pay: "sui",
+  amounts: DEFAULT_QUICK_AMOUNT,
   slippageBps: 100,
-  lane: "new",
-  laneChosen: false,
   tab: "launches",
   filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
   phone: NO_CHOICES,
@@ -156,19 +159,30 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const prefs = raw as Record<string, unknown>;
   const pay = pick(prefs.pay, ["sui", "usdc"] as const, "sui");
   const filters = (typeof prefs.filters === "object" && prefs.filters !== null ? prefs.filters : {}) as Record<string, unknown>;
+  const saved = (typeof prefs.amounts === "object" && prefs.amounts !== null ? prefs.amounts : {}) as Record<string, unknown>;
+  const amountOf = (value: unknown, coin: QuickPay) => typeof value === "string" && isQuickAmount(value) ? value : DEFAULT_QUICK_AMOUNT[coin];
+  const amount = amountOf(prefs.amount ?? saved[pay], pay);
   return {
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     pay,
-    amount: typeof prefs.amount === "string" && isQuickAmount(prefs.amount) ? prefs.amount : DEFAULT_QUICK_AMOUNT[pay],
+    amount,
+    amounts: { sui: pay === "sui" ? amount : amountOf(saved.sui, "sui"), usdc: pay === "usdc" ? amount : amountOf(saved.usdc, "usdc") },
     slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
-    // A lane the visitor never chose is not theirs: Home opens on New.
-    lane: prefs.laneChosen === true ? pick(prefs.lane, APP_HOME_COLUMNS, "new") : "new",
-    laneChosen: prefs.laneChosen === true && APP_HOME_COLUMNS.includes(prefs.lane as AppHomeColumn),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && CHIP.test(prefs.sort) ? prefs.sort : "trending",
   };
+}
+
+/** The prefs with a new ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
+export function withQuick(prefs: AppHomePrefs, next: QuickBuy): AppHomePrefs {
+  return { ...prefs, amount: next.amount, pay: next.pay, slippageBps: next.slippageBps, amounts: { ...prefs.amounts, [next.pay]: next.amount } };
+}
+
+/** The prefs paying in `pay`, with that coin's own amount back. */
+export function withPay(prefs: AppHomePrefs, pay: QuickPay): AppHomePrefs {
+  return { ...prefs, pay, amount: prefs.amounts[pay] };
 }
 
 /** Only what differs from the default is stored, so the cookie stays small. */
@@ -182,7 +196,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     return Object.keys(choice.rows).length || choice.known ? [[column, choice]] : [];
   }));
   const value = encodeURIComponent(JSON.stringify({
-    view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, laneChosen: prefs.laneChosen, tab: prefs.tab, filters, phone, sort: prefs.sort,
+    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, filters, phone, sort: prefs.sort,
   }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
@@ -343,7 +357,13 @@ export function changeText(bps: number | null): string {
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }
 
-export type QuickBuy = Readonly<{ amount: string; pay: QuickPay; slippageBps: number }>;
+export type QuickBuy = Readonly<{
+  amount: string;
+  pay: QuickPay;
+  slippageBps: number;
+  /** Each pay coin's own amount; a buy paid in the other coin spends that coin's. Default amounts when absent. */
+  amounts?: Readonly<Record<QuickPay, string>>;
+}>;
 
 /** What one ⚡ press spends: the amount and the wallet coin it is paid in. */
 export type QuickSpend = Readonly<{ amount: string; pay: QuickPay }>;
@@ -356,14 +376,15 @@ const quickPayOf = (symbol: string): QuickPay | null => {
 /**
  * What ⚡ opens for a row's buy route, and what it spends. A swap spends the saved amount in the
  * saved coin. A curve or a sale is paid in its own quote coin: the saved amount when that is the
- * saved coin, else that coin's default amount (so the pill always names a real amount and coin).
+ * saved coin, else that coin's own saved amount (its default until set), so the pill always names
+ * a real amount and coin.
  * `spend` null: a quote coin the wallet has no quick amount for; ⚡ then opens Buy empty.
  */
 export function quickBuyAction(coin: AppHomeCoin, route: HomeBuyRoute, tradeCoin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; spend: QuickSpend | null }> {
   if (route === "swap") return { action: { side: "buy", coin: tradeCoin, pay: quick.pay, amount: quick.amount, slippageBps: quick.slippageBps }, spend: { amount: quick.amount, pay: quick.pay } };
   const pay = quickPayOf(coin.quote.symbol);
   if (pay === null) return { action: { side: "buy", coin: tradeCoin }, spend: null };
-  const amount = pay === quick.pay ? quick.amount : DEFAULT_QUICK_AMOUNT[pay];
+  const amount = pay === quick.pay ? quick.amount : quick.amounts?.[pay] ?? DEFAULT_QUICK_AMOUNT[pay];
   const action: TradeAction = route === "curve"
     ? { side: "buy", coin: tradeCoin, amount, slippageBps: quick.slippageBps }
     : { side: "buy", coin: tradeCoin, pay, amount };

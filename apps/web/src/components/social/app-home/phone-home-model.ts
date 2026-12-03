@@ -8,10 +8,11 @@ import type { HomeSort, HomeV1Window } from "@blast/core/modules/social/contract
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
+import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import type { TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -70,6 +71,36 @@ export function payAtoms(amount: string, pay: QuickPay): bigint | null {
   const decimals = PAY_DECIMALS[pay];
   const fraction = (match[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
   return BigInt(match[1]!) * 10n ** BigInt(decimals) + BigInt(fraction || "0");
+}
+
+/** A balance as the Quick buy sheet shows it: grouped, two decimals ("1,930.12"). */
+const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * The Quick buy sheet's figures for the typed amount: each coin's balance, whether the wallet holds
+ * less (by atoms, exact), the line under the presets, and the receipt (what one buy costs at the
+ * wallet's own SUI price, and how many buys the balance covers) once the amount is good and the
+ * wallet known.
+ */
+export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
+Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt"> {
+  const amount = Number(typed);
+  const want = payAtoms(typed, pay);
+  const held = atoms?.[pay];
+  const low = held !== undefined && want !== null && BigInt(held) < want;
+  const good = typed.trim() !== "" && Number.isFinite(amount) && amount > 0;
+  const coin = PAY_COIN[pay];
+  const mine = wallet?.[pay] ?? null;
+  const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
+  return {
+    balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
+    low,
+    note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
+    receipt: good && !low && mine ? {
+      each: price === null ? null : `$${units(amount * price)}`,
+      left: String(Math.floor(mine.units / amount)),
+    } : null,
+  };
 }
 
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */

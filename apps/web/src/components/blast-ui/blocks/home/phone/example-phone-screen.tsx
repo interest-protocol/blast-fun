@@ -16,6 +16,7 @@ import { ANY, LANE_FILTERS, TRENDING_SORT } from "./home-filters.ts";
 import { LanePill } from "./LanePill.tsx";
 import { PhoneFilterSheet } from "./PhoneFilterSheet.tsx";
 import { PhoneProfileMenu } from "./PhoneProfileMenu.tsx";
+import { PhoneQuickBuySheet } from "./PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "./PhoneTabBar.tsx";
 import type { PhoneHomeTab } from "./PhoneTabs.tsx";
 
@@ -52,9 +53,11 @@ export type LaunchesScreenStart = Readonly<{
   filtersOpen?: boolean;
   /** Filters already set when the screen opens. */
   choices?: LaneChoices;
+  /** Open the Quick buy sheet, with this amount typed (the board's 10 SUI by default). */
+  quickBuy?: string;
 }>;
 
-export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {} }: LaunchesScreenStart) {
+export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy }: LaunchesScreenStart) {
   const [page, setPage] = useState(lane);
   const [position, setPosition] = useState<number | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -63,6 +66,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
   const [arrival, setArrival] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [chosen, setChosen] = useState(choices);
+  const [qb, setQb] = useState(quickBuy !== undefined);
   useTapOnMount(frame, ".m-pf", menuOpen);
   useTapOnMount(frame, ".hm-flt", filtersOpen);
   useEffect(() => {
@@ -82,7 +86,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
         profile={(
-          <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuy={() => setMenu(false)} open={menu} profileHref="#profile"
+          <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuy={() => { setMenu(false); setQb(true); }} open={menu} profileHref="#profile"
             quickBuy={{ amount: "10", coin: "SUI", low }} />
         )}
         searchHref="#search"
@@ -122,7 +126,39 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         rows={rows}
         tabs={LISTS}
       />
+      <QuickBuySheetExample amount={quickBuy ?? "10"} onOpenChange={setQb} open={qb} />
     </PhoneStage>
+  );
+}
+
+/** The board's sample wallet and SUI price. */
+const WALLET = { SUI: 140.1, USDC: 1930.12 } as const;
+const PRICE = { SUI: 3.62, USDC: 1 } as const;
+const PRESETS = { SUI: ["5", "10", "25", "50"], USDC: ["10", "25", "50", "100"] } as const;
+const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The Quick buy sheet over the screen, with the board's wallet: each coin keeps its own amount. */
+function QuickBuySheetExample({ open, onOpenChange, amount }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; amount: string }>) {
+  const [coin, setCoin] = useState<"SUI" | "USDC">("SUI");
+  const [amounts, setAmounts] = useState({ SUI: amount, USDC: "25" });
+  const typed = amounts[coin];
+  const n = Number(typed);
+  const good = typed !== "" && n > 0;
+  const low = good && n > WALLET[coin];
+  return (
+    <PhoneQuickBuySheet
+      amount={typed}
+      balances={{ SUI: units(WALLET.SUI), USDC: units(WALLET.USDC) }}
+      coin={coin}
+      low={low}
+      note={!good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null}
+      onAmount={(next) => setAmounts((all) => ({ ...all, [coin]: next.replace(/[^0-9.]/g, "") }))}
+      onCoin={setCoin}
+      onOpenChange={onOpenChange}
+      open={open}
+      presets={PRESETS[coin]}
+      receipt={good && !low ? { each: `$${units(n * PRICE[coin])}`, left: String(Math.floor(WALLET[coin] / n)) } : null}
+    />
   );
 }
 

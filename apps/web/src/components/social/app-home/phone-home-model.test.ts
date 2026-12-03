@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { filterLabel, payAtoms, phoneWallet, rowBuy, tickerBuy, trendingRows, trendingSort } from "./phone-home-model.ts";
+import { filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 const QUICK = { amount: "2", pay: "sui", slippageBps: 100 } as const;
@@ -68,4 +68,19 @@ test("filter button name says what is set", () => {
   assert.equal(filterLabel("following", true, "new", "trending"), "Filters: verified teams only");
   assert.equal(filterLabel("trending", false, "new", "volume"), "Filters");
   assert.match(filterLabel("trending", true, "new", "volume"), /^Filters: sorted by \S/);
+});
+
+test("quick buy sheet: the board's balances, hint, short line and receipt", () => {
+  const wallet = { sui: { units: 140.1, usd: 507.162 }, usdc: { units: 1930.12, usd: 1930.12 } };
+  const atoms = { sui: "140100000000", usdc: "1930120000" };
+  const ten = quickBuySheetView("10", "sui", wallet, atoms);
+  assert.deepEqual(ten.balances, { SUI: "140.10", USDC: "1,930.12" });
+  assert.deepEqual([ten.low, ten.note, ten.receipt], [false, null, { each: "$36.20", left: "14" }]);
+  assert.deepEqual(quickBuySheetView("", "sui", wallet, atoms).note, { text: "Enter an amount.", low: false });
+  assert.equal(quickBuySheetView("", "sui", wallet, atoms).receipt, null);
+  const short = quickBuySheetView("200", "sui", wallet, atoms);
+  assert.deepEqual([short.low, short.note, short.receipt], [true, { text: "Not enough SUI. Lower the amount or switch coin.", low: true }, null]);
+  assert.deepEqual(quickBuySheetView("25", "usdc", wallet, atoms).receipt, { each: "$25.00", left: "77" });
+  const unknown = quickBuySheetView("10", "sui", null, null);
+  assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
 });
