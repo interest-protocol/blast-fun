@@ -60,6 +60,8 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const placed = useRef(false);
   const swapped = useSwapped(page);
   const panel = ["ln-page", swapped && "swap", view === "grid" && "lg-on"].filter(Boolean).join(" ");
+  // A lone page has no pager; as a grid it still lays its cards out in two columns.
+  const single = [swapped && "swap", view === "grid" && "ln-page lg-on"].filter(Boolean).join(" ");
 
   // Shows the chosen page: at once on the first render, smoothly when the lane pill picks another.
   useLayoutEffect(() => {
@@ -101,7 +103,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
         </div>
       ) : (
         pages.map((one) => (
-          <div aria-label={one.label} className={swapped ? "swap" : undefined} key={one.key} role="tabpanel">
+          <div aria-label={one.label} className={single || undefined} key={one.key} role="tabpanel">
             {one.rows}
           </div>
         ))

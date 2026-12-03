@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TradePop } from "../desktop/coin.ts";
 import type { PhoneCoin, PhoneLane, PhoneQuickBuy } from "./coin.ts";
 import { BOARD_GRADUATED, BOARD_GRADUATING, BOARD_NEW } from "./example-phone-coins.ts";
+import { PhoneCoinCard } from "./PhoneCoinCard.tsx";
 import { PhoneCoinRow } from "./PhoneCoinRow.tsx";
 import { PhoneListCard } from "./PhoneListCard.tsx";
 
@@ -43,8 +44,8 @@ function useQuickBuys() {
   return { busy, bought, onQuickBuy };
 }
 
-/** Launches' card with the board's three lanes; swipe between them. */
-export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI }: Readonly<{ lane?: number; loading?: boolean; quickBuy?: PhoneQuickBuy | null }>) {
+/** Launches' card with the board's three lanes as rows or as a grid of cards; swipe between them. */
+export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI, view = "list" }: Readonly<{ lane?: number; loading?: boolean; quickBuy?: PhoneQuickBuy | null; view?: "list" | "grid" }>) {
   const [page, setPage] = useState(lane);
   const { busy, bought, onQuickBuy } = useQuickBuys();
   return (
@@ -56,19 +57,21 @@ export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI 
       pages={LANES.map((one) => ({
         key: one.lane,
         label: one.label,
-        rows: one.coins.map((coin) => (
+        rows: one.coins.map((coin) => view === "grid" ? (
+          <PhoneCoinCard bought={bought[coin.key]} busy={busy.has(coin.key)} coin={coin} key={coin.key} onQuickBuy={onQuickBuy} quickBuy={quickBuy} />
+        ) : (
           <PhoneCoinRow bought={bought[coin.key]} busy={busy.has(coin.key)} coin={coin} key={coin.key} lane={one.lane} onQuickBuy={onQuickBuy} quickBuy={quickBuy} />
         )),
       }))}
-      view="list"
+      view={view}
     />
   );
 }
 
 export type RowsExampleRow = Readonly<{ coin: PhoneCoin; lane: PhoneLane; busy?: boolean; pop?: TradePop | null; quickBuy?: PhoneQuickBuy | null }>;
 
-/** A one-page card of hand-picked rows, each in its own state. */
-export function RowsExample({ rows, heading = "New" }: Readonly<{ rows: readonly RowsExampleRow[]; heading?: string }>) {
+/** A one-page card of hand-picked rows (or grid cards), each in its own state. */
+export function RowsExample({ rows, heading = "New", view = "list" }: Readonly<{ rows: readonly RowsExampleRow[]; heading?: string; view?: "list" | "grid" }>) {
   const { busy, bought, onQuickBuy } = useQuickBuys();
   return (
     <PhoneListCard
@@ -76,18 +79,19 @@ export function RowsExample({ rows, heading = "New" }: Readonly<{ rows: readonly
       pages={[{
         key: "rows",
         label: heading,
-        rows: rows.map((row) => (
-          <PhoneCoinRow bought={bought[row.coin.key]} busy={row.busy || busy.has(row.coin.key)} coin={row.coin} key={row.coin.key} lane={row.lane}
-            onQuickBuy={onQuickBuy} pop={row.pop} quickBuy={row.quickBuy === undefined ? TEN_SUI : row.quickBuy} />
-        )),
+        rows: rows.map((row) => {
+          const quickBuy = row.quickBuy === undefined ? TEN_SUI : row.quickBuy;
+          const shared = { bought: bought[row.coin.key], busy: row.busy || busy.has(row.coin.key), coin: row.coin, onQuickBuy, pop: row.pop, quickBuy };
+          return view === "grid" ? <PhoneCoinCard key={row.coin.key} {...shared} /> : <PhoneCoinRow key={row.coin.key} lane={row.lane} {...shared} />;
+        }),
       }]}
-      view="list"
+      view={view}
     />
   );
 }
 
-/** A row taking a live trade every 1.6 s: the market cap rolls, the bubble pops, the change flips. */
-export function LiveRowExample({ coin }: Readonly<{ coin: PhoneCoin }>) {
+/** A row (or grid card) taking a live trade every 1.6 s: the market cap rolls, the bubble pops, the change flips. */
+export function LiveRowExample({ coin, view = "list" }: Readonly<{ coin: PhoneCoin; view?: "list" | "grid" }>) {
   const [n, setN] = useState(0);
   const { busy, bought, onQuickBuy } = useQuickBuys();
   useEffect(() => {
@@ -110,9 +114,11 @@ export function LiveRowExample({ coin }: Readonly<{ coin: PhoneCoin }>) {
       pages={[{
         key: "live",
         label: "New",
-        rows: <PhoneCoinRow bought={bought[coin.key]} busy={busy.has(coin.key)} coin={live} lane="new" onQuickBuy={onQuickBuy} pop={pop ? { ...pop, id: n } : null} quickBuy={TEN_SUI} />,
+        rows: view === "grid"
+          ? <PhoneCoinCard bought={bought[coin.key]} busy={busy.has(coin.key)} coin={live} onQuickBuy={onQuickBuy} pop={pop ? { ...pop, id: n } : null} quickBuy={TEN_SUI} />
+          : <PhoneCoinRow bought={bought[coin.key]} busy={busy.has(coin.key)} coin={live} lane="new" onQuickBuy={onQuickBuy} pop={pop ? { ...pop, id: n } : null} quickBuy={TEN_SUI} />,
       }]}
-      view="list"
+      view={view}
     />
   );
 }
