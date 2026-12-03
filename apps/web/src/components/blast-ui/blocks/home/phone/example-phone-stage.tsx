@@ -4,15 +4,15 @@
  * sticky header, so they render over the same backdrop and in the same layers as on the board. It draws
  * the shared ring and sparkline gradients once, as the screen root does.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 import styles from "./example-phone-stage.module.css";
 
-export function PhoneStage({ children, over }: Readonly<{ children: ReactNode; over?: ReactNode }>) {
+export function PhoneStage({ children, over, frameRef }: Readonly<{ children: ReactNode; over?: ReactNode; frameRef?: Ref<HTMLDivElement> }>) {
   return (
-    <div className={styles.frame}>
+    <div className={styles.frame} ref={frameRef}>
       <KitDefs />
       <div className={`nosb ${styles.scroll}`}>
         <div className={styles.fill}>

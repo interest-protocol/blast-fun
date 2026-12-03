@@ -45,14 +45,25 @@ function useQuickBuys() {
 }
 
 /** Launches' card with the board's three lanes as rows or as a grid of cards; swipe between them. */
-export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI, view = "list" }: Readonly<{ lane?: number; loading?: boolean; quickBuy?: PhoneQuickBuy | null; view?: "list" | "grid" }>) {
-  const [page, setPage] = useState(lane);
+export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI, view = "list", page: shown, onPage, onSwipe }: Readonly<{
+  lane?: number;
+  loading?: boolean;
+  quickBuy?: PhoneQuickBuy | null;
+  view?: "list" | "grid";
+  /** Set by a screen that also shows the lane pill; otherwise the card keeps its own lane. */
+  page?: number;
+  onPage?: (page: number) => void;
+  onSwipe?: (position: number) => void;
+}>) {
+  const [own, setOwn] = useState(lane);
+  const page = shown ?? own;
   const { busy, bought, onQuickBuy } = useQuickBuys();
   return (
     <PhoneListCard
       heading="Launches"
       loading={loading}
-      onPage={setPage}
+      onPage={onPage ?? setOwn}
+      onSwipe={onSwipe}
       page={page}
       pages={LANES.map((one) => ({
         key: one.lane,
