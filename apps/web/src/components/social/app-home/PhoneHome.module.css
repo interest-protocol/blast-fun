@@ -36,6 +36,15 @@
   pointer-events: none;
 }
 
+/* The board's fade behind the pill and the bar: the list sinks into the page colour at the bottom. */
+.over::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
+  height: calc(148px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(var(--c-bg-rgb, 10, 10, 13), 0), rgba(var(--c-bg-rgb, 10, 10, 13), 0.9) 58%, rgb(var(--c-bg-rgb, 10, 10, 13)) 80%);
+}
+
 .over > *,
 .over :global(*) {
   pointer-events: auto;
