@@ -18,7 +18,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
 import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
@@ -226,7 +226,11 @@ export async function fullnode(request: Request, path: string, live: StubLive): 
     unanswered.push(key.replace("sui.rpc.v2.", ""));
     return grpcError(STATUS.UNIMPLEMENTED, `the e2e fullnode does not answer ${key}`);
   }
-  const body = new Uint8Array(await request.arrayBuffer());
+  // The SDK's gRPC-web transport speaks either binary frames or `grpc-web-text` (the same frames, base64);
+  // the curve read sends text, so the answer goes back in the format asked.
+  const text = (request.headers.get("content-type") ?? "").startsWith("application/grpc-web-text");
+  const raw = new Uint8Array(await request.arrayBuffer());
+  const body = text ? fromBase64(new TextDecoder().decode(raw).trim()) : raw;
   if (body.length < 5 || body[0] !== 0) return grpcError(STATUS.INVALID_ARGUMENT, "expected one uncompressed gRPC-web frame");
   const length = new DataView(body.buffer, body.byteOffset).getUint32(1);
   try {
@@ -236,7 +240,9 @@ export async function fullnode(request: Request, path: string, live: StubLive): 
     const out = new Uint8Array(message.length + trailer.length + 5);
     out.set(message);
     out.set(frame(0x80, trailer), message.length);
-    return new Response(out, { status: 200, headers: { "content-type": "application/grpc-web+proto" } });
+    return text
+      ? new Response(toBase64(out), { status: 200, headers: { "content-type": "application/grpc-web-text+proto" } })
+      : new Response(out, { status: 200, headers: { "content-type": "application/grpc-web+proto" } });
   } catch (error) {
     if (error instanceof GrpcStatus) return grpcError(error.code, error.message);
     throw error;

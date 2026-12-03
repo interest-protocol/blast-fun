@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { openHome, PRESALE_COIN, stub } from "../lib/home.ts";
+import { CURVE_COIN, openHome, PRESALE_COIN, stub } from "../lib/home.ts";
 
 async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Promise<unknown>): Promise<void> {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
@@ -50,8 +50,11 @@ async function buyThroughDialog(t: TestContext, symbol: string, setup?: () => Pr
   process.stderr.write(`buy-dialog ${symbol}: aggregator ${aggregator}, relayed ${JSON.stringify(home.net.relayed)}\n`);
 }
 
-test("desktop: a bonding coin buys on its curve", {
-  todo: "FULLNODE: the curve read (launch object and balances) and the adapter's build and simulate go to the Sui node over gRPC, which the loopback-only harness does not serve",
+test("desktop: a bonding coin buys on its curve", async (t) => {
+  await buyThroughDialog(t, CURVE_COIN);
+  const kinds = (await stub.trades()).map((each) => `${each.kind} ${each.symbol}`);
+  assert.ok(kinds.includes(`sponsor ${CURVE_COIN}`), `the curve built the buy: ${kinds.join(", ")}`);
+  assert.ok(!kinds.some((kind) => kind.startsWith("quote")), "no swap quote for a coin on its curve");
 });
 
 test("desktop: a graduated coin buys on the swap", async (t) => {

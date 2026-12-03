@@ -13,7 +13,7 @@ import type { Page } from "playwright-core";
 
 import { openHome, type Home } from "../lib/home.ts";
 
-const WAITING = "waits for a screen to mount <WalletHost /> and for NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1 on the e2e server";
+const WAITING = "waits for a phone screen to mount <WalletHost />, and the bridge needs a Privy session the e2e app cannot fake honestly; a /dev fixture page waits on the owner's ruling on src/app/dev, and the bridge is checked live on dev.blast.fun with real Privy";
 for (const frame of ["phone"]) {
   test(`${frame}: the chain picker searches and opens more chains`, { todo: WAITING });
   test(`${frame}: Connect lists the source wallets and picks one`, { todo: WAITING });
@@ -48,7 +48,7 @@ async function mayan(page: Page, quote: () => Answer = quoted): Promise<{ quotes
 
 // useBridge() is the flag (on in stub/start.mjs) and a mounted Privy session; the e2e app mounts no Privy, so the tab
 // draws its "Bridge is off here" frame.
-const BRIDGE_OFF = "useBridge() needs a mounted Privy session, which the e2e app does not have; until then the tab shows its off frame";
+const BRIDGE_OFF = "useBridge() needs a mounted Privy session, which needs Privy's own servers, so the tab shows its off frame here; a /dev fixture page waits on the owner's ruling on src/app/dev, and the bridge is checked live on dev.blast.fun with real Privy";
 const PRIVY = "a source chain wallet (MetaMask, Phantom) connects through Privy's own modal and signs on its chain; the harness has only the stub Sui wallet";
 
 /** Opens the wallet dialog from the dock's Bridge button; returns the dialog. */

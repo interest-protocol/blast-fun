@@ -130,7 +130,8 @@ with `stub.addCoin`. After changing the stub, restart it with `start.mjs --repla
 
 The app's node is a constant (`SUI_MAINNET_GRPC_URL`), so the harness answers the browser's gRPC-web calls to
 `fullnode.mainnet.sui.io` from `stub/fullnode.ts`, encoded with the SDK's own message types; the real node is never
-reached. Each call is listed in `home.net.fullnode` (`"StateService/GetBalance 0"`, the last number is the gRPC
+reached. It takes binary gRPC-web and `grpc-web-text` (base64; the curve read sends it) and answers in the format
+asked. Each call is listed in `home.net.fullnode` (`"StateService/GetBalance 0"`, the last number is the gRPC
 status). It answers:
 
 - `NameService/LookupName`: `pal.sui` resolves to `SUI_NAMES["pal.sui"]` (0xa1a1…); `outage.sui` (`SUI_NAME_DOWN`)
@@ -177,5 +178,9 @@ Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
 - Graduated coins (AUG) trade through the backend's routed trade (`stub/trades.ts`); their swap reaches no node.
 - Bridge: `useBridge()` needs a mounted Privy session (`PRIVY_APP_ID`), and the card starts Privy's real SDK, which
   needs Privy's servers. The harness serves no Privy, so the Bridge tab shows "Bridge is off here" and its cases stay
-  todo (`home/bridge.spec.ts`).
+  todo (`home/bridge.spec.ts`). A `/dev` fixture page waits on the owner's ruling on `src/app/dev`; the bridge is
+  checked live on dev.blast.fun with real Privy.
+- One-tap curve buy (phone and desktop ⚡ on MOON): the first tap fails with "The signer did not connect" when the
+  curve read lands before the trade wallet read (an app race in `QuickBuyRunner.tsx`). The phone curve cases stay
+  todo with that reason; the buy dialog's curve case runs.
 - A routed curve buy (paying with a coin other than SUI, `quote_id`) answers 400.

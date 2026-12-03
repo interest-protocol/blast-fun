@@ -12,11 +12,11 @@ import { after, before, type TestContext } from "node:test";
 
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
-import { COINS, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
+import { COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
 import { BASE_URL, STUB_URL, stub, type StubMode } from "./stub.ts";
 import { installStubWallet, rememberedWalletStorage, type StubWallet } from "./wallet.ts";
 
-export { BASE_URL, COINS, ONE_OF_EACH_KIND, PRESALE_COIN, stub, VIEWER };
+export { BASE_URL, COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE_COIN, stub, VIEWER };
 export type { StubWallet };
 
 const HOST = new URL(BASE_URL).hostname;
