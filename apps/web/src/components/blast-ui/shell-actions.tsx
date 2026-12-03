@@ -38,17 +38,21 @@ const ShellActionsContext = createContext<Registry>(NO_REGISTRY);
 
 /** Provides the registry; the app shell mounts it. */
 export function ShellActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const handlers = useRef(new Map<ShellActionName, ShellActionHandler>());
+  // Newest registration wins; when it leaves, the one before it runs again. Home mounts its phone and desktop
+  // trees together until the width is known, and both register some actions: the one that stays must keep its own.
+  const handlers = useRef(new Map<ShellActionName, ShellActionHandler[]>());
   const registry = useMemo<Registry>(
     () => ({
       register(name, handler) {
-        handlers.current.set(name, handler);
+        handlers.current.set(name, [...(handlers.current.get(name) ?? []), handler]);
         return () => {
-          if (handlers.current.get(name) === handler) handlers.current.delete(name);
+          const rest = (handlers.current.get(name) ?? []).filter((entry) => entry !== handler);
+          if (rest.length) handlers.current.set(name, rest);
+          else handlers.current.delete(name);
         };
       },
       run(name, argument) {
-        const handler = handlers.current.get(name);
+        const handler = handlers.current.get(name)?.at(-1);
         if (!handler) return false;
         handler(argument);
         return true;

@@ -147,7 +147,11 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
   const asked = await mayan(t);
   const panel = await mount({ signedIn: false });
   try {
-    await waitFor(() => panel.coin("From")?.getAttribute("aria-label") === "From ETH on Base. Change", "Base ETH first");
+    await waitFor(() => panel.coin("From")?.getAttribute("aria-label") === "From USDC on Base. Change", "the board's USDC on Base first");
+    // The captured answer is Base ETH to SUI, so pick ETH before asking.
+    await panel.click(panel.coin("From"));
+    await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "Base's ETH row"));
+    assert.equal(panel.coin("From")?.getAttribute("aria-label"), "From ETH on Base. Change");
     await panel.type("ws-br-amt", "0.01");
     const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
     assert.equal(out.hasAttribute("data-zero"), false);
@@ -157,7 +161,7 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
     assert.equal("swapperAddress" in asked.quotes[0]!, false);
     assert.equal("destinationAddress" in asked.quotes[0]!, false);
-    assert.ok(asked.paths.every((path) => path.startsWith("POST price/") || path.includes("explorer-api.mayan.finance")), asked.paths.join());
+    assert.ok(asked.paths.every((path) => path.startsWith("POST price/") || path === "GET price/tokens" || path.includes("explorer-api.mayan.finance")), asked.paths.join());
     assert.deepEqual(asked.rpc, [], "signed out with no wallet, no chain is read");
     assert.equal(panel.q(".sw-flip")?.getAttribute("aria-disabled"), "true", "Sui to Base stays off unless this origin turns it on");
   } finally {

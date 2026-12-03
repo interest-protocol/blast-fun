@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 import {
   BridgeView,
@@ -262,6 +262,17 @@ function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () 
   const form = useBridgeForm(card.form);
   const panel = usePanel(card.form.sdk, card.form.onArrived);
   const { selection, reads, send, action } = form;
+  // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
+  const opened = useRef(false);
+  const { chooseToken, setToIndex } = form;
+  useLayoutEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    const usdc = selection.info.tokens.find((option) => option.symbol === "USDC");
+    if (!usdc) return;
+    chooseToken(usdc);
+    setToIndex(0);
+  }, [chooseToken, setToIndex, selection.info]);
   const { chain, info, token, to } = selection;
   const facts = reads.facts;
   useShowSent(send.transfer?.hash, panel, {

@@ -80,7 +80,6 @@ test("desktop: signed out, the dock has no portfolio and P opens nothing", async
 });
 
 const MOUNT = "stops at the sheet's rows: DesktopHome builds them from the summary read (no coins, no cost); mount usePortfolio (notes/portfolio.md)";
-const PHONE = "stops at the wallet sheet: PhoneHome does not mount WalletHost with usePortfolio's `phone` props yet (notes/portfolio.md)";
 
 test("desktop: each holding shows its value, what went in and its gain", { todo: MOUNT }, async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
@@ -182,7 +181,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", { tod
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
 });
 
-test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", { todo: PHONE }, async (t) => {
+test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const wallet = home.page.locator("#wl-sheet");
@@ -191,13 +190,15 @@ test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", 
   assert.deepEqual(await wallet.locator(".wl-sym").allInnerTexts(), ["SUI", "USDC"]);
 });
 
-test("phone: the wallet total moves on a stub tick", { todo: PHONE }, async (t) => {
+test("phone: the wallet total moves on a stub tick", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const value = home.page.locator("#wl-sheet .wl-v");
   await value.waitFor();
+  await home.live();
   const before = await value.innerText();
-  await stub.tick({ symbol: "SNOW", capPct: 10 });
+  // MOON is held and on the open New lane, whose live row lends the wallet its price.
+  await stub.tick({ symbol: "MOON", capPct: 10 });
   await assertEventually(async () => (await value.innerText()) !== before, "the wallet total to move");
 });
 

@@ -25,7 +25,7 @@ const SNOW_POST = "a:1001:1:0:0";
 
 type FeedPage = { items: FeedItem[]; next_cursor: string | null; as_of: unknown };
 /** Reshapes the stub's first page: `cursor` is the page asked for (null: the first). */
-type Reshape = (page: FeedPage, cursor: string | null) => FeedPage;
+type Reshape = (page: FeedPage, cursor: string | null) => FeedPage | Promise<FeedPage>;
 
 async function eventually(check: () => boolean | Promise<boolean>, what: string, timeout = 10_000) {
   const end = Date.now() + timeout;
@@ -41,7 +41,7 @@ async function reshapeFeed(page: Page, reshape: Reshape) {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     const answer = await fetch(`${STUB_URL}/api/social/feed?tab=for_you`);
     const first = (await answer.json()) as FeedPage;
-    return route.fulfill({ json: reshape(first, cursor), headers: { "cache-control": "no-store" } });
+    return route.fulfill({ json: await reshape(first, cursor), headers: { "cache-control": "no-store" } });
   });
 }
 
@@ -87,15 +87,24 @@ for (const frame of FRAMES) {
     if (!posts) return;
     await eventually(async () => (await posts.ids()).length === 3, "three posts");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
-    assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
+    // The phone card draws the post's words in place of the desktop's headline (Mobile.dc.html `.hp`).
+    assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), frame === "phone" ? /August graduated clean/ : /Called/);
   });
 
   test(`${frame}: scrolling to the end loads the next page under the list, with no shift above`, async (t) => {
-    const posts = await openPosts(t, frame, {}, (page, cursor) =>
-      cursor === null ? { ...page, next_cursor: "p2" } : { ...page, items: older(page.items, 900), next_cursor: null });
+    // The phone's three cards leave the list's end in view, so it asks for the next page at once: hold that answer
+    // until the first page is measured.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const posts = await openPosts(t, frame, {}, async (page, cursor) => {
+      if (cursor === null) return { ...page, next_cursor: "p2" };
+      if (frame === "phone") await held;
+      return { ...page, items: older(page.items, 900), next_cursor: null };
+    });
     if (!posts) return;
     await eventually(async () => (await posts.ids()).length === 3, "the first page");
     const top = await posts.post(MOON_POST).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    release();
     await posts.page.locator("article[data-pid]").last().scrollIntoViewIfNeeded();
     await posts.page.mouse.wheel(0, 4000);
     await eventually(async () => (await posts.ids()).length === 6, "the second page");

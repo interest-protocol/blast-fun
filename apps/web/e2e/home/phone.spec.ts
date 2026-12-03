@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { Page, Request } from "playwright-core";
 
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
-import { openHome } from "../lib/home.ts";
+import { openHome, stub } from "../lib/home.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 
@@ -157,6 +157,32 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   assert.equal(body.side, "buy");
   assert.equal(body.amount_in, "7000000000", "7 SUI in atoms");
   assert.equal(body.in_coin.replace(/^0x0+/, "0x"), SUI_TYPE.replace(/^0x0+/, "0x"));
+  assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
+});
+
+test("phone: a bonding coin's one-tap buy takes its curve, never the swap route", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const quotes: Request[] = [];
+  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+    quotes.push(route.request());
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  });
+  await home.row("MOON").waitFor();
+  await home.buyButton("MOON").click();
+  // The dev app serves no released Blast deployment, so the curve runner hands the buy to the coin's
+  // trade sheet (QuickBuyRunner's fallback); a swap would have asked for a quote.
+  const sheet = home.page.getByRole("dialog", { name: "Trade $MOON" });
+  await sheet.waitFor({ timeout: 15_000 });
+  assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
+  assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
+});
+
+test("phone: a bonding coin's one-tap buy signs on its curve", { todo: "the curve buy reads the launch on the Sui fullnode and needs a released deployment; the harness serves neither (FULLNODE)" }, async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  await home.row("MOON").waitFor();
+  await home.buyButton("MOON").click();
+  await home.wallet.next(15_000);
+  await home.expectNoDialog();
 });
 
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
@@ -172,13 +198,20 @@ test("phone: the bell shows the dot while notifications are unread", async (t) =
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
 
-test("phone: the wallet pill's total and today's move tick with live prices", { todo: "Phase B: the pill reads usePortfolio's live summary (portfolio module); the stub's portfolio read and price frames are pending" }, async (t) => {
+test("phone: the wallet pill's total and today's move tick with live prices, and the pill opens the wallet", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
-  const pill = home.page.locator("header.bar").getByRole("button").filter({ hasText: "$" }).first();
-  await pill.waitFor({ timeout: 10_000 });
+  const pill = home.page.locator("header.bar .mp");
+  await home.page.waitForFunction(() => /\$\d/.test(document.querySelector("header.bar .mp")?.textContent ?? ""), null, { timeout: 20_000 });
+  await home.live();
   const before = await pill.innerText();
-  await home.page.waitForTimeout(4_000);
-  assert.notEqual(await pill.innerText(), before);
+  await stub.tick({ symbol: "MOON", capPct: 10 });
+  const end = Date.now() + 10_000;
+  while ((await pill.innerText()) === before && Date.now() < end) await home.page.waitForTimeout(100);
+  assert.notEqual(await pill.innerText(), before, "the pill moved on a price tick");
+  assert.equal(await pill.getAttribute("aria-expanded"), "false");
+  await pill.click();
+  await home.page.locator("#wl-sheet").waitFor({ timeout: 10_000 });
+  assert.equal(await pill.getAttribute("aria-expanded"), "true");
 });
 
 async function timeframeTo(page: Page, name: string) {
