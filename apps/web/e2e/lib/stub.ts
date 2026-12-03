@@ -1,0 +1,36 @@
+/** The spec's handle on the loopback stub: its control routes under `/__e2e/` (see stub/server.ts). */
+import type { Lane } from "../stub/board.ts";
+
+export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3918";
+export const STUB_URL = process.env.E2E_STUB_URL ?? "http://127.0.0.1:4518";
+
+export type StubMode = "walk" | "freeze";
+export type StubCoinState = { symbol: string; lane: Lane; kind: string; coinType: string; cap: number; change: number; holders: number; progress: number; vol: number };
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${STUB_URL}/__e2e/${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`stub ${path}: HTTP ${response.status} ${await response.text()}`);
+  return response.json() as Promise<T>;
+}
+
+export const stub = {
+  /** Back to the seed board (the board's first frame) in `mode` (default freeze); clears the request log and sessions. */
+  reset: (mode: StubMode = "freeze", options: { autoTicker?: boolean } = {}) => call<{ ok: true }>("reset", { mode, ...options }),
+  freeze: () => call<{ mode: StubMode }>("mode", { mode: "freeze" }),
+  walk: () => call<{ mode: StubMode }>("mode", { mode: "walk" }),
+  /** Whether each new socket gets the ticker's STONE buy 1.5 s after it opens (default on). */
+  autoTicker: (on: boolean) => call<{ mode: StubMode }>("mode", { autoTicker: on }),
+  /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
+  emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }) => call<{ activity_id: string }>("trade", input),
+  /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
+  tick: (input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; progress?: number; volume?: number }) => call<StubCoinState>("tick", input),
+  /** A new coin at the top of a lane; the live lanes frame follows. */
+  addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
+  state: () => call<{ mode: StubMode; autoTicker: boolean; checkpoint: number; coins: StubCoinState[] }>("state"),
+  /** Backend requests the app made through its relay since the last reset ("GET /api/social/me", ...). */
+  log: () => call<{ requests: string[] }>("log").then((r) => r.requests),
+  /** The trade routes' calls since the last reset, oldest first: quote, create, execute (signed bytes received), settle. */
+  trades: () => call<{ trades: { kind: "quote" | "create" | "execute" | "settle"; symbol: string | null; at: number }[] }>("trades").then((r) => r.trades),
+  /** The viewer's portfolio and wallet holdings empty (true) or the seed holdings (false; reset restores them). */
+  portfolioEmpty: (empty: boolean) => call<{ empty: boolean }>("portfolio", { empty }),
+};

@@ -1,0 +1,60 @@
+/**
+ * The stub's social backend: health, the viewer's account and wallet session (sign-in accepts the stub
+ * wallet's signature without verifying it: there is no key, and nothing here is production code), and the
+ * social reads Home shows. Shapes follow `packages/core/src/modules/social/contracts/*`.
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+
+import { VIEWER } from "./board.ts";
+import { json, sessionOf, unauthorized, type Route } from "./route.ts";
+
+const SESSION_COOKIE = "__Host-blast_wallet";
+const HINT_COOKIE = "__Host-blast_wallet_hint";
+const DAY_S = 86_400;
+
+export const viewerAccount = () => ({
+  account_id: VIEWER.accountId, kind: "new", callsign: VIEWER.callsign, display_name: VIEWER.displayName, avatar_url: null, x_handle: null,
+  verified: false, onboarding: { shown: true, completed: true }, privacy: "public", sharing_since_ms: null,
+  wallets: [{ address: VIEWER.address, kind: "external", linked_at_ms: Date.now() - 86_400_000 }],
+});
+
+const challenges = new Map<string, string>();
+
+export function socialRoutes(): Route[] {
+  return [
+    { method: "GET", path: "/api/social/health", handle: () => json({ checkedAt: Date.now(), backend: "healthy", sui: { status: "healthy", checkpoint: "1000", timestampMs: Date.now() - 1_000 } }) },
+    { method: "GET", path: "/api/social/me", handle: (r) => sessionOf(r) ? json({ account: viewerAccount() }) : unauthorized() },
+    {
+      method: "POST", path: "/api/social/sign-in/challenge", async handle(r) {
+        const { address } = await r.request.json() as { address: string };
+        const id = randomUUID();
+        const message = `Sign in to Blast (local e2e stub)\nAddress: ${address}\nOrigin: ${r.origin}\nNonce: ${randomBytes(8).toString("hex")}`;
+        challenges.set(id, message);
+        return json({ challenge_id: id, message, expires_at_ms: Date.now() + 300_000 });
+      },
+    },
+    {
+      method: "POST", path: "/api/social/sign-in/session", async handle(r) {
+        const body = await r.request.json() as { challenge_id: string; message: string };
+        if (challenges.get(body.challenge_id) !== body.message) return json({ error: { code: "wallet_proof_invalid" } }, 400);
+        challenges.delete(body.challenge_id);
+        const token = randomBytes(32).toString("base64url");
+        r.sessions.add(token);
+        const headers = new Headers({ "cache-control": "no-store" });
+        headers.append("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${30 * DAY_S}; HttpOnly; Secure; SameSite=Strict`);
+        headers.append("set-cookie", `${HINT_COOKIE}=1; Path=/; Max-Age=${30 * DAY_S}; Secure; SameSite=Strict`);
+        return Response.json({ expires_at_ms: Date.now() + 30 * DAY_S * 1000 }, { status: 201, headers });
+      },
+    },
+    {
+      method: "DELETE", path: "/api/social/sign-in/session", handle(r) {
+        const token = sessionOf(r);
+        if (token && token !== VIEWER.sessionToken) r.sessions.delete(token);
+        const headers = new Headers({ "cache-control": "no-store" });
+        headers.append("set-cookie", `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`);
+        headers.append("set-cookie", `${HINT_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Strict`);
+        return Response.json({ signed_in: false }, { headers });
+      },
+    },
+  ];
+}

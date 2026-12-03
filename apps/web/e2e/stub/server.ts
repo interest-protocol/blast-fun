@@ -1,0 +1,178 @@
+/**
+ * The loopback backend stub for the Home e2e specs (bun). It stands where backend-api stands: the app's
+ * own relay signs and forwards `/api/*` here, and the browser's live socket connects here. The socket is
+ * the real relay + live-socket code fed by a fake upstream. Control routes under `/__e2e/` let a spec
+ * drive events ("a buy of 5 SUI on MOON now", "tick SNOW", "a new coin in New", freeze/walk).
+ *
+ * Env: STUB_PORT (4518), STUB_SECRET (the hints gateway secret the app's socket tickets are signed with),
+ * STUB_SITE_ORIGIN (the app origin), STUB_MODE=walk|freeze (default walk; STUB_FREEZE=1 = freeze).
+ * Loopback only: it binds 127.0.0.1.
+ */
+import { LANES, VIEWER, type Lane } from "./board.ts";
+import { Board, WINDOWS } from "./home-read.ts";
+import { socialRoutes } from "./social.ts";
+import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
+import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
+import { json, matchRoute, type Route, type StubContext, type StubLive } from "./route.ts";
+
+declare const Bun: { serve(options: Record<string, unknown>): unknown };
+
+// The relay and socket live outside the web app's type graph (backend-api runs on bun): load them by path.
+const ROOT = new URL("../../../../", import.meta.url).pathname;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- loaded by path, so typed by the call sites
+const load = (path: string): Promise<Record<string, any>> => import(`${ROOT}${path}`);
+const { ingressTrust } = await load("packages/core/src/lib/web-security/ingress.ts");
+const { appHomeSchema } = await load("packages/core/src/modules/social/contracts/app-home.ts");
+const { homeLanesOf } = await load("packages/core/src/modules/social/contracts/home-lanes.ts");
+const { MarketStreamRelay } = await load("packages/server/src/modules/launchpad-market/stream-relay.ts");
+const { createLiveSocket } = await load("apps/backend-api/src/transport/live-socket.ts");
+
+const PORT = Number(process.env.STUB_PORT ?? 4518);
+const SECRET = process.env.STUB_SECRET;
+const ORIGIN = process.env.STUB_SITE_ORIGIN ?? "http://127.0.0.1:3918";
+if (!SECRET) throw new Error("STUB_SECRET is required (the hints gateway secret next dev was started with)");
+const FINGERPRINT = "a".repeat(64);
+const SUI = `0x${(2).toString(16).padStart(64, "0")}::sui::SUI`;
+/** Someone else's buy (the ticker's "Rho"). */
+const OTHER_ACTOR = `0x${"7".repeat(63)}1`;
+
+const board = new Board();
+board.freeze = process.env.STUB_FREEZE === "1" || process.env.STUB_MODE === "freeze";
+
+function checkedRead(window: string) {
+  const body = board.read(window);
+  const parsed = appHomeSchema.safeParse(body);
+  if (!parsed.success) throw new Error(`stub Home read does not match appHomeSchema: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
+  return body;
+}
+checkedRead("1h");
+
+let upstream: { onmessage: ((event: { data: string }) => void) | null; [key: string]: unknown } | undefined;
+let checkpoint = 1_000;
+let lanesRevision = 1;
+let lanesListener: ((snapshot: unknown) => void) | null = null;
+const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
+const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify(frame) });
+const lanesSnapshot = () => ({ kind: "home_lanes", revision: lanesRevision, clock_ms: Date.now(), lanes: homeLanesOf(Object.fromEntries(WINDOWS.map((w) => [w, checkedRead(w)])), Date.now()) });
+const feed = { subscribe(listener: (snapshot: unknown) => void) { lanesListener = listener; listener(lanesSnapshot()); }, stop() { lanesListener = null; } };
+
+const relay = new MarketStreamRelay(() => {
+  upstream = {
+    onmessage: null, onclose: null, onerror: null, close() {},
+    send(text: string) {
+      const m = JSON.parse(text);
+      if (m.op === "ping") queueMicrotask(() => receive({ type: "pong" }));
+      if (m.op === "subscribe") for (const topic of m.topics ?? []) if (String(topic).startsWith("pool:")) queueMicrotask(() => receive({ type: "snapshot", topic, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: provenance(checkpoint) }));
+    },
+  };
+  setTimeout(() => { receive({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }); receive({ type: "pong" }); }, 50);
+  return upstream;
+}, { network: "mainnet", deployment: FINGERPRINT }, undefined, undefined, feed as never);
+
+const live: StubLive = {
+  trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR }) {
+    const coin = board.bySymbol(symbol);
+    checkpoint++;
+    const id = `${checkpoint}:0:${coin.n}:0`;
+    receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
+    return id;
+  },
+  tick({ symbol, capPct, cap, change, holders, progress, volume }) {
+    const coin = board.bySymbol(symbol);
+    const s = board.stats.get(coin.n)!;
+    if (cap !== undefined) s.cap = Math.round(cap);
+    else s.cap = Math.max(1_000, Math.round(s.cap * (1 + (capPct ?? 1) / 100)));
+    if (change !== undefined) s.change = Math.round(change * 100);
+    else s.change += Math.round((capPct ?? 1) * 100);
+    if (holders !== undefined) s.holders = holders;
+    if (progress !== undefined) s.progress = Math.round(progress * 100);
+    if (volume !== undefined) s.vol = volume;
+    checkpoint++;
+    receive(board.statsFrame(coin.n, checkpoint, provenance(checkpoint)));
+    return { ...s };
+  },
+  addCoin({ lane, symbol, name, cap }) {
+    const coin = board.add(lane, symbol.toUpperCase(), name ?? symbol, cap);
+    lanesRevision++;
+    lanesListener?.(lanesSnapshot());
+    return coin;
+  },
+  checkedRead,
+  board,
+};
+
+/** The board's ticker: Rho bought 37.5 SUI of STONE (graduating, second row), sent to each new socket. */
+const tickerBuy = () => live.trade({ symbol: "STONE", side: "buy", sui: 37.5, usd: 120 });
+let autoTicker = true;
+setInterval(() => {
+  if (board.freeze) return;
+  checkpoint++;
+  // Walking: a trade on one coin of each kind in turn; its stats move and its row pops.
+  const pick = (lane: Lane) => board.lanes[lane][Math.floor(Math.random() * 4)]!;
+  const traded = pick(LANES[checkpoint % 3]!);
+  for (const [n, s] of board.stats) {
+    if (n !== traded && Math.random() < 0.7) continue;
+    s.cap = Math.max(1_000, Math.round(s.cap * (1 + (Math.random() - 0.48) * 0.01)));
+    s.holders += Math.random() < 0.5 ? 1 : 0;
+    s.vol += Math.round(Math.random() * 300);
+    s.change += Math.round((Math.random() - 0.48) * 10);
+    if (s.progress < 10_000) s.progress = Math.min(9_990, s.progress + Math.round(Math.random() * 4));
+    receive(board.statsFrame(n, checkpoint, provenance(checkpoint)));
+  }
+  if (checkpoint % 3 === 0) live.trade({ symbol: board.coins.get(traded)!.symbol, side: Math.random() < 0.75 ? "buy" : "sell", sui: 1 + Math.round(Math.random() * 40), usd: 20 + Math.round(Math.random() * 400) });
+}, 1_000);
+
+const socket = createLiveSocket({
+  host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
+  ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }), relay, homeLanes: true, redis: { execute: async () => 1 },
+});
+// Each socket gets the ticker's buy once it has subscribed (the hint is fresh for a minute).
+const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
+
+const sessions = new Set<string>([VIEWER.sessionToken]);
+const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes()];
+
+type ControlBody = { mode?: string; autoTicker?: boolean; empty?: boolean } & Record<string, unknown>;
+
+/** Spec control: loopback HTTP, JSON in and out. */
+async function control(request: Request, path: string): Promise<Response> {
+  const body = request.method === "POST" ? (await request.json().catch(() => ({}))) as ControlBody : {} as ControlBody;
+  switch (path) {
+    case "state": return json({ mode: board.freeze ? "freeze" : "walk", autoTicker, checkpoint, coins: [...board.coins.values()].map((c) => ({ symbol: c.symbol, lane: c.lane, kind: c.kind, coinType: c.coinType, ...board.stats.get(c.n) })) });
+    case "reset": board.reset(); board.freeze = body.mode !== "walk"; autoTicker = body.autoTicker ?? true; lanesRevision++; lanesListener?.(lanesSnapshot()); ctx.log.length = 0; resetReads(); resetTrades(); setPortfolioEmpty(false); return json({ ok: true });
+    case "mode": board.freeze = body.mode === "freeze"; if (body.autoTicker !== undefined) autoTicker = Boolean(body.autoTicker); return json({ mode: board.freeze ? "freeze" : "walk" });
+    case "trade": return json({ activity_id: live.trade(body as never) });
+    case "tick": return json(live.tick(body as never));
+    case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
+    case "log": return json({ requests: ctx.log });
+    case "trades": return json({ trades: tradeLog });
+    case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
+    default: return json({ error: "unknown control" }, 404);
+  }
+}
+
+const ctx: StubContext = { live, sessions, origin: ORIGIN, log: [] };
+
+Bun.serve({
+  port: PORT, hostname: "127.0.0.1", websocket,
+  async fetch(request: Request, server: { requestIP(r: Request): { address: string } | null }) {
+    const url = new URL(request.url);
+    if (url.pathname === "/v1/socket") return socket.upgrade(request, server, server.requestIP(request)?.address ?? null);
+    if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
+    if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h"));
+    ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
+    if (ctx.log.length > 500) ctx.log.shift();
+    const hit = matchRoute(routes, request.method, url.pathname);
+    if (hit) {
+      try {
+        return await hit.route.handle({ ...ctx, request, url, params: hit.params });
+      } catch (error) {
+        console.error("stub route failed", request.method, url.pathname, error);
+        return json({ error: { code: "stub_failed", message: String(error) } }, 500);
+      }
+    }
+    console.log("404", request.method, url.pathname);
+    return json({ error: { code: "not_found" } }, 404);
+  },
+});
+console.log(`e2e stub on ${PORT} (${board.freeze ? "freeze" : "walk"})`);
