@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
@@ -149,10 +149,15 @@ test("a featured coin on the list below takes the list's read, so both show the 
   ));
   await render();
   assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "its own read until the list has the coin");
-  // The list's read lands later: the card follows it without a read of its own.
-  await act(async () => { client.setQueryData(discoverQuery(HOME_DEFAULT_QUERY, true).queryKey, page); });
+  const listKey = discoverQuery(HOME_DEFAULT_QUERY, true).queryKey;
+  await act(async () => { client.setQueryData(listKey, page); });
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "a cached page with no list on screen is ignored");
+  // The list mounts and watches its read: the card follows it without a read of its own.
+  const unwatch = await act(async () => new QueryObserver(client, { queryKey: listKey, enabled: false }).subscribe(() => {}));
   assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/);
   assert.doesNotMatch(host.textContent ?? "", /0\.77%/);
+  await act(async () => unwatch());
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "the list hides: back to the card's own read");
   await act(async () => root.unmount());
   host.remove();
   client.clear();

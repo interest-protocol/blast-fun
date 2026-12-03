@@ -60,7 +60,11 @@ function useListPage(query: HomeQuery | undefined): HomeCoinsPage | undefined {
   const client = useAppQueryClient();
   const key = useMemo(() => query ? discoverQuery(query, true).queryKey : null, [query]);
   const subscribe = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client]);
-  const read = useCallback(() => key ? client.getQueryData<HomeCoinsPage>(key) : undefined, [client, key]);
+  // Only while the list is on screen: a hidden list stops refreshing, and its cached page would freeze the cards.
+  const read = useCallback(() => {
+    const entry = key ? client.getQueryCache().find<HomeCoinsPage>({ queryKey: key, exact: true }) : undefined;
+    return entry && entry.getObserversCount() > 0 ? entry.state.data : undefined;
+  }, [client, key]);
   return useSyncExternalStore(subscribe, read, () => undefined);
 }
 
@@ -169,5 +173,5 @@ function Change({ bps, trade }: Readonly<{ bps: number | null; trade: HomeTrade 
 function Volume({ coin }: Readonly<{ coin: HomeCoin }>) {
   const { text, label } = marketVolume(coin);
   if (text === null || text === "$0") return null;
-  return <span className={clsx("num", styles.volume)}><span aria-hidden="true">{text} vol</span><span className="sr-only">{label}</span></span>;
+  return <span className={clsx("num", styles.volume)}><span aria-hidden="true">· {text} vol</span><span className="sr-only">{label}</span></span>;
 }
