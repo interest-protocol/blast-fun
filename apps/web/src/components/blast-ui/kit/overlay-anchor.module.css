@@ -1,0 +1,17 @@
+/*
+ * The positioner covers its trigger box exactly, like the board's relative
+ * host (`.k-tip-host`, `.am-host`), so the board's own offsets on `.k-tip` and
+ * `.k-pop` (`left: calc(100% + 14px)`, `top: calc(100% + 8px); right: 0`, the
+ * `from-*` corners) place the popup 1:1 with no per-side glue here.
+ */
+/* Base UI's positioner sets both sizes before it shows the popup. */
+.anchor {
+  width: var(--anchor-width, 0px);
+  height: var(--anchor-height, 0px);
+  pointer-events: none;
+}
+
+/* The box over the trigger stays click-through; the popup keeps its own rule. */
+.anchor > * {
+  pointer-events: auto;
+}
