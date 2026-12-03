@@ -37,9 +37,10 @@ export type LaunchState = Readonly<{
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
   /**
-   * The quote whose default amounts wait for its price: set on a new draft and
-   * on a coin switch; cleared once they fill, once the creator types one, or
-   * when a stored draft loads.
+   * The quote whose default amounts wait for its price: set on a new draft, on
+   * a coin switch, and when a stored draft comes back with both amounts empty
+   * and untouched; cleared once they fill, once the creator types one, or when
+   * a stored draft with amounts loads.
    */
   amountsFor: string | null;
   /** Edited since the last save went out. */
@@ -201,9 +202,9 @@ export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
  * viewing the page stores nothing; a draft already saved or edited saves them.
  */
 export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null, suiUsd: string | null): void {
-  const { amountsFor, draft, touched, phase, publishing } = state;
+  const { amountsFor, draft, phase, publishing } = state;
   if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
-  if (draft.virtual_quote !== 0 || draft.graduation_target !== 0 || touched.has("virtual_quote") || touched.has("graduation_target")) {
+  if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
     launchStore.set({ amountsFor: null });
     return;
   }
@@ -242,9 +243,31 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
   return issues;
 }
 
-/** The error a field shows: after it was left once, or after Review was pressed. */
-export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed">, issues: readonly LaunchIssue[], path: string): string {
-  const issue = issues.find((one) => one.path === path);
+/**
+ * Whether a stored draft that came back should wait for default amounts: both
+ * are empty and the creator never left either field (a cleared field stays
+ * cleared).
+ */
+export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<string>): boolean {
+  return draft.virtual_quote === 0 && draft.graduation_target === 0 && !touched.has("virtual_quote") && !touched.has("graduation_target");
+}
+
+/** The default amounts for this draft's coin are on their way (a price read away). */
+export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft">): boolean {
+  return current.amountsFor === current.draft.quote_type;
+}
+
+/** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
+export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
+  return amountsPending(current) ? issues.filter((issue) => !AMOUNT_PATHS.includes(issue.path)) : issues;
+}
+
+/**
+ * The error a field shows: after it was left once, or after Review was
+ * pressed; never for an amount whose default is on its way.
+ */
+export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft">, issues: readonly LaunchIssue[], path: string): string {
+  const issue = visibleIssues(current, issues).find((one) => one.path === path);
   return issue && (current.reviewed || current.touched.has(path)) ? issue.message : "";
 }
 

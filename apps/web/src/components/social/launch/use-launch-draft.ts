@@ -14,7 +14,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { SocialViewer } from "../SignInGate";
 import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
-import { admittedLaunchDraft, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
@@ -23,10 +23,12 @@ export const NOT_LOADED = "Check your connection, then try again.";
 type Api = (signal?: AbortSignal) => LaunchApiOptions;
 
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
-function adopt(body: LaunchDraftResponse, keepTyping: boolean): void {
+export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean): void {
   const current = launchStore.get();
   // A launch already publishing keeps its coin: its stored draft is frozen.
-  const draft = body.publishing || body.published_launch_id ? body.draft : admittedLaunchDraft(body.draft, body.rules);
+  const frozen = body.publishing || body.published_launch_id !== null;
+  const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
+  const replaced = !(keepTyping && current.dirty);
   launchStore.set({
     phase: "ready",
     draftId: body.draft_id,
@@ -37,9 +39,10 @@ function adopt(body: LaunchDraftResponse, keepTyping: boolean): void {
     cover: body.cover,
     publishedLaunchId: body.published_launch_id,
     // A swapped coin is saved back, so the stored draft stops holding it.
-    ...(keepTyping && current.dirty ? {} : { draft, dirty: draft !== body.draft }),
-    // A stored draft keeps its own amounts: defaults only fill a new draft or a coin switch.
-    ...(keepTyping ? {} : { amountsFor: null }),
+    ...(replaced ? { draft, dirty: draft !== body.draft } : {}),
+    // A stored draft keeps its own amounts. One stored before its price arrived
+    // (or a first save that crossed the fill) gets them now, and saves them.
+    ...(replaced ? { amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null } : {}),
   });
 }
 
@@ -59,7 +62,7 @@ async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const draft = await fetchLaunchDraft(api(signal), latest.body);
   if (signal.aborted) return;
-  if (draft.status === "ok") adopt(draft.body, false);
+  if (draft.status === "ok") adoptLaunchDraft(draft.body, false);
   else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
@@ -96,10 +99,10 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       launchStore.set({ dirty: false });
       const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);
       if (launchStore.get().accountId !== current.accountId) return;
-      if (answer.status === "ok") return adopt(answer.body, true);
+      if (answer.status === "ok") return adoptLaunchDraft(answer.body, true);
       launchStore.set({ dirty: true });
       if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
-        adopt(answer.error.draft as LaunchDraftResponse, false);
+        adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);
         toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
         return;
       }
@@ -122,7 +125,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
 }
 
 function handleImageAnswer(answer: Awaited<ReturnType<typeof uploadLaunchLogo>>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
-  if (answer.status === "ok") adopt(answer.body, true);
+  if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
   else {
     const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
     toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
@@ -163,7 +166,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     if (!draftId || version === 0) return;
     const answer = await removeLaunchCover(api(), draftId);
     if (launchStore.get().accountId !== owner) return;
-    if (answer.status === "ok") adopt(answer.body, true);
+    if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
     else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
   }, [api, toast]);
   return { upload, removeCover };
@@ -236,7 +239,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const draftId = launchStore.get().draftId;
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
         if (launchStore.get().accountId !== owner) return;
-        if (answer?.status === "ok") adopt(answer.body, false);
+        if (answer?.status === "ok") adoptLaunchDraft(answer.body, false);
         launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed") });
       })
       .finally(() => {

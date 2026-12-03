@@ -3,8 +3,10 @@ import test from "node:test";
 
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { fillLaunchAmounts, initialLaunchState, launchStore, minimumQuoteTarget, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -51,6 +53,10 @@ test("defaults never fill while loading, nor over what the creator typed", () =>
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
   assert.deepEqual(amounts(), [0, 0]);
 
+  launchStore.reset(fresh({ touched: new Set(["virtual_quote"]) }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  assert.deepEqual(amounts(), [1_694, 4_800], "leaving an empty field does not cancel them");
+
   launchStore.reset(fresh());
   launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000 }));
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
@@ -72,6 +78,47 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600", "0.63");
   assert.deepEqual(amounts(), [0.0187, 0.053]);
   assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
+});
+
+/** The server's answer for this page's draft, holding `draft`. */
+function stored(version: number, draft = launchStore.get().draft): LaunchDraftResponse {
+  return { draft_id: launchStore.get().draftId!, version, created_at_ms: 1, updated_at_ms: 1, logo_url: null, draft, publishing: false, cover: null, published_launch_id: null, issues: [], rules: RULES };
+}
+
+test("a first save that crosses the fill keeps the defaults and saves them next", () => {
+  launchStore.reset(fresh());
+  launchStore.edit((draft) => ({ ...draft, name: "Pip" }));
+  const sent = launchStore.get().draft;
+  launchStore.set({ dirty: false }); // the save goes out with empty amounts
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  adoptLaunchDraft(stored(1, sent), true);
+  assert.deepEqual(amounts(), [0, 0]);
+  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "waiting again");
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63", null);
+  assert.deepEqual(amounts(), [1_694, 4_800]);
+  assert.equal(launchStore.get().dirty, true);
+});
+
+test("a stored draft keeps its amounts, gets them when stored empty, and keeps a cleared field cleared", () => {
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 900, graduation_target: 2_500 }), false);
+  assert.equal(launchStore.get().amountsFor, null);
+
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft(stored(3), false);
+  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE);
+
+  launchStore.reset(fresh({ amountsFor: null, version: 3, touched: new Set(["graduation_target"]) }));
+  adoptLaunchDraft(stored(4), true);
+  assert.equal(launchStore.get().amountsFor, null);
+});
+
+test("amount errors stay hidden while their defaults are on the way", () => {
+  launchStore.reset(fresh({ reviewed: true }));
+  const issues = issuesOf(launchStore.get());
+  assert.equal(shownIssue(launchStore.get(), issues, "graduation_target"), "");
+  launchStore.set({ amountsFor: null });
+  assert.notEqual(shownIssue(launchStore.get(), issues, "graduation_target"), "");
 });
 
 test("the raise floor converts at the coin's places", () => {

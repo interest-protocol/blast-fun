@@ -12,7 +12,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { FileField, SelectField, TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
-import { fieldNumber, ppmPct } from "@blast/core/web/format.ts";
+import { fieldNumber, NO_VALUE, ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -363,12 +363,11 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
             <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={unit} type="money" />
           </CrField>
         </div>
-        {figures ? (
-          <dl className={lcx("lc-figures")}>
-            <div><dt>Starts at</dt><dd>{compact(figures.opening)}{"\u00a0"}{unit}</dd><dd>FDV</dd></div>
-            <div><dt>Graduates at</dt><dd>{compact(figures.terminal)}{"\u00a0"}{unit}</dd><dd>FDV</dd></div>
-          </dl>
-        ) : null}
+        {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. */}
+        <dl className={lcx("lc-figures")}>
+          <div><dt>Starts at</dt><dd>{figures ? `${compact(figures.opening)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
+          <div><dt>Graduates at</dt><dd>{figures ? `${compact(figures.terminal)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
+        </dl>
       </Card>
 
       <FoldList>

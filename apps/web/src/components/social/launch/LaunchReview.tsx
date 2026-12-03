@@ -24,7 +24,7 @@ import { detailsSummary, listed, reviewAttention } from "../create/create-review
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
+import { amountsPending, issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, visibleIssues, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
 import { compact, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -230,7 +230,8 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
  */
 export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
   const groups = reviewGroups(state);
-  const issues = issuesOf(state);
+  const issues = visibleIssues(state, issuesOf(state));
+  const pending = amountsPending(state);
   const cover = state.coverPreview ?? state.cover?.url;
   return (
     <div aria-label="Launch settings to review" className={cx("cr-review")} role="region" tabIndex={-1}>
@@ -248,7 +249,7 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
       <FoldList>
         {groups.map((group) => (
           <ReviewFold
-            attention={reviewAttention(issues, group.sections, group.rows.filter(([, value]) => typeof value === "string" && value.startsWith(NO_VALUE)).map(([key]) => key.replace(/^\d+\.\s*/, "")))}
+            attention={reviewAttention(issues, group.sections, group.rows.filter(([key, value]) => typeof value === "string" && value.startsWith(NO_VALUE) && !(pending && PENDING_ROWS.has(key))).map(([key]) => key.replace(/^\d+\.\s*/, "")))}
             id={`lc-rv-${group.title.replace(/\W+/g, "-").toLowerCase()}`}
             key={group.title}
             title={group.title}
@@ -265,6 +266,9 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
     </div>
   );
 }
+
+/** The Curve rows that wait for the default amounts: empty there is not missing. */
+const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise target"]);
 
 /** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
 const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);

@@ -130,16 +130,27 @@ export const launchAmountDecimals = (quoteType: string): number => Math.min(pres
 
 const significant = (value: number, digits: number): number => Number(value.toPrecision(digits));
 
+/** `value` rounded up to `digits` significant figures, in steps no finer than `places` decimals. */
+function roundUpSignificant(value: number, digits: number, places: number): number {
+  if (value <= 0) return 0;
+  const step = Math.max(10 ** (Math.floor(Math.log10(value)) - digits + 1), 10 ** -places);
+  // The epsilon keeps a value already on a step (2,000) from rounding up past it through float error.
+  return Math.ceil(value / step - 1e-9) * step;
+}
+
 /**
  * The default starting liquidity and raise target in a quote worth `quoteUsd`
- * dollars: $3,000 to 2 significant figures, raised to `floor` (the raise
- * minimum in this coin) when that is higher, and the curve's shape for the
- * starting liquidity, to 4 significant figures. Null without a price.
+ * dollars: $3,000 to 2 significant figures, or `floor` (the raise minimum in
+ * this coin) rounded up to 2 significant figures when that is higher, so a
+ * small price move does not push the default under the live minimum; and the
+ * curve's shape for the starting liquidity, to 4 significant figures. Null
+ * without a price.
  */
 export function launchDefaultAmounts(quoteType: string, quoteUsd: number, floor: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
   if (!(quoteUsd > 0) || !(floor >= 0)) return null;
   const places = launchAmountDecimals(quoteType);
-  const target = Math.max(Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places)), floor);
+  const dollars = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
+  const target = dollars >= floor ? dollars : Number(roundUpSignificant(floor, 2, places).toFixed(places));
   const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
   return target > 0 && target <= LAUNCH_MAX_AMOUNT && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
 }

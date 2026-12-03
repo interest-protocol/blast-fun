@@ -91,6 +91,8 @@ test("each raise coin defaults to $3,000 at its price, never under the floor or 
     [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, 0.0223, { virtual_quote: 0.0187, graduation_target: 0.053 }],
     // SUI above $1.50: $3,000 is under the 2,000 SUI floor, so the floor is the target.
     [CREATE_SUI_QUOTE_TYPE, 2.4, 2_000, { virtual_quote: 705.9, graduation_target: 2_000 }],
+    // SUI at $1.60: the USDC floor (3,200.65) beats $3,000 and rounds up to 3,300, so a price tick keeps it valid.
+    [CREATE_QUOTE_TYPE, 0.9998, 3_200.65, { virtual_quote: 1_165, graduation_target: 3_300 }],
   ] as const;
   for (const [quote, usd, floor, expected] of cases) {
     const amounts = launchDefaultAmounts(quote, usd, floor);
