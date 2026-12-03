@@ -1,0 +1,52 @@
+.page {
+  min-height: 100dvh;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #16161a;
+  color: #e8e8ee;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+.page a {
+  color: inherit;
+}
+
+.page code {
+  color: #a9a8b4;
+  font-size: 12px;
+}
+
+.component {
+  margin-block: 32px;
+  scroll-margin-top: 24px;
+}
+
+.example {
+  margin-block: 16px 28px;
+}
+
+.frames {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.figure {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* An outline, not a border: the frame's viewport stays exactly the board's width. */
+.phone,
+.desktop {
+  display: block;
+  border: 0;
+  outline: 1px solid #2e2e35;
+}
+
+/* The desktop board's 1440 px viewport, drawn at half size: the frame still lays out at 1440. */
+.desktop {
+  zoom: 0.5;
+}

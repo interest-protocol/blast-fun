@@ -860,6 +860,25 @@ test("a non-ASCII CSRF header is refused instead of crashing timingSafeEqual", (
   assert.throws(() => assertTrustedMutationRequest(request, ORIGIN), (error) => error instanceof WebSecurityError && error.code === "CSRF_INVALID");
 });
 
+test("same-origin framing opens only what the dev catalog asks for", () => {
+  const nonce = "a".repeat(32);
+  const directive = (csp: string, name: string) => csp.split("; ").find((part) => part.startsWith(`${name} `));
+  const plain = securityHeaders({ nonce });
+  const embed = securityHeaders({ nonce, framing: "embed" });
+  const embedded = securityHeaders({ nonce, framing: "embedded" });
+  for (const name of ["frame-src", "child-src"]) {
+    assert.doesNotMatch(directive(plain["Content-Security-Policy"], name) ?? "", /'self'/);
+    assert.match(directive(embed["Content-Security-Policy"], name) ?? "", /^\S+ 'self' https:\/\/auth\.privy\.io /);
+    assert.doesNotMatch(directive(embedded["Content-Security-Policy"], name) ?? "", /'self'/);
+  }
+  for (const headers of [plain, embed]) {
+    assert.match(headers["Content-Security-Policy"], /frame-ancestors 'none'/);
+    assert.equal(headers["X-Frame-Options"], "DENY");
+  }
+  assert.match(embedded["Content-Security-Policy"], /frame-ancestors 'self'/);
+  assert.equal(embedded["X-Frame-Options"], "SAMEORIGIN");
+});
+
 test("dynamic CSP permits only Next/image's exact style attribute", () => {
   const hash = createHash("sha256").update("color:transparent").digest("base64");
   const csp = createContentSecurityPolicy({ nonce: "a".repeat(32) });

@@ -100,6 +100,12 @@ test("Bridge needs its flag and stays off in production", () => {
   assert.equal(parseWebConfig({ ...production, ...enabled }).bridge, false);
 });
 
+test("the dev catalog is on everywhere but production", () => {
+  assert.equal(parseWebConfig(production).catalog, false);
+  assert.equal(parseWebConfig(preview).catalog, true);
+  assert.equal(parseWebConfig({}).catalog, true);
+});
+
 test("reverse Bridge requires both flags and the exact dev site", () => {
   const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
   const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };

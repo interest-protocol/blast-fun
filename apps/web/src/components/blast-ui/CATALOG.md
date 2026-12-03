@@ -56,6 +56,7 @@ The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area)
 | Example | Title | Frame |
 | --- | --- | --- |
 | `copy-control-row` | Idle, desktop rich row | desktop |
+| `copy-control-button` | Button, wallet deposit address | desktop |
 
 ### Delta
 
@@ -185,6 +186,17 @@ The board's `.k-tip`: a small label to the right of a rail button, shown on hove
 | `tooltip-swap` | Rail tip with hotkey | desktop |
 | `tooltip-home` | Rail tip | desktop |
 
+### MoreButton
+
+[kit/MoreButton.tsx](kit/MoreButton.tsx) · examples [kit/MoreButton.example.tsx](kit/MoreButton.example.tsx) · `/dev/ui#kit/MoreButton`
+
+The board's full-width "More" under a list (`.k-more`): a quiet 44 px row with a down chevron, which shows the next rows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `more-button` | More, under a list | phone |
+| `more-button-busy` | More, loading the next rows | phone |
+
 ### Price
 
 [kit/Price.tsx](kit/Price.tsx) · examples [kit/Price.example.tsx](kit/Price.example.tsx) · `/dev/ui#kit/Price`
@@ -223,6 +235,16 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-tabs-dot` | Tabs, one with something new | desktop |
 | `seg-view` | Small, fit, with icons (View) | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
+
+### SortButton
+
+[kit/SortButton.tsx](kit/SortButton.tsx) · examples [kit/SortButton.example.tsx](kit/SortButton.example.tsx) · `/dev/ui#kit/SortButton`
+
+The board's table header sort (`.ct-sort`): the column label, and an arrow while it sorts the table (up for lowest first).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sort-button` | Table header, sorted and at rest | desktop |
 
 ### Sparkline
 
@@ -300,6 +322,43 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | `tile-broken-logo` | Logo fails, letter shows | both |
 
 ## Layer 3: blocks
+
+### BridgeView
+
+[blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
+
+The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and chain picker, the wallet list, the From and To form with Mayan's route, and a bridge on its way or arrived.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bridge-form` | Wallet, Bridge: no wallet yet | desktop |
+| `bridge-wallets` | Wallet, Bridge: Base wallets | desktop |
+| `bridge-wallets-busy` | Wallet, Bridge: approving in MetaMask | desktop |
+| `bridge-empty` | Wallet, Bridge: wallet on, nothing typed | desktop |
+| `bridge-quoting` | Wallet, Bridge: getting the rate | desktop |
+| `bridge-ready` | Wallet, Bridge: 100 USDC from Base, quoted | desktop |
+| `bridge-details` | Wallet, Bridge: quote details open | desktop |
+| `bridge-short` | Wallet, Bridge: more than you hold | desktop |
+| `bridge-small` | Wallet, Bridge: under Mayan's minimum | desktop |
+| `bridge-switch` | Wallet, Bridge: wallet on Base, Ethereum picked | desktop |
+| `bridge-repriced` | Wallet, Bridge: rate moved | desktop |
+| `bridge-signing` | Wallet, Bridge: confirm in the wallet, with Cancel | desktop |
+| `bridge-cancelled` | Wallet, Bridge: cancelled in the wallet | desktop |
+| `bridge-pick` | Wallet, Bridge: coins on Base | desktop |
+| `bridge-pick-more` | Wallet, Bridge: every chain | desktop |
+| `bridge-pick-none` | Wallet, Bridge: no coin matches | desktop |
+| `bridge-pick-sui` | Wallet, Bridge: coins to get on Sui | desktop |
+| `bridge-recent` | Wallet, Bridge: on the way in Recent | desktop |
+| `bridge-moving` | Wallet, Bridge: on the way | desktop |
+| `bridge-done` | Wallet, Bridge: arrived | desktop |
+| `bridge-out` | Wallet, Bridge: 50 SUI out to Base | desktop |
+| `bridge-out-pick` | Wallet, Bridge: coins to get on Base | desktop |
+| `bridge-phone-form` | Phone wallet, Bridge: no wallet yet | phone |
+| `bridge-phone-ready` | Phone wallet, Bridge: 100 USDC from Base, quoted | phone |
+| `bridge-phone-signing` | Phone wallet, Bridge: confirm in the wallet, with Cancel | phone |
+| `bridge-phone-pick` | Phone wallet, Bridge: coins on Base | phone |
+| `bridge-phone-moving` | Phone wallet, Bridge: on the way | phone |
+| `bridge-phone-done` | Phone wallet, Bridge: arrived | phone |
 
 ### DesktopCoinCard
 
@@ -383,6 +442,18 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-graduating-filters` | Graduating lane filters open | desktop |
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
 
+### DesktopPortfolio
+
+[blocks/home/desktop/DesktopPortfolio.tsx](blocks/home/desktop/DesktopPortfolio.tsx) · examples [blocks/home/desktop/DesktopPortfolio.example.tsx](blocks/home/desktop/DesktopPortfolio.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPortfolio`
+
+The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Deposit, Withdraw and Bridge.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-portfolio` | Portfolio sheet (Sell, presets and Sell $X work) | desktop |
+| `desktop-portfolio-loading` | Portfolio sheet, coins loading (one row, the rows' height) | desktop |
+| `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
+
 ### DesktopRail
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
@@ -423,6 +494,18 @@ Home's list row on desktop: the four lists with their keys, the search field, th
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
 | `desktop-tabs-order-changed` | Tabs popover, order and a key changed | desktop |
+
+### DesktopTrending
+
+[blocks/home/desktop/DesktopTrending.tsx](blocks/home/desktop/DesktopTrending.tsx) · examples [blocks/home/desktop/DesktopTrending.example.tsx](blocks/home/desktop/DesktopTrending.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTrending`
+
+Trending as the board's table (`tr-tbl`): rank, coin, price, the two changes, the chart (where the quick buy floats in on hover or focus), volume, market cap, liquidity, holders and trades with the buy and sell bar.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
+| `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
+| `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 
 ### LanePill
 
@@ -513,6 +596,18 @@ The tab bar's profile ball and the small menu it opens above the bar: Profile, a
 | `phone-profile-menu` | Profile menu open, as on the board | phone |
 | `phone-profile-menu-low` | Profile menu, wallet below the quick-buy amount | phone |
 
+### PhoneQuickBuySheet
+
+[blocks/home/phone/PhoneQuickBuySheet.tsx](blocks/home/phone/PhoneQuickBuySheet.tsx) · examples [blocks/home/phone/PhoneQuickBuySheet.example.tsx](blocks/home/phone/PhoneQuickBuySheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneQuickBuySheet`
+
+The phone's Quick buy sheet (the profile menu's "Quick buy"): Pay with, the amount every ⚡ spends with its presets, what one buy costs and how many the wallet covers, and Done.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-quick-buy-sheet` | Quick buy sheet, as on the board (10 SUI) | phone |
+| `phone-quick-buy-sheet-empty` | Quick buy sheet, no amount: the hint shows | phone |
+| `phone-quick-buy-sheet-low` | Quick buy sheet, more than the wallet holds | phone |
+
 ### PhoneTabBar
 
 [blocks/home/phone/PhoneTabBar.tsx](blocks/home/phone/PhoneTabBar.tsx) · examples [blocks/home/phone/PhoneTabBar.example.tsx](blocks/home/phone/PhoneTabBar.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabBar`
@@ -563,3 +658,184 @@ Trending's controls on the phone, above its list: the timeframe and which coins 
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+
+### PortfolioSell
+
+[blocks/home/portfolio/PortfolioSell.tsx](blocks/home/portfolio/PortfolioSell.tsx) · examples [blocks/home/portfolio/PortfolioSell.example.tsx](blocks/home/portfolio/PortfolioSell.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioSell`
+
+The board's sell row under a holding (`.pf-sx`): 25 / 50 / 75 / 100 %, then what you get and one press.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `portfolio-sell-open` | Portfolio sheet, Sell open on Stone Cut (pick 25, 50, 75 or 100%) | desktop |
+| `portfolio-sell-picked` | Portfolio sheet, 50% of Stone Cut picked: the money line, then Sell $1,339 | desktop |
+| `portfolio-sell-busy` | Portfolio sheet, Stone Cut selling (busy in place) | desktop |
+
+### PortfolioWallet
+
+[blocks/home/portfolio/PortfolioWallet.tsx](blocks/home/portfolio/PortfolioWallet.tsx) · examples [blocks/home/portfolio/PortfolioWallet.example.tsx](blocks/home/portfolio/PortfolioWallet.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioWallet`
+
+The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, the SUI and USDC you hold, and the way to the full portfolio.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `portfolio-wallet` | Phone wallet money (board) | phone |
+| `portfolio-wallet-down` | Phone wallet money, a down day, no USDC | phone |
+
+### DesktopPost
+
+[blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
+
+One desktop post (the board's `hp hpp` card): who and when, the headline and text (a press opens it in full, with its replies), the coin well with its live figures, one-tap buy and curve, then reply, rocket and share.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-post-buy` | A buy, the curve nearly full (board) | desktop |
+| `desktop-post-call` | A call and its multiple (board) | desktop |
+| `desktop-post-team` | A team's news, verified (board) | desktop |
+| `desktop-post-sell` | A sell | desktop |
+| `desktop-post-open` | Open: replies, the reply field, See all (board) | desktop |
+| `desktop-post-draft` | Open with a draft | desktop |
+| `desktop-post-pressed` | Rocketed, link copied, buying | desktop |
+| `desktop-post-edges` | Edges: no coin, price only, no replies, no buy, long name | desktop |
+
+### PhonePost
+
+[blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
+
+One phone post (the board's `hp` row): who and when, the text (a press opens it with its replies), the coin line with its live figures, then reply, rocket, share and the one-tap buy.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-post` | Posts (board) | phone |
+| `phone-post-open` | Open: replies, the reply field, See all (board) | phone |
+| `phone-post-draft` | Open with a draft | phone |
+| `phone-post-pressed` | Rocketed, link copied, buying | phone |
+| `phone-post-edges` | Edges: no coin, price only, no replies, no buy, long text | phone |
+
+### PostsPanel
+
+[blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
+
+The Posts tab's panel.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `posts-panel-desktop` | Posts tab (board) | desktop |
+| `posts-panel-desktop-top` | Sorted by Top | desktop |
+| `posts-panel-desktop-new` | Two new posts waiting (the pill shows them) | desktop |
+| `posts-panel-desktop-loading` | First page loading | desktop |
+| `posts-panel-desktop-empty` | No posts, no highlights | desktop |
+| `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
+| `posts-panel-phone` | Posts tab (board) | phone |
+| `posts-panel-phone-new` | Three new posts waiting | phone |
+| `posts-panel-phone-open` | A post open with its replies | phone |
+| `posts-panel-phone-loading` | First page loading | phone |
+| `posts-panel-phone-empty` | Posts did not load | phone |
+| `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
+
+### PostsRail
+
+[blocks/home/posts/PostsRail.tsx](blocks/home/posts/PostsRail.tsx) · examples [blocks/home/posts/PostsRail.example.tsx](blocks/home/posts/PostsRail.example.tsx) · `/dev/ui#blocks/home/posts/PostsRail`
+
+The desktop Posts tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Talked about", the coins several posts are about with their live figures, and "Calls", the calls that went furthest (a press opens the post).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `posts-rail` | Talked about and Calls (board) | desktop |
+| `posts-rail-talk` | Talked about only (no calls on screen) | desktop |
+
+### SearchPanel
+
+[blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
+
+The search panel under Home's field (`sr-pop`): topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Hotkeys button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `search-panel` | Search panel (board) | desktop |
+| `search-panel-typed` | Search panel, results for a term | desktop |
+| `search-panel-none` | Search panel, nothing matched | desktop |
+| `search-panel-loading` | Search panel, first answer on its way | desktop |
+
+### SwapDialog
+
+[blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
+
+The desktop Swap dialog (`sw-dlg`), the board's one form for Swap and for buying a coin: You pay, the flip, You get, the presets, the line and the trade button; or, while a side is being picked, search, quick chips and the Recent, Yours and Trending groups.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `swap-empty` | Swap (board: opened from Swap, no coin yet) | desktop |
+| `swap-buy` | Swap, STONE picked (quote, line, Buy) | desktop |
+| `swap-pick-pay` | Swap, picking the pay coin (Recent, Yours, Trending) | desktop |
+| `swap-pick-get` | Swap, picking the coin to get | desktop |
+| `swap-search` | Swap, search results | desktop |
+| `swap-search-none` | Swap, search with no match | desktop |
+| `swap-short` | Swap, not enough SUI | desktop |
+| `swap-counting` | Swap, counting down with Undo | desktop |
+| `swap-busy` | Swap, signing | desktop |
+| `swap-done` | Swap, bought | desktop |
+
+### PhoneWalletFlowSheet
+
+[blocks/home/wallet/PhoneWalletFlowSheet.tsx](blocks/home/wallet/PhoneWalletFlowSheet.tsx) · examples [blocks/home/wallet/PhoneWalletFlowSheet.example.tsx](blocks/home/wallet/PhoneWalletFlowSheet.example.tsx) · `/dev/ui#blocks/home/wallet/PhoneWalletFlowSheet`
+
+The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wallet sheet's Deposit, Withdraw or Bridge, with "Back to wallet" and the flow's glyph in the title.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-phone-bridge` | Phone wallet, Bridge flow sheet (the Bridge panel mounts here) | phone |
+
+### PhoneWalletSheet
+
+[blocks/home/wallet/PhoneWalletSheet.tsx](blocks/home/wallet/PhoneWalletSheet.tsx) · examples [blocks/home/wallet/PhoneWalletSheet.example.tsx](blocks/home/wallet/PhoneWalletSheet.example.tsx) · `/dev/ui#blocks/home/wallet/PhoneWalletSheet`
+
+The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you hold, then Deposit, Withdraw and Bridge (`.wl-acts`), then the way to the portfolio.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-phone` | Phone wallet sheet: total, SUI and USDC, Deposit, Withdraw, Bridge | phone |
+
+### WalletDeposit
+
+[blocks/home/wallet/WalletDeposit.tsx](blocks/home/wallet/WalletDeposit.tsx) · examples [blocks/home/wallet/WalletDeposit.example.tsx](blocks/home/wallet/WalletDeposit.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDeposit`
+
+The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the address with its copy button, and the way to Bridge.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-deposit` | Wallet, Deposit: QR, address and copy, as on the board | desktop |
+| `wallet-phone-deposit` | Phone wallet, Deposit flow sheet | phone |
+
+### WalletDialog
+
+[blocks/home/wallet/WalletDialog.tsx](blocks/home/wallet/WalletDialog.tsx) · examples [blocks/home/wallet/WalletDialog.example.tsx](blocks/home/wallet/WalletDialog.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDialog`
+
+The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-dialog-bridge` | Wallet dialog on Bridge (the Bridge panel mounts here) | desktop |
+
+### WalletWithdraw
+
+[blocks/home/wallet/WalletWithdraw.tsx](blocks/home/wallet/WalletWithdraw.tsx) · examples [blocks/home/wallet/WalletWithdraw.example.tsx](blocks/home/wallet/WalletWithdraw.example.tsx) · `/dev/ui#blocks/home/wallet/WalletWithdraw`
+
+The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold, then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-withdraw-list` | Wallet, Withdraw: your coins by value, as on the board | desktop |
+| `wallet-withdraw-loading` | Wallet, Withdraw: coins loading | desktop |
+| `wallet-withdraw-none` | Wallet, Withdraw: no coin matches | desktop |
+| `wallet-withdraw-form` | Wallet, Withdraw: SUI picked, nothing typed | desktop |
+| `wallet-withdraw-ready` | Wallet, Withdraw: 2 SUI to a 0x address, ready | desktop |
+| `wallet-withdraw-name` | Wallet, Withdraw: to a name.sui, resolved | desktop |
+| `wallet-withdraw-over` | Wallet, Withdraw: more than you hold | desktop |
+| `wallet-withdraw-counting` | Wallet, Withdraw: Sending in 3, with Undo | desktop |
+| `wallet-withdraw-sending` | Wallet, Withdraw: with the wallet | desktop |
+| `wallet-withdraw-failed` | Wallet, Withdraw: signing refused | desktop |
+| `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
+| `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
+| `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |

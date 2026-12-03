@@ -19,7 +19,8 @@ import {
   gateUnavailableResponse,
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
-import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import { securityHeaders, type SameOriginFraming } from "#web/lib/web-security/browser-policy.ts";
+import { catalogFraming } from "#web/components/blast-ui/kit/catalog/enabled.ts";
 import { isDevSite, protectDevSite } from "#web/lib/web-security/dev-site-access.ts";
 import {
   anonymousRequestHeaders,
@@ -42,9 +43,10 @@ import { partnerV1Route, isRegionalPartnerRead } from "@blast/server/modules/par
  * `nonce: null` for the prerendered pages (`PRERENDERED_PAGES`) and the shared
  * page copies (`sharedPageAnswer`), which the CDN serves without one.
  */
-function browserSecurityHeaders(nonce: string | null): Readonly<Record<string, string>> {
+function browserSecurityHeaders(nonce: string | null, framing: SameOriginFraming | null = null): Readonly<Record<string, string>> {
   return securityHeaders({
     nonce,
+    framing,
     development: webConfig().development,
     // Every page carries them, so a client-side navigation into the presale keeps working.
     presaleConnectSources: presaleConnectSources(webConfig().presale),
@@ -81,8 +83,8 @@ function randomNonce(): string {
   return crypto.randomUUID().replaceAll("-", "");
 }
 
-function applyBrowserSecurity(response: NextResponse, nonce: string | null): NextResponse {
-  for (const [name, value] of Object.entries(browserSecurityHeaders(nonce))) {
+function applyBrowserSecurity(response: NextResponse, nonce: string | null, framing: SameOriginFraming | null = null): NextResponse {
+  for (const [name, value] of Object.entries(browserSecurityHeaders(nonce, framing))) {
     response.headers.set(name, value);
   }
   return response;
@@ -227,9 +229,15 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
   const plainHeaders = new Headers(requestHeaders);
-  const headers = browserSecurityHeaders(nonce);
+  // The dev component catalog sits in the retired `/dev` namespace, which
+  // stays not-found wherever the catalog is off (production).
+  const framing = catalogFraming(request.nextUrl.pathname, webConfig().catalog);
+  const headers = browserSecurityHeaders(nonce, framing);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", headers["Content-Security-Policy"]);
+  if (framing !== null) {
+    return applyBrowserSecurity(NextResponse.next({ request: { headers: requestHeaders } }), nonce, framing);
+  }
 
   // A twin address asked for by anyone the proxy would not send there gets the 404 page.
   const decision = shared ?? decideMissionControlRoute(

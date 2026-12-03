@@ -43,6 +43,14 @@ export const SONNER_STYLE_HASHES = [
 // style-hashes.test.ts checks this hash against the installed SDK.
 const PRIVY_METAMASK_STYLE_HASH = "'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='";
 
+/**
+ * Same-origin framing, for the dev component catalog only (`/dev/ui`, off in
+ * production): its index embeds its own frame pages, and those frame pages may
+ * be embedded by the same origin. Every other page embeds no same-origin frame
+ * and refuses to be framed.
+ */
+export type SameOriginFraming = "embed" | "embedded";
+
 function assertNonce(nonce: string): void {
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(nonce)) {
     throw new TypeError("CSP nonce must be unguessable base64url data.");
@@ -76,6 +84,7 @@ export function createContentSecurityPolicy(input: {
   bridgeConnectSources?: readonly string[];
   /** The direct market socket's origin (`wss://…`), while it is configured. */
   liveSocketOrigin?: string | null;
+  framing?: SameOriginFraming | null;
 }): string {
   if (input.nonce !== null) assertNonce(input.nonce);
   const presaleSources = input.presaleConnectSources ?? [];
@@ -89,6 +98,7 @@ export function createContentSecurityPolicy(input: {
   if (input.nonce !== null) script.push("'strict-dynamic'");
   script.push(PRIVY_AUTH_ORIGIN, TURNSTILE_ORIGIN);
   if (input.development) script.push("'unsafe-eval'");
+  const frames = [...(input.framing === "embed" ? ["'self'"] : []), ...PRIVY_FRAME_SOURCES].join(" ");
 
   return [
     "default-src 'self'",
@@ -121,13 +131,13 @@ export function createContentSecurityPolicy(input: {
         ...liveSources,
       ]),
     ].join(" "),
-    `frame-src ${PRIVY_FRAME_SOURCES.join(" ")}`,
-    `child-src ${PRIVY_FRAME_SOURCES.join(" ")}`,
+    `frame-src ${frames}`,
+    `child-src ${frames}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    input.framing === "embedded" ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "manifest-src 'self'",
     "media-src 'self'",
     "upgrade-insecure-requests",
@@ -140,6 +150,7 @@ export function securityHeaders(input: {
   presaleConnectSources?: readonly string[];
   bridgeConnectSources?: readonly string[];
   liveSocketOrigin?: string | null;
+  framing?: SameOriginFraming | null;
 }): Readonly<Record<string, string>> {
   return {
     "Content-Security-Policy": createContentSecurityPolicy(input),
@@ -147,6 +158,6 @@ export function securityHeaders(input: {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
+    "X-Frame-Options": input.framing === "embedded" ? "SAMEORIGIN" : "DENY",
   };
 }
