@@ -23,6 +23,9 @@ const CONNECTION_FAILURE_NAMES = new Map([
   ["Client was closed and is not queryable", "PgClientClosed"],
 ]);
 
+/** pg errors sit one or two wrappers deep; a bound keeps cleanup from walking a long chain. */
+const MAX_CAUSE_DEPTH = 4;
+
 /**
  * Names a pg driver error where it enters our code, so `errorLabel` reports
  * `PgQueryReadTimeout` instead of `Error`, on the error and its causes. Its
@@ -32,9 +35,8 @@ const CONNECTION_FAILURE_NAMES = new Map([
 export function nameDriverError<E>(error: E): E {
   try {
     // Walk the cause chain too: Drizzle wraps the pg error inside a transaction.
-    const seen = new Set<Error>();
-    for (let current: unknown = error; current instanceof Error && !seen.has(current); current = current.cause) {
-      seen.add(current);
+    let current: unknown = error;
+    for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1, current = current.cause) {
       if (current.name !== "Error") continue;
       const name = CONNECTION_FAILURE_NAMES.get(current.message);
       if (name) current.name = name;
