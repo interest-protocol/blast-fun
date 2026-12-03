@@ -11,7 +11,11 @@ import type { TradeAction } from "../coins/swap-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 
 /** The device's Home choices, kept in one cookie so the server paints the first frame as the reader left it. */
-export const APP_HOME_PREFS_COOKIE = "blast.appHome.v1";
+/**
+ * v2: v1 saved the lane a phone happened to show (a swipe, a default), so a visitor who never chose
+ * one could open on Graduated. v2 keeps a lane only with `laneChosen`; v1 cookies are ignored.
+ */
+export const APP_HOME_PREFS_COOKIE = "blast.appHome.v2";
 export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
 export type AppHomeView = "list" | "grid";
@@ -41,10 +45,21 @@ export type AppHomePrefs = Readonly<{
   slippageBps: number;
   /** The lane a phone shows. */
   lane: AppHomeColumn;
+  /** The visitor picked `lane` (tap or swipe); otherwise Home opens on New. */
+  laneChosen: boolean;
   /** The word tab Home opens on. */
   tab: AppHomeTab;
   filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
+  /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Known dev. */
+  phone: PhoneChoices;
+  /** The phone's Trending sort (`TRENDING_SORT`). */
+  sort: string;
 }>;
+
+export type LaneChoice = Readonly<{ rows: Readonly<Record<string, string>>; known: boolean }>;
+export type PhoneChoices = Readonly<Record<AppHomeColumn, LaneChoice>>;
+export const NO_CHOICE: LaneChoice = Object.freeze({ rows: Object.freeze({}), known: false });
+const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_CHOICE, graduated: NO_CHOICE });
 
 export const NO_FILTERS: ColumnFilters = Object.freeze({ within: "any", minMarketCap: 0, minVolume: 0, minHolders: 0, minProgress: 0, knownDeployer: false });
 
@@ -61,8 +76,11 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   pay: "sui",
   slippageBps: 100,
   lane: "new",
+  laneChosen: false,
   tab: "launches",
   filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
+  phone: NO_CHOICES,
+  sort: "trending",
 });
 
 export const WITHIN_CHOICES = ["any", "5m", "1h", "6h", "24h"] as const;
@@ -101,6 +119,20 @@ function filtersOf(value: unknown): ColumnFilters {
   };
 }
 
+/** Chips are short words or numbers (`"5"`, `"25000"`); anything else is dropped. */
+const CHIP = /^[a-z0-9]{1,12}$/i;
+
+function choicesOf(value: unknown): PhoneChoices {
+  if (typeof value !== "object" || value === null) return NO_CHOICES;
+  const raw = value as Record<string, unknown>;
+  return Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
+    const lane = (typeof raw[column] === "object" && raw[column] !== null ? raw[column] : {}) as Record<string, unknown>;
+    const rows = typeof lane.rows === "object" && lane.rows !== null ? lane.rows as Record<string, unknown> : {};
+    const kept = Object.entries(rows).filter((entry): entry is [string, string] => CHIP.test(entry[0]) && typeof entry[1] === "string" && CHIP.test(entry[1]));
+    return [column, { rows: Object.fromEntries(kept), known: lane.known === true }];
+  })) as Record<AppHomeColumn, LaneChoice>;
+}
+
 export function isQuickAmount(value: string): boolean {
   return AMOUNT.test(value);
 }
@@ -129,9 +161,13 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     pay,
     amount: typeof prefs.amount === "string" && isQuickAmount(prefs.amount) ? prefs.amount : DEFAULT_QUICK_AMOUNT[pay],
     slippageBps: pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
-    lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
+    // A lane the visitor never chose is not theirs: Home opens on New.
+    lane: prefs.laneChosen === true ? pick(prefs.lane, APP_HOME_COLUMNS, "new") : "new",
+    laneChosen: prefs.laneChosen === true && APP_HOME_COLUMNS.includes(prefs.lane as AppHomeColumn),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
+    phone: choicesOf(prefs.phone),
+    sort: typeof prefs.sort === "string" && CHIP.test(prefs.sort) ? prefs.sort : "trending",
   };
 }
 
@@ -141,7 +177,13 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
     return changed.length ? [[column, Object.fromEntries(changed)]] : [];
   }));
-  const value = encodeURIComponent(JSON.stringify({ view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, tab: prefs.tab, filters }));
+  const phone = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
+    const choice = prefs.phone[column];
+    return Object.keys(choice.rows).length || choice.known ? [[column, choice]] : [];
+  }));
+  const value = encodeURIComponent(JSON.stringify({
+    view: prefs.view, amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, lane: prefs.lane, laneChosen: prefs.laneChosen, tab: prefs.tab, filters, phone, sort: prefs.sort,
+  }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 

@@ -1,0 +1,146 @@
+/*
+ * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
+ * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
+ */
+import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { ago } from "@blast/core/lib/format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
+import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+
+import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import type { Trail } from "./app-home-live.ts";
+import { changeText, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
+
+export type HomeCoinView = Readonly<{
+  key: string;
+  href: string;
+  symbol: string;
+  name: string;
+  address: string;
+  logo: string | null;
+  kind: "bonding" | "graduating" | "graduated";
+  progress: number | null;
+  priceUsd: string | null;
+  marketCap: string | null;
+  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  age: string | null;
+  links: Readonly<{ x?: string; web?: string; telegram?: string }>;
+  hot: boolean;
+  verified: boolean;
+  spark?: readonly number[];
+  tick?: number;
+}>;
+
+const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
+
+/** "+1.8%", "−6.0%", "0.0%"; no window suffix. A zero move is flat (neutral colour). */
+export function changeView(bps: number | null): HomeCoinView["change"] {
+  if (bps === null || !Number.isFinite(bps)) return null;
+  const text = changeText(bps);
+  return { text, dir: text.startsWith("+") ? "up" : text.startsWith("\u2212") ? "down" : "flat" };
+}
+
+/**
+ * The market cap shown. A bonding coin whose read has no cap yet but has a price takes price ×
+ * live supply, the same product the server uses, so every bonding coin shows one once priced.
+ */
+export function marketCapOf(row: AppHomeCoin, figures: Pick<LiveFigures, "marketCapUsd" | "priceUsd">): string | null {
+  if (figures.marketCapUsd !== null) return figures.marketCapUsd;
+  const supply = row.live_inputs?.circulating_supply;
+  if (!figures.priceUsd || !supply || supply === "0") return null;
+  const cap = Number(figures.priceUsd) * (Number(supply) / 10 ** row.decimals);
+  return Number.isFinite(cap) && cap > 0 ? cap.toFixed(2) : null;
+}
+
+export type HomeCoinViewContext = Readonly<{
+  column: AppHomeColumn;
+  hot: boolean;
+  nowMs: number;
+  /** Counts this coin's live updates (`useFigureTicks`). */
+  tick?: number;
+  /** The coin's live market-cap line, when the read has no sparkline. */
+  trail?: Trail;
+}>;
+
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
+  const cap = marketCapOf(row, figures);
+  const shownCap = cap === null ? null : readableUsd(cap);
+  const spark = row.spark.length > 1 ? row.spark.map(([, price]) => Number(price)) : trail && trail.length > 1 ? trail.map(([, value]) => value) : undefined;
+  const links = row.links;
+  return {
+    key: homeCoinKey(row),
+    href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
+    symbol: row.symbol,
+    name: row.name,
+    address: row.coin_type,
+    logo: row.icon_url,
+    kind: KIND[column],
+    progress: column === "graduated" ? null : Math.max(0, Math.min(100, (figures.progressBps ?? 0) / 100)),
+    priceUsd: figures.priceUsd,
+    marketCap: shownCap === "—" ? null : shownCap,
+    change: changeView(figures.changeBps),
+    age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
+    links: {
+      ...(links.x ? { x: links.x } : {}),
+      ...(links.website ? { web: links.website } : {}),
+      ...(links.telegram ? { telegram: links.telegram } : {}),
+    },
+    hot,
+    verified: row.verified_team === true,
+    ...(spark ? { spark } : {}),
+    ...(tick === undefined ? {} : { tick }),
+  };
+}
+
+/** The lane rows' chips that a Home read or live figure can answer; the rest have no backend yet. */
+export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = {
+  new: ["win", "mcMin", "mcMax", "hold"],
+  graduating: ["prog", "mcMin", "mcMax", "hold"],
+  graduated: ["mcMin", "mcMax", "hold", "last"],
+};
+
+/** The lane's Filters sheet groups this Home can apply honestly, in the board's order. */
+export function phoneFilterGroups(column: AppHomeColumn) {
+  const keys = new Set(PHONE_FILTER_KEYS[column]);
+  return LANE_FILTERS[column].groups.filter((group) => keys.has(group.key));
+}
+
+export function choiceOn(column: AppHomeColumn, choice: LaneChoice): boolean {
+  return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || (LANE_FILTERS[column].known && choice.known);
+}
+
+/**
+ * A lane's rows under its Filters sheet choices, on the figures as shown. Market cap, holders and
+ * progress are live; launch age and last trade come from the read.
+ */
+export function phoneFilter(
+  rows: readonly AppHomeCoin[], column: AppHomeColumn, choice: LaneChoice, nowMs: number,
+  figures: (row: AppHomeCoin) => Pick<LiveFigures, "marketCapUsd" | "priceUsd" | "holders" | "progressBps">,
+): readonly AppHomeCoin[] {
+  const keys = new Set(PHONE_FILTER_KEYS[column]);
+  const chip = (key: string) => {
+    const value = keys.has(key) ? choice.rows[key] : undefined;
+    return value === undefined || value === ANY ? null : Number(value);
+  };
+  const win = chip("win");
+  const mcMin = chip("mcMin");
+  const mcMax = chip("mcMax");
+  const hold = chip("hold");
+  const prog = chip("prog");
+  const last = chip("last");
+  const known = LANE_FILTERS[column].known && choice.known;
+  if ([win, mcMin, mcMax, hold, prog, last].every((value) => value === null) && !known) return rows;
+  return rows.filter((row) => {
+    const shown = figures(row);
+    const cap = Number(marketCapOf(row, shown) ?? Number.NaN);
+    if (win !== null && (row.launched_ms === null || nowMs - row.launched_ms > win * 60_000)) return false;
+    if (last !== null && (row.last_trade_ms === null || nowMs - row.last_trade_ms > last * 1_000)) return false;
+    if (mcMin !== null && !(cap >= mcMin)) return false;
+    if (mcMax !== null && !(cap <= mcMax)) return false;
+    if (hold !== null && !((shown.holders ?? -1) >= hold)) return false;
+    if (prog !== null && !((shown.progressBps ?? -1) >= prog * 100)) return false;
+    if (known && !row.known_deployer) return false;
+    return true;
+  });
+}

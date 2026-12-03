@@ -26,7 +26,7 @@ import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following";
 import { statKey } from "./app-home-live";
 import { liveFigures, type QuickBuy } from "./app-home-model";
-import { useRowsInView } from "./AppHome";
+import { useRowsInView } from "./use-home-board";
 import { AppHomeRow } from "./AppHomeRow";
 import { usePoolStats } from "./use-following-live";
 import homeStyles from "./AppHome.module.css";

@@ -37,8 +37,9 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", tab: "following",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", slippageBps: 300, lane: "graduated", laneChosen: true, tab: "following",
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
+    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers",
   };
   const line = appHomePrefsCookieLine(prefs, true);
   assert.match(line, new RegExp(`^${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=`));
@@ -56,6 +57,18 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(junk.slippageBps, 100);
   assert.equal(junk.lane, "new");
   assert.equal(junk.tab, "launches");
+});
+
+test("lane: Home opens on New unless the visitor chose a lane", () => {
+  assert.equal(APP_HOME_DEFAULT_PREFS.lane, "new");
+  assert.equal(parseAppHomePrefs(JSON.stringify({ lane: "graduated" })).lane, "new", "a lane saved without a choice is ignored");
+  const chosen = parseAppHomePrefs(JSON.stringify({ lane: "graduating", laneChosen: true }));
+  assert.deepEqual([chosen.lane, chosen.laneChosen], ["graduating", true]);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ lane: "top", laneChosen: true })).laneChosen, false);
+  assert.equal(APP_HOME_PREFS_COOKIE, "blast.appHome.v2", "v1 cookies carried unchosen lanes; the key moved so they are not read");
+  const odd = parseAppHomePrefs(JSON.stringify({ phone: { new: { rows: { win: "5", "<x>": "1", hold: { a: 1 } }, known: "yes" } }, sort: "drop table" }));
+  assert.deepEqual(odd.phone.new, { rows: { win: "5" }, known: false });
+  assert.equal(odd.sort, "trending");
 });
 
 test("quick amount: a comma decimal reads as a point", () => {
