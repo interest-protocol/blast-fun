@@ -1,0 +1,23 @@
+/* The board's phone frame for examples: a 844px screen whose content scrolls in its own layer,
+   so text, glass and sticky pieces render over the same backdrop as on the board. */
+[data-blast-ui] .frame {
+  position: relative;
+  isolation: isolate;
+  height: 844px;
+  overflow: hidden;
+  background: var(--c-bg, #0a0a0d);
+  color: var(--c-ink, #f5f5f7);
+}
+
+[data-blast-ui] .scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 148px;
+}
+
+/* Lets the frame scroll even when it holds one short block, as the board's Home always does. */
+[data-blast-ui] .fill {
+  min-height: calc(100% + 1px);
+}
