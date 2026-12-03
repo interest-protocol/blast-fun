@@ -14,8 +14,10 @@ import {
   socialTradeRequestSchema,
   socialTradeSchema,
 } from "@blast/core/modules/social/contracts/trades.ts";
+import { sponsorRequestSchema } from "@blast/core/modules/presale/contracts/sponsor-request.ts";
+import { executeResponseSchema, sponsorResponseSchema } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { normalizeStructTag, toBase58, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
 import { checked } from "./reads.ts";
@@ -34,7 +36,9 @@ const trades = new Map<string, Built>();
 const byKey = new Map<string, string>();
 const byReservation = new Map<string, string>();
 /** What the trade routes saw, for specs: each create and execute, oldest first. */
-export const tradeLog: { kind: "quote" | "create" | "execute" | "settle" | "transfer"; symbol: string | null; at: number }[] = [];
+export const tradeLog: { kind: "quote" | "create" | "execute" | "settle" | "transfer" | "sponsor"; symbol: string | null; at: number }[] = [];
+/** Sponsored withdrawals by reservation id: the full bytes' digest, once the sponsor wrapped the wallet's kind. */
+const sponsored = new Map<string, { digest: string }>();
 /** Withdrawals by request id: the first body, and the record answered for it. */
 const transfers = new Map<string, { body: string; record: Record<string, unknown> }>();
 
@@ -44,14 +48,14 @@ export function resetTrades() {
   byKey.clear();
   byReservation.clear();
   transfers.clear();
+  sponsored.clear();
   tradeLog.length = 0;
 }
 
 const same = (a: string, b: string) => normalizeStructTag(a) === normalizeStructTag(b);
 
-/** The viewer's wallet coins: SUI and USDC, plus the held board coins (the portfolio's). */
-function walletCoins(r: RouteRequest) {
-  const board = r.live.board;
+/** The viewer's wallet coins: SUI and USDC, plus the held board coins (the portfolio's). The fullnode stub's balances. */
+export function walletCoins(board: RouteRequest["live"]["board"]) {
   const held = [["MOON", 2_000_000n], ["SNOW", 500_000n], ["AUG", 300_000n]] as const;
   return [
     { coin_type: SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: "140100000000", usd_price: SUI_USD.toFixed(2), value_usd: (140.1 * SUI_USD).toFixed(2), icon_url: null, presale: null },
@@ -72,14 +76,21 @@ function priceInSui(r: RouteRequest, coinType: string): { symbol: string; perCoi
   return usd > 0 ? { symbol: coin.symbol, perCoin: usd / SUI_USD } : null;
 }
 
+const GAS_BUDGET = 10_000_000;
+
+/** The sponsor's gas around a transaction: its gas coin (never on chain), price and budget. */
+function onSponsorGas(tx: Transaction) {
+  tx.setGasOwner(SPONSOR);
+  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: "7", digest: toBase58(new Uint8Array(32).fill(9)) }]);
+  tx.setGasPrice(1_000);
+  tx.setGasBudget(GAS_BUDGET);
+}
+
 /** Valid, never-executed transaction bytes from the viewer: `0x2::coin::zero<out>` sent to themselves, on the sponsor's gas. */
 async function builtBytes(outCoin: string) {
   const tx = new Transaction();
   tx.setSender(VIEWER.address);
-  tx.setGasOwner(SPONSOR);
-  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: "7", digest: toBase58(new Uint8Array(32).fill(9)) }]);
-  tx.setGasPrice(1_000);
-  tx.setGasBudget(10_000_000);
+  onSponsorGas(tx);
   tx.transferObjects([tx.moveCall({ target: "0x2::coin::zero", typeArguments: [outCoin] })], VIEWER.address);
   const bytes = await tx.build();
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
@@ -101,7 +112,7 @@ export function tradeRoutes(): Route[] {
     {
       method: "GET", path: "/api/social/me/wallet", handle(r) {
         if (!sessionOf(r)) return unauthorized();
-        const coins = walletCoins(r);
+        const coins = walletCoins(r.live.board);
         const balanceCoin = r.url.searchParams.get("balance_coin");
         if (balanceCoin) {
           const coin = coins.find((c) => same(c.coin_type, balanceCoin));
@@ -167,10 +178,33 @@ export function tradeRoutes(): Route[] {
         return json(checked(socialTradeSchema, trade), 201);
       },
     },
+    // The sponsor wraps the wallet's transaction kind in its own gas, as the backend does: the app signs these bytes
+    // only when their kind and sender are exactly its own. Only a withdrawal is sponsored here (trades come built).
+    {
+      method: "POST", path: "/api/presale/sponsor", async handle(r) {
+        if (!sessionOf(r)) return unauthorized();
+        const parsed = sponsorRequestSchema.safeParse(await r.request.json().catch(() => null));
+        if (!parsed.success) return json({ error: { code: "invalid_request", message: "Nothing was sent." } }, 400);
+        if (parsed.data.intent !== "withdraw") return json({ error: { code: "intent_not_allowed", message: "Nothing was sent." } }, 403);
+        const tx = Transaction.fromKind(fromBase64(parsed.data.transaction_kind_bytes));
+        tx.setSender(parsed.data.sender);
+        onSponsorGas(tx);
+        const bytes = await tx.build();
+        const reservation = randomUUID();
+        sponsored.set(reservation, { digest: TransactionDataBuilder.getDigestFromBytes(bytes) });
+        tradeLog.push({ kind: "sponsor", symbol: null, at: Date.now() });
+        return json(checked(sponsorResponseSchema, { reservation_id: reservation, transaction_bytes: toBase64(bytes), sponsor_signature: "", expires_at_ms: Date.now() + 60_000, gas_budget: String(GAS_BUDGET) }));
+      },
+    },
     {
       method: "POST", path: "/api/presale/sponsor/:reservation_id/execute", async handle(r) {
         if (!sessionOf(r)) return unauthorized();
         const { user_signature: signature } = await r.request.json() as { user_signature?: string };
+        const withdrawal = sponsored.get(r.params.reservation_id!);
+        if (withdrawal && signature) {
+          tradeLog.push({ kind: "execute", symbol: null, at: Date.now() });
+          return json(checked(executeResponseSchema, { digest: withdrawal.digest, effects: { status: "success", gas_used: "0" } }));
+        }
         const built = trades.get(byReservation.get(r.params.reservation_id!) ?? "");
         if (!built || !signature) return json({ error: { code: "reservation_not_found", message: "Nothing was sent." } }, 404);
         tradeLog.push({ kind: "execute", symbol: built.symbol, at: Date.now() });

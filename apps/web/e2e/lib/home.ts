@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, type TestContext } from "node:test";
 
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
 import { COINS, ONE_OF_EACH_KIND, VIEWER } from "../stub/board.ts";
 import { BASE_URL, STUB_URL, stub, type StubMode } from "./stub.ts";
@@ -42,9 +42,10 @@ export type Home = {
   page: Page;
   context: BrowserContext;
   wallet: StubWallet;
-  /** Non-loopback requests the harness aborted (any entry in `blocked` fails the spec at its end), and the
-   *  relay calls the harness answered from the stub because next dev's relay answered 503 (see RELAY below). */
-  net: { blocked: string[]; inert: string[]; relayed: string[] };
+  /** Non-loopback requests the harness aborted (any entry in `blocked` fails the spec at its end), the relay
+   *  calls the harness answered from the stub because next dev's relay answered 503 (see RELAY below), and the
+   *  Sui node calls the stub's fullnode answered ("Service/Method grpc-status", see FULLNODE below). */
+  net: { blocked: string[]; inert: string[]; relayed: string[]; fullnode: string[] };
   /** The board row (phone card or desktop row) of a coin, by its ticker. */
   row(symbol: string): Locator;
   /** That row's one-tap ⚡ quick-buy pill. */
@@ -81,15 +82,22 @@ const isLoopback = (url: string) => {
 };
 
 /*
- * RELAY: `next dev` answers every browser call through the app's own relay (`/api/*` → backend) with 503
- * service_unavailable before it reaches the stub, while server-side reads through the same relay work (finding
- * reported to the lead: suspected port-less request.url in dev, so the relay's same-origin check fails). Until
- * that is fixed, a 503 service_unavailable from the relay is answered by the stub directly, with the same method,
- * path, body and cookies; each one is listed in `net.relayed`. E2E_RELAY=next turns this off. Delete this once
- * the browser's /api/social/health answers 200 through next dev.
+ * RELAY: the app's relay (`/api/*` → backend) answers 503 service_unavailable when the request's origin is not
+ * NEXT_PUBLIC_SITE_URL (packages/server/src/private/relay.ts, `source.origin !== config.siteOrigin`). Next reports
+ * any loopback host as `localhost`, so the stack runs with http://localhost:3918 as the site origin and the browser
+ * loads localhost (stub/start.mjs). Should the relay still answer that 503 (a stack started with another origin),
+ * the stub answers directly, with the same method, path, body and cookies, and the call is listed in
+ * `net.relayed`. E2E_RELAY=next turns this off.
  */
 const RELAY_FALLBACK = process.env.E2E_RELAY !== "next";
 const APP_ORIGIN = new URL(BASE_URL).origin;
+
+/*
+ * FULLNODE: the app's Sui node is a constant (`SUI_MAINNET_GRPC_URL`, packages/core/src/lib/sui-mainnet.ts), with
+ * no setting to point it elsewhere. The harness answers the browser's gRPC-web calls to that host from the stub's
+ * fullnode (stub/fullnode.ts: SuiNS names, the viewer's balances and coins); the real node is never reached.
+ */
+const FULLNODE_HOST = "fullnode.mainnet.sui.io";
 
 /** CHROME_PATH, else the newest Chrome agent-browser installed, else playwright's own. */
 export function chromePath(): string | undefined {
@@ -162,6 +170,12 @@ after(async () => {
   }
 });
 
+/** A request still in flight when the test closes its context: its response is gone, and nobody is waiting for it. */
+function ignoreClosed(error: unknown): void {
+  if (error instanceof Error && /disposed|has been closed|Target closed|Route is already handled/i.test(error.message)) return;
+  throw error;
+}
+
 export async function openHome(t: TestContext, options: HomeOptions = {}): Promise<Home> {
   const frame = options.frame ?? "desktop";
   const mode = options.stubMode ?? "freeze";
@@ -178,7 +192,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE_URL });
 
-  const net = { blocked: [] as string[], inert: [] as string[], relayed: [] as string[] };
+  const net = { blocked: [] as string[], inert: [] as string[], relayed: [] as string[], fullnode: [] as string[] };
   const refuse = (url: string) => {
     let host = "";
     try {
@@ -190,8 +204,32 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   };
   await context.route((url) => !isLoopback(url.href), (route) => {
     refuse(route.request().url());
-    return route.abort("blockedbyclient");
+    return route.abort("blockedbyclient").catch(ignoreClosed);
   });
+  // Registered after the block above, so it is matched first.
+  await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
+  async function node(route: Route) {
+    const request = route.request();
+    const url = new URL(request.url());
+    const body = request.postDataBuffer();
+    const answer = await fetch(`${STUB_URL}${url.pathname}`, {
+      method: request.method(),
+      headers: { "content-type": (await request.allHeaders())["content-type"] ?? "application/grpc-web+proto" },
+      ...(body ? { body: new Uint8Array(body) } : {}),
+    }).catch(() => null);
+    if (!answer) return route.abort("failed");
+    net.fullnode.push(`${url.pathname.slice(1).replace("sui.rpc.v2.", "")} ${answer.headers.get("grpc-status") ?? "0"}`);
+    const headers: Record<string, string> = {
+      "access-control-allow-origin": APP_ORIGIN,
+      "access-control-allow-credentials": "true",
+      "access-control-expose-headers": "grpc-status, grpc-message",
+    };
+    for (const name of ["content-type", "grpc-status", "grpc-message"]) {
+      const value = answer.headers.get(name);
+      if (value !== null) headers[name] = value;
+    }
+    return route.fulfill({ status: answer.status, headers, body: Buffer.from(await answer.arrayBuffer()) });
+  }
   await context.routeWebSocket((url) => !isLoopback(url.href), (ws) => {
     refuse(ws.url());
     ws.close();
@@ -200,7 +238,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   // next dev's HMR socket stays open and silent: other agents edit the app while specs run, and a hot update or
   // full reload in the middle of a spec is not what the spec checks. The page keeps the code it loaded.
   await context.routeWebSocket((url) => url.pathname.startsWith("/_next/webpack-hmr"), () => undefined);
-  await context.route((url) => url.origin === APP_ORIGIN && url.pathname.startsWith("/api/"), async (route) => {
+  await context.route((url) => url.origin === APP_ORIGIN && url.pathname.startsWith("/api/"), (route) => relay(route).catch(ignoreClosed));
+  async function relay(route: Route) {
     // Streams (the activity stream, SSE) pass straight through: a fetch here would wait for their end.
     if (!RELAY_FALLBACK || (await route.request().allHeaders()).accept?.includes("text/event-stream")) return route.continue().catch(() => undefined);
     const response = await route.fetch({ timeout: 15_000 }).catch(() => null);
@@ -219,7 +258,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     const cookies = answer.headers.getSetCookie();
     if (cookies.length) reply["set-cookie"] = cookies.join("\n");
     return route.fulfill({ status: answer.status, headers: reply, body: Buffer.from(await answer.arrayBuffer()) });
-  });
+  }
 
   const wallet = await installStubWallet(context);
   const storage: Record<string, string> = {

@@ -16,7 +16,8 @@ e2e/
   stub/home-read.ts  the board's live state: stats per coin, walking, frames for the socket
   stub/social.ts  session, sign-in, health
   stub/reads.ts   Home reads: home, portfolio, notifications, search, feed, following, prices
-  stub/trades.ts  wallet, quote, trade create, sponsor execute, settle
+  stub/trades.ts  wallet, quote, trade create, sponsor (withdraw) and execute, settle, transfers
+  stub/fullnode.ts  the Sui node the browser calls (gRPC-web): SuiNS names, the viewer's balances and coins
   home/*.spec.ts  one file per area
 ```
 
@@ -30,12 +31,18 @@ cd apps/web
 node e2e/stub/start.mjs --next          # stub on 4518 (walk) and next dev on 3918, wired to it
 node e2e/stub/start.mjs                 # the stub alone, to join a next dev already running
 node e2e/stub/start.mjs --replace <pid> # restart the stub on the same port
+node e2e/stub/start.mjs --next --replace <stub pid> --replace-next <next pid>  # restart both
 ```
+
+The app runs at `http://localhost:3918`, not `127.0.0.1`: Next reports any loopback host as `localhost` in a route
+handler's `request.url`, and the app's relay answers 503 unless that origin is `NEXT_PUBLIC_SITE_URL`
+(`packages/server/src/private/relay.ts`). next dev still binds 127.0.0.1 only.
 
 `next dev` gets these variables from `start.mjs` (names only; values are generated or loopback):
 `BLAST_BACKEND_API_ORIGIN`, `BLAST_BACKEND_HINTS_ORIGIN` (the stub), `BLAST_BACKEND_GATEWAY_SECRET`,
 `BLAST_BACKEND_HINTS_GATEWAY_SECRET` (the stub's secret), `NEXT_PUBLIC_SITE_URL`, `BLAST_SOCIAL_ENABLED`,
-`BLAST_TRADING_ENABLED`, `BLAST_LIVE_SCREEN_ENABLED`, `BLAST_REDIS_NAMESPACE=e2e`.
+`BLAST_TRADING_ENABLED`, `BLAST_LIVE_SCREEN_ENABLED`, `BLAST_REDIS_NAMESPACE=stub`,
+`NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` (Bridge to Sui shows; bridge specs answer its hosts with `page.route`).
 State (secret files, logs, pids) goes to `E2E_STATE_DIR` (default `$TMPDIR/blast-e2e`). Point a stub at an existing
 secret with `E2E_STUB_SECRET_FILE`.
 
@@ -52,7 +59,7 @@ node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --test --test-concu
   --test-timeout=180000 --experimental-strip-types e2e/home/base.spec.ts
 ```
 
-`npm test` does not pick these up. Environment: `E2E_BASE_URL` (default `http://127.0.0.1:3918`), `E2E_STUB_URL`
+`npm test` does not pick these up. Environment: `E2E_BASE_URL` (default `http://localhost:3918`), `E2E_STUB_URL`
 (default `http://127.0.0.1:4518`), `CHROME_PATH` (default: the newest Chrome agent-browser installed),
 `E2E_HEADED=1`, `E2E_ARTIFACTS=<dir>` (a screenshot per test), `E2E_RELAY=next` (see below).
 
@@ -105,7 +112,7 @@ the trade confirmed and sends the viewer's trade frame on the live socket.
 The viewer is `VIEWER` in `stub/board.ts`: its key is 32 bytes of `0xe2`, a public test key that holds nothing.
 
 In agent-browser, the same viewer works by hand: set the cookies `blast_active_account=wallet`,
-`__Host-blast_wallet=<VIEWER.sessionToken>` and `__Host-blast_wallet_hint=1` on `127.0.0.1:3918`. The stub wallet
+`__Host-blast_wallet=<VIEWER.sessionToken>` and `__Host-blast_wallet_hint=1` on `localhost:3918`. The stub wallet
 itself needs `lib/wallet.ts`'s init script and binding, which only a spec has; agent-browser sessions see the
 signed-in reads but cannot sign.
 
@@ -116,10 +123,28 @@ Routes are `{ method, path, handle }` entries (`stub/route.ts`); `:name` matches
 stub answer that drifts from the real shape fails loudly. Seed coins live in `stub/board.ts`; add a coin at run time
 with `stub.addCoin`. After changing the stub, restart it with `start.mjs --replace <pid>` and say so in the notes.
 
+## The Sui node
+
+The app's node is a constant (`SUI_MAINNET_GRPC_URL`), so the harness answers the browser's gRPC-web calls to
+`fullnode.mainnet.sui.io` from `stub/fullnode.ts`, encoded with the SDK's own message types; the real node is never
+reached. Each call is listed in `home.net.fullnode` (`"StateService/GetBalance 0"`, the last number is the gRPC
+status). It answers:
+
+- `NameService/LookupName`: `pal.sui` resolves to `SUI_NAMES["pal.sui"]` (0xa1a1…); `outage.sui` (`SUI_NAME_DOWN`)
+  fails as an outage does (UNAVAILABLE); any other name is not found. `ReverseLookupName`: no wallet has a name.
+- `StateService/GetBalance` and `ListOwnedObjects` (coins): the viewer's wallet coins (`walletCoins` in
+  `stub/trades.ts`), one coin object each. A sponsored withdrawal builds from these: the stub's
+  `POST /api/presale/sponsor` (intent `withdraw`) adds the sponsor's gas, the wallet signs, the execute route
+  answers a digest, and `PUT /api/social/me/transfers/:id` records it. `stub.trades()` lists sponsor, execute and
+  transfer.
+
+Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
+
 ## Known gaps
 
-- RELAY: `next dev` answers the browser's `/api/*` calls with 503 `service_unavailable` (server-side reads through
-  the same relay work). Until that is fixed the harness answers such a 503 from the stub with the same method, path,
-  body and cookies and lists it in `net.relayed`. `E2E_RELAY=next` turns this off.
-- Bonding-curve buys and wallet withdraws build their transaction from a Sui fullnode (gRPC), which is not on
-  loopback, so they stop before signing. Quick-buy specs use a graduated coin (AUG), whose trade the backend builds.
+- RELAY: should the app's relay still answer a browser `/api/*` call with 503 `service_unavailable` (a stack started
+  with another site origin), the harness answers it from the stub with the same method, path, body and cookies and
+  lists it in `net.relayed`. `E2E_RELAY=next` turns this off.
+- Bonding-curve buys read the launch object, coin metadata, and simulate and execute on the node: not stubbed, so
+  quick-buy specs use a graduated coin (AUG), whose trade the backend builds. USDC withdrawals (not sponsored) build a
+  full transaction from the node's system state: not stubbed either.

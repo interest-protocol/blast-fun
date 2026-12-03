@@ -5,13 +5,17 @@
  * drive events ("a buy of 5 SUI on MOON now", "tick SNOW", "a new coin in New", freeze/walk).
  *
  * Env: STUB_PORT (4518), STUB_SECRET (the hints gateway secret the app's socket tickets are signed with),
- * STUB_SITE_ORIGIN (the app origin), STUB_MODE=walk|freeze (default walk; STUB_FREEZE=1 = freeze).
+ * STUB_SITE_ORIGIN (the app origin, http://localhost:3918: Next reports a loopback host as localhost), STUB_MODE=walk|freeze (default walk; STUB_FREEZE=1 = freeze).
  * Loopback only: it binds 127.0.0.1.
  */
+import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
+import { normalizeStructTag } from "@mysten/sui/utils";
+
 import { LANES, VIEWER, type Lane } from "./board.ts";
 import { Board, WINDOWS } from "./home-read.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
+import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
 import { json, matchRoute, type Route, type StubContext, type StubLive } from "./route.ts";
 
@@ -29,7 +33,7 @@ const { createLiveSocket } = await load("apps/backend-api/src/transport/live-soc
 
 const PORT = Number(process.env.STUB_PORT ?? 4518);
 const SECRET = process.env.STUB_SECRET;
-const ORIGIN = process.env.STUB_SITE_ORIGIN ?? "http://127.0.0.1:3918";
+const ORIGIN = process.env.STUB_SITE_ORIGIN ?? "http://localhost:3918";
 if (!SECRET) throw new Error("STUB_SECRET is required (the hints gateway secret next dev was started with)");
 const FINGERPRINT = "a".repeat(64);
 const SUI = `0x${(2).toString(16).padStart(64, "0")}::sui::SUI`;
@@ -56,6 +60,19 @@ const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify
 const lanesSnapshot = () => ({ kind: "home_lanes", revision: lanesRevision, clock_ms: Date.now(), lanes: homeLanesOf(Object.fromEntries(WINDOWS.map((w) => [w, checkedRead(w)])), Date.now()) });
 const feed = { subscribe(listener: (snapshot: unknown) => void) { lanesListener = listener; listener(lanesSnapshot()); }, stop() { lanesListener = null; } };
 
+// Display prices for the tab's held coins (the wallet pill, portfolio rows): the board coins' current price, SUI and
+// USDC fixed. A walking board moves them each second, as the hints process's committed reader does.
+const BASE_PRICES: Readonly<Record<string, string>> = { [normalizeStructTag(SOCIAL_TRADE_BASE_COINS.sui)]: "3.2", [normalizeStructTag(SOCIAL_TRADE_BASE_COINS.usdc)]: "1" };
+async function displayPrices(coins: readonly string[]) {
+  const byType = new Map([...board.coins.values()].map((coin) => [normalizeStructTag(coin.coinType), coin]));
+  const prices = coins.flatMap((coinType) => {
+    const coin = byType.get(normalizeStructTag(coinType));
+    const usd = coin ? board.row(coin.n, "1h").price_usd : BASE_PRICES[normalizeStructTag(coinType)];
+    return usd ? [{ coin_type: coinType, usd_price: String(usd), as_of_ms: Date.now() - 500 }] : [];
+  });
+  return { checkpoint, prices };
+}
+
 const relay = new MarketStreamRelay(() => {
   upstream = {
     onmessage: null, onclose: null, onerror: null, close() {},
@@ -67,7 +84,7 @@ const relay = new MarketStreamRelay(() => {
   };
   setTimeout(() => { receive({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }); receive({ type: "pong" }); }, 50);
   return upstream;
-}, { network: "mainnet", deployment: FINGERPRINT }, undefined, undefined, feed as never);
+}, { network: "mainnet", deployment: FINGERPRINT }, displayPrices, undefined, feed as never);
 
 const live: StubLive = {
   trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR }) {
@@ -139,13 +156,14 @@ async function control(request: Request, path: string): Promise<Response> {
   const body = request.method === "POST" ? (await request.json().catch(() => ({}))) as ControlBody : {} as ControlBody;
   switch (path) {
     case "state": return json({ mode: board.freeze ? "freeze" : "walk", autoTicker, checkpoint, coins: [...board.coins.values()].map((c) => ({ symbol: c.symbol, lane: c.lane, kind: c.kind, coinType: c.coinType, ...board.stats.get(c.n) })) });
-    case "reset": board.reset(); board.freeze = body.mode !== "walk"; autoTicker = body.autoTicker ?? true; lanesRevision++; lanesListener?.(lanesSnapshot()); ctx.log.length = 0; resetReads(); resetTrades(); setPortfolioEmpty(false); return json({ ok: true });
+    case "reset": board.reset(); board.freeze = body.mode !== "walk"; autoTicker = body.autoTicker ?? true; lanesRevision++; lanesListener?.(lanesSnapshot()); ctx.log.length = 0; resetReads(); resetTrades(); resetFullnode(); setPortfolioEmpty(false); return json({ ok: true });
     case "mode": board.freeze = body.mode === "freeze"; if (body.autoTicker !== undefined) autoTicker = Boolean(body.autoTicker); return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "log": return json({ requests: ctx.log });
     case "trades": return json({ trades: tradeLog });
+    case "fullnode": return json({ unanswered });
     case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
     default: return json({ error: "unknown control" }, 404);
   }
@@ -162,6 +180,7 @@ Bun.serve({
     if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h"));
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();
+    if (url.pathname.startsWith("/sui.rpc.v2.")) return (await fullnode(request, url.pathname, live)) ?? json({ error: { code: "not_found" } }, 404);
     const hit = matchRoute(routes, request.method, url.pathname);
     if (hit) {
       try {

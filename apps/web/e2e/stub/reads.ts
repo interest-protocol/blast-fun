@@ -20,6 +20,7 @@ import { PRICE_WINDOWS, PRICE_WINDOW_MS, priceTierFor, socialPricesResponseSchem
 import { normalizeSearchQuery, socialSearchResponseSchema } from "@blast/core/modules/social/contracts/search.ts";
 import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsResponseSchema } from "@blast/core/modules/social/contracts/settings.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
+import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
 
 import { COINS, LANES, launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
@@ -320,5 +321,21 @@ export function readRoutes(): Route[] {
         return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
       }),
     })),
+    // Viewer state: the viewer's rockets (above); follows no account or presale, no followed backers, nobody follows back.
+    {
+      method: "POST", path: "/api/social/viewer-state", handle: signedIn(async (r) => {
+        const parsed = socialViewerStateRequestSchema.safeParse(await r.request.json().catch(() => null));
+        if (!parsed.success) return json({ error: { code: "invalid_request" } }, 400);
+        const ask = parsed.data;
+        const each = <T>(ids: readonly string[] | undefined, value: (id: string) => T) => Object.fromEntries((ids ?? []).map((id) => [id, value(id)]));
+        return json(checked(socialViewerStateResponseSchema, {
+          reactions: each(ask.entry_ids, (id) => (rocketed.has(id) ? ["rocket"] : [])),
+          follows: { accounts: each(ask.callsigns, () => false), presales: each(ask.presale_ids, () => false) },
+          backers: each(ask.backers_of, () => ({ count: 0, accounts: [] })),
+          follows_you: each(ask.follows_you, () => false),
+          ...(ask.buyers_of ? { buyers: each(ask.buyers_of, () => ({ count: 0, accounts: [] })) } : {}),
+        }));
+      }),
+    },
   ];
 }

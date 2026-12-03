@@ -3,8 +3,13 @@
  * Starts the loopback e2e stack in the background: the stub (bun), and with `--next` a `next dev` wired to it.
  * Secrets are throwaway local values: generated once into a 0600 file outside the repo and never printed. Pass
  * existing files to join a stack already running (the stub's secret must be the hints secret next dev has).
+ * `--replace <pid>` stops that stub first; `--replace-next <pid>` stops that next dev (and its process group) first.
  *
- *   node e2e/stub/start.mjs [--port 4518] [--mode walk|freeze] [--next] [--next-port 3918] [--replace <pid>]
+ * The site origin is http://localhost:<next-port>: Next reports any loopback host as `localhost` in a route's
+ * request.url, and the app's relay answers 503 unless that origin is NEXT_PUBLIC_SITE_URL. next dev still binds
+ * 127.0.0.1 only. Bridge to Sui is on (NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1); the specs answer its hosts in-browser.
+ *
+ *   node e2e/stub/start.mjs [--port 4518] [--mode walk|freeze] [--next] [--next-port 3918] [--replace <pid>] [--replace-next <pid>]
  *
  * Env: E2E_STATE_DIR (default $TMPDIR/blast-e2e: secrets, logs, pids), E2E_STUB_SECRET_FILE and
  * E2E_GATEWAY_SECRET_FILE (default <state>/hints-secret and <state>/gateway-secret).
@@ -25,6 +30,7 @@ const { values: args } = parseArgs({
     next: { type: "boolean", default: false },
     "next-port": { type: "string", default: "3918" },
     replace: { type: "string" },
+    "replace-next": { type: "string" },
   },
 });
 
@@ -43,7 +49,7 @@ function secret(path) {
   return readFileSync(path, "utf8").trim();
 }
 const hints = secret(process.env.E2E_STUB_SECRET_FILE ?? join(state, "hints-secret"));
-const siteOrigin = `http://127.0.0.1:${args["next-port"]}`;
+const siteOrigin = `http://localhost:${args["next-port"]}`;
 const stubOrigin = `http://127.0.0.1:${args.port}`;
 const base = { PATH: process.env.PATH, HOME: process.env.HOME };
 
@@ -56,19 +62,27 @@ function launch(name, command, argv, env, cwd) {
   console.log(`${name}: pid ${child.pid}, log ${log}`);
 }
 
-if (args.replace) {
+/** Stops a process (or its whole group) and waits until `probe` no longer answers. */
+async function stop(pid, probe, group = false) {
   try {
-    process.kill(Number(args.replace), "SIGTERM");
+    process.kill(group ? -Number(pid) : Number(pid), "SIGTERM");
   } catch {
-    // Already gone.
+    try {
+      process.kill(Number(pid), "SIGTERM");
+    } catch {
+      // Already gone.
+    }
   }
-  // Wait for the port to free.
-  for (let i = 0; i < 50; i++) {
-    const busy = await fetch(`${stubOrigin}/__e2e/state`).then(() => true, () => false);
-    if (!busy) break;
+  for (let i = 0; i < 100; i++) {
+    const busy = await fetch(probe, { signal: AbortSignal.timeout(1_000) }).then(() => true, () => false);
+    if (!busy) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  throw new Error(`${probe} still answers after stopping pid ${pid}`);
 }
+
+if (args.replace) await stop(args.replace, `${stubOrigin}/__e2e/state`);
+if (args["replace-next"]) await stop(args["replace-next"], `http://127.0.0.1:${args["next-port"]}/`, true);
 
 launch(`stub-${args.port}`, "bun", [join(here, "server.ts")], {
   STUB_PORT: args.port, STUB_SECRET: hints, STUB_SITE_ORIGIN: siteOrigin, STUB_MODE: args.mode,
@@ -82,11 +96,12 @@ if (args.next) {
     BLAST_BACKEND_GATEWAY_SECRET: gateway,
     BLAST_BACKEND_HINTS_GATEWAY_SECRET: hints,
     NEXT_PUBLIC_SITE_URL: siteOrigin,
+    NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1",
     NEXT_TELEMETRY_DISABLED: "1",
     BLAST_SOCIAL_ENABLED: "true",
     BLAST_TRADING_ENABLED: "true",
     BLAST_LIVE_SCREEN_ENABLED: "true",
-    BLAST_REDIS_NAMESPACE: "e2e",
+    BLAST_REDIS_NAMESPACE: "stub",
   }, web);
 }
 
