@@ -1,0 +1,201 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, type RefObject } from "react";
+
+import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { Price } from "../../../kit/Price.tsx";
+import { QuickBuy } from "../../../kit/QuickBuy.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { TileRing } from "../../../kit/Tile.tsx";
+import { popView, type TradePop } from "../desktop/coin.ts";
+import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
+import { LinkGlyph } from "./phone-icons.tsx";
+import styles from "./PhoneCoinRow.module.css";
+
+/** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
+const SHAKE_MS = 650;
+
+export type PhoneCoinRowProps = Readonly<{
+  coin: PhoneCoin;
+  /** The lane it sits in: New shows the age; Graduated draws the compact line row with its day line. */
+  lane: PhoneLane;
+  /** The screen's one quick-buy amount; null hides the bolt (the pay coin's own row). */
+  quickBuy: PhoneQuickBuy | null;
+  /** Tapping the bolt. When `quickBuy.enough` is false the screen opens the amount instead of buying. */
+  onQuickBuy: (coin: PhoneCoin) => void;
+  /** This row's buy is on its way: the bolt spins and further taps are ignored. */
+  busy?: boolean;
+  /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
+  pop?: TradePop | null;
+  /** Counts the user's own finished buys of this coin; each new count wobbles the row once. */
+  bought?: number;
+  /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
+  arrival?: number;
+  /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
+  enter?: number;
+}>;
+
+/**
+ * A phone Home row. New and Graduating draw the rich row: the ringed tile, ticker with verified
+ * and HOT, the price, the coin's links and its age (New only), and the live market cap and change.
+ * Graduated draws the line row: name, ticker and the day's line. The row is one link to the coin;
+ * the quick buy beside it is its own button.
+ */
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter }: PhoneCoinRowProps) {
+  const wrap = useRef<HTMLDivElement>(null);
+  useShake(wrap, bought);
+  const row = [
+    "k-row m",
+    lane === "graduated" ? "" : "lr-rich",
+    enter === undefined ? "" : `k-new ${styles.enter}`,
+    arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
+  ].filter(Boolean).join(" ");
+  const link = { coin, className: row, enter, pop };
+
+  return (
+    <div className={`m-qbw ${styles.wrap}`} ref={wrap}>
+      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
+      {quickBuy ? (
+        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
+          onClick={() => {
+            if (!busy) onQuickBuy(coin);
+          }} />
+      ) : null}
+    </div>
+  );
+}
+
+type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null }>;
+
+/** The rich row's link: tile with its bonding ring, ticker line, price line, live figures. */
+function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
+  const { marketCap, change } = useFigures(coin);
+  return (
+    <Link className={className} data-enter={enter} href={coin.href}>
+      <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <span className="k-row-main">
+        <span className="lr-l1">
+          <span className="lr-tk"><span>{coin.symbol}</span><span className="vh">, <span>{coin.name}</span></span></span>
+          {coin.verified ? <VerifiedMark /> : null}
+          {coin.hot ? <HotTag form="phone" /> : null}
+        </span>
+        <span className="k-row-sub lr-l2">
+          {coin.priceUsd ? <Price form="phone" usd={coin.priceUsd} /> : null}
+          <Links links={coin.links} />
+          {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
+        </span>
+      </span>
+      <span className="num lr-end">
+        <Pop pop={pop} />
+        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
+        {change}
+      </span>
+      <RichLabel coin={coin} showAge={showAge} />
+    </Link>
+  );
+}
+
+/** The graduated line row's link: plain tile, name, ticker and the day's line, live figures. */
+function LineLink({ coin, className, enter, pop }: LinkProps) {
+  const { marketCap, change } = useFigures(coin);
+  return (
+    <Link className={className} data-enter={enter} href={coin.href}>
+      <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <span className="k-row-main">
+        <span className="k-row-title k-name">
+          <span><span>{coin.name}</span></span>
+          {coin.verified ? <VerifiedMark /> : null}
+        </span>
+        <span className="k-row-sub">
+          <span className="lr-tk"><span>{coin.symbol}</span></span>
+          {coin.spark && coin.spark.length > 1 ? <Sparkline form="sub" values={coin.spark} /> : null}
+        </span>
+      </span>
+      <span className="num lr-end">
+        <Pop pop={pop} />
+        {marketCap ? (
+          <span className="lr-mc">
+            <span className="vh">Market cap </span>
+            <span aria-hidden="true">{marketCap}</span>
+            <span className="vh"><span>{coin.marketCap}</span></span>
+          </span>
+        ) : null}
+        {change}
+      </span>
+      <LineLabel coin={coin} />
+    </Link>
+  );
+}
+
+/** The market cap and change, rolling only the digits a live update changed. */
+function useFigures(coin: PhoneCoin) {
+  const before = useBefore(coin);
+  const tick = coin.tick ?? 0;
+  return {
+    marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
+    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+  };
+}
+
+/** The trade bubble. Keyed by the trade, so each new trade replays it and an unrelated render never does. */
+function Pop({ pop }: Readonly<{ pop?: TradePop | null }>) {
+  if (!pop) return null;
+  const { tier, text } = popView(pop);
+  return <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={tier} key={pop.id}>{text}</i>;
+}
+
+/** The coin's links as small glyphs; the row's label names them, the coin page opens them. */
+function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
+  if (!links.x && !links.web && !links.telegram) return null;
+  return (
+    <span aria-hidden="true" className="lr-soc">
+      {links.x ? <LinkGlyph kind="x" /> : null}
+      {links.web ? <LinkGlyph kind="web" /> : null}
+      {links.telegram ? <LinkGlyph kind="telegram" /> : null}
+    </span>
+  );
+}
+
+/** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
+function RichLabel({ coin, showAge }: Readonly<{ coin: PhoneCoin; showAge: boolean }>) {
+  const tail = [showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
+  return (
+    <span className="vh">
+      {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
+      {coin.change ? <>, <span>{spokenChange(coin.change)}</span></> : null}
+      {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
+    </span>
+  );
+}
+
+/** What the line row says after its market cap: ", 24 hours +3.8%, 2h ago". */
+function LineLabel({ coin }: Readonly<{ coin: PhoneCoin }>) {
+  if (!coin.change && !coin.age) return null;
+  return (
+    <span className="vh">
+      {coin.change ? <>, <span>{`24 hours ${coin.change.text}`}</span></> : null}
+      {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * The user's own buy wobbles its row once (the board's `hm-shake`). Set from an effect so the
+ * class comes off after the run and a re-render never replays it; kit.css drops it under reduced motion.
+ */
+function useShake(wrap: RefObject<HTMLDivElement | null>, bought: number) {
+  const seen = useRef(bought);
+  useEffect(() => {
+    const node = wrap.current;
+    if (bought === seen.current || !node) return;
+    seen.current = bought;
+    node.classList.add("hm-shake");
+    const timer = setTimeout(() => node.classList.remove("hm-shake"), SHAKE_MS);
+    return () => {
+      clearTimeout(timer);
+      node.classList.remove("hm-shake");
+    };
+  }, [bought, wrap]);
+}
