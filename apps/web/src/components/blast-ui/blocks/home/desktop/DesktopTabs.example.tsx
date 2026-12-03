@@ -1,0 +1,50 @@
+import type { KitExample } from "../../../kit/catalog/example.ts";
+import { TabsRowExample } from "./example-row.tsx";
+
+const examples: KitExample[] = [
+  {
+    // The board's first frame: Launches, as a list, nothing filtered.
+    id: "desktop-tabs",
+    title: "List row (board)",
+    frame: "desktop",
+    height: 64,
+    render: () => <TabsRowExample />,
+  },
+  {
+    id: "desktop-tabs-grid-filtered",
+    title: "List row, grid view, a range set, Following has news",
+    frame: "desktop",
+    height: 64,
+    render: () => <TabsRowExample ranges={{ mc: { min: "10K" } }} unread={{ following: true }} view="grid" />,
+  },
+  {
+    id: "desktop-tabs-trending-sorted",
+    title: "List row, Trending sorted by Volume",
+    frame: "desktop",
+    height: 64,
+    render: () => <TabsRowExample sort="volume" tab="trending" />,
+  },
+  {
+    id: "desktop-tabs-posts",
+    title: "List row, Posts (no view switch, no filters)",
+    frame: "desktop",
+    height: 64,
+    render: () => <TabsRowExample tab="posts" />,
+  },
+  {
+    id: "desktop-tabs-order",
+    title: "Tabs popover open",
+    frame: "desktop",
+    height: 340,
+    render: () => <TabsRowExample orderOpen />,
+  },
+  {
+    id: "desktop-tabs-order-changed",
+    title: "Tabs popover, order and a key changed",
+    frame: "desktop",
+    height: 340,
+    render: () => <TabsRowExample order={["trending", "launches", "following", "posts"]} orderOpen />,
+  },
+];
+
+export default examples;
