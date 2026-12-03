@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
@@ -8,7 +8,10 @@ import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsB
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { FeaturedCoins } from "./FeaturedCoins";
-import { featuredPages, featuredSnapshots, HOME_FEATURED_COINS } from "./featured-coins";
+import { featuredPages, HOME_FEATURED_COINS } from "./featured-coins";
+import { newestHomeCoin, newestHomeRows } from "./home-market-rows";
+import { homeVolume } from "./home-model";
+import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
@@ -122,16 +125,27 @@ test("before its read lands the carousel holds two skeleton slides; a failed rea
   live.restore();
 });
 
-test("a featured coin on the list below takes the list's read, so both show the same 24h move", async (t) => {
+test("a featured coin and its list row draw one newest read, even when the list's loaded rows lack the coin", async (t) => {
   const [nogasSale, joeyType] = HOME_FEATURED_COINS;
   const own = [featured("NOGAS", "0x1::nogas::NOGAS", nogasSale, "84213", 1250), featured("JOEY", joeyType, null, "12000", -77)];
-  const listed = featured("JOEY", joeyType, null, "11900", -82);
-  const page = { coins: [listed], as_of: { checkpoint: 9, timestamp_ms: 900, lag_ms: 0 } } as unknown as HomeCoinsPage;
-  assert.deepEqual(featuredSnapshots(own, 4, page), [{ coin: own[0], checkpoint: 4, buy: own[0] }, { coin: listed, checkpoint: 9, buy: listed }]);
-  // An older list row still draws the figures, but the newer featured read decides Buy.
-  assert.equal(featuredSnapshots(own, 12, page)[1]?.buy, own[1]);
-  assert.equal(featuredSnapshots(own, 12, page)[1]?.coin, listed);
-  assert.deepEqual(featuredSnapshots(own, 4, undefined).map(({ checkpoint }) => checkpoint), [4, 4]);
+  const later = featured("JOEY", joeyType, null, "11900", -82);
+  const other = featured("OTHER", "0x2::other::OTHER", null, "500", 10);
+  const stamp = (checkpoint: number) => ({ checkpoint, timestamp_ms: checkpoint * 100, lag_ms: 0 });
+  const read: HomeCoinsByIds = { coins: own, missing: [], window: HOME_DEFAULT_WINDOW, clock_ms: 1000, as_of: stamp(4), pool_volumes: {} };
+  // Page 1 is loaded and lacks JOEY; page 2, read later, holds it.
+  const pageOne = { coins: [other], as_of: stamp(9) } as unknown as HomeCoinsPage;
+  const pageTwo = { coins: [later], as_of: stamp(12) } as unknown as HomeCoinsPage;
+
+  // The shared rule: newest checkpoint, then newest read time; the list row and the card take the same coin.
+  const rows = newestHomeRows([read, pageOne, pageTwo], undefined);
+  assert.equal(rows.get(joeyType)?.coin, later);
+  assert.equal(rows.get(joeyType)?.checkpoint, 12);
+  assert.equal(newestHomeCoin(rows, { ...own[1]!, readCheckpoint: 4 }, 4).change_24h_bps, -82, "an older list row takes the newer read");
+  const newerRow = { ...later, readCheckpoint: 12 };
+  assert.equal(newestHomeCoin(newestHomeRows([read], undefined), newerRow, 12), newerRow, "an older read never replaces a newer row");
+  // A live rank row gives both the same volume figure.
+  const rank = { rows: [{ key: joeyType, volume_source: "dex_volume", volume_usd: "4200", volume_complete: true, volume_below_cent: false }] } as unknown as HomeRankSnapshot;
+  assert.equal(homeVolume(later, newestHomeRows([pageTwo], rank).get(joeyType)?.metrics).text, "$4.2K");
 
   const dom = installTestDom();
   const { act } = await import("react");
@@ -140,33 +154,23 @@ test("a featured coin on the list below takes the list's read, so both show the 
   t.mock.method(globalThis, "fetch", async () => liveTicket());
   t.mock.method(Math, "random", () => 0.9);
   const client = new QueryClient();
-  const read: HomeCoinsByIds = { coins: own, missing: [], window: HOME_DEFAULT_WINDOW, clock_ms: 1000, as_of: { checkpoint: 4, timestamp_ms: 500, lag_ms: 0 }, pool_volumes: {} };
   client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, read);
   const host = dom.document.createElement("div");
   dom.document.body.append(host);
   const root = createRoot(host);
-  const render = () => act(async () => root.render(
+  await act(async () => root.render(
     <AppRouterContext value={router}><QueryProvider client={client}>
-      <FeaturedCoins listQuery={HOME_DEFAULT_QUERY} nowMs={1000} trading />
+      <FeaturedCoins nowMs={1000} trading />
     </QueryProvider></AppRouterContext>,
   ));
-  await render();
-  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "its own read until the list has the coin");
-  const listKey = discoverQuery(HOME_DEFAULT_QUERY, true).queryKey;
-  await act(async () => { client.setQueryData(listKey, page); });
-  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "a cached page with no list on screen is ignored");
-  // The list mounts and watches its read: the card follows it without a read of its own.
-  const unwatch = await act(async () => new QueryObserver(client, { queryKey: listKey, enabled: false }).subscribe(() => {}));
-  assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/);
-  assert.doesNotMatch(host.textContent ?? "", /0\.77%/);
-  // A failed refresh keeps the list's old page: the card goes back to its own read until the list reads again.
-  const entry = client.getQueryCache().find({ queryKey: listKey, exact: true });
-  await act(async () => { entry?.setState({ status: "error", error: new Error("offline") }); });
-  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "a failed list refresh does not hold the card");
-  await act(async () => { client.setQueryData(listKey, page); });
-  assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/);
-  await act(async () => unwatch());
-  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "the list hides: back to the card's own read");
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "its own read while no other read holds the coin");
+  await act(async () => { client.setQueryData(discoverQuery(HOME_DEFAULT_QUERY, true).queryKey, pageOne); });
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/, "a list page without the coin changes nothing");
+  await act(async () => { client.setQueryData(discoverQuery({ ...HOME_DEFAULT_QUERY, page: 2 }, true).queryKey, pageTwo); });
+  assert.match(host.textContent ?? "", /−0\.82%|-0\.82%/, "the newer page that holds the coin wins, as on its list row");
+  // A newer featured read wins back, for the list row too: neither side falls back to an older read.
+  await act(async () => { client.setQueryData(coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey, { ...read, as_of: stamp(20) }); });
+  assert.match(host.textContent ?? "", /−0\.77%|-0\.77%/);
   await act(async () => root.unmount());
   host.remove();
   client.clear();

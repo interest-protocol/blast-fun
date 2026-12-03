@@ -262,7 +262,7 @@ export function CoinHome({ initial, initialState, traders, posts = null, section
       <PageHeader actions={phone ? undefined : customize} title="Home" />
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
-        <FeaturedCoins listQuery={state.source === "discover" ? query : undefined} nowMs={now} trading={trading} />
+        <FeaturedCoins nowMs={now} trading={trading} />
         {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>

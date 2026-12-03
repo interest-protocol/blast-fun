@@ -28,6 +28,7 @@ import { TableFooter } from "./TableFooter";
 import { countWords } from "@blast/core/web/format.ts";
 import type { FeedFreshnessSource } from "../home/feed-freshness";
 import { useHomeRank, type HomeListCoin } from "./use-home-rank";
+import { newestHomeCoin, useHomeMarketRows } from "./home-market-rows";
 import { useHomeLive } from "./use-home-live";
 import { useSortPrefetch } from "./use-sort-prefetch";
 import { newerHomePrice, useHomePrices } from "./use-home-prices";
@@ -203,8 +204,11 @@ function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings
     const quiet = seed?.get(key);
     return live && (!quiet || compareEventCursors(live.cursor, quiet.cursor) >= 0) ? live : quiet;
   };
+  // Each row draws its coin from Home's newest read of it, the same one a featured card draws, so both say the same.
+  const newest = useHomeMarketRows();
   return <ol aria-busy={swapping || undefined} className={clsx(styles.list, styles.rankedList)} data-swapping={swapping || undefined} data-sort={props.source === "discover" ? props.sort : undefined} ref={list} role="rowgroup" {...rankings?.interactionProps}>
-    {coins.map((coin) => {
+    {coins.map((read) => {
+      const coin = "rankOnly" in read ? read : newestHomeCoin(newest, read, read.readCheckpoint ?? checkpoint);
       const solid = cueFor(homeCoinKey(coin));
       const trade = solid?.fresh && solid.receivedAt !== undefined && solid.kind !== "commit"
         ? { at: solid.receivedAt, direction: solid.kind === "buy" ? 1 as const : -1 as const } : null;

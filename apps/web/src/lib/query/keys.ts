@@ -103,6 +103,8 @@ export const queryKeys = {
     discoveries: [ROOT, "public", "home", "discover"] as const,
     listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,
+    /** The list's confirmed live rank snapshot, kept only while the list ranks live (`useHomeRank`); never fetched. */
+    rank: [ROOT, "public", "home", "rank"] as const,
     discover: (query: string) => [ROOT, "public", "home", "discover", query] as const,
     coins: (window: string, ids: readonly string[], holderLimit?: number) => [ROOT, "public", "home", "coins", window, sortedIds(ids), ...(holderLimit === undefined ? [] : [holderLimit])] as const,
     threads: [ROOT, "public", "home", "thread"] as const,

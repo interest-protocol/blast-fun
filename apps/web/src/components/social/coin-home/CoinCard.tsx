@@ -20,7 +20,7 @@ import { PresaleMark } from "../post/PostMedia";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
 import { useStartBuy } from "./use-start-buy";
-import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, usdVolumeText, volumeLabel, quoteHasMark, shareText, changeText, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
+import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, homeVolume, quoteHasMark, shareText, changeText, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -112,16 +112,9 @@ function CompactCoinCells({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; 
   </>;
 }
 
-function rankVolume(row: HomeRankRow) {
-  const text = row.volume_usd === null ? null : row.volume_below_cent && row.volume_complete ? "<$0.01"
-    : usdVolumeText({ usd: row.volume_usd, usd_complete: row.volume_complete });
-  return { text, label: volumeLabel("24h", text, row.volume_source === "activity" ? "pool" : undefined) };
-}
-
 function VolumeCell({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {
   const metrics = rankMetrics === "live" ? coin.metrics : undefined;
-  const fallback = () => "rankOnly" in coin ? { text: null, label: volumeLabel("24h", null) } : marketVolume(coin);
-  const { text, label } = metrics ? rankVolume(metrics) : fallback();
+  const { text, label } = homeVolume("rankOnly" in coin ? null : coin, metrics);
   const trades = metrics?.trade_scope === "cetus_bluefin" ? metrics.trades : null;
   return <span className={clsx("num", styles.vol)} data-rank-metrics={rankMetrics} role="cell">
     <span aria-hidden="true" className={styles.volumeFigure}>{text ?? NO_VALUE}</span>

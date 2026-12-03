@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { isHomeRankStreamEnabled } from "#web/lib/site.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsPage, type HomeQuery } from "@blast/core/web/contracts/home.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { homeCoinKey } from "./home-model";
@@ -58,7 +60,21 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     return () => stream?.stop();
   }, [enabled]);
   const snapshot = latest?.confirmed ? latest.snapshot : null;
+  useSharedRank(enabled ? snapshot : null);
   const projection = useMemo(() => projectHomeRank(page, enabled ? snapshot : null), [page, snapshot, enabled]);
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;
   return { enabled, metrics, projection, motionVersion: latest?.motionVersion ?? 0 };
+}
+
+/**
+ * Shares the rank rows the list draws while it ranks live, so a featured card's volume comes from the same row
+ * (`useHomeMarketRows`). Gone as soon as the list stops ranking live, as the list's own Vol column falls back then.
+ */
+function useSharedRank(snapshot: HomeRankSnapshot | null) {
+  const client = useAppQueryClient();
+  useEffect(() => {
+    if (!snapshot) return;
+    client.setQueryData(queryKeys.home.rank, snapshot);
+    return () => client.removeQueries({ queryKey: queryKeys.home.rank, exact: true });
+  }, [client, snapshot]);
 }
