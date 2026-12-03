@@ -74,6 +74,8 @@ function useSharedRank(snapshot: HomeRankSnapshot | null) {
   const client = useAppQueryClient();
   useEffect(() => {
     if (!snapshot) return;
+    // Nothing observes this entry, so the default gcTime would drop it on a quiet market while the list still ranks live.
+    client.setQueryDefaults(queryKeys.home.rank, { gcTime: Infinity });
     client.setQueryData(queryKeys.home.rank, snapshot);
     return () => client.removeQueries({ queryKey: queryKeys.home.rank, exact: true });
   }, [client, snapshot]);

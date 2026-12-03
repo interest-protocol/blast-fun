@@ -57,7 +57,7 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
   // Each card draws its coin, and Buy, from Home's newest read of it: the list's row when that is newer, else this read.
   const newest = useHomeMarketRows();
   const checkpoint = read.data?.as_of?.checkpoint ?? 0;
-  const snapshots = useMemo(() => featuredOrder(read.data?.coins ?? [], flip).map(coin => newest.get(homeCoinKey(coin)) ?? { coin, checkpoint }), [read.data, flip, checkpoint, newest]);
+  const snapshots = useMemo(() => featuredOrder(read.data?.coins ?? [], flip).map(coin => newest.get(homeCoinKey(coin)) ?? { coin, checkpoint, at: 0 }), [read.data, flip, checkpoint, newest]);
   const coins = useMemo(() => snapshots.map(({ coin }) => coin), [snapshots]);
   const { cues, onTradeCue } = useHomeSolid(coins, coins.length > 0);
   const latest = useHomePrices(coins, coins.length > 0, onTradeCue);

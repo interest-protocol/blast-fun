@@ -140,9 +140,18 @@ test("a featured coin and its list row draw one newest read, even when the list'
   const rows = newestHomeRows([read, pageOne, pageTwo], undefined);
   assert.equal(rows.get(joeyType)?.coin, later);
   assert.equal(rows.get(joeyType)?.checkpoint, 12);
-  assert.equal(newestHomeCoin(rows, { ...own[1]!, readCheckpoint: 4 }, 4).change_24h_bps, -82, "an older list row takes the newer read");
-  const newerRow = { ...later, readCheckpoint: 12 };
-  assert.equal(newestHomeCoin(newestHomeRows([read], undefined), newerRow, 12), newerRow, "an older read never replaces a newer row");
+  const olderRow = { ...own[1]!, change_24h_from_ms: 1, readCheckpoint: 4, readAsOf: 400 };
+  const drawn = newestHomeCoin(rows, olderRow);
+  assert.equal(drawn.change_24h_bps, -82, "an older list row takes the newer read");
+  assert.equal("change_24h_from_ms" in drawn, false, "nothing from the older read survives");
+  assert.equal(newestHomeCoin(rows, olderRow), drawn, "the same row while neither read changes");
+  const newerRow = { ...later, readCheckpoint: 12, readAsOf: 1200 };
+  assert.equal(newestHomeCoin(newestHomeRows([read], undefined), newerRow), newerRow, "an older read never replaces a newer row");
+  const rankedRow = { ...olderRow, metrics: { coin_type: joeyType, lifecycle: "open", venue: "cetus" } } as unknown as typeof olderRow;
+  assert.equal(newestHomeCoin(rows, rankedRow), rankedRow, "a rank row for another lifecycle keeps the row as read");
+  // A value held over from an earlier read never beats a read's own price.
+  const heldRead = { ...pageTwo, as_of: stamp(30), coins: [{ ...later, change_24h_bps: -99, retainedMarketAsOf: 100 }] };
+  assert.equal(newestHomeRows([pageTwo, heldRead], undefined).get(joeyType)?.coin.change_24h_bps, -82);
   // A live rank row gives both the same volume figure.
   const rank = { rows: [{ key: joeyType, volume_source: "dex_volume", volume_usd: "4200", volume_complete: true, volume_below_cent: false }] } as unknown as HomeRankSnapshot;
   assert.equal(homeVolume(later, newestHomeRows([pageTwo], rank).get(joeyType)?.metrics).text, "$4.2K");
