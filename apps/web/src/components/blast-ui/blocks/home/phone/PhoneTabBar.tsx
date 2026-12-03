@@ -13,6 +13,8 @@ export type PhoneTabBarProps = Readonly<{
   current: "home" | "search" | null;
   homeHref: string;
   searchHref: string;
+  /** Opens search over the page instead of following `searchHref` (the app's search sheet). */
+  onSearch?: () => void;
   launchHref: string;
   /** Swap opens its sheet over the page. */
   onSwap: () => void;
@@ -25,7 +27,7 @@ export type PhoneTabBarProps = Readonly<{
  * The phone's floating bottom bar on glass: Home, Swap, the pink Launch button, Search and the
  * profile ball. Each is a 48 px target with its name for screen readers.
  */
-export function PhoneTabBar({ current, homeHref, searchHref, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
+export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   return (
     <Glass aria-label="Main" className={styles.bar} render={<nav />}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={`tab press ${styles.tab}`} href={homeHref}>
@@ -37,9 +39,15 @@ export function PhoneTabBar({ current, homeHref, searchHref, launchHref, onSwap,
       <Link aria-label="Launch a coin" className="tab-ln" href={launchHref}>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
-      <Link aria-current={current === "search" ? "page" : undefined} aria-label="Search" className={`tab press ${styles.tab}`} href={searchHref}>
-        <TabGlyph kind="search" />
-      </Link>
+      {onSearch ? (
+        <Button aria-haspopup="dialog" aria-label="Search" className={`tab press ${styles.tab}`} onClick={onSearch}>
+          <TabGlyph kind="search" />
+        </Button>
+      ) : (
+        <Link aria-current={current === "search" ? "page" : undefined} aria-label="Search" className={`tab press ${styles.tab}`} href={searchHref}>
+          <TabGlyph kind="search" />
+        </Link>
+      )}
       {profile}
     </Glass>
   );

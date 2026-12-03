@@ -8,9 +8,11 @@ export type TrendingScope = "all" | "blast" | "sui";
 export type TrendingBarProps = Readonly<{
   timeframe: TrendingTimeframe;
   onTimeframe: (timeframe: TrendingTimeframe) => void;
-  /** Which coins rank: every coin, Blast launches only, or other Sui coins. */
-  scope: TrendingScope;
-  onScope: (scope: TrendingScope) => void;
+  /** The timeframes offered, in this order; every one by default. */
+  timeframes?: readonly TrendingTimeframe[];
+  /** Which coins rank: every coin, Blast launches only, or other Sui coins. Without `onScope` the control is left out. */
+  scope?: TrendingScope;
+  onScope?: (scope: TrendingScope) => void;
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
@@ -27,11 +29,12 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
 ];
 
 /** Trending's controls on the phone, above its list: the timeframe and which coins rank. */
-export function TrendingBar({ timeframe, onTimeframe, scope, onScope }: TrendingBarProps) {
+export function TrendingBar({ timeframe, onTimeframe, timeframes, scope = "all", onScope }: TrendingBarProps) {
+  const items = timeframes ? TIMEFRAMES.filter((item) => timeframes.includes(item.value)) : TIMEFRAMES;
   return (
     <div className="tr-bar">
-      <Seg aria-label="Timeframe" className="tr-tf" items={TIMEFRAMES} onValueChange={onTimeframe} value={timeframe} />
-      <Seg aria-label="Coins" className="tr-scp" items={SCOPES} onValueChange={onScope} value={scope} />
+      <Seg aria-label="Timeframe" className="tr-tf" items={items} onValueChange={onTimeframe} value={timeframe} />
+      {onScope ? <Seg aria-label="Coins" className="tr-scp" items={SCOPES} onValueChange={onScope} value={scope} /> : null}
     </div>
   );
 }

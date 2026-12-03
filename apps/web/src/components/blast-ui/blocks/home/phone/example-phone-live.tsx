@@ -26,8 +26,9 @@ export function LiveTickerExample({ first }: Readonly<{ first: PhoneTickerBuy }>
   return <PhoneTicker buy={n ? BUYS[(n - 1) % BUYS.length]! : first} />;
 }
 
-type TabsStart = Omit<PhoneTabsProps, "onTab" | "onView" | "onFilter" | "tabs"> &
+type TabsStart = Omit<PhoneTabsProps, "onTab" | "onView" | "onFilter" | "tabs" | "filter"> &
   Readonly<{
+    filter: PhoneTabsFilter;
     trending?: Readonly<{ timeframe: TrendingTimeframe; scope: TrendingScope }>;
     /** The screen owns the filter button (it opens the Filters sheet): `filter` stays as given. */
     onFilter?: () => void;

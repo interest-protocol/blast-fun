@@ -13,8 +13,8 @@ import styles from "./PhoneHeader.module.css";
 export type PhoneWallet = Readonly<{
   /** The wallet's total in dollars, e.g. "$14,251". */
   value: string;
-  /** Today's move, e.g. { text: "+$96", dir: "up" }. */
-  today: Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
+  /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
+  today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
 
 export type PhoneHeaderProps = Readonly<{
@@ -32,6 +32,7 @@ export type PhoneHeaderProps = Readonly<{
 
 /** "Wallet $14,251, up $96 today": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
+  if (!wallet.today) return `Wallet ${wallet.value}`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
   return wallet.today.dir === "flat"
     ? `Wallet ${wallet.value}, flat today`
@@ -52,7 +53,7 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
       {wallet ? (
         <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
           <span className="mp-v">{wallet.value}</span>
-          <span className="k-delta mp-d" data-dir={wallet.today.dir}>{wallet.today.text}</span>
+          {wallet.today ? <span className="k-delta mp-d" data-dir={wallet.today.dir}>{wallet.today.text}</span> : null}
         </Button>
       ) : (
         // No signed-out header on the board: Sign in takes the wallet pill's place and size.

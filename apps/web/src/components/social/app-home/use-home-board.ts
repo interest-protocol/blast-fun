@@ -41,6 +41,11 @@ export type HomeBoardInput = Readonly<{
   initialAt: number;
   /** The lanes to stream: one on a phone, all three wider, none before the width is known. */
   followed: readonly AppHomeColumn[];
+  /**
+   * On a relay without lanes, the rows to stream by `statKey` instead of the rows seen in view (the
+   * phone's rows carry no `data-stat`: it passes its shown lane's first rows).
+   */
+  viewed?: ReadonlySet<string>;
 }>;
 
 /** The phone layout's width bound (one lane at a time); matches the Home CSS. */
@@ -67,7 +72,7 @@ export function useOnPhone(): boolean | null {
  * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
  * the latest buy, from the tab's existing activity hints and price stream; no new reads.
  */
-export function useHomeBoard({ initial, initialAt, followed }: HomeBoardInput) {
+export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }: HomeBoardInput) {
   const client = useAppQueryClient();
   const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
@@ -103,7 +108,8 @@ export function useHomeBoard({ initial, initialAt, followed }: HomeBoardInput) {
 
   // Without lanes, stream the rows a reader can see; the pool set changes at most once per delay.
   const [rowsInView, observeRow] = useRowsInView();
-  const viewed = useMemo(() => board && laneless ? viewedPools(board, rowsInView) : [], [board, laneless, rowsInView]);
+  const inView = shownRows ?? rowsInView;
+  const viewed = useMemo(() => board && laneless ? viewedPools(board, inView) : [], [board, laneless, inView]);
   const poolKey = viewed.join(",");
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
@@ -139,9 +145,10 @@ export function useHomeBoard({ initial, initialAt, followed }: HomeBoardInput) {
 
 /**
  * Pops and the latest buy from real trades: Blast coins' trade hints (the tab's activity socket,
- * already open for Home's solid cues) and graduated coins' price-stream trades.
+ * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
+ * `useHomePrices`). Any list of Home rows can use it (the phone's Trending and Following do).
  */
-function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean) {
+export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean) {
   const [state, setState] = useState<HomeTrades>(NO_TRADES);
   const push = (row: AppHomeCoin, side: "buy" | "sell", usd: number, buy: Omit<HomeBuy, "coin"> | null) => setState((previous) => {
     const seq = previous.seq + 1;

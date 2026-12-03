@@ -1,3 +1,8 @@
+/* Before the width is known both Home trees render: CSS shows the one that fits. */
+.phoneTree, .wideTree { display: contents; }
+@media (min-width: 761px) { .phoneTree { display: none; } }
+@media (max-width: 760px) { .wideTree { display: none; } }
+
 /* Home's top row: the tabs, search, then the board's view at the right end. On a phone the tabs are
    words over a 2 px pink line that slides (the Segmented thumb, restyled), sticky under the header. */
 .screen { min-width: 0; padding-top: .5rem; }

@@ -59,6 +59,8 @@ export function useHomeController(prefs: AppHomePrefs, save: (prefs: AppHomePref
     },
     view: prefs.view,
     setView: (view: AppHomeView) => save({ ...prefs, view }),
+    /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */
+    choices: prefs.phone,
     choice: (column: AppHomeColumn) => prefs.phone[column],
     setChoice: (column: AppHomeColumn, choice: LaneChoice) => save({ ...prefs, phone: { ...prefs.phone, [column]: choice } }),
     sort: prefs.sort,

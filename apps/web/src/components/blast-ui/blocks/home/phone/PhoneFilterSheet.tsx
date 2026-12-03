@@ -21,8 +21,8 @@ export type PhoneFilterSheetProps = Readonly<{
   onOpenChange: (open: boolean) => void;
   /** The Home lists in the user's order: the Tabs row shows their glyphs. */
   tabs: readonly PhoneHomeTab[];
-  /** The Tabs row: opens the sheet that reorders the lists. */
-  onTabs: () => void;
+  /** The Tabs row: opens the sheet that reorders the lists. Without it the row is left out. */
+  onTabs?: (() => void) | null;
   /** Trending's Sort by chips; null on the other lists. */
   sort?: PhoneFilterRow | null;
   onSort?: (value: string) => void;
@@ -55,14 +55,16 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
       <KitSheetPopup>
         <KitSheetHeader title={<span>Filters</span>} />
         <div className={styles.body}>
-          <Button aria-haspopup="dialog" className="tb-open" onClick={onTabs}>
-            <span className="flt-t">Tabs</span>
-            <span aria-hidden="true" className="tb-ord">
-              {tabs.map((tab) => <ListGlyph key={tab} list={tab} />)}
-            </span>
-            <span className="vh"><span>{`Order: ${tabs.map((tab) => PHONE_TAB_NAME[tab]).join(", ")}`}</span></span>
-            <RowChevron />
-          </Button>
+          {onTabs ? (
+            <Button aria-haspopup="dialog" className="tb-open" onClick={onTabs}>
+              <span className="flt-t">Tabs</span>
+              <span aria-hidden="true" className="tb-ord">
+                {tabs.map((tab) => <ListGlyph key={tab} list={tab} />)}
+              </span>
+              <span className="vh"><span>{`Order: ${tabs.map((tab) => PHONE_TAB_NAME[tab]).join(", ")}`}</span></span>
+              <RowChevron />
+            </Button>
+          ) : null}
           {sort ? (
             <div className="flt-g">
               <span className={`k-flabel ${styles.label}`} id={sortLabel}>Sort by</span>

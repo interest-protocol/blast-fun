@@ -40,7 +40,8 @@ export type PhoneTabsProps = Readonly<{
   /** List or grid; null hides the toggle (only Launches has a grid), keeping its space. */
   view: "list" | "grid" | null;
   onView?: (view: "list" | "grid") => void;
-  filter: PhoneTabsFilter;
+  /** The filter button; null leaves its space empty (a list with nothing to filter). */
+  filter: PhoneTabsFilter | null;
   onFilter: () => void;
   /** The row is pinned under the header: a hairline under it. */
   stuck?: boolean;
@@ -95,17 +96,21 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
-        <IconButton
-          aria-expanded={filter.open}
-          aria-haspopup="dialog"
-          aria-label={filter["aria-label"]}
-          className="hm-flt"
-          dot={filter.on}
-          onClick={onFilter}
-          size="sm"
-        >
-          {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
-        </IconButton>
+        {filter ? (
+          <IconButton
+            aria-expanded={filter.open}
+            aria-haspopup="dialog"
+            aria-label={filter["aria-label"]}
+            className="hm-flt"
+            dot={filter.on}
+            onClick={onFilter}
+            size="sm"
+          >
+            {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
+          </IconButton>
+        ) : (
+          <span aria-hidden="true" className="mn-sp" />
+        )}
       </Tabs.Root>
     </div>
   );
