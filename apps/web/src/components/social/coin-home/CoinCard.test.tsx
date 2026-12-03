@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
-import { HOME_DEFAULT_QUERY, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeCoinsPage, type HomeQuery, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
 import { homeBuyRoute, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
@@ -127,10 +127,10 @@ test("a row with no change figure still washes on its own trade, and on the firs
     host.remove();
     client.clear();
   });
-  const dash = { ...coin, price_usd: "0.05", price_as_of_ms: 500, mobile_market: { market_cap_usd: "50000", change_1h_bps: null } };
+  const dash = { ...coin, price_usd: "0.05", price_as_of_ms: 500, change_24h_bps: null, mobile_market: { market_cap_usd: "50000", change_1h_bps: null } };
   const show = (value: HomeCoin, trade: { at: number; direction: 1 | -1 } | null) => act(() => root.render(
     <AppRouterContext value={router}><QueryProvider client={client}>
-      <CoinCard coin={value} nowMs={1000} trade={trade} trading window="1h" />
+      <CoinCard coin={value} nowMs={1000} trade={trade} trading />
     </QueryProvider></AppRouterContext>,
   ));
   const change = () => host.querySelector<HTMLElement>('[data-slot="coin-change"]');
@@ -143,17 +143,17 @@ test("a row with no change figure still washes on its own trade, and on the firs
   animations.finishAll();
   await show(dash, { at: 600, direction: -1 });
   assert.equal(cues().length, 1, "the same trade cues once");
-  await show({ ...dash, mobile_market: { market_cap_usd: "60000", change_1h_bps: 2000 } }, { at: 700, direction: 1 });
+  await show({ ...dash, change_24h_bps: 2000, mobile_market: { market_cap_usd: "60000", change_1h_bps: null } }, { at: 700, direction: 1 });
   assert.equal(change()?.textContent, "+20%");
   assert.equal(cues().length, 1, "the first figure a trade brings washes too");
   assert.equal(change()?.style.getPropertyValue("--home-price-direction"), "var(--up-soft)");
 });
 
-function render(value: HomeCoin, loading = false, nowMs = 1, window: HomeWindow = "24h", solid?: SolidCue) {
+function render(value: HomeCoin, loading = false, nowMs = 1, solid?: SolidCue) {
   const client = new QueryClient();
   try {
     return new JSDOM(renderToStaticMarkup(<AppRouterContext value={router}><QueryProvider client={client}>
-      <CoinCard coin={value} solid={solid} marketLoading={loading} window={window} nowMs={nowMs} trading />
+      <CoinCard coin={value} solid={solid} marketLoading={loading} nowMs={nowMs} trading />
     </QueryProvider></AppRouterContext>));
   } finally { client.clear(); }
 }
@@ -190,14 +190,13 @@ test("Home distinguishes first-observation changes from full 24-hour changes and
   } finally { unavailable.window.close(); }
 });
 
-test("the selected change window determines which percentage appears", () => {
+test("the row shows the 24-hour change, never the hour's", () => {
   const quoted = { ...coin, price_usd: "1", change_24h_bps: -3200, mobile_market: { market_cap_usd: null, change_1h_bps: 1200 } };
-  for (const [window, value, expected, tone] of [
-    ["1h", quoted, "+12%", "num change up"],
-    ["24h", quoted, "−32%", "num change down"],
-    ["1h", { ...quoted, mobile_market: { ...quoted.mobile_market, change_1h_bps: null } }, "—Price change unknown", "num change"],
+  for (const [value, expected, tone] of [
+    [quoted, "−32%", "num change down"],
+    [{ ...quoted, change_24h_bps: null }, "—Price change unknown", "num change"],
   ] as const) {
-    const dom = render(value, false, 1, window);
+    const dom = render(value);
     try {
       assert.equal(dom.window.document.querySelector(".change")?.textContent, expected);
       assert.equal(dom.window.document.querySelector(".change")?.className, tone);
@@ -424,7 +423,7 @@ test("a burst of confirmed Home trades updates every amount and starts at most t
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
   const show = (checkpoint: number, fresh = true) => act(() => root.render(
     <AppRouterContext value={router}><QueryProvider client={client}>
-      <CoinCard coin={coin} solid={{ cursor: `${checkpoint}:0:0:0`, kind: "buy", amount: `${checkpoint} SUI`, fresh }} nowMs={1000} trading window="1h" />
+      <CoinCard coin={coin} solid={{ cursor: `${checkpoint}:0:0:0`, kind: "buy", amount: `${checkpoint} SUI`, fresh }} nowMs={1000} trading />
     </QueryProvider></AppRouterContext>,
   ));
   await show(1, false);
@@ -437,7 +436,7 @@ test("a burst of confirmed Home trades updates every amount and starts at most t
 });
 
 test("Solid retains one signed amount in the status cell and uses the actual trade venue", () => {
-  const dom = render(coin, false, 1, "24h", { cursor: "1:0:0:0", kind: "sell", amount: "15 USDC", venue: "cetus", large: true, fresh: false });
+  const dom = render(coin, false, 1, { cursor: "1:0:0:0", kind: "sell", amount: "15 USDC", venue: "cetus", large: true, fresh: false });
   try {
     const pill = dom.window.document.querySelector('[data-solid-activity="sell"]');
     assert.equal(pill?.textContent, "CetusSell −15 USDC");

@@ -129,7 +129,7 @@ function CoinsContent() {
       source: next.source,
       // Blast mode's saved setup keeps the four orders it offers.
       sort: isHomeViewSort(next.sort) ? next.sort : controls.sort,
-      window: next.window,
+      window: HOME_DEFAULT_WINDOW,
       min_participants: next.minParticipants as 0 | 2 | 5 | 10,
       // The hour is New's alone (Home's tab); a saved setup keeps the Launched ages it offers.
       age: next.age === "1h" ? controls.age : next.age,
@@ -256,7 +256,7 @@ function DiscoveryFilterTray({ state, change, ecosystem, showEcosystem }: Readon
           {controlsApply(state.source) && <CoinsFilters state={state} change={change} />}
         </>
       )}
-      {!ecosystem && trayChanges(state) > 0 && <Button variant="ghost" size="sm" className={styles.clearFilters} type="button" onClick={() => change({ ...HOME_DEFAULT_VIEW, window: HOME_DEFAULT_WINDOW, source: state.source, sort: state.sort })}>Clear filters</Button>}
+      {!ecosystem && trayChanges(state) > 0 && <Button variant="ghost" size="sm" className={styles.clearFilters} type="button" onClick={() => change({ ...HOME_DEFAULT_VIEW, source: state.source, sort: state.sort })}>Clear filters</Button>}
     </div>
   );
 }

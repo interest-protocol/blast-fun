@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ecosystemSlot } from "./coin-row-model";
+import { emptyWorkspace } from "@blast/core/modules/social/blast-workspace/setup.ts";
+import { ecosystemSlot, workspaceViewState } from "./coin-row-model";
+
+test("a Blast mode setup saved on the hour opens on the last 24 hours", () => {
+  const coins = emptyWorkspace().data.controls.Coins;
+  assert.equal(workspaceViewState({ ...coins, window: "1h" }).window, "24h");
+});
 
 test("ecosystem coins join the page that holds the ranked boundary, never past the last page", () => {
   // [page, ranked, total] at 10 rows a page -> the page's index, or null on every other page.

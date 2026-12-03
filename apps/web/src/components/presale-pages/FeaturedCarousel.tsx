@@ -14,7 +14,7 @@ function watchVisibility(listener: () => void) {
 const documentHidden = () => document.hidden;
 const serverHidden = () => true;
 
-const slideLabels = { presales: "Presale", launches: "Launch", "bonding curves": "Bonding curve" } as const;
+const slideLabels = { presales: "Presale", coins: "Coin", "bonding curves": "Bonding curve" } as const;
 const busyPurchase = '[data-kind="commit"] button[aria-busy="true"]:not([data-visual-copy] *)';
 
 function useCarouselPlayback({ box, track, playbackButton, rememberActive }: Readonly<{

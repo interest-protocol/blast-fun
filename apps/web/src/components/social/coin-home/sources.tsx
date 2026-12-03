@@ -90,7 +90,7 @@ export type ListProps = Readonly<{
 
 /** Each source owns its result announcement alongside the data it renders. */
 function ResultsAnnouncement({ props, count, pages, quiet = false }: Readonly<{ props: ListProps; count: number; pages: number; quiet?: boolean }>) {
-  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant", window: props.window }, count, pages)}</p>;
+  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant" }, count, pages)}</p>;
 }
 
 /** The footer under a list: rows per page and the count ("45 coins") on the left, the pager on the right. */
@@ -217,7 +217,6 @@ function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings
       marketLoading={coin.presale_id !== null && props.loadingMarkets?.has(coin.presale_id) === true}
       trading={props.trading}
       watchlist={props.source === "watchlist"}
-      window={props.window}
     />;
     })}
   </ol>;

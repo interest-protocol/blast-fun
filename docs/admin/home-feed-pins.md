@@ -6,8 +6,9 @@ then choose **Pin to top** or **Unpin**. Only pending sales and open sales whose
 end time has not passed are available to pin. Ended, funded, migrated and
 cancelled sales are omitted, including exact-ID lookups. The same eligibility
 check runs when saving a pin, so a sale that ends after the list loads cannot
-be newly pinned. Home and the Presales **Featured** carousel
-share this single selection; there is no separate list to maintain. The complete
+be newly pinned. The Presales **Featured** carousel uses this single selection;
+there is no separate list to maintain. Home shows no pins: its top carousel
+shows NOGAS and JOEY only (Jose, 2026-12-03). The complete
 presales list and its sort choices keep their existing order.
 
 The homepage **Presales** table lists eligible saved pins first, marked **Featured

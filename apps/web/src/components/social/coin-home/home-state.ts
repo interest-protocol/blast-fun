@@ -227,12 +227,12 @@ export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h"
 export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Watchlist" };
 
 /** The spoken summary after a change: `Discover · Graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
-export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort" | "window">, count: number | null, pages = 1): string {
+export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort">, count: number | null, pages = 1): string {
   const parts = [SOURCE_LABELS[state.source]];
   if (controlsApply(state.source) && state.stage !== "all") parts.push(HOME_TABS[state.stage].label);
   if (count !== null) parts.push(`${count.toLocaleString("en-US")} ${count === 1 ? "coin" : "coins"}`);
   if (pages > 1) parts.push(`page ${state.page.toLocaleString("en-US")} of ${pages.toLocaleString("en-US")}`);
   if (controlsApply(state.source)) parts.push(`sorted by ${SORT_LABELS[state.sort]}`);
-  parts.push(state.window === "1h" ? "last hour" : "last 24 hours");
+  parts.push("last 24 hours");
   return parts.join(" · ");
 }

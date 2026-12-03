@@ -27,6 +27,7 @@ import { useTabPrefetch } from "./use-sort-prefetch";
 import { setHomeRows, useHomeRows } from "./use-home-rows";
 import { FollowedTape } from "./FollowedTape";
 import { CoinsListControls, CoinTabs, HomeSearch, HomeSettingsMenu, SourceTabs } from "./HomeControls";
+import { FeaturedCoins } from "./FeaturedCoins";
 import { HomeSections, type SectionChange, type SectionSpec } from "./HomeSections";
 import { PostsSection } from "./PostsSection";
 import { HeaderRankingControls } from "./RankingControls";
@@ -259,6 +260,7 @@ export function CoinHome({ initial, initialState, traders, posts = null, section
       <PageHeader actions={phone ? undefined : customize} title="Home" />
       <div className={styles.board}>
         {late ? <ListsLate className={styles.lateLine} /> : null}
+        <FeaturedCoins nowMs={now} trading={trading} />
         {phone ? phoneBoard : [tape, discovery]}
       </div>
     </div>

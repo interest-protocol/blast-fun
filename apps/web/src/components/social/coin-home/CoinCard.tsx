@@ -14,7 +14,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinVerifiedMark, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { bxAgo, NO_VALUE, signPct, utc } from "@blast/core/web/format.ts";
-import type { HomeCoin, HomeWindow } from "@blast/core/web/contracts/home.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 import { encodeTradeAction } from "../coins/swap-model";
 import { useWatchStar } from "../watchlist/Watchlist";
@@ -38,7 +38,6 @@ export type CoinCardProps = Readonly<{
   /** This coin's latest own trade on the stream, apart from SUI moves. */
   trade?: HomeTrade | null;
   solid?: SolidCue;
-  window: HomeWindow;
   nowMs: number;
   /** The trading flag: without it no trade control is drawn. */
   trading: boolean;
@@ -60,7 +59,7 @@ function marketTiming(coin: HomeCoin, marketCap: string | null | undefined, load
  * cell, "—" where a figure is unknown, so the columns line up. The ticker
  * link covers the row; Buy has its own target above the link.
  */
-export function CoinCard({ coin, window, nowMs, trading, watchlist = false, rankMetrics, marketLoading = false, livePrice, trade = null, solid }: CoinCardProps) {
+export function CoinCard({ coin, nowMs, trading, watchlist = false, rankMetrics, marketLoading = false, livePrice, trade = null, solid }: CoinCardProps) {
   const full = "rankOnly" in coin ? null : coin;
   const marketCoin = useMemo(() => full && coinAtPrice(full, livePrice), [full, livePrice]);
   const valuationAt = livePrice && !full?.live_inputs ? full?.price_as_of_ms : marketCoin?.price_as_of_ms;
@@ -73,7 +72,7 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, rank
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
         <CoinIdentity coin={coin} id={id} nowMs={nowMs} venue={status?.venue || filling ? null : coin.venue} />
         {full && marketCoin && status ? <FullCoinCells coin={full} marketCoin={marketCoin} valuationAt={valuationAt ?? null}
-          trade={trade} window={window} nowMs={nowMs} marketLoading={marketLoading}
+          trade={trade} nowMs={nowMs} marketLoading={marketLoading}
           rankMetrics={rankMetrics} /> : <CompactCoinCells coin={coin} rankMetrics={rankMetrics} />}
         <StatusCell status={status} solid={solid} />
         <CoinActions coin={full} nowMs={nowMs} trading={trading} watchlist={watchlist} />
@@ -82,16 +81,16 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, rank
   );
 }
 
-type FullCoinProps = Pick<CoinCardProps, "window" | "nowMs"> & Readonly<{
+type FullCoinProps = Pick<CoinCardProps, "nowMs"> & Readonly<{
   coin: HomeCoin & { metrics?: HomeRankRow }; marketCoin: HomeCoin; valuationAt: number | null; trade: HomeTrade | null;
   marketLoading: boolean; rankMetrics: CoinCardProps["rankMetrics"];
 }>;
 
-function FullCoinCells({ coin, marketCoin, valuationAt, trade, window, nowMs, marketLoading, rankMetrics }: FullCoinProps) {
+function FullCoinCells({ coin, marketCoin, valuationAt, trade, nowMs, marketLoading, rankMetrics }: FullCoinProps) {
   const sale = homeSaleCells(coin, nowMs);
   return <>
     {sale ? <SaleRaised cells={sale} symbol={coin.quote.symbol} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
-    {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
+    {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} />}
     <VolumeCell coin={coin} rankMetrics={rankMetrics} />
     {sale ? <SaleBackers count={sale.kind === "raise" ? sale.backers : 0} /> : <HoldersCell coin={coin} />}
   </>;
@@ -168,7 +167,7 @@ function Missing({ what }: Readonly<{ what: string }>) {
 }
 
 /** Buying a coin opens the shell's transaction dialog with the coin chosen (nothing executes); with the page as a fallback. */
-function useStartBuy(coin: HomeCoin, route: HomeBuyRoute): () => void {
+export function useStartBuy(coin: HomeCoin, route: HomeBuyRoute): () => void {
   const run = useShellActions();
   return () => {
     homeAnalytics.trade(homeCoinKey(coin), "buy");
@@ -264,20 +263,20 @@ function MarketCap({ amount, at, loading, nowMs }: Readonly<{ amount: string | n
 }
 
 /**
- * The price move over the window, signed and coloured like every price move: green up, red down, neutral when flat.
+ * The price move over the last 24 hours, signed and coloured like every price move: green up, red down, neutral when flat.
  * Its two decimals show a trade the rounded market cap hides, so a trade on this coin alone washes it briefly in the
- * trade's direction, as the chart's last trade does. A SUI move, a window switch or a baseline rollover changes it quietly.
+ * trade's direction, as the chart's last trade does. A SUI move or a baseline rollover changes it quietly.
  * A row without a figure yet washes its dash on each trade, so every row shows its own trades.
  */
-function PriceChange({ coin, trade, window }: Readonly<{ coin: HomeCoin; trade: HomeTrade | null; window: HomeWindow }>) {
+function PriceChange({ coin, trade }: Readonly<{ coin: HomeCoin; trade: HomeTrade | null }>) {
   const node = useRef<HTMLSpanElement>(null);
-  const bps = window === "1h" ? coin.mobile_market?.change_1h_bps : coin.change_24h_bps;
+  const bps = coin.change_24h_bps;
   const display = coin.price_usd === null || bps == null ? null : changeText(bps);
   useTradeTick(node, display, trade);
   if (display === null || bps == null) return <span className={clsx("num", styles.change)} role="cell">
     <span className={styles.changeFigure} data-slot="coin-change" ref={node}><Missing what="Price change" /></span>
   </span>;
-  const since = window === "24h" && coin.change_24h_from_ms !== undefined
+  const since = coin.change_24h_from_ms !== undefined
     ? `Since the first price on ${utc(coin.change_24h_from_ms)}`
     : undefined;
   return <span className={clsx("num", styles.change, bps > 0 && styles.up, bps < 0 && styles.down)} role="cell" title={since}>
@@ -288,7 +287,7 @@ function PriceChange({ coin, trade, window }: Readonly<{ coin: HomeCoin; trade: 
   </span>;
 }
 
-function changeText(bps: number): string {
+export function changeText(bps: number): string {
   return bps === 0 ? "0%" : signPct(bps / 100);
 }
 

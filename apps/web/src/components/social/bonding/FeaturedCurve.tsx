@@ -28,7 +28,7 @@ import { shortCoinType } from "../coins/coin-display.ts";
 import { readBondingLaunchDetails } from "./bonding-client.ts";
 import styles from "./bonding.module.css";
 
-/** The featured carousel's bonding-curve slide, shared by the Bonding board and Home (kept apart so Home does not load the board). */
+/** The Bonding board's featured carousel slide. */
 export function FeaturedCurve({
   row,
   featured,
@@ -36,9 +36,6 @@ export function FeaturedCurve({
   openingRound,
   nowMs,
   seed,
-  className,
-  timingAsOf,
-  timingPending,
 }: Readonly<{
   row: DiscoveryRow;
   featured: boolean;
@@ -49,10 +46,6 @@ export function FeaturedCurve({
   nowMs?: number;
   /** The server's read of this launch's details; undefined when it has none. */
   seed?: LaunchPageDetails | null;
-  /** Home lays the slide on its carousel's surface. */
-  className?: string;
-  timingAsOf?: number;
-  timingPending?: boolean;
 }>) {
   const client = useAppQueryClient();
   const details = useQuery(
@@ -68,8 +61,7 @@ export function FeaturedCurve({
   const title = row.name ?? row.symbol ?? shortCoinType(row.coinType);
   const cover = details.data?.cover;
   return (
-    <IntentLink className={className ? `${styles.featured} ${className}` : styles.featured} data-list-row={`featured:${row.launchId}`} data-has-cover={!!cover || undefined}
-      data-timing-state={timingPending ? "pending" : timingAsOf === undefined ? undefined : "settled"} data-timing-as-of={timingAsOf} href={coinPagePath(row.coinType)}>
+    <IntentLink className={styles.featured} data-list-row={`featured:${row.launchId}`} data-has-cover={!!cover || undefined} href={coinPagePath(row.coinType)}>
       {cover ? <span className={styles.cover}>
         {/* Published uploads are sanitized WebP files. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
