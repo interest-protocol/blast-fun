@@ -3,17 +3,29 @@
   padding: 24px 16px;
 }
 
+/* The filter popover the range sits on. */
+.panel {
+  max-width: 320px;
+  margin: 16px;
+  padding: 16px;
+  border-radius: 20px;
+}
+
 /* The filter popover's Min and Max, side by side. */
 .range {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  max-width: 296px;
 }
 
 /* The desktop header's search field. */
 .search {
   max-width: 300px;
+}
+
+/* The search field pulls its key chip 2 px toward the edge. */
+.key.key {
+  margin-right: -2px;
 }
 
 /* The send panel: amount, presets, address. */

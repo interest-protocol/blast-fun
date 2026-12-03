@@ -2,6 +2,7 @@ import type { KitExample } from "./catalog/example.ts";
 import { SendExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
 import { FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
+import { Glass } from "./Glass.tsx";
 import { SearchIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 
@@ -11,9 +12,9 @@ const examples: KitExample[] = [
     id: "field-range-desktop",
     title: "Labelled fields (Min and Max)",
     frame: "desktop",
-    height: 120,
+    height: 140,
     render: () => (
-      <div className={styles.pad}>
+      <Glass className={styles.panel} solid weight="thick">
         <div className={styles.range}>
           <FieldGroup htmlFor="field-mc-min" label="Min" tone="soft">
             <FieldInput
@@ -36,7 +37,7 @@ const examples: KitExample[] = [
             />
           </FieldGroup>
         </div>
-      </div>
+      </Glass>
     ),
   },
   {
@@ -56,7 +57,7 @@ const examples: KitExample[] = [
             placeholder="Search coins, people"
             spellCheck={false}
           />
-          <KeyChip>/</KeyChip>
+          <KeyChip className={styles.key}>/</KeyChip>
         </FieldBox>
       </div>
     ),
