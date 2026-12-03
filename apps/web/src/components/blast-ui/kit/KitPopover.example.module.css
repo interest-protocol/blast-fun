@@ -1,0 +1,7 @@
+/* The desktop header's account button sits 18 px down and 132 px in from the right edge. */
+.bar {
+  display: flex;
+  justify-content: flex-end;
+  height: 400px;
+  padding: 18px 132px 0 0;
+}
