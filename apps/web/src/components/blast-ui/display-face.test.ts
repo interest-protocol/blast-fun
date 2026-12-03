@@ -72,6 +72,9 @@ const ROLES = [
   ["components/social/bonding/bonding.module.css", ".featuredRaise", { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/bonding/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/bonding/bonding-coin.module.css", ".raised b", { weight: "650", spacing: "-.04em", tabular: false }],
+  // Home's NOGAS + JOEY carousel (2026-12-03) takes the old launch carousel's roles: the symbol and the market cap headline.
+  ["components/social/coin-home/FeaturedCoins.module.css", ".symbol", { ...FIGURE, tabular: false }],
+  ["components/social/coin-home/FeaturedCoins.module.css", ".mcap", { ...FIGURE, tabular: false }],
   // Accepted I008 workspace roles retain their typography; the price explicitly preserves tabular figures after its font shorthand.
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".brand strong", BOARD_WORDMARK],
   ["components/social/blast-mode/workspace/WorkspaceHost.module.css", ".dataViewPicker select", { weight: "550", spacing: null, tabular: false }],
