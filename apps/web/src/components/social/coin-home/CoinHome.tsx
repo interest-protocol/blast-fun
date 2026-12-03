@@ -27,7 +27,7 @@ import { useTabPrefetch } from "./use-sort-prefetch";
 import { setHomeRows, useHomeRows } from "./use-home-rows";
 import { FollowedTape } from "./FollowedTape";
 import { CoinsListControls, CoinTabs, HomeSearch, HomeSettingsMenu, SourceTabs } from "./HomeControls";
-import { FeaturedCoins } from "./FeaturedCoins";
+import { FeaturedCoins, HOME_LIST_PRICE_COINS } from "./FeaturedCoins";
 import { HomeSections, type SectionChange, type SectionSpec } from "./HomeSections";
 import { PostsSection } from "./PostsSection";
 import { HeaderRankingControls } from "./RankingControls";
@@ -190,6 +190,7 @@ export function CoinHome({ initial, initialState, traders, posts = null, section
     sort: state.sort,
     defaultSort: stageDefaultSort(state.stage),
     streamPrices: true,
+    priceCoinLimit: HOME_LIST_PRICE_COINS,
     onSort: (sort) => change({ ...state, sort }),
     page: state.page,
     rows,

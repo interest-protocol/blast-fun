@@ -14,15 +14,16 @@
 .window { color: var(--muted); font-weight: 400; }
 .up { color: var(--up); }
 .down { color: var(--down); }
-.pending { background: var(--chip); }
 .buy { position: relative; z-index: 1; }
+/* A loaded slide's height and corners; doubled to win over the shared skeleton's own radius. */
+.placeholder.placeholder { min-height: 5.5rem; border-radius: var(--r-md); }
 @media (hover: hover) and (pointer: fine) {
   .slide:has(.symbol:hover) { border-color: var(--pink-line); }
 }
 :global([data-blast-ui]) .symbol:focus-visible { outline: none; box-shadow: none; }
 :global([data-blast-ui]) .slide:has(.symbol:focus-visible) { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.125rem; }
 
-/* A phone keeps the row: the icon shrinks and the name goes, so the symbol, market cap and Buy still fit. */
+/* A phone keeps the row: the name goes and the type steps down, so the icon, symbol, market cap and Buy still fit. */
 @container (max-width: 30rem) {
   .slide { gap: 0.625rem; padding: 0.875rem 1rem; }
   .name { display: none; }

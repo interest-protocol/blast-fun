@@ -5,7 +5,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_WINDOW, type HomeCoin, type HomeCoinsByIds } from "@blast/core/modules/social/contracts/home.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { FeaturedCoins, HOME_FEATURED_COINS } from "./FeaturedCoins";
 import { coinsByIdsQuery } from "./home-client";
@@ -57,11 +57,48 @@ test("Home features only NOGAS and JOEY, opens on a random one, and leads each w
     assert.match(nogas?.textContent ?? "", /\$84\.2K/);
     assert.match(nogas?.textContent ?? "", /\+12\.5%/);
     assert.ok(nogas?.querySelector('button[aria-label="Buy NOGAS"]'));
+    // Trading off: the slides keep their figures and draw no Buy.
+    await act(async () => root.render(
+      <AppRouterContext value={router}><QueryProvider client={client}>
+        <FeaturedCoins nowMs={1000} trading={false} />
+      </QueryProvider></AppRouterContext>,
+    ));
+    assert.equal(host.querySelector("button[aria-label^='Buy']"), null);
+    assert.match(host.textContent ?? "", /\$84\.2K/);
     await act(async () => root.unmount());
     host.remove();
     client.clear();
     t.mock.restoreAll();
     t.mock.method(globalThis, "fetch", async () => liveTicket());
   }
+  live.restore();
+});
+
+test("before its read lands the carousel holds two skeleton slides, and a failed read keeps them", async (t) => {
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const live = installLiveSocket();
+  // The ids read fails (its answer is no Home read); the stream ticket still answers.
+  t.mock.method(globalThis, "fetch", async () => liveTicket());
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = dom.document.createElement("div");
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(
+    <AppRouterContext value={router}><QueryProvider client={client}>
+      <FeaturedCoins nowMs={1000} trading />
+    </QueryProvider></AppRouterContext>,
+  ));
+  const key = coinsByIdsQuery(HOME_FEATURED_COINS, HOME_DEFAULT_WINDOW, undefined, true).queryKey;
+  await waitFor(() => client.getQueryState(key)?.status === "error", "the ids read fails");
+  const section = host.querySelector('section[aria-label="Featured coins"]');
+  assert.ok(section, "the space is held, not given back");
+  assert.equal(section?.getAttribute("aria-busy"), "true");
+  assert.equal(section?.querySelectorAll("[data-slide-key] > [aria-hidden=true]").length, 2);
+  assert.equal(section?.querySelector("a"), null, "no slide claims a coin it has not read");
+  await act(async () => root.unmount());
+  host.remove();
+  client.clear();
   live.restore();
 });

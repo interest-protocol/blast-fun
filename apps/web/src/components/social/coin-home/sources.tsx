@@ -78,6 +78,8 @@ export type ListProps = Readonly<{
   /** The order a sorted header returns to when pressed again. */
   defaultSort?: HomeSort;
   streamPrices?: boolean;
+  /** At most this many coins stream prices; Home keeps slots for its featured coins (`HOME_LIST_PRICE_COINS`). */
+  priceCoinLimit?: number;
   rankMetrics?: CoinCardProps["rankMetrics"];
   rankMotionVersion?: number;
   onSort?: (sort: HomeSort) => void;
@@ -162,7 +164,7 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
   const list = useRankMotion(motion.view, { group: motion.group, holding: swapping });
   const streamPrices = props.streamPrices === true && !result;
   const { cues, onTradeCue, announcement } = useHomeSolid(coins, streamPrices && !swapping);
-  const latest = useHomePrices(coins, streamPrices, onTradeCue);
+  const latest = useHomePrices(coins, streamPrices, onTradeCue, props.priceCoinLimit);
   // Home shows new-coin admissions in the Coins header.
   const slotted = useRankingsSlot(rankings);
   const controls = rankings && !slotted ? <RankingControls rankings={rankings} /> : null;

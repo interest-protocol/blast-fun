@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { FeaturedCarousel } from "#web/components/presale-pages/FeaturedCarousel.tsx";
 import carousel from "#web/components/presale-pages/FeaturedPresales.module.css";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -14,6 +15,7 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
 import { PresaleMark } from "../post/PostMedia";
 import { changeText, useStartBuy } from "./CoinCard";
@@ -34,6 +36,12 @@ export const HOME_FEATURED_COINS = [
   "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY",
 ] as const;
 
+/**
+ * The tab streams at most `maxPriceCoinsPerClient` coin prices, newest subscriber first. Home's list stops short of
+ * it, so a full page of graduated rows never pushes these slides, or two rows, off the live price.
+ */
+export const HOME_LIST_PRICE_COINS = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient - HOME_FEATURED_COINS.length;
+
 /** The pair's market read is refreshed once a minute; the price stream moves the numbers in between. */
 const FEATURED_POLL_MS = 60_000;
 
@@ -42,6 +50,10 @@ function featuredOrder<T>(coins: readonly T[], flip: boolean): readonly T[] {
   return flip ? [...coins].reverse() : coins;
 }
 
+/**
+ * The first visit's order is random. Nothing seeds this read on the server, so server and first client render both
+ * show the placeholders in a fixed order and `Math.random` never reaches hydrated markup.
+ */
 export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trading: boolean }>) {
   const client = useAppQueryClient();
   const [flip] = useState(() => Math.random() < 0.5);
@@ -53,12 +65,15 @@ export function FeaturedCoins({ nowMs, trading }: Readonly<{ nowMs: number; trad
   const { cues, onTradeCue } = useHomeSolid(coins, coins.length > 0);
   const latest = useHomePrices(coins, coins.length > 0, onTradeCue);
   const checkpoint = read.data?.as_of?.checkpoint ?? 0;
-  if (coins.length === 0 && !read.isPending) return null;
+  // Until a read lands the placeholders hold the space, a failed first read included (its retry and poll fill
+  // them); only a read that finds neither coin gives the space back.
+  const waiting = read.data === undefined;
+  if (!waiting && coins.length === 0) return null;
   return (
-    <section aria-label="Featured coins" aria-busy={read.isPending || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={read.isPending ? "pending" : "settled"}>
+    <section aria-label="Featured coins" aria-busy={waiting || undefined} className={clsx(carousel.catalogFeatured, styles.bar)} data-timing-state={waiting ? "pending" : "settled"}>
       <FeaturedCarousel kind="coins">
-        {/* Two empty slides hold the carousel's height while the read is in flight, so the lists below never move. */}
-        {read.isPending ? HOME_FEATURED_COINS.map((id) => <div aria-hidden="true" className={clsx(styles.slide, styles.pending)} key={`pending:${id}`} />) : coins.map((coin) => {
+        {/* Two skeleton slides hold the carousel's height until a read lands, so the lists below never move. */}
+        {waiting ? HOME_FEATURED_COINS.map((id) => <SkeletonBox className={styles.placeholder} key={`pending:${id}`} />) : coins.map((coin) => {
           const cue = cues.get(homeCoinKey(coin));
           const trade = cue?.fresh && cue.receivedAt !== undefined && cue.kind !== "commit"
             ? { at: cue.receivedAt, direction: cue.kind === "buy" ? 1 as const : -1 as const } : null;
