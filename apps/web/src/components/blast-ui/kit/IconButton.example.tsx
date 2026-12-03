@@ -1,25 +1,28 @@
 import type { KitExample } from "./catalog/example.ts";
+import { Glass } from "./Glass.tsx";
 import styles from "./IconButton.example.module.css";
 import { IconButton, IconButtonLink } from "./IconButton.tsx";
 import { BellIcon, FiltersIcon, SortIcon, SoundIcon } from "./icons.tsx";
 
 const examples: KitExample[] = [
   {
-    // The phone board's header bell: a link with a 44 px tall tap area.
+    // The phone board's header bell: a link with a 44 px tall tap area, on the header's glass dock.
     id: "iconbutton-bell-phone",
     title: "Bell link, phone header",
     frame: "phone",
     height: 100,
     render: () => (
-      <div className={styles.row}>
-        <IconButtonLink
-          aria-label="Notifications"
-          hit
-          href="/notifications"
-          size="sm"
-        >
-          <BellIcon />
-        </IconButtonLink>
+      <div className={styles.headerEnd}>
+        <Glass dock="md">
+          <IconButtonLink
+            aria-label="Notifications"
+            hit
+            href="/notifications"
+            size="sm"
+          >
+            <BellIcon />
+          </IconButtonLink>
+        </Glass>
       </div>
     ),
   },

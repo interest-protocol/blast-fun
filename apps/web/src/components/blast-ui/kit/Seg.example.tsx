@@ -71,19 +71,22 @@ const examples: KitExample[] = [
     id: "seg-view",
     title: "Small, fit, with icons (View)",
     frame: "desktop",
-    height: 100,
+    height: 130,
     render: () => (
-      <div className={styles.header}>
-        <Seg
-          aria-keyshortcuts="G"
-          aria-label="View"
-          className={styles.view}
-          fit
-          hotkey={{ key: "G", placement: "below" }}
-          items={views}
-          size="sm"
-        />
-      </div>
+      <>
+        <header className={`bar ${styles.deskBar}`} />
+        <div className={`${styles.header} ${styles.viewSpot}`}>
+          <Seg
+            aria-keyshortcuts="G"
+            aria-label="View"
+            className={styles.view}
+            fit
+            hotkey={{ key: "G", placement: "below" }}
+            items={views}
+            size="sm"
+          />
+        </div>
+      </>
     ),
   },
   {

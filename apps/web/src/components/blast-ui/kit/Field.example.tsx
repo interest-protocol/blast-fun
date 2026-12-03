@@ -45,21 +45,24 @@ const examples: KitExample[] = [
     id: "field-search-desktop",
     title: "Field with icon and hotkey (search)",
     frame: "desktop",
-    height: 90,
+    height: 140,
     render: () => (
-      <div className={styles.pad}>
-        <FieldBox className={styles.search} size="md">
-          <SearchIcon />
-          <FieldBoxInput
-            aria-keyshortcuts="/"
-            aria-label="Search coins, people and posts"
-            autoComplete="off"
-            placeholder="Search coins, people"
-            spellCheck={false}
-          />
-          <KeyChip className={styles.key}>/</KeyChip>
-        </FieldBox>
-      </div>
+      <>
+        <header className={`bar ${styles.deskBar}`} />
+        <div className={styles.searchSpot}>
+          <FieldBox className={styles.search} size="md">
+            <SearchIcon />
+            <FieldBoxInput
+              aria-keyshortcuts="/"
+              aria-label="Search coins, people and posts"
+              autoComplete="off"
+              placeholder="Search coins, people"
+              spellCheck={false}
+            />
+            <KeyChip className={styles.key}>/</KeyChip>
+          </FieldBox>
+        </div>
+      </>
     ),
   },
   {

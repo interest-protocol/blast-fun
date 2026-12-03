@@ -10,7 +10,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.row}>
+      <div className={styles.inField}>
         <KeyChip>/</KeyChip>
       </div>
     ),

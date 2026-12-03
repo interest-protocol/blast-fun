@@ -4,3 +4,24 @@
   gap: 8px;
   padding: 16px;
 }
+
+/*
+ * Where the board draws these buttons: Launch in the glass header, Swap on the glass dock. Both
+ * paint on their own layer (greyscale text smoothing) at a fraction of a pixel (x .3125 and
+ * .40625); the layer hint and the same fraction draw the same anti-aliasing.
+ */
+.header,
+.dock {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  will-change: transform;
+}
+
+.header {
+  padding-left: 16.3125px;
+}
+
+.dock {
+  padding-left: 16.40625px;
+}

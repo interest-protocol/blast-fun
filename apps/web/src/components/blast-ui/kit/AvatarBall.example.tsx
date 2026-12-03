@@ -12,18 +12,20 @@ const examples: KitExample[] = [
     id: "avatar-ticker-phone",
     title: "Phone ticker buyer (xs)",
     frame: "phone",
-    height: 80,
+    height: 140,
     render: () => (
       <div className={styles.phoneTicker}>
+        {/* The board's sticky header sits above the ticker; its glass fade covers the ticker's top 20 px. */}
+        <header className={`bar ${styles.bar}`} />
         <a aria-label="Rho bought 37.5 SUI of Stone Cut. Open STONE" className="tk-hit press" href="#stone">
           <span className="tk">
             <span aria-hidden="true" className="tk-in">
               <AvatarBall name="Rho" size="xs" tone="warn" />
-              <span className="tk-who"><span>Rho</span></span>
-              <span><span>bought</span></span>
-              <b className="num tk-amt"><span>+37.5 SUI</span></b>
+              <span className="tk-who">Rho</span>
+              <span>bought</span>
+              <b className="num tk-amt">+37.5 SUI</b>
               <Tile size="xs" symbol="STONE" tone="cyan" />
-              <b><span>STONE</span></b>
+              <b>STONE</b>
             </span>
           </span>
         </a>

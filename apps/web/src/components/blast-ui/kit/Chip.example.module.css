@@ -36,3 +36,13 @@
   padding: 20px;
   border-radius: var(--rd-f, 16px);
 }
+
+/*
+ * The Trending header's coin scope: on its own layer under the header glass (greyscale text
+ * smoothing) at x .25 on the board; the layer hint and the same fraction draw the same edges.
+ */
+.scopeSpot {
+  display: flex;
+  padding: 24px 16px 24px 16.25px;
+  will-change: transform;
+}

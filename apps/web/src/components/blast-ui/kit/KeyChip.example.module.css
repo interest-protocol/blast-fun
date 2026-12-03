@@ -3,3 +3,14 @@
   display: flex;
   padding: 24px 16px;
 }
+
+/*
+ * The inline key's board instance sits in the search field, under the header's glass fade: it
+ * keeps the field's arrow cursor and paints on a layer (greyscale smoothing).
+ */
+.inField {
+  display: flex;
+  padding: 24px 16px;
+  cursor: default;
+  will-change: transform;
+}

@@ -25,7 +25,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.fit}>
+      <div className={styles.scopeSpot}>
         <ChipGroup aria-label="Coins" className={styles.row} options={scopes} />
       </div>
     ),

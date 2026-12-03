@@ -11,7 +11,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.row}>
+      <div className={styles.header}>
         <KitButtonLink
           aria-keyshortcuts="L"
           hotkey="L"
@@ -32,7 +32,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.row}>
+      <div className={styles.dock}>
         <KitButton
           aria-haspopup="dialog"
           aria-keyshortcuts="S"

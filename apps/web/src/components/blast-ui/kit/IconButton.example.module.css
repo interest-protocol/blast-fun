@@ -9,3 +9,10 @@
 .inline {
   padding: 32px 16px;
 }
+
+/* The phone header's right end: the bell sits on its glass dock, so it draws over the same backdrop. */
+.headerEnd {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 16px 0;
+}
