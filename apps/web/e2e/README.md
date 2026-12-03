@@ -91,7 +91,7 @@ link covers it, so use `home.quickBuy(symbol)` rather than clicking `buyButton` 
 `net.blocked` lists aborted non-loopback requests (the spec fails on any), `net.inert` the dev-only analytics
 scripts it aborts without failing, and `net.relayed` the relay calls answered by the stub directly.
 
-`stub.trades()` lists the trade routes the app called (`quote`, `create`, `execute`, `settle`); `stub.log()` every
+`stub.trades()` lists the trade routes the app called (`quote`, `create`, `execute`, `settle`, and `transfer` for a withdrawal); `stub.log()` every
 backend call; `stub.portfolioEmpty(true)` empties the viewer's holdings until the next reset.
 
 ## Signed in

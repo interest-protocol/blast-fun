@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { socialWalletBalanceSchema, socialWalletSchema } from "@blast/core/modules/social/contracts/coins.ts";
+import { socialTransferRequestSchema, socialTransferSchema, socialWalletBalanceSchema, socialWalletSchema } from "@blast/core/modules/social/contracts/coins.ts";
 import {
   SOCIAL_TRADE_BASE_COINS,
   socialTradeQuoteRequestSchema,
@@ -34,13 +34,16 @@ const trades = new Map<string, Built>();
 const byKey = new Map<string, string>();
 const byReservation = new Map<string, string>();
 /** What the trade routes saw, for specs: each create and execute, oldest first. */
-export const tradeLog: { kind: "quote" | "create" | "execute" | "settle"; symbol: string | null; at: number }[] = [];
+export const tradeLog: { kind: "quote" | "create" | "execute" | "settle" | "transfer"; symbol: string | null; at: number }[] = [];
+/** Withdrawals by request id: the first body, and the record answered for it. */
+const transfers = new Map<string, { body: string; record: Record<string, unknown> }>();
 
 export function resetTrades() {
   quotes.clear();
   trades.clear();
   byKey.clear();
   byReservation.clear();
+  transfers.clear();
   tradeLog.length = 0;
 }
 
@@ -178,6 +181,28 @@ export function tradeRoutes(): Route[] {
           r.live.trade({ symbol: built.symbol, side: "buy", sui: built.sui, actor: VIEWER.address });
         }
         return json({ digest: built.trade.digest, effects: { status: "success" } });
+      },
+    },
+    // A withdrawal, as the backend records it: 201 pending (submitted with a digest); the same body with a digest
+    // settles it confirmed (200); another body for the same id is 409 transfer_conflict.
+    {
+      method: "PUT", path: "/api/social/me/transfers/:request_id", async handle(r) {
+        if (!sessionOf(r)) return unauthorized();
+        const parsed = socialTransferRequestSchema.safeParse(await r.request.json().catch(() => null));
+        if (!parsed.success) return json({ error: { code: "invalid_request", message: "body" } }, 400);
+        const { coin_type, amount, recipient, digest } = parsed.data;
+        const transfer = { coin_type, amount, recipient };
+        const id = r.params.request_id!;
+        const body = JSON.stringify(transfer);
+        tradeLog.push({ kind: "transfer", symbol: null, at: Date.now() });
+        const seen = transfers.get(id);
+        if (seen && seen.body !== body) return json({ error: { code: "transfer_conflict" }, transfer: seen.record }, 409);
+        const record = digest
+          ? { ...(seen?.record ?? {}), status: "confirmed", digest, settled_at_ms: Date.now() }
+          : seen?.record ?? { status: "pending", digest: null, settled_at_ms: null };
+        const full = checked(socialTransferSchema, { request_id: id, ...transfer, fee: "sponsored", failure: null, created_at_ms: Date.now(), ...seen?.record, ...record });
+        transfers.set(id, { body, record: full });
+        return json(full, seen ? 200 : 201);
       },
     },
     {

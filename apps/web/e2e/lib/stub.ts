@@ -30,7 +30,7 @@ export const stub = {
   /** Backend requests the app made through its relay since the last reset ("GET /api/social/me", ...). */
   log: () => call<{ requests: string[] }>("log").then((r) => r.requests),
   /** The trade routes' calls since the last reset, oldest first: quote, create, execute (signed bytes received), settle. */
-  trades: () => call<{ trades: { kind: "quote" | "create" | "execute" | "settle"; symbol: string | null; at: number }[] }>("trades").then((r) => r.trades),
+  trades: () => call<{ trades: { kind: "quote" | "create" | "execute" | "settle" | "transfer"; symbol: string | null; at: number }[] }>("trades").then((r) => r.trades),
   /** The viewer's portfolio and wallet holdings empty (true) or the seed holdings (false; reset restores them). */
   portfolioEmpty: (empty: boolean) => call<{ empty: boolean }>("portfolio", { empty }),
 };
