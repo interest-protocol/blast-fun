@@ -21,3 +21,5 @@
 .railPage { display: flex; height: 900px; will-change: transform; }
 /* The dock at the foot of the board's page, with room above it for its popovers. */
 .dockPage { display: flex; flex-direction: column; width: 1364px; height: 100vh; min-height: 80px; will-change: transform; }
+/* The board's Trending panel at 1440: 1084px, the table's container; its header sticks 64px down, under the app bar. */
+.table { width: 1084px; margin: 64px 16px 8px; will-change: transform; }

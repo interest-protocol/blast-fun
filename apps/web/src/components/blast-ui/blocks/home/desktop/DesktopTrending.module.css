@@ -1,0 +1,114 @@
+/*
+ * Glue for DesktopTrending. kit.css owns the table; this file only covers what no read carries.
+ *
+ * `.noLiq`: no read carries liquidity, so the table leaves the column out. At full width the
+ * kit's template still reserves it; this drops it the way kit.css does under 1040 px.
+ */
+@container (min-width: 1041px) {
+  .noLiq.noLiq.noLiq {
+    --tr: 40px minmax(0, 1fr) 96px 68px 68px 80px 84px 84px 72px 84px;
+  }
+}
+
+/* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */
+.buys[data-buys="0"] { width: 0%; }
+.buys[data-buys="1"] { width: 1%; }
+.buys[data-buys="2"] { width: 2%; }
+.buys[data-buys="3"] { width: 3%; }
+.buys[data-buys="4"] { width: 4%; }
+.buys[data-buys="5"] { width: 5%; }
+.buys[data-buys="6"] { width: 6%; }
+.buys[data-buys="7"] { width: 7%; }
+.buys[data-buys="8"] { width: 8%; }
+.buys[data-buys="9"] { width: 9%; }
+.buys[data-buys="10"] { width: 10%; }
+.buys[data-buys="11"] { width: 11%; }
+.buys[data-buys="12"] { width: 12%; }
+.buys[data-buys="13"] { width: 13%; }
+.buys[data-buys="14"] { width: 14%; }
+.buys[data-buys="15"] { width: 15%; }
+.buys[data-buys="16"] { width: 16%; }
+.buys[data-buys="17"] { width: 17%; }
+.buys[data-buys="18"] { width: 18%; }
+.buys[data-buys="19"] { width: 19%; }
+.buys[data-buys="20"] { width: 20%; }
+.buys[data-buys="21"] { width: 21%; }
+.buys[data-buys="22"] { width: 22%; }
+.buys[data-buys="23"] { width: 23%; }
+.buys[data-buys="24"] { width: 24%; }
+.buys[data-buys="25"] { width: 25%; }
+.buys[data-buys="26"] { width: 26%; }
+.buys[data-buys="27"] { width: 27%; }
+.buys[data-buys="28"] { width: 28%; }
+.buys[data-buys="29"] { width: 29%; }
+.buys[data-buys="30"] { width: 30%; }
+.buys[data-buys="31"] { width: 31%; }
+.buys[data-buys="32"] { width: 32%; }
+.buys[data-buys="33"] { width: 33%; }
+.buys[data-buys="34"] { width: 34%; }
+.buys[data-buys="35"] { width: 35%; }
+.buys[data-buys="36"] { width: 36%; }
+.buys[data-buys="37"] { width: 37%; }
+.buys[data-buys="38"] { width: 38%; }
+.buys[data-buys="39"] { width: 39%; }
+.buys[data-buys="40"] { width: 40%; }
+.buys[data-buys="41"] { width: 41%; }
+.buys[data-buys="42"] { width: 42%; }
+.buys[data-buys="43"] { width: 43%; }
+.buys[data-buys="44"] { width: 44%; }
+.buys[data-buys="45"] { width: 45%; }
+.buys[data-buys="46"] { width: 46%; }
+.buys[data-buys="47"] { width: 47%; }
+.buys[data-buys="48"] { width: 48%; }
+.buys[data-buys="49"] { width: 49%; }
+.buys[data-buys="50"] { width: 50%; }
+.buys[data-buys="51"] { width: 51%; }
+.buys[data-buys="52"] { width: 52%; }
+.buys[data-buys="53"] { width: 53%; }
+.buys[data-buys="54"] { width: 54%; }
+.buys[data-buys="55"] { width: 55%; }
+.buys[data-buys="56"] { width: 56%; }
+.buys[data-buys="57"] { width: 57%; }
+.buys[data-buys="58"] { width: 58%; }
+.buys[data-buys="59"] { width: 59%; }
+.buys[data-buys="60"] { width: 60%; }
+.buys[data-buys="61"] { width: 61%; }
+.buys[data-buys="62"] { width: 62%; }
+.buys[data-buys="63"] { width: 63%; }
+.buys[data-buys="64"] { width: 64%; }
+.buys[data-buys="65"] { width: 65%; }
+.buys[data-buys="66"] { width: 66%; }
+.buys[data-buys="67"] { width: 67%; }
+.buys[data-buys="68"] { width: 68%; }
+.buys[data-buys="69"] { width: 69%; }
+.buys[data-buys="70"] { width: 70%; }
+.buys[data-buys="71"] { width: 71%; }
+.buys[data-buys="72"] { width: 72%; }
+.buys[data-buys="73"] { width: 73%; }
+.buys[data-buys="74"] { width: 74%; }
+.buys[data-buys="75"] { width: 75%; }
+.buys[data-buys="76"] { width: 76%; }
+.buys[data-buys="77"] { width: 77%; }
+.buys[data-buys="78"] { width: 78%; }
+.buys[data-buys="79"] { width: 79%; }
+.buys[data-buys="80"] { width: 80%; }
+.buys[data-buys="81"] { width: 81%; }
+.buys[data-buys="82"] { width: 82%; }
+.buys[data-buys="83"] { width: 83%; }
+.buys[data-buys="84"] { width: 84%; }
+.buys[data-buys="85"] { width: 85%; }
+.buys[data-buys="86"] { width: 86%; }
+.buys[data-buys="87"] { width: 87%; }
+.buys[data-buys="88"] { width: 88%; }
+.buys[data-buys="89"] { width: 89%; }
+.buys[data-buys="90"] { width: 90%; }
+.buys[data-buys="91"] { width: 91%; }
+.buys[data-buys="92"] { width: 92%; }
+.buys[data-buys="93"] { width: 93%; }
+.buys[data-buys="94"] { width: 94%; }
+.buys[data-buys="95"] { width: 95%; }
+.buys[data-buys="96"] { width: 96%; }
+.buys[data-buys="97"] { width: 97%; }
+.buys[data-buys="98"] { width: 98%; }
+.buys[data-buys="99"] { width: 99%; }
+.buys[data-buys="100"] { width: 100%; }
