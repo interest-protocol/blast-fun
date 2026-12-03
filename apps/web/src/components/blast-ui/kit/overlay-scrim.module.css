@@ -1,0 +1,14 @@
+/*
+ * A modal Base UI dialog hides everything outside its popup from assistive
+ * tech with `aria-hidden="true"`, its own backdrop included; kit.css reads
+ * that attribute as the scrim's closed state (`.k-scrim[aria-hidden]`). So
+ * while the dialog is open, past its first frame, the scrim keeps kit.css's
+ * open look; on close (`data-closed`) the kit's fade-out applies again.
+ */
+[data-blast-ui] .scrim[data-open]:not([data-starting-style]) {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.18s cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0s;
+}

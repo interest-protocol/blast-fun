@@ -1,0 +1,21 @@
+/*
+ * The board's sheet is `position: absolute` in the phone frame. Portalled
+ * into the Blast UI root, it needs a box the size of the viewport to sit at
+ * the bottom of (and to size `max-height: calc(100% - 64px)` against).
+ * The box itself lets presses through to the scrim under it.
+ */
+.viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.viewport > * {
+  pointer-events: auto;
+}
+
+/* The board's inline `style="flex: 0 0 auto"` on a sheet title's glyph. */
+.title > svg {
+  flex: 0 0 auto;
+}
