@@ -19,3 +19,5 @@
 .bar { width: 1364px; will-change: transform; }
 /* The rail on the board's full-height page. */
 .railPage { display: flex; height: 900px; will-change: transform; }
+/* The dock at the foot of the board's page, with room above it for its popovers. */
+.dockPage { display: flex; flex-direction: column; width: 1364px; height: 100vh; min-height: 80px; will-change: transform; }

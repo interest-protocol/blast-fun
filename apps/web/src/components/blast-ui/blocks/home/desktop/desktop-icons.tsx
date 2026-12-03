@@ -45,6 +45,16 @@ export function KeyboardIcon({ className }: IconProps) {
   );
 }
 
+/** Sound off (the dock's Sound button while muted); kit/icons.tsx has only Sound on. */
+export function SoundOffIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className}>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="m16 9 5 5M21 9l-5 5" />
+    </svg>
+  );
+}
+
 /** X (rows, cards and the dock). */
 export function XIcon({ className }: IconProps) {
   return (

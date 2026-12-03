@@ -10,6 +10,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg, SegTabs } from "../../../kit/Seg.tsx";
 import styles from "./DesktopTabs.module.css";
+import keyStyles from "./key-capture.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 /** Home's four lists. */
@@ -194,7 +195,7 @@ function TabOrder({ tabs, keys, onMove, onKeyChange, onReset, changed, open, onO
                   <span className="tb-n">{name}</span>
                   <span className="tb-k">
                     <Chip aria-describedby={`${uid}-${id}`} aria-label={edit ? `Press a key for ${name}, Escape cancels` : `${name} shortcut, ${keys[id]}. Change`}
-                      className={`tb-kb ${styles.key}`} pressed={edit} onKeyDown={capture(id)}
+                      className={`tb-kb ${keyStyles.key}`} pressed={edit} onKeyDown={capture(id)}
                       onClick={() => {
                         setEditing(edit ? null : id);
                         setError(null);
