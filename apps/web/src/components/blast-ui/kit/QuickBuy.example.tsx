@@ -1,4 +1,4 @@
-import { PhoneMoonRow, DesktopRadRow } from "./board-rows.fixture.tsx";
+import { PhoneMoonRow, DesktopRadRow } from "./example-rows.tsx";
 import type { KitExample } from "./catalog/example.ts";
 import { QuickBuy, QuickBuyDock } from "./QuickBuy.tsx";
 import styles from "./Tag.example.module.css";

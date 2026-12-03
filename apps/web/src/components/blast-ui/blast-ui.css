@@ -303,7 +303,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
   -webkit-tap-highlight-color: transparent;
 }
 :where([data-blast-ui]) a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select):focus-visible,
+/* Kit controls draw the board's own focus outline (kit.css), so this ring skips them. */
+[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select, [data-kit] *):focus-visible,
 [data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):focus-visible { outline: none; box-shadow: var(--focus); }
 /* The page's main takes focus from script (leaving Blast mode with B then Esc); it is a landmark, not a control, so it draws no ring. */
 [data-blast-ui] main[tabindex="-1"]:focus-visible { box-shadow: none; }
@@ -355,7 +356,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] [hidden]:not([hidden="until-found" i]) { display: none !important; }
 
 /* ---------- shared primitives (tokens.md §9) ---------- */
-[data-blast-ui] .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+[data-blast-ui] .num { font-variant-numeric: tabular-nums; }
+/* The board's figures use tabular-nums alone; the feature setting stays for the older screens. */
+[data-blast-ui] .num:not([data-kit] *) { font-feature-settings: "tnum" 1; }
 /* A ticker ($PIP), the one shared class: whole when it fits its line, broken anywhere only when it cannot,
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }

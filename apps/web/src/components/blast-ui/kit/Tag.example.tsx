@@ -5,6 +5,7 @@ import { BlastTag, HotTag, Tag, VerifiedMark } from "./Tag.tsx";
 /** The desktop rich row's copy-address button, as the board draws it after the ticker. */
 function CopyAddress({ name }: Readonly<{ name: string }>) {
   return (
+    // eslint-disable-next-line blast-ui/shared-controls -- the board's copy control, drawn as plain markup until the row block owns it
     <button aria-label={`Copy ${name} address`} className="lr2-cp" data-on="false" title="Copy address" type="button">
       <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
         <rect height="11" rx="2.5" width="11" x="9" y="9" />

@@ -1,5 +1,5 @@
 import type { KitExample } from "./catalog/example.ts";
-import { AUG_LINE, DesktopRclubRow, PhoneAugRow, RCLUB_LINE } from "./board-rows.fixture.tsx";
+import { AUG_LINE, DesktopRclubRow, PhoneAugRow, RCLUB_LINE } from "./example-rows.tsx";
 import { KitDefs } from "./icons-coin.tsx";
 import styles from "./Sparkline.example.module.css";
 import { Sparkline } from "./Sparkline.tsx";
