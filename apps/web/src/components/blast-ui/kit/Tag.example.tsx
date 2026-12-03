@@ -33,7 +33,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 80,
     render: () => (
-      <div className={styles.lane}>
+      <div className={`k-card m list ${styles.lane}`}>
         <a className="k-row m lr-rich" href="#rad">
           <span className="k-row-main">
             <span className="lr-l1">
@@ -52,7 +52,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.lane}>
+      <div className={`k-card list ${styles.lane}`}>
         <div className="k-row lr2">
           <span className="k-row-main">
             <span className="lr2-l1">
@@ -73,7 +73,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 80,
     render: () => (
-      <div className={styles.lane}>
+      <div className={`k-card m list ${styles.lane}`}>
         <a className="k-row m lr-rich" href="#ember">
           <span className="k-row-main">
             <span className="lr-l1">
@@ -92,7 +92,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={styles.lane}>
+      <div className={`k-card list ${styles.lane}`}>
         <div className="k-row lr2">
           <span className="k-row-main">
             <span className="lr2-l1">

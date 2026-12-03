@@ -1,7 +1,7 @@
 /*
- * The phone board's lane: a 16 px gutter (inline there) and rows inside a horizontal pager that
- * scrolls, so the browser draws their text on its own layer with greyscale smoothing. The layer
- * hint gives the example the same text rendering.
+ * The board's lane: rows on the list card (k-card list), inside a horizontal pager that scrolls,
+ * so the browser draws their text on its own layer with greyscale smoothing. The layer hint gives
+ * the example the same text rendering; the card gives the translucent HOT tag the same surface.
  */
 .lane {
   padding: 8px 16px;
