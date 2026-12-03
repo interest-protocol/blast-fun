@@ -228,9 +228,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return left;
     });
     if (outcome.kind === "failed") {
+      // The cut for earlier sales stays: this failure says nothing about them, and a newer read or an
+      // "all sold" press clears it.
       replan.current(job.key);
-      // An earlier sale cut from this read may have failed too: the next sale goes by the read alone.
-      forgetSpent(job.key);
       kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
       return;
     }
@@ -252,7 +252,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       num: true,
       action: { label: "View", href: job.href },
     }, { id: `sell:${job.key}` });
-  }, [forgetSpent, refresh, run, router, trade]);
+  }, [refresh, run, router, trade]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
