@@ -97,7 +97,8 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     saving.current = (async () => {
       launchStore.set({ dirty: false });
       const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);
-      if (launchStore.get().accountId !== current.accountId) return;
+      // An answer for another account's or another draft's page (reset or reloaded meanwhile) is stale.
+      if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
       if (answer.status === "ok") {
         // The draft changed while the save was out (default amounts filled): keep it and save it next.
         if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });

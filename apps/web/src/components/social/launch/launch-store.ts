@@ -266,15 +266,16 @@ export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<st
 
 /**
  * The default amounts for this draft's coin are on their way: both are still
- * empty and the price read has not settled (a failed read ends the wait).
+ * empty, the coin is admitted (a delisted coin gets no price read) and the
+ * read has not settled (a failed read ends the wait).
  */
-export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft">): boolean {
-  const { amountsFor, draft } = current;
-  return amountsFor === draft.quote_type && draft.virtual_quote === 0 && draft.graduation_target === 0;
+export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">): boolean {
+  const { amountsFor, draft, rules } = current;
+  return amountsFor === draft.quote_type && !!rules?.quotes.includes(amountsFor) && draft.virtual_quote === 0 && draft.graduation_target === 0;
 }
 
 /** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
-export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
+export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
   return amountsPending(current) ? issues.filter((issue) => !DEFAULT_PATHS.includes(issue.path)) : issues;
 }
 
@@ -282,7 +283,7 @@ export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft">
  * The error a field shows: after it was left once, or after Review was
  * pressed; never for an amount whose default is on its way.
  */
-export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft">, issues: readonly LaunchIssue[], path: string): string {
+export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[], path: string): string {
   const issue = visibleIssues(current, issues).find((one) => one.path === path);
   return issue && (current.reviewed || current.touched.has(path)) ? issue.message : "";
 }

@@ -103,7 +103,7 @@ function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState
  * page mounts this once per wait, so each wait's read starts pending, even for
  * a price this page had before.
  */
-function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft">; quoteType: string }>) {
+function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft" | "rules">; quoteType: string }>) {
   const empty = amountsPending(state);
   const quote = useQuoteUsdState(empty ? quoteType : null, { marketRate: true });
   useEffect(() => {

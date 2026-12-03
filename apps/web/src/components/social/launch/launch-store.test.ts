@@ -121,6 +121,8 @@ test("amount errors stay hidden while their defaults are on the way", () => {
   launchStore.reset(fresh({ reviewed: true }));
   const issues = issuesOf(launchStore.get());
   assert.equal(shownIssue(launchStore.get(), issues, "graduation_target"), "");
+  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [CREATE_HASHI_BTC_QUOTE_TYPE] } };
+  assert.notEqual(shownIssue(delisted, issues, "graduation_target"), "", "a delisted coin gets no defaults, so its errors show");
   launchStore.set({ amountsFor: null });
   assert.notEqual(shownIssue(launchStore.get(), issues, "graduation_target"), "");
 });
