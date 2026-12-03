@@ -31,6 +31,8 @@ export type SellJob = Readonly<{
   atoms: bigint;
   amount: string;
   slippageBps: number;
+  /** The balance read the sale was cut from (`Spent`). */
+  from: string;
 }>;
 
 /**

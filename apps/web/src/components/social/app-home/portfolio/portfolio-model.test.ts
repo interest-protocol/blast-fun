@@ -14,6 +14,8 @@ import {
   NO_TICKS,
   sellAtoms,
   sellCopy,
+  spend,
+  unsold,
 } from "./portfolio-model.ts";
 
 const key = (type: string) => type;
@@ -54,6 +56,16 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   // No price: the read's figures, untouched.
   assert.equal(liveCoin(COIN, undefined), COIN);
   assert.equal(liveSummary(READY, PORTFOLIO, new Map(), key), READY);
+});
+
+test("a sale right after another is cut from what is left until the balance read moves", () => {
+  const first = spend(undefined, "1000", 500n);
+  assert.equal(unsold("1000", first), "500");
+  const second = spend(first, "1000", 250n);
+  assert.equal(unsold("1000", second), "250");
+  assert.equal(unsold("1000", spend(second, "1000", 900n)), "0");
+  // The read caught up: it is the truth again.
+  assert.equal(unsold("250", second), "250");
 });
 
 test("a preset sells its share in atoms, and 100% is the whole balance exactly", () => {

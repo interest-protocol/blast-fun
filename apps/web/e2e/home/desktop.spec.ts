@@ -137,6 +137,35 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).waitFor();
 });
 
+test("desktop: rebinding a key to Search's skips the field; Search on a letter works; Escape gives the keys back", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  const field = page.getByRole("combobox", { name: "Search coins, people and posts" });
+  const pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+
+  // Swap takes "/": the press rebinds, it does not jump to the field. Search gets Swap's S.
+  await pop.getByRole("button", { name: "Swap hotkey, S. Change" }).click();
+  await page.keyboard.press("/");
+  await pop.getByRole("button", { name: "Search hotkey, S. Change" }).waitFor();
+  assert.equal(await field.evaluate((el) => el === document.activeElement), false, "the field stays out of the rebind");
+  assert.equal(await field.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Escape");
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+
+  // A plain "s" (not Shift+S) jumps to the field.
+  await page.locator("body").press("s");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
+  assert.equal(await field.getAttribute("aria-expanded"), "true");
+
+  // Escape closes it and hands focus back: Home's keys work at once.
+  await page.keyboard.press("Escape");
+  assert.equal(await field.evaluate((el) => el === document.activeElement), false, "focus left the field");
+  await page.keyboard.press("w");
+  await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
+  assert.equal(await field.inputValue(), "", "the w was not typed into the field");
+});
+
 test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes: Request[] = [];

@@ -114,6 +114,16 @@ export type BridgeRow = Readonly<{
 }>;
 
 /**
+ * Where a refunded bridge's money went. Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the
+ * recipient, not the coin sent; a Blink order refunds the sent coin to the sending wallet.
+ */
+export function refundPlace(row: Pick<BridgeRow, "chain" | "outbound" | "refundOnSui">): string {
+  const chain = row.chain ? CHAINS[row.chain].label : "another chain";
+  if (row.outbound) return `as USDC on ${chain}`;
+  return row.refundOnSui ? "as USDC to Blast" : "to your wallet";
+}
+
+/**
  * Everything the card asks of Mayan, the source chain RPCs and the wallets.
  * `mayan-sdk.ts` implements it with the Mayan SDK; tests pass a fake.
  */

@@ -117,7 +117,7 @@ export type BridgeFormStep = Readonly<{
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   cancel: boolean;
   /** The rate and, when open, its rows. */
-  details: Readonly<{ rate: string; open: boolean; minimum: string; fee: string; slippage: string; refund: string }> | null;
+  details: Readonly<{ rate: string; open: boolean; minimum: string; fee: string; slippage: string; /** Where the money goes if it fails; null when the route states none. */ refund: string | null }> | null;
   recent: readonly BridgeRecentRow[];
 }>;
 
@@ -315,7 +315,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
               <div><dt>At least</dt><dd className="num">{details.minimum}</dd></div>
               <div><dt>Fee</dt><dd className="num">{details.fee}</dd></div>
               <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-              <div><dt>If it fails</dt><dd>{details.refund}</dd></div>
+              {details.refund ? <div><dt>If it fails</dt><dd>{details.refund}</dd></div> : null}
             </dl>
           ) : null}
         </>

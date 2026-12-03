@@ -67,6 +67,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   const input: StatusInputs = {
     hash: "h", chain: "base", outbound: false, sent: "100 USDC", state: "pending", got: null, seenOnSource: true,
     startedAt: 0, arrivedAt: null, etaSeconds: 40, fee: "0.20 USDC", estimate: "99.8 USDC", href: "https://explorer.mayan.finance/tx/h", now: 10_000,
+    refundedTo: "as USDC to Blast",
   };
   const moving = statusStep(input);
   assert.equal(moving.state, "move");
@@ -81,6 +82,8 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   const refunded = statusStep({ ...input, state: "refunded" });
   assert.equal(refunded.title, "Refunded");
   assert.equal(refunded.receipt, null);
+  // An MCTP refund pays USDC, not the 100 USDC or ETH sent: the line names where it went, not the sent amount.
+  assert.equal(refunded.sub, "Back as USDC to Blast");
 });
 
 test("the form shows the quote, route and USD only where the quote states them", () => {

@@ -10,7 +10,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
-import { explorerLink, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
+import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferProgress.tsx";
@@ -144,10 +144,8 @@ export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row:
       announceBridgeArrival(queryClient, onArrived, row, toAmount);
     }
   }, [age, onArrived, queryClient, row, state, toAmount]);
-  const chain = row.chain ? CHAINS[row.chain].label : "another chain";
-  // Mayan's docs: an MCTP or Fast MCTP refund pays USDC to the recipient, not the coin sent.
   // Each status is short enough for one line on a phone; the title above already names the chain.
-  const refundedTo = row.outbound ? `as USDC on ${chain}` : row.refundOnSui ? "as USDC to Blast" : "to your wallet";
+  const refundedTo = refundPlace(row);
   return { age, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
 }
 

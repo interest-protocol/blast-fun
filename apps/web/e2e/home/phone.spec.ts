@@ -99,6 +99,17 @@ test("phone: the tab bar's Launch opens the launch page", async (t) => {
   await Promise.all([home.page.waitForURL(/\/launch$/, { timeout: 60_000 }), launch.click()]);
 });
 
+test("phone: a tab picked from the keyboard keeps focus on the tabs row", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const page = home.page;
+  await page.getByRole("tab", { name: /^Trending/ }).focus();
+  await page.keyboard.press("Enter");
+  const trending = page.getByRole("tab", { name: /^Trending/ }).and(page.locator('[aria-selected="true"]'));
+  await trending.waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab");
+  assert.equal(await trending.evaluate((el) => el === document.activeElement), true, "focus is on the tab just picked");
+});
+
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const asked = await answerTrending(home.page);

@@ -39,9 +39,10 @@ export type HomeSearchInput = Readonly<{
  * shared query cache, ten seconds of memory, the fetch aborted when the last reader leaves) and
  * its debounce. Only what the topic shows is read: People and All read `/api/social/search`,
  * Coins and All with a term read `/api/social/trades/coins`; Posts reads nothing new (the Home
- * feed already in the cache). The last answer stays on screen while the next is read.
+ * feed already in the cache). The last answer stays on screen while the next is read; `settled` is
+ * false until the answer for the current term is in.
  */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; loading: boolean; typed: boolean }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; loading: boolean; typed: boolean; settled: boolean }> {
   const queries = useAppQueryClient();
   const client = useMemo(() => createSearchClient(undefined, undefined, queries), [queries]);
   const viewer = useSocialViewer();
@@ -102,5 +103,5 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     posts: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
   });
   const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
-  return { groups, loading: waiting && groups.length === 0, typed: term !== "" };
+  return { groups, loading: waiting && groups.length === 0, typed: term !== "", settled };
 }

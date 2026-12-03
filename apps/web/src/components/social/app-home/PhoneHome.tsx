@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -21,7 +21,7 @@ import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneL
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
-import { PhoneTabs, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
+import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -185,6 +185,12 @@ type ScreenProps = Readonly<{
   portfolio: PortfolioSummaryState;
 }>;
 
+/**
+ * A tab press that had keyboard or screen-reader focus on the tabs row. Each tab mounts its own screen, so
+ * the pressed tab unmounts: the next screen puts focus back on its selected tab. (Only one phone Home lives.)
+ */
+let tabFocusMoves = false;
+
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
 function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, portfolio }: ScreenProps) {
   const viewer = useSocialViewer();
@@ -198,6 +204,16 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState(false);
   const [stuck, stuckAt] = useStuck();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!tabFocusMoves) return;
+    tabFocusMoves = false;
+    section.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }, []);
+  const openTab = (tab: PhoneHomeTab) => {
+    tabFocusMoves = section.current?.contains(document.activeElement) ?? false;
+    home.openTab(tab);
+  };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
   const want = payAtoms(home.quick.amount, home.quick.pay);
   const held = balances?.[home.quick.pay];
@@ -209,10 +225,10 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
       wallet={viewer.signedIn || viewer.sessionPending ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
     {ticker}
-    <section className={styles.section}>
+    <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
-        filter={filter} onFilter={onFilter} onTab={home.openTab} onView={home.setView} stuck={stuck}
+        filter={filter} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
         tab={home.tab} tabs={HOME_TABS} view={home.tab === "launches" ? home.view : null}
       />
       {children}

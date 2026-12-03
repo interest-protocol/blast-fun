@@ -46,9 +46,12 @@ import {
   sellAtoms,
   sellCopy,
   sellOut,
+  spend,
+  unsold,
   walletBalances,
   type LivePrices,
   type SellPlan,
+  type Spent,
   type Ticks,
 } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
@@ -128,6 +131,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [selling, setSelling] = useState<Selling | null>(null);
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  // A second sale right after one lands is cut from what is left, not the read from before the first.
+  const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -200,6 +205,12 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return left;
     });
     if (outcome.kind === "failed") {
+      // The coin may have moved off its curve since the plan was read: the next press reads it again.
+      setPlans((current) => {
+        const left = new Map(current);
+        left.delete(job.key);
+        return left;
+      });
       kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
       return;
     }
@@ -210,6 +221,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
       return;
     }
+    setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (outcome.toasted) return;
     kitToast({
@@ -225,11 +237,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const onSellGo = (key: string) => {
     const coin = held(key);
-    const plan = plans.get(key);
+    // The live board says how a coin it lists trades now (it may have graduated since the plan was read).
+    const row = coin ? boardCoin(board?.board, coin.coin_type, coinKey) : null;
+    const plan = row ? boardPlan(row, nowMs, coinKey) : plans.get(key);
     const pct = selling?.key === key ? selling.pct : null;
     if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
     if (plan.route === "sheet") return openSheet(coin, "sell");
-    const atoms = sellAtoms(coin.balance, pct);
+    const from = coin.balance;
+    const atoms = sellAtoms(unsold(from, spent.get(key)), pct);
     if (atoms <= 0n) return;
     next.current += 1;
     const job: SellJob = {
@@ -241,6 +256,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       atoms,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: home.quick.slippageBps,
+      from,
     };
     setBusy((current) => new Set(current).add(key));
     setJobs((current) => [...current, job]);
