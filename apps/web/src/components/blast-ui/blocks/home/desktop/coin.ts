@@ -31,6 +31,12 @@ export type DesktopCoin = Readonly<{
   tick?: number;
 }>;
 
+/**
+ * A press on a coin's ⚡. A plain press is the one-tap quick buy (the screen opens the amount when it
+ * is unset or short, as the board does); with Shift (click or Enter) `dialog` is true: the buy dialog.
+ */
+export type QuickBuyPress = (coin: DesktopCoin, dialog: boolean) => void;
+
 /** The footer's one quick-buy amount, which every bolt on the screen buys. */
 export type QuickBuySetting = Readonly<{
   /** The amount as typed, e.g. "2"; null before one is set. */

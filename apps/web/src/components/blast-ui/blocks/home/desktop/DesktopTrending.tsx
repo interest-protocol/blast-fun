@@ -10,7 +10,7 @@ import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { quickBuyLabel, type DesktopCoin, type QuickBuySetting } from "./coin.ts";
+import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopTrending.module.css";
 
 /** A column the table sorts by. */
@@ -57,7 +57,7 @@ export type DesktopTrendingProps = Readonly<{
   rows: readonly DesktopTrendingRow[];
   sort: Readonly<{ key: TrendingColumn; asc: boolean }> | null;
   onSort: (key: TrendingColumn) => void;
-  onQuickBuy: (coin: DesktopCoin) => void;
+  onQuickBuy: QuickBuyPress;
 }>;
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
@@ -112,7 +112,7 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: (coin: DesktopCoin) => void }>) {
+function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
   const tick = coin.tick ?? 0;
   return (
@@ -139,9 +139,7 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
           <QuickBuyDock place="table">
             <QuickBuy amount={quickBuy.amount ?? ""} busy={row.busy ?? false} coin={quickBuy.amount ? quickBuy.coin : undefined}
               disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-              onClick={() => {
-                if (quickBuy.amount && quickBuy.enough && !row.busy) onQuickBuy(coin);
-              }} />
+              onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
           </QuickBuyDock>
         ) : null}
       </span>

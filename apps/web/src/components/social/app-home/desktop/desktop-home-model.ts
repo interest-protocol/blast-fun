@@ -4,9 +4,11 @@
  * dock and its sheet show, and the header's latest buy.
  */
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import type { DesktopRangeValues } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
@@ -16,7 +18,12 @@ import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/ho
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
-import type { LaneChoice } from "../app-home-model";
+import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
+import { priceText } from "../../coins/coin-model";
+import type { Board } from "../app-home-live";
+import type { LaneChoice, LiveFigures } from "../app-home-model";
+import { homeCoinView, type HomeCoinView } from "../home-coin-view";
+import type { SwapMarket } from "../swap";
 
 /**
  * The lane filters Home cannot apply yet: the Home read carries no dev share, no hour's volume and no
@@ -271,4 +278,25 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     href: buy.coin.href,
     big: buy.big,
   };
+}
+
+/**
+ * The board's rows, each as Home's coin view (the search panel's coins) and as the Swap dialog's market
+ * (its picker's Trending and the bought coin's price line), with the figures the lanes show.
+ */
+export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) => LiveFigures, nowMs: number): Readonly<{ views: readonly HomeCoinView[]; markets: readonly SwapMarket[] }> {
+  const views: HomeCoinView[] = [];
+  const markets: SwapMarket[] = [];
+  if (!board) return { views, markets };
+  for (const column of APP_HOME_COLUMNS) {
+    for (const row of board[column]) {
+      const view = homeCoinView(row, figuresOf(row), { column, hot: false, nowMs });
+      views.push(view);
+      const home = row as unknown as HomeCoin;
+      const coin: SocialTradeCoin = tradeCoinOf(home, homeBuyRoute(home, nowMs) ?? "swap");
+      const price = view.priceUsd === null ? null : Number(view.priceUsd);
+      markets.push({ coin, marketCap: view.marketCap, price: price !== null && price > 0 ? priceText(price) : null, change: view.change, verified: view.verified });
+    }
+  }
+  return { views, markets };
 }

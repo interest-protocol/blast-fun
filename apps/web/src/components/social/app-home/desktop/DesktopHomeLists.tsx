@@ -34,7 +34,7 @@ import { useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-
 import type { HomeController } from "../use-home-controller";
 import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TabFilter, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
-import { useRowFigures } from "./use-desktop-rows";
+import { useRowFigures } from "../use-home-rows";
 import styles from "./DesktopHome.module.css";
 
 /** An empty lane's one line: where its coins come from (the phone's words). */
@@ -63,13 +63,13 @@ function ShowMore({ more, busy = false, onMore }: Readonly<{ more: boolean; busy
   return more ? <MoreButton busy={busy} label="Show more" onClick={onMore} /> : null;
 }
 
-/** What every list needs to draw a coin and buy it in one tap. */
+/** What every list needs to draw a coin and buy it: one tap, or the buy dialog (`dialog`, Shift on the ⚡). */
 export type DesktopListContext = Readonly<{
   home: HomeController;
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  tap: (buy: RowBuy, coin: DesktopCoin) => void;
+  tap: (buy: RowBuy, coin: DesktopCoin, dialog: boolean) => void;
 }>;
 
 type CoinContext = DesktopListContext & Readonly<{
@@ -89,7 +89,7 @@ function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, b
     busy: home.buys.busy.has(homeCoinKey(row)),
     coin,
     quickBuy: buy?.pill ?? null,
-    onQuickBuy: (picked: DesktopCoin) => { if (buy) tap(buy, picked); },
+    onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy) tap(buy, picked, dialog); },
   };
   return view === "grid"
     ? <DesktopCoinCard key={coin.key} {...shared} />
@@ -258,7 +258,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
     });
     return <DesktopTrending chartLabel="24h" label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} other={other} rows={tableRows}
       sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
-      onQuickBuy={(coin) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin); }}
+      onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => setPicked({ order: sort, sort: nextTableSort(tableSort, key) })} />;
   };
   return <div aria-label="Trending" className="tr" role="tabpanel">

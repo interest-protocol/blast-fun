@@ -11,7 +11,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
-import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -26,7 +26,7 @@ export type DesktopCoinRowProps = Readonly<{
   quickBuy: QuickBuySetting | null;
   /** This row's buy is on its way. */
   busy?: boolean;
-  onQuickBuy: (coin: DesktopCoin) => void;
+  onQuickBuy: QuickBuyPress;
   /** The latest trade on this coin; a new `id` pops its bubble once and shakes the row on a buy. */
   pop?: TradePop | null;
   /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
@@ -61,9 +61,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, busy = false, onQuickBuy,
         <QuickBuyDock place="row">
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-            onClick={() => {
-              if (quickBuy.amount && quickBuy.enough && !busy) onQuickBuy(coin);
-            }} />
+            onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
         </QuickBuyDock>
       ) : null}
     </div>

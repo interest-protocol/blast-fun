@@ -9,7 +9,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileFace } from "../../../kit/Tile.tsx";
-import { quickBuyLabel, type DesktopCoin, type QuickBuySetting } from "./coin.ts";
+import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 
 export type DesktopCoinCardProps = Readonly<{
@@ -18,7 +18,7 @@ export type DesktopCoinCardProps = Readonly<{
   quickBuy: QuickBuySetting | null;
   /** This card's buy is on its way. */
   busy?: boolean;
-  onQuickBuy: (coin: DesktopCoin) => void;
+  onQuickBuy: QuickBuyPress;
 }>;
 
 /** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
@@ -73,9 +73,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy }: De
         <div className="gc-qb">
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-            onClick={() => {
-              if (quickBuy.amount && quickBuy.enough && !busy) onQuickBuy(coin);
-            }} />
+            onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
         </div>
       ) : null}
     </div>

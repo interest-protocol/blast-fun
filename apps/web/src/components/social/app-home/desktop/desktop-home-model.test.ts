@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
+import { liveFigures } from "../app-home-model.ts";
 import {
+  boardCoins,
   capNumber,
   capText,
   desktopBuyOf,
@@ -176,4 +179,26 @@ test("a Trending header sorts highest first, then lowest first, then the read's 
   assert.deepEqual(sortByFigure(rows, first, figure).map((row) => row.v), [5, 2, 1, null]);
   assert.deepEqual(sortByFigure(rows, { key: "mc", asc: true }, figure).map((row) => row.v), [1, 2, 5, null]);
   assert.equal(sortByFigure(rows, null, figure), rows);
+});
+
+test("board coins: every lane's row as a search view and a swap market; a curve coin carries its launch", () => {
+  const now = 1_800_000_000_000;
+  const row = (key: string, over: Record<string, unknown>) => ({
+    presale_id: null, launch_id: null, coin_type: `0x${key}::c::C`, symbol: key.toUpperCase(), name: `${key} coin`, decimals: 9, icon_url: null,
+    market_cap_usd: "20000.00", volume_usd: "0.00", holders: 20, holders_as_of_ms: now, progress_bps: 5_000, known_deployer: false,
+    launched_ms: now - 120_000, last_trade_ms: now, price_usd: "0.00002", price_as_of_ms: now, change_24h_bps: 180, spark: [],
+    verified_team: true, links: { x: null, website: null, telegram: null }, live_inputs: { circulating_supply: "1000000000000000000" },
+    lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null, quote: { symbol: "SUI", type: "0x2::sui::SUI" },
+    ...over,
+  }) as unknown as AppHomeCoin;
+  const curve = row("a", { launch_id: "0xlaunch" });
+  const done = row("b", { lifecycle: "migrated", curve: null });
+  const { views, markets } = boardCoins({ new: [curve], graduating: [], graduated: [done] }, liveFigures, now);
+  assert.deepEqual(views.map((view) => [view.symbol, view.kind]), [["A", "bonding"], ["B", "graduated"]]);
+  assert.equal(markets[0]?.coin.launch_id, "0xlaunch", "the dialog routes a curve coin to its curve");
+  assert.equal(markets[1]?.coin.launch_id, undefined);
+  assert.deepEqual(markets[0]?.change, { text: "+1.8%", dir: "up" });
+  assert.equal(markets[0]?.marketCap, views[0]?.marketCap);
+  assert.equal(markets[0]?.verified, true);
+  assert.deepEqual(boardCoins(null, liveFigures, now), { views: [], markets: [] });
 });

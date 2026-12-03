@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { PortfolioSellPct, PortfolioSellView } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
@@ -72,6 +73,8 @@ export type PortfolioInput = Readonly<{
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   funds: PortfolioFunds;
+  /** The screen's own trade on a coin (the desktop Swap dialog); without it, the shell's trade sheet. */
+  trade?: (side: "buy" | "sell", coin: SocialTradeCoin) => void;
 }>;
 
 export type Portfolio = Readonly<{
@@ -96,7 +99,7 @@ type Selling = Readonly<{ key: string; pct: PortfolioSellPct | null }>;
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
  */
 export function usePortfolio(input: PortfolioInput): Portfolio {
-  const { home, tap, board, balances, trading, nowMs, funds } = input;
+  const { home, tap, board, balances, trading, nowMs, funds, trade } = input;
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -165,6 +168,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   /** The V1 trade sheet on this coin, or its page. */
   const openSheet = (coin: PortfolioCoin, side: "buy" | "sell") => {
     const tradeCoin = heldTradeCoin(coin);
+    if (tradeCoin && trade) return trade(side, tradeCoin);
     if (!tradeCoin || !run("openTrade", encodeTradeAction({ side, coin: tradeCoin }))) router.push(coinPagePath(coin.coin_type));
   };
 
@@ -202,6 +206,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setSelling((current) => current?.key === job.key ? null : current);
     if (outcome.kind === "fallback") {
       const tradeCoin = { coin_type: job.coin.coin_type, symbol: job.coin.symbol, name: job.coin.symbol, decimals: job.coin.decimals, icon_url: job.coin.icon_url, usd_price: null, presale_id: null };
+      if (trade) return trade("sell", tradeCoin);
       if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
       return;
     }
@@ -214,7 +219,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       num: true,
       action: { label: "View", href: job.href },
     }, { id: `sell:${job.key}` });
-  }, [refresh, run, router]);
+  }, [refresh, run, router, trade]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
