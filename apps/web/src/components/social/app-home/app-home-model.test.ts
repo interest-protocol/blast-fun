@@ -34,6 +34,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 100,
     live_inputs: { circulating_supply: "1000000000000000000" },
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
 

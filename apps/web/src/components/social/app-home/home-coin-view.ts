@@ -53,6 +53,20 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
 }
 
 /**
+ * Whether the coin traded in the window at all.
+ *
+ * The server quotes the move in dollars: today's dollar price against the dollar price a day ago.
+ * A curve that nobody traded still has two different dollar prices, because SUI moved between
+ * them, so eight untraded coins all read exactly −3.2% — SUI's day, printed as theirs. A move
+ * nobody made is not a move, so a coin with no trade in the window shows no percentage and says
+ * why ("No trades in the last 24 hours"). The read counts the window's trades on every row; live
+ * volume covers the seconds between the first trade and the next read.
+ */
+function tradedIn(row: AppHomeCoin, figures: Pick<LiveFigures, "volumeUsd">): boolean {
+  return row.activity.events > 0 || Number(figures.volumeUsd ?? 0) > 0;
+}
+
+/**
  * The market cap shown. A bonding coin whose read has no cap yet but has a price takes price ×
  * live supply, the same product the server uses, so every bonding coin shows one once priced.
  */
@@ -95,7 +109,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     progress: column === "graduated" ? null : Math.max(0, Math.min(100, (figures.progressBps ?? 0) / 100)),
     priceUsd: figures.priceUsd,
     marketCap: shownCap === "—" ? null : shownCap,
-    change: changeView(figures.changeBps),
+    change: tradedIn(row, figures) ? changeView(figures.changeBps) : null,
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     young: row.launched_ms !== null && nowMs - row.launched_ms < CHANGE_WINDOW_MS,
     links: {

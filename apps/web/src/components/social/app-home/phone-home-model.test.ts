@@ -14,6 +14,8 @@ function coin(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
     lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null,
     quote: { symbol: "SUI", type: "0x2::sui::SUI" }, price_usd: "0.00002",
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
 

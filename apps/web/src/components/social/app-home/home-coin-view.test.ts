@@ -16,6 +16,9 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 180, spark: [], verified_team: false,
     links: { x: "https://x.com/a", website: null, telegram: "https://t.me/a" },
     live_inputs: { circulating_supply: "1000000000000000000" },
+    // The window's own counts. A row that traded is the ordinary case; `events: 0` is the coin
+    // whose dollar price only moved because SUI did.
+    activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 3, events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0, bought: [], sold: [] },
     ...over,
   } as unknown as AppHomeCoin;
 }
@@ -36,6 +39,17 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat" }, "zero is neutral");
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
+});
+
+test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
+  const still = (over: Record<string, unknown> = {}) => coin("c", { activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [] }, ...over });
+  const quiet = still();
+  assert.equal(homeCoinView(quiet, liveFigures(quiet), { column: "new", hot: false, nowMs: NOW }).change, null,
+    "the server quotes the move in dollars, so an untraded curve reads as SUI's day, not its own");
+  // A trade since the read: live volume says so before the next board read does.
+  const traded = still();
+  const live = { ...liveFigures(traded), volumeUsd: "120.00" };
+  assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
 });
 
 test("filters: each lane applies only its own chips on the shown figures; Any keeps every row", () => {
