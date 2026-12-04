@@ -21,12 +21,12 @@ import { ESLint } from 'eslint';
 
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { mentions, ruleControls, SOURCE, SOURCE_EXTENSIONS } from './eslint/directives.mjs';
+import { mentions, ruleControls, SOURCE } from './eslint/directives.mjs';
 import { PLUGIN_SOURCES } from './eslint/non-web.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,7 +35,8 @@ const tracked = (...paths) =>
     .split('\n')
     .filter(Boolean);
 
-const files = tracked('apps', 'packages', 'scripts').filter((file) => SOURCE.test(file));
+const everything = tracked('apps', 'packages', 'scripts');
+const files = everything.filter((file) => SOURCE.test(file));
 const absolute = (file) => join(ROOT, file);
 
 // Built from PLUGIN_SOURCES so a third plugin joins this scope with the rest, rather
@@ -52,10 +53,10 @@ const enabled = (severity) => {
  * our rules runs, and the config is the only thing that knows where that is — so this
  * tracks a config change on its own instead of drifting from one.
  */
-async function inOurScope() {
-  const eslint = new ESLint();
+async function inOurScope(list = files) {
+  const eslint = new ESLint({ cwd: ROOT });
   const scope = [];
-  for (const file of files) {
+  for (const file of list) {
     const config = await eslint.calculateConfigForFile(file);
     const rules = config?.rules ?? {};
     if (Object.keys(rules).some((rule) => OURS.test(rule) && enabled(rules[rule]))) {
@@ -112,10 +113,18 @@ test('no file our rules run on carries a disable that names no rule', async () =
 // actually be reading these files, not declining them for want of a `files` pattern.
 test('the scan reads the tree, so it cannot pass by reading nothing', async () => {
   assert.ok(files.length > 2000, `only ${files.length} files scanned`);
-  const extensions = new Set(files.map((file) => file.slice(file.lastIndexOf('.') + 1)));
-  const unmatched = [...extensions].filter((extension) => !SOURCE_EXTENSIONS.includes(extension));
-  assert.deepEqual(unmatched, [],
-    `ESLint is given no pattern for ${unmatched.join(', ')}, so those files are not read`);
+  // Asked of the whole tree, and not of `files`. `files` is already filtered by SOURCE,
+  // so asking it which extensions it holds can only ever answer "the ones in
+  // SOURCE_EXTENSIONS" — a tautology, which a review caught: setting SOURCE_EXTENSIONS to
+  // `['ts', 'tsx']` left every `.mjs`, `.cjs`, `.js` and `.jsx` file unread and the
+  // assertion still passed. The property that matters is not which extensions the list
+  // holds; it is that the scan reads every file one of our rules RUNS on, which only the
+  // real configuration knows. Dropping an extension our rules are enabled on now fails
+  // here, and `SOURCE_EXTENSIONS` is where the fix goes.
+  const unread = await inOurScope(everything.filter((file) => !SOURCE.test(file)));
+  assert.deepEqual(unread, [],
+    `our rules run on ${unread.join(', ')}, which this scan does not read. Add the`
+    + ' extension to SOURCE_EXTENSIONS.');
 
   let seen = 0;
   for (const file of files) {
@@ -164,7 +173,7 @@ test('every shape a review walked past an earlier version is caught', async () =
   assert.ok(await bare(`/* ${DISABLE} -- generated */`));
   assert.ok(await bare(`/* ${DISABLE} */`));
   // JavaScript ends a line on more than LF, so these are bare too.
-  assert.ok(await bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps`));
+  assert.ok(await bare(`// ${DISABLE}-next-line\u2028react-hooks/exhaustive-deps`));
   assert.ok(await bare(`// ${DISABLE}-next-line\rreact-hooks/exhaustive-deps`));
   // A quoted rule name is still a named rule, so this is NOT bare.
   assert.ok(!await bare(`// ${DISABLE}-next-line "react-hooks/exhaustive-deps"`));
@@ -190,6 +199,51 @@ test('every shape a review walked past an earlier version is caught', async () =
   assert.ok(!mentions(plugin, plugin), 'the prefix test does not require a rule after it');
   assert.ok(mentions(`${plugin}/some-rule`, plugin), 'and ours is still ours');
   assert.ok(mentions(`no-shadow, ${plugin}/some-rule`, plugin), 'second in a list');
+});
+
+// The ground truth, asked of ESLint itself rather than of anything this repository
+// believes about ESLint. For each shape: write the file, run the REAL `eslint` over it
+// with the repository's own configuration, and see whether our rule ended up in
+// `suppressedMessages` — which is ESLint saying "this file switched that rule off". The
+// guard has to give the same answer. Five of these shapes are ones it got wrong: ESLint
+// runs a disable's rule list through `parseListConfig`, which splits on commas, strips a
+// matching quote pair and drops empty names, so `, ` and `""` and `''` and `,,` all name
+// no rule and disable everything. The guard asked `value.trim() === ''` and called each
+// of those files clean.
+test('the guard agrees with ESLint about every disable ESLint honours', async () => {
+  const path = absolute('apps/web/src/components/zz-agreement-probe.tsx');
+  const eslint = new ESLint({ cwd: ROOT });
+  const body = 'export const A = () => <p>Indexer checkpoint is behind</p>;\n';
+  const disagreed = [];
+  try {
+    // WHICH of our rules the body provokes is discovered rather than assumed. A rule that
+    // reports nothing here would make every comparison below vacuously equal — nothing
+    // suppressed, nothing to catch — and that is the shape of a check that cannot fail.
+    writeFileSync(path, body);
+    const [plain] = await eslint.lintFiles([path]);
+    const rule = plain.messages.map(({ ruleId }) => ruleId).find((id) => id && OURS.test(id));
+    assert.ok(rule, `the probe body provokes none of our rules (${
+      plain.messages.map(({ ruleId }) => ruleId).join(', ')}), so there is nothing to suppress`);
+    const plugin = rule.slice(0, rule.indexOf('/'));
+    const heads = [
+      `/* ${DISABLE} , */`, `// ${DISABLE}-next-line ,`, `// ${DISABLE}-next-line ""`,
+      `/* ${DISABLE} '' */`, `/* ${DISABLE} ,, */`, `/* ${DISABLE} */`,
+      `/* ${DISABLE} ${rule} */`, `// ${DISABLE}-next-line no-console`, '// nothing at all',
+    ];
+    for (const head of heads) {
+      const source = `${head}\n${body}`;
+      writeFileSync(path, source);
+      const [result] = await eslint.lintFiles([path]);
+      const switchedOff = result.suppressedMessages.some(({ ruleId }) => ruleId === rule);
+      const { blanket, named } = await ruleControls(path, source);
+      const caught = blanket || named.some((text) => mentions(text, plugin));
+      if (switchedOff !== caught) disagreed.push(`${head} — eslint ${switchedOff}, guard ${caught}`);
+    }
+  } finally {
+    rmSync(path, { force: true });
+  }
+  assert.deepEqual(disagreed, [],
+    `the guard and ESLint disagree about these:\n  ${disagreed.join('\n  ')}`);
 });
 
 // Every version of this that read the source had a shape that read as a comment and was
@@ -238,13 +292,46 @@ test('a directive is whatever ESLint honours in that file, not what the text loo
 
 // A file ESLint cannot read is not a file to pass over quietly: it must say which file and
 // why. A check nobody can act on is a check somebody switches off.
+test('a file ESLint has no configuration for reads as clean, and says so quickly', async () => {
+  // ESLint resolves no configuration at all for an ignored file, and runs no rule on it,
+  // so it cannot be hiding one of our findings. Reading `languageOptions` off nothing
+  // instead threw a TypeError that named no file, which is a much worse way to find out.
+  const inside = await controlsOf(
+    `// ${DISABLE}-next-line no-console\nexport const a = 1;\n`, 'apps/web/src/lib/zz-probe.ts');
+  assert.deepEqual(inside.named, ['no-console'], 'a file inside the tree reads normally');
+  assert.deepEqual(
+    await ruleControls('/zz-outside-the-repository/probe.ts', `/* ${DISABLE} */\nconst b = 2;\n`),
+    { blanket: false, named: [] },
+    'a path with no configuration is not an error, and not a directive either');
+});
+
+test('the scan gives the same answer from any directory', () => {
+  // Both of these take their base path from `cwd`, and they disagree about it by default:
+  // `new ESLint()` walks up to find the configuration file, while `new Linter()` matches
+  // `files` against `process.cwd()`. Run from `apps/web`, every absolute path handed in
+  // sat outside the Linter's base path and every file was declined — so this can only be
+  // pinned from another directory, which is why it runs in a child process.
+  const module = pathToFileURL(join(ROOT, 'scripts/eslint/directives.mjs')).href;
+  // Under `packages`, deliberately: the child runs from `apps/web`, and a path under
+  // the child's own directory would stay inside a wrongly-based Linter's reach and prove
+  // nothing. This one is outside it unless the base path is the repository root.
+  const probe = join(ROOT, 'packages/core/src/lib/zz-probe.ts');
+  const script = `import { ruleControls } from ${JSON.stringify(module)};
+const blanket = '/* ' + 'eslint-disable' + ' */\\nexport const b = 2;\\n';
+console.log(JSON.stringify(await ruleControls(${JSON.stringify(probe)}, blanket)));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '--eval', script],
+    { cwd: join(ROOT, 'apps/web'), encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), { blanket: true, named: [''] },
+    'a blanket disable has to be seen from a subdirectory too');
+});
+
 test('a file ESLint cannot read is named, and does not read as clean', async () => {
   const file = 'apps/web/src/lib/zz-probe.ts';
   await assert.rejects(
     () => controlsOf(`/* ${DISABLE}`, file),
     (error) => {
       assert.match(error.message, /zz-probe\.ts/, 'the file is not named');
-      assert.match(error.message, /could not read/);
+      assert.match(error.message, /did not read/);
       return true;
     });
   // ...and a file it can read still goes through.

@@ -198,7 +198,7 @@ export function testOnlyTarget(target) {
 // census needs. What it still cannot see is listed under WHAT IT CANNOT SEE above.
 const ESCAPE = new RegExp([
   '\\\\\\\\',
-  '\\\\u\\{([0-9a-fA-F]{1,8})\\}',
+  '\\\\u\\{([0-9a-fA-F]+)\\}',
   '\\\\u([0-9a-fA-F]{4})',
   '\\\\x([0-9a-fA-F]{2})',
   '\\\\(\\r\\n|[\\n\\r\\u2028\\u2029])',
@@ -407,6 +407,20 @@ function namesInScope(kinds, text, imported) {
   return names;
 }
 
+/** Each file with its text: the real tree, or what a probe's reader hands back. */
+const sourceTexts = (files, read) => (files ?? sourceFiles())
+  .map((file) => [file, read ? read(file) : readFileSync(join(ROOT, file), 'utf8')]);
+
+/**
+ * The identity names a file can see: the ones it imports, under whatever local name it
+ * imports them as, and the ones it has already been found to bind itself.
+ */
+function visibleIn(text, file, where, importable) {
+  const names = new Set(importedIdentities(text, importable).keys());
+  for (const [name, seen] of where) if (seen.has(file)) names.add(name);
+  return names;
+}
+
 /**
  * Every name in the tree that holds a coin type or object id, and the files that declare
  * it. The files matter because an exemption is granted to a NAME: a generic one such as
@@ -422,11 +436,16 @@ const EXPORTED = (name) => new RegExp(
 );
 
 /** Every identity name one file binds: declared, renamed in from elsewhere, or by name. */
-function namesBoundBy(text, seed) {
-  const bound = new Set(declaredIdentities(text, seed).keys());
+function namesBoundBy(text, visible, importable) {
+  const bound = new Set(declaredIdentities(text, visible).keys());
   // Only a RENAMED import counts. A plain `import { SUI_COIN_TYPE }` binds the name the
   // ledger already pins, so counting it would say every importing file declares it.
-  for (const [local, original] of importedIdentities(text, seed)) {
+  //
+  // `importable` and not `visible`: the two sets are in different alphabets. A visible
+  // name is the name THIS file uses, which for `X as y` is `y`, while this asks whether
+  // the EXPORTED name is an identity, which is `X`. Passing one set for both silently
+  // stopped renamed imports counting at all.
+  for (const [local, original] of importedIdentities(text, importable)) {
     if (local !== original) bound.add(local);
   }
   for (const line of text.split('\n')) {
@@ -438,27 +457,50 @@ function namesBoundBy(text, seed) {
 
 let census = null;
 let exported = null;
-export function identityDeclarations() {
-  if (census) return census;
-  const texts = sourceFiles().map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]);
+/**
+ * Which files bind each identity name, and which of those names another file can import.
+ *
+ * Two passes, because a name can be an identity only by way of one declared elsewhere:
+ * the first pass finds the names a value states outright, the second follows them across
+ * an alias. A third pass would chain two aliases; no file here does that.
+ *
+ * The second pass's seed is PER FILE, and is the one `violations` already uses: the
+ * identity names this file can actually see. Seeding every file with every name found
+ * anywhere made an unrelated local a declaration because some other file binds an
+ * identity under the same name — a local one at that, which nothing can import. So
+ * `const selected = symbols;` in a file that cannot see `symbols` was counted, because
+ * `route-quote.ts` has a local `symbols` keyed on coin types. A false alarm, but in a
+ * required check and on code that has nothing to do with this rule.
+ */
+function censusOf(texts) {
   const where = new Map();
   const importable = new Set();
   const note = (name, file) => where.set(name, (where.get(name) ?? new Set()).add(file));
-  // Two passes, because a name can be an identity only by way of one declared elsewhere:
-  // the first pass finds the names a value states outright, the second follows them
-  // across an alias. A third pass would chain two aliases; no file here does that.
-  let seed = new Set();
   for (let pass = 0; pass < 2; pass += 1) {
     for (const [file, text] of texts) {
-      for (const name of namesBoundBy(text, seed)) {
+      const visible = pass === 0 ? new Set() : visibleIn(text, file, where, importable);
+      for (const name of namesBoundBy(text, visible, importable)) {
         note(name, file);
         if (EXPORTED(name).test(text)) importable.add(name);
       }
     }
-    seed = new Set(where.keys());
   }
+  return { where, importable };
+}
+
+export function identityDeclarations(files, read) {
+  // `files` and `read` are a seam so the SEEDING above can be tested. It is the thing most
+  // easily got wrong here and the thing no assertion over the real tree can pin: both
+  // seeds leave this tree's own census identical, so only a probe shows which is in use.
+  // The memo and `exported` are written for the real tree only, so a probe cannot replace
+  // what every other caller sees.
+  const probe = files !== undefined;
+  if (!probe && census) return census;
+  const { where, importable } = censusOf(sourceTexts(files, read));
+  const found = new Map([...where].map(([name, seen]) => [name, [...seen].sort()]));
+  if (probe) return found;
   exported = importable;
-  census = new Map([...where].map(([name, files]) => [name, [...files].sort()]));
+  census = found;
   return census;
 }
 

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  baseRef, ledgerAt, ledgerGrowth, ledgerOnDisk, lists, renames,
+  baseRef, fileOf, ledgerAt, ledgerGrowth, ledgerOnDisk, lists, renames, resolves,
 } from './eslint/ledger-growth.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -151,6 +151,59 @@ test('a base to compare against is always found in CI', () => {
   const base = baseRef(ROOT);
   if (!process.env.CI) return;
   assert.ok(base, 'no base ref: every comparison below would have skipped, which is not a pass');
+  // Nonempty is not the same as readable. A base that does not resolve makes every
+  // `git show <base>:<ledger>` fail, which reads as "the base has no such ledger", so all
+  // six comparisons skip and the guard passes having compared nothing.
+  assert.ok(resolves(ROOT, base),
+    `the base ref ${base} does not resolve to a commit, so every comparison below would`
+    + ' skip. A base that cannot be read is not a base.');
+});
+
+test('a base that cannot be read is refused rather than quietly skipped', () => {
+  // The one door left open: `LEDGER_BASE` was returned without being checked, so
+  // `LEDGER_BASE=typo` made all six comparisons skip and the growth guard pass having
+  // compared nothing. This is the shape of every other hole found in this file — the check
+  // that cannot fail — so it is pinned here rather than trusted to the CI guard above,
+  // which does not run outside CI.
+  const saved = process.env.LEDGER_BASE;
+  process.env.LEDGER_BASE = 'ledger-base-that-is-not-a-ref';
+  try {
+    assert.throws(() => baseRef(ROOT), /does not resolve to a commit/);
+    assert.equal(resolves(ROOT, 'ledger-base-that-is-not-a-ref'), false);
+    assert.equal(resolves(ROOT, 'HEAD'), true, 'and a real ref still resolves');
+  } finally {
+    if (saved === undefined) delete process.env.LEDGER_BASE;
+    else process.env.LEDGER_BASE = saved;
+  }
+  // The contract the skip below rests on, asserted where it can actually fail: whatever
+  // `baseRef` returns in this checkout, it resolves. A future branch of it that returns an
+  // unreadable ref would skip every comparison and read as green.
+  const base = baseRef(ROOT);
+  if (base) {
+    assert.ok(resolves(ROOT, base),
+      `baseRef returned ${base}, which does not resolve: every comparison would skip`);
+  }
+});
+
+test('fileOf finds the path in every ledger entry that has one', () => {
+  // `fileOf` is what carries an allowance across a `git mv`. A path shape it cannot see
+  // means a rename of that file reads as a deleted entry and a new one, so a required
+  // check fails with no way through but deleting an entry the move did not fix. The
+  // extension list left out `.json` and plain `.js`, and the identity ledger records four
+  // of those. Derived from the ledgers, so a new shape in one of them fails here.
+  const entries = LEDGERS.flatMap(({ path }) => {
+    const ledger = ledgerOnDisk(ROOT, path);
+    return ledger ? Object.values(lists(ledger)).flat() : [];
+  });
+  const withPath = entries.filter((entry) => entry.includes('/') && /\.\w+\b/.test(entry));
+  assert.ok(withPath.length > 100, `only ${withPath.length} entries name a file; the ledgers are not being read`);
+  assert.deepEqual(withPath.filter((entry) => fileOf(entry) === null), [],
+    'these entries name a file that the rename map cannot find, so moving it fails the check');
+  for (const shape of ['apps/web/analytics/public/dashboard.js',
+    'packages/core/src/x/create-draft.schema.json', 'apps/web/src/app/page.tsx',
+    'scripts/eslint/ledger-growth.mjs']) {
+    assert.equal(fileOf(`${shape} identity list X`), shape, `fileOf cannot see ${shape}`);
+  }
 });
 
 for (const { path, fix, reword = false } of LEDGERS) {
@@ -158,6 +211,12 @@ for (const { path, fix, reword = false } of LEDGERS) {
     const base = baseRef(ROOT);
     if (!base) return t.skip('no base ref; the CI guard above is what keeps this honest');
     const before = ledgerAt(ROOT, base, path);
+    // `ledgerAt` returns null both for "the base does not carry this ledger yet", which
+    // is the honest skip on the pull request that introduces one, and for "the base could
+    // not be read at all", which used to skip all six and read as green. The second case
+    // is gone at the source: every ref `baseRef` can return has been resolved before it
+    // returns, and the test above pins that, so a null here means the first case. An
+    // assertion here as well could not fail, and this PR is about not writing those.
     if (before === null) return t.skip(`${base} has no ${path} yet`);
     const now = ledgerOnDisk(ROOT, path);
     // A ledger the base carries and this tree does not is not a pass. Comparing `before`

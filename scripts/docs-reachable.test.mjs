@@ -28,6 +28,24 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // destination. Link TEXT may hold one level of brackets, which is how an image link
 // `[![badge](a.svg)](b.md)` is written — and the text is captured so its own links are
 // read too, since matching the outer link consumes the inner one.
+// What these patterns still get wrong, named rather than left to be discovered. This is a
+// guard re-reading somebody else's grammar, which is the thing this pull request is about,
+// and no Markdown parser is installed to hand the question to.
+//
+// Reads a link where CommonMark has none, which raises a false alarm and never hides one:
+// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, and inside
+// an HTML comment.
+//
+// Misses a link CommonMark has, which is the direction that can hide a broken link or
+// make a reachable document look like an orphan: an escaped bracket in link text
+// (`[a \] b](x.md)`), an escaped parenthesis in a destination, three levels of balanced
+// parentheses, a `>` inside an unbracketed destination, a shortcut reference followed by a
+// colon in prose, and a definition that interrupts a paragraph — which CommonMark says is
+// not a definition at all, so the prose line reserves the label and the real definition
+// below it is dropped.
+//
+// Each needs block-level or inline parsing to settle, not another pattern. The fix is to
+// take the question to a CommonMark parser and delete all of this; parked with that said.
 const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\)`;
 const TEXT = String.raw`(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)`;
 const DEST = String.raw`(?:<(?<angle>[^>]*)>|(?<plain>(?:[^()\s>]|\([^()\s]*\))+))`;
@@ -46,8 +64,42 @@ function inlineLinks(markdown) {
 // A fenced block is an example, not a link. Scanning it reported the paths inside our own
 // documentation of these very patterns, and let a definition written in an example reserve
 // a real label.
-const FENCE = /^[ \t]{0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}(?:`{3,}|~{3,})[^\n]*$|$)/gm;
-const withoutFences = (markdown) => markdown.replaceAll(FENCE, '');
+//
+// One regular expression could not do this, and the one that tried got four things wrong
+// at once. `[\s\S]*?` between the fences stopped at the end of the FIRST content line,
+// because `$` under the `m` flag is an end of line and not an end of document — so the
+// closing fence matched again as a new opener and swallowed the line after it. A two-line
+// example was read as links; a real link on the line right after a fence was dropped; a
+// definition inside a two-line fence reserved its label, which is the exact harm the
+// paragraph above says this prevents. And a closing fence has to use the OPENING
+// character, be at least as long, and carry no info string (CommonMark 4.5), so a
+// ```` fence holding a ``` line ended early.
+//
+// A tab is not indentation here: it is four columns, so a tab-indented fence opens an
+// indented code block instead (CommonMark 2.2). Its content is code either way, and
+// reading it can only raise a false alarm — never hide a link — so the stricter reading
+// is the safe one.
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+function withoutFences(markdown) {
+  const kept = [];
+  let open = null;
+  for (const line of markdown.split('\n')) {
+    const fence = FENCE_LINE.exec(line);
+    if (open === null) {
+      if (fence) open = fence[1];
+      // Blanked rather than dropped, so a line number in this text is the line number in
+      // the file. Nothing here reports one, but a reader comparing the two should not
+      // have to count fences to do it.
+      kept.push(fence ? '' : line);
+      continue;
+    }
+    const closes = fence && fence[1][0] === open[0]
+      && fence[1].length >= open.length && fence[2].trim() === '';
+    if (closes) open = null;
+    kept.push('');
+  }
+  return kept.join('\n');
+}
 // Reference-style links, whose target sits in a definition line of its own:
 //   [Guide][guide]
 //   [guide]: docs/new-guide.md
@@ -63,12 +115,17 @@ const withoutFences = (markdown) => markdown.replaceAll(FENCE, '');
 // it did real harm, because the FIRST definition of a label is the one that renders: a
 // sentence beginning `[guide]: see below` reserved the label, so the genuine
 // `[guide]: docs/guide.md` underneath it was dropped and its link went unchecked.
+// Up to three SPACES of indentation, and not a tab: a tab is four columns, so a
+// tab-indented line is indented code and not a definition at all (CommonMark 2.2, 4.4).
+// Reading one as a definition is the direction that does harm — it reserves the label, and
+// the real definition under it is then dropped and its link goes unchecked.
+//
 // The destination itself is DEST, the same shape an inline link's is: CommonMark has one
 // grammar for both. Spelling out a looser one here (`<?[^>\s]+>?`) got the angle form
 // wrong in the way the brackets exist for — `[guide]: <docs/a b.md>` matched nothing, so
 // a document reached only through it looked unreachable.
 const LINK_DEFINITION = new RegExp(
-  String.raw`^[ \t]{0,3}\[(?<label>[^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?${DEST}(?:[ \t]+(?:${QUOTED}))?[ \t]*$`,
+  String.raw`^ {0,3}\[(?<label>[^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?${DEST}(?:[ \t]+(?:${QUOTED}))?[ \t]*$`,
   'gm');
 // A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
 // shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
@@ -292,14 +349,36 @@ test('only a real link counts as one, and a real definition is not blocked by pr
 
   // A fenced block is an example, not a link — including an example of a definition,
   // which would otherwise reserve a real label.
-  assert.deepEqual(linkDestinations('```\n[a](docs/example.md)\n```\n'), []);
-  assert.deepEqual(linkDestinations('~~~md\n[a](docs/example.md)\n~~~\n'), []);
-  assert.deepEqual(
-    linkDestinations('[Guide][guide]\n\n```\n[guide]: docs/example.md\n```\n\n[guide]: docs/guide.md'),
-    ['docs/guide.md'],
-    'a definition inside a fence must not reserve the label');
-  assert.deepEqual(linkDestinations('```\n[a](docs/example.md)\n```\n\n[b](docs/real.md)\n'),
-    ['docs/real.md'], 'and a real link after a fence is still read');
+  //
+  // Every fixture here used to be one content line followed by a blank line, which is the
+  // only shape the pattern this replaced could handle: all four passed while the stripper
+  // read the first line of a block and then ate the line after the closing fence. These
+  // are the shapes that showed it.
+  for (const [shape, markdown, expected] of [
+    ['one line', '```\n[a](docs/example.md)\n```\n', []],
+    ['a tilde fence', '~~~md\n[a](docs/example.md)\n~~~\n', []],
+    ['two lines', '```\nconst a = 1;\n[a](docs/example.md)\n```\n\n[b](docs/real.md)\n',
+      ['docs/real.md']],
+    ['a link on the line right after the fence', '```\n[a](docs/example.md)\n```\n[b](docs/real.md)\n',
+      ['docs/real.md']],
+    ['a four-tick fence holding a three-tick line',
+      '````\n```\n[a](docs/example.md)\n```\n````\n\n[b](docs/real.md)\n', ['docs/real.md']],
+    ['a backtick fence holding a tilde fence',
+      '```\n~~~\n[a](docs/example.md)\n~~~\n```\n\n[b](docs/real.md)\n', ['docs/real.md']],
+    ['a fence nothing closes', '```\n[a](docs/example.md)\n', []],
+    // A closing fence carries no info string, so this one does not close: the block runs
+    // on to the next fence, and the second example is inside it too.
+    ['a fence-like line with an info string, which closes nothing',
+      '```\n[a](docs/example.md)\n```js\n[b](docs/also-example.md)\n```\n\n[c](docs/real.md)\n',
+      ['docs/real.md']],
+    ['a definition two lines into a fence',
+      '[Guide][guide]\n\n```md\nSee the guide.\n[guide]: docs/example.md\n```\n\n[guide]: docs/guide.md',
+      ['docs/guide.md']],
+    ['a tab-indented definition, which is indented code',
+      '[Guide][guide]\n\n\t[guide]: docs/example.md\n\n[guide]: docs/guide.md', ['docs/guide.md']],
+  ]) {
+    assert.deepEqual(linkDestinations(markdown), expected, `fence: ${shape}`);
+  }
 });
 
 test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {

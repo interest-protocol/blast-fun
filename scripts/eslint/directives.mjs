@@ -1,6 +1,6 @@
 // How we know nobody has switched one of our own ESLint rules off with an inline comment.
 //
-// Four versions of this read the source themselves, and a review walked past every one.
+// Five versions of this read the source themselves, and a review walked past every one.
 // Two regexes let a string holding `/* eslint x` open a comment that was not a comment,
 // swallowing a REAL directive below it. A hand-written scanner that tracked strings,
 // templates and regexes fixed that and then disagreed with the grammar in three more
@@ -23,6 +23,18 @@
 // decoded. That last part matters on its own: ESLint parses a config comment's body as
 // JSON, so `"blast-text/ui-language"` names our rule while the comment's text does
 // not contain `blast-text/` at all. Reading the text could never have caught it.
+//
+// And then a sixth version did it again, in the one place left: the RULE LIST. Asking
+// `value.trim() === ''` for "is this a blanket disable" is a re-reading of a grammar
+// ESLint owns, and it disagreed — `/* eslint-disable , */` is a blanket disable to
+// ESLint, which runs the list through `parseListConfig`, splitting on commas, stripping a
+// matching quote pair and DROPPING empty names. So are `""`, `''` and `,,`. Verified
+// against the repository's own configuration: ESLint put `blast-text/ui-language` in
+// `suppressedMessages` for every one of them while this guard called the file clean.
+// So that question goes to ESLint too, through the very parser ESLint uses for it.
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ConfigCommentParser } from '@eslint/plugin-kit';
 import { ESLint, Linter } from 'eslint';
 
 // One list, because the extensions a file may have and the patterns ESLint needs to match
@@ -40,23 +52,53 @@ const FILES = SOURCE_EXTENSIONS.map((extension) => `**/*.${extension}`);
 // the whole tree.
 const COULD_HOLD = 'eslint';
 
-const eslint = new ESLint();
-const linter = new Linter();
+// Anchored on the repository, not the shell's directory, and on the SAME directory for
+// both. They disagree by default: `new ESLint()` walks up to find the configuration file,
+// while `new Linter()` matches `files` against `process.cwd()`. Run from `apps/web`,
+// every absolute path handed in sits outside the Linter's base path — and a file outside
+// it is DECLINED, with nothing parsed, which is the failure the next function guards.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const eslint = new ESLint({ cwd: ROOT });
+const linter = new Linter({ cwd: ROOT });
+
+// Whether a disable's rule list names no rule, decided by the same call the linter makes:
+// `Object.keys(parseListConfig(value))`, and empty means every rule.
+//
+// An earlier attempt asked ESLint end to end instead — a canary rule reported on every
+// line, read back out of `getSuppressedMessages()`, so that a suppressed canary meant a
+// blanket. That works and it misses a case: a blanket disable with nothing left to
+// suppress, on a file's last line or as a trailing `/* eslint-disable */`. The directive
+// is still there, and one added line makes it bite.
+const comments = new ConfigCommentParser();
+const namesNoRule = (value) => Object.keys(comments.parseListConfig(value)).length === 0;
 
 /**
  * What a file does to rules inline: a blanket disable, and the rules it names.
  *
- * `blanket` is ESLint's own answer — an empty rule list on a disable — and `named` is
+ * `blanket` is ESLint's own answer, through ESLint's own rule-list parser, and `named` is
  * ESLint's own rule-list text for each directive plus the decoded rule names from each
  * config comment. Nothing here parses a comment.
  *
- * Throws when ESLint cannot parse the file. Such a file gets a fatal error and no rules
- * run on it, so it cannot be hiding one of our findings — but a scan that passes quietly
- * over a file it could not read is how a scan starts missing things.
+ * Throws rather than answering when ESLint did not read the text handed in: a parse error,
+ * a processor standing between the file and what ESLint lints, or a file the Linter
+ * declined. None of those can be hiding one of our findings — a file with a fatal error
+ * has no rules run on it at all — but a scan that passes quietly over a file it could not
+ * read is how a scan starts missing things, and this one has done it before.
  */
 export async function ruleControls(file, source) {
   if (!source.includes(COULD_HOLD)) return { blanket: false, named: [] };
   const config = await eslint.calculateConfigForFile(file);
+  // An ignored file has no configuration at all. ESLint runs no rule on it, so it cannot
+  // be hiding one of our findings — but reading `config.languageOptions` off nothing
+  // throws a TypeError that names no file, which is a worse way to learn that.
+  if (!config) return { blanket: false, named: [] };
+  // A processor lints something other than the file's own text, so this guard would be
+  // reading a different document from the one ESLint checks. None is configured for these
+  // extensions today; if one ever is, that has to be a loud failure and not a quiet one.
+  if (config.processor) {
+    throw new Error(`${file} is linted through a processor, so reading its raw text says`
+      + ' nothing about what ESLint honours in it.');
+  }
   const messages = linter.verify(source, [{
     files: FILES,
     languageOptions: config.languageOptions,
@@ -64,15 +106,25 @@ export async function ruleControls(file, source) {
     // would make this throw on files that lint cleanly.
     linterOptions: { reportUnusedDisableDirectives: 'off' },
   }], { filename: file });
+  // The text ESLint read has to be the text handed in, which is a stronger question than
+  // "did it return something". When a file sits outside the Linter's base path, `verify`
+  // returns one warning and parses nothing — and it returns BEFORE the place that clears
+  // the last source code, so `getSourceCode()` hands back the PREVIOUS file. A `!code`
+  // check cannot catch that: only the first file of a run could ever be null, and every
+  // later one would be answered with whatever was read before it.
+  //
+  // It cannot happen while both base paths above agree, and the "same answer from any
+  // directory" test is what holds them together. This is here so that if they ever come
+  // apart again the failure is loud instead of a file reading as another file.
   const code = linter.getSourceCode();
-  if (!code) {
-    const why = messages.map((message) => message.message).join('; ');
-    throw new Error(`ESLint could not read ${file}: ${why}`);
+  if (code?.text !== source) {
+    const why = messages.map((message) => message.message).join('; ') || 'it read another file';
+    throw new Error(`ESLint did not read ${file}: ${why}`);
   }
   const { directives } = code.getDisableDirectives();
   const { configs } = code.applyInlineConfig();
   return {
-    blanket: directives.some(({ type, value }) => type.startsWith('disable') && value.trim() === ''),
+    blanket: directives.some(({ type, value }) => type.startsWith('disable') && namesNoRule(value)),
     named: [
       ...directives.map(({ value }) => value),
       ...configs.flatMap(({ config: inline }) => Object.keys(inline?.rules ?? {})),

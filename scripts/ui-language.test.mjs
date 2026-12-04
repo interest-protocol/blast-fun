@@ -176,9 +176,14 @@ test('a concatenation is judged as the one value it has, and reported once', () 
   assert.deepEqual(unexempt('const m = "Checkpoint" + " is behind";', 'apps/web/src/lib/copy.ts'),
     ['Checkpoint is behind']);
 
-  // A chain with a value only at run time has no one text to judge, and says nothing
-  // about it rather than guessing at half of one.
+  // A run-time operand is read as a gap, so this chain's text is `checkpoint` and a
+  // trailing space. It says nothing because one lower-case word is not copy on its own —
+  // not because the chain declined to read it. An earlier comment here said the chain had
+  // "no one text to judge", which stopped being true the moment the gap was introduced.
   assert.deepEqual(unexempt('const m = "checkpoint " + n;', 'apps/web/src/lib/copy.ts'), []);
+  // ...and between tags, where position decides instead of the sentence test, it reports.
+  assert.deepEqual(unexempt('const a = <p>{"checkpoint " + n}</p>;', 'apps/web/src/components/P.tsx'),
+    ['checkpoint'], 'the same chain is copy where its position says so');
 
   // Three operands, and still one report.
   assert.deepEqual(unexempt('const m = "check" + "point" + " is behind";', 'apps/web/src/lib/copy.ts'),
@@ -225,12 +230,27 @@ test('a concatenation is judged as the one value it has, and reported once', () 
     ['Checkpoint is behind'],
     'a static template operand is part of the chain\u2019s one value');
 
-  // ...and with something to interpolate it is a gap, like any other run-time operand —
-  // but still an operand the chain has spoken for. Silencing only the STATIC operands
-  // let this report twice: once for the sentence, once for the template inside it.
+  // ...and with something to interpolate, its quasis are still its text and only `${…}`
+  // is a gap. Treating the whole template as a gap lost every word in it, so
+  // a chain of `"indexer "` and a template holding `lag ${seconds}s` said nothing, while
+  // the same words written as one template reported: the chain fix stopped at exactly the
+  // kind of operand it was for.
+  for (const [code, reported] of [
+    ['const m = "indexer lag " + seconds + "s";', 'indexer lag s'],
+    ['const m = `indexer lag ${seconds}s`;', 'indexer lag s'],
+    ['const m = "indexer " + `lag ${seconds}s`;', 'indexer lag s'],
+    ['const m = "checkpoint " + `${n} behind`;', 'checkpoint behind'],
+    ['const m = "check" + `point is ${n} behind`;', 'checkpoint is behind'],
+  ]) {
+    assert.deepEqual(unexempt(code, 'apps/web/src/lib/copy.ts'), [reported],
+      `a template operand is text: ${code}`);
+  }
+
+  // And it is still an operand the chain has spoken for. Silencing only the STATIC
+  // operands let this report twice: once for the sentence, once for the template in it.
   assert.deepEqual(
     unexempt('const m = "indexer is behind" + ` ${n} checkpoint ago`;', 'apps/web/src/lib/copy.ts'),
-    ['indexer is behind'],
+    ['indexer is behind checkpoint ago'],
     'a reporting chain speaks for every operand, not only the static ones');
 
   // Where the WHOLE value is not copy but an operand is, the operand still reports: a

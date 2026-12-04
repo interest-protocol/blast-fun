@@ -16,11 +16,40 @@ const allowed = {
 // with it, so an entry is matched by its file and subject and the line is kept only so a
 // reader can find it. Both lists are capped and tiny, which is what makes that safe.
 const withoutLine = (entry) => entry.replace(/:\d+ /, ' ');
-const exemptSet = (...lists) => new Set(lists.flat().map(withoutLine));
+
+// How many hits the ledger allows for each file and subject. A Set here was a hole: the
+// line is dropped before matching, so a SECOND comparison against the same subject in an
+// already ledgered file matched the existing entry and was exempt too — a new special case
+// for free, with the ledger's length and its ceiling unchanged. Counting is what keeps the
+// line-number leniency from becoming a subject-level licence.
+const unaccounted = (hits, ...lists) => {
+  const permitted = new Map();
+  for (const entry of lists.flat()) {
+    const key = withoutLine(entry);
+    permitted.set(key, (permitted.get(key) ?? 0) + 1);
+  }
+  const used = new Map();
+  return hits.filter((hit) => {
+    const key = withoutLine(hit);
+    const count = (used.get(key) ?? 0) + 1;
+    used.set(key, count);
+    return count > (permitted.get(key) ?? 0);
+  });
+};
 
 test('no branch is decided by one asset’s identity', () => {
-  const exempt = exemptSet(ledger.comparisons, ledger.quoteSchemas, ledger.assetRegistries);
-  const unledgered = violations(allowed).filter((hit) => !exempt.has(withoutLine(hit)));
+  // What the counting is for, asserted where it can fail: the real tree holds no repeated
+  // subject today, so only these three lines show which rule is in force.
+  assert.deepEqual(unaccounted(['a.ts:9 kares'], ['a.ts:1 kares']), [],
+    'a ledgered comparison may move down the file');
+  assert.deepEqual(unaccounted(['a.ts:1 kares', 'a.ts:9 kares'], ['a.ts:1 kares']),
+    ['a.ts:9 kares'],
+    'but a second comparison against the same subject is not covered by the first entry');
+  assert.deepEqual(unaccounted(['b.ts:1 kares'], ['a.ts:1 kares']), ['b.ts:1 kares'],
+    'and an entry is scoped to its file');
+
+  const unledgered = unaccounted(violations(allowed),
+    ledger.comparisons, ledger.quoteSchemas, ledger.assetRegistries);
   assert.equal(unledgered.length, 0,
     'a branch keyed to one asset. Fix the shared path so the fix reaches every asset and\n'
     + 'works for new ones from their existing data:\n  ' + unledgered.join('\n  '));
@@ -117,6 +146,10 @@ test('the census counts a coin type however its spelling is broken up', () => {
     ['a four-digit escape', '\\u003a'],
     ['a braced escape', '\\u{3a}'],
     ['a braced escape with leading zeroes', '\\u{000003a}'],
+    // No digit limit: JavaScript allows any number of leading zeroes, and a cap of
+    // eight let a ninth digit walk straight past the census.
+    ['a braced escape with nine digits', '\\u{00000003a}'],
+    ['a braced escape with twenty digits', '\\u{000000000000000003a}'],
     ['a hex escape', '\\x3a'],
     ['a useless escape', '\\:'],
   ]) {
@@ -126,7 +159,7 @@ test('the census counts a coin type however its spelling is broken up', () => {
 
   // Every line terminator JavaScript ends a line on, since a scan that knows only \n is
   // a scan with three ways past it.
-  for (const newline of ['\n', '\r\n', '\r', ' ', ' ']) {
+  for (const newline of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
     const split = `const t = "${id.slice(0, 14)}\\${newline}${id.slice(14)}::joey::JOEY";`;
     assert.equal(counted(split), 1,
       `an id split by a line continuation must count (${JSON.stringify(newline)})`);
@@ -150,6 +183,42 @@ test('the census counts a coin type however its spelling is broken up', () => {
 // shipped imports one. A review planted a `.test.ts` holding a coin type and found that
 // nothing stopped production importing it, so the name alone was never the boundary it
 // read as.
+test('the census seeds each file with the names that file can see', () => {
+  // Neither seed changes this tree's own census, so no assertion over the tree can say
+  // which one is in use — only a probe can. Hence the seam, and hence this test.
+  //
+  // Seeding every file with every name found anywhere made an unrelated local a
+  // declaration because some other file binds an identity under the same name, and a
+  // LOCAL one at that, which nothing can import: `route-quote.ts` has a `symbols` keyed
+  // on coin types, so `const selected = symbols;` anywhere in the tree was counted.
+  const id = '0xbcd73d4ca2e1b0c9f3e5a7d8b6f4e2c1a0d9e8f7';
+  const text = {
+    'owner.ts': `const symbols = new Map([\n  ["${id}::joey::JOEY", "JOEY"],\n`
+      + `  ["${id}::kares::KARES", "KARES"],\n]);\nvoid symbols;\n`,
+    'innocent.ts': 'export function keep(symbols) {\n  const selected = symbols;\n'
+      + '  return selected;\n}\n',
+    // The other half of the seed, which is in a different alphabet: what a file can see is
+    // the name IT uses, while whether an import is an identity is asked of the EXPORTED
+    // name. Passing one set for both stops a renamed import counting at all.
+    'shared.ts': `export const JOEY_COIN_TYPE = "${id}::joey::JOEY";\n`,
+    'renamer.ts': 'import { JOEY_COIN_TYPE as JOEY_TYPE } from "./shared";\nvoid JOEY_TYPE;\n',
+    // And the third part of the seed: what a file bound ITSELF. `PAIR_COIN_TYPE` is an
+    // identity by its NAME, not by its value, so the first pass cannot resolve `copy`
+    // from it — only the second, seeded with this file's own bindings, can.
+    'pinned.ts': 'const PAIR_COIN_TYPE = resolvePair();\nconst copy = PAIR_COIN_TYPE;\nvoid copy;\n',
+  };
+  const census = identityDeclarations(Object.keys(text), (file) => text[file]);
+  assert.deepEqual(census.get('symbols'), ['owner.ts'], 'the file that binds it declares it');
+  assert.equal(census.get('selected'), undefined,
+    'a file that cannot see the name does not declare an identity by using it');
+  assert.deepEqual(census.get('JOEY_TYPE'), ['renamer.ts'],
+    'a renamed import is a new name for an identity, so the renaming file declares it');
+  assert.deepEqual(census.get('copy'), ['pinned.ts'],
+    'a file can alias an identity it bound itself, which only the second pass resolves');
+  // The probe must not become what every other caller sees.
+  assert.ok(identityDeclarations().size > 50, 'the real census is still the memoised one');
+});
+
 test('nothing that ships imports a test-only module', () => {
   const found = testOnlyImports();
   assert.deepEqual(found, [],

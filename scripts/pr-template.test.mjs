@@ -70,24 +70,46 @@ test('the template asks for the rehearsal the rule asks for, word for word', () 
   // narrowing phrases cannot be finished, and a checklist of positive words can always
   // have a sentence added underneath that takes them back.
   //
-  // So the section is pinned entire. Rewording the template is then a deliberate change
-  // here, which is the whole point: the template must not drift from the rule quietly.
-  // Read from the ORIGINAL template, not the comment-stripped copy — a template's HTML
+  // So the WHOLE TEMPLATE is pinned, not the section. Pinning from the heading down left
+  // the obvious narrowing unpinned: a review added `Skip the next section unless this PR
+  // changes a migration.` on the line ABOVE the heading and all five assertions passed.
+  // Every narrowing has somewhere to go as long as any part of this file is unpinned, and
+  // the file is 658 bytes, so the only place with nowhere left is all of it.
+  //
+  // Pinned from the ORIGINAL template, not the comment-stripped copy — a template's HTML
   // comments are the instructions whoever fills it in reads, so wording that narrows the
   // rule narrows it from inside a comment too, and that is the only place it was likely
   // to be written.
-  const REQUIRED = `${REHEARSAL}
-<!-- Required by AGENTS.md "Database" before every code PR, whatever the change: the
-local target and the result. -->`;
+  //
+  // Rewording the template is now a deliberate change here, which is the point: it must
+  // not drift from the rule quietly. If AGENTS.md changed, change both and say so.
+  const TEMPLATE = `## What changed
 
-  assert.ok(template.includes(REHEARSAL), `the template has no ${REHEARSAL} section`);
-  const from = template.indexOf(REHEARSAL);
-  const next = template.indexOf('\n## ', from + 1);
-  const section = template.slice(from, next === -1 ? undefined : next);
+<!-- One or two sentences. What can a trader do now that they could not before? -->
+
+## Checks run
+
+<!-- The exact commands and their result. "npm run gate" if you ran the gate. -->
+
+## Requests per second
+
+<!-- Required by AGENTS.md "Scale". Browser and origin requests this change adds, and how
+each limit was measured. Write "unchanged" when it adds none, or "unmeasured" and why. -->
+
+## Modern Web Guidance
+
+<!-- Required by apps/web/AGENTS.md. The guide ids you used, or "none". -->
+
+${REHEARSAL}
+
+<!-- Required by AGENTS.md "Database" before every code PR, whatever the change: the
+local target and the result. -->
+`;
+
   const collapse = (text) => text.replace(/\s+/g, ' ').trim();
-  assert.equal(collapse(section), collapse(REQUIRED),
-    'the rehearsal section no longer matches the rule it quotes. If AGENTS.md changed,\n'
-    + 'change both and say so; if it did not, this is a narrowing.');
+  assert.equal(collapse(template), collapse(TEMPLATE),
+    'the template no longer matches what the rules ask for, word for word. A section was\n'
+    + 'reworded, moved, added or removed — or a line was added that narrows one of them.');
 });
 
 test('the template stays short enough to be read', () => {

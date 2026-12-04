@@ -159,20 +159,6 @@ export function readsAsCopy(text) {
   return letterWords(text) >= 2 || LABEL_WORD.test(text);
 }
 
-/** The value of a fully static `+` chain, or null when any part is not a static string. */
-function staticConcat(node) {
-  if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : null;
-  if (node.type === 'TemplateLiteral') {
-    return node.expressions.length === 0 ? templateText(node) : null;
-  }
-  if (node.type === 'BinaryExpression' && node.operator === '+') {
-    const left = staticConcat(node.left);
-    const right = staticConcat(node.right);
-    return left === null || right === null ? null : left + right;
-  }
-  return null;
-}
-
 /**
  * Every leaf operand of a `+` chain.
  *
@@ -205,8 +191,14 @@ function chainText(node) {
   if (node.type === 'BinaryExpression' && node.operator === '+') {
     return chainText(node.left) + chainText(node.right);
   }
-  const text = staticConcat(node);
-  return text === null ? ' ' : text;
+  // A template operand is text too, whether or not it interpolates. Asking instead for
+  // "the value of a fully static chain" made one of these a space and reported nothing:
+  // `"indexer " + `lag ${seconds}s`` said nothing while the same words written as one
+  // template reported. Its quasis are its text and `${…}` is its gap, which is what
+  // `templateText` already does.
+  if (node.type === 'TemplateLiteral') return templateText(node);
+  if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
+  return ' ';
 }
 
 /** The text of a template literal: its quasis only, because its expressions are not text. */

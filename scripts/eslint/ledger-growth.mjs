@@ -51,7 +51,14 @@ const withoutLine = (entry) => entry.replace(/:\d+ /, ' ');
 // brackets and parentheses (`app/(mission-control)/card/[id]/page.tsx`), and a class that
 // stopped at them truncated the path to `page.tsx` — which the privacy and terms pages
 // would then have shared as one bucket below.
-const fileOf = (entry) => entry.match(/[^\s:]*\.(?:tsx?|mjs|jsx|css|md)\b/)?.[0] ?? null;
+// The extension list is the one the LEDGERS hold, not the one source files usually have:
+// `asset-identity-legacy.json` records four `.js` and `.json` paths
+// (`analytics/public/dashboard.js`, three `*.schema.json`). Leaving those out did not
+// weaken the comparison, it broke the rename path — moving one of those files left
+// `renames()` unable to find its old path, so its unchanged allowances read as new and a
+// required check failed with no way through but deleting an entry the move did not fix.
+export const fileOf = (entry) =>
+  entry.match(/[^\s:]*\.(?:tsx?|mjs|cjs|jsx|json|js|css|md)\b/)?.[0] ?? null;
 
 // What an entry says beyond its path, when that is a sentence: two or more words. A pinned
 // NAME is one token, and so is a reason code, so neither is ever read as prose. That line
@@ -115,6 +122,21 @@ export function ledgerGrowth(before, after, rename = (entry) => entry, { reword 
 }
 
 /**
+ * Whether a ref resolves to a commit in this checkout.
+ *
+ * Exported because a SKIP has to tell the two reasons for an unreadable ledger apart: a
+ * base that resolves and simply does not carry this ledger yet, which is the honest skip
+ * on the pull request that introduces it, and a base that does not resolve at all, which
+ * makes every ledger unreadable and every comparison skip.
+ */
+export function resolves(cwd, ref) {
+  try {
+    git(['rev-parse', '--verify', `${ref}^{commit}`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    return true;
+  } catch { return false; }
+}
+
+/**
  * The ref holding the ledger this branch must not grow past.
  *
  * `fetch-depth: 2` in contributor.yml checks out two commits, so `HEAD^1` is available and
@@ -146,19 +168,30 @@ export function ledgerGrowth(before, after, rename = (entry) => entry, { reword 
  * `LEDGER_BASE` overrides everything.
  */
 export function baseRef(cwd) {
-  if (process.env.LEDGER_BASE) return process.env.LEDGER_BASE;
+  const override = process.env.LEDGER_BASE;
+  if (override) {
+    // An override that does not resolve is a typo, and the quiet failure it caused is the
+    // worst one this file can have: every `git show <base>:<ledger>` fails, `ledgerAt`
+    // reads each failure as "the base has no such ledger", all six comparisons skip, and
+    // the growth guard passes having compared nothing. `LEDGER_BASE` pointing at a branch
+    // the checkout never fetched did exactly that, while the CI guard below asked only
+    // whether the string was empty.
+    if (!resolves(cwd, override)) {
+      throw new Error(`LEDGER_BASE=${override} does not resolve to a commit here. A base`
+        + ' that cannot be read is not a base: every ledger comparison would skip, and the'
+        + ' growth check would pass having compared nothing.');
+    }
+    return override;
+  }
   const run = (args) => git(args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  const resolves = (ref) => {
-    try { run(['rev-parse', '--verify', ref]); return true; } catch { return false; }
-  };
   const merged = () => {
     try { return run(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2; }
     catch { return false; }
   };
   const event = process.env.GITHUB_EVENT_NAME;
-  if (event === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
+  if (event === 'merge_group' && resolves(cwd, 'HEAD^1')) return 'HEAD^1';
   if (event === 'pull_request' && merged()) return 'HEAD^1';
-  if (resolves('origin/main')) {
+  if (resolves(cwd, 'origin/main')) {
     try { return run(['merge-base', 'origin/main', 'HEAD']); } catch { return 'origin/main'; }
   }
   return merged() ? 'HEAD^1' : null;
