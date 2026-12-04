@@ -96,6 +96,7 @@ export function bondingPercent(progress: number): number {
   return Math.min(99, Math.floor(Math.round(progress * 10) / 10));
 }
 
+
 /**
  * The ring colour's glue for any element that reads `--ring` (the ring, a label beside it):
  * grey at empty, saturating to punch pink at 90%.

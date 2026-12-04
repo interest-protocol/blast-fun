@@ -109,9 +109,17 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
-/** The fill rounded to the one of 21 steps `DesktopCoinCard.module.css` carries a rule for. */
+/**
+ * The fill rounded DOWN to one of the 20 steps `DesktopCoinCard.module.css` carries a rule for.
+ *
+ * Down, not to the nearest: a bar that rounds up overstates, and the figure printed beside it
+ * does not. Rounding to the nearest fifth drew a coin at 97.6% as a completely full bar next to
+ * the words "97%" — the strongest claim the card can make, "this curve is finished", on a coin
+ * with 2% still to raise. Flooring leaves the bar a little short of the figure, which is the
+ * safe direction to be wrong in, and 95 is the last step, so a bonding coin never draws full.
+ */
 function fillStep(progress: number): string {
-  return String(Math.round(Math.min(Math.max(progress, 0), 100) / 5) * 5);
+  return String(Math.floor(Math.min(Math.max(progress, 0), 99) / 5) * 5);
 }
 
 /**
