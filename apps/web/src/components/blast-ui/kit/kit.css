@@ -1380,8 +1380,8 @@
 [data-blast-ui] .k-actions>.lead{margin-right:auto}
 [data-blast-ui] .k-pop{position:absolute;z-index:40;top:calc(100% + 8px);right:0;width:320px;max-width:calc(100vw - 32px);padding:16px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:12px;transform-origin:top right;animation:k-pop-in .18s cubic-bezier(.23,1,.32,1) both}
 [data-blast-ui] .k-pop.from-tl{left:0;right:auto;transform-origin:top left}
-[data-blast-ui] .k-pop.from-br{top:auto;bottom:calc(100% + 8px);transform-origin:bottom right}
-[data-blast-ui] .k-pop.from-bl{top:auto;bottom:calc(100% + 8px);left:0;right:auto;transform-origin:bottom left}
+[data-blast-ui] .k-pop.from-br{top:auto;bottom:calc(100% + 16px);transform-origin:bottom right}
+[data-blast-ui] .k-pop.from-bl{top:auto;bottom:calc(100% + 16px);left:0;right:auto;transform-origin:bottom left}
 [data-blast-ui] .k-pop[aria-hidden="true"]{animation:k-pop-out .14s cubic-bezier(.23,1,.32,1) forwards;pointer-events:none}
 [data-blast-ui] .k-pop.from-br,[data-blast-ui] .k-pop.from-bl{animation-name:k-pop-in-up}
 [data-blast-ui] .k-pop.from-br[aria-hidden="true"],[data-blast-ui] .k-pop.from-bl[aria-hidden="true"]{animation-name:k-pop-out-down}

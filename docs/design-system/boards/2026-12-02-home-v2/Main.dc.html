@@ -851,8 +851,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-actions>.lead{margin-right:auto}
 .k-pop{position:absolute;z-index:40;top:calc(100% + 8px);right:0;width:320px;max-width:calc(100vw - 32px);padding:16px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:12px;transform-origin:top right;animation:k-pop-in .18s cubic-bezier(.23,1,.32,1) both}
 .k-pop.from-tl{left:0;right:auto;transform-origin:top left}
-.k-pop.from-br{top:auto;bottom:calc(100% + 8px);transform-origin:bottom right}
-.k-pop.from-bl{top:auto;bottom:calc(100% + 8px);left:0;right:auto;transform-origin:bottom left}
+/* A popover that rises is always a dock control's: Quick buy, Sound and Hotkeys are the only three,
+   and each of their buttons sits 8px inside the dock's top edge. Measured from the button, the 8px
+   a popover keeps below it was spent on the dock's own padding, so the popup's edge met the dock's
+   with no seam and read as welded to it. 16px from the button is 8px of air above the dock. */
+.k-pop.from-br{top:auto;bottom:calc(100% + 16px);transform-origin:bottom right}
+.k-pop.from-bl{top:auto;bottom:calc(100% + 16px);left:0;right:auto;transform-origin:bottom left}
 .k-pop[aria-hidden="true"]{animation:k-pop-out .14s cubic-bezier(.23,1,.32,1) forwards;pointer-events:none}
 .k-pop.from-br,.k-pop.from-bl{animation-name:k-pop-in-up}
 .k-pop.from-br[aria-hidden="true"],.k-pop.from-bl[aria-hidden="true"]{animation-name:k-pop-out-down}
