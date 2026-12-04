@@ -2161,3 +2161,63 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     }
     assert.equal((await appHome("?window=7d")).status, 400);
   }));
+
+test("App Home: HOT marks the coins with attention in the last five minutes, not the big or busy ones", { skip }, () =>
+  withFixture(async ({ admin, appHome, now }) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
+    // Curves at 10 % of an 8,000 USDC target, launched minutes ago: all five sit in New.
+    const curve = async (id: string, symbol: string) => {
+      const coinType = coinOf(hex(id), symbol);
+      await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coinType, symbol]);
+      await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+        VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,$5,$6)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, now - 30 * MINUTE, String(800_000_000), { graduation_target: "8000000000" }]);
+      return coinType;
+    };
+    const [flare, grind, wash, dust, old] = await Promise.all(
+      [["b101", "FLARE"], ["b102", "GRIND"], ["b103", "WASH"], ["b104", "DUST"], ["b105", "OLD"]].map(([id, symbol]) => curve(id!, symbol!)));
+    const wallet = (n: number) => hex(`dd${n.toString(16).padStart(2, "0")}`);
+    let cp = 47_000;
+    /** One trade on a curve in its own transaction; `tx` puts several rows in one, as a round trip is. */
+    const at = (coin_type: string, kind: "trade_buy" | "trade_sell", actor: string, dollars: number, when: number, tx?: Readonly<{ checkpoint: number; slot: number }>) => {
+      const checkpoint = tx?.checkpoint ?? (cp += 1);
+      return activity(kind, actor, null, when, {
+        checkpoint, coin_type, digest: `Ht${checkpoint}`.padEnd(44, "7"), event_slot: tx?.slot ?? 0,
+        quote_amount: String(Math.round(dollars * 1e6)), usd_value: dollars.toFixed(2), coin_amount: String(Math.round(dollars * 20) * 1e9),
+      });
+    };
+    const recent = (index: number) => now - 2 * MINUTE + index * 1_000;
+    // FLARE: four wallets, eight $50 buys, all in the last two minutes. $400, 1.6 trades a minute
+    // against a baseline floored at 0.2, four buyers, two trades each — over every gate.
+    const flares = Array.from({ length: 8 }, (_, i) => at(flare, "trade_buy", wallet(i % 4), 50, recent(i)));
+    // GRIND: the same recent flurry, on a coin that has traded all hour. Its own pace is already
+    // 68 trades an hour, so eight trades in five minutes is slower than usual: no flame.
+    const grinds = [
+      ...Array.from({ length: 8 }, (_, i) => at(grind, "trade_buy", wallet(i % 4), 50, recent(i))),
+      ...Array.from({ length: 60 }, (_, i) => at(grind, "trade_buy", wallet(i % 4), 50, now - 55 * MINUTE + i * 45_000)),
+    ];
+    // WASH: four wallets, two atomic round trips each — buy and sell the same coin in one
+    // transaction. Sixteen $50 trades that would clear every gate; every row is dropped.
+    const washes = Array.from({ length: 8 }, (_, i) => {
+      const tx = { checkpoint: (cp += 1), slot: 0 };
+      return [at(wash, "trade_buy", wallet(i % 4), 50, recent(i), tx), at(wash, "trade_sell", wallet(i % 4), 50, recent(i), { ...tx, slot: 1 })];
+    }).flat();
+    // DUST: one real $400 buy, plus ten wallets' 50-cent buys. Counting those would make eleven
+    // buyers and eleven trades; under the $1 floor only the real buy counts.
+    const dusts = [
+      at(dust, "trade_buy", wallet(20), 400, recent(0)),
+      ...Array.from({ length: 10 }, (_, i) => at(dust, "trade_buy", wallet(30 + i), 0.5, recent(i + 1))),
+    ];
+    // OLD: the audit's worst case — one $40,000 buy, long enough ago to be outside the five minutes.
+    const olds = [at(old, "trade_buy", wallet(40), 40_000, now - 40 * MINUTE)];
+    await seedChainRead(admin, { activity: [...flares, ...grinds, ...washes, ...dusts, ...olds] });
+
+    const page = appHomeSchema.parse(await ok<AppHome>(await appHome("?window=1h"), "app-home"));
+    const hotOf = (symbol: string) => page.columns.new.find((coin) => coin.symbol === symbol)?.hot;
+    assert.equal(hotOf("FLARE"), true, "four buyers, $400 and eight trades in five minutes, well past its own pace");
+    assert.equal(hotOf("GRIND"), false, "the same flurry on a coin that trades this much all hour");
+    assert.equal(hotOf("WASH"), false, "every trade is a same-transaction round trip");
+    assert.equal(hotOf("DUST"), false, "ten sub-dollar trades are not ten buyers");
+    assert.equal(hotOf("OLD"), false, "$40,000 forty minutes ago is not attention now");
+    // The flame is a claim about one coin, not a rank: it is not capped at three a lane.
+    assert.equal(page.columns.new.filter((coin) => coin.hot).length, 1);
+  }));

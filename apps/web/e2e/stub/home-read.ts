@@ -2,7 +2,7 @@
  * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
-import { ADDED_BASE, coinTypeOf, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
+import { ADDED_BASE, coinTypeOf, HOT_SEED_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindowName = (typeof WINDOWS)[number];
@@ -118,6 +118,7 @@ export class Board {
       sale: null, top_holders: { holders: [], share_bps: null },
       discussion: { posts: 0 }, rank: { score: 100 - Math.max(0, index), why: "volume" },
       market_cap_usd: `${s.cap}.00`, volume_usd: `${s.vol}.00`, last_trade_ms: now - 10_000, progress_bps: s.progress, known_deployer: coin.seed[7],
+      hot: s.vol >= HOT_SEED_VOLUME,
       links: linksOf(coin.symbol, coin.seed[6]), pool_key: poolOf(n),
     };
   }

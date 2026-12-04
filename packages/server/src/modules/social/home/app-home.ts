@@ -28,6 +28,7 @@ import {
   type HomeDiscoverBase,
   type HomeReadContext,
 } from "./coins.ts";
+import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
 
@@ -88,6 +89,8 @@ export function appHomeColumns(
 const keyOf = (candidate: Candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type;
 
 const NO_LINKS: AppHomeLinks = Object.freeze({ x: null, telegram: null, website: null });
+/** No coin's heat: what the page falls back to when the heat read is unavailable. */
+const NO_HEAT_READ: ReadonlyMap<string, HeatCounts> = new Map();
 
 type LinkFields = {
   site: string | null;
@@ -200,7 +203,7 @@ const fitting = (url: string | null | undefined) => (url && httpsUrlSchema.safeP
 
 const usd = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.max(0, value).toFixed(2));
 
-export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: AppHomeDetails | undefined, window: HomeWindow): AppHomeCoin {
+export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: AppHomeDetails | undefined, window: HomeWindow, heat: HeatCounts): AppHomeCoin {
   return {
     ...coin,
     activity: { ...coin.activity, window },
@@ -210,6 +213,7 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     last_trade_ms: Math.max(details?.lastTradeMs ?? 0, candidate.lastTradeMs ?? 0) || null,
     progress_bps: curveOf(candidate.facts)?.progress_bps ?? null,
     known_deployer: isKnownDeployer(candidate.facts),
+    hot: isHot(heat),
     links: details?.links ?? NO_LINKS,
     pool_key: livePoolKey(candidate.facts),
   };
@@ -225,31 +229,39 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
 
 /**
  * The app Home for one window from its three bases: each column's coins
- * assembled from its own base (as a Discover page is), and their links and
- * latest trades in one more round. The read is as fresh as its oldest base:
- * `clock_ms` and `as_of` are that base's.
+ * assembled from its own base (as a Discover page is), their links and
+ * latest trades in one more round, and their heat (`heat.ts`, the HOT flame)
+ * in one more. The read is as fresh as its oldest base: `clock_ms` and
+ * `as_of` are that base's; the flame reads the newest base's clock, since it
+ * is a claim about now.
  */
 export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases): Promise<AppHome> {
   const columns = appHomeColumns(bases, window);
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
   const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
-  const [assembled, details] = await Promise.all([
+  const visible = visibleKinds(context.hiddenKinds);
+  const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
+  // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
+  const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
+  const [assembled, details, heat] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
         read: "home_discover", candidates: columns[column], sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
       }), { window });
     })),
-    readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), {
-      kinds: visibleKinds(context.hiddenKinds), marketCheckpoint: maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds)),
-    }), { window }),
+    readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
+    // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
+    readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, picked.map(({ facts }) => facts.coin_type), {
+      clockMs: heatClockMs, marketCheckpoint, kinds: visible,
+    }), NO_HEAT_READ), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
     return [column, columns[column].flatMap((candidate) => {
       const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
-      return coin ? [appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window)] : [];
+      return coin ? [appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type))] : [];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

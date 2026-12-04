@@ -24,8 +24,15 @@ import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
 
-/** How often the read refetches while the stream is down or stale (ours: the stream is the live path; this only keeps a stuck tab moving). */
-const STUCK_REFETCH_MS = 30_000;
+/**
+ * How often a visible tab reads the board again (ours). The lane stream carries each row's live
+ * figures, but the row's server-decided fields do not stream: `hot` is a claim about the coin's
+ * last five minutes, so without this read the flame would freeze at the moment the tab opened.
+ * It also keeps a tab moving while the stream is down or stale, when the read is the one source
+ * that still does. The answer is `public, s-maxage=10`, so a tab's extra reads are served by the
+ * edge and the origin still builds one answer per window per 10 s however many tabs are open.
+ */
+const BOARD_REFRESH_MS = 30_000;
 const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
@@ -74,13 +81,11 @@ export function useOnPhone(): boolean | null {
  */
 export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }: HomeBoardInput) {
   const client = useAppQueryClient();
-  const [streamStuck, setStreamStuck] = useState(false);
   const read = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
-    // Only while the stream is down or stale: then the read is the one source that still moves.
-    refetchInterval: streamStuck ? STUCK_REFETCH_MS : false,
+    refetchInterval: BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
   const lanesLive = useHomeLive(data !== undefined, followed);
@@ -102,7 +107,6 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
     return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, LAUNCHES_WINDOW) : data.columns, [], stats);
   }, [data, laneless, lanesUp, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
-  if ((live.health !== "live") !== streamStuck) setStreamStuck(live.health !== "live");
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 

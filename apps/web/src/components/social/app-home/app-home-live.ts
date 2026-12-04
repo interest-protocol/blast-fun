@@ -177,6 +177,7 @@ export function laneStats(views: LaneViews): LiveStats {
 /**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
+ * The lane carries no `hot`, so such a coin wears no flame until the next board read decides.
  */
 export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
   const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;

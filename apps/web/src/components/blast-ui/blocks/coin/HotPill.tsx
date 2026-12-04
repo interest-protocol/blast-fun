@@ -1,8 +1,10 @@
 import styles from "./HotPill.module.css";
 
 /**
- * HOT: the coin is among its lane's three biggest by volume. The flame's three tongues flicker
- * on transforms only, and keep moving under reduced motion (Jose, 2026-12-02: the fire moves).
+ * HOT: the coin is getting attention right now — the server's `hot` on the row (enough separate
+ * buyers, dollars and trades in the last five minutes, at a pace past the coin's own hour). The
+ * flame's three tongues flicker on transforms only, and keep moving under reduced motion
+ * (Jose, 2026-12-02: the fire moves).
  */
 export function HotPill() {
   return <span className={styles.hot} data-slot="hot-pill">

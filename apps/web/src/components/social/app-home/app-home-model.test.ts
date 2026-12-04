@@ -12,7 +12,6 @@ import {
   changeText,
   appHomePrefsCookieLine,
   filterColumn,
-  hotKeys,
   liveFigures,
   parseAppHomePrefs,
   quickAmountOf,
@@ -92,12 +91,6 @@ test("filters: each column applies only its own fields; counts what differs", ()
   assert.deepEqual(filterColumn(rows, "graduating", { ...NO_FILTERS, minProgress: 90 }, NOW).map((row) => row.symbol), ["A"]);
   assert.equal(filterColumn(rows, "graduated", { ...NO_FILTERS, knownDeployer: true, minProgress: 90 }, NOW).length, 2, "fields a column lacks never filter it");
   assert.equal(activeFilters({ ...NO_FILTERS, minVolume: 1_000, knownDeployer: true }), 2);
-});
-
-test("HOT is the column's top three by priced volume, never a coin without volume", () => {
-  const rows = [coin("a", { volume_usd: "10.00" }), coin("b", { volume_usd: "500.00" }), coin("c"), coin("d", { volume_usd: "40.00" }), coin("e", { volume_usd: "90.00" })];
-  assert.deepEqual([...hotKeys(rows)].sort(), [rows[1], rows[3], rows[4]].map((row) => row.coin_type).sort());
-  assert.equal(hotKeys([coin("z")]).size, 0);
 });
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {
