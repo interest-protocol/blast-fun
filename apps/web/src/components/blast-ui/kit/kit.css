@@ -1139,6 +1139,7 @@
 [data-blast-ui] .k-spinrow{height:52px;display:flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F)}
 [data-blast-ui] .k-sk{display:block;border-radius:var(--rd-xs);background:rgba(var(--c-fg-rgb,255,255,255),.07)}
 [data-blast-ui] .k-sk-tile{flex:0 0 auto;width:40px;height:40px;border-radius:50%}
+[data-blast-ui] .k-sk-tile.sm{width:32px;height:32px}
 [data-blast-ui] .k-sk-l1{width:38%;max-width:180px;height:13px}
 [data-blast-ui] .k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
 [data-blast-ui] .k-sk-fig{width:64px;height:13px;margin-left:auto}

@@ -11,7 +11,6 @@ import { WalletIcon } from "../../../kit/icons.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { PortfolioSell, type PortfolioSellPct, type PortfolioSellView } from "../portfolio/PortfolioSell.tsx";
 import styles from "./DesktopPortfolio.module.css";
@@ -255,17 +254,36 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           }))} />
       ) : null}
       <div aria-hidden="true" className="pf-th"><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
-      <ul aria-label="Your coins" className="pf-list">
+      <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list${coins === null ? " k-sk-list" : ""}`}>
         {coins === null ? (
-          <li className={`pf-r ${styles.state}`} role="status">
-            <Spinner />
-            <span className="vh">Loading your coins</span>
-          </li>
+          <SkeletonCoins />
         ) : coins.length === 0 ? (
           <li className={`pf-r k-row-sub ${styles.state}`}>No coins yet. Your first buy lands here.</li>
         ) : coins.map((coin) => <Row coin={coin} key={coin.key} portfolio={portfolio} />)}
       </ul>
     </Dialog.Popup>
+  );
+}
+
+/**
+ * The coin list before it arrives. Each bar sits in `.pf-row`'s own grid cell, so a stand-in row is
+ * the same 60px as a real one and the coins land exactly where the bars stood. The list carries the
+ * breathing (`k-sk-list`), so a screenful is one animation rather than one per row.
+ */
+function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => (
+        <li aria-hidden="true" className="pf-r" key={index}>
+          <div className="pf-row">
+            <span className="pf-c"><span className="k-sk k-sk-tile" /><span className="k-sk k-sk-l1" /></span>
+            <span className="k-sk k-sk-fig" />
+            <span className="k-sk k-sk-fig" />
+            <span />
+          </div>
+        </li>
+      ))}
+    </>
   );
 }
 

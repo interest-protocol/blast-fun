@@ -482,7 +482,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet (Sell, presets and Sell $X work) | desktop |
-| `desktop-portfolio-loading` | Portfolio sheet, coins loading (one row, the rows' height) | desktop |
+| `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
 | `desktop-portfolio-partial` | Portfolio sheet, a partial total (an unpriced holding) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 

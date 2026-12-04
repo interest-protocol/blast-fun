@@ -12,7 +12,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-portfolio-loading",
-    title: "Portfolio sheet, coins loading (one row, the rows' height)",
+    title: "Portfolio sheet, coins loading (stand-in rows at the rows' height)",
     frame: "desktop",
     height: 900,
     render: () => <PortfolioSheetExample coins="loading" />,
