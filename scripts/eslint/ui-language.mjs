@@ -76,6 +76,26 @@ const IDENTIFIER = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/;
 // name merely ends in those letters would be excused too. No copy key does, and a new one
 // that did would be misnamed.
 const CLASS_ATTRIBUTE = /class(?:es|name|names)?$/i;
+// An object KEY is the other way round, and reading its END hid sentences rather than
+// excusing class lists. The same letters are how our own code names a variant, a severity
+// or a column: `errorClass` appears 75 times in `apps/workers/src`, `resourceClass` 55
+// times in `packages/core/src`, and not one of them is CSS. So a key is a class list only
+// where it is spelt the way a class list is ever spelt — `class`, `classes`, or a name
+// ending in `className` or `classNames`, which is the prop habit (`rowClassName`) arriving
+// through an object. `errorClass`, `assetClass` and `firstClass` are not class lists.
+const CLASS_KEY = /^class(?:es)?$|class(?:name|names)$/i;
+
+// `{ className: … }` and `{ ['className']: … }` both promise their value is a class list.
+// `{ [className]: … }` promises nothing: the key is whatever that variable holds when it
+// runs, and a variable NAMED `className` is not a statement about the key it produces.
+// Reading `.name` off a computed key took the identifier's own spelling for the key.
+const staticKey = (node) => {
+  if (node.computed) {
+    return node.key?.type === 'Literal' && typeof node.key.value === 'string'
+      ? node.key.value : null;
+  }
+  return node.key?.name ?? (typeof node.key?.value === 'string' ? node.key.value : null);
+};
 // The same words reach a class list through a joiner, and its arguments are class lists by
 // the function's contract wherever the call sits, so this does not depend on finding the
 // attribute above it. These are the two this tree calls, 1,019 times between them. `cn`,
@@ -106,16 +126,46 @@ const CARRIES_CLASSES = new Set([
   'JSXExpressionContainer',
 ]);
 
-/** Whether anything above this string says its words are class names. */
+/**
+ * What an object key says about its own value: that it is a class list, that someone
+ * READS it, or nothing either way. A key that says nothing leaves the question to the
+ * nodes further out, which is how a class map's inner keys (`{ row: … }`) work.
+ */
+function keySays(node) {
+  const key = staticKey(node);
+  if (key === null) return null;
+  if (COPY_KEY.has(key)) return false;
+  return CLASS_KEY.test(key) ? true : null;
+}
+
+/**
+ * Whether anything above this string says its words are class names.
+ *
+ * Two things end the question before the class test is asked. A COPY key means someone
+ * reads this value, and that beats any class-ish name further out: in
+ * `{ firstClass: { title: 'Replaying your trades' } }` the title is a title, inside a
+ * variant map that happens to be called `firstClass`. And an object on the way up changes
+ * which test the attribute gets, because a class MAP is named exactly (`classes`,
+ * `classNames`) while a class list prop is named by its ending (`itemClass`): without
+ * that, `<Card subclass={{ … }} />` excused everything under it.
+ */
 function insideClassList(node) {
+  let throughObject = false;
   for (let at = node.parent; at; at = at.parent) {
     if (joinsClasses(at)) return true;
     // An attribute is the end of the question either way: `label` is not a class list, and
     // nothing above a JSX attribute can make it one.
-    if (at.type === 'JSXAttribute') return CLASS_ATTRIBUTE.test(attributeName(at) ?? '');
+    if (at.type === 'JSXAttribute') {
+      // No early return for a copy attribute: not one name in COPY_KEY is spelt like a
+      // class list, so both tests below already answer false for every one of them. The
+      // guard that was here read well and could not fire, which a mutation proved.
+      const name = attributeName(at) ?? '';
+      return throughObject ? CLASS_KEY.test(name) : CLASS_ATTRIBUTE.test(name);
+    }
     if (at.type === 'Property') {
-      const key = at.key?.name ?? at.key?.value;
-      if (typeof key === 'string' && CLASS_ATTRIBUTE.test(key)) return true;
+      const says = keySays(at);
+      if (says !== null) return says;
+      throughObject = true;
     }
     if (!CARRIES_CLASSES.has(at.type)) return false;
   }
@@ -147,9 +197,20 @@ const climbs = (parent) =>
  * Where this string sits: 'jsx' where it is RENDERED (a copy attribute, or between tags),
  * 'prop' for an object key, 'class' where it is a class list nobody reads, else null.
  *
- * What it cannot see: a class list held in a variable first (`const c = cx('flex
- * cursor-pointer')` used as `className={c}`) lands on the declarator, where the position
- * says nothing and the sentence test decides. Following that would need scope analysis.
+ * What it cannot see is one family: a class list that reaches the attribute through
+ * something the walk cannot follow, so the string lands where the position says nothing
+ * and the sentence test decides. Following any of them would need scope analysis.
+ *
+ *     const c = cx('flex cursor-pointer');  <div className={c} />   a variable
+ *     <Tab className={(s) => s.on ? 'tab cursor-default' : 'tab cursor-pointer'} />
+ *     ['flex cursor-pointer', extra].join(' ')
+ *     function row(on) { return on ? 'row cursor-pointer' : 'row cursor-default'; }
+ *     useMemo(() => 'flex cursor-pointer', [])    String('flex cursor-pointer')
+ *     el.className = 'flex cursor-pointer';
+ *
+ * The function-valued attribute is the one to watch, because Base UI invites it. None of
+ * these holds a two-token `cursor` string in this tree today; each would be reported, and
+ * the answer is the ledger or a joiner call, not a wider walk.
  */
 function copyPosition(node) {
   if (insideClassList(node)) return 'class';
@@ -165,8 +226,8 @@ function copyPosition(node) {
   // status label simply moved one node over and passed.
   if (holder?.type === 'JSXElement' || holder?.type === 'JSXFragment') return 'jsx';
   if (holder?.type === 'Property') {
-    const key = holder.key?.name ?? holder.key?.value;
-    return COPY_KEY.has(key) ? 'prop' : null;
+    // The same reader as the class walk: `{ [label]: … }` is not a copy prop either.
+    return COPY_KEY.has(staticKey(holder)) ? 'prop' : null;
   }
   return null;
 }

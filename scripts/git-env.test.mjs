@@ -31,37 +31,104 @@ test('Git refuses to run without a working directory', () => {
 // precedence that a repository's own config cannot beat. `core.quotePath=false` turns off
 // the escaping the `-z` work is about; `diff.renames=false` turns a rename into a delete
 // and an add, so every ledger entry on a moved file reads as a brand new allowance.
-test('Git answers with our settings, not the environment\u2019s', () => {
-  const vars = {
-    GIT_CONFIG_COUNT: '2',
-    GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'false',
-    GIT_CONFIG_KEY_1: 'diff.renames', GIT_CONFIG_VALUE_1: 'false',
-  };
+/** Run `body` with these variables set, and with every one of them put back after. */
+function withEnv(vars, body) {
   const saved = Object.keys(vars).map((name) => [name, process.env[name]]);
   try {
-    Object.assign(process.env, vars);
-    assert.ok(!Object.keys(gitEnv()).some((name) => name.startsWith('GIT_CONFIG')),
-      'gitEnv still carries a GIT_CONFIG override');
-    const dir = mkdtempSync(join(tmpdir(), 'blast-config-'));
-    try {
-      git(['init', '--quiet'], { cwd: dir });
-      const name = 'caf\u00e9.ts';
-      writeFileSync(join(dir, name), 'export const a = 1;\n');
-      git(['add', '--all'], { cwd: dir });
-      // The listing still comes back literal, which it would anyway; what the environment
-      // must not be able to do is decide that for us.
-      assert.deepEqual(trackedFiles(dir), [name]);
-      assert.notDeepEqual(quotedListing(dir).split('\n').filter(Boolean), [name],
-        'core.quotePath=false reached Git through the environment');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    for (const [name, value] of Object.entries(vars)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
     }
+    return body();
   } finally {
     for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   }
+}
+
+/** A throwaway repository holding one file whose name needs escaping. */
+function scratch(body, config = []) {
+  const dir = mkdtempSync(join(tmpdir(), 'blast-config-'));
+  try {
+    git(['init', '--quiet'], { cwd: dir });
+    for (const [key, value] of config) git(['config', key, value], { cwd: dir });
+    writeFileSync(join(dir, NON_ASCII), 'export const a = 1;\n');
+    git(['add', '--all'], { cwd: dir });
+    return body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const NON_ASCII = 'caf\u00e9.ts';
+
+test('Git answers with our settings, not the environment\u2019s', () => {
+  // `core.quotePath=false` turns off the escaping the `-z` work is about; `diff.renames=false`
+  // turns a rename into a delete and an add, so every ledger entry on a moved file reads as
+  // a brand new allowance. Both arrive here at `-c` precedence, which is ABOVE a
+  // repository's own config, so setting them locally is not a defence — stripping is.
+  //
+  // The repository pins `core.quotePath=true` for one reason: without it this test asked
+  // Git for a default, and a contributor whose own `~/.gitconfig` says `quotePath = false`
+  // got a red test with the wrong diagnosis. The file route is not what this test is
+  // about. It still goes red when the stripping is removed, because the environment's
+  // value outranks the local one.
+  withEnv({
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'false',
+    GIT_CONFIG_KEY_1: 'diff.renames', GIT_CONFIG_VALUE_1: 'false',
+    // How a parent `git -c` reaches a child process, and the one other route at that
+    // precedence. It was in no test, so most of the stripping was decoration.
+    GIT_CONFIG_PARAMETERS: "'core.quotePath'='false'",
+  }, () => {
+    assert.ok(!Object.keys(gitEnv()).some((name) => name.startsWith('GIT_CONFIG')),
+      'gitEnv still carries a GIT_CONFIG override');
+    scratch((dir) => {
+      assert.deepEqual(trackedFiles(dir), [NON_ASCII]);
+      assert.notDeepEqual(quotedListing(dir).split('\n').filter(Boolean), [NON_ASCII],
+        'core.quotePath=false reached Git through the environment');
+    }, [['core.quotePath', 'true']]);
+  });
+});
+
+// GLOBAL and SYSTEM do not override a value: they REPLACE the files Git reads it from, at
+// their own lower precedence. So a repository-local pin would hide them, and the only way
+// to see them work is to control what they replace: HOME and XDG_CONFIG_HOME point at an
+// empty directory, which makes `core.quotePath` its default of true, and the file these
+// name says false. Escaped output means neither reached Git.
+test('a replaced config FILE does not reach Git either', () => {
+  const home = mkdtempSync(join(tmpdir(), 'blast-home-'));
+  const file = join(home, 'injected.config');
+  writeFileSync(file, '[core]\n\tquotePath = false\n');
+  try {
+    withEnv({
+      HOME: home, XDG_CONFIG_HOME: home,
+      GIT_CONFIG_GLOBAL: file, GIT_CONFIG_SYSTEM: file,
+    }, () => {
+      scratch((dir) => {
+        assert.notDeepEqual(quotedListing(dir).split('\n').filter(Boolean), [NON_ASCII],
+          'a replaced config file reached Git and turned the escaping off');
+      });
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// NOSYSTEM switches the system file off rather than naming one, so no fixture can show it
+// changing an answer here. The contract is the list, and narrowing the test to the `-c`
+// family left four of these seven reaching Git with every other test green.
+test('every route into Git\u2019s configuration is stripped, not just the overrides', () => {
+  const routes = [
+    'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_NOSYSTEM',
+  ];
+  withEnv(Object.fromEntries(routes.map((name) => [name, '1'])), () => {
+    const carried = routes.filter((name) => name in gitEnv());
+    assert.deepEqual(carried, [], `gitEnv carries ${carried.join(', ')}`);
+  });
 });
 
 test('Git answers about the checkout at cwd, whatever the environment says', () => {

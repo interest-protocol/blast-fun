@@ -250,6 +250,9 @@ function scratchRepo(build) {
     run('config', 'commit.gpgsign', 'false');
     run('config', 'merge.ff', 'false');
     run('config', 'core.quotePath', 'true');
+    // And a global `core.hooksPath` holding a policy `commit-msg` hook rejected every
+    // commit below. A directory that does not exist is how Git is told there are none.
+    run('config', 'core.hooksPath', join(dir, 'no-hooks'));
     return build(dir, run);
   } finally {
     rmSync(dir, { recursive: true, force: true });

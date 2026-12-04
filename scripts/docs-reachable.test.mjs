@@ -316,19 +316,30 @@ function linksFrom(file) {
     .map(({ target }) => target);
 }
 
-let cached;
-function reachable() {
-  if (cached) return cached;
+/**
+ * Which of `candidates` the scan can get to, over a tree the caller supplies.
+ *
+ * The tree is a parameter for one reason: the fixture below and the check above have to
+ * run the SAME function, or the fixture pins a copy. Pinning `namedBySource` alone left
+ * its one production caller free to scan however it liked, and on this tree the two
+ * answers differ only by a path that starts with `old/`.
+ */
+function walk(candidates, sources, readText, links) {
   const seen = new Set();
-  const queue = [...docs.filter(isRoot), ...namedBySource()];
+  const queue = [...candidates.filter(isRoot), ...namedBySource(candidates, sources, readText)];
   while (queue.length) {
     const current = queue.pop();
     if (seen.has(current)) continue;
     seen.add(current);
-    queue.push(...linksFrom(current));
+    queue.push(...links(current));
   }
-  cached = seen;
   return seen;
+}
+
+let cached;
+function reachable() {
+  cached ??= walk(docs, sourceFiles(), read, linksFrom);
+  return cached;
 }
 
 test('every document is reachable, or ledgered while it waits to be linked or deleted', () => {
@@ -399,6 +410,16 @@ test('the scan itself reads a mention as a whole path, not only the helper does'
   assert.deepEqual(named('see old/docs/plan.md'), [],
     'the scan counted a path that merely ends with the document');
   assert.deepEqual(named('see docs/plan.md.bak'), [], 'nor a backup of it');
+});
+
+// And the same question of the scan itself, not of the helper it calls. The only mention
+// of this document in the fake tree is a longer path that ends with it, so a scan that
+// compares by substring calls it reachable and lets a real orphan out of the ledger.
+test('the whole scan rejects a path that merely ENDS with a document', () => {
+  const retired = 'See old/docs/plan.md for the copy we kept.';
+  const seen = walk(['docs/plan.md'], ['probe.ts'], () => retired, () => []);
+  assert.deepEqual([...seen], [],
+    'old/docs/plan.md counted as a mention of docs/plan.md, so an orphan reads as reachable');
 });
 
 test('a document this scan cannot read is refused, not quietly skipped', () => {

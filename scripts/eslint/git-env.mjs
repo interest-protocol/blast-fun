@@ -12,15 +12,29 @@ const LOCATION = [
   'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
 ];
 
-// The environment also chooses Git's CONFIGURATION, and it outranks a repository's own:
-// `GIT_CONFIG_COUNT` with its key and value pairs is read as if each were given on the
-// command line, and `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM`
-// replace the files it would otherwise read. Two settings reached by that route change
-// every answer these scans take: `core.quotePath` decides whether a path comes back
-// escaped, and `diff.renames` decides whether a move is a move. Setting them in the
-// repository was the first fix and it is not enough — the environment beats it — so they
-// go the way `GIT_DIR` goes. Same reason, one layer along: a scan must read the tree, not
-// a configured view of it.
+// The environment also chooses Git's CONFIGURATION, by two routes that are not alike.
+// `GIT_CONFIG_COUNT` with its key and value pairs, and `GIT_CONFIG_PARAMETERS`, are read
+// as if each had been given on the command line, so they outrank a repository's own
+// config; `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` REPLACE the files Git would read, at
+// those files' own lower precedence, and `GIT_CONFIG_NOSYSTEM` switches the system file
+// off. Two settings reached this way change what a scan sees: `core.quotePath` decides
+// whether a path comes back escaped, and `diff.renames` decides whether a move is a move.
+//
+// What this stripping is and is not worth, measured rather than assumed:
+//
+//   - Every production call here already passes `-z` and `-M`, and a flag overrules both
+//     settings from ANY source. So the scans were never the exposure; what the stripping
+//     protects is the throwaway repositories in the tests, which ask Git for defaults.
+//   - It closes the environment route only. `~/.gitconfig` still reaches every call, which
+//     is how a test of this very helper went red on a machine whose global config says
+//     `quotePath = false`. A test that needs a value pins it in its own repository.
+//   - It also removes a caller's own isolation — `GIT_CONFIG_GLOBAL=/dev/null` no longer
+//     reaches Git — and in a container where the checkout belongs to another user and
+//     `safe.directory` arrives by environment, `trackedFiles` throws "dubious ownership"
+//     (loud) while `baseRef` goes null and the growth comparisons skip (quiet).
+//
+// It stays, for the same reason `GIT_DIR` goes: a scan must read the tree it was pointed
+// at, not a configured view of it. The trade is written down instead of discovered.
 const configures = (name) => name.startsWith('GIT_CONFIG');
 
 /** The process environment with the variables that choose Git's tree or settings removed. */

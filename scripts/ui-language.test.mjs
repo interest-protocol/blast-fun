@@ -304,7 +304,7 @@ test('a class list is read by the style sheet, not by a trader', () => {
     'const x = <Item itemClass="flex cursor-grab" />;',
     'const x = <Menu triggerClassName="w-full cursor-pointer" />;',
     'const x = <div className={cx("flex cursor-pointer", open && "ring")} />;',
-    'const x = <div className={clsx(busy ? "cursor-wait" : "cursor-pointer")} />;',
+    'const x = <div className={clsx(busy ? "flex cursor-wait" : "gap-2 cursor-pointer")} />;',
     // The joiner's arguments are class lists wherever the call sits, so it does not
     // depend on finding the attribute above it.
     'const c = cx("flex cursor-pointer", "gap-2 cursor-grab");',
@@ -328,7 +328,7 @@ test('a class list is read by the style sheet, not by a trader', () => {
     'const x = <div className={cx({ "flex cursor-pointer": open })} />;',
     'const x = <div className={clsx(["flex cursor-pointer"])} />;',
     'const r = { className: "flex cursor-pointer" };',
-    'const r = { rowClassName: busy ? "cursor-wait" : "cursor-pointer" };',
+    'const r = { rowClassName: busy ? "flex cursor-wait" : "gap-2 cursor-pointer" };',
     'const x = <div className={cx("flex", ["gap-2 cursor-grab"], { "cursor-pointer": on })} />;',
   ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
 
@@ -365,6 +365,57 @@ test('a class list is read by the style sheet, not by a trader', () => {
     'const x = <Row classifier="The indexer is behind the chain" />;',
     'const x = <Row classroom="Replaying your trades" />;',
   ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // A KEY ending in those letters is how our own code names a variant or a severity, and
+  // reading the end of it hid every one of these. Each reported before the walk existed
+  // and reported nothing after it: the widening was silent, which is the direction that
+  // matters. `errorClass` is 75 lines of `apps/workers/src` and none of it is CSS.
+  for (const code of [
+    'const row = { errorClass: "The indexer is behind the chain" };',
+    'const row = { assetClass: "Indexed funds" };',
+    'function Badge({ assetClass = "Indexed funds" }) {}',
+    // A copy key under a class-ish one: the title is a title, whatever the map is called.
+    'const tiers = { firstClass: { title: "Replaying your trades" } };',
+    'const school = { classes: [{ title: "Indexing 101" }] };',
+    'const x = <Card subclass={{ note: "The indexer is behind the chain" }} />;',
+    // Nothing above says these are classes: a class MAP is named exactly, and `subclass`
+    // is not one of those names. Reading the END of the attribute excused the object.
+    'const x = <Card subclass={{ row: "The indexer is behind the chain" }} />;',
+    // A computed key is a variable. Its NAME is not a promise about the key it produces,
+    // and reading `.name` off it took the spelling of the identifier for the key.
+    'const m = { [className]: "The indexer is behind the chain" };',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // And the spellings a class list really does have as a key, which is what keeps the
+  // narrowing honest rather than a retreat to `className` alone.
+  for (const code of [
+    'const r = { class: "flex cursor-pointer" };',
+    'const r = { classes: { row: "flex cursor-pointer" } };',
+    'const r = { ["className"]: "flex cursor-pointer" };',
+    'const r = { triggerClassNames: "flex cursor-pointer" };',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+
+  // Nine of the thirteen container types were unpinned, because the two fixtures that
+  // covered them held ONE-TOKEN strings: `"cursor-wait"` has no whitespace, so the
+  // sentence test could never report it and the fixture passed with the whole exemption
+  // switched off. Each line below holds a two-token class list, so removing its container
+  // stops the walk and the string is reported by name.
+  for (const [container, code] of [
+    ['ConditionalExpression',
+      'const x = <div className={busy ? "flex cursor-wait" : "gap-2 cursor-pointer"} />;'],
+    ['LogicalExpression', 'const x = <div className={open && "flex cursor-pointer"} />;'],
+    ['TemplateLiteral',
+      'const x = <div className={`flex ${open ? "gap-2 cursor-pointer" : ""}`} />;'],
+    ['BinaryExpression', 'const x = <div className={"flex cursor-pointer" + extra} />;'],
+    ['TSAsExpression', 'const x = <div className={"flex cursor-pointer" as string} />;'],
+    ['TSSatisfiesExpression',
+      'const x = <div className={"flex cursor-pointer" satisfies string} />;'],
+    ['TSNonNullExpression',
+      'const x = <div className={(busy ? "flex cursor-wait" : undefined)!} />;'],
+    ['AssignmentPattern', 'function Row({ className = "flex cursor-pointer" }) {}'],
+    ['SpreadElement', 'const x = <div className={cx(...["flex cursor-pointer"])} />;'],
+  ]) assert.deepEqual(said(code), [],
+    `${container} stopped carrying class names: ${code}`);
 
   // The two endings that only appear in this tree a handful of times, so that narrowing
   // the pattern to `className` alone is a red test rather than a free change.
