@@ -67,10 +67,12 @@ export const ssrStyle = {
         if (node.left.type === 'MemberExpression' && memberName(node.left) === 'cssText') found.push({ node, messageId: 'write' });
       },
       'Program:exit'() {
+        // Plain TypeScript has no ledger: a hook that writes a style attribute is fixed, not excused.
+        const allowance = file.endsWith('.tsx') ? ledger[file] : undefined;
         const used = {};
         for (const item of found) {
           used[item.messageId] = (used[item.messageId] ?? 0) + 1;
-          if (used[item.messageId] > (ledger[file]?.[item.messageId] ?? 0)) context.report(item);
+          if (used[item.messageId] > (allowance?.[item.messageId] ?? 0)) context.report(item);
         }
       },
     };

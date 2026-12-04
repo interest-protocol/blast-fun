@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Linter } from 'eslint';
@@ -8,7 +9,7 @@ import ledger from './eslint/ssr-style-legacy.json' with { type: 'json' };
 
 const ROOT = new URL('../', import.meta.url);
 const config = [{
-  files: ['**/*.tsx'],
+  files: ['**/*.ts', '**/*.tsx'],
   languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
   plugins: { 'blast-ui': { rules: { 'ssr-style': ssrStyle } } },
   rules: { 'blast-ui/ssr-style': 'error' },
@@ -49,6 +50,12 @@ test('writing a style as an attribute or as cssText is flagged', () => {
   assert.deepEqual(lint('node.style.cssText = "width: 4px";', 'apps/web/src/components/presale-pages/csp-style.tsx'), []);
 });
 
+test('plain TypeScript has no ledger', () => {
+  const file = 'apps/web/src/components/social/post/PostCard.ts';
+  assert.deepEqual(lint('node.style.cssText = "width: 4px";', file), ['write']);
+  assert.ok(Object.keys(ledger).every((name) => name.endsWith('.tsx')), 'ssr-style-legacy.json lists .tsx files only');
+});
+
 test('the ledger covers a file up to its count, and no further', () => {
   const file = 'apps/web/src/components/social/post/PostCard.tsx';
   assert.equal(ledger[file].style, 1);
@@ -72,3 +79,32 @@ function countOpen(source, file) {
   for (const { messageId } of new Linter({ cwd: ROOT.pathname }).verify(source, config, { filename: file.replace(/\.tsx$/, '.unledgered.tsx') })) if (messageId) counts[messageId] = (counts[messageId] ?? 0) + 1;
   return counts;
 }
+
+/** Entries that are new, or whose count went up, against the ledger on the target branch. */
+export function ledgerGrowth(before, after) {
+  return Object.entries(after).flatMap(([file, { why, ...counts }]) => Object.entries(counts)
+    .filter(([kind, count]) => count > (before[file]?.[kind] ?? 0))
+    .map(([kind, count]) => `${file} ${kind}: ${before[file]?.[kind] ?? 0} -> ${count}`));
+}
+
+test('ledgerGrowth names every new or larger allowance', () => {
+  const before = { 'a.tsx': { style: 2, why: 'x' } };
+  assert.deepEqual(ledgerGrowth(before, { 'a.tsx': { style: 2, why: 'x' } }), []);
+  assert.deepEqual(ledgerGrowth(before, { 'a.tsx': { style: 1, why: 'x' } }), []);
+  assert.deepEqual(ledgerGrowth(before, { 'a.tsx': { style: 3, why: 'x' } }), ['a.tsx style: 2 -> 3']);
+  assert.deepEqual(ledgerGrowth(before, { 'a.tsx': { style: 2, dyn: 1, why: 'x' } }), ['a.tsx dyn: 0 -> 1']);
+  assert.deepEqual(ledgerGrowth(before, { 'b.tsx': { dyn: 1, why: 'x' } }), ['b.tsx dyn: 0 -> 1']);
+});
+
+// CI runs this on a pull request: GITHUB_BASE_REF names the target branch. Locally, set SSR_STYLE_BASE to a ref to compare.
+test('the ledger never grows against the target branch', (t) => {
+  const base = process.env.SSR_STYLE_BASE ?? (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : '');
+  if (!base) return t.skip('no target branch given');
+  let before;
+  try {
+    before = JSON.parse(execFileSync('git', ['show', `${base}:scripts/eslint/ssr-style-legacy.json`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  } catch {
+    return t.skip(`${base} has no ledger yet, or is not fetched`);
+  }
+  assert.deepEqual(ledgerGrowth(before, ledger), [], 'a new site is fixed (a hydrated gate, or a data attribute and a CSS rule), not added to the ledger');
+});
