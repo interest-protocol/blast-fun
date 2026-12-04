@@ -1893,6 +1893,8 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
     assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
+    // A sale that migrated graduated here too, so it carries when, from its migration event.
+    assert.equal(graduated.coins.find((coin) => coin.symbol === "ORBIT")?.graduated_ms, now - 2 * DAY);
     assert.equal(graduated.total, graduated.coins.length, "the count is taken after the ecosystem coins leave");
     const trending = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50"), "home-coins-page");
     const rest = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&limit=50&cursor=${encodeURIComponent(trending.next_cursor!)}`), "home-coins-page");
