@@ -98,3 +98,31 @@ test("a cookie that cannot be read or written: choices hold for the visit, and B
     await tab.close();
   }
 });
+
+test("the quick buy is one choice: a press stores this screen's coin, amount and slippage together, never another tab's coin with this tab's amount", async () => {
+  // `pay`, `amount` and `amounts` are one choice (`amounts[pay]` is `amount`). A write that mixed two
+  // tabs' fields would pair a coin with an amount the trader never chose, and the next ⚡ spends it.
+  const tab = await freshTab("quick-buy-unit");
+  const { view } = tab;
+  const usdc100: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, pay: "usdc", amount: "100", amounts: { sui: "1", usdc: "100" }, slippageBps: 100 };
+  const coherent = (prefs: AppHomePrefs) => assert.equal(prefs.amounts[prefs.pay], prefs.amount, `${prefs.amount} ${prefs.pay}`);
+  try {
+    tab.otherTab(usdc100);
+    await tab.render(usdc100);
+    // Another tab flips to SUI with its own amount and slippage; this tab taps the 50 preset.
+    tab.otherTab({ ...usdc100, pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    await act(async () => view.update((now) => ({ ...now, amount: "50", amounts: { ...now.amounts, usdc: "50" } })));
+    const stored = tab.stored();
+    assert.deepEqual([stored.pay, stored.amount, stored.slippageBps], ["usdc", "50", 100], "this tab's coin, amount and slippage, never 50 SUI");
+    coherent(stored);
+    assert.deepEqual([view.seen.pay, view.seen.amount], ["usdc", "50"], "the screen spends what it shows");
+    coherent(view.seen);
+    // A lane tap stores this screen's quick buy whole, not the other tab's coin beside it.
+    tab.otherTab({ ...usdc100, pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    await act(async () => view.update((now) => ({ ...now, lane: "graduated" })));
+    assert.deepEqual([tab.stored().pay, tab.stored().amount, tab.stored().slippageBps], ["usdc", "50", 100]);
+    coherent(tab.stored());
+  } finally {
+    await tab.close();
+  }
+});
