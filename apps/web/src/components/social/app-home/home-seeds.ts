@@ -1,79 +1,66 @@
-"use client";
-
-import { createContext, useContext } from "react";
-import { socialHomePath, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
+import { dehydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
+import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
-import { feedFirstPage, type FeedPages } from "../feed-query";
+import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
+import { SHOW_MORE } from "./desktop/desktop-home-model";
+import type { TrendingWindow } from "./app-home-model";
+import { trendingQuery } from "./phone-home-model";
 
 /**
- * What the server read for the tab Home reopens on, so that tab paints its rows in the first frame
- * instead of "Loading". Launches has its own seed (the board); Following has none, because it is the
- * viewer's own list and the server cannot see a sign-in kept in the browser.
+ * How long Home's first byte waits for a first-paint read. This limit is ours: a read past it paints the
+ * tab's own loading, as before the server read it, where the relay alone would wait for the read's
+ * work budget plus 5 s.
  */
+export const SEED_BUDGET_MS = 1_000;
+
+/**
+ * Trending's first read on each tree: the phone's ten rows and the desktop's first Show more step.
+ * The server reads the longer and gives each tree its own first page from it.
+ */
+const TRENDING_FIRST_ROWS = [HOME_PAGE_DEFAULT, SHOW_MORE.trending.first] as const;
+
+/** The Trending read the server makes for Home reopened on Trending. */
+export function trendingSeedQuery(window: TrendingWindow, sort: string): HomeQuery {
+  return trendingQuery(window, sort, Math.max(...TRENDING_FIRST_ROWS));
+}
+
+/** `discoverQuery(query, true)`'s cache key (a test pins the two together). */
+function discoverKey(query: HomeQuery) {
+  return queryKeys.home.discover(withHomeDiscoverDetails(socialHomePath(query)));
+}
+
 export type HomeSeeds = Readonly<{
-  /** When the server read them, on the server's clock. */
-  at: number;
-  /** Trending's first page, read for `query` (the desktop's first page, the longer of the two trees'). */
   trending: Readonly<{ query: HomeQuery; page: HomeCoinsPage }> | null;
-  /** Posts' first page of the main feed. */
   posts: SocialFeedPage | null;
 }>;
 
-export const NO_SEEDS: HomeSeeds = { at: 0, trending: null, posts: null };
-
 /**
- * How old a seed may be when its tab first mounts. A tab opened later, or one whose read the cache
- * has dropped, reads fresh rather than paint the page load's numbers.
+ * What the server read for the tab Home reopens on, as the browser's own reads cache it, for
+ * `HydrationBoundary`. That tab then paints its rows in the first frame instead of "Loading", and a
+ * return to Home replaces older cached rows with the newer read (hydration keeps the newer of the
+ * two by `updatedAt`). Trending gets each tree's first page: the phone's ten rows and the desktop's
+ * twelve, each with test coins dropped from its own rows as its browser read drops them; the phone
+ * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */
-export const SEED_FRESH_MS = 60_000;
-
-function fresh(seeds: HomeSeeds, nowMs: number): boolean {
-  return nowMs - seeds.at < SEED_FRESH_MS;
-}
-
-/**
- * Trending's seed for `query`, or undefined when the server read another timeframe or order, or a
- * shorter page. For a shorter query (the phone's ten rows) it keeps the first rows and the total;
- * Trending grows by rows, never by cursor, so the cursor is dropped.
- */
-export function trendingSeed(seeds: HomeSeeds, query: HomeQuery, nowMs: number): HomeCoinsPage | undefined {
-  const seed = seeds.trending;
-  if (!seed || !fresh(seeds, nowMs) || query.limit > seed.query.limit) return undefined;
-  // The same read but for its length: the request paths match once the lengths do.
-  if (socialHomePath({ ...query, limit: seed.query.limit }) !== socialHomePath(seed.query)) return undefined;
-  if (query.limit === seed.query.limit) return seed.page;
-  return {
-    ...seed.page,
-    coins: seed.page.coins.slice(0, query.limit),
-    pages: Math.max(1, Math.ceil(seed.page.total / query.limit)),
-    next_cursor: null,
-  };
-}
-
-/** Posts' seed, or undefined once it is too old. */
-export function postsSeed(seeds: HomeSeeds, nowMs: number): SocialFeedPage | undefined {
-  return seeds.posts && fresh(seeds, nowMs) ? seeds.posts : undefined;
-}
-
-/** Trending's `initialData` for `query`: the seed, its age checked when the cache first asks. */
-export function trendingSeedOptions(seeds: HomeSeeds, query: HomeQuery) {
-  return { initialData: () => trendingSeed(seeds, query, Date.now()), initialDataUpdatedAt: seeds.at };
-}
-
-/** Posts' `initialData`: the seed as the feed's first page, its age checked when the cache first asks. */
-export function postsSeedOptions(seeds: HomeSeeds) {
-  return {
-    initialData: (): FeedPages | undefined => {
-      const page = postsSeed(seeds, Date.now());
-      return page && feedFirstPage(page);
-    },
-    initialDataUpdatedAt: seeds.at,
-  };
-}
-
-export const HomeSeedsContext = createContext<HomeSeeds>(NO_SEEDS);
-
-export function useHomeSeeds(): HomeSeeds {
-  return useContext(HomeSeedsContext);
+export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedState | null {
+  if (!seeds.trending && !seeds.posts) return null;
+  const client = new QueryClient();
+  if (seeds.trending) {
+    const { query, page } = seeds.trending;
+    for (const limit of TRENDING_FIRST_ROWS) {
+      if (limit > query.limit) continue;
+      const first = limit === query.limit ? page : {
+        ...page,
+        coins: page.coins.slice(0, limit),
+        pages: Math.max(1, Math.ceil(page.total / limit)),
+        next_cursor: null,
+      };
+      client.setQueryData(discoverKey({ ...query, limit }), withoutTestCoins(first), { updatedAt });
+    }
+  }
+  if (seeds.posts) client.setQueryData(queryKeys.feed.list(HOME_FEED_ENDPOINT), feedFirstPage(seeds.posts), { updatedAt });
+  return dehydrate(client);
 }

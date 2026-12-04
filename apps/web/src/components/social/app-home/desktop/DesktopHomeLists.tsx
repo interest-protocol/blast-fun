@@ -30,7 +30,6 @@ import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows 
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
-import { trendingSeedOptions, useHomeSeeds } from "../home-seeds";
 import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -243,8 +242,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const query = trendingQuery(window, sort, limit);
-  const seeds = useHomeSeeds();
-  const read = useQuery({ ...discoverQuery(query, true), ...trendingSeedOptions(seeds, query) }, client);
+  const read = useQuery(discoverQuery(query, true), client);
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);

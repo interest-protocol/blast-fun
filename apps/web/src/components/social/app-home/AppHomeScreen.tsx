@@ -4,7 +4,6 @@ import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contract
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 
 import type { AppHomePrefs } from "./app-home-model";
-import { HomeSeedsContext, type HomeSeeds } from "./home-seeds";
 import { DesktopHome } from "./desktop/DesktopHome";
 import { PhoneHome } from "./PhoneHome";
 import { useOnPhone } from "./use-home-board";
@@ -16,8 +15,6 @@ export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
   initialPrefs: AppHomePrefs;
   nowMs: number;
-  /** The server's first page for the tab Home reopens on (Trending or Posts). */
-  seeds: HomeSeeds;
   trading: boolean;
 }>;
 
@@ -28,11 +25,11 @@ export type AppHomeScreenProps = Readonly<{
  * choices (the tab, the lane, the view, the filters, the quick buy) live here and in one cookie, which the server reads, so
  * both trees paint the first frame as the reader left it.
  */
-export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
+export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
   const [prefs, update] = useHomePrefs(initialPrefs);
   const home = useHomeController(prefs, update);
   const onPhone = useOnPhone();
-  return <HomeSeedsContext value={seeds}>
+  return <>
     <div className={styles.phoneTree}>
       {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={onPhone === true} nowMs={nowMs} trading={trading} />}
     </div>
@@ -40,5 +37,5 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
       {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={onPhone === false} nowMs={nowMs} trading={trading} />}
     </div>
     <KitToaster />
-  </HomeSeedsContext>;
+  </>;
 }

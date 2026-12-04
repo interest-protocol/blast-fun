@@ -2,14 +2,22 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
+import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
+
 const fixture = "blast.test.appHomeRequest";
-const state = { requests: [] as string[], cookie: undefined as string | undefined, fail: false };
+type Mode = "missing" | "fail" | "hang";
+const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, mode: "missing" as Mode };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
 }
 
-test("Home reads the Launches board at its fixed window and paints without it when the read fails", async () => {
+/** The page's element is the hydration boundary; the screen is its child. */
+function screen(page: { props: { children: { props: Record<string, unknown> } } }) {
+  return page.props.children.props;
+}
+
+test("Home reads only the tab it reopens on, each on a budget, and paints without a read that fails or hangs", async () => {
   Object.defineProperty(globalThis, fixture, { value: state, configurable: true });
   const at = `globalThis[${JSON.stringify(fixture)}]`;
   const hooks = registerHooks({
@@ -24,38 +32,64 @@ test("Home reads the Launches board at its fixed window and paints without it wh
       if (specifier === "#web/lib/launch-flags.server.ts") {
         return localModule("export async function requestLaunchFlags() { return { trading: true }; }");
       }
+      if (specifier === "@blast/core/lib/metrics.ts" && context.parentURL?.includes("/(social)/feed/")) {
+        return localModule(`export function recordMetric(name, fields) { ${at}.metrics.push([name, fields]); }`);
+      }
       if (specifier === "./private-page-read.ts" && context.parentURL?.endsWith("/social-reads.ts")) {
-        return localModule(`export async function readPrivateBackendPage(path) {
+        return localModule(`export async function readPrivateBackendPage(path, _dependencies, signal) {
           ${at}.requests.push(path);
-          if (${at}.fail) throw new Error("backend down");
+          if (${at}.mode === "fail") throw new Error("backend down");
+          if (${at}.mode === "hang") return await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
           return new Response(null, { status: 404 });
         }`);
       }
       return next(specifier, context);
     },
   });
+  const saved = (prefs: object) => encodeURIComponent(JSON.stringify(prefs));
 
   try {
     const { default: Home } = await import("./page.tsx");
+    const { SEED_BUDGET_MS } = await import("#web/components/social/app-home/home-seeds.ts");
     const first = await Home();
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "every reader shares one URL");
-    assert.equal(first.props.trading, true);
+    assert.equal(screen(first).trading, true);
+    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "unavailable", read: "app-home" }]], "a read that answers nothing is counted");
 
-    state.cookie = encodeURIComponent(JSON.stringify({ window: "5m", view: "grid" }));
-    const saved = await Home();
+    state.cookie = saved({ window: "5m", view: "grid" });
+    const grid = await Home();
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "a saved window does not change the board read");
-    assert.equal(saved.props.initialPrefs.view, "grid");
+    assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
 
-    state.cookie = encodeURIComponent(JSON.stringify({ tab: "following" }));
+    state.cookie = saved({ tab: "following" });
     const following = await Home();
-    assert.deepEqual(state.requests.splice(0), [], "Home reopened on Following skips the board read");
-    assert.equal(following.props.initial, null);
-    assert.equal(following.props.initialPrefs.tab, "following");
+    assert.deepEqual(state.requests.splice(0), [], "Home reopened on Following reads nothing: the list is the viewer's own");
+    assert.equal(screen(following).initial, null);
+
+    // Trending reads the desktop's first page (12 rows) of the saved timeframe and order; the phone's ten come from it.
+    state.cookie = saved({ tab: "trending", trendingWindow: "24h", sort: "volume" });
+    await Home();
+    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12 }))]);
+
+    state.cookie = saved({ tab: "posts" });
+    await Home();
+    assert.deepEqual(state.requests.splice(0), ["/api/social/feed?tab=for_you"]);
 
     state.cookie = undefined;
-    state.fail = true;
+    state.mode = "fail";
     const failed = await Home();
-    assert.equal(failed.props.initial, null);
+    assert.equal(screen(failed).initial, null);
+    state.metrics.splice(0);
+
+    // A hung backend holds the first byte for the budget, not the relay's own deadline.
+    state.cookie = saved({ tab: "posts" });
+    state.mode = "hang";
+    const started = Date.now();
+    const hung = await Home();
+    const waited = Date.now() - started;
+    assert.ok(waited >= SEED_BUDGET_MS - 50 && waited < SEED_BUDGET_MS + 1_000, `waited ${waited} ms`);
+    assert.equal(hung.props.state, undefined, "nothing to hydrate");
+    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "posts" }]]);
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

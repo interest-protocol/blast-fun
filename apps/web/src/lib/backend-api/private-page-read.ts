@@ -19,10 +19,12 @@ const privatePageRead: BackendPageReadDependencies = {
 export async function readPrivateBackendPage(
   path: string,
   dependencies = privatePageRead,
+  signal?: AbortSignal,
 ): Promise<Response> {
   return dependencies.relay(
     new Request(dependencies.origin + path, {
       headers: await dependencies.headers(),
+      ...(signal ? { signal } : {}),
     }),
   );
 }

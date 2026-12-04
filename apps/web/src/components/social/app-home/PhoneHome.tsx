@@ -44,7 +44,6 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
-import { trendingSeedOptions, useHomeSeeds } from "./home-seeds";
 import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingQuery, trendingRows, trendingSort,
   type RowBuy,
@@ -393,8 +392,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  const seeds = useHomeSeeds();
-  const read = useQuery({ ...discoverQuery(query, true), ...trendingSeedOptions(seeds, query) }, client);
+  const read = useQuery(discoverQuery(query, true), client);
   const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);

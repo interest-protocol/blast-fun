@@ -36,7 +36,6 @@ import { useViewerStateStore } from "../../ViewerState";
 import { appHomeQuery } from "../app-home-client";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView } from "../home-coin-view";
-import { postsSeedOptions, useHomeSeeds } from "../home-seeds";
 import { rowBuy, type RowBuy } from "../phone-home-model";
 import type { HomeController } from "../use-home-controller";
 import { useRowFigures } from "../use-home-rows";
@@ -123,8 +122,7 @@ function useNewPosts(since: number | null) {
 export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePostsInput) {
   const client = useAppQueryClient();
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
-  const seeds = useHomeSeeds();
-  const feed = useInfiniteQuery({ ...options, ...postsSeedOptions(seeds), select: feedItems }, client);
+  const feed = useInfiniteQuery({ ...options, select: feedItems }, client);
   const { fetchNextPage, refetch } = feed;
   const loaded = feed.data !== undefined;
   const items = useMemo(() => shownItems(feed.data ?? [], nowMs), [feed.data, nowMs]);

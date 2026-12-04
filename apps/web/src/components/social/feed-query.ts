@@ -7,7 +7,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
-import { fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
+import { feedFirstPage, fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
 
 /**
  * A keyset feed as one TanStack infinite query (OA-38): Home's For You and a
@@ -35,11 +35,6 @@ export type FeedPages = InfiniteData<FeedRead, string | null>;
 
 let answers = 0;
 const answered = () => ++answers;
-
-/** A server-read first page as the feed's cached pages. */
-export function feedFirstPage(page: SocialFeedPage): FeedPages {
-  return { pages: [{ page, answered: 0 }], pageParams: [null] };
-}
 
 /** The query for `endpoint`'s pages; `initial` (the server's first page) is its data on the server, at hydration and on mount. */
 export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
