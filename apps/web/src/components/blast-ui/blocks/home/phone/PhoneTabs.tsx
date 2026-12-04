@@ -48,6 +48,27 @@ export type PhoneTabsProps = Readonly<{
 }>;
 
 /**
+ * Brings the chosen tab fully into the strip when it is not, scrolling the strip itself.
+ *
+ * The strip scrolls sideways where four words do not fit (a 320px screen gives it 200px for 244px
+ * of words), so the tab a user just chose can sit outside it — above all when the order changes
+ * under them or the page opens on a tab that is off to the right. It sets `scrollLeft` on the strip
+ * rather than calling `scrollIntoView`, which walks up the ancestors and would scroll the page too.
+ * The margin leaves the neighbouring word part-shown, which is what tells a reader there is more.
+ */
+function keepInView(strip: HTMLElement, chosen: HTMLElement): void {
+  const margin = 16;
+  const left = chosen.offsetLeft - margin;
+  const right = chosen.offsetLeft + chosen.offsetWidth + margin;
+  let target = null;
+  if (left < strip.scrollLeft) target = left;
+  else if (right > strip.scrollLeft + strip.clientWidth) target = right - strip.clientWidth;
+  if (target === null) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  strip.scrollTo({ behavior: still ? "auto" : "smooth", left: Math.max(0, target) });
+}
+
+/**
  * Home's tab row on the phone: the four lists with a pink underline that slides to the chosen one,
  * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
  */
@@ -63,6 +84,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
       if (!chosen) return;
       el.style.setProperty("--x", String(chosen.offsetLeft));
       el.style.setProperty("--w", String(chosen.offsetWidth));
+      keepInView(el, chosen);
     };
     place();
     const watch = new ResizeObserver(place);

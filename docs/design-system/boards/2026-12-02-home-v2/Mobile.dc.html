@@ -808,8 +808,19 @@ i.hm-pop{font-style:normal}
 .mn-row>.k-ib.sm>.hm-flt-dot{top:6px;right:6px}
 .mn-sp{flex:0 0 36px;height:36px}
 .mn-row>.hm-flt{color:var(--c-ink-2,#D1D1D6)}
-.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;height:44px;margin-right:8px}
-.mn-tabs>button{position:relative;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+/* The lane tabs scroll sideways when their words do not fit, rather than being cut.
+   Four words want 244px and a 320px screen gives the strip 200, with each tab already at its 44px
+   touch minimum, so the words were clipped: "Launches" drawn in 54px, "Following" in 54px. A tab
+   whose word you cannot read is not a tab.
+   `justify-content:space-between` stays, so this costs nothing at any width that fits: with room to
+   spare the four spread out exactly as before, and only once the content is wider than the strip
+   does it overflow and scroll. The buttons stop flexing so they keep the width of their own word —
+   that is what stops the clipping — and PhoneTabs.tsx keeps the chosen tab in view when it changes.
+   `overflow-x` makes this a scroll container, so nothing inside may rely on spilling out of it: the
+   unread dot sits at top:9px and the underline at bottom:0, both inside the 44px box. */
+.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;height:44px;margin-right:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none}
+.mn-tabs::-webkit-scrollbar{display:none}
+.mn-tabs>button{position:relative;flex:0 0 auto;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .mn-tabs>button[aria-selected="true"]{color:var(--c-ink,#F5F5F7)}
 .mn-tabs>button:active{transform:scale(.97)}
 .mn-tabs>button:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px;border-radius:var(--rd-s)}
