@@ -1806,7 +1806,7 @@
 [data-blast-ui] .hp-rv .k-delta{font-size:13px;line-height:18px;font-weight:500}
 [data-blast-ui] .hp-mx{flex:0 0 auto;font-size:17px;font-weight:700;line-height:22px;color:var(--c-up,#3FD38B)}
 @media (prefers-reduced-motion:reduce){[data-blast-ui] .hp,[data-blast-ui] .hp-qa,[data-blast-ui] .hp-rr,[data-blast-ui] .hp-rk,[data-blast-ui] .hp-rk svg,[data-blast-ui] .hp-qb,[data-blast-ui] .np{transition:none;animation:none}[data-blast-ui] .hp:has(.hp-open:active),[data-blast-ui] .hp-qa:active,[data-blast-ui] .hp-rr:active,[data-blast-ui] .hp-rk:active,[data-blast-ui] .np:active,[data-blast-ui] .hp-qb.k-qbuy:active{transform:none}[data-blast-ui] .hp-rk[aria-pressed="true"] svg{transform:none}}
-[data-blast-ui] .pf-l{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px}
+[data-blast-ui] .pf-l{flex:0 0 auto;display:flex;align-items:center;gap:6px}
 [data-blast-ui] .pf-b{position:relative;height:36px;padding:0 8px 0 14px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 [data-blast-ui] .pf-b:active{transform:scale(.97)}
 [data-blast-ui] .pf-b[aria-expanded="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.12)}
@@ -1861,6 +1861,8 @@
 [data-blast-ui] .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 [data-blast-ui] .pf-go{flex:0 0 auto;margin-left:auto}
 @media (max-width:900px){[data-blast-ui] .pf-io{display:none}[data-blast-ui] .pf-d{display:none}}
+@media (max-width:880px){[data-blast-ui] .bb-tools>a{display:none}}
+@media (max-width:840px){[data-blast-ui] .bb-tools>div:nth-of-type(2){display:none}}
 @media (prefers-reduced-motion:reduce){[data-blast-ui] .pf-sheet{animation:k-fade .15s linear both}[data-blast-ui] .pf-b,[data-blast-ui] .pf-x{transition:background-color .15s linear}[data-blast-ui] .pf-b:active,[data-blast-ui] .pf-x:active{transform:none}[data-blast-ui] .pf-chev{transition:none}}
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 }

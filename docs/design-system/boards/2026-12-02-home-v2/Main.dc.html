@@ -1350,7 +1350,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 /* Footer portfolio (Jose, 2026-12-03). The money lives in the footer on every page but Blast mode: total, today's
    change, Deposit / Withdraw / Bridge. Pressing the total (or P) raises the portfolio: every coin with Sell and Buy. */
-.pf-l{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px}
+.pf-l{flex:0 0 auto;display:flex;align-items:center;gap:6px}
 .pf-b{position:relative;height:36px;padding:0 8px 0 14px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .pf-b:active{transform:scale(.97)}
 .pf-b[aria-expanded="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.12)}
@@ -1405,6 +1405,10 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 .pf-go{flex:0 0 auto;margin-left:auto}
 @media (max-width:900px){.pf-io{display:none}.pf-d{display:none} }
+/* Then the two social links (nothing to do with a trade), then the hotkeys button, so the
+   sound control and every trading control survive to the 761px floor. */
+@media (max-width:880px){.bb-tools>a{display:none} }
+@media (max-width:840px){.bb-tools>div:nth-of-type(2){display:none} }
 @media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none}.pf-chev{transition:none} }
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 </style>
