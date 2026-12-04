@@ -32,6 +32,24 @@ import { saveSettings } from "./settings-client";
  * an answer this device may never have received.
  */
 
+/**
+ * Whether the account's server keeps the shell preferences and the amounts at
+ * all (migration 0175). A settings answer that leaves one of them out is a
+ * server that does not keep it yet: a `PUT` naming it would be refused as a
+ * field the route does not know, which would cost the reader an error toast on
+ * every change and spend one of the thirty account changes a ten minutes
+ * allows — shared with their real Settings saves. So until an answer carries
+ * the field, the device keeps the change and sends nothing. Both start true:
+ * a device that has not read the settings yet behaves as it always has, and
+ * one refused save teaches it nothing worse than today.
+ */
+let kept = { shell: true, presets: true };
+
+/** What the latest settings answer says the server keeps. */
+export function noteSettingsKept(settings: Pick<SocialSettingsResponse, "shell" | "trade_presets">): void {
+  kept = { shell: settings.shell !== undefined, presets: settings.trade_presets !== undefined };
+}
+
 /** How long a change waits for the ones after it, so a burst is one request. */
 export const SHELL_SAVE_DELAY_MS = 800;
 /** A save the server never answers must not block this device's reads for ever. */
@@ -106,6 +124,8 @@ export function queueAccountShellPref<Name extends ShellPrefName>(
   watcher: ShellSaveWatcher,
   fetch?: typeof globalThis.fetch,
 ): void {
+  // Nowhere to keep it yet: this device applies and keeps the change on its own.
+  if (!kept.shell) return;
   // Another account signed in while a change waited: that change was theirs, not this one's.
   if (sender && sender.accountId !== accountId) dropQueuedShellPrefs();
   queued[SHELL_PREF_FIELDS[name]] = value;
@@ -189,6 +209,9 @@ export function saveAccountTradePresets(
   presets: TradePresets,
   fetch?: typeof globalThis.fetch,
 ): Promise<string | null> {
+  // Nowhere to keep them yet. The device owns them, and they are not marked
+  // saved, so they are handed up on the first read that carries the field.
+  if (!kept.presets) return Promise.resolve(null);
   return ordered(async () => {
     const result: ApiResult<unknown> = await saveSettings(
       { getAccessToken, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...(fetch ? { fetch } : {}) },

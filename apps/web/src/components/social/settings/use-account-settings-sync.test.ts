@@ -23,7 +23,7 @@ import {
   settingsMarks,
   withoutLayout,
 } from "./use-account-settings-sync.ts";
-import { dropQueuedShellPrefs, flushAccountShellPrefs, queueAccountShellPref } from "./account-prefs.ts";
+import { dropQueuedShellPrefs, flushAccountShellPrefs, queueAccountShellPref, saveAccountTradePresets } from "./account-prefs.ts";
 
 /**
  * OA-33 (amending OA-25 Q3a) at the point a signed-in session reads its
@@ -287,4 +287,38 @@ test("0175: amounts the reader saved during a read are not overwritten by its an
   );
   await settled();
   assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine);
+});
+
+test("0175: a server that does not keep the look or the amounts yet leaves this device alone, and is sent nothing", async () => {
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  const { values, sent } = page();
+  assert.equal(writeDeviceTradePresets(mine), true);
+  setShellPref("theme", "light");
+  // The answer of a backend built before 0175: both fields are missing, which is
+  // not the same as an account that has chosen nothing. The read is not counted
+  // as done, so this tab reads again on its next load and adopts once the server
+  // keeps them — rather than never syncing at all.
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  await settled();
+  assert.equal(values.get(SHELL_PREF_KEYS.theme), '"light"', "the device keeps its own look");
+  assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine, "and its own amounts");
+  assert.deepEqual(sent, [], "there is nowhere to hand them up to");
+
+  // And no later change is sent either: the route would refuse a field it does not
+  // keep, which would cost the reader a toast and one of their few change slots.
+  assert.equal(await saveAccountTradePresets(token, mine), null, "no toast");
+  queueAccountShellPref("acct", token, "theme", "dark", { report: () => undefined, saved: () => undefined });
+  assert.equal(await flushAccountShellPrefs(), null);
+  await settled();
+  assert.deepEqual(sent, [], "nothing is sent while the server does not keep them");
+
+  // Once an answer carries them, saving works again. The answer carries amounts of
+  // its own, so the only request is the save made here.
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, false), true);
+  await settled();
+  assert.deepEqual(sent, [], "adopting the account's own amounts sends nothing");
+  assert.equal(await saveAccountTradePresets(token, mine), null);
+  await settled();
+  assert.equal(sent.length, 1, "the amounts are handed up now");
 });
