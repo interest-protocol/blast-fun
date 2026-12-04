@@ -989,9 +989,19 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* Bottom bar: live SUI price at the left; sound, trade settings and socials at the right. */
 /* Footer right: quick buy, pay coin, Swap, then tools, 12 px apart so nothing touches. */
 .bb-right{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:12px}
-.bb-qb{position:relative;display:flex;align-items:center;gap:6px}
+/* The one figure in the dock a trader changes, and the dock draws every control flat, so at rest it
+   is a bolt, a number and a coin with nothing around them. The bolt used to sit outside the button:
+   the hover fill arrived under the number and the coin and stopped short of the bolt, and the thing
+   you could click was narrower than the thing you were reading. It is one button now, so the three
+   parts of one answer — how much, of what, in one tap — light up, press and take focus together.
+   It also says its coin in letters rather than drawing it. A bare "2" is a quantity of nothing, and
+   the drop that used to follow it was the same drop the balance beside it uses for something else:
+   two SUI marks 40px apart, one meaning what you spend and one meaning what you hold. */
+.bb-qb{position:relative;display:flex;align-items:center}
 .bb-qbi{width:16px;height:16px;flex:0 0 auto;color:var(--c-pink-text,#FF80B8)}
-.bb-qb>.k-chip{height:32px;padding:0 12px;font-weight:600}
+.bb-qb>.k-chip{height:32px;padding:0 12px 0 8px;gap:6px;font-weight:600}
+.bb-qb>.k-chip>.bb-qbi{width:16px;height:16px}
+.bb-qb>.k-chip>.bb-qbc{color:var(--c-muted,#98989F)}
 .bb-tools{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding-left:12px;box-shadow:inset 1px 0 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
 .bb-tools>div{position:relative;display:flex}
 .bb-vol{display:grid;grid-template-columns:auto minmax(0,1fr) 36px;align-items:center;gap:10px;font-size:13px;line-height:18px;color:var(--c-ink-3,#B4B4BB)}
@@ -2188,8 +2198,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 <div class="bb-right">
 <div class="bb-qb">
-<svg class="bb-qbi" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>
-<button type="button" class="k-chip num" aria-label="{{qbAria}}" title="Quick buy" aria-haspopup="dialog" aria-expanded="{{qbOpenStr}}" onClick="{{toggleQb}}">{{qbNum}}<sc-if value="{{qbOk}}" hint-placeholder-val="{{ true }}"><img class="ps-coin" src="{{qbIcon}}" alt="{{qbCoin}}" width="14" height="14"></sc-if></button>
+<button type="button" class="k-chip num" aria-label="{{qbAria}}" title="Quick buy" aria-haspopup="dialog" aria-expanded="{{qbOpenStr}}" onClick="{{toggleQb}}"><svg class="bb-qbi" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{qbNum}}<sc-if value="{{qbOk}}" hint-placeholder-val="{{ true }}"><span class="bb-qbc">{{qbCoin}}</span></sc-if></button>
 <sc-if value="{{qbOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close quick buy" onClick="{{closePops}}"></button>
 <div class="k-glass-thick is-solid k-pop from-bl lane-pop sm" role="dialog" aria-labelledby="qb-t">

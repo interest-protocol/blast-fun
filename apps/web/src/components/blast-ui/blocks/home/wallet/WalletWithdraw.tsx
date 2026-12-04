@@ -214,8 +214,9 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         }
         value={view.amount}
       />
+      {/* What they set, not what they are: a share of the coin you hold. */}
       <Presets
-        aria-label="Amount presets"
+        aria-label="Send a share of your balance"
         disabled={held}
         onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
         options={PRESETS}

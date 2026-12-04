@@ -212,8 +212,10 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         value={get.amount}
         zero={get.coin === null || get.amount === "0"}
       />
+      {/* The share of your balance you spend, which is what they set: "Amount presets" named the
+          control and not the amount, and they sit under "You get", where they look like they set that. */}
       <Presets
-        aria-label="Amount presets"
+        aria-label="Spend a share of your balance"
         className={styles.presets}
         onPick={(preset) => { if (!counting) on.onPreset(preset); }}
         options={view.presets.map((preset) => ({ value: preset, label: preset }))}

@@ -94,8 +94,9 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
               <span aria-hidden="true" className="qb-unit"><CoinMark coin={coin} size={20} />{coin}</span>
             </div>
           </div>
+          {/* What they set: these are amounts of the pay coin, not shares of it. */}
           <Presets
-            aria-label="Amount presets"
+            aria-label={`Amount to spend, in ${coin}`}
             className={styles.presets}
             num
             onPick={onAmount}

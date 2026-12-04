@@ -167,15 +167,13 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
   };
   return (
     <div className="bb-qb">
-      <svg aria-hidden="true" className="bb-qbi" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
       <KitPopover onOpenChange={setOpen} open={shown}>
         <KitPopoverTrigger render={<Chip aria-label={`Quick buy amount${amount === null ? ", not set" : `: ${amount} ${pay}`}`} num title="Quick buy" />}>
+          {/* Inside the button, not beside it: the bolt is part of the answer, so it lights up with it. */}
+          <svg aria-hidden="true" className="bb-qbi" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
           {amount ?? "Set"}
-          {amount === null ? null : (
-            // A local static icon at a fixed size.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img alt={pay} className="ps-coin" height={14} src={PAY_COIN_ICON[pay]} width={14} />
-          )}
+          {/* In letters, not a coin mark: the balance beside it already draws that mark for what you hold. */}
+          {amount === null ? null : <span className="bb-qbc">{pay}</span>}
         </KitPopoverTrigger>
         <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start" solid>
           <KitPopoverTitle>Quick buy</KitPopoverTitle>
