@@ -60,7 +60,7 @@ export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
   /** The read replica in production (`socialFeedDatabase`). Resolved per request. */
   database: () => ReadableDatabase;
-  /** The primary (`socialPortfolioDatabase`), for the traders' indexed wallet history alongside account visibility. */
+  /** The primary (`socialPortfolioDatabase`), for who shares a portfolio and the people on the page. The indexed wallet history reads the replica. */
   ledgerDatabase: () => ReadableDatabase;
   /** The accounts' wallets with their kinds (`socialAccounts`), as the profile's P&L reads them. */
   wallets: SocialAccountWalletLister;
@@ -195,7 +195,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const { window, ...query } = parseTradersQuery(new URL(ctx.request.url).searchParams);
-      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios } }, query));
+      return ctx.json(await readHomeTraders(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared } }, query));
     }),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseActivityStreamQuery(new URL(ctx.request.url).searchParams);

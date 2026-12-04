@@ -79,7 +79,15 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
  * Hidden sales retain activity rows (T-043); filter them before the cap so they
  * cannot crowd visible positions out of the bounded scan.
  */
-// A stable wallet-array estimate lets prepared reads reuse the bounded per-wallet plan.
+// The `(SELECT ...)` wrap around the wallet array is not decoration. A bare
+// `unnest($1::text[])` lets the planner read the array's real length, so every
+// wallet count gets its own custom plan: measured on the primary, the prepared
+// profile read fell to no generic plans at all and paid about 13 ms of planning
+// on every call, against 0.15 ms with the wrap. The wrap hides the length
+// behind a subquery, the estimate stays constant, and one generic plan serves
+// every call. A replica `EXPLAIN` cannot show this — only the prepared path on
+// the primary plans often enough to care. Same wrap in `pnl-ledger.ts` and
+// `wallet-holdings.ts`; do not unwrap any of the three.
 const LEDGER_SQL = `
   SELECT r.kind, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
