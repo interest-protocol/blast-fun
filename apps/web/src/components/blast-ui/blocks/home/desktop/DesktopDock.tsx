@@ -6,14 +6,14 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
+import { IconButton, IconButtonLink } from "../../../kit/IconButton.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { SoundIcon, SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { KeyboardIcon, SoundOffIcon } from "./desktop-icons.tsx";
+import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "./DesktopTabs.tsx";
@@ -75,6 +75,7 @@ export type DesktopDockProps = Readonly<{
   onSwap: () => void;
   sound: DesktopDockSound;
   hotkeys: DesktopDockHotkeys;
+  links: Readonly<{ x: string; telegram: string }>;
   /** What a hotkey just did, read out ("Sound off", "Pay with USDC", "Grid"). */
   announce?: string;
 }>;
@@ -83,13 +84,12 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
  * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
- * then the quick-buy amount, the pay coin with your balances, Swap, Sound and Hotkeys. The X and
- * Telegram links live in the rail's More menu: they are brand links, not trading controls, and the
- * dock is for what you do with money. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
+ * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and
+ * Telegram links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
  * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
  * the board's own toast region is left out.
  */
-export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, announce }: DesktopDockProps) {
+export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
   const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
   return (
@@ -124,6 +124,8 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                 <HotkeysButton hotkeys={hotkeys} />
                 <span className="vh" role="status">{announce}</span>
               </div>
+              <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
+              <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
             </div>
           </div>
         </Glass>

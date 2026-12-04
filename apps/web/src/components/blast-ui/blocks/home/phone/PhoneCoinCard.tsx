@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { RollText } from "../../../kit/Delta.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
 import { popView, type TradePop } from "../desktop/coin.ts";
@@ -44,7 +44,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
           <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
-          {coin.spark && coin.spark.length > 1 ? <Sparkline form="image" values={coin.spark} /> : null}
+          {hasSpark(coin.spark) ? <Sparkline form="image" values={coin.spark} /> : null}
         </span>
         <span className="lg-nm k-name">
           <span>{coin.name}</span>

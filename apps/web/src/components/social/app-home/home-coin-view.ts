@@ -7,6 +7,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { hasSpark } from "#web/components/blast-ui/kit/Sparkline.tsx";
 
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { Trail } from "./app-home-live.ts";
@@ -66,7 +67,12 @@ export type HomeCoinViewContext = Readonly<{
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsd(cap);
-  const spark = row.spark.length > 1 ? row.spark.map(([, price]) => Number(price)) : trail && trail.length > 1 ? trail.map(([, value]) => value) : undefined;
+  // The read's own history when it has enough of one, else the line this session has watched build
+  // up. Both go through the kit's one gate: a coin with two or three points draws the same straight
+  // ramp as every other, so a line nobody can read anything from is better not drawn at all.
+  const read = row.spark.map(([, price]) => Number(price));
+  const live = trail?.map(([, value]) => value);
+  const spark = [read, live].find(hasSpark);
   const links = row.links;
   return {
     key: homeCoinKey(row),

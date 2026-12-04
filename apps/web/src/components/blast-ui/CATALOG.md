@@ -164,6 +164,15 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | --- | --- | --- |
 | `sheet-deposit` | Deposit sheet | phone |
 
+### KitSkeleton
+
+[kit/KitSkeleton.tsx](kit/KitSkeleton.tsx) · examples [kit/KitSkeleton.example.tsx](kit/KitSkeleton.example.tsx) · `/dev/ui#kit/KitSkeleton`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `skeleton-rows` | A list still reading (desktop) | desktop |
+| `skeleton-rows-more` | Next page on its way (phone lane) | phone |
+
 ### KitToast
 
 [kit/KitToast.tsx](kit/KitToast.tsx) · examples [kit/KitToast.example.tsx](kit/KitToast.example.tsx) · `/dev/ui#kit/KitToast`
@@ -410,7 +419,7 @@ A desktop Home lane row.
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound and Hotkeys.
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
 
 | Example | Title | Frame |
 | --- | --- | --- |

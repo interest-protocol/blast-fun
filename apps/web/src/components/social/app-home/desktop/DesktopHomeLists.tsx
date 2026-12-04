@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
@@ -208,7 +209,12 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: R
 }>) {
   const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
   if (rows.length === 0) {
-    return <p aria-busy={loading} className={`k-row-sub ${styles.note}`} role="status">{loading ? "Loading" : empty}</p>;
+    // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
+    // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
+    // the second gets the sentence that says why it is empty.
+    return loading
+      ? <SkeletonRows label={`Loading ${label}`} />
+      : <p className={`k-row-sub ${styles.note}`} role="status">{empty}</p>;
   }
   return view === "grid"
     ? <DesktopCoinGrid label={label}>{nodes}</DesktopCoinGrid>

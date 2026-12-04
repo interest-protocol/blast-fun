@@ -13,6 +13,7 @@ import kitKitButton from "#web/components/blast-ui/kit/KitButton.example.tsx";
 import kitKitDialog from "#web/components/blast-ui/kit/KitDialog.example.tsx";
 import kitKitPopover from "#web/components/blast-ui/kit/KitPopover.example.tsx";
 import kitKitSheet from "#web/components/blast-ui/kit/KitSheet.example.tsx";
+import kitKitSkeleton from "#web/components/blast-ui/kit/KitSkeleton.example.tsx";
 import kitKitToast from "#web/components/blast-ui/kit/KitToast.example.tsx";
 import kitKitTooltip from "#web/components/blast-ui/kit/KitTooltip.example.tsx";
 import kitMoreButton from "#web/components/blast-ui/kit/MoreButton.example.tsx";
@@ -77,6 +78,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitKitDialog, { component: "KitDialog", path: "src/components/blast-ui/kit/KitDialog.tsx", layer: 2 }),
   ...withSource(kitKitPopover, { component: "KitPopover", path: "src/components/blast-ui/kit/KitPopover.tsx", layer: 2 }),
   ...withSource(kitKitSheet, { component: "KitSheet", path: "src/components/blast-ui/kit/KitSheet.tsx", layer: 2 }),
+  ...withSource(kitKitSkeleton, { component: "KitSkeleton", path: "src/components/blast-ui/kit/KitSkeleton.tsx", layer: 2 }),
   ...withSource(kitKitToast, { component: "KitToast", path: "src/components/blast-ui/kit/KitToast.tsx", layer: 2 }),
   ...withSource(kitKitTooltip, { component: "KitTooltip", path: "src/components/blast-ui/kit/KitTooltip.tsx", layer: 2 }),
   ...withSource(kitMoreButton, { component: "MoreButton", path: "src/components/blast-ui/kit/MoreButton.tsx", layer: 2 }),

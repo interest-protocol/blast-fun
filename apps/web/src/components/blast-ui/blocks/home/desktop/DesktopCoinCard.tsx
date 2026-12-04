@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileFace } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
@@ -112,7 +112,7 @@ function CardImage({ coin }: Readonly<{ coin: DesktopCoin }>) {
       ) : (
         <span>{[...coin.symbol][0] ?? ""}</span>
       )}
-      {coin.spark && coin.spark.length > 1 ? <Sparkline form="card" values={coin.spark} /> : null}
+      {hasSpark(coin.spark) ? <Sparkline form="card" values={coin.spark} /> : null}
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
@@ -126,7 +126,7 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
-        {coin.spark && coin.spark.length > 1 ? <Sparkline form="table-s" values={coin.spark} /> : null}
+        {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
         {quickBuy ? (
           <QuickBuyDock place="table">

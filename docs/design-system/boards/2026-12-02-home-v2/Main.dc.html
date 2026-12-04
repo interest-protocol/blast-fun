@@ -502,6 +502,23 @@ a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offs
 .k-more:disabled{opacity:.45;cursor:not-allowed}
 .k-more:disabled:active{transform:none}
 .k-spinrow{height:52px;display:flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F)}
+
+/* The shape of a row that has not arrived yet.
+   A list that says "Loading" makes the reader read a word, then read it again when it changes; a
+   row-shaped skeleton says the same thing without asking them to read anything at all, and tells
+   them how much is coming. It is built out of `.k-row` itself, so it stands at the row's own 56px
+   and the real rows land exactly where the skeletons stood instead of shoving the page down.
+   The breathing lives on the list, not on each bar: one animation for a screenful, rather than one
+   per row times fifty rows. A reader who asked for less motion gets the still fill, which carries
+   the same meaning. */
+.k-sk{display:block;border-radius:var(--rd-xs);background:rgba(var(--c-fg-rgb,255,255,255),.07)}
+.k-sk-tile{flex:0 0 auto;width:40px;height:40px;border-radius:50%}
+.k-sk-l1{width:38%;max-width:180px;height:13px}
+.k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
+.k-sk-fig{width:64px;height:13px;margin-left:auto}
+.k-sk-list{animation:k-sk-b 1.6s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes k-sk-b{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.k-sk-list{animation:none} }
 .k-spin{width:18px;height:18px;transform-origin:50% 50%;animation:k-spin .7s linear infinite}
 .k-prog{position:relative;height:6px;border-radius:999px;background:var(--c-fill-2,#222228);overflow:hidden}
 .k-prog>i{position:absolute;inset:0;border-radius:999px;background:var(--c-muted,#98989F);transform:translateX(calc(var(--p,0%) - 100%));transition:transform .5s cubic-bezier(.23,1,.32,1)}
@@ -926,7 +943,6 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .bb-qb>.k-chip{height:32px;padding:0 12px;font-weight:600}
 .bb-tools{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding-left:12px;box-shadow:inset 1px 0 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
 .bb-tools>div{position:relative;display:flex}
-.bb-swap.k-btn{box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.2)}
 .bb-vol{display:grid;grid-template-columns:auto minmax(0,1fr) 36px;align-items:center;gap:10px;font-size:13px;line-height:18px;color:var(--c-ink-3,#B4B4BB)}
 .bb-vol input{width:100%;margin:0;accent-color:#FF4C98}
 .bb-slip{display:flex;gap:6px}
@@ -934,7 +950,27 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .bb-sl>span{margin-right:auto}
 .bb-sl .k-chip{height:26px;padding:0 9px;font-size:12px}
 .lane-fg .k-flabel{margin:0}
-.bb-tools .k-ib.xs{--s:36px}
+.bb-tools .k-ib.xs{--s:32px}
+
+/* One dock, one treatment. These controls each arrived from a different place wearing a different
+   skin: the money a white 6% fill, the lightning amount an opaque panel, the pay switch a dark
+   track, Swap a bright 20% outline, and heights of 32, 34 and 36 standing side by side. Inside one
+   piece of glass that reads as a pile of boxes instead of a row of figures. So on the dock nothing
+   carries a box at rest, because the glass is already the surface: every control is 32px tall on
+   the same corner, and the kit's own hover fill is the only fill that ever appears. The pay
+   switch's thumb keeps its raised face as the single standing emphasis, since it is the one
+   control here showing state (which coin your money leaves from). Under prefers-contrast:more
+   every edge comes back, so the quiet rest state is never the accessible reader's only option. */
+.k-dock :is(.pf-b,.k-chip,.k-btn,.k-ib,.k-seg){border-radius:var(--rd-m)}
+.k-dock :is(.pf-b,.k-chip,.k-seg,.k-btn.line){background:transparent;box-shadow:none}
+.k-dock :is(.pf-b,.k-chip){height:32px}
+.k-dock .pf-b{padding:0 6px}
+.k-dock .k-btn{--h:32px}
+.k-dock .k-seg{--h:26px;--pad:3px;--r:5px}
+.k-dock :is(.pf-b,.k-chip,.k-btn.line){transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.k-dock :is(.pf-b,.k-chip,.k-btn.line):hover{background:rgba(var(--c-fg-rgb,255,255,255),.08)} }
+@media (prefers-contrast:more){.k-dock :is(.pf-b,.k-chip,.k-btn.line,.k-seg){box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.4)} }
+@media (prefers-reduced-motion:reduce){.k-dock :is(.pf-b,.k-chip,.k-btn.line){transition:none} }
 /* Rich lane rows (Jose, 2026-12-01): New and Graduating get two lines and no line chart. Line 1: ticker, copy address,
    verified, HOT (1h volume in the lane's top 3). Line 2: price, age or bonding, and the links the coin has. Right: MC and
    24h change, which flashes on a real trade. The row is a div with a stretched link, so the small buttons are real buttons. */
@@ -1371,7 +1407,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-d{padding:1px 4px;margin:-1px -4px;border-radius:var(--rd-xs);font-size:13px;line-height:18px;font-weight:600}
 .pf-chev{width:16px;height:16px;flex:0 0 auto;color:var(--c-muted,#98989F);transition:transform .2s cubic-bezier(.23,1,.32,1)}
 .pf-b[aria-expanded="true"] .pf-chev{transform:rotate(180deg)}
-.pf-io{display:flex;align-items:center;gap:2px}
+.pf-io{display:flex;align-items:center;gap:4px}
 .pf-d[data-fx="up-a"],.pf-g[data-fx="up-a"] b{animation:pos-up-a .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="up-b"],.pf-g[data-fx="up-b"] b{animation:pos-up-b .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="down-a"],.pf-g[data-fx="down-a"] b{animation:pos-dn-a .6s cubic-bezier(.23,1,.32,1)}

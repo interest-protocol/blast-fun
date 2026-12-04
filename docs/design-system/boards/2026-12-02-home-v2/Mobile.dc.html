@@ -399,6 +399,23 @@ a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offs
 .k-more:disabled{opacity:.45;cursor:not-allowed}
 .k-more:disabled:active{transform:none}
 .k-spinrow{height:52px;display:flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F)}
+
+/* The shape of a row that has not arrived yet.
+   A list that says "Loading" makes the reader read a word, then read it again when it changes; a
+   row-shaped skeleton says the same thing without asking them to read anything at all, and tells
+   them how much is coming. It is built out of `.k-row` itself, so it stands at the row's own 56px
+   and the real rows land exactly where the skeletons stood instead of shoving the page down.
+   The breathing lives on the list, not on each bar: one animation for a screenful, rather than one
+   per row times fifty rows. A reader who asked for less motion gets the still fill, which carries
+   the same meaning. */
+.k-sk{display:block;border-radius:var(--rd-xs);background:rgba(var(--c-fg-rgb,255,255,255),.07)}
+.k-sk-tile{flex:0 0 auto;width:40px;height:40px;border-radius:50%}
+.k-sk-l1{width:38%;max-width:180px;height:13px}
+.k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
+.k-sk-fig{width:64px;height:13px;margin-left:auto}
+.k-sk-list{animation:k-sk-b 1.6s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes k-sk-b{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.k-sk-list{animation:none} }
 .k-spin{width:18px;height:18px;transform-origin:50% 50%;animation:k-spin .7s linear infinite}
 .k-delta{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-muted,#98989F)}
 .k-delta[data-dir="up"]{color:var(--c-up,#3FD38B)}

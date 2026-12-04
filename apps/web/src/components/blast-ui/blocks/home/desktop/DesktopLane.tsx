@@ -9,7 +9,7 @@ import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
-import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -123,7 +123,9 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
       ) : null}
       {children}
-      {loading ? <SpinnerRow label={`Loading ${title}`} /> : null}
+      {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
+          next page, and two rows are enough to say more is coming. */}
+      {loading ? <SkeletonRows count={empty ? 4 : 2} label={`Loading ${title}`} /> : null}
     </div>
   );
 }

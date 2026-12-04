@@ -5,15 +5,40 @@ export type SparkTrend = "up" | "down";
 export type SparkPaths = Readonly<{ line: string; area: string; trend: SparkTrend }>;
 
 /**
- * The board's `sparkD`: the values stretched to fill the view's height between y 3 and 28 (a flat
- * series sits on the bottom), evenly spaced across x 0 to 100, joined by quadratic curves through
- * the midpoints, coordinates to one decimal. Needs two or more values.
+ * The fewest values that make a line worth drawing.
+ *
+ * Two points can only ever be a straight ramp, and three barely more, so every coin with a short
+ * history came out at the same angle: the line stopped reading as that coin's own history and
+ * started reading as a decoration stamped on each row. Four is the first count that can show a
+ * turn, which is the only thing a line this small is good for.
  */
+export const SPARK_MIN_POINTS = 4;
+
+/** Whether a coin has enough history for a line that says anything. The one gate every row uses. */
+export function hasSpark(values: readonly number[] | null | undefined): values is readonly number[] {
+  return values != null && values.length >= SPARK_MIN_POINTS;
+}
+
+/**
+ * The board's `sparkD`: the values across the view's height, evenly spaced over x 0 to 100, joined
+ * by quadratic curves through the midpoints, coordinates to one decimal. Needs two or more values,
+ * and callers gate on `hasSpark` first.
+ *
+ * The line keeps clear of the view's top and bottom (`HIGH` to `LOW` of its 30), so a coin that ran hard reads as a
+ * strong move rather than as a line clipped flat along the edge of its box. A series with no range
+ * at all is centred: dividing by a stand-in span used to drop every value onto the floor, drawing a
+ * coin that held its price as one that had crashed to nothing.
+ */
+const HIGH = 5;
+const LOW = 26;
+const LEVEL = (HIGH + LOW) / 2;
+
 export function sparkPaths(values: readonly number[]): SparkPaths {
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const span = max - min || 1;
-  const points = values.map((value, index) => [index * (100 / (values.length - 1)), 28 - ((value - min) / span) * 25] as const);
+  const span = max - min;
+  const y = (value: number) => (span === 0 ? LEVEL : LOW - ((value - min) / span) * (LOW - HIGH));
+  const points = values.map((value, index) => [index * (100 / (values.length - 1)), y(value)] as const);
   const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   let line = `M${at(...points[0]!)}`;
   for (let index = 1; index < points.length - 1; index++) {

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
@@ -80,7 +80,7 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
           <span className="hp-qname">{coin.name}</span>
           <span className="hp-qt num">{`$${coin.symbol}`}</span>
         </span>
-        {coin.spark && coin.spark.length > 1 ? <Sparkline form="posts" values={coin.spark} /> : null}
+        {hasSpark(coin.spark) ? <Sparkline form="posts" values={coin.spark} /> : null}
         {figure || coin.change ? (
           <span aria-hidden="true" className="hp-qv num">
             {figure ? (

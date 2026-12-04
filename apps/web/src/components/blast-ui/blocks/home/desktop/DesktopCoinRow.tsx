@@ -8,7 +8,7 @@ import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
@@ -110,7 +110,7 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
         </span>
         <span className="k-row-sub ps-sub"><span className="ps-tk"><span>{coin.symbol}</span></span></span>
       </span>
-      {coin.spark && coin.spark.length > 1 ? <Sparkline form="row" values={coin.spark} /> : null}
+      {hasSpark(coin.spark) ? <Sparkline form="row" values={coin.spark} /> : null}
       <span className="num lr-end">
         {coin.marketCap ? (
           <span className="lr-mc">

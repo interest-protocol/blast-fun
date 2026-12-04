@@ -7,7 +7,7 @@ import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { popView, type TradePop } from "../desktop/coin.ts";
@@ -111,7 +111,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
         </span>
         <span className="k-row-sub">
           <span className="lr-tk">{coin.symbol}</span>
-          {coin.spark && coin.spark.length > 1 ? <Sparkline form="sub" values={coin.spark} /> : null}
+          {hasSpark(coin.spark) ? <Sparkline form="sub" values={coin.spark} /> : null}
         </span>
       </span>
       <span className="num lr-end">
