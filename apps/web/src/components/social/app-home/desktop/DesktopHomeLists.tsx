@@ -177,6 +177,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
             hidden={UNBACKED_FIELDS[column]}
             lane={column}
             loading={board === null && !read.isError}
+            showEmptyDance={column === "graduating" && board?.[column].length === 0}
             onFilterChange={(next) => home.setChoice(column, laneChoiceOf(column, next))}
             onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
             title={LANE_WORD[column]}

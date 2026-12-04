@@ -448,6 +448,7 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
 | `desktop-lane-graduated` | Graduated lane, more loading | desktop |
 | `desktop-lane-empty` | Empty lane | desktop |
+| `desktop-lane-graduating-empty` | Empty Graduating lane | desktop |
 | `desktop-lane-loading` | Lane loading its first rows | desktop |
 | `desktop-lane-no-match` | Filter on, nothing matches (board) | desktop |
 | `desktop-lane-filter-on` | New lane filters on, none match | desktop |

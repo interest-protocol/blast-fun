@@ -10,6 +10,7 @@ import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { BlastGirlDance } from "./BlastGirlDance.tsx";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -91,6 +92,7 @@ export type DesktopLaneProps = Readonly<{
   hidden?: readonly ChipField[];
   /** The line over an empty lane with no filter on (the board's words by default). */
   empty?: string;
+  showEmptyDance?: boolean;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
 }>;
@@ -99,7 +101,7 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", showEmptyDance = false, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   return (
@@ -120,7 +122,14 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         </div>
       </div>
       {empty && !loading ? (
-        <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
+        showEmptyDance && !on ? (
+          <>
+            <span className="sr-only">No graduating coins yet.</span>
+            <BlastGirlDance />
+          </>
+        ) : (
+          <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
+        )
       ) : null}
       {children}
       {loading ? <SpinnerRow label={`Loading ${title}`} /> : null}

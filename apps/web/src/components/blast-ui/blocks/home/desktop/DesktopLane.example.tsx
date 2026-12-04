@@ -33,6 +33,13 @@ const examples: KitExample[] = [
     render: () => <LaneExample coins={[]} lane="graduated" title="Graduated" />,
   },
   {
+    id: "desktop-lane-graduating-empty",
+    title: "Empty Graduating lane",
+    frame: "desktop",
+    height: 220,
+    render: () => <LaneExample coins={[]} lane="graduating" title="Graduating" />,
+  },
+  {
     id: "desktop-lane-loading",
     title: "Lane loading its first rows",
     frame: "desktop",

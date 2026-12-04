@@ -89,6 +89,7 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
     <div className={styles.lane}>
       <KitDefs />
       <DesktopLane arrival={arrival} filter={filter} hidden={hidden} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
+        showEmptyDance={lane === "graduating" && coins.length === 0}
         onFilterChange={setFilter} onFiltersOpenChange={setFiltersOpen}>
         {coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}
