@@ -220,6 +220,13 @@ test('one URL or one bracket does not switch off the sentence around it', () => 
     'const c = { style: "cursor: pointer" };',
   ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
   assert.ok(letterWords('1px solid var(--cursor)') >= 2, 'that case no longer needs a pattern');
+
+  // Each pattern needs a case that ONLY it can keep quiet, or deleting it breaks nothing
+  // and it is decoration. The first version tested one string holding both.
+  for (const code of [
+    'const c = { style: "calc(100% - cursor)" };',
+    'const c = { style: "1px solid var(--cursor)" };',
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
 });
 
 // Between tags is a copy position for the same reason JSXText is: it renders. Leaving it
@@ -241,12 +248,18 @@ test('an expression between tags is copy, and so is a copy prop default', () => 
     'const m = "Replaying.";',
   ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
 
-  // Every member of the climb must carry its weight, or it is decoration.
+  // Every member of the climb must carry its weight, or it is decoration. Each case below
+  // uses a LOWER-CASE single word, so the word count cannot catch it and only the climb
+  // can: with its node type removed from PASSES_THROUGH, that line stops reporting. The
+  // first version of this test used capitalised copy, which every case reported anyway.
   for (const code of [
-    'const x = <Badge label={("indexing\u2026") satisfies string} />;',
-    'const x = <Badge label={value! || "indexing\u2026"} />;',
-    'const x = <Badge label={a ? (b ? "indexing\u2026" : "x") : "y"} />;',
-    'const x = <Badge label={`${a} indexing\u2026`} />;',
+    'const x = <Badge label={("indexing") satisfies string} />;',
+    'const x = <Badge label={(busy ? "indexing" : null)!} />;',
+    'const x = <Badge label={a ? (b ? "indexing" : "x") : "y"} />;',
+    'const x = <Badge label={`${busy ? "indexing" : "live"}`} />;',
+    'const x = <Badge label={value! || "indexing"} />;',
+    'function Badge({ label = "indexing" }) { return <b>{label}</b>; }',
+    'const x = <>{busy ? "indexing" : "live"}</>;',
   ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
 });
 

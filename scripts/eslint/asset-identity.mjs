@@ -140,8 +140,14 @@ export function testOnlyImports() {
   return found.sort();
 }
 
-// A backtick is in there because `import(\`./x.test\`)` is an import like any other.
-const IMPORT_TARGET = /(?:from|import|require)\s*\(?\s*['"`]([^'"`]+)['"`]/g;
+// A backtick is in there because `import(\`./x.test\`)` is an import like any other, and
+// a comment may sit between the paren and the target: `import(/* chunk */ "./test")`.
+const IMPORT_TARGET =
+  /(?:from|import|require)\s*\(?\s*(?:\/\*[\s\S]*?\*\/\s*)*['"`]([^'"`]+)['"`]/g;
+
+// What it still cannot see, so nobody has to re-derive it: a target built at run time
+// (`import(\`./${dir}/coins\`)`, `import(path)`), and a tsconfig alias that maps a
+// test-free name into a test folder. Only `#web/test/*` exists today, and it is caught.
 
 /**
  * Whether an import target is test-only, read a PATH SEGMENT at a time.

@@ -50,9 +50,6 @@ export const WORD = new RegExp(
   'i',
 );
 
-// A bare literal that is plainly not copy, by its own content. These are about what the
-// string IS — a path, a URL, a query string, a CSS declaration, a type tag — not about the
-// code around it, which is why they survive the move to the AST.
 // An attribute or object key whose value someone reads. The POSITION settles that, so a
 // string here needs no sentence test — only a guard against the one thing a copy prop also
 // carries: a reason code or query key on the wire. An identifier has no spaces and joins
@@ -87,7 +84,10 @@ const climbs = (parent) =>
   PASSES_THROUGH.has(parent.type)
   || (parent.type === 'BinaryExpression' && parent.operator === '+');
 
-/** Where this string sits: 'jsx' for an attribute, 'prop' for an object key, else null. */
+/**
+ * Where this string sits: 'jsx' where it is RENDERED (a copy attribute, or between tags),
+ * 'prop' for an object key, else null.
+ */
 function copyPosition(node) {
   let child = node;
   while (child.parent && climbs(child.parent)) child = child.parent;
@@ -102,7 +102,7 @@ function copyPosition(node) {
   if (holder?.type === 'JSXElement' || holder?.type === 'JSXFragment') return 'jsx';
   if (holder?.type === 'Property') {
     const key = holder.key?.name ?? holder.key?.value;
-    return typeof key === 'string' && COPY_KEY.has(key) ? 'prop' : null;
+    return COPY_KEY.has(key) ? 'prop' : null;
   }
   return null;
 }
@@ -168,7 +168,7 @@ export const uiLanguage = {
     const exempt = context.options[0]?.ledger !== false;
     const report = (node, raw) => {
       const text = plainText(raw);
-      if (!text || !WORD.test(text)) return;
+      if (!WORD.test(text)) return;
       if (exempt && allowed.has(`${file}:${text}`)) return;
       context.report({ node, messageId: 'plumbing', data: { text } });
     };
