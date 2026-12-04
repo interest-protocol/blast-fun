@@ -25,8 +25,9 @@ import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-si
  *   Volume column alone.
  * - **A same-transaction round trip counts for nothing.** A wallet that buys
  *   and sells the same coin inside one transaction (the conservative "WT1"
- *   wash trade of arxiv:2609.10246, ~17 % of pump.fun's trades) has every
- *   row of that transaction dropped, on the `activity_digest` index.
+ *   wash trade of arxiv:2609.10246, about 17 % of the trades in the
+ *   launchpad that paper measures) has every row of that transaction
+ *   dropped, on the `activity_digest` index.
  */
 
 /** "Right now": the span the flame judges. */
