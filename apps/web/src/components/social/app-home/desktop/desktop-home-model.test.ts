@@ -7,10 +7,9 @@ import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/ho
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
-import { liveFigures } from "../app-home-model.ts";
+import { capNumber, liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
-  capNumber,
   capText,
   desktopBuyOf,
   dockFigures,
@@ -19,7 +18,6 @@ import {
   laneFilterOf,
   moveTab,
   nextTableSort,
-  NO_TAB_FILTER,
   passesTabFilter,
   portfolioCoinOf,
   shownRows,

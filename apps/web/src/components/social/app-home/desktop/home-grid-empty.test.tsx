@@ -5,10 +5,9 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
-import { APP_HOME_DEFAULT_PREFS, type AppHomePrefs } from "../app-home-model.ts";
+import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "../app-home-model.ts";
 import { hasCurrentHomeLane } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
-import { NO_TAB_FILTER } from "./desktop-home-model.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
 
 const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;

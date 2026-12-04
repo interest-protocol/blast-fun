@@ -29,7 +29,7 @@ export default async function SocialHomePage() {
   await connection();
   const { trading } = await requestLaunchFlags();
   const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
-  // Home reopened on Following reads the board only if the reader goes back to Launches.
+  // Home reopened on any tab but Launches skips the board read; the browser reads it if the reader goes back.
   const initial = prefs.tab !== "launches" ? null : await readAppHomeFromBackend(LAUNCHES_WINDOW).catch(() => {
     recordMetric("social.home", { outcome: "error", read: "app-home" });
     return null;

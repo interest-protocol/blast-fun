@@ -28,12 +28,12 @@ import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
 import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
-import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
+import { hotKeys, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
-import { rowBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort, type RowBuy, type TrendingWindow } from "../phone-home-model";
+import { rowBuy, TRENDING_ORDER, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TabFilter, type TableSort } from "./desktop-home-model";
+import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
 import { useRowFigures } from "../use-home-rows";
 import styles from "./DesktopHome.module.css";
@@ -276,7 +276,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
-        items={TRENDING_TIMEFRAMES.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"

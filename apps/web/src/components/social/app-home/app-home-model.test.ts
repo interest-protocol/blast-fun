@@ -8,6 +8,8 @@ import {
   APP_HOME_DEFAULT_PREFS,
   APP_HOME_PREFS_COOKIE,
   NO_FILTERS,
+  capNumber,
+  NO_TAB_FILTER,
   activeFilters,
   changeText,
   appHomePrefsCookieLine,
@@ -106,6 +108,34 @@ test("tab filters: typed boxes come back; junk and empty boxes are not stored", 
   assert.equal(appHomePrefsCookieLine(cleared, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false), "cleared boxes store the same cookie as none");
   const odd = parseAppHomePrefs(JSON.stringify({ tabFilters: { launches: { ranges: { "<x>": { min: "5" }, mc: { min: "5", mid: "7", max: 9 } }, verified: "yes" } } }));
   assert.deepEqual(odd.tabFilters.launches, { ranges: { mc: { min: "5" } }, verified: false });
+});
+
+test("every range end that filters during the visit comes back on the next, and nothing else is stored", () => {
+  const ends = ["5K", " 1.2m ", "950", "999999999B", "123456789.123456", ".5M", "1000000000", "0.0000001", "5Q", "1e9", ""];
+  for (const text of ends) {
+    const prefs = { ...APP_HOME_DEFAULT_PREFS, tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, launches: { ranges: { mc: { min: text } }, verified: false } } };
+    const line = appHomePrefsCookieLine(prefs, false);
+    const back = parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";"))).tabFilters.launches.ranges.mc?.min;
+    assert.equal(capNumber(back), capNumber(text), JSON.stringify(text));
+  }
+});
+
+test("a stored filter the board cannot show or answer is dropped, so it never empties a list unseen", () => {
+  // `liq` is a real Trending range the popover hides and no read carries; `zzz` is any other well-formed id.
+  const ranges = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" }, zzz: { max: "1M" }, vol: { min: "1K" } } } } }));
+  assert.deepEqual(ranges.tabFilters.trending, { ranges: { vol: { min: "1K" } }, verified: false });
+  const onlyUnknown = parseAppHomePrefs(JSON.stringify({ tabFilters: { launches: { ranges: { liq: { min: "5K" } } } } }));
+  assert.equal(onlyUnknown.tabFilters.launches, NO_TAB_FILTER);
+  // A lane chip's value is Any or a number: a word would fail every row's comparison.
+  const chips = parseAppHomePrefs(JSON.stringify({ phone: { graduated: { rows: { mcMin: "abc", hold: "50", last: "any", prog: "1e9" } } } }));
+  assert.deepEqual(chips.phone.graduated.rows, { hold: "50", last: "any" });
+});
+
+test("prefs back at the defaults remove the cookie; anything else keeps it a year", () => {
+  assert.equal(appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, true), `${APP_HOME_PREFS_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax; Secure`);
+  const back = { ...APP_HOME_DEFAULT_PREFS, lane: "graduated" as const };
+  assert.match(appHomePrefsCookieLine(back, false), /; Max-Age=31536000; Path=\/; SameSite=Lax$/);
+  assert.match(appHomePrefsCookieLine({ ...back, lane: "new" }, false), /=; Max-Age=0;/, "swiping back to New leaves no cookie");
 });
 
 test("lane: the cookie key ignores v1 cookies", () => {

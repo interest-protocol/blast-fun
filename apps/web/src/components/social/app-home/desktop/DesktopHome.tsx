@@ -36,9 +36,9 @@ import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay } from "../app-home-model";
+import { NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { tickerBuy, type TrendingWindow } from "../phone-home-model";
+import { tickerBuy } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { focusHomeSearch, HomeSearch, isHomeSearchOpen } from "../search";
@@ -48,7 +48,7 @@ import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
 import { openWallet, WalletHost } from "../wallet";
-import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, NO_TAB_FILTER, withRange, type TabFilter } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, keysFrom, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
@@ -67,8 +67,7 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
 /** The tabs with Filters and Show more: every list but Posts. */
-type ListTab = FilterTab;
-const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
+const NO_PRESSES: Readonly<Record<FilterTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
@@ -180,11 +179,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     tap: (buy, coin, dialog) => dialog ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
   // A changed filter or timeframe starts the list again from its first rows (the board's).
-  const setFilter = (list: ListTab, next: TabFilter) => {
+  const setFilter = (list: FilterTab, next: TabFilter) => {
     home.setTabFilter(list, next);
     setPresses((now) => ({ ...now, [list]: 0 }));
   };
-  const listing = (list: ListTab): TabListing => ({
+  const listing = (list: FilterTab): TabListing => ({
     filter: filters[list],
     presses: presses[list],
     onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
@@ -356,7 +355,7 @@ type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
  * whose rows are all Blast's own), and Trending's sort. Liquidity stays out: no read carries it.
  */
 function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
-  tab: ListTab;
+  tab: FilterTab;
   home: HomeController;
   filter: TabFilter;
   onChange: (next: TabFilter) => void;

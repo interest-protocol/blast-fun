@@ -59,6 +59,7 @@ test("trending: Gainers sorts by the move; other sorts keep the read's order; un
   assert.deepEqual(trendingRows(rows, "gainers", (row) => row.c).map((row) => row.id), ["c", "a", "b"]);
   assert.equal(trendingRows(rows, "volume", (row) => row.c), rows);
   assert.equal(trendingSort("nope"), "trending");
+  assert.equal(trendingSort("constructor"), "trending", "an inherited name is not a sort");
   assert.equal(trendingSort("marketCap"), "marketCap");
 });
 

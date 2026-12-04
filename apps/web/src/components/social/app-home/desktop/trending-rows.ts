@@ -11,7 +11,7 @@ import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures } from "../app-home-model";
 import { changeView, marketCapOf } from "../home-coin-view";
-import type { TrendingWindow } from "../phone-home-model";
+import type { TrendingWindow } from "../app-home-model";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };

@@ -4,11 +4,9 @@ import { useReducer } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { APP_HOME_TABS, withPay, withQuick, type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
+import { withPay, withQuick, type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
 
 /** Home's tabs, in the board's order, on both boards. */
-export const HOME_TABS = APP_HOME_TABS;
-export type HomeTab = AppHomeTab;
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
@@ -49,7 +47,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
   const quick: QuickBuy = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, amounts: prefs.amounts };
   return {
     tab: prefs.tab,
-    openTab: (tab: HomeTab) => update((now) => ({ ...now, tab })),
+    openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
     lane: prefs.lane,
     pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
     view: prefs.view,

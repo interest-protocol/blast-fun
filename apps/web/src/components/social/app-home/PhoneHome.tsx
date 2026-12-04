@@ -41,15 +41,15 @@ import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
-  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
+  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, trendingRows, trendingSort,
   type RowBuy,
 } from "./phone-home-model";
 import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
-import { HOME_TABS, type HomeController } from "./use-home-controller";
+import type { HomeController } from "./use-home-controller";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useQuickBuy } from "./use-quick-buy";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
@@ -230,7 +230,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
         filter={filter} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
-        tab={home.tab} tabs={HOME_TABS} view={home.tab === "launches" ? home.view : null}
+        tab={home.tab} tabs={APP_HOME_TABS} view={home.tab === "launches" ? home.view : null}
       />
       {children}
     </section>
@@ -366,7 +366,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
       open={sheet}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
-      tabs={HOME_TABS}
+      tabs={APP_HOME_TABS}
     />}
     ticker={<PhoneTicker buy={tickerBuy(trades.buy)} />}
   >
@@ -407,10 +407,10 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
     portfolio={portfolio}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
-      open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={HOME_TABS}
+      open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_TIMEFRAMES} />
+    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <ListCard
       empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
@@ -487,7 +487,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     sheet={<PhoneFilterSheet
-      onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={HOME_TABS}
+      onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
       verified={{ on: verified, onChange: setVerified }}
     />}
   >

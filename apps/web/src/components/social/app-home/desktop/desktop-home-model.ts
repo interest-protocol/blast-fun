@@ -20,7 +20,7 @@ import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.t
 import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
 import { priceText } from "../../coins/coin-model";
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
+import { capNumber, type LaneChoice, type LiveFigures, type TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 
@@ -33,17 +33,6 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduating: ["volume1h", "top10Max"],
   graduated: ["volume1h"],
 };
-
-const CAP = /^(\d+(?:\.\d*)?|\.\d+)([KMB])?$/i;
-const SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
-
-/** A market cap box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
-export function capNumber(text: string | undefined): number | null {
-  const match = text ? CAP.exec(text.trim()) : null;
-  if (!match) return null;
-  const value = Number(match[1]) * (match[2] ? SCALE[match[2].toUpperCase()]! : 1);
-  return Number.isFinite(value) ? Math.round(value) : null;
-}
 
 /** Whole dollars as a box shows them (5000 → "5K", 1200000 → "1.2M", 950 → "950"). */
 export function capText(value: number): string {
@@ -93,9 +82,6 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: column === "new" && filter.knownDev === true };
 }
-
-/** A tab's Filters live in the Home prefs, so they come back on the next visit (`app-home-model.ts`). */
-export { NO_TAB_FILTER, type TabFilter } from "../app-home-model";
 
 /** One range's box after typing; an empty box drops its end. */
 export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {

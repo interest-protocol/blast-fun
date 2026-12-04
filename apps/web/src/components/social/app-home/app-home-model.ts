@@ -1,5 +1,5 @@
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeV1Window, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -39,14 +39,21 @@ export type ColumnFilters = Readonly<{
 }>;
 
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
-export const TRENDING_WINDOWS = ["1h", "24h"] as const;
+export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
 export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
 
 /** The tabs with Filters: every list but Posts. */
 export const FILTER_TABS = ["launches", "trending", "following"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
-/** A tab's Filters as typed: its ranges by id ("mc", "vol"), each end as typed ("10K", "1M"), and the Verified switch. */
+/**
+ * The range boxes a tab's Filters offer and a Home read can answer: market cap and volume. A stored id
+ * outside this list is dropped when read, because a range with no figure behind it fails every row
+ * (`passesTabFilter`) and would empty the lists with no box or dot to show why (Trending's `liq` is one).
+ */
+export const TAB_RANGE_IDS = ["mc", "vol"] as const;
+
+/** A tab's Filters as typed: its ranges by id (`TAB_RANGE_IDS`), each end as typed ("10K", "1M"), and the Verified switch. */
 export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>; verified: boolean }>;
 export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}), verified: false });
 const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER });
@@ -147,8 +154,13 @@ function filtersOf(value: unknown): ColumnFilters {
   };
 }
 
-/** Chips are short words or numbers (`"5"`, `"25000"`); anything else is dropped. */
+/** Chip keys and Trending's sort are short words (`"mcMin"`, `"gainers"`); anything else is dropped. */
 const CHIP = /^[a-z0-9]{1,12}$/i;
+/**
+ * A lane chip's value: Any, or a number (`"5"`, `"25000"`). Anything else is dropped, because a value
+ * that is not a number fails every row's comparison and would empty the lane.
+ */
+const CHIP_VALUE = /^(any|\d{1,12}(\.\d{1,6})?)$/;
 
 function choicesOf(value: unknown): PhoneChoices {
   if (typeof value !== "object" || value === null) return NO_CHOICES;
@@ -156,22 +168,37 @@ function choicesOf(value: unknown): PhoneChoices {
   return Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const lane = (typeof raw[column] === "object" && raw[column] !== null ? raw[column] : {}) as Record<string, unknown>;
     const rows = typeof lane.rows === "object" && lane.rows !== null ? lane.rows as Record<string, unknown> : {};
-    const kept = Object.entries(rows).filter((entry): entry is [string, string] => CHIP.test(entry[0]) && typeof entry[1] === "string" && CHIP.test(entry[1]));
+    const kept = Object.entries(rows).filter((entry): entry is [string, string] => CHIP.test(entry[0]) && typeof entry[1] === "string" && CHIP_VALUE.test(entry[1]));
     return [column, { rows: Object.fromEntries(kept), known: lane.known === true }];
   })) as Record<AppHomeColumn, LaneChoice>;
 }
 
-/** A range box's end as stored: a number with an optional K, M or B ("10K", "1.5M"), as `capNumber` reads it. */
-const RANGE_END = /^(\d{1,9}(\.\d{0,6})?|\.\d{1,6})[KMB]?$/i;
+/**
+ * A dollar box's text: a number with an optional K, M or B ("10K", "1.5M"). The filters and the cookie
+ * read this one grammar, so every end that filters during the visit comes back on the next; its
+ * length bound keeps typed text from outgrowing the cookie.
+ */
+const DOLLAR_TEXT = /^(\d{1,9}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
+const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
+
+/** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
+export function capNumber(text: string | undefined): number | null {
+  const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
+  if (!match) return null;
+  return Math.round(Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1));
+}
+
+const isRangeId = (id: string): boolean => (TAB_RANGE_IDS as readonly string[]).includes(id);
 
 function tabFilterOf(value: unknown): TabFilter {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTER;
   const raw = value as Record<string, unknown>;
   const rangesRaw = typeof raw.ranges === "object" && raw.ranges !== null ? raw.ranges as Record<string, unknown> : {};
   const ranges = Object.fromEntries(Object.entries(rangesRaw).flatMap(([id, ends]) => {
-    if (!CHIP.test(id) || typeof ends !== "object" || ends === null) return [];
+    if (!isRangeId(id) || typeof ends !== "object" || ends === null) return [];
     const kept = Object.entries(ends as Record<string, unknown>)
-      .filter((end): end is ["min" | "max", string] => (end[0] === "min" || end[0] === "max") && typeof end[1] === "string" && RANGE_END.test(end[1]));
+      .filter((end): end is ["min" | "max", string] => (end[0] === "min" || end[0] === "max") && typeof end[1] === "string" && capNumber(end[1]) !== null)
+      .map(([end, text]) => [end, text.trim()]);
     return kept.length ? [[id, Object.fromEntries(kept)]] : [];
   }));
   const verified = raw.verified === true;
@@ -239,8 +266,22 @@ export function withPay(prefs: AppHomePrefs, pay: QuickPay): AppHomePrefs {
   return { ...prefs, pay, amount: prefs.amounts[pay] };
 }
 
-/** Only what differs from the default is stored, so the cookie stays small. */
+/**
+ * The Set-Cookie line for the prefs. Only what differs from the default is stored, so the cookie stays
+ * small, and prefs back at the defaults remove the cookie (`Max-Age=0`): a visitor who swipes to
+ * Graduated and back to New carries no cookie, so pages with a shared copy keep serving it to them
+ * (`isAnonymousPageRequest` sends any cookie holder to the per-visit page).
+ */
 export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): string {
+  const flags = `; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+  const value = appHomePrefsValue(prefs);
+  return value === DEFAULT_PREFS_VALUE
+    ? `${APP_HOME_PREFS_COOKIE}=; Max-Age=0${flags}`
+    : `${APP_HOME_PREFS_COOKIE}=${value}; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}${flags}`;
+}
+
+/** The cookie's value: the prefs as JSON, URI-encoded. */
+function appHomePrefsValue(prefs: AppHomePrefs): string {
   const filters = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
     const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
     return changed.length ? [[column, Object.fromEntries(changed)]] : [];
@@ -254,12 +295,13 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const filter = tabFilterOf(prefs.tabFilters[tab]);
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
-  const value = encodeURIComponent(JSON.stringify({
+  return encodeURIComponent(JSON.stringify({
     view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, filters, phone,
     sort: prefs.sort, trendingWindow: prefs.trendingWindow, tabFilters,
   }));
-  return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
+
+const DEFAULT_PREFS_VALUE = appHomePrefsValue(APP_HOME_DEFAULT_PREFS);
 
 export function activeFilters(filters: ColumnFilters): number {
   return Object.entries(filters).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value).length;
