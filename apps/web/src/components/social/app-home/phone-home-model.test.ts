@@ -29,6 +29,20 @@ test("wallet pill: the total and today's move in the board's words; hidden stays
   assert.equal(phoneWallet(ready(14_251, 96), true).today, null);
 });
 
+test("wallet pill: a total of a million or more is written compactly, so the bell keeps its place", () => {
+  // The pill sits beside the notifications bell on a 320px screen, where "$1,284,000,000.75" is
+  // wider than the phone. Written compactly a real wallet never comes near that width. The board
+  // writes the pill as "$14,251", so the change starts at a million and smaller totals are
+  // untouched; `short` is the same helper the rest of the app compacts money with.
+  const ready = (total: number) =>
+    ({ status: "ready", summary: { total_usd: total, today: null } }) as const;
+  assert.equal(phoneWallet(ready(999_999), false).value, "$999,999", "under a million stays exact");
+  assert.equal(phoneWallet(ready(1_000_000), false).value, "$1M");
+  assert.equal(phoneWallet(ready(1_200_000), false).value, "$1.2M");
+  assert.equal(phoneWallet(ready(1_284_000_000.75), false).value, "$1.28B");
+  assert.equal(phoneWallet(ready(-2_500_000), false).value, "−$2.5M", "a loss keeps the real minus sign");
+});
+
 test("ticker: the latest real buy with the buyer's short address; none without a buy", () => {
   assert.equal(tickerBuy(null), null);
   const pill = tickerBuy({ id: "t1", coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });

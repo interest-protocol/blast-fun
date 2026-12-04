@@ -6,7 +6,7 @@
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeSort, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -22,9 +22,24 @@ import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay } from "./app-home-model";
 import type { HomeBuy } from "./use-home-board";
 
-/** Whole dollars from $100 ("$14,251"), cents under it ("$3.42"). */
+/**
+ * Whole dollars from $100 ("$14,251"), cents under it ("$3.42"), and `short` from a million
+ * ("$1.2M", "$1.25B").
+ *
+ * The header pill holds this figure beside the notifications bell on a 320px screen, and written
+ * out in full a nine-figure wallet — "$1,284,000,000.75" — is wider than the phone. The pill gives
+ * way before the bell does, so the figure would truncate; compact notation means a real wallet
+ * never gets near that, and reads at a glance besides.
+ *
+ * A million, rather than `short`'s own thousand, because the board writes the pill as "$14,251" and
+ * those are the sizes people hold. The exact figure stays in the pill's name and the wallet sheet.
+ */
 function dollars(usd: number): string {
-  const whole = Math.abs(usd) >= 100;
+  const size = Math.abs(usd);
+  // `short` takes a magnitude, and both callers pass one, so the sign is carried here rather
+  // than left to it: a negative total printed as a positive one is a wrong money figure.
+  if (size >= 1_000_000) return `${usd < 0 ? "−" : ""}${short(size)}`;
+  const whole = size >= 100;
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(usd);
 }
 

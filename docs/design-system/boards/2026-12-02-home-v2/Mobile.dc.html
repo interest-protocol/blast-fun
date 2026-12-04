@@ -37,9 +37,19 @@ sc-for,sc-if{display:contents}
 .hit{position:relative}
 .hit::after{content:"";position:absolute;inset:-4px 0}
 /* Money pill (Jose, 2026-11-28): portfolio value and today's change, opens Profile. */
-.mp{flex:0 0 auto;height:44px;padding:0 12px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);-webkit-tap-highlight-color:transparent}
-.mp-v{font-size:15px;font-weight:600;line-height:20px}
-.mp-d{font-size:13px;line-height:18px}
+.mp{flex:0 1 auto;min-width:0;height:44px;padding:0 12px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);-webkit-tap-highlight-color:transparent}
+/* The money pill yields; the bell does not.
+   The pill was `flex:0 0 auto`, so a nine-figure wallet simply made it wider: at 320px
+   "$1,284,000,000.75" ran 15px past the screen and pushed the notifications bell right off it, at
+   349–385 on a 320px phone. A control you cannot reach is worse than a number you cannot read in
+   full, so the pill now gives way and the bell keeps its place.
+   Inside the pill the day's move goes before the total does — the total is the figure people open
+   the app for — and the total keeps a floor and truncates with an ellipsis rather than being cut
+   by the edge of its box. Neither is lost either way: the pill's own name reads out
+   "Wallet $1,284,000,000.75, down $999,999,999 today" in full. `phoneWallet` also writes totals of
+   a million or more compactly, so a real wallet reaches the ellipsis only at absurd sizes. */
+.mp-v{flex:0 1 auto;min-width:2.75rem;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600;line-height:20px}
+.mp-d{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px}
 .mp:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 [aria-current="page"] svg,[aria-current="page"] svg *{stroke-width:2.2}
 /* Tab switch: the new list settles in. */
