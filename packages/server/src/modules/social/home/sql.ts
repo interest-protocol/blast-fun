@@ -118,8 +118,8 @@ export type SaleScope =
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
 
-/** The app Home's Graduating curves (`homeClosestCurveSources` with `progress`): at `minBps` or more, fullest first, at most `limit`. */
-export type CurveProgress = Readonly<{ minBps: number; limit: number }>;
+/** The app Home's Graduating curves (`homeClosestCurveSources` with `progress`): the fullest first, at most `limit`, no floor. */
+export type CurveProgress = Readonly<{ limit: number }>;
 
 /** Specific markets keyed by presale id or coin type (a key with `::`); any coin type widens the source to every listed coin. */
 export const idsScope = (keys: readonly string[]): SaleScope => ({ kind: "ids", presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });

@@ -1,12 +1,12 @@
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { NO_COST_BASIS, type CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { SHOWN_ACTIVITY } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import type { SaleCoinHolding } from "@blast/server/modules/social/portfolio/holdings.ts";
+import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 
 /**
- * What an account paid for each sale coin it holds, and the P&L that
+ * What an account paid for each Blast coin it holds, and the P&L that
  * answers. One rule for every surface — the panel's P&L, the dock's chips,
  * the wallet's Positions table, the gold card and the profile's calls.
  * Contract and AC-1–AC-6: docs/product/social-feed/tickets/R3-32.md.
@@ -14,8 +14,9 @@ import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modul
  * **The source is the chain's activity log**, `chain_read_v1.activity`
  * from blast-infra, read for the account's wallets: its
  * `presale_commit` and `presale_claim` rows and its `trade_buy` and
- * `trade_sell` rows, the last two for every trade of a sale coin on any venue
- * or route, in Blast or not. The web's own trade log (`social_transactions`,
+ * `trade_sell` rows, the last two for every trade of a Blast coin — a
+ * presale's sale coin or a bonding curve's — on any venue or route, in Blast
+ * or not. The web's own trade log (`social_transactions`,
  * `social_swap_intents`) is not a source: it holds only trades sent through
  * Blast, at quoted amounts and USD at submission, while the balance the basis
  * is measured against (`chain_read_v1.coin_balances`) is the indexer's, so a
@@ -23,6 +24,16 @@ import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modul
  * checkpoint. A Blast trade the indexer has not reached yet is shown pending
  * by the transaction log and API response, and joins the basis when its row lands
  * (the `activity` hint names it).
+ *
+ * **A position is a coin.** The book is keyed by the coin, so a
+ * bonding-curve coin — what Blast launches now, with no presale at all — is
+ * accounted for like any other; before this it was keyed by the presale, and
+ * a curve coin could never have a cost (R3-32). A row that names a presale is
+ * keyed by the coin that presale delivers, so its commit, its claim and later
+ * trades of the coin are one position. The presale name is kept on the row:
+ * it is what pairs a claim with the commitments that paid for it, and what a
+ * position on screen is keyed by, so the book answers either name
+ * (`coinBasisFigures`).
  *
  * **Average cost.** Acquisitions add their USD at event time: a presale claim
  * adds the share of the wallet's commitments that bought the tokens it
@@ -61,7 +72,17 @@ export type CostBasisRow = Readonly<{
   /** False when indexed transaction flows cannot be ordered exactly. */
   accounting_complete?: boolean;
   kind: CostBasisKind;
-  presale_id: string;
+  /**
+   * The position the row belongs to, and the book's key: the coin on this
+   * ledger (a presale row takes the coin that sale delivers), the launch's
+   * asset id on the PnL ledger (`pnl-ledger.ts`, which unifies a coin with the
+   * presale it came from), the sale itself on a read already kept to one sale
+   * (`holders.ts`) — the same position under whichever name its reader uses,
+   * and `coinBasisFigures` answers either.
+   */
+  asset_id: string;
+  /** The presale a commit and the claim it pays belong to; null for a coin that never had one. */
+  presale_id: string | null;
   actor: string;
   quote_amount: string;
   coin_amount: string | null;
@@ -75,24 +96,40 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
 /**
  * Each wallet's oldest rows of the four kinds, in chain order: a backward
  * scan of blast-infra's `(actor, timestamp_ms DESC)` index per wallet,
- * stopped at the cap, so an account's read is bounded by its wallets.
- * Hidden sales retain activity rows (T-043); filter them before the cap so they
- * cannot crowd visible positions out of the bounded scan.
+ * stopped at the cap, so an account's read is bounded by its wallets. Only a
+ * coin Blast launched is read: a row naming a sale is read when that sale is
+ * shown (a hidden sale's rows stay out, T-043), and a row naming no sale when
+ * its coin has a Blast curve (`BLAST_LAUNCH_COINS`, the same launches the
+ * holdings read names), so a bonding-curve coin is accounted for and a
+ * tracked ecosystem pool's trades cannot crowd the account's own positions
+ * out of the bounded scan. Both tests sit inside the scan, before the cap.
+ *
+ * The book's key is the coin, so a row naming a sale takes the coin that sale
+ * delivers (`launch`, joined once over the capped rows, not per row): a
+ * commit, its claim and later trades of the same coin land in one position,
+ * whatever each row names. A sale with no coin deployed yet keys by the sale.
  */
 // A stable wallet-array estimate lets prepared reads reuse the bounded per-wallet plan.
 const LEDGER_SQL = `
-  SELECT r.kind, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+  SELECT r.kind, coalesce(launch.coin_type, r.coin_type, r.presale_id) AS asset_id, r.presale_id, r.actor,
+    r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
-    SELECT a.kind, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
+    SELECT a.kind, a.coin_type, a.presale_id, a.actor, a.quote_amount::text AS quote_amount,
+      a.coin_amount::text AS coin_amount,
       a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
       a.digest, a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    FROM ${SHOWN_ACTIVITY} a
-    WHERE a.actor = w.address AND a.kind = ANY($2::text[]) AND a.presale_id IS NOT NULL
+    FROM chain_read_v1.activity a
+    WHERE a.actor = w.address AND a.kind = ANY($2::text[])
+      AND CASE WHEN a.presale_id IS NOT NULL
+        THEN EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} s WHERE s.presale_id = a.presale_id)
+        ELSE a.coin_type IN (SELECT c.coin_type FROM ${BLAST_LAUNCH_COINS} c) END
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $3
   ) r
+  LEFT JOIN (SELECT c.presale_id, c.coin_type FROM ${BLAST_LAUNCH_COINS} c WHERE c.presale_id IS NOT NULL) launch
+    ON launch.presale_id = r.presale_id
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 
 export const COST_BASIS_STATEMENTS = Object.freeze({ ledger: LEDGER_SQL });
@@ -112,8 +149,9 @@ export async function readCostBasisLedger(
   for (const row of rows) perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
   const truncated = [...perWallet.values()].some((count) => count > rowsPerWallet);
   if (truncated) recordMetric("social.cost_basis", { outcome: "truncated" });
+  // `presaleIds` scopes the read to presale positions (the summary view's): a coin with no presale is not one.
   const selected = presaleIds === undefined ? null : new Set(presaleIds);
-  return { rows: selected ? rows.filter((row) => selected.has(row.presale_id)) : rows, truncated };
+  return { rows: selected ? rows.filter((row) => row.presale_id !== null && selected.has(row.presale_id)) : rows, truncated };
 }
 
 /**
@@ -192,9 +230,9 @@ function multipleOf(atoms: bigint, decimals: number, price: string, basis: bigin
 
 // ---- the rule -----------------------------------------------------------
 
-/** One sale coin's average-cost state after the ledger, before it is measured against the balance. */
+/** One coin's average-cost state after the ledger, before it is measured against the balance. */
 export type CoinLedgerState = Readonly<{
-  presale_id: string;
+  asset_id: string;
   /** Atoms the ledger accounts for: acquired less disposed. */
   tracked: bigint;
   /** 10⁻¹⁸ dollars paid for `tracked`. */
@@ -216,6 +254,11 @@ export type PresaleAcquisition = Readonly<{ presale_id: string; tokens: bigint; 
 export type CostBasisBook = Readonly<{
   coins: ReadonlyMap<string, CoinLedgerState>;
   presales: ReadonlyMap<string, PresaleAcquisition>;
+  /**
+   * The coin each presale in the ledger delivered (its rows name both), so a
+   * position, which is keyed by its presale, finds its coin's state.
+   */
+  saleCoins: ReadonlyMap<string, string>;
   /** Some wallet's history was longer than the read: every basis is unknown. */
   truncated: boolean;
 }>;
@@ -225,18 +268,19 @@ type MutableAcquisition = { -readonly [K in keyof PresaleAcquisition]: PresaleAc
 type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
 
 /**
- * Applies the rule to the account's rows in chain order. Per sale coin
- * (keyed by its presale id, which the indexer stamps on every trade), across all
- * the account's wallets as one holding, so a transfer between them changes
+ * Applies the rule to the account's rows in chain order. Per coin (keyed by
+ * `asset_id`, the coin the indexer stamps on every row), across all the
+ * account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
 export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
+  const saleCoins = new Map<string, string>();
   const commitments = new Map<string, Commitments>();
-  const coin = (presaleId: string): MutableCoin => {
-    let state = coins.get(presaleId);
-    if (!state) coins.set(presaleId, (state = { presale_id: presaleId, tracked: 0n, basis: 0n, unknown: false, realised: 0n }));
+  const coin = (assetId: string): MutableCoin => {
+    let state = coins.get(assetId);
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n }));
     return state;
   };
   const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null) => {
@@ -245,8 +289,10 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     else state.basis += usd;
   };
 
+  // The sale a commit and the claim it pays share; a row with no presale is its coin's alone.
+  const saleOf = (row: CostBasisRow) => row.presale_id ?? row.asset_id;
   // A wallet's commitments to a presale, which its claim prices.
-  const walletKey = (row: CostBasisRow) => `${row.presale_id}|${row.actor}`;
+  const walletKey = (row: CostBasisRow) => `${saleOf(row)}|${row.actor}`;
   const claimTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount) ?? 0n;
     if (tokens === 0n) return; // a refund only (a cancelled sale): nothing acquired
@@ -256,19 +302,20 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     const paid = !commit || commit.unpriced || commit.quote === 0n || refund > commit.quote
       ? null
       : mulDiv(commit.usd, commit.quote - refund, commit.quote);
-    acquire(coin(row.presale_id), tokens, paid);
-    const acquisition = presales.get(row.presale_id) ?? { presale_id: row.presale_id, tokens: 0n, basis: 0n, unknown: false };
+    acquire(coin(row.asset_id), tokens, paid);
+    const sale = saleOf(row);
+    const acquisition = presales.get(sale) ?? { presale_id: sale, tokens: 0n, basis: 0n, unknown: false };
     acquisition.tokens += tokens;
     if (paid === null) acquisition.unknown = true;
     else acquisition.basis += paid;
-    presales.set(row.presale_id, acquisition);
+    presales.set(sale, acquisition);
     return;
   };
 
   const sellTokens = (row: CostBasisRow) => {
     const sold = atomsOf(row.coin_amount);
     if (sold === null || sold === 0n) return;
-    const state = coin(row.presale_id);
+    const state = coin(row.asset_id);
     const proceeds = usdOf(row.usd_value);
     if (state.tracked === 0n) {
       // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
@@ -298,6 +345,8 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
   };
 
   for (const row of ledger.rows) {
+    // A presale's rows name its coin, so a position keyed by the presale finds the coin's state.
+    if (row.presale_id !== null) saleCoins.set(row.presale_id, row.asset_id);
     switch (row.kind) {
       case "pnl_opening_commitment": {
         // A later claim mixes prelaunch funding with any postlaunch contributions.
@@ -307,11 +356,11 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
       case "pnl_opening_balance": {
         // Quantity held before launch, with no prelaunch acquisition cost or profit imported.
         const tokens = atomsOf(row.coin_amount);
-        if (tokens !== null && tokens > 0n) acquire(coin(row.presale_id), tokens, null);
+        if (tokens !== null && tokens > 0n) acquire(coin(row.asset_id), tokens, null);
         break;
       }
       case "trade_unresolved": {
-        const state = coin(row.presale_id);
+        const state = coin(row.asset_id);
         state.unknown = true;
         state.realised = null;
         break;
@@ -333,7 +382,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
       case "trade_buy": {
         const tokens = atomsOf(row.coin_amount);
         if (tokens === null || tokens === 0n) break;
-        acquire(coin(row.presale_id), tokens, usdOf(row.usd_value));
+        acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
         break;
       }
       case "trade_sell": {
@@ -342,7 +391,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
       }
     }
   }
-  return { coins, presales, truncated: ledger.truncated };
+  return { coins, presales, saleCoins, truncated: ledger.truncated };
 }
 
 /** The figures when the basis cannot be known (the ledger could not be read, or was cut short). */
@@ -361,12 +410,16 @@ export type CoinHolding = Readonly<{ balance: string; decimals: number; price: P
  * value the portfolio shows (`saleCoinValueUsd`, so the figures add up on
  * screen) and `pnl_multiple` `value / basis`; both are null when the basis
  * is zero or unknown, or the coin has no price fresher than 120 s.
+ *
+ * `key` names the position: the coin (its type, or its launch's asset id on
+ * the PnL ledger) or the presale it came from, which the book resolves to the
+ * coin it delivered.
  */
-export function coinBasisFigures(book: CostBasisBook | null, presaleId: string, holding: CoinHolding | null, nowMs: number): CostBasisFigures {
+export function coinBasisFigures(book: CostBasisBook | null, key: string, holding: CoinHolding | null, nowMs: number): CostBasisFigures {
   if (book === null || book.truncated) return UNKNOWN_BASIS;
   const held = atomsOf(holding?.balance ?? "0");
   if (held === null) return UNKNOWN_BASIS;
-  const state = book.coins.get(presaleId);
+  const state = book.coins.get(book.saleCoins.get(key) ?? key);
   // Held with no acquisition at all (a transfer in, an airdrop, a vesting claim).
   if (!state) return held === 0n ? NO_COST_BASIS : UNKNOWN_BASIS;
   let basis = state.basis;
@@ -401,25 +454,44 @@ export function presaleCallMultiple(acquisition: PresaleAcquisition | undefined,
   return multipleOf(acquisition.tokens, decimals, fresh.usd_price, acquisition.basis);
 }
 
+/** A holding the basis is measured against: a sale coin's (`readSaleCoinHoldings`) or a wallet's (`readWalletHoldings`). */
+export type CostBasisHolding = Readonly<{
+  coin_type: string;
+  /** The presale the coin came from, when it had one. */
+  presale_id?: string | null;
+  balance: string;
+  decimals: number;
+  price: PortfolioPrice | null;
+}>;
+
 /**
- * The figures of every sale coin, by presale id, for a read that has the
- * account's ledger and its sale-coin holdings (`readSaleCoinHoldings`):
- * the portfolio's and `/me/presales`' positions and coins all answer from
- * this one function. Either missing (null: its read failed) makes every
- * basis unknown, since the basis is measured against what is held.
+ * The figures of every coin the account holds, for a read that has the
+ * account's ledger and its holdings: the portfolio's coins and positions,
+ * `/me/presales`' and the gold card's all answer from this one function.
+ * Either missing (null: its read failed) makes every basis unknown, since the
+ * basis is measured against what is held.
+ *
+ * The lookup takes a coin type or a presale id, whichever the row on screen
+ * is keyed by: a portfolio coin asks by its type (a bonding-curve coin has no
+ * presale), a position by its presale.
  */
 export function costBasisFiguresOf(
   ledger: CostBasisLedger | null,
-  holdings: readonly SaleCoinHolding[] | null,
+  holdings: readonly CostBasisHolding[] | null,
   nowMs: number,
-): (presaleId: string) => CostBasisFigures {
+): (key: string) => CostBasisFigures {
   if (ledger === null || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
-  const held = new Map(holdings.map((holding) => [holding.presale_id, holding]));
+  const held = new Map<string, CostBasisHolding>();
+  for (const holding of holdings) {
+    held.set(holding.coin_type, holding);
+    // A position names its presale; its holding is the sale coin's, whatever the ledger knows.
+    if (holding.presale_id) held.set(holding.presale_id, holding);
+  }
   const figures = new Map<string, CostBasisFigures>();
-  return (presaleId) => {
-    let answer = figures.get(presaleId);
-    if (!answer) figures.set(presaleId, (answer = coinBasisFigures(book, presaleId, held.get(presaleId) ?? null, nowMs)));
+  return (key) => {
+    let answer = figures.get(key);
+    if (!answer) figures.set(key, (answer = coinBasisFigures(book, key, held.get(key) ?? null, nowMs)));
     return answer;
   };
 }

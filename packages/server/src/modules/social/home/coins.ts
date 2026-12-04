@@ -1,5 +1,5 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -1088,10 +1088,11 @@ export type HomeDiscoverBase = Readonly<{
  */
 const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === APP_GRADUATING_BASE ? stage : "all");
 /**
- * The app Home's Graduating column reads its own base: the curves at
- * `APP_HOME_PROGRESS_CUT_BPS` or more and those ready to migrate, fullest
- * first, at most `APP_HOME_COLUMN_ROWS` (`homeClosestCurveSources` with
- * `progress`), with Graduating's filters but not its traded-first order.
+ * The app Home's Graduating column reads its own base: the live curves and
+ * those ready to migrate nearest their target, fullest first, twice
+ * `APP_HOME_COLUMN_ROWS` of them (`homeClosestCurveSources` with `progress`),
+ * with Graduating's filters but not its traded-first order. No progress floor:
+ * the column lists the fullest curves there are, as Discover's Graduating does.
  */
 export const APP_GRADUATING_BASE = "app_graduating";
 /** A Discover stage, or the app Home's Graduating base. */
@@ -1120,8 +1121,8 @@ function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeRe
     kind: "discover",
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
-    // The app Home's Graduating: twice its rows, so the dust test after the facts read can drop some and leave 20.
-    ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { minBps: APP_HOME_PROGRESS_CUT_BPS, limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
+    // The app Home's Graduating: twice its rows, so the dust test after the facts read and New's claim can drop some and leave 20.
+    ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
     ...(basePresales(stage, context) ? {

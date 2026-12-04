@@ -2101,7 +2101,7 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
     assert.equal(symbols(all.coins).some((symbol) => ["FRESH", "MORNING", "MONDAY"].includes(symbol)), false);
   }));
 
-test("App Home: Graduating is every curve at 40 % or more by fill, however many low curves trade; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
+test("App Home: Graduating is the fullest curves by fill with no floor; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
   withFixture(async ({ admin, appHome, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
@@ -2140,9 +2140,17 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const page = appHomeSchema.parse(await ok<AppHome>(response, "app-home"));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
-    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), "T45"]);
-    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
+    const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T45"];
+    assert.deepEqual(symbolsOf("graduating").slice(0, full.length), full);
+    assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
     assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
+    // No floor under Graduating: once the full curves run out, the low ones fill the column,
+    // all but the ones New is showing, so neither column repeats the other's row.
+    const rest = symbolsOf("graduating").slice(full.length);
+    assert.ok(rest.length > 0 && page.columns.graduating.length <= APP_HOME_COLUMN_ROWS, `low curves fill Graduating: ${rest.join(", ")}`);
+    assert.ok(rest.every((symbol) => /^LOW[0-9]+$/.test(symbol)), `only low curves follow the full ones: ${rest.join(", ")}`);
+    assert.ok(page.columns.graduating.slice(full.length).every((coin) => coin.progress_bps === 1_000), "the low curves read 10 %");
+    assert.equal(rest.some((symbol) => symbolsOf("new").includes(symbol)), false, "a row New shows is not in Graduating too");
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
     assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });
