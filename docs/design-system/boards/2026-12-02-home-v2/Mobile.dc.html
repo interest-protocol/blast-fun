@@ -874,7 +874,10 @@ i.hm-pop{font-style:normal}
    that is what stops the clipping — and PhoneTabs.tsx keeps the chosen tab in view when it changes.
    `overflow-x` makes this a scroll container, so nothing inside may rely on spilling out of it: the
    unread dot sits at top:9px and the underline at bottom:0, both inside the 44px box. */
-.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;height:44px;margin-right:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none}
+/* The 8px gap is a floor, not the spacing: `space-between` shares out what is left over, and on
+   a 320px phone there is nothing left over, so the four labels met and read as one word. With a
+   8px floor they stay four words, and where there is room `space-between` still spreads them. */
+.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;gap:8px;height:44px;margin-right:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none}
 .mn-tabs::-webkit-scrollbar{display:none}
 .mn-tabs>button{position:relative;flex:0 0 auto;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .mn-tabs>button[aria-selected="true"]{color:var(--c-ink,#F5F5F7)}
@@ -931,6 +934,10 @@ i.hm-pop{font-style:normal}
    compares the same wrong output twice. Diff the rule set against the previous kit.css instead. */
 .lr-l1>.lr-tk{min-width:2rem}
 @media (max-width:400px){.lr-l1{gap:4px}.m-qbw>.k-row{padding-right:78px} }
+/* On a narrow phone the four labels and the two buttons beside them want more room than the row
+   has. A point off the label, and the row's own 8px gap in place of the strip's margin, and all four fit at 390 and 375
+   with the 8px floor between them; below that the strip scrolls, as it already could. */
+@media (max-width:400px){.mn-tabs{margin-right:0}.mn-tabs>button{font-size:14px} }
 @media (max-width:384px){.lr-l1>.lr-hot{display:none} }
 @media (max-width:360px){.lr-l1>.k-vb{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0} }
 .lr-hot{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 6px 0 4px;border-radius:var(--rd-xs);font-size:12px;font-weight:700;letter-spacing:.3px;line-height:1;color:var(--c-pink-text,#FF80B8);box-shadow:inset 0 0 0 1px var(--c-pink-ink,#FF4C98)}
