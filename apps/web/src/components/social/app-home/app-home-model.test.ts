@@ -15,7 +15,6 @@ import {
   hotKeys,
   liveFigures,
   parseAppHomePrefs,
-  rebasePrefs,
   quickAmountOf,
   quickBuyAction,
   withPay,
@@ -171,32 +170,6 @@ test("prefs back at the defaults remove the cookie; anything else keeps it a yea
   const back = { ...APP_HOME_DEFAULT_PREFS, lane: "graduated" as const };
   assert.match(appHomePrefsCookieLine(back, false), /; Max-Age=31536000; Path=\/; SameSite=Lax$/);
   assert.match(appHomePrefsCookieLine({ ...back, lane: "new" }, false), /=; Max-Age=0;/, "swiping back to New leaves no cookie");
-});
-
-test("a press applied to newer prefs changes only what it changed, down to a chip or a range end", () => {
-  const shown: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS,
-    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "10" }, known: false } },
-    tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1M" } }, verified: false } },
-  };
-  // Another tab, since: a new quick buy and slippage, a chip on Graduated, Verified on Trending.
-  const newer: AppHomePrefs = {
-    ...shown, amount: "7", amounts: { sui: "7", usdc: "5" }, slippageBps: 300,
-    phone: { ...shown.phone, graduated: { rows: { last: "60" }, known: false } },
-    tabFilters: { ...shown.tabFilters, trending: { ...shown.tabFilters.trending, verified: true } },
-  };
-  // This screen: the lane, a chip on New, and Trending's max cleared.
-  const pressed: AppHomePrefs = {
-    ...shown, lane: "graduated",
-    phone: { ...shown.phone, new: { rows: { hold: "10", win: "15" }, known: false } },
-    tabFilters: { ...shown.tabFilters, trending: { ranges: { mc: { min: "10K" } }, verified: false } },
-  };
-  assert.deepEqual(rebasePrefs(newer, shown, pressed), {
-    ...newer, lane: "graduated",
-    phone: { ...newer.phone, new: { rows: { hold: "10", win: "15" }, known: false } },
-    tabFilters: { ...newer.tabFilters, trending: { ranges: { mc: { min: "10K" } }, verified: true } },
-  });
-  assert.deepEqual(rebasePrefs(newer, shown, shown), newer, "a press that changes nothing leaves the newer prefs whole");
 });
 
 test("lane: the cookie key ignores v1 cookies", () => {

@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
+import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { homeCoinKey, type HomeBuyRoute } from "../coin-home/home-model.ts";
@@ -25,7 +26,6 @@ export type QuickPay = "sui" | "usdc";
 /** Home's tabs, in the board's order: the launch board, Trending, the coins the people you follow trade, and Posts. */
 export const APP_HOME_TABS = ["launches", "trending", "following", "posts"] as const;
 export type AppHomeTab = (typeof APP_HOME_TABS)[number];
-
 
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
 export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
@@ -109,14 +109,13 @@ export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze(
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
  * lane popover writes the same keys. Dev share, an hour's volume and top-10 share are left out until
- * the Home read carries them. Known dev is New's only.
+ * the Home read carries them.
  */
 export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = Object.freeze({
   new: ["win", "mcMin", "mcMax", "hold"],
   graduating: ["prog", "mcMin", "mcMax", "hold"],
   graduated: ["mcMin", "mcMax", "hold", "last"],
 });
-const KNOWN_DEV_LANE: AppHomeColumn = "new";
 const AMOUNT = /^(?=.*[1-9])\d{1,9}(\.\d{1,6})?$/;
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
@@ -133,15 +132,16 @@ const CHIP_VALUE = /^\d{1,21}$/;
 
 /**
  * A lane's choice as stored: only chips the lane offers (`PHONE_FILTER_KEYS`) with a number set, and
- * Known dev only on New. Anything else is dropped on read and on write, because a chip the sheet
- * cannot show would filter with no way to clear it, and a chip put back to Any would keep the cookie.
+ * Known dev only where the lane offers it (`LANE_FILTERS`). Anything else is dropped on read and on
+ * write, because a chip the sheet cannot show would filter with no way to clear it, and a chip put
+ * back to Any would keep the cookie.
  */
 function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
   if (typeof value !== "object" || value === null) return NO_CHOICE;
   const raw = value as Record<string, unknown>;
   const rows = typeof raw.rows === "object" && raw.rows !== null ? raw.rows as Record<string, unknown> : {};
   const kept = PHONE_FILTER_KEYS[column].flatMap((key) => typeof rows[key] === "string" && CHIP_VALUE.test(rows[key]) ? [[key, rows[key]]] : []);
-  const known = column === KNOWN_DEV_LANE && raw.known === true;
+  const known = LANE_FILTERS[column].known && raw.known === true;
   return kept.length === 0 && !known ? NO_CHOICE : { rows: Object.fromEntries(kept), known };
 }
 
@@ -242,31 +242,6 @@ export function withPay(prefs: AppHomePrefs, pay: QuickPay): AppHomePrefs {
 }
 
 /**
- * One press's change, applied to newer prefs: every field the press changed (`before` → `after`,
- * down to a lane's chip or a range's end) takes the press's value, and every other field keeps
- * `base`'s. Another tab's newer choices (a quick-buy amount, a slippage) therefore survive a press
- * here, whatever this screen last showed.
- */
-export function rebasePrefs(base: AppHomePrefs, before: AppHomePrefs, after: AppHomePrefs): AppHomePrefs {
-  return rebased(base, before, after) as AppHomePrefs;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function rebased(base: unknown, before: unknown, after: unknown): unknown {
-  if (before === after) return base;
-  if (!isRecord(before) || !isRecord(after) || !isRecord(base)) return JSON.stringify(before) === JSON.stringify(after) ? base : after;
-  const out: Record<string, unknown> = { ...base };
-  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (key in after) out[key] = rebased(base[key], before[key], after[key]);
-    else delete out[key];
-  }
-  return out;
-}
-
-/**
  * The Set-Cookie line for the prefs. Only what differs from the default is stored, so the cookie stays
  * small, and prefs back at the defaults remove the cookie (`Max-Age=0`): a visitor who swipes to
  * Graduated and back to New carries no cookie, so pages with a shared copy keep serving it to them
@@ -280,7 +255,10 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     : `${APP_HOME_PREFS_COOKIE}=${value}; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}${flags}`;
 }
 
-/** The cookie's value: the prefs as JSON, URI-encoded. */
+/**
+ * The cookie's value: the prefs as JSON, URI-encoded. Equal prefs give equal text because every prefs
+ * object comes from one construction path (the parser, the defaults, the controller's setters).
+ */
 function appHomePrefsValue(prefs: AppHomePrefs): string {
   // Each lane keeps only chips it offers that are set, and only while one is.
   const phone = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {

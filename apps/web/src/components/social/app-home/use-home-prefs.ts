@@ -2,20 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, parseAppHomePrefs, rebasePrefs, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
  * the server's reading. A later mount (Back from a coin) may come from Next's router cache
  * (`staleTimes.dynamic`), whose server prefs are as old as that payload, so it reads the cookie
- * instead: every write lands there at once, from this tab or another.
+ * instead: every write lands there at once.
  */
 let mounted = false;
 
-/** The Home cookie's value as `document.cookie` holds it, or null when there is none. */
-function cookieValue(): string | null {
-  const pair = document.cookie.split("; ").find((part) => part.startsWith(`${APP_HOME_PREFS_COOKIE}=`));
-  return pair === undefined ? null : pair.slice(APP_HOME_PREFS_COOKIE.length + 1);
+/** The Home cookie's prefs; `fallback` when the cookie cannot be read. */
+function cookiePrefs(fallback: AppHomePrefs): AppHomePrefs {
+  try {
+    const pair = document.cookie.split("; ").find((part) => part.startsWith(`${APP_HOME_PREFS_COOKIE}=`));
+    return parseAppHomePrefs(pair?.slice(APP_HOME_PREFS_COOKIE.length + 1));
+  } catch {
+    return fallback;
+  }
 }
 
 function writePrefs(prefs: AppHomePrefs): void {
@@ -27,31 +31,24 @@ function writePrefs(prefs: AppHomePrefs): void {
 }
 
 /**
- * Home's choices as state, written to the Home cookie on every change. A press writes only what it
- * changed: when the cookie moved since this screen last wrote it (another tab), the press applies to
- * the cookie's prefs, so this screen never writes back a choice it merely showed. Each change applies
- * to the latest prefs, so two in one press both hold (Trending's Reset clears its Filters and its
- * sort), and a press that changes nothing writes nothing.
+ * Home's choices as state, written to the Home cookie on every change. Each change applies to the
+ * latest prefs, so two in one press both hold (Trending's Reset clears its Filters and its sort), and
+ * a press that changes nothing writes nothing. A press writes this screen's whole prefs, so each open
+ * screen stays consistent with itself and the cookie holds the last one pressed.
  */
 export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
-  const [prefs, setPrefs] = useState(() => mounted ? parseAppHomePrefs(cookieValue() ?? undefined) : initialPrefs);
+  const [prefs, setPrefs] = useState(() => mounted ? cookiePrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);
-  // The cookie as this screen last left it; unknown until its first write. With cookies refused it
-  // stays null, so the press applies to the screen's own prefs and the choice still holds.
-  const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     mounted = true;
   }, []);
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => {
-    const before = latest.current;
-    const after = change(before);
-    if (JSON.stringify(after) === JSON.stringify(before)) return;
-    const stored = cookieValue();
-    const next = stored === seen.current ? after : rebasePrefs(parseAppHomePrefs(stored ?? undefined), before, after);
+    const next = change(latest.current);
+    // The prefs objects all come from one construction path, so equal prefs serialize identically.
+    if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
     latest.current = next;
     setPrefs(next);
     writePrefs(next);
-    seen.current = cookieValue();
   };
   return [prefs, update];
 }
