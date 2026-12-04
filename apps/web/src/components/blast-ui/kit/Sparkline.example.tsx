@@ -39,7 +39,6 @@ const examples: KitExample[] = [
     render: () => (
       <div className={styles.row}>
         <KitDefs />
-        <Sparkline form="sub" values={AUG_LINE} />
         <Sparkline form="row" values={RCLUB_LINE} />
         <Sparkline form="table" values={AUG_LINE} />
         <Sparkline form="table-s" values={RCLUB_LINE} />

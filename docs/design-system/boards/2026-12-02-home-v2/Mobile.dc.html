@@ -776,10 +776,9 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* The pop sits 12 px left of the row's figures, whatever their width, so it never touches the value that changed. */
 .lr-end,.k-row-fig{position:relative}
 /* Launches rows: the 24h line sits after the ticker, so the name keeps its width. */
-.k-row-sub:has(>.lr-sp,>.k-sep){display:flex;align-items:center;min-width:0}
+.k-row-sub:has(>.k-sep){display:flex;align-items:center;min-width:0}
 .k-row-sub>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .k-row-sub>.ps-ty{flex:0 0 auto}
-.k-row-sub>.k-spark.lr-sp{flex:0 0 44px;margin-left:8px}
 /* A graduated row's sub line now carries the coin's price after its ticker, which no row of its
    kind showed before, and the line was measured at every phone width to see what it can hold.
    At 430px it is 158px wide; a five-letter ticker, the separator and a price like $0.000148 take
@@ -793,7 +792,6 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    written before it, at the same specificity, it did nothing and the ticker still came out as
    "A\2026". The separator carries its own margin because a flex row drops the spaces written
    around a child in the markup. */
-.k-row-sub>.lr-sp{display:none}
 .k-row-sub>.lr-tk{min-width:2.75rem}
 .k-sep{flex:0 0 auto;margin:0 4px}
 @media (max-width:360px){.k-row-sub>.lr-tk,.k-row-sub>.k-sep{display:none} }

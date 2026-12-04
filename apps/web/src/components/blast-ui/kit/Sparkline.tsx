@@ -52,7 +52,6 @@ export function sparkPaths(values: readonly number[]): SparkPaths {
 
 /**
  * Where the line sits, which sets its class and size:
- * - `sub`: after the ticker in a phone list row's second line (`lr-sp`, 44 x 14).
  * - `row`: before the figures in a desktop list row (`lr-spark`, 64 x 24).
  * - `table`: a desktop Trending table cell (96 x 28); `table-s` the narrower one (80 x 24).
  * - `card`: across the foot of a grid card's picture (`gc-sp`), sized by kit.css.
@@ -60,10 +59,9 @@ export function sparkPaths(values: readonly number[]): SparkPaths {
  * - `posts`: a Posts coin chip (`hp-sp`, 64 x 24 from kit.css, hidden on narrow screens).
  * `card` and `image` sit inside a picture already hidden from assistive tech.
  */
-export type SparkForm = "sub" | "row" | "table" | "table-s" | "card" | "image" | "posts";
+export type SparkForm = "row" | "table" | "table-s" | "card" | "image" | "posts";
 
 const FORMS: Readonly<Record<SparkForm, Readonly<{ className: string; width?: number; height?: number; hidden: boolean }>>> = {
-  sub: { className: "k-spark lr-sp", width: 44, height: 14, hidden: true },
   row: { className: "k-spark lr-spark", width: 64, height: 24, hidden: true },
   table: { className: "k-spark", width: 96, height: 28, hidden: true },
   "table-s": { className: "k-spark", width: 80, height: 24, hidden: true },
