@@ -992,6 +992,10 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-pm-i:active,.m-pm-i:focus-visible{background:rgba(var(--c-fg-rgb,255,255,255),.07)}
 @media (hover:hover) and (pointer:fine){.m-pm-i:hover{background:rgba(var(--c-fg-rgb,255,255,255),.07)} }
 .m-pm-i:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+/* The reader's own picture inside the phone tab bar's profile ball. It fills the ball and takes
+   its shape; the glyph beside it in the markup shows for a reader with no picture, or when
+   theirs will not load. */
+.acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 .m-pf[aria-expanded="true"]{color:var(--c-ink,#F5F5F7)!important}
 @keyframes m-pm-in{from{opacity:0;transform:scale(.94) translateY(6px)}}
 @media (prefers-reduced-motion:reduce){.m-pm{animation:none}}

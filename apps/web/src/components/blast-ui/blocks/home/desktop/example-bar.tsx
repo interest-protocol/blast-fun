@@ -86,7 +86,7 @@ const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
   [{ label: "Docs", href: "#docs", icon: <DocsIcon />, external: true }],
 ];
 
-export function RailExample({ active = "home", moreOpen = false, signedOut = false }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean }>) {
+export function RailExample({ active = "home", moreOpen = false, signedOut = false, avatar }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean; avatar?: string }>) {
   const [more, setMore] = useState(moreOpen);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const page = useRef<HTMLDivElement>(null);
@@ -96,7 +96,7 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   }, []);
   return (
     <div className={styles.railPage} ref={page}>
-      <DesktopRail active={active} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
+      <DesktopRail active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
         moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
         theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>

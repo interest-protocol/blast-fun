@@ -282,6 +282,11 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .mp:focus-visible,.am-b:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.mp:hover{background:rgba(var(--c-fg-rgb,255,255,255),.1)} }
 .am-host{position:relative;display:flex}
+/* The reader's own picture inside a round account control (the header's Account button, the rail's
+   profile link, the phone tab bar's profile tab). It fills the ball it sits in and takes its
+   shape, so one rule serves all three sizes; the glyph beside it in the markup is what shows for
+   a reader with no picture, or when theirs will not load. */
+.acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 .am-b{width:36px;height:36px;padding:0;border:0;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--c-ink-2,#D1D1D6);background:radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))}
 .k-pop.am{width:220px;padding:6px;gap:0}
 /* Wallet popover (Jose, 2026-12-01): the portfolio pill opens total, SUI and USDC, then Deposit, Withdraw, Bridge. */

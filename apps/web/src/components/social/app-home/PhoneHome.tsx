@@ -19,6 +19,7 @@ import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
+import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
@@ -194,6 +195,7 @@ let tabFocusMoves = false;
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
 function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, portfolio }: ScreenProps) {
   const viewer = useSocialViewer();
+  const avatar = useViewerAvatar();
   const gate = useSignInGate();
   const run = useShellActions();
   const router = useRouter();
@@ -242,6 +244,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} open={menu}
           onQuickBuy={() => { setMenu(false); run("openQuickBuy"); }}
+          avatar={avatar}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
           quickBuy={{ amount: home.quick.amount, coin: home.quick.pay === "sui" ? "SUI" : "USDC", low }}
         />}

@@ -496,6 +496,7 @@ The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, them
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-rail` | Rail (board) | desktop |
+| `desktop-rail-picture` | Rail, reader with a profile picture | desktop |
 | `desktop-rail-more` | Rail, More open | desktop |
 | `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
 
