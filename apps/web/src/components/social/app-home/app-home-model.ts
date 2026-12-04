@@ -131,10 +131,11 @@ const SORT = /^[a-z0-9]{1,12}$/i;
 const CHIP_VALUE = /^\d{1,21}$/;
 
 /**
- * A lane's choice as stored: only chips the lane offers (`PHONE_FILTER_KEYS`) with a number set, and
- * Known dev only where the lane offers it (`LANE_FILTERS`). Anything else is dropped on read and on
- * write, because a chip the sheet cannot show would filter with no way to clear it, and a chip put
- * back to Any would keep the cookie.
+ * A lane's choice as stored: only the rows the phone sheet has for the lane (`PHONE_FILTER_KEYS`), each
+ * set to a whole number, and Known dev only where the lane offers it (`LANE_FILTERS`). Any other key and
+ * any value that is not a number are dropped on read and on write: a row the sheet does not have would
+ * filter with no way to clear it, and a row put back to Any would keep the cookie. A number the row has
+ * no chip for (a desktop preset, a typed market cap) is kept; the sheet shows it as a chip of its own.
  */
 function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
   if (typeof value !== "object" || value === null) return NO_CHOICE;
@@ -260,7 +261,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
  * object comes from one construction path (the parser, the defaults, the controller's setters).
  */
 function appHomePrefsValue(prefs: AppHomePrefs): string {
-  // Each lane keeps only chips it offers that are set, and only while one is.
+  // Each lane keeps only the rows the phone sheet has, set to a number, and only while one is.
   const phone = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
     const choice = storedLaneChoice(column, prefs.phone[column]);
     return choice === NO_CHOICE ? [] : [[column, choice]];
