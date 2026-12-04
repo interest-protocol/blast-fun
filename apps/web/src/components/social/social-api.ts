@@ -76,6 +76,12 @@ const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
  * still fail (Jose, 2026-12-04: "schemas should not throw with unknown fields
  * only wrong fields to allow additive features to be shipped fast").
  *
+ * The **top level only**. A closed object nested inside the answer, a row
+ * inside an array, and the members of a union still refuse a key they do not
+ * name, and a new value for a field that names its values still fails the whole
+ * answer. Loosening each of those is a wider change across every contract file,
+ * and is not this one.
+ *
  * The build-and-sign answers are read through `exactSocialResponse` at their
  * own call sites instead, so this never reaches them: the wallet challenge
  * (`socialWalletChallengeSchema`) and the commit build

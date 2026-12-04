@@ -5,7 +5,7 @@ import {
   type SocialClaimRequest,
 } from "@blast/core/web/contracts/claims.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 
 /**
  * The claim log's call (R3-63), through the shared session helper
@@ -17,5 +17,6 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/compo
  */
 
 export function putClaim(options: SocialApiOptions, requestId: string, body: SocialClaimRequest): Promise<ApiResult<SocialClaim>> {
-  return callSocialApi(options, socialClaimPath(requestId), { method: "PUT", body }, socialClaimSchema);
+  // Read exactly as declared: this answer carries the transaction kind the reader signs.
+  return callSocialApi(options, socialClaimPath(requestId), { method: "PUT", body }, exactSocialResponse(socialClaimSchema));
 }
