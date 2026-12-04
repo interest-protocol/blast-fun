@@ -72,11 +72,20 @@ test("Posts is seeded as the feed's first page; nothing read seeds nothing", () 
   assert.equal(homeSeedState({ trending: null, posts: null }, AT), null);
 });
 
-/** A browser cache; `reads` counts every list read its screens send. */
-function browser(): { client: QueryClient; reads: unknown[] } {
+/** A browser cache; `reads` counts every list read its screens send, and `fail` makes them fail. */
+function browser(fail = false): { client: QueryClient; reads: unknown[] } {
   const client = new QueryClient();
   const reads: unknown[] = [];
-  client.setDefaultOptions({ queries: { queryFn: async ({ queryKey }) => { reads.push(queryKey); return null; } } });
+  client.setDefaultOptions({
+    queries: {
+      retry: false,
+      queryFn: async ({ queryKey }) => {
+        reads.push(queryKey);
+        if (fail) throw new Error("read failed");
+        return null;
+      },
+    },
+  });
   return { client, reads };
 }
 
@@ -153,6 +162,24 @@ test("a replayed page reads the lists on screen again once and drops the rest; a
   await settled();
   assert.deepEqual(reads.map((key) => JSON.stringify(key)).sort(), [phoneKey, POSTS_KEY].map((key) => JSON.stringify(key)).sort());
   assert.equal(client.getQueryData(desktopKey), undefined, "the desktop's old rows are gone, so its next mount reads them");
+});
+
+test("a replayed seed whose re-read fails shows the list's own error, not its old rows; the browser's own rows stay", async () => {
+  const { client } = browser(true);
+  const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+  // Posts held only the replayed seed; Trending held rows the browser read itself before the page.
+  client.setQueryData(phoneKey, page([coin(9)]), { updatedAt: AT - 1_000 });
+  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  onScreen(client, phoneKey);
+  onScreen(client, POSTS_KEY, true);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  await settled();
+  const postsState = client.getQueryState(POSTS_KEY);
+  assert.equal(postsState?.status, "error");
+  assert.equal(postsState?.data, undefined, "no old posts shown as current");
+  // Trending took the newer seed through its merge, then its refresh failed: its rows stay, as before the PR.
+  assert.equal(client.getQueryData<HomeCoinsPage>(phoneKey)?.coins[0]?.coin_type, "0x1::c::C");
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {

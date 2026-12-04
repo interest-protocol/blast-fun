@@ -64,18 +64,27 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
     }
     const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
     const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    if (replayed && pageRows) reread(client, seed);
+    // Whether the list held only the seed is read before the update: after it, rows the browser
+    // read itself carry the seed's time too.
+    if (replayed && pageRows) reread(client, seed, before.dataUpdatedAt === seed.state.dataUpdatedAt);
   }
 }
 
 /**
  * One read of a seeded list with its own options. Not `refetchQueries`: it skips a query whose
- * observer has `staleTime: "static"`, which both seeded lists use.
+ * observer has `staleTime: "static"`, which both seeded lists use. A list holding only the replayed
+ * seed is cleared first, so it reads as a first visit does: its loading, then rows, or its own error
+ * and retry, never old rows shown as current after a failed read. Rows the browser read itself stay
+ * on screen while they refresh.
  */
-function reread(client: QueryClient, seed: SeedEntry): void {
+function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
   const query = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
-  if (query?.isActive()) void query.fetch().catch(() => undefined);
-  else client.removeQueries({ queryKey: seed.queryKey, exact: true });
+  if (!query?.isActive()) {
+    client.removeQueries({ queryKey: seed.queryKey, exact: true });
+    return;
+  }
+  if (seedOnly) query.reset();
+  void query.fetch().catch(() => undefined);
 }
 
 /**
