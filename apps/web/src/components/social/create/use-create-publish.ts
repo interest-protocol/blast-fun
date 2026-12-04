@@ -1,4 +1,5 @@
-import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -121,9 +122,7 @@ async function runPublishing(
 
 /** A publish that stopped. A no in the wallet (`sendPublishTransaction`'s code) pauses it calmly; anything else is a failure. */
 function pausePublishing(error: unknown, toast: ReturnType<typeof useToast>) {
-  const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
-  // A cancel is not an error, so it carries no code: our own sentence from `sendPublishTransaction`.
-  const message = cancelled ? error.message : publicErrorMessage(error, "Publishing could not finish.", "publish_failed");
+  const { message, cancelled } = publishStopped(error, "Publishing could not finish.", "publish_failed");
   createStore.set({ publishError: message, publishCancelled: cancelled });
   // The open sheet shows the error and says once that progress is saved; with it closed, the toast says both.
   if (!createStore.get().reviewOpen) toast("Publishing paused. Your progress is saved.", { sub: message, tone: cancelled ? "neutral" : "error" });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
+import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
@@ -274,9 +275,8 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
         if (launchStore.get().accountId !== owner) return;
         if (answer?.status === "ok") adopt(answer.body, false);
-        // A cancel is not an error, so it carries no code: our own sentence from `sendPublishTransaction`.
-        const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
-        launchStore.set({ publishError: cancelled ? error.message : publicErrorMessage(error, "Launching could not finish.", "launch_failed"), publishCancelled: cancelled });
+        const stopped = publishStopped(error, "Launching could not finish.", "launch_failed");
+        launchStore.set({ publishError: stopped.message, publishCancelled: stopped.cancelled });
       })
       .finally(() => {
         launching.current = false;

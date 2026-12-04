@@ -99,10 +99,21 @@ export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignI
  * that prompts anyway is not asked twice; here any "closed" counts as one,
  * since a silent probe cannot tell a dismissed prompt from a dropped transport.
  */
+/** Any thrown value's words, read without throwing (another realm's Error, a string, a null-prototype object). */
+function closedText(error: unknown): string {
+  try {
+    if (typeof error === "string") return error;
+    const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown };
+    return `${typeof name === "string" ? name : ""} ${typeof message === "string" ? message : ""}`;
+  } catch {
+    return "";
+  }
+}
+
 async function silentConnect(kit: SocialKit, wallet: UiWallet) {
   const input = { wallet, silent: true } as Parameters<SocialKit["connectWallet"]>[0];
   return kit.connectWallet(input).catch((error: unknown) => {
-    if (isWalletRejection(error) || (error instanceof Error && /closed/i.test(`${error.name} ${error.message}`))) throw error;
+    if (isWalletRejection(error) || /closed/i.test(closedText(error))) throw error;
     return null;
   });
 }

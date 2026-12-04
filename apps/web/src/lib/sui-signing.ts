@@ -18,14 +18,16 @@ export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: st
 
 // Whole words only, so "cancellation" or "rejecting" in a transport error is not a no. "Closed" counts only for a
 // popup, window, modal, dialog or user: a closed connection or socket is a failure.
-const REJECTION_WORDS = /\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\buser\b[^.]{0,20}\b(?:reject|cancel|declin|dismiss)\w*|\b(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed\b|\bclosed\b[^.]{0,20}\b(?:popup|window|modal|dialog|user)\b/i;
+const REJECTION_WORDS = /\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\buser\s+(?:has\s+)?(?:reject|cancel|declin|dismiss)\w*|\b(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed\b|\bclosed\b[^.]{0,20}\b(?:popup|window|modal|dialog|user)\b/i;
 
 // An error's name alone is evidence only when it names the user's no or a closed popup (`UserRejectedRequestError`,
 // `PopupClosedError`), never a request a provider cancelled itself (`RequestCancelledError` on a timeout).
 const REFUSAL_NAME = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed|closed)\b|\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed|closed)\b[^.]{0,20}\bby user\b|\b(?:popup|window|modal|dialog)\b[^.]{0,20}\bclosed\b/i;
 
-// A timeout is never the trader's no, whatever else the provider says ("signing window closed" on a timeout).
+// A timeout is never the trader's no ("signing window closed" on a timeout): a timeout code or name always wins, and
+// a timeout in the message wins unless the message also says the user refused ("User denied … Request timeout is 60s").
 const TIMEOUT = /\btime(?:d)?\s?out\b/i;
+const USER_REFUSAL = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:rejected|denied|declined|cancell?ed|dismissed)\b[^.]{0,20}\bby (?:the )?user\b/i;
 
 /** Splits camel and snake case (`UserRejectedRequestError`, `popup_closed`) into words for the matcher. */
 function words(text: string): string {
@@ -42,11 +44,28 @@ function readText(read: () => unknown): string {
   }
 }
 
+/** One field of a provider's error as text (a numeric code included), read without throwing. */
+function field(value: unknown, key: string): string {
+  if (typeof value !== "object" || value === null) return "";
+  return readText(() => {
+    const read = (value as Record<string, unknown>)[key];
+    return typeof read === "number" ? String(read) : read;
+  });
+}
+
 function rejectionCode(value: unknown): boolean {
   try {
     return typeof value === "object" && value !== null && (value as { code?: unknown }).code === 4001;
   } catch {
     return false;
+  }
+}
+
+function readCause(error: object): unknown {
+  try {
+    return (error as { cause?: unknown }).cause;
+  } catch {
+    return undefined;
   }
 }
 
@@ -65,22 +84,17 @@ function rejectionCode(value: unknown): boolean {
  * window, modal, dialog or user, so a dropped connection in the embedded
  * signer's own network call stays a failure.
  */
-function readCause(error: object): unknown {
-  try {
-    return (error as { cause?: unknown }).cause;
-  } catch {
-    return undefined;
-  }
-}
-
 export function isWalletRejection(error: unknown): boolean {
   if (rejectionCode(error)) return true;
-  if (typeof error === "object" && error !== null && rejectionCode(readCause(error))) return true;
   const object = typeof error === "object" && error !== null;
+  const cause = object ? readCause(error) : undefined;
+  if (rejectionCode(cause)) return true;
   const message = object ? readText(() => (error as { message?: unknown }).message) : readText(() => String(error));
   const name = object ? readText(() => (error as { name?: unknown }).name) : "";
-  const code = object ? readText(() => { const value = (error as { code?: unknown }).code; return typeof value === "number" ? String(value) : value; }) : "";
-  if (TIMEOUT.test(words(`${code} ${name} ${message}`))) return false;
+  // A timeout in any field a provider uses for it (its code, Privy's code, the name, or the same on its cause) wins.
+  const fields = [field(error, "code"), field(error, "privyErrorCode"), name, field(cause, "code"), field(cause, "privyErrorCode"), field(cause, "name"), field(cause, "message")];
+  if (TIMEOUT.test(words(fields.join(" ")))) return false;
+  if (TIMEOUT.test(words(message)) && !USER_REFUSAL.test(words(message))) return false;
   return REJECTION_WORDS.test(words(message)) || REFUSAL_NAME.test(words(name));
 }
 

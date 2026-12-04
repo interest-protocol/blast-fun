@@ -178,12 +178,12 @@ test("a wallet that prompts on a silent connect and is refused is not asked agai
 });
 
 test("a silent connect that ends in any closed wording is not followed by a second prompt", async (t) => {
-  for (const error of [new Error("Connection closed"), Object.assign(new Error("x"), { name: "PromptClosedError" })]) {
+  for (const error of [Object.assign(new Error("x"), { name: "PromptClosedError" }), "Prompt closed", { name: "Error", message: "Session closed" }] as unknown[]) {
     const f = walletFixture();
     t.after(f.cleanup);
-    f.refuseSilently(error);
+    f.refuseSilently(error as Error); // a wallet may throw a string or a plain object too
     await assert.rejects(walletCommitSigner(ADDRESS).signTransaction(bytes));
-    assert.equal(f.connects(), 0, error.message);
+    assert.equal(f.connects(), 0, String((error as { message?: string }).message ?? error));
     assert.deepEqual(f.signed, []);
   }
 });
