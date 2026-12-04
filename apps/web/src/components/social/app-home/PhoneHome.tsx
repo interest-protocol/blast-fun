@@ -371,7 +371,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
       <PhoneListCard
         empty={empty} heading="Launches" loading={board === null && !read.isError}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
-        page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
+        page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} showEmptyDance={board !== null} view={home.view}
       />
     </div>
     {board === null && read.isError ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}

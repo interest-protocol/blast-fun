@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState } from "react";
 
-import { useReducedMotion } from "../../../use-shell-prefs.ts";
+import { EmptyState } from "../../EmptyState.tsx";
+import { useReducedMotion } from "../../use-shell-prefs.ts";
 import styles from "./BlastGirlDance.module.css";
 
 const COMMON_DANCES = ["gangnam", "macarena", "bhangra", "breaking"] as const;
@@ -48,7 +48,12 @@ export function BlastGirlDance() {
       {dance ? (
         <source media="(prefers-reduced-motion: no-preference)" srcSet={`${ART}/blast-girl-${dance}.gif`} />
       ) : null}
-      <Image alt="" height={112} loading="eager" src={`${ART}/blast-girl-dance.png`} unoptimized width={112} />
+      <img alt="" height={112} src={`${ART}/blast-girl-dance.png`} width={112} />
     </picture>
   );
+}
+
+/** A confirmed empty Home grid, with its message and the shared mascot. */
+export function HomeGridEmpty({ title }: Readonly<{ title: string }>) {
+  return <EmptyState compact illustration={<BlastGirlDance />} role="status" title={title} />;
 }

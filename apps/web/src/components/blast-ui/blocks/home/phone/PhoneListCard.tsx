@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { HomeGridEmpty } from "../BlastGirlDance.tsx";
 import styles from "./PhoneListCard.module.css";
 
 /** One list in the card: a tab's list, or one of Launches' lanes. */
@@ -33,6 +34,8 @@ export type PhoneListCardProps = Readonly<{
   loading?: boolean;
   /** Shown above the list when the shown page has no rows, e.g. "Widen the filters". */
   empty?: string | null;
+  /** The empty message comes from a successful read and can show the mascot in the grid. */
+  showEmptyDance?: boolean;
   /** No gap above the card (Trending, whose bar sits right above it). */
   flush?: boolean;
   /** Under the card: Trending's `MoreButton` while the read holds more rows. */
@@ -56,7 +59,7 @@ function reducedMotion() {
  * "loading more" spinner under them, and a line of text when a list is empty. On Launches it
  * holds the three lanes as swipeable pages.
  */
-export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
+export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, showEmptyDance = false, flush = false, more }: PhoneListCardProps) {
   const pager = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef(false);
@@ -94,7 +97,11 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     <>
       <h2 className="vh">{heading}</h2>
       <div className={`${view === "grid" ? "lg-list" : "k-card m list"} ${flush ? styles.flush : styles.list}`}>
-      {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
+      {empty ? (
+        view === "grid" && !loading && showEmptyDance
+          ? <HomeGridEmpty title={empty} />
+          : <p className={`k-row-sub ${styles.empty}`}>{empty}</p>
+      ) : null}
       {pages.length > 1 ? (
         <div className="ln-pg nosb" onScroll={onScroll} ref={pager}>
           {pages.map((one) => (

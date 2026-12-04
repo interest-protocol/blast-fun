@@ -10,7 +10,7 @@ import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
-import { BlastGirlDance } from "./BlastGirlDance.tsx";
+import { BlastGirlDance } from "../BlastGirlDance.tsx";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 

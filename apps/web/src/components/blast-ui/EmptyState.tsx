@@ -14,6 +14,7 @@ export function EmptyState({
   title,
   children,
   action,
+  illustration,
   framed = false,
   compact = false,
   row = false,
@@ -26,6 +27,8 @@ export function EmptyState({
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** Optional decorative artwork above the title. */
+  illustration?: ReactNode;
   framed?: boolean;
   /** A settled empty result inside an already compact data slot. */
   compact?: boolean;
@@ -43,6 +46,7 @@ export function EmptyState({
   const Title = heading ? (`h${heading}` as const) : "p";
   return (
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
+      {illustration}
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}

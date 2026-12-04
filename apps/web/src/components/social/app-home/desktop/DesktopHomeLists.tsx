@@ -12,6 +12,7 @@ import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin }
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
@@ -152,12 +153,14 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
 
   if (view === "grid") {
     const lane = home.lane;
+    const cards = rowsOf(lane, "grid");
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
-      <DesktopCoinGrid label={LANE_WORD[lane]}>{rowsOf(lane, "grid")}</DesktopCoinGrid>
+      {cards.length > 0 ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
+      {board && cards.length === 0 ? <HomeGridEmpty title={board[lane].length > 0 ? "No match" : EMPTY_WORD[lane]} /> : null}
       <ShowMore more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} />
       {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
     </div>;
@@ -197,7 +200,7 @@ function Retry({ onRetry }: Readonly<{ onRetry: () => void }>) {
 }
 
 /** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly AppHomeCoin[];
   view: DesktopView;
@@ -206,9 +209,11 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: R
   ctx: DesktopListContext;
   loading: boolean;
   empty: string | null;
+  showEmptyDance?: boolean;
 }>) {
   const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
   if (rows.length === 0) {
+    if (view === "grid" && !loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
     return <p aria-busy={loading} className={`k-row-sub ${styles.note}`} role="status">{loading ? "Loading" : empty}</p>;
   }
   return view === "grid"
@@ -269,7 +274,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={!read.data && !read.isError} pops={pops} rows={ordered} view={view} />
+        loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
     )}
     <ShowMore busy={read.isPlaceholderData && read.isFetching} more={more} onMore={onMore} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
