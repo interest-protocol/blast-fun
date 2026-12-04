@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ANY, chipOptions, compactNumber, LANE_FILTERS, TRENDING_SORT, type LaneFilterGroup } from "./home-filters.ts";
+import { compactNumber } from "../dollar-text.ts";
+import { ANY, chipOptions, LANE_FILTERS, TRENDING_SORT, type LaneFilterGroup } from "./home-filters.ts";
 
 function row(lane: keyof typeof LANE_FILTERS, key: string): LaneFilterGroup {
   return LANE_FILTERS[lane].groups.find((group) => group.key === key)!;
@@ -40,6 +41,10 @@ test("a short number takes the next suffix when it rounds up to it", () => {
   assert.equal(compactNumber(12_500), "12.5K");
   assert.equal(compactNumber(999_999), "1M");
   assert.equal(compactNumber(999_999_999), "1B");
+  // Rounding up at the next suffix alone does not take it.
+  assert.equal(compactNumber(995_001_001), "995M");
+  assert.equal(compactNumber(999_995), "1M");
+  assert.equal(compactNumber(999_994), "999.99K");
 });
 
 test("a value the row offers, Any, or a row without numbers adds no chip", () => {

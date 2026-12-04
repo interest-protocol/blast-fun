@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, useId, type ReactNode } from "react";
+import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
@@ -11,7 +11,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
-import { CAP_BOX_CHARS } from "../phone/home-filters.ts";
+import { CAP_BOX_CHARS } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -149,7 +149,20 @@ type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilt
 /** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
 function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   const id = useId();
+  // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
+  // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
+  const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
   const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }));
+  const capBox = (box: CapBox) => ({
+    value: typing[box] ?? filter[box] ?? "",
+    onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      const text = cleanAmount(event.target.value);
+      if (text === null) return;
+      setTyping((now) => ({ ...now, [box]: text }));
+      set({ [box]: text });
+    },
+  });
   const [minHint, maxHint] = MARKET_CAP_HINT[lane];
   return (
     <>
@@ -162,14 +175,12 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
               <div aria-labelledby={`${id}-mc`} className="lane-mc" role="group">
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
-                  <FieldBoxInput aria-label="Market cap at least, dollars" autoComplete="off" inputMode="decimal" placeholder={minHint}
-                    value={filter.mcMin ?? ""} onChange={(event) => set({ mcMin: cleanAmount(event.target.value) })} />
+                  <FieldBoxInput aria-label="Market cap at least, dollars" autoComplete="off" inputMode="decimal" placeholder={minHint} {...capBox("mcMin")} />
                 </FieldBox>
                 <span aria-hidden="true" className="lane-to">to</span>
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
-                  <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint}
-                    value={filter.mcMax ?? ""} onChange={(event) => set({ mcMax: cleanAmount(event.target.value) })} />
+                  <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint} {...capBox("mcMax")} />
                 </FieldBox>
               </div>
             </div>
@@ -202,9 +213,15 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   );
 }
 
-/** What a market cap box keeps: digits, a dot and K/M/B, `CAP_BOX_CHARS` at most. */
-function cleanAmount(text: string): string {
-  return text.replace(/[^0-9.kmbKMB]/g, "").slice(0, CAP_BOX_CHARS);
+type CapBox = "mcMin" | "mcMax";
+
+/**
+ * What a market cap box keeps: digits, a dot and K/M/B. Null past `CAP_BOX_CHARS`: that keystroke is
+ * refused and the bound stays, where cutting the text would drop its K, M or B and save another amount.
+ */
+function cleanAmount(text: string): string | null {
+  const clean = text.replace(/[^0-9.kmbKMB]/g, "");
+  return clean.length > CAP_BOX_CHARS ? null : clean;
 }
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {

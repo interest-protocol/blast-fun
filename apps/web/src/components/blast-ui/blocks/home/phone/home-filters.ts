@@ -3,6 +3,7 @@
  * matters at its stage (age and dev share for New, bonding and volume for Graduating, trading for
  * Graduated); "any" is every lane row's first chip and means the filter is off. Trending sorts.
  */
+import { compactNumber } from "../dollar-text.ts";
 import type { PhoneLane } from "./coin.ts";
 
 /** Trending's Sort by chips; "trending" is the list's own order. */
@@ -36,24 +37,6 @@ export type LaneFilterSet = Readonly<{ known: boolean; groups: readonly LaneFilt
 
 /** Every row's first chip: the filter is off. */
 export const ANY = "any";
-
-export const SCALES = [["K", 1e3], ["M", 1e6], ["B", 1e9]] as const;
-
-/** How many characters a desktop market cap box holds (the board's rule). */
-export const CAP_BOX_CHARS = 8;
-
-/**
- * A number with at most two decimals and K, M or B from a thousand: 5000 is "5K", 1234567 is
- * "1.23M", and a value that rounds up to the next suffix takes it (999999 is "1M", not "1000K").
- */
-export function compactNumber(n: number): string {
-  let text = String(n);
-  for (const [suffix, scale] of SCALES) {
-    const scaled = Number((n / scale).toFixed(2));
-    if (n >= scale || (scale > 1e3 && scaled >= 1)) text = `${scaled}${suffix}`;
-  }
-  return text;
-}
 
 const WHOLE = new Intl.NumberFormat("en-US");
 const usd = (n: number, exact = false) => `$${exact ? WHOLE.format(n) : compactNumber(n)}`;

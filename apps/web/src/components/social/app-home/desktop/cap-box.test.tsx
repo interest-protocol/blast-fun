@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { JSDOM } from "jsdom";
+
+// The popover portals into the Blast UI root, as in the app.
+const dom = new JSDOM("<!doctype html><html><body><div data-blast-ui></div></body></html>", { url: "https://blast.test", pretendToBeVisual: true });
+const { window } = dom;
+Object.assign(globalThis, {
+  window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element,
+  Node: window.Node, getComputedStyle: window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+});
+window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+
+const { act, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { DesktopLane } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
+const { NO_CHOICE } = await import("../app-home-model.ts");
+const { laneFilterOf, nextLaneChoice } = await import("./desktop-home-model.ts");
+
+type Choice = typeof NO_CHOICE;
+const saved: { choice: Choice } = { choice: NO_CHOICE };
+
+/** The New lane with its Filters open, its choice held as the desktop Home holds it. */
+function Lane() {
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
+  const choose = (next: Choice) => {
+    saved.choice = next;
+    setChoice(next);
+  };
+  return (
+    <DesktopLane filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
+      onFilterChange={(next) => choose(nextLaneChoice("new", choice, next))} onFiltersOpenChange={() => undefined}>
+      {null}
+    </DesktopLane>
+  );
+}
+
+const box = () => window.document.querySelector<HTMLInputElement>('input[aria-label="Market cap at least, dollars"]')!;
+
+/** One keystroke's worth of text in the box, as the browser reports it to React. */
+async function key(text: string) {
+  const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setValue.call(box(), text);
+    box().dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+
+test("a market cap box takes typing digit by digit and shows the filter once left", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<Lane />));
+  await act(async () => box().focus());
+
+  // 1, 10, 100, 1000, 10004: the box keeps each as typed, where the filter alone would show "1K" and lose the next digit.
+  for (const text of ["1", "10", "100", "1000", "10004"]) {
+    await key(text);
+    assert.equal(box().value, text);
+  }
+  assert.equal(saved.choice.rows.mcMin, "10004");
+
+  // A decimal survives its dot.
+  for (const text of ["1", "1.", "1.5", "1.5M"]) {
+    await key(text);
+    assert.equal(box().value, text);
+  }
+  assert.equal(saved.choice.rows.mcMin, "1500000");
+  await act(async () => box().blur());
+  assert.equal(box().value, "1.5M");
+
+  // A keystroke past eight characters is refused: the K stays and so does the bound.
+  await act(async () => box().focus());
+  await key("1000001K");
+  await key("10000012K");
+  assert.equal(box().value, "1000001K");
+  assert.equal(saved.choice.rows.mcMin, "1000001000");
+  await act(async () => root.unmount());
+});

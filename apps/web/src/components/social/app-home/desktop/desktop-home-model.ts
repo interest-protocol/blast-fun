@@ -14,7 +14,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { CAP_BOX_CHARS, compactNumber, SCALES } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { CAP_BOX_CHARS, compactNumber, SCALES } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -35,20 +35,23 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduated: ["volume1h"],
 };
 
+/** The largest whole-billion text a market cap box holds. */
+const BOX_MOST_BILLIONS = 10 ** (CAP_BOX_CHARS - 1) - 1;
+
 /**
- * Whole dollars as a box shows them, within the box's length: short when that reads back exactly
- * (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else the shortest text that does (10004 → "10004",
- * 1000001000 → "1000001K"), so an edit to it or to another filter keeps the cap. A cap no text that
- * fits says exactly shows short (1000001001 → "1B").
+ * Whole dollars as a box shows them, always within the box's length: short when that reads back
+ * exactly (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else the shortest text that does (10004 →
+ * "10004", 1000001000 → "1000001K"). A cap no text that fits says exactly shows short (1000001001 →
+ * "1B"), past that in whole billions (12345670000000 → "12346B"), up to the most the box holds.
  */
 export function capText(value: number): string {
   const short = compactNumber(value);
-  if (capNumber(short) === value) return short;
-  const exact = [["", 1] as const, ...SCALES]
-    .map(([suffix, scale]) => `${value / scale}${suffix}`)
+  const exact = [short, ...[["", 1] as const, ...SCALES].map(([suffix, scale]) => `${value / scale}${suffix}`)]
     .filter((text) => text.length <= CAP_BOX_CHARS && capNumber(text) === value)
     .sort((a, b) => a.length - b.length);
-  return exact[0] ?? short;
+  if (exact[0] !== undefined) return exact[0];
+  if (short.length <= CAP_BOX_CHARS) return short;
+  return `${Math.min(Math.round(value / 1e9), BOX_MOST_BILLIONS)}B`;
 }
 
 function chip(choice: LaneChoice, key: string): number | undefined {
@@ -90,6 +93,21 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   if (column === "graduating") put("prog", filter.progress);
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: column === "new" && filter.knownDev === true };
+}
+
+/**
+ * A lane's saved choice after a change in its desktop popover. A market cap box the trader did not
+ * edit keeps its saved bound: the box can show it rounded (`capText`), and that text is not written back.
+ */
+export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: DesktopLaneFilter): LaneChoice {
+  const shown = laneFilterOf(column, saved);
+  const chosen = laneChoiceOf(column, next);
+  const rows = { ...chosen.rows };
+  for (const box of ["mcMin", "mcMax"] as const) {
+    const bound = saved.rows[box];
+    if (bound !== undefined && next[box] === shown[box]) rows[box] = bound;
+  }
+  return { ...chosen, rows };
 }
 
 /** One range's box after typing; an empty box drops its end. */
