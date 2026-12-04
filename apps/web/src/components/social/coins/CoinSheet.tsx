@@ -398,7 +398,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         </div>
         <div className={styles.coinBal}>
           <b className="num">{!balanceKnown ? balancePending ? <SkeletonText>0.00 {coin.symbol}</SkeletonText> : null : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
-          {hidden ? <span className="num">{HIDDEN_AMOUNT}</span> : coin.value === null ? null : <span className="num">{cents(coin.value)}</span>}
+          <CoinBalanceValue coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />
         </div>
         {/* One primary (Trade); moving money in or out is a quiet second line, and the sheet fits this screen. */}
         <div className={styles.acts}>
@@ -1090,4 +1090,11 @@ function initialTrade(screen: CoinScreen): TradeState {
   const pair = screen.kind === "trade" ? { in: screen.key, out: screen.out ?? pairFor(screen.key).out } : pairFor("usdc");
   const field = screen.kind === "trade" && screen.amount ? { typed: screen.amount, mode: "typed", unit: "token" } as const : EMPTY_TRADE_AMOUNT;
   return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
+}
+
+/** The holding in dollars: only for a balance that was read (never $0.00 for an unread wallet), a skeleton while it is. */
+function CoinBalanceValue({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
+  if (!known) return pending ? <span className="num"><SkeletonText>$0.00</SkeletonText></span> : null;
+  if (hidden) return <span className="num">{HIDDEN_AMOUNT}</span>;
+  return coin.value === null ? null : <span className="num">{cents(coin.value)}</span>;
 }
