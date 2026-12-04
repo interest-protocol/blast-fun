@@ -2192,8 +2192,8 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <footer class="k-glass k-dock" aria-label="Portfolio and quick buy" style="padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px">
 <div class="pf-l">
 <button type="button" id="pf-b" class="pf-b" aria-label="{{pfAria}}" aria-expanded="{{pfOpenStr}}" aria-controls="pf-sheet" aria-keyshortcuts="{{kPfKs}}" onClick="{{togglePf}}"><span class="k-key kt-b" aria-hidden="true">{{kPf}}</span><span class="num pf-v" aria-hidden="true">{{pfWhole}}<small>{{pfCents}}</small></span><span class="k-delta num pf-d" aria-hidden="true" data-dir="{{pfDir}}" data-fx="{{pfFx}}">{{pfChg}}</span><svg class="pf-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button>
-<div class="pf-io" role="group" aria-label="Move funds">
-<sc-for list="{{walActs}}" as="a" hint-placeholder-count="3"><button type="button" class="k-ib xs muted" aria-label="{{a.aria}}" title="{{a.label}}" onClick="{{a.open}}"><sc-if value="{{a.isDep}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14"></path></svg></sc-if><sc-if value="{{a.isWd}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M5 20h14"></path></svg></sc-if><sc-if value="{{a.isBr}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3"></path></svg></sc-if></button></sc-for>
+<div class="pf-io">
+<button type="button" class="k-btn line xs" aria-label="Wallet: deposit, withdraw or bridge" title="Wallet" onClick="{{openWal}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"></path></svg>Wallet</button>
 </div>
 </div>
 <div class="bb-right">
@@ -4980,13 +4980,14 @@ class Component extends DCLogic {
       walHasOth: walOth >= 1, walOthUsd: '~$' + Math.round(walOth).toLocaleString('en-US'), walOthN: walHL.length ? walHL.length + (walHL.length === 1 ? ' coin' : ' coins') : 'Presales',
       walOthTiles: walHL.slice(0, 3).map(function (h) { return { bg: h.bg, fg: h.fg, letter: h.letter }; }),
       walOthAria: 'Others, about $' + Math.round(walOth).toLocaleString('en-US') + ' in ' + walHL.length + ' coins, presales and claims. Open portfolio',
-      walActs: ['Deposit', 'Withdraw', 'Bridge'].map(function (a) {
-        return { label: a, aria: a === 'Bridge' ? 'Bridge funds from another chain' : a + ' funds', isDep: a === 'Deposit', isWd: a === 'Withdraw', isBr: a === 'Bridge',
-          open: function () {
-            self.setState({ walOpen: false, pfOpen: false, walSheet: a });
-            setTimeout(function () { var x = document.querySelector('#wal-sheet [role="tab"][aria-selected="true"]'); if (x) { x.focus(); } }, 0);
-          } };
-      }),
+      // One way in to moving money. The wallet dialog already carries Deposit, Withdraw and Bridge as
+      // its own tabs, so three controls here were three doors into one room: it opens once, on the tab
+      // people want most. The three bare arrows also asked a reader to work out from an arrow which way
+      // the money went, and a bridge has no direction to read at all; one word says it instead.
+      openWal: function () {
+        self.setState({ walOpen: false, pfOpen: false, walSheet: 'Deposit' });
+        setTimeout(function () { var x = document.querySelector('#wal-sheet [role="tab"][aria-selected="true"]'); if (x) { x.focus(); } }, 0);
+      },
       closeWs: function () { self.closeWs(); },
       // The pay switch: each side shows your balance of that coin; the picked one pays for every quick buy.
       payIdx: qc === 'USDC' ? 1 : 0,
