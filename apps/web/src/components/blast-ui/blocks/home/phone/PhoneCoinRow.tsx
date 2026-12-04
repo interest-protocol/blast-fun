@@ -8,7 +8,6 @@ import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
@@ -42,7 +41,10 @@ export type PhoneCoinRowProps = Readonly<{
 /**
  * A phone Home row. New and Graduating draw the rich row: the ringed tile, ticker with verified
  * and HOT, the price, the coin's links and its age (New only), and the live market cap and change.
- * Graduated draws the line row: name, ticker and the day's line. The row is one link to the coin;
+ * Graduated draws the line row: name, then ticker and price. The board drew a 44px sparkline on
+ * that second line instead of a price; measured, the line holds one or the other, and a graduated
+ * coin's price is the figure no row of its kind was showing, while the day's shape is the % change
+ * standing beside it. So the price has it, and the phone draws no sparkline there. The row is one link to the coin;
  * the quick buy beside it is its own button.
  */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter }: PhoneCoinRowProps) {
@@ -99,7 +101,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
   );
 }
 
-/** The graduated line row's link: plain tile, name, ticker and the day's line, live figures. */
+/** The graduated line row's link: plain tile, name, ticker and price, live figures. */
 function LineLink({ coin, className, enter, pop }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   return (
@@ -112,7 +114,11 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
         </span>
         <span className="k-row-sub">
           <span className="lr-tk">{coin.symbol}</span>
-          {hasSpark(coin.spark) ? <Sparkline form="sub" values={coin.spark} /> : null}
+          {/* The separator carries its own class: the line is a flex row, which drops the spaces
+              written around a child, and under 361px it goes with the ticker it separates. */}
+          <span aria-hidden="true" className="k-sep">·</span>
+          {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
+          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
         </span>
       </span>
       <span className="num lr-end">

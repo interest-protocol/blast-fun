@@ -99,7 +99,7 @@ export const RCLUB_LINE = [
   99.60650105922493, 98.99525568788091, 99.4414622303318, 100,
 ];
 
-/** The phone Graduated lane's first row: August, graduated, $148K, +3.8% with its line, quick buy 10 SUI. */
+/** The phone Graduated lane's first row: August, graduated, its price, $148K, +3.8%, quick buy 10 SUI. */
 export function PhoneAugRow() {
   return (
     <div className={styles.phone}>
@@ -110,7 +110,8 @@ export function PhoneAugRow() {
             <span className="k-row-title k-name"><span><span>August</span></span></span>
             <span className="k-row-sub">
               <span className="lr-tk"><span>AUG</span></span>
-              <Sparkline form="sub" values={AUG_LINE} />
+              <span aria-hidden="true" className="k-sep">·</span>
+              <Price form="phone" text="$0.000148" />
             </span>
           </span>
           <span className="num lr-end">

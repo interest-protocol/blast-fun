@@ -49,8 +49,8 @@ export const GRADUATING_LANE: readonly DesktopCoin[] = [
 
 /** The Graduated lane's first row, and August further down. */
 export const GRADUATED_LANE: readonly DesktopCoin[] = [
-  coin("RCLUB", "RCLUB", { kind: "graduated", marketCap: "$61.8K", change: { text: "−2.4%", dir: "down" }, age: "1d", spark: RCLUB_LINE }),
-  coin("AUG", "August", { kind: "graduated", marketCap: "$148K", change: { text: "+3.8%", dir: "up" }, age: "2h", spark: AUG_LINE }),
+  coin("RCLUB", "RCLUB", { kind: "graduated", priceUsd: "0.0000618", marketCap: "$61.8K", change: { text: "−2.4%", dir: "down" }, age: "1d", spark: RCLUB_LINE }),
+  coin("AUG", "August", { kind: "graduated", priceUsd: "0.000148", marketCap: "$148K", change: { text: "+3.8%", dir: "up" }, age: "2h", spark: AUG_LINE }),
 ];
 
 /** The footer's quick buy on the board: 2 SUI, enough in the wallet. */

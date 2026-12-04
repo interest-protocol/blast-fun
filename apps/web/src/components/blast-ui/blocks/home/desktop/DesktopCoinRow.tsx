@@ -113,7 +113,14 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
           <span><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
-        <span className="k-row-sub ps-sub"><span className="ps-tk"><span>{coin.symbol}</span></span></span>
+        <span className="k-row-sub ps-sub">
+          <span className="ps-tk"><span>{coin.symbol}</span></span>
+          {/* The separator carries its own class: the line is a flex row, which drops the
+              spaces written around a child in the markup. */}
+          <span aria-hidden="true" className="k-sep">·</span>
+          {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
+          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
+        </span>
       </span>
       {hasSpark(coin.spark) ? <Sparkline form="row" values={coin.spark} /> : null}
       <span className="num lr-end">

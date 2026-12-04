@@ -208,6 +208,9 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 /* Presale rows and cards: the sale type with one word, raised or goal with the coin logo, the clock, and Notify me. */
 .ps-sub{display:flex;align-items:center;gap:6px;min-width:0}
 /* In the narrow columns a presale row drops its ticker for the sale word (name and word stay whole). */
+/* The separator between a graduated row's ticker and its price. It carries its own margin
+   because a flex row drops the spaces written around it in the markup. */
+.k-sep{flex:0 0 auto;margin:0 4px}
 .ps-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ps-kw{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:18px}
 .ps-k{flex:0 0 auto;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

@@ -19,7 +19,7 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - P0.2 todo - Header not sticky as a whole; only logo/Launch/avatar bar sticks, transparent, no blur. One sticky header, rail glass on scroll, soft bottom fade.
 - P0.3 todo - Quick buy ignores chosen currency; dock 5 USDC but rows still "1 SUI". Rows follow the dock; pool-currency-only coins show that currency + tooltip or auto-swap.
 - P0.4 todo - No balance check on quick buy. Disable below amount + gas reserve via aria-disabled, tooltip "Need 5 USDC - you have 0.09", tap opens wallet sheet on Deposit, grey out presets above balance.
-- P0.5 todo - Profile picture not shown on visible avatars, Account button, rail "Your profile"; icon stays as fallback only.
+- P0.5 DONE - Profile picture not shown on visible avatars, Account button, rail "Your profile"; icon stays as fallback only. None of the three took a picture at all, so the glyph was the only thing they could draw, and the viewer context carried no picture either. `AccountFace` draws the reader's own picture from the shared `me` read, with the glyph for a reader who has none and when a picture will not load. Fixture frame `desktop-rail-picture` shows both cases.
 - P0.6 todo - Dock overlap ~761px: balance pill "$225" with the lightning icon over it. Fixed hide order.
 - P0.7 todo - Empty ~70px gap on mobile <=760px between header and tabs (empty ticker slot). Fill or collapse.
 - P0.8 todo - Names cut off in Graduated even at 1470px (64px fixed sparkline). Name column grows first, then shrink sparkline, then hide it; never below 8 chars while a sparkline shows.
@@ -32,7 +32,7 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - P1.1 todo - Launches New: 8 of 20 rows (PRUNE, SUISHI, LIQ, ZX, SCB, FUD, TINDER, RBF) have no price/mcap/24h%. Curve gives starting price + mcap; show "New" until a 24h window exists.
 - P1.2 todo - 24h % tracks SUI/USD drift (8+ coins at exactly -3.2%, same price, no trading). Compute in quote currency or label "USD change".
 - P1.3 PART DONE (filter + presales flag + real volume; columns/infinite scroll to come) - Trending almost empty: 3 coins at 24h, 1 at 1h, all "Volume $0"; production lists 20 with real volume. Restore production columns (rank, Coin + age + venue badge, Price, 1h/24h %, sparkline, Vol for the window, MCap, Holders + "top 10 - X%", Status, Buy). Two columns headed "24h" need distinct labels. Hide "Show more" at the end of the list.
-- P1.4 todo - Graduated rows have mcap and % but no price.
+- P1.4 DONE - Graduated rows have mcap and % but no price. Both rows now write the ticker, a separator and the price. The board drew a 44px sparkline on that line instead; measured, a phone line holds one or the other at every width (158px at 430, of which ticker, separator and a price take 120), so on the phone the price has it and the day's shape stays the % change beside it. Desktop keeps its own chart, which sits in its own column. Under 361px the ticker gives way rather than the price, and the price itself ellipsises last of all. The fixtures priced every graduated coin: a cap is read from a price (`marketCapOf`), so a graduated row with a cap and no price was a state the model cannot produce.
 - P1.5 todo - Portfolio Gain always blank; "In $X" cost on Nogas only; add total and today's gain at the top.
 - P1.6 todo - "Partial" hidden (only in an aria-label). Production shows "$226.77 - Partial".
 - P1.7 todo - Mobile wallet sheet does not add up: $225.84 total, only SUI ($2.70) and USDC ($0.09) listed. List coin holdings or a "Coins - $222" row linking to Portfolio.
@@ -63,7 +63,9 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - BU.2 DONE - A 404 coin logo left the browser's broken-image icon at the picture's full size. `onError` never fires for an image that finished before React arrived (HTTP cache, or server-rendered markup). `Tile`'s `ref` guard now lives in `coin-images.ts` and every remote picture uses it. Swap's balance mark was drawn raw and now goes through the same policy.
 - BU.3 DONE - The press guard skipped `kit/`, so it covered none of Home's controls, and all 56 of their scaled presses cancelled the scale under reduced motion without dipping: a reader who asked for less motion got no answer at all. 28 board rules now dip to .7, the copy button gained the fallback it never had, and the guard reads `kit.css`.
 - BU.4 todo - 12 looping animations still run under reduced motion on Create, Onboarding and Profile. Ledgered in `reduced-motion-loops.test.ts`. Onboarding's spinner and Profile's skeleton are one line each; Create's launch sequence is a design question (what a celebration looks like for a reader who asked for stillness). Own PR, not this one.
-- BU.5 todo - `HotTag form="phone"` is read twice: `RichLabel` already says "hot". Make the tag aria-hidden.
+- BU.5 DONE - `HotTag form="phone"` was read twice: the pill and `RichLabel` both sit in the row's link, so a screen reader said "HOT, hot". Every form is now aria-hidden, guarded by `Tag.test.tsx`.
+- BU.6 todo - At 320px the Launches tab strip runs together ("LaunchesTrendingFollowing", Posts off screen). Seen while checking P1.4; the tabs are P0.11 and P2.2's subject, so it goes with whichever is done first.
+- BU.7 todo - `Sparkline form="sub"` now has no production caller; it stays in the kit because the board's own row markup still carries `.lr-sp` and its rules. Retire both together or not at all.
 
 ## P4 added by Jose in conversation (2026-12-04)
 - P4.1 todo - Swap and Portfolio amount button looks weird; needs a look and a redesign.

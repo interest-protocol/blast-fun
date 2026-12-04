@@ -26,7 +26,7 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false } },
   { coin: { ...EMBER, key: "pop" }, lane: "new", pop: { id: 1, side: "buy", usd: 250 } },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
-  { coin: { ...AUG, key: "gradv", verified: true, spark: undefined, change: null }, lane: "graduated" },
+  { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },
 ];
 
 
@@ -75,12 +75,11 @@ export const WORST_PHONE: readonly PhoneCoin[] = [
     spark: [25, 20, 5, 0], creator: { name: "brokenpicture", avatar: "/worst-case-avatar-404.png" }, tone: "neutral" },
 ];
 
-/** The same coins as the Graduated lane draws them: no ring, name first, some without a day line. */
-export const WORST_PHONE_GRADUATED: readonly PhoneCoin[] = WORST_PHONE.map((coin, n) => ({
+/** The same coins as the Graduated lane draws them: no ring, name first, ticker and price. */
+export const WORST_PHONE_GRADUATED: readonly PhoneCoin[] = WORST_PHONE.map((coin) => ({
   ...coin,
   kind: "graduated",
   progress: null,
-  spark: n % 3 === 0 ? undefined : n % 3 === 1 ? [1, 2] : coin.spark,
 }));
 
 const WORST_ROWS: readonly RowsExampleRow[] = WORST_PHONE.map((coin) => ({ coin, lane: "new" as const }));
@@ -92,7 +91,7 @@ const examples: KitExample[] = [
   { id: "phone-coin-row-graduated", title: "Launches, Graduated lane: line rows", frame: "phone", height: 844, render: () => launches(2, "Graduated") },
   {
     id: "phone-coin-row-states",
-    title: "Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a line",
+    title: "Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a price",
     frame: "phone",
     height: 844,
     render: () => (
@@ -131,7 +130,7 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-coin-row-worst-graduated",
-    title: "Worst case as line rows: no day line, a two-point line, no market cap",
+    title: "Worst case as line rows: longest ticker, no price, no market cap",
     frame: "phone",
     height: 844,
     render: () => (
