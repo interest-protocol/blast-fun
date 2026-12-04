@@ -9,10 +9,10 @@ import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.t
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
-import { missingMarketCap, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
+import { Delta } from "../../../kit/Delta.tsx";
+import { missingChange, missingMarketCap, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 
 export type DesktopCoinCardProps = Readonly<{
@@ -37,8 +37,8 @@ export function creatorTone(name: string): CreatorTone {
 }
 
 /**
- * A desktop Home grid card (`gc`): the coin's picture with its day line, how far along its curve
- * it is and the quick buy, then the name, ticker, X, creator and market cap.
+ * A desktop Home grid card (`gc`): the coin's picture with how far along its curve it is and the
+ * quick buy, then the name, ticker, X, creator, market cap, the day's move and its age.
  *
  * The card's own link is stretched and empty (`gc-a`), the rich row's pattern, and the body lies
  * over it letting presses fall through. A card that wrapped its whole body in one link could hold
@@ -86,6 +86,14 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
             ? <b aria-hidden="true"><span>{coin.marketCap}</span></b>
             : <NoFigure {...missingMarketCap(coin)} />}
           <span aria-hidden="true"> MC</span>
+          {/* The day's move, which every row on the board shows and the card did not: a trader had to
+            * open a coin to learn whether the market cap beside it had been climbing or falling all
+            * day. Like the rows, a coin nobody traded shows no percentage and says why instead of a
+            * figure that would be SUI's day printed as its own. */}
+          <span aria-hidden="true"> · </span>
+          {coin.change
+            ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
+            : <NoFigure {...missingChange(coin)} />}
           {coin.age ? <span aria-hidden="true"> · <span>{coin.age}</span></span> : null}
         </span>
       </span>
@@ -93,7 +101,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
   );
 }
 
-/** The grid of cards (`gc-grid`): six across on a wide screen, four, then two (kit.css). */
+/** The grid of cards (`gc-grid`): as many columns as fit at the card's own width (kit.css). */
 export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return <div aria-label={label} className="gc-grid" role="list">{children}</div>;
 }
@@ -102,6 +110,7 @@ export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; c
 export function cardLabel(coin: DesktopCoin): string {
   const parts = [coin.name, coin.symbol];
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.change) parts.push(`${coin.change.text} in 24 hours`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.creator) parts.push(`by ${coin.creator.name}`);
@@ -147,8 +156,11 @@ function BondingPill({ progress }: Readonly<{ progress: number }>) {
 
 /**
  * The square picture (`gc-img`): the coin's logo filling it, or its letter on the coin's generated
- * art (`tileFace`), with the day's line across the foot. The kit tile is a fixed-size `k-tile`, so
- * this square is the card's own.
+ * art (`tileFace`). The kit tile is a fixed-size `k-tile`, so this square is the card's own.
+ *
+ * No line across its foot any more: the day's shape is the percentage standing in the card's facts
+ * line, and a 40px sparkline drawn over a coin's own artwork says less than the figure does while
+ * taking a corner of the picture to say it.
  *
  * The curve sits in one corner and the buy in the other, both on the picture rather than over the
  * writing below it, which leaves every line of text its full width.
@@ -171,7 +183,6 @@ function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
       ) : (
         <span>{[...coin.symbol][0] ?? ""}</span>
       )}
-      {hasSpark(coin.spark) ? <Sparkline form="card" values={coin.spark} /> : null}
       {coin.progress === null ? null : <BondingPill progress={coin.progress} />}
       {coin.hot ? <HotTag form="card" /> : null}
       {quickBuy ? (

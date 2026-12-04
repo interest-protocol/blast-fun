@@ -34,7 +34,6 @@ const CONTENT: ReadonlyMap<number, string> = new Map([
   [700, "the board's own preview rail; unreachable in the app, which reads the desk sheet from 761 up"],
   [860, "the dock's portfolio tiles, which stack rather than cut a figure"],
   [900, "the desktop row's positions cell"],
-  [1180, "the card grid drops from six columns to four; P3.5 replaces it with `auto-fit`"],
 ]);
 
 /** Home's own stylesheets: the shell, its toasts, the Home screens and the sheet ported from the boards. */
