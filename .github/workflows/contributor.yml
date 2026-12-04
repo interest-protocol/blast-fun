@@ -48,8 +48,11 @@ jobs:
       # The instruction checks under scripts/ are seconds, and they are the ones that catch a
       # rule being broken rather than a test failing. The step below skips the whole suite
       # for a pull request into main, which left these running for the first time in the
-      # merge queue — after review, where a finding is most expensive to act on.
+      # merge queue — after review, where a finding is most expensive to act on. This
+      # condition is exactly that step's complement, so the root tests run once per run:
+      # here on a pull request into main, inside `npm test` everywhere else.
       - name: Check the instruction rules
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts'
       - name: Run unit and synthetic partner tests
         if: github.event_name != 'pull_request' || github.base_ref != 'main'

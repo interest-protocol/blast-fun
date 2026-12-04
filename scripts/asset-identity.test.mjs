@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { declaredIdentities, identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
 const allowed = { names: ledger.quoteAndProtocol, symbols: ledger.quoteSymbols };
 
@@ -39,6 +39,23 @@ test('it resolves constants, which is how this codebase writes an identity branc
   // next to it must now be recognised.
   assert.ok(constants.has('lpType'), 'a lower-case local bound to a coin type was missed');
   assert.ok(constants.has('kares'), 'an object of on-chain bindings was missed');
+  // An identity copied to a second name is the same identity. `CREATE_QUOTE_TYPE` is
+  // written `= USDC_COIN_TYPE`, and before this the branches on it reported nothing.
+  assert.ok(constants.has('CREATE_QUOTE_TYPE'), 'an identity copied to a second name was missed');
+  // A renamed import binds it under a new name. Two files write
+  // `import { SUI_COIN_TYPE as SUI_TYPE }` and then compare against `SUI_TYPE`; reading
+  // only the local name of an import put the identity out of scope in both.
+  assert.ok(constants.has('SUI_TYPE'), 'an identity imported under an alias was missed');
+
+  // A name another file cannot import is not a name another file can branch on. Every
+  // lower-case local in the keeper file was importable before, so any file that imported
+  // something called `registry` or `sdk` got an identity into scope under that name.
+  const importable = exportedIdentities();
+  assert.ok(importable.has('SUI_COIN_TYPE'), 'an exported identity must stay importable');
+  assert.ok(!importable.has('registry'), 'an unexported local must not be importable');
+  assert.ok(!importable.has('sdk'), 'an unexported local must not be importable');
+  // `kares` itself IS exported, which is why the keeper's own branches stay in the ledger.
+  assert.ok(importable.has('kares'));
 });
 
 test('a branch must test the identity, not merely mention it', () => {
@@ -95,6 +112,26 @@ test('the shapes a special case is actually written in', () => {
   assert.equal(identityHit('if (coin.symbol === "buy") track();', [], []), null);
   // An approved quote symbol stays allowed, folded or not.
   assert.equal(identityHit('if (coin.symbol.toLowerCase() === "sui") price();', [], ['SUI']), null);
+
+  // One more binding does not launder the identity, which is the first thing anyone
+  // writes when a lint complains about the name they were using.
+  const chained = `const SPECIAL = "${ID}";\nconst PICKED = SPECIAL;\nconst BOTH = [SPECIAL, PICKED];`;
+  assert.equal(declaredIdentities(chained).get('PICKED'), 'value', 'a copy of an identity was missed');
+  assert.equal(declaredIdentities(chained).get('BOTH'), 'list', 'a collection of them was missed');
+  // A value made FROM an identity is not one. Reading these as identities turned 48
+  // identity names into 3,506 and made the check useless.
+  const derived = `const SPECIAL = "${ID}";\nconst url = \`/coins/\${SPECIAL}\`;\nconst row = { coinType: SPECIAL };`;
+  assert.equal(declaredIdentities(derived).get('url'), undefined, 'a URL is not an identity');
+  assert.equal(declaredIdentities(derived).get('row'), undefined, 'a row keyed by one is not one');
+
+  // A hard-coded set of tickers special-cases assets exactly as a set of ids does, and
+  // one of the two real sets in this tree carries no id at all.
+  assert.equal(declaredIdentities('const SPECIAL_COINS = ["JOEY", "KARES"];').get('SPECIAL_COINS'),
+    'list', 'a hard-coded set of tickers was missed');
+  // An enum of capitalised states is not one: the name has to claim assets, and one
+  // plain word in the list is enough to say this is not a coin list.
+  assert.equal(declaredIdentities('const PHASES = ["JOEY", "KARES"];').get('PHASES'), undefined);
+  assert.equal(declaredIdentities('const COIN_PHASES = ["LIVE", "ENDED"];').get('COIN_PHASES'), undefined);
 });
 
 test('the single-asset special cases are only the two we have accepted', () => {
@@ -119,7 +156,9 @@ test('the single-asset special cases are only the two we have accepted', () => {
 test('a coin data registry is not a branch, and stays a short list', () => {
   // Every row of these tables is treated the same way, so they are data, not a special
   // case. They are listed separately from `comparisons` so a reader can tell the two
-  // apart, and capped so a code path cannot hide in one.
+  // apart, and capped so a code path cannot hide in one. All four entries are the three
+  // tables in `core-coins.ts` — the V1 coins, the core coins, and the major pool keys
+  // with the one lookup into it — which is what this check pins.
   for (const entry of ledger.assetRegistries) {
     assert.ok(/core-coins\.ts/.test(entry), `${entry} is not one of the coin registries`);
   }
@@ -165,8 +204,14 @@ test('an exemption covers only the declarations it was granted for', () => {
 // Each list's size today. A ledger with no ceiling is not a ratchet: an entry silences a
 // NEW violation exactly as easily as it records an old one, which is what made every
 // "only shrinks" claim here untrue. Lower a number when entries go; never raise one.
+//
+// `quoteAndProtocol` is 27 rather than 21 because following an identity through a second
+// binding and a renamed import made six more of the venue's own quote assets visible —
+// `CREATE_QUOTE_TYPE` is `= USDC_COIN_TYPE`, `SUI_TYPE` is `SUI_COIN_TYPE` under an
+// alias. They are the same concession as the twenty-one, not a new one, and the branches
+// they cover were always there.
 const CEILING = {
-  quoteAndProtocol: 21, quoteSymbols: 4, quoteSchemas: 1, assetRegistries: 2, comparisons: 11,
+  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 1, assetRegistries: 4, comparisons: 11,
 };
 
 test('every ledger entry still applies, and the lists only shrink', () => {

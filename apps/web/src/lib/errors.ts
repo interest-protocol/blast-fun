@@ -145,9 +145,14 @@ export function publicErrorMessage(error: unknown, fallback = "That action could
  * Use this where the sentence carries a local fact; use `publicErrorMessage` otherwise.
  */
 export function diagnosticFor(message: string, error: unknown, code = "request_failed"): string {
-  return error instanceof PublicError
-    ? diagnosticMessage(message, { code: error.code, requestId: error.requestId })
-    : diagnosticMessage(message, { code });
+  // The error's own code is closer to the cause, so it wins — unless it is the generic
+  // default, which says nothing the caller has not already classified better
+  // ("wallet_rejected", "sign_failed"). The reference is kept either way: support needs it.
+  const specific = error instanceof PublicError && error.code !== "request_failed";
+  return diagnosticMessage(message, {
+    code: specific ? (error as PublicError).code : code,
+    ...(error instanceof PublicError && error.requestId ? { requestId: error.requestId } : {}),
+  });
 }
 
 export function responseError(payload: unknown, response: Response, fallback = "That action could not finish. Try again."): PublicError {

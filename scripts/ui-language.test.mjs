@@ -12,7 +12,7 @@ import { copyFiles, isCopy, jsxText, namesPlumbing, violations, WORD } from './e
 //   - vesting checkpoints, which are a product concept and the user's own word.
 // It only shrinks, and CEILING is what makes that true rather than merely stated: without
 // a cap, an entry silenced a new violation exactly as easily as it recorded an old one.
-const CEILING = 27;
+const CEILING = 26;
 
 test('no screen names a checkpoint, cursor, indexer, watermark, backfill or replay', () => {
   const unledgered = violations().filter((hit) => !ledger.includes(hit));
@@ -74,6 +74,23 @@ test('it catches the shapes copy actually takes', () => {
     // Vocabulary that was missing: the verb, and the indexer's own service name.
     'const s = "the database indexes another deployment";',
     'const f = "Reading the launch fees from blast-infra";',
+    // The shapes this codebase writes copy in. Every one of these was exempt, because an
+    // exclusion meant for code fired on it. A quoted literal is a string by
+    // construction, so a keyword, a dash or an operator inside it tells us nothing about
+    // whether a trader reads it — and the reason maps here are written in lower case,
+    // which is exactly where a keyword opening lands.
+    "const r = { reason: 'do not refresh; the indexer is catching up' };",
+    "const r = { reason: 'await the next checkpoint, then try again' };",
+    'const m = "— indexing is behind the chain";',
+    'const m = "Trades && fees are replayed later";',
+    // An interpolation carried a member path and a call, and each exempted the sentence
+    // around it. The words are what is left once the braces are gone.
+    'const m = `Updated ${state.view.name} — indexing is behind`;',
+    'const m = `Updated ${at.toLocaleTimeString()}. The indexer is behind.`;',
+    // The same openings in a JSX run, which IS raw source: three or more words with no
+    // statement punctuation is a sentence, whatever word it starts with.
+    '<p>default fees apply while indexing catches up with the chain</p>',
+    '<p>as soon as indexing catches up your balance will be right</p>',
   ];
   for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
 });
@@ -87,7 +104,7 @@ test('it reads a sentence that spans lines, which is how most JSX copy is writte
     '        indexed raise; this is not a complete wallet list.',
     '      </p>',
   ].join('\n');
-  const hits = jsxText(screen).filter((run) => WORD.test(run) && isCopy(run, true));
+  const hits = jsxText(screen).filter((run) => WORD.test(run) && isCopy(run, 'jsx'));
   assert.equal(hits.length, 1, `expected one hit across the lines, got ${hits.length}`);
   // The line scan alone cannot see it: neither line carries the whole sentence.
   assert.ok(screen.split('\n').every((line) => !namesPlumbing(line)),
@@ -116,6 +133,17 @@ test('it leaves code, paths and loop counters alone', () => {
     'function f(at: number, cursor: string, outcome: PageOutcome) { return g(at); }',
     'const v = state.view.snapshot.checkpoint ? view : state.newer;',
     'export const BROWSER_V1_ORIGIN = "https://blast-infra.invalid";',
+    // A query key reads as a word and a value. Only a query string with a scheme in
+    // front of it used to be excluded.
+    'const path = "trades?cursor=abc&limit=20";',
+    // A plumbing word inside an interpolation is a variable name, not words on a screen.
+    'const key = `m:${frame.cursor}`;',
+    // The parameter and type lists that a JSX run reads the middle of. Each starts with
+    // a comma or an unclosed parenthesis and annotates a name, which is why the opening
+    // is trusted here and not in a sentence.
+    'function f(at: number, cursor: string, outcome: PageOutcome): T { return g(at); }',
+    'function read(value: T, checkpoint: number | undefined): T { return value; }',
+    'if (frame.checkpoint > seen) { apply(frame); }',
   ];
   for (const line of cases) assert.ok(!namesPlumbing(line), `false positive on: ${line}`);
 });

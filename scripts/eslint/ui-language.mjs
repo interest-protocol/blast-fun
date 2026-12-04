@@ -6,8 +6,9 @@
 // This is a ratchet over copy surfaces, not a proof. What it reads: string and template
 // literals, copy props, and JSX text, including JSX text that spans several lines, which
 // is how most copy in this codebase is actually written. What it still cannot read is
-// copy assembled from fragments at run time, and a one-word lower-case literal, which is
-// far more often a key or a reason code than a label. So a new hit means fix the copy,
+// copy assembled from fragments at run time, a one-word lower-case literal, which is far
+// more often a key or a reason code than a label, and a plumbing word that appears only
+// inside a `${...}`, which is a variable name and not words. So a new hit means fix the copy,
 // and a deliberate exception goes in ui-language-legacy.json with the reason in the
 // commit.
 import { execFileSync } from 'node:child_process';
@@ -63,27 +64,56 @@ const CODE_START = new RegExp(
   + '|while|switch|in|of|instanceof|extends|implements|keyof|infer|satisfies|readonly'
   + '|as|null|undefined|true|false)\\b',
 );
-// Code that happens to sit between quotes, plus paths, imports and CSS declarations.
+// An interpolation is not copy. `${at.toLocaleTimeString()}` and `${state.view.name}` are
+// a call and a member path, so leaving them in the text handed two exclusions meant for
+// code a reason to exempt the sentence around them — which is how
+// `Updated ${state.view.name} — indexing is behind` was exempt. The words a trader reads
+// are what is left once the braces are gone.
+const INTERPOLATION = /\$\{[^{}]*\}/g;
+export const plainText = (text) =>
+  text.replace(INTERPOLATION, ' ').replace(/\s+/g, ' ').trim();
+
+// Shapes that are not copy wherever they appear: a path, an import, a CSS declaration, a
+// filename, a member path, a URL, a query string, a call.
 const NOT_COPY = [
   /^[@./#]/, /^[a-z-]+:\s/, /\.(ts|tsx|css|svg|png|json|mjs)$/,
-  /=>|===|!==|\+\+|&&|\|\|/,
-  CODE_START,
-  // An expression that builds something, such as a query string. Anchored for the same
-  // reason as CODE_START: unanchored, it exempted "Waiting for a new Sui checkpoint".
-  /^new\s+[A-Z]/,
-  // A run that does not begin with a word: a type member list (`; checkpoint: number`),
-  // the tail of an argument list (`, cursor: string`), an array type (`[]; props:`).
-  /^[^A-Za-z]/,
   // A member expression two dots deep, optional chaining included. Copy does not write
   // `state.view.snapshot` or `part?.provenance?.timestampMs`, and allowing a semicolon
   // through let a ternary over one read as a sentence.
   /\b\w+\??\.\w+\??\.\w+/,
   // A URL. `^[a-z-]+:\s` wants a space after the colon, so a bare link slipped past it.
   /:\/\//,
+  // A query key, which reads as a word followed by `=`: `trades?cursor=abc`. Without
+  // this, only a query string with a scheme in front of it was excluded.
+  /[?&]\w+=/,
   // A call: an identifier with a parenthesis against it. Parentheses alone are not
   // enough, because copy opens one after a space — "Holders (indexed)", "answer (why)".
   /\w\(/,
 ];
+// Shapes that only tell us something when the text was NOT already a string. A quoted
+// literal and a copy prop are strings by construction, so these four say nothing about
+// them — and each one exempted real copy: "If indexing is behind, your balance may lag"
+// starts with a keyword, "— indexing is behind the chain" starts with a dash, and
+// "Trades && fees are replayed" carries an operator only because someone typed one.
+const CODE_SHAPE = [
+  /=>|===|!==|\+\+|&&|\|\|/,
+  // An expression that builds something, such as a query string. Anchored for the same
+  // reason as CODE_START: unanchored, it exempted "Waiting for a new Sui checkpoint".
+  /^new\s+[A-Z]/,
+];
+// Weaker still: how the text starts. A keyword or a dash at the start is evidence of code
+// only where the text reads like code anyway — a type member list (`; checkpoint:
+// number`), the tail of an argument list (`, cursor: string`), a ternary. Three or more
+// words with no statement punctuation is a sentence, whatever word it opens with.
+const CODE_OPENING = [CODE_START, /^[^A-Za-z]/];
+// Punctuation a statement, a type or an argument list carries and a sentence does not: a
+// semicolon, a ternary's spaced `?`, a bracket, an annotation (`cursor: string`), a union
+// (`number | undefined`), or a parenthesis that never closes, because copy balances its
+// own ("Holders (indexed) / total") and a truncated run of code does not. Several of
+// these appear in copy too — "Lost? Reconnect", "Note: indexing is behind the chain" —
+// which costs nothing, because this only ever decides whether to trust how a run STARTS,
+// and copy like that does not start with a keyword or a comma.
+const CODE_PUNCTUATION = /;|\s\?\s|[[\]]|&&|\|\||\+\+|\w:\s|\s\|\s|\([^)]*$/;
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
 // A label written as a single capitalised word: "Checkpoint", "Provenance", "Replay".
 // One-word literals are usually keys, so they are not copy by default — but a plumbing
@@ -134,29 +164,46 @@ export function jsxText(text) {
 }
 
 /**
- * The copy one line puts on a screen, as [text, isACopySurface] pairs. A copy prop is a
- * copy surface: whatever sits there is shown to someone, so a one-word value counts. A
- * bare string literal is not, unless it is a plumbing word capitalised like a label.
+ * The copy one line puts on a screen, as [text, kind] pairs, where kind is 'surface',
+ * 'jsx' or 'literal'. The same text found twice keeps the strongest claim: a copy prop
+ * beats a JSX run, and both beat the bare literal the quotes also match.
  */
 export function copyOnLine(line) {
-  const surfaces = new Set([...line.matchAll(COPY_PROP)].map((match) => match[2]));
+  const found = new Map();
+  for (const match of line.matchAll(COPY_PROP)) found.set(match[2], 'surface');
   for (const match of line.matchAll(JSX_RUN)) {
     const run = match[1].replace(/\s+/g, ' ').trim();
-    if (run) surfaces.add(run);
+    if (run && !found.has(run)) found.set(run, 'jsx');
   }
-  const found = new Set(surfaces);
-  for (const match of line.matchAll(LITERAL)) found.add(match[1] ?? match[2] ?? match[3]);
-  return [...found].map((text) => [text, surfaces.has(text)]);
+  for (const match of line.matchAll(LITERAL)) {
+    const literal = match[1] ?? match[2] ?? match[3];
+    if (!found.has(literal)) found.set(literal, 'literal');
+  }
+  return [...found];
 }
 
-// The exclusions apply to every surface: a copy prop holding a path or an operator is
-// still not copy. Only the two-word rule is waived, because a surface is always shown.
-export const isCopy = (text, onSurface) =>
-  !NOT_COPY.some((pattern) => pattern.test(text))
-  && (onSurface || letterWords(text) >= 2 || LABEL_WORD.test(text));
+/**
+ * Whether this text is words a trader reads, judged by where it was found. `kind` is
+ * `'literal'` for a bare string literal, `'surface'` for a copy prop — whatever sits
+ * there is shown to someone, so one word counts — or `'jsx'` for raw source between two
+ * tags, which is the only kind the code shapes can tell us anything about.
+ */
+export function isCopy(text, kind) {
+  const plain = plainText(text);
+  if (NOT_COPY.some((pattern) => pattern.test(plain))) return false;
+  if (kind === 'jsx') {
+    if (CODE_SHAPE.some((pattern) => pattern.test(plain))) return false;
+    const readsAsCode = CODE_PUNCTUATION.test(plain) || letterWords(plain) < 3;
+    if (readsAsCode && CODE_OPENING.some((pattern) => pattern.test(plain))) return false;
+  }
+  return kind !== 'literal' || letterWords(plain) >= 2 || LABEL_WORD.test(plain);
+}
+
+/** Whether the words left once the interpolations are gone name our plumbing. */
+export const namesPlumbingIn = (text) => WORD.test(plainText(text));
 
 const hitsOnLine = (line) =>
-  copyOnLine(line).filter(([text, fromProp]) => WORD.test(text) && isCopy(text, fromProp));
+  copyOnLine(line).filter(([text, kind]) => namesPlumbingIn(text) && isCopy(text, kind));
 
 export const namesPlumbing = (line) => hitsOnLine(line).length > 0;
 
@@ -171,7 +218,7 @@ export function violations() {
     }
     // The line scan cannot see a run of text that spans lines, and most JSX copy does.
     for (const run of jsxText(text)) {
-      if (WORD.test(run) && isCopy(run, true)) found.add(`${file}:${run}`);
+      if (namesPlumbingIn(run) && isCopy(run, 'jsx')) found.add(`${file}:${run}`);
     }
   }
   return [...found].sort();

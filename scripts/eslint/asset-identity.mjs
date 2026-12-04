@@ -16,8 +16,12 @@
 //     coins special-cases them by construction, whatever the code then does with it.
 //
 // What it still cannot see: a coin type written as a bare `::module::TYPE` tail with no
-// object id, which would need its own allowance for the venue's own quote assets before
-// it could be reported without burying the real hits.
+// object id, and a SINGLE identity handed to a call (`applyBoost(JOEY_TYPE)`) rather than
+// compared. The second one was measured rather than argued: counting a call argument as
+// participating reports 39 more lines on this tree and finds nothing, because 36 of them
+// are `z.string().regex(COIN_TYPE)` — the same generic name is a validation pattern in
+// one file and an object id in another. A hard-coded SET handed to a call is caught at
+// its declaration, which is the shape this tree actually has.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -45,6 +49,34 @@ const OPENS_COLLECTION = /^\s*(?:\[|new\s+(?:Set|Map)\s*\(|\{)/;
 // shape worth reading; past this the value is not a plain identity declaration.
 const VALUE_WINDOW = 1200;
 const NAMED_IDENTITY = /^(?:[A-Z][A-Z0-9]*_)*[A-Z0-9]*COIN_TYPES?$/;
+// A ticker, as a trader writes one: three to ten capitals, optionally with digits. A
+// hard-coded set of these special-cases assets exactly as a set of object ids does, and
+// one of the two real sets in this tree carries no id at all.
+const TICKER_ONLY = /^(?!(?:[A-Z]{1,2}|GET|PUT|POST|HEAD|PATCH|DELETE|OPTIONS|NONE|ALL|ANY|TRUE|FALSE|NULL|AUTO|FULL|HALF|HIGH|LOW|UP|DOWN|LEFT|RIGHT|TOP|END|NEW|OLD|OPEN|LIVE|DEAD|DONE|IDLE|ERROR|WARN|INFO|DEBUG|TRACE|FATAL|ASC|DESC|UTC)$)[A-Z][A-Z0-9]{2,9}$/;
+const ANY_STRING = /["'`]([^"'`\n]*)["'`]/g;
+// A name that says its value is about assets. A set of tickers is only reported where
+// the name claims as much: without it, every enum of capitalised states is a hit.
+const NAMES_ASSETS = /coin|token|asset|symbol|ticker|meme/i;
+// Strings, blanked. A name that appears inside a string literal is a word in a message
+// or a header, not the binding: without this, `["replica", "primary", "blast-infra"]`
+// counted as a collection of identities because one of its words is also a name.
+const withoutStrings = (value) => value.replace(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g, '""');
+/**
+ * Whether `other` is an ELEMENT of this collection, rather than a word somewhere in it. A
+ * property key (`{ coinType: SUI }`), a type annotation and a string all mention a name
+ * without holding it as a member, and counting those turned 48 identity names into 3,506.
+ */
+const elementOf = (value, other) =>
+  new RegExp(`(?:^|[[(,]|=>)\\s*${other}\\s*(?=[,\\])]|$)`, 'm')
+    .test(withoutStrings(value).trim());
+// A value that is nothing but one other name: `const SPECIAL = KARES_TYPE`. That is the
+// same identity under a second name, and following it is the whole point.
+const aliasOf = (value, other) =>
+  new RegExp(`^${other}(?:\\s+as\\s+const)?$`).test(value.trim().replace(/[;,]+$/, ''));
+// A value DERIVED from an identity rather than holding one: a call, a template string, a
+// property read, a concatenation. `const url = \`/coins/${SUI_TYPE}\`` is a URL, not an
+// asset identity, and treating one as the other turned 48 identity names into 3,506.
+const DERIVES = /[\w$]\s*\(|`|\.|\+/;
 const COMPARE = /[=!]==?|\.(?:includes|has|startsWith|endsWith|match|test|get|indexOf)\s*\(|\bcase\s/;
 // `OVERRIDES[coin.coinType]` decides from an identity with no operator at all, so the
 // comparison gate alone never saw it. It is kept separate from COMPARE because a bare
@@ -78,28 +110,76 @@ function valueOf(text, from) {
  * Every declaration in one file that binds an on-chain identity, as
  * `name -> 'value' | 'list'`. `list` means the value holds a collection of identities, or
  * more than one of them: that is a hard-coded set of assets, and reportable on its own.
+ *
+ * A name is an identity by what its value holds: an `0x…` literal, a ticker, or another
+ * identity name already in scope. The last of those is why this runs to a fixed point.
+ * Without it, `const SPECIAL = KARES_TYPE` laundered the identity through one more
+ * binding and the branch on `SPECIAL` reported nothing, which is the first thing anyone
+ * writes when a lint complains about the name they were using.
  */
-export function declaredIdentities(text) {
+export function declaredIdentities(text, seed = new Set()) {
   const kinds = new Map();
-  for (const match of text.matchAll(DECLARATION)) {
-    const value = valueOf(text, match.index + match[0].length);
-    const literals = value.match(IDENTITY_LITERAL);
-    if (!literals) continue;
-    const collection = OPENS_COLLECTION.test(value) || literals.length > 1;
-    kinds.set(match[1], collection ? 'list' : 'value');
+  for (let grew = true; grew;) {
+    grew = false;
+    const known = [...seed, ...kinds.keys()];
+    for (const match of text.matchAll(DECLARATION)) {
+      const name = match[1];
+      if (kinds.has(name)) continue;
+      const kind = identityValue(valueOf(text, match.index + match[0].length), name, known);
+      if (kind === null) continue;
+      kinds.set(name, kind);
+      grew = true;
+    }
   }
   return kinds;
 }
 
-/** The identity names a file can see: the ones it declares, and the ones it imports. */
-function namesInScope(text, global) {
-  const names = new Set(declaredIdentities(text).keys());
-  for (const match of text.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from/g)) {
+/**
+ * How many of a collection's strings are tickers, and 0 unless every one of them is. A
+ * list of two capitalised words is far more often an enum of states than a coin list, so
+ * one plain word in the value is enough to say this is not an asset set.
+ */
+function tickerCount(name, value) {
+  if (!NAMES_ASSETS.test(name) || !OPENS_COLLECTION.test(value)) return 0;
+  const strings = [...value.matchAll(ANY_STRING)].map((match) => match[1]);
+  const tickers = strings.filter((string) => TICKER_ONLY.test(string));
+  return strings.length > 1 && tickers.length === strings.length ? tickers.length : 0;
+}
+
+/** What one declaration's value holds: 'value', 'list', or null for neither. */
+function identityValue(value, name, known) {
+  const held = (value.match(IDENTITY_LITERAL) ?? []).length + tickerCount(name, value);
+  if (held > 0) return OPENS_COLLECTION.test(value) || held > 1 ? 'list' : 'value';
+  // Nothing of its own, so it can still be an identity borrowed from another name —
+  // but only as that name itself, or as a collection of such names.
+  const inner = value.replace(/^\s*new\s+(?:Set|Map)\s*\(/, '');
+  const alias = known.find((other) => other !== name && aliasOf(value, other));
+  if (alias) return 'value';
+  if (!OPENS_COLLECTION.test(value) || DERIVES.test(withoutStrings(inner))) return null;
+  return known.some((other) => other !== name && elementOf(inner, other)) ? 'list' : null;
+}
+
+/**
+ * The name each import or re-export binds locally, where the imported name is a known
+ * identity, as `local -> imported`. The imported name is what the ledger knows; the local
+ * one is what the file writes. Reading only the local name is why
+ * `import { SUI_COIN_TYPE as SUI_TYPE }` put the identity out of scope in both files that
+ * do it, and a branch on `SUI_TYPE` reported nothing.
+ */
+function importedIdentities(text, global) {
+  const names = new Map();
+  for (const match of text.matchAll(/(?:import|export)\s*(?:type\s*)?\{([^}]*)\}\s*from/g)) {
     for (const part of match[1].split(',')) {
-      const name = part.trim().split(/\s+as\s+/).pop();
-      if (name && global.has(name)) names.add(name);
+      const [original, alias] = part.trim().split(/\s+as\s+/).map((piece) => piece.trim());
+      if (original && global.has(original)) names.set(alias || original, original);
     }
   }
+  return names;
+}
+
+/** The identity names a file can see: the ones it declares, and the ones it imports. */
+function namesInScope(kinds, text, imported) {
+  const names = new Set([...kinds.keys(), ...imported.keys()]);
   for (const line of text.split('\n')) {
     const declared = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
     if (declared && NAMED_IDENTITY.test(declared[1])) names.add(declared[1]);
@@ -114,18 +194,58 @@ function namesInScope(text, global) {
  * `const COIN_TYPE = "0x…"` and compare against it under cover of the exemption. Pinning
  * the declaring files makes that new declaration fail the ledger test by name.
  */
-export function identityDeclarations() {
-  const where = new Map();
-  const note = (name, file) => where.set(name, (where.get(name) ?? new Set()).add(file));
-  for (const file of sourceFiles()) {
-    const text = readFileSync(join(ROOT, file), 'utf8');
-    for (const name of declaredIdentities(text).keys()) note(name, file);
-    for (const line of text.split('\n')) {
-      const declared = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
-      if (declared && NAMED_IDENTITY.test(declared[1])) note(declared[1], file);
-    }
+// A name is only importable if its file exports it. Without this, every lower-case local
+// in the keeper file — `registry`, `sdk`, `product` — was a name any other file could
+// bring into scope by importing something that happened to share it.
+const EXPORTED = (name) => new RegExp(
+  `export\\s+(?:const|let|var)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b`,
+);
+
+/** Every identity name one file binds: declared, renamed in from elsewhere, or by name. */
+function namesBoundBy(text, seed) {
+  const bound = new Set(declaredIdentities(text, seed).keys());
+  // Only a RENAMED import counts. A plain `import { SUI_COIN_TYPE }` binds the name the
+  // ledger already pins, so counting it would say every importing file declares it.
+  for (const [local, original] of importedIdentities(text, seed)) {
+    if (local !== original) bound.add(local);
   }
-  return new Map([...where].map(([name, files]) => [name, [...files].sort()]));
+  for (const line of text.split('\n')) {
+    const declared = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
+    if (declared && NAMED_IDENTITY.test(declared[1])) bound.add(declared[1]);
+  }
+  return bound;
+}
+
+let census = null;
+let exported = null;
+export function identityDeclarations() {
+  if (census) return census;
+  const texts = sourceFiles().map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]);
+  const where = new Map();
+  const importable = new Set();
+  const note = (name, file) => where.set(name, (where.get(name) ?? new Set()).add(file));
+  // Two passes, because a name can be an identity only by way of one declared elsewhere:
+  // the first pass finds the names a value states outright, the second follows them
+  // across an alias. A third pass would chain two aliases; no file here does that.
+  let seed = new Set();
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const [file, text] of texts) {
+      for (const name of namesBoundBy(text, seed)) {
+        note(name, file);
+        if (EXPORTED(name).test(text)) importable.add(name);
+      }
+    }
+    seed = new Set(where.keys());
+  }
+  exported = importable;
+  census = new Map([...where].map(([name, files]) => [name, [...files].sort()]));
+  return census;
+}
+
+/** The identity names another file can bring into scope, which is only the exported ones. */
+export function exportedIdentities() {
+  identityDeclarations();
+  return exported;
 }
 
 /** Every name in the tree that holds a coin type or object id. */
@@ -171,9 +291,9 @@ export function identityHit(line, names, allowedSymbols) {
  * This needs no comparison to be a special case: a curated coin list is one by
  * construction, and the one in this tree is never compared, only passed to a query.
  */
-function listDeclarations(file, text, lines, allowedNames) {
+function listDeclarations(file, kinds, lines, allowedNames) {
   const found = [];
-  for (const [name, kind] of declaredIdentities(text)) {
+  for (const [name, kind] of kinds) {
     if (kind !== 'list' || allowedNames.includes(name)) continue;
     // The declaration's own line, not the first mention: an import of a package whose
     // name contains the constant's would otherwise be reported instead.
@@ -204,14 +324,16 @@ function branchHits(file, lines, names, allowedSymbols) {
 }
 
 export function violations(allowed = { names: [], symbols: [] }) {
-  const global = identityConstants();
+  const global = exportedIdentities();
   const found = [];
   for (const file of sourceFiles()) {
     const text = readFileSync(join(ROOT, file), 'utf8');
     const lines = text.split('\n');
-    const names = new Set([...namesInScope(text, global)]
+    const imported = importedIdentities(text, global);
+    const kinds = declaredIdentities(text, new Set(imported.keys()));
+    const names = new Set([...namesInScope(kinds, text, imported)]
       .filter((name) => !allowed.names.includes(name)));
-    found.push(...listDeclarations(file, text, lines, allowed.names));
+    found.push(...listDeclarations(file, kinds, lines, allowed.names));
     found.push(...branchHits(file, lines, names, allowed.symbols));
   }
   return found.sort();

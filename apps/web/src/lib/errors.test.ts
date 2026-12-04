@@ -56,4 +56,15 @@ test("our own sentence survives a PublicError, and still carries its code", () =
   // A plain Error carries no code of its own, so the caller's default is used.
   assert.match(diagnosticFor(sentence, new Error("private token")), /Code: request_failed/);
   assert.doesNotMatch(diagnosticFor(sentence, new Error("private token")), /private|token/);
+
+  // A PublicError whose code is only the generic default must not clobber the caller's
+  // own classification: the withdrawal paths know "wallet_rejected" and the error does not.
+  const generic = new PublicError("Something failed.");
+  assert.equal(generic.code, "request_failed");
+  assert.match(diagnosticFor("Withdrawal cancelled. Nothing was sent.", generic, "wallet_rejected"),
+    /Nothing was sent\. Code: wallet_rejected\./);
+  // A specific code still wins, because it is closer to the cause than the caller's guess.
+  assert.match(diagnosticFor("Withdrawal cancelled. Nothing was sent.",
+    new PublicError("No.", { code: "insufficient_balance" }), "wallet_rejected"),
+    /Code: insufficient_balance/);
 });

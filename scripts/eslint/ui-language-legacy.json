@@ -21,9 +21,8 @@
   "apps/web/src/components/launchpad/trade-figures.ts:figures.checkpoint ? current :",
   "apps/web/src/components/social/coins/IndexedPoolTrades.tsx:indexed-pool-trade-history",
   "apps/web/src/components/social/coins/indexed-pool-live.ts:indexed-pool-trades",
-  "apps/web/src/components/social/home/activity-hints.ts:m:${frame.cursor}",
   "apps/web/src/components/vesting/CreateVesting.tsx:Checkpoint release allocation",
   "apps/web/src/components/vesting/CreateVesting.tsx:vesting-checkpoint-start",
-  "apps/web/src/components/vesting/creation-model.ts:Choose 1–256 checkpoints.",
+  "apps/web/src/components/vesting/creation-model.ts:Choose 1\u2013256 checkpoints.",
   "apps/web/src/components/vesting/schedule-display.ts:Checkpoint vesting"
 ]

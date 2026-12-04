@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { baseRef, ledgerAt, ledgerGrowth, lists } from './eslint/ledger-growth.mjs';
+import { baseRef, ledgerAt, ledgerGrowth, ledgerOnDisk, lists } from './eslint/ledger-growth.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Every ledger in this repository, and the sentence each one's growth should provoke.
+// Every ledger under scripts/eslint, and the sentence each one's growth should provoke.
+// All six are here, not only the three this pull request owns: each already states in its
+// own words that it only shrinks — "remove a file from the list when it is converted,
+// never add one" — and a rule nothing runs does not hold, which is this whole change.
 const LEDGERS = [
   { path: 'scripts/eslint/ui-language-legacy.json',
     fix: 'say what the trader gets instead; do not ledger new copy' },
@@ -14,6 +17,12 @@ const LEDGERS = [
     fix: 'fix the shared path so it reaches every asset; do not ledger a new special case' },
   { path: 'scripts/eslint/docs-unreachable-ledger.json',
     fix: 'link the document or delete it; do not ledger a new orphan' },
+  { path: 'scripts/eslint/fixed-sleeps-allowed.json',
+    fix: 'wait for the condition with waitFor; do not ledger a new fixed sleep' },
+  { path: 'scripts/eslint/shared-controls-legacy.json',
+    fix: 'use the shared control from blast-ui; do not ledger a new hand-rolled one' },
+  { path: 'scripts/eslint/shared-patterns-legacy.json',
+    fix: 'use the shared pattern from blast-ui; do not ledger a new hand-rolled one' },
 ];
 
 test('ledgerGrowth names every new allowance and ignores every removal', () => {
@@ -38,8 +47,20 @@ test('ledgerGrowth names every new allowance and ignores every removal', () => {
   assert.deepEqual(ledgerGrowth(['f.ts:10 NAME'], ['f.ts:42 NAME']), []);
   assert.deepEqual(ledgerGrowth(['f.ts:10 NAME'], ['f.ts:42 OTHER']), ['allowed: f.ts:42 OTHER']);
 
-  // The non-list fields a ledger carries for its reader are not entries.
-  assert.deepEqual(lists({ allowed: ['a'], ceiling: 3, why: 'text' }), { allowed: ['a'] });
+  // A count per file: raising it allows one more, so the count is part of the entry.
+  assert.deepEqual(ledgerGrowth({ 'a.tsx': 2 }, { 'a.tsx': 2 }), []);
+  assert.deepEqual(ledgerGrowth({ 'a.tsx': 2 }, { 'a.tsx': 1 }), [], 'a lower count is a removal');
+  assert.deepEqual(ledgerGrowth({ 'a.tsx': 2 }, { 'a.tsx': 3 }), ['a.tsx: -> 3']);
+  assert.deepEqual(ledgerGrowth({ 'a.tsx': 2 }, { 'a.tsx': 2, 'b.tsx': 1 }), ['b.tsx: -> 1']);
+  // Reading only arrays and objects dropped a `{ file: count }` ledger's keys entirely,
+  // so its growth was always empty and the check read green over anything.
+  assert.deepEqual(lists({ 'a.tsx': 2 }), { 'a.tsx': ['-> 1', '-> 2'] });
+  assert.deepEqual(lists({ 'a.tsx': { tablist: 2 } }),
+    { 'a.tsx': ['tablist -> 1', 'tablist -> 2'] });
+
+  // The non-list fields a ledger carries for its reader are not entries. A string says
+  // nothing about size, so it is not an allowance; a number is one.
+  assert.deepEqual(lists({ allowed: ['a'], why: 'text' }), { allowed: ['a'] });
 });
 
 test('a base to compare against is always found in CI', () => {
@@ -62,7 +83,13 @@ for (const { path, fix } of LEDGERS) {
     if (!base) return t.skip('no base ref; the CI guard above is what keeps this honest');
     const before = ledgerAt(ROOT, base, path);
     if (before === null) return t.skip(`${base} has no ${path} yet`);
-    const grew = ledgerGrowth(before, ledgerAt(ROOT, 'HEAD', path) ?? before);
+    const now = ledgerOnDisk(ROOT, path);
+    // A ledger the base carries and this tree does not is not a pass. Comparing `before`
+    // with itself in that case let a rename, a delete or a broken file through silently.
+    assert.ok(now, `${base} has ${path} and this tree does not. A ledger cannot be renamed,
+`
+      + 'deleted or left unparseable to escape this check: delete its entries instead.');
+    const grew = ledgerGrowth(before, now);
     assert.deepEqual(grew, [],
       `this branch adds an allowance to ${path}. An entry may record an old violation; it\n`
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);

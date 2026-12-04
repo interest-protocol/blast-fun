@@ -8,6 +8,13 @@
 // The shape is taken from `scripts/ssr-style.test.mjs` on fix/ssr-style-props, so the two
 // read the same way. The comparison is pure and unit-tested; only the base ref is I/O.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** A count of n, as n separate allowances, so a comparison of sets reads it correctly. */
+const allowances = (name, count) =>
+  Array.from({ length: Math.max(0, count) },
+    (_, index) => (name ? `${name} -> ${index + 1}` : `-> ${index + 1}`));
 
 /** A ledger as named lists of entries, whatever shape the file on disk has. */
 export function lists(ledger) {
@@ -15,11 +22,19 @@ export function lists(ledger) {
   const named = {};
   for (const [key, value] of Object.entries(ledger)) {
     if (Array.isArray(value)) named[key] = value;
+    // `{ file: count }`, as the shared-controls ledger counts hand-rolled controls per
+    // file. A count of n is n allowances, one per occurrence, so raising it adds an entry
+    // and lowering it removes one. Any number in a ledger is read this way: a ceiling
+    // raised is an allowance gained too. Reading only arrays and objects dropped these
+    // keys entirely, so that ledger's growth was always empty whatever it said.
+    else if (typeof value === 'number') named[key] = allowances('', value);
     // `{ name: [file, ...] }`, as the identity ledger pins declaring files: a new file
     // under an existing name is a new allowance, so it has to be an entry of its own.
     else if (value && typeof value === 'object') {
-      named[key] = Object.entries(value).flatMap(([name, files]) =>
-        (Array.isArray(files) ? files : [files]).map((file) => `${name} -> ${file}`));
+      named[key] = Object.entries(value).flatMap(([name, files]) => {
+        if (typeof files === 'number') return allowances(name, files);
+        return (Array.isArray(files) ? files : [files]).map((file) => `${name} -> ${file}`);
+      });
     }
   }
   return named;
@@ -45,23 +60,35 @@ export function ledgerGrowth(before, after) {
 /**
  * The ref holding the ledger this branch must not grow past.
  *
- * `fetch-depth: 2` in contributor.yml checks out the generated merge commit and its first
- * parent, and that parent is the base branch as GitHub merged it — the same base the
- * workflow hands react-doctor. So a merge commit's first parent is the answer whenever
- * there is one, which covers a pull request run and a merge queue run alike. Locally,
- * `origin/main` stands in. `LEDGER_BASE` overrides both.
+ * `fetch-depth: 2` in contributor.yml checks out two commits, so `HEAD^1` is available and
+ * nothing has to be fetched. What `HEAD^1` means depends on the event:
+ *
+ *   * pull_request — `refs/pull/N/merge` is a merge commit, and its first parent is the
+ *     base branch as GitHub merged it. This is the base the workflow hands react-doctor.
+ *   * merge_group — the `main merge queue` ruleset merges with SQUASH, so a queue commit
+ *     has ONE parent and a parent count test fails on it. Its single parent is still the
+ *     state before this pull request: main's tip, or the queue entry ahead of it. Either
+ *     is a correct "before", so the event name is what decides here, not the shape of the
+ *     commit. An earlier version of this tested only the parent count, which made the
+ *     guard below fail every queue run and turned a required check red for every PR.
+ *
+ * `merge_group.base_sha` is deliberately not used: for a later entry in a group it can sit
+ * outside a depth-2 checkout, which is the same trap as `pull_request.base.sha`.
+ *
+ * Locally, `origin/main` stands in. `LEDGER_BASE` overrides everything.
  */
 export function baseRef(cwd) {
   if (process.env.LEDGER_BASE) return process.env.LEDGER_BASE;
   const git = (args) => execFileSync('git', args,
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const resolves = (ref) => {
+    try { git(['rev-parse', '--verify', ref]); return true; } catch { return false; }
+  };
+  if (process.env.GITHUB_EVENT_NAME === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
   try {
     if (git(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2) return 'HEAD^1';
   } catch { /* not a repository with history: fall through */ }
-  try {
-    git(['rev-parse', '--verify', 'origin/main']);
-    return 'origin/main';
-  } catch { return null; }
+  return resolves('origin/main') ? 'origin/main' : null;
 }
 
 /** The ledger as it stands on `base`, or null when that ref does not carry one. */
@@ -70,4 +97,13 @@ export function ledgerAt(cwd, base, path) {
     return JSON.parse(execFileSync('git', ['show', `${base}:${path}`],
       { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
   } catch { return null; }
+}
+
+/**
+ * The ledger as it stands in the working tree, or null if it is gone or unreadable. This
+ * is the "after" side on purpose: in CI it is the commit, and locally it is the edit you
+ * have not committed yet, so the growth shows up before you push rather than in the queue.
+ */
+export function ledgerOnDisk(cwd, path) {
+  try { return JSON.parse(readFileSync(join(cwd, path), 'utf8')); } catch { return null; }
 }
