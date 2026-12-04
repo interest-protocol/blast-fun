@@ -438,9 +438,13 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-hd .k-btn{margin-right:-12px}
 .tb-hd .k-btn.txt[aria-disabled="true"]{box-shadow:none}
 .tb-list{position:relative;margin:0 -8px;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
-.tb-r{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:4px;min-height:44px;padding:2px 8px 2px 0;border-radius:var(--rd-s);background:transparent}
-.tb-list.drag .tb-r{transition:transform .18s cubic-bezier(.23,1,.32,1)}
-.tb-list.drag .tb-r.tb-lift{z-index:2;transition:none;background:var(--c-raised,#1A1A20);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 12px 24px -12px rgba(0,0,0,calc(.8*var(--c-sh,1)))}
+.tb-r{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:4px;min-height:44px;padding:2px 8px 2px 0;border-radius:var(--rd-s);background:transparent;transition:transform .18s cubic-bezier(.23,1,.32,1)}
+/* Picked up, put down. The row lifts the moment the hand closes on it — a press has to answer at
+   once, so the lift has no transition of its own — and settles back on the base rule's transition
+   when the lift class goes. Its neighbours take a quarter of a second to slide into the gap, on the
+   curve that arrives without overshooting: they are moving on screen, not arriving or leaving. */
+.tb-list.drag .tb-r{transition:transform .24s cubic-bezier(.32,.72,0,1)}
+.tb-list.drag .tb-r.tb-lift{z-index:2;transition:none;transform:scale(1.02);background:var(--c-raised,#1A1A20);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 12px 24px -12px rgba(0,0,0,calc(.8*var(--c-sh,1)))}
 .tb-h{width:40px;height:40px;margin:0;padding:0;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);background:transparent;cursor:grab;touch-action:none}
 .tb-h>svg{width:18px;height:18px}
 .tb-h:focus-visible,.tb-kb:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
@@ -449,7 +453,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-k{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .tb-kb{min-width:32px;height:28px;margin:0;padding:0 8px;border:0;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:13px;font-weight:600;line-height:1;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .tb-kb:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-kb:active{transform:none;opacity:.7} }
+@media (prefers-reduced-motion:reduce){.tb-r{transition:none}.tb-list.drag .tb-r{transition:none}.tb-list.drag .tb-r.tb-lift{transform:none}.tb-kb:active{transform:none;opacity:.7} }
 .tb-kb[aria-pressed="true"]{font-family:inherit;font-weight:500;color:var(--c-ink,#F5F5F7);box-shadow:inset 0 0 0 1.5px var(--c-ink-3,#B4B4BB)}
 .tb-err{max-width:180px;font-size:13px;line-height:18px;text-align:right;color:var(--c-ink-3,#B4B4BB)}
 .tb-err:empty{display:none}
