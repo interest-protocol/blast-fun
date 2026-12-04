@@ -1414,8 +1414,12 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-d[data-fx="up-b"],.pf-g[data-fx="up-b"] b{animation:pos-up-b .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="down-a"],.pf-g[data-fx="down-a"] b{animation:pos-dn-a .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="down-b"],.pf-g[data-fx="down-b"] b{animation:pos-dn-b .6s cubic-bezier(.23,1,.32,1)}
-.pf-sheet{position:absolute;z-index:36;left:0;bottom:calc(100% + 8px);width:min(720px,100%);max-height:min(560px,calc(100vh - 200px));box-sizing:border-box;padding:8px 8px 8px;display:flex;flex-direction:column;border-radius:var(--rd-l);background:var(--c-card,#141419);box-shadow:0 24px 64px rgba(0,0,0,.32);transform-origin:bottom left;animation:pf-up .24s cubic-bezier(.23,1,.32,1) both}
-@keyframes pf-up{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none} }
+/* Centred on the window, like every other panel Home opens, instead of hanging off the money
+   button as a flap. Because it is fixed, it has to be portalled to the Blast UI root: the dock
+   carries a backdrop-filter for its glass, and that makes a containing block, so a fixed child
+   left inside the dock would centre itself on the dock rather than on the window. */
+.pf-sheet{position:fixed;z-index:60;left:50%;top:50%;width:min(720px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 64px));box-sizing:border-box;padding:8px;display:flex;flex-direction:column;border-radius:var(--rd-l);background:var(--c-card,#141419);box-shadow:0 24px 64px rgba(0,0,0,.32);transform:translate(-50%,-50%);transform-origin:center;animation:pf-in .24s cubic-bezier(.23,1,.32,1) both}
+@keyframes pf-in{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)} }
 .pf-hd{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px}
 .pf-h{margin:0;font-size:20px;line-height:26px;font-weight:700;color:var(--c-ink,#F5F5F7)}
 .pf-n{font-size:15px;line-height:20px;color:var(--c-muted,#98989F)}

@@ -477,7 +477,7 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 
 [blocks/home/desktop/DesktopPortfolio.tsx](blocks/home/desktop/DesktopPortfolio.tsx) · examples [blocks/home/desktop/DesktopPortfolio.example.tsx](blocks/home/desktop/DesktopPortfolio.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPortfolio`
 
-The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Deposit, Withdraw and Bridge.
+The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |

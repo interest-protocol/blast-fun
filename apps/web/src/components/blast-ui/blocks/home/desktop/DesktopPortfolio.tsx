@@ -1,6 +1,8 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+
+import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -134,13 +136,13 @@ function todaySaid(today: DesktopMove | null): string {
 
 /**
  * The dock's left side: the portfolio total with today's change (press it, or its key, to raise
- * the portfolio sheet), then Deposit, Withdraw and Bridge. The sheet lists every coin you hold
- * with Sell and a one-tap Buy; it rises from the dock, so `children` is the rest of the dock and
- * the sheet mounts beside it.
+ * the portfolio sheet), then Wallet. The sheet lists every coin you hold with Sell and a one-tap
+ * Buy; it opens as a modal centred on the window, portalled to the Blast UI root, so `children` is
+ * simply the rest of the dock.
  */
 export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: DesktopPortfolioProps | null; children: (left: ReactNode) => ReactNode }>) {
   const [own, setOwn] = useState(false);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const container = usePortalContainer();
   if (!portfolio) return <div className={styles.host}>{children(null)}</div>;
   const shown = portfolio.open ?? own;
   const selling = portfolio.coins?.find((coin) => coin.selling);
@@ -156,10 +158,17 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
     portfolio.onOpenChange?.(open);
   };
   return (
-    <div className={styles.host} ref={setHost}>
-      <Dialog.Root modal={false} onOpenChange={setOpen} open={shown}>
+    <div className={styles.host}>
+      {/*
+        * A real modal: centred on the window with the scrim behind it, as every other panel Home
+        * opens is. It portals to the Blast UI root rather than to the dock, because the dock's
+        * glass is a backdrop-filter and that makes a containing block, which a fixed child would
+        * centre itself on instead of the window.
+        */}
+      <Dialog.Root onOpenChange={setOpen} open={shown}>
         {children(<Left portfolio={portfolio} shown={shown} />)}
-        <Dialog.Portal container={host}>
+        <Dialog.Portal container={container}>
+          <Dialog.Backdrop className="k-scrim fixed" data-kit="" />
           <Sheet portfolio={portfolio} />
         </Dialog.Portal>
       </Dialog.Root>
