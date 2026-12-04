@@ -1,3 +1,4 @@
+import { frozenClock } from "../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   createPool,
@@ -253,6 +254,7 @@ export async function createActivityStreamFixture(
         .toString(),
     }),
     limiter: new PostgresRateLimitEnforcer({
+      clock: frozenClock(),
       pool: web,
       subjectPepper: "t011-activity-public-read-pepper-0123456789",
     }),

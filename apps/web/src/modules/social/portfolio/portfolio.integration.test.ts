@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -173,7 +174,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
         appId: APP_ID,
         verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString(),
       }),
-      limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
       accounts,
       primary: () => webPool,
     });

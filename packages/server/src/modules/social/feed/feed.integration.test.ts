@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -83,7 +84,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, filler = 0)
         appId: APP_ID,
         verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString(),
       }),
-      limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
       accounts: {
         resolve() {
           throw new Error("the feed never resolves an account");

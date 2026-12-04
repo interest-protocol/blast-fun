@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test from "node:test";
@@ -142,7 +143,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString() }),
-      limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
       accounts: new PostgresSocialAccounts(() => webPool),
       walletSessions: { live: async (token) => (token === SESSION_TOKEN ? { address: SESSION_WALLET } : null) },
       primary: () => webPool,
@@ -157,7 +158,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       ...options.chain,
     });
     const sponsorBudgetCalls: string[] = [];
-    const sponsorLimiter = new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER });
+    const sponsorLimiter = new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER });
     const real = createSponsorService({
       deployment: createPresaleDeploymentGate({ environment: identity({ cctp: SUI_CCTP_V2_IDENTITY }), node: async () => fixtureChainNode(SUI_MAINNET_CHAIN_IDENTIFIER) }),
       wallets: { async require(did) { return did === DID ? EMBEDDED : `0x${"0".repeat(64)}`; } },

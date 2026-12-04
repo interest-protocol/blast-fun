@@ -1,3 +1,4 @@
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import { readFileSync } from "node:fs";
 import { sign } from "node:crypto";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -34,6 +35,7 @@ const kit = createSocialRouteKit({
     verificationKey: authentication.publicKey,
   }),
   limiter: new PostgresRateLimitEnforcer({
+    clock: frozenClock(),
     pool,
     subjectPepper: "t014-fixture-pepper-01234567890123456789",
   }),

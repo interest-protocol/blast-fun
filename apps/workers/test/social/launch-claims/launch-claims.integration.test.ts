@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -144,7 +145,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString() }),
-      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
       accounts: new PostgresSocialAccounts(() => web),
       walletSessions: { live: async (cookie) => (cookie === WALLET_COOKIE_TOKEN ? { address: KAI_WALLET } : null) },
       primary: () => web,

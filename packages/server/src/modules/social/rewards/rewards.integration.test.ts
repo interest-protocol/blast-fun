@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -450,6 +451,7 @@ async function withFixture(
   );
   try {
     const real = new PostgresRateLimitEnforcer({
+      clock: frozenClock(),
       pool: web,
       subjectPepper: PEPPER,
     });

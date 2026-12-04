@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test from "node:test";
@@ -204,7 +205,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       executions: { async today() { return { allowed: true }; } },
       config: () => ({ sponsorAddress: SPONSOR, maxGasMist: CAP, swapTargets: [], tradeFee: () => options.fee ?? null }),
       // The sponsor's short-window rate limit uses the shared table.
-      limits: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+      limits: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
     });
     const sponsor: TradeSponsor = {
       async sponsor(request) {

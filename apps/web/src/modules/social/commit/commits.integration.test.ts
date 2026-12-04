@@ -1,5 +1,6 @@
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -129,7 +130,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const web = createRuntimePool(urlAs(url, "blast_web"), POOL, "social-commits-web");
   try {
     const accounts = new PostgresSocialAccounts(() => web);
-    const limiter = new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER });
+    const limiter = new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER });
     const kit = createSocialRouteKit({
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
