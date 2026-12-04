@@ -9,6 +9,7 @@
 .danceBody {
   display: grid;
   flex: 1;
+  grid-template-rows: clamp(12rem, 66.667%, 24rem);
   min-block-size: 12rem;
   place-items: center;
 }
