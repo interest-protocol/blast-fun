@@ -160,7 +160,7 @@ test("the leaderboard's ledger reads the replica, and only visibility reads the 
   assert.deepEqual(roles("visibility"), ["primary"], "who shares a portfolio is still asked of the primary");
   assert.deepEqual(roles("ledger"), ["replica"], "the indexed history never touches the primary");
   assert.deepEqual(roles("period"), ["replica"], "the period guard moved with the ledger it guards");
-  assert.equal(statements.filter((entry) => entry.startsWith("primary:")).length, 1, "the primary answers one statement a request");
+  assert.equal(statements.filter((entry) => entry.startsWith("primary:")).length, 1, "the portfolios read asks the primary one statement; accounts, people and the wallet search are its own");
 });
 
 test("global ranking includes inactive accounts beyond 100; every page/search retains global ranks", async () => {

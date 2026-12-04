@@ -15,8 +15,11 @@ const PNL_PERIOD_SQL = "SELECT first_checkpoint::text FROM chain_read_v1.blast_p
  * ordering are the ones a single owner's read uses and the rows are grouped by
  * owner afterwards. Both arrays keep the house `(SELECT ...)` wrap: it is what
  * gives the pair list a stable estimate, so a prepared read on the primary
- * (the profile's own PnL) reuses one generic plan instead of planning this
- * 340-line statement on every call.
+ * (the profile's own PnL) reuses one generic plan instead of re-planning this
+ * statement and the `chain_read_v1` views it names on every call, which was
+ * measured at about 13 ms a call against 0.15 ms with the wrap. `cost-basis.ts` and `wallet-holdings.ts`
+ * wrap their wallet arrays for the same reason; `cost-basis.ts` records what
+ * breaks without it.
  */
 const PNL_LEDGER_SQL = `SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id AS presale_id,
       a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,

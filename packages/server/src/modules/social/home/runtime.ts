@@ -93,10 +93,11 @@ function homeReadCaches() {
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
     // The leaderboard's accounting, shared across the fleet by `sharedLoad` so
-    // one process's pass serves all four. It keeps the page TTL deliberately:
-    // a longer one would also hold a trader's unlinked wallet, a stale price's
-    // dropped rank and a wallet change for that much longer, and measured on
-    // production it would save about 70 cents a month.
+    // one process's pass serves every instance. It keeps the page TTL
+    // deliberately: a longer one would also hold a trader's unlinked wallet, a
+    // stale price's dropped rank and a wallet change for that much longer, and
+    // the compute it would save beyond the fleet-shared tier was measured in
+    // cents a month. PR 313 has the figures as they stood.
     portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_PAGE_READ_TTL_MS, 64),
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
