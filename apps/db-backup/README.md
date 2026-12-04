@@ -250,8 +250,9 @@ ALTER ROLE blast_backup SET statement_timeout = '3600s';
 This credential can read every schema, `blast_infra` included, so it lives in
 the `blast-public-backup` Render environment and nowhere else. Never in this
 repository, a local `.env`, a log line, a screenshot or another service's
-environment. The script passes it to `psql` and `pg_dump` as one argument and
-never echoes it.
+environment. The password travels in `BACKUP_DATABASE_PASSWORD` and reaches
+`psql` and `pg_dump` through `PGPASSWORD`, so no secret ever appears in a
+command argument, and nothing echoes it.
 
 `pg_read_all_data` rather than `GRANT SELECT ON ALL TABLES IN SCHEMA public`
 on purpose. Per-table grants do not cover a table created later by another
