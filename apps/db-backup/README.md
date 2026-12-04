@@ -15,7 +15,7 @@ that inserts the row, so those 39 GB replay from R2.
 | What | `pg_dump --format=custom --schema=public` of the production database |
 | Where | `s3://blast-public-backups-use/daily/YYYY/MM/blast-public-<stamp>.dump` |
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
-| Size | about 150-250 MB compressed, from 827 MB of live tables |
+| Size | about 321 MiB compressed, measured, from 827 MB of live tables |
 | Kept | dailies 30 days, Sunday copies under `weekly/` 180 days |
 | Manifest | `s3://blast-public-backups-use/latest.json` |
 
@@ -25,7 +25,7 @@ A dump nobody checks is not a backup, so the run fails, alerts and uploads
 nothing unless all of this holds:
 
 1. Every required variable is set.
-2. The archive exists and is at least `BACKUP_MIN_BYTES` (50 MB by default).
+2. The archive exists and is at least `BACKUP_MIN_BYTES` (200 MiB by default).
 3. `pg_restore --list` can read the archive.
 4. The archive holds data for **every** table in `public`, compared against a
    count read from the database in the same run. If the backup role loses read
@@ -43,6 +43,45 @@ a night that never ran.
 A cron that never fires at all raises nothing until the next run that does. The
 follow-up is one check in blast-infra's watchdog Worker: read
 `latest.json` and alert when `day` is more than 48 hours old.
+
+## Why `mission_control_cards` stays in the nightly
+
+That one table is 464 MB of the 827 MB, and 261 MiB of the 321 MiB dump — 81% of
+every night. It is still backed up in full, on purpose.
+
+`card_record -> 'avatar'` holds the image itself: an object of `bytesBase64`,
+`mediaType`, `sha256` and `kind`, averaging 44 KB across 9,999 rows, which is
+419 MB of that 464 MB. Everything else in the table totals about 1 MB.
+
+Those bytes are not reproducible:
+
+- The source is the member's avatar as it was when the card was created. It
+  lives on someone else's service, may since have changed, and the account may
+  be gone. Only a `sha256` is kept, which can verify a copy but cannot rebuild
+  one.
+- The row is immutable by database trigger, and the record is a versioned,
+  schema-checked `blast.season-zero-card`. It is a record of record.
+- Every one of the 9,999 cards is still `render_status = 'pending'`. These
+  bytes are the only input to a render that has not happened, so losing them
+  means Season Zero cards can never be produced.
+
+Keeping them costs roughly $0.30 a month of R2 storage across the daily and
+weekly tails. Dropping them to save that, while they have no other copy, is the
+wrong trade.
+
+### The real fix, which is not this job
+
+Rendered card images already do the right thing:
+`mission_control_card_images` stores only `pathname`, `url`, `byte_size` and a
+digest, and the bytes go to blob storage. The *input* avatars do the opposite
+and sit inline in Postgres. Moving `avatar.bytesBase64` into blob storage behind
+its existing `sha256`, the same way the rendered images work, would take
+`public` from 827 MB to about 410 MB — which shrinks stored data, the instant
+restore history window and this dump, all at once.
+
+It is not a quick change: `card_record` is immutable by trigger and
+`record_version` is pinned to 1 by a CHECK constraint, so the shape cannot move
+without a card record version. It belongs in its own piece of work.
 
 ## Restore
 
@@ -109,7 +148,7 @@ and expect the grants to come from the migrations, not from the archive.
 | `AWS_ENDPOINT_URL_S3` | the R2 S3 endpoint |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | an R2 token scoped to that bucket only |
 | `BACKUP_ALERT_WEBHOOK_URL` | where failures and missed nights go |
-| `BACKUP_MIN_BYTES` | size floor, default 52428800 |
+| `BACKUP_MIN_BYTES` | size floor, default 209715200 (200 MiB) |
 | `BACKUP_WEEKLY_DOW` | ISO day kept on the weekly tail, default 7 (Sunday) |
 
 ### The backup role

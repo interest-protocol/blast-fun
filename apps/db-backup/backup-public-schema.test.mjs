@@ -121,12 +121,17 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       "-p", `127.0.0.1:${port}:5432`, image,
     ], { encoding: "utf8" });
     assert.equal(started.status, 0, `could not start the disposable database: ${started.stderr}`);
-    let ready = false;
-    for (let attempt = 0; attempt < 30 && !ready; attempt += 1) {
-      ready = spawnSync("docker", ["exec", container, "pg_isready", "-U", "postgres", "-q"]).status === 0;
-      if (!ready) execFileSync("sleep", ["1"]);
+    // `pg_isready` answers yes to the temporary server initdb runs, which then
+    // shuts down. Wait for a real query to succeed twice instead.
+    let streak = 0;
+    for (let attempt = 0; attempt < 45 && streak < 2; attempt += 1) {
+      execFileSync("sleep", ["1"]);
+      const probe = spawnSync("docker", [
+        "exec", container, "psql", "-U", "postgres", "-d", "testdb", "-q", "-c", "select 1",
+      ], { encoding: "utf8" });
+      streak = probe.status === 0 ? streak + 1 : 0;
     }
-    assert.ok(ready, "the disposable database never became ready");
+    assert.equal(streak, 2, "the disposable database never became ready");
 
     sql("postgres", "DROP DATABASE IF EXISTS backup_ok");
     sql("postgres", "CREATE DATABASE backup_ok");

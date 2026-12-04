@@ -54,9 +54,12 @@ for name in BACKUP_DATABASE_URL BACKUP_R2_BUCKET AWS_ENDPOINT_URL_S3 \
   [ -n "$value" ] || fail "missing required variable $name"
 done
 
-# A dump smaller than this means something truncated the data. 827 MB of live
-# tables compress to roughly 150-250 MB, so 50 MB is a floor, not a target.
-min_bytes="${BACKUP_MIN_BYTES:-52428800}"
+# A dump smaller than this means something truncated the data. A measured run
+# is about 321 MiB, of which 261 MiB is mission_control_cards, so 200 MiB is a
+# floor rather than a target. If the avatar bytes ever move out of
+# `card_record` into blob storage the dump drops to roughly 60 MiB: lower this
+# in the same change, deliberately, rather than letting the job fail at night.
+min_bytes="${BACKUP_MIN_BYTES:-209715200}"
 weekly_dow="${BACKUP_WEEKLY_DOW:-7}"   # ISO day-of-week kept on the weekly tail
 aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
 
