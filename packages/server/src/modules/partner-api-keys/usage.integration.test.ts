@@ -1,4 +1,3 @@
-import { frozenClock } from "../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { recognitionFixture } from "../../../test/fixtures/partner-recognition.ts";
@@ -45,7 +44,7 @@ test("admin usage reads the actual PostgreSQL and Redis enforcement counters wit
   for (const store of [null, redis]) {
     const options = { pepper, namespace, redis: store };
     const limiter = store ? new RedisRateLimitEnforcer({ redis, namespace, subjectPepper: pepper, policies })
-      : new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: app, subjectPepper: pepper, policies });
+      : new PostgresRateLimitEnforcer({ pool: app, subjectPepper: pepper, policies });
     const read = () => readPartnerKeyUsage(app, [key], options);
     assert.equal((await read())[key.id].day, 0);
     for (let index = 0; index < 2; index++) assert.equal((await limiter.consume("partner_read", { apiKeyId: key.id })).allowed, true);

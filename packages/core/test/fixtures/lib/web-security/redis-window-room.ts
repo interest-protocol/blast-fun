@@ -15,7 +15,10 @@ export async function awaitRedisWindowRoom(
   seconds: number,
 ): Promise<void> {
   const reply = await redis.execute(["TIME"]);
-  if (!Array.isArray(reply) || typeof reply[0] !== "string") throw new TypeError("Unexpected Redis TIME reply.");
-  const remaining = windowSeconds - (Number(reply[0]) % windowSeconds);
+  if (!Array.isArray(reply) || typeof reply[0] !== "string" || typeof reply[1] !== "string") {
+    throw new TypeError("Unexpected Redis TIME reply.");
+  }
+  // TIME is [seconds, microseconds into that second].
+  const remaining = windowSeconds - (Number(reply[0]) % windowSeconds) - Number(reply[1]) / 1_000_000;
   if (remaining < seconds) await setTimeout(remaining * 1_000 + 50);
 }
