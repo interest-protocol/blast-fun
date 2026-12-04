@@ -25,7 +25,7 @@ import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-cli
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
-import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
+import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
@@ -230,10 +230,12 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
-  const query = { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit };
+  // `presales` is what switches the read to the live curves traded in the window and the presales
+  // not trading yet, so Trending can rank more than the coins that already graduated on Blast.
+  const query = { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit, presales: true };
   const read = useQuery(discoverQuery(query, true), client);
   useListLive(query, read.data !== undefined);
-  const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
+  const rows = useMemo(() => read.data ? discoverRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   // A header sort holds for the order it was picked in; a sort chip starts over.
   const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });

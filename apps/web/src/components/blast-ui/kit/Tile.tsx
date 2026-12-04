@@ -112,17 +112,47 @@ export function ringColor(progress: number) {
  */
 export type TileRingForm = "line" | "rich" | "desktop";
 
+/**
+ * The hairline of background between the tile's edge and the inner edge of the ring's
+ * stroke. The ring has to read as the tile's own outline, so this stays under a pixel:
+ * any more and a dark band opens up between the artwork and the ring.
+ */
+const RING_GAP = 0.75;
+
+/**
+ * The rounded-square ring path, traced from the tile it wraps so the two can never drift
+ * apart. `tile` and `radius` are the tile's side and corner as kit.css sets them, `box` is
+ * the SVG's side there, and `stroke` its width; the path is the stroke's centre line, which
+ * sits `RING_GAP + stroke / 2` outside the tile and carries the tile's corner plus the same
+ * offset. Drawing starts at top centre and runs clockwise, so a dash fills from 12 o'clock.
+ */
+export function ringPath(box: number, tile: number, radius: number, stroke: number): string {
+  const out = RING_GAP + stroke / 2;
+  const side = tile + out * 2;
+  const i = (box - side) / 2;
+  const r = radius + out;
+  const n = (v: number) => String(Math.round(v * 1000) / 1000);
+  const [a, b, c] = [i + side / 2, i + side, i + r];
+  return `M${n(a)} ${n(i)}H${n(b - r)}A${n(r)} ${n(r)} 0 0 1 ${n(b)} ${n(c)}V${n(b - r)}A${n(r)} ${n(r)} 0 0 1 ${n(b - r)} ${n(b)}H${n(c)}A${n(r)} ${n(r)} 0 0 1 ${n(i)} ${n(b - r)}V${n(c)}A${n(r)} ${n(r)} 0 0 1 ${n(c)} ${n(i)}Z`;
+}
+
+/**
+ * Each form's geometry, mirroring kit.css: `.lr-ring` holds a 32 px `.k-tile.sm` (radius
+ * `--rd-s`) in a 40 px box at stroke 2; `.lr-r40` and `.lr2-ic` hold a 40 px `.k-tile`
+ * (radius `--rd-m`) in a 48 px box at stroke 1.5. `ring-geometry.test.ts` holds these to
+ * the stylesheet.
+ */
 const RING: Readonly<Record<TileRingForm, { wrap: string; box: number; d: string }>> = {
-  line: { wrap: "lr-ring", box: 40, d: "M20 1H26A13 13 0 0 1 39 14V26A13 13 0 0 1 26 39H14A13 13 0 0 1 1 26V14A13 13 0 0 1 14 1Z" },
-  rich: { wrap: "lr-r40", box: 48, d: "M24 1H33A14 14 0 0 1 47 15V33A14 14 0 0 1 33 47H15A14 14 0 0 1 1 33V15A14 14 0 0 1 15 1Z" },
-  desktop: { wrap: "lr2-ic", box: 48, d: "M24 1H32A15 15 0 0 1 47 16V32A15 15 0 0 1 32 47H16A15 15 0 0 1 1 32V16A15 15 0 0 1 16 1Z" },
+  line: { wrap: "lr-ring", box: 40, d: ringPath(40, 32, 6, 2) },
+  rich: { wrap: "lr-r40", box: 48, d: ringPath(48, 40, 8, 1.5) },
+  desktop: { wrap: "lr2-ic", box: 48, d: ringPath(48, 40, 8, 1.5) },
 };
 
 export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Readonly<{
   form: TileRingForm;
   /**
-   * The bonding curve's fill, 0 to 100; `"graduated"` draws the closed dim ring of a coin
-   * that left its curve; `null` draws no ring (a coin that never had a curve).
+   * The bonding curve's fill, 0 to 100; `"graduated"` and `null` both draw no ring, the
+   * first for a coin that finished its curve and the second for one that never had one.
    */
   progress: number | "graduated" | null;
 }>;
@@ -132,24 +162,25 @@ export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Rea
  * tile's corners as the curve fills. The tier sets the board's effects: a pink pulse from 70%
  * and gold from 90% (the gold reads `#lr-gold` from `KitDefs`). The ring's colour comes from
  * `ringColor`, so the server renders it without inline style.
+ *
+ * A graduated coin gets no ring at all (Jose, 2026-12-04): the ring reads as progress toward
+ * graduation, so on a coin that has already graduated it is always full and says nothing, and
+ * the lane it sits in already does. At exactly 0% only the track draws; the fill would be a
+ * zero-length dash, which round caps turn into a dot at 12 o'clock that reads as a glitch.
  */
 export function TileRing({ form, progress, ...tile }: TileRingProps) {
   const ring = RING[form];
   const line = form === "line";
   const view = `0 0 ${ring.box} ${ring.box}`;
   const fill = typeof progress === "number" ? Math.round(Math.min(Math.max(progress, 0), 100) * 10) / 10 : null;
-  const label = line ? {} : { role: "img", "aria-label": fill === null ? "Graduated" : `Bonding ${bondingPercent(fill)}%` };
+  const label = line || fill === null ? {} : { role: "img", "aria-label": `Bonding ${bondingPercent(fill)}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} />
       {fill !== null ? (
         <svg {...label} {...ringColor(fill)} className={`lr-rsvg ${ringColor(fill).className}`} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
-          <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} />
-        </svg>
-      ) : progress === "graduated" ? (
-        <svg {...label} className="lr-rsvg grad" height={ring.box} viewBox={view} width={ring.box}>
-          <path className="fl" d={ring.d} />
+          {fill > 0 ? <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} /> : null}
         </svg>
       ) : null}
     </span>

@@ -38,7 +38,7 @@ import { homeCoinKey } from "../coin-home/home-model";
 import { useHomeLive as useListLive } from "../coin-home/use-home-live";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
+import { discoverRows, followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
@@ -388,11 +388,12 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
-  const query = useMemo(() => ({ ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit }), [window, sort, limit]);
+  // `presales` opts the read into live curves traded in the window and presales not trading yet.
+  const query = useMemo(() => ({ ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit, presales: true }), [window, sort, limit]);
   const read = useQuery(discoverQuery(query, true), client);
   const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, read.data !== undefined);
-  const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
+  const rows = useMemo(() => read.data ? discoverRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";

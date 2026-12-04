@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -38,6 +38,27 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(done!.progress_bps, 10_000);
   assert.equal(done!.volume_usd, "1234.50");
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
+});
+
+test("discover rows: Trending keeps every coin the read ranked, not only Blast launches", () => {
+  const curve = coin("1");
+  const presale = coin("3", { presale_id: PRESALE, launch_id: null, sale: { start_ms: 1 } });
+  const tracked = coin("5", { launch_id: null, curve: null });
+  const rows = discoverRows([curve, presale, tracked, coin("1")]);
+  assert.deepEqual(rows.map((row) => row.symbol), ["1", "3", "5"], "a presale and a tracked pool are trending coins too");
+  assert.equal(rows.find((row) => row.symbol === "5")!.pool_key, null, "a coin with no launch has no curve pool");
+});
+
+test("discover rows: volume falls back to the window's priced trades, so a tracked pool is not $0", () => {
+  const amounts = { bought: [{ usd: "900.25", atoms: null }], sold: [{ usd: "100.25", atoms: null }], committed: [] };
+  const tracked = coin("5", { launch_id: null, curve: null, activity: { scope: "tracked", window: "24h", latest_ms: 5, ...amounts } });
+  assert.equal(discoverRows([tracked])[0]!.volume_usd, "1000.50", "bought plus sold, as the server ranks on");
+
+  const unpriced = coin("6", { launch_id: null, curve: null, activity: { scope: "tracked", window: "24h", latest_ms: 5, bought: [{ usd: null, atoms: "1" }], sold: [], committed: [] } });
+  assert.equal(discoverRows([unpriced])[0]!.volume_usd, "0.00", "nothing priced leaves no figure to show");
+
+  const dex = coin("7", { dex_volume: { usd: "42.5", usd_complete: true }, activity: { scope: "tracked", window: "24h", latest_ms: 5, ...amounts } });
+  assert.equal(discoverRows([dex])[0]!.volume_usd, "42.50", "the one dex figure wins when the read carries it");
 });
 
 test("following pages: read on while too few rows qualify and more exist, never past the cap", () => {

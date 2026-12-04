@@ -1,0 +1,74 @@
+# Home V2 audit backlog (2026-12-04)
+
+Source: Jose's audit prompt against live `dev.blast.fun` (branch `dev`, tip `5eb35190`),
+plus items he added in conversation. Branch: `fix/v2-home-audit` off `origin/dev`.
+
+Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
+
+## Ground rules
+- Fix the cause, not the symptom. If an item is intended, say so and skip it.
+- Never leave a data cell blank: `-` with a tooltip saying why; `New` / "since first trade"
+  when a coin is too young for a 24h window.
+- Check each section at 1470, 1440, 1280, 1220, 1219, 1100, 1024, 900, 761, 760, 600, 430,
+  390, 375, 320 px, dark + light, with reduced motion and reduced transparency on.
+- Apple fluid-interface + Emil Kowalski motion rules.
+- We MAY go beyond the design artifact where it is an improvement (Jose, 2026-12-04).
+
+## P0 bugs
+- P0.1 todo - Popovers hidden behind the dock (.gut sticky z-index 25 solid bg; anchor z-index auto + transform). Sound loses ~18px, quick-buy ~16px (Done button). Raise popover layer above all fixed chrome; bottom collision padding = dock height + 8px.
+- P0.2 todo - Header not sticky as a whole; only logo/Launch/avatar bar sticks, transparent, no blur. One sticky header, rail glass on scroll, soft bottom fade.
+- P0.3 todo - Quick buy ignores chosen currency; dock 5 USDC but rows still "1 SUI". Rows follow the dock; pool-currency-only coins show that currency + tooltip or auto-swap.
+- P0.4 todo - No balance check on quick buy. Disable below amount + gas reserve via aria-disabled, tooltip "Need 5 USDC - you have 0.09", tap opens wallet sheet on Deposit, grey out presets above balance.
+- P0.5 todo - Profile picture not shown on visible avatars, Account button, rail "Your profile"; icon stays as fallback only.
+- P0.6 todo - Dock overlap ~761px: balance pill "$225" with the lightning icon over it. Fixed hide order.
+- P0.7 todo - Empty ~70px gap on mobile <=760px between header and tabs (empty ticker slot). Fill or collapse.
+- P0.8 todo - Names cut off in Graduated even at 1470px (64px fixed sparkline). Name column grows first, then shrink sparkline, then hide it; never below 8 chars while a sparkline shows.
+- P0.9 DONE (ring geometry + graduated ring removed + 0% dot) - Logo does not fill its bonding ring. New: 40px/8px tile vs 48px ring offset -4px, 15px path radius. Graduated: 32px/6px tile in a 13px ring. One size+radius value drives ring path and image clip everywhere (row 40/32, grid card, mobile, portfolio, search). Remove tile background/padding. 0% must draw a faint full track, not a dot at 12 o'clock; colour by stage, gold near graduation. Transparent/white logos (SUISHI, LIQ) must still fill the shape.
+- P0.10 todo - Search results mis-sized and under the dock; replaced by the centred modal (P3.2).
+- P0.11 todo - Shortcuts out of order after reordering. Tie to position, Q W E R left to right, live in the reorder menu. Jose: shortcut keys may only show on hover.
+- P0.12 todo - Deposit window jumps in size from its centre. Reserve height with a skeleton or animate with a spring.
+
+## P1 missing data
+- P1.1 todo - Launches New: 8 of 20 rows (PRUNE, SUISHI, LIQ, ZX, SCB, FUD, TINDER, RBF) have no price/mcap/24h%. Curve gives starting price + mcap; show "New" until a 24h window exists.
+- P1.2 todo - 24h % tracks SUI/USD drift (8+ coins at exactly -3.2%, same price, no trading). Compute in quote currency or label "USD change".
+- P1.3 PART DONE (filter + presales flag + real volume; columns/infinite scroll to come) - Trending almost empty: 3 coins at 24h, 1 at 1h, all "Volume $0"; production lists 20 with real volume. Restore production columns (rank, Coin + age + venue badge, Price, 1h/24h %, sparkline, Vol for the window, MCap, Holders + "top 10 - X%", Status, Buy). Two columns headed "24h" need distinct labels. Hide "Show more" at the end of the list.
+- P1.4 todo - Graduated rows have mcap and % but no price.
+- P1.5 todo - Portfolio Gain always blank; "In $X" cost on Nogas only; add total and today's gain at the top.
+- P1.6 todo - "Partial" hidden (only in an aria-label). Production shows "$226.77 - Partial".
+- P1.7 todo - Mobile wallet sheet does not add up: $225.84 total, only SUI ($2.70) and USDC ($0.09) listed. List coin holdings or a "Coins - $222" row linking to Portfolio.
+
+## P2 match the design
+- P2.1 todo - Activity ticker in the header, desktop and mobile (mobile: the row under the header).
+- P2.2 todo - Tab order Launches, Trending, Following, Posts (Q W E R) with an unread dot on Posts.
+- P2.3 todo - Timeframe label ("24h") in each column header beside the filter icon.
+- P2.4 todo - Daily gain in the dock and mobile header, same decimals in both.
+- P2.5 decision needed - Default quick-buy amount 2 SUI (design) vs 1 SUI today.
+- P2.6 SKIP (design caps content at 1100px and centres it; live matches. Reopen only as a deliberate improvement) - Desktop width: content stops ~1100px and is centred, ~150px dead space at 1470px.
+- P2.7 todo - Graduating column empty. Show the closest coins by bonding % when none is past 40%, message as a caption.
+- P2.8 todo - Columns by width: 3 at >=1220, 2 at 900-1219 (Graduated as a tab or stacked), 1 with a stage switcher at <=899.
+
+## P3 UX
+- P3.1 todo - Merge Deposit/Withdraw/Bridge into one "Deposit" button with tabs inside. Mirror in the design file.
+- P3.2 todo - Every panel a centred modal (approved product decision). Shared modal for Search, Portfolio, Wallet, Quick-buy settings, Tabs reorder, column filters, Account menu, Notifications. Centred, dimmed blurred backdrop, fade + scale 0.96->1 ~200ms ease-out, reverse on close, Esc/backdrop close, focus trapped and returned, one at a time, per-panel width (search ~560, portfolio ~720, settings ~400), height never jumps. Mobile: bottom sheet with drag handle and swipe to dismiss. Search copies production exactly. Portfolio: total + today's gain + Profile link; columns Coin, Value, Gain, Cost, Actions; drop the "$" before tickers; amount on the Buy button. Sound: drop the panel, toggle from the dock with a toast.
+- P3.3 todo - Make the glass show: remove the opaque strip, let lists scroll under the dock, bottom padding = dock height + safe area, soft fade at the bars, keep reduced-transparency and contrast fallbacks.
+- P3.4 todo - Reorder drag: lift on press (scale 1.02, shadow, raised), pointer capture, neighbours slide with a no-bounce spring ~0.25s, settle on drop, grab cursors, full keyboard support with announcements.
+- P3.5 todo - Grid cards: responsive 2-5 columns; square rounded image full width with only a small venue/stage badge over it; below it name + copy button, ticker - creator avatar + short address, "$MC" coloured by direction, % change, age; thin bonding bar or status once graduated; quick buy on hover (desktop) or always visible (touch). Sparkline below the image or dropped.
+- P3.6 todo - Tap targets >=44x44 (quick-buy 60x32, notifications/grid/filter 36x36 today).
+- P3.7 todo - Mobile tabs overflow below ~406px. Scroll sideways with a fade mask, grid and filter pinned right.
+- P3.8 todo - Breakpoints: settle on ~4 tokens (760, 1024, 1220, 1440), remove off-by-one duplicates.
+- P3.9 todo - Motion: stop lr-shine and hf-* loops under prefers-reduced-motion and pause them off-screen.
+
+## P4 added by Jose in conversation (2026-12-04)
+- P4.1 todo - Swap and Portfolio amount button looks weird; needs a look and a redesign.
+- P4.2 todo - SUI does not appear in Portfolio, though the wallet sheet lists it. Relates to P1.7.
+- P4.3 todo - Ecosystem coins should sort first in Portfolio.
+- P4.4 todo - Portfolio category tabs: All | Ecosystem | Memes | Stables.
+
+## P4 continued
+- P4.5 todo - Infinite scrolling instead of "Show more", mobile first (Jose, 2026-12-04). Supersedes P1.3's "hide Show more at the end".
+
+## Decisions taken
+- P2.6 desktop width: the design itself caps content at 1180px (1100px inner) and centres it, leaving ~147px each side at 1470. The live build matches the design, so this is not a bug. Skipped unless Jose wants to widen deliberately.
+- P2.4 decimals: the design deliberately differs - the phone shows `$14,251` with no cents, the dock shows `$14,234.13`. The real gap is the missing daily gain, not the decimals.
+- P0.9 graduated ring: removed everywhere per Jose 2026-12-04, which also frees room for the cut-off names in P0.8.
+- P1.3 volume: `volume_usd` is non-nullable in the contract, so unknown still renders as `$0` rather than `-`. Making it nullable is a separate, wider change (about 8 call sites).
