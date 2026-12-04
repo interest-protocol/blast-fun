@@ -21,7 +21,14 @@ import {
  * the changes are coalesced into one `PUT` with the latest value of each.
  */
 
-type Sent = Readonly<{ url: string; method: string | undefined; body: unknown; headers: unknown }>;
+type Sent = Readonly<{
+  url: string;
+  method: string | undefined;
+  body: unknown;
+  headers: unknown;
+  keepalive: boolean | undefined;
+  signal: AbortSignal | null | undefined;
+}>;
 
 /** What the route answers: every stored setting, as the client parses it. */
 const ANSWER = {
@@ -40,7 +47,14 @@ const ANSWER = {
 function net(status = 200, body: unknown = ANSWER) {
   const sent: Sent[] = [];
   const fetch = (async (url: string, init: RequestInit) => {
-    sent.push({ url, method: init.method, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), headers: init.headers });
+    sent.push({
+      url,
+      method: init.method,
+      body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+      headers: init.headers,
+      keepalive: init.keepalive,
+      signal: init.signal,
+    });
     return new Response(JSON.stringify(body), { status });
   }) as unknown as typeof globalThis.fetch;
   return { sent, fetch };
@@ -112,18 +126,36 @@ test("0175: the burst goes on its own after the delay, with no flush of ours", a
   assert.deepEqual(sender.sent[0]!.body, { shell: { theme: "dark" } });
 });
 
-test("0175: a burst that ends where the account already stands sends nothing", async () => {
+test("0175: a change back to what the account last answered is still sent", async () => {
   dropQueuedShellPrefs();
   const sender = net(200, { ...ANSWER, shell: { rail_mini: true } });
   queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, sender.fetch);
   assert.equal(await flushAccountShellPrefs(), null);
   assert.equal(sender.sent.length, 1);
-  // Folded and unfolded again, back to what the account answered with.
+  // Folded and unfolded again. What the account holds is only known from an answer
+  // this device may never have received, so the reader's latest value always goes.
   queueAccountShellPref(ACCOUNT, token, "railMini", false, quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(), null);
   queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, sender.fetch);
   assert.equal(await flushAccountShellPrefs(), null);
-  assert.equal(sender.sent.length, 1, "nothing changed for the account");
+  assert.equal(sender.sent.length, 3, "every change the reader made reaches the account");
+  assert.deepEqual(sender.sent[2]!.body, { shell: { rail_mini: true } });
   assert.equal(accountPrefSavesPending(), false);
+});
+
+test("0175: the save made as the reader leaves outlives the page, and still times out", async () => {
+  dropQueuedShellPrefs();
+  const sender = net();
+  queueAccountShellPref(ACCOUNT, token, "theme", "dark", quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(true), null);
+  assert.equal(sender.sent[0]!.keepalive, true, "the request outlives the page it was made on");
+  assert.ok(sender.sent[0]!.signal, "a tab switch leaves the page running: the request must not hang for ever");
+
+  // The ordinary save does not need the page to survive it.
+  queueAccountShellPref(ACCOUNT, token, "theme", "light", quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(), null);
+  assert.ok(!sender.sent[1]!.keepalive);
+  assert.ok(sender.sent[1]!.signal);
 });
 
 test("0175: a change waiting when another account signs in is theirs, not the new one's", async () => {

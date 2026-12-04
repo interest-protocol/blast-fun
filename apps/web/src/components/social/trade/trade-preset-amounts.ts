@@ -18,6 +18,14 @@ import {
  * a visitor's own amounts live only here.
  */
 export const TRADE_PRESETS_KEY = "blast.workspace.trade-presets.v1";
+/**
+ * Set while the amounts on this device are the reader's own and no account has
+ * them yet — the ones a session hands to an account that has set none. The
+ * sound switch keeps its choice the same way (`blast.soundPending`), and for
+ * the same reason: on a shared device, one account's amounts must never be
+ * handed to the next account that signs in.
+ */
+export const TRADE_PRESETS_PENDING_KEY = "blast.workspace.trade-presets.pending";
 
 /** This tab's own change, which `storage` events do not report to the tab that made it. */
 const CHANGED = "blast:trade-presets";
@@ -68,6 +76,40 @@ function canonical(value: unknown): unknown {
   return { ...rest, buy: row(buy), sell: row(sell) };
 }
 
+/** The mark, for a page whose storage refuses it. */
+let pendingInMemory = false;
+
+function setPending(pending: boolean): void {
+  pendingInMemory = pending;
+  try {
+    writeBrowserStorage("local", TRADE_PRESETS_PENDING_KEY, JSON.stringify(pending));
+  } catch {
+    // Storage refused: the mark holds for this page's life.
+  }
+}
+
+/** True when this device's amounts are its reader's own and no account keeps them. */
+export function tradePresetsPending(): boolean {
+  if (typeof window === "undefined") return false;
+  const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
+  if (raw === null) return pendingInMemory;
+  try {
+    return JSON.parse(raw) === true;
+  } catch {
+    return pendingInMemory;
+  }
+}
+
+/**
+ * An account now keeps `presets` (a save answered). The amounts stop being
+ * pending, unless the reader has changed them again since.
+ */
+export function markTradePresetsSaved(presets: TradePresets): void {
+  if (typeof window === "undefined") return;
+  const current = memory ?? readTradePresets(readBrowserStorage("local", TRADE_PRESETS_KEY));
+  if (JSON.stringify(current) === JSON.stringify(presets)) setPending(false);
+}
+
 function snapshot() {
   return readBrowserStorage("local", TRADE_PRESETS_KEY);
 }
@@ -98,7 +140,10 @@ export function useTradePresets(): TradePresets {
  */
 export function writeDeviceTradePresets(presets: TradePresets): boolean {
   changes += 1;
-  return storeTradePresets(presets);
+  const kept = storeTradePresets(presets);
+  // The reader's own amounts, until an account keeps them (`markTradePresetsSaved`).
+  if (kept) setPending(true);
+  return kept;
 }
 
 /** The amounts in use on this page when the browser refused to store them (private mode, quota). */
@@ -109,7 +154,10 @@ let memory: TradePresets | null = null;
  * change mark does not move: these amounts came from the account.
  */
 export function adoptTradePresets(presets: TradePresets): boolean {
-  return storeTradePresets(presets);
+  const kept = storeTradePresets(presets);
+  // These are the account's: there is nothing here to hand to anyone.
+  if (kept) setPending(false);
+  return kept;
 }
 
 function storeTradePresets(presets: TradePresets): boolean {

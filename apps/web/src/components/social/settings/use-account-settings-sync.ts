@@ -13,6 +13,7 @@ import {
   readTradePresets,
   TRADE_PRESETS_KEY,
   tradePresetsChangeMark,
+  tradePresetsPending,
 } from "#web/components/social/trade/trade-preset-amounts.ts";
 import {
   accountPrefSaveMark,
@@ -75,10 +76,13 @@ export function settingsMarks(): SettingsMarks {
  *    and the pinned recap), so a reader's phone opens the way their desktop
  *    did. A preference the account has never chosen is absent from the answer
  *    and this device keeps its own, which is how a narrow desktop keeps its
- *    folded rail. A phone stores none of the column preferences, so a folded
- *    desktop rail changes nothing there;
+ *    folded rail. A phone stores the column preferences — so the same device
+ *    opens that way when it next opens wide — and applies none of them, so a
+ *    folded desktop rail changes nothing on the phone;
  *  - the **amount presets** every Buy sheet offers, once the account has set
- *    them (`null` until then);
+ *    them (`null` until then). An account that has set none takes this
+ *    device's, if its own reader set them here and no account has them yet
+ *    (`tradePresetsPending`), exactly as the sound choice is handed up;
  *  - the header's sound control, when the account has
  *    chosen: the Feel layer's live flag becomes that choice, unless the reader
  *    changed it on this device while the read was in flight (`marks.sound`), in
@@ -87,8 +91,10 @@ export function settingsMarks(): SettingsMarks {
  *    the reader made here is
  *    handed to the account (`keepDeviceSound`) so it follows them.
  *
- * Nothing is adopted while a change of this device's is still on its way to the
- * account (`accountPrefSavesPending`): the answer in hand may predate it.
+ * Nothing is adopted while a change of this device's is still on its way to
+ * the account, or settled while the read was in flight (`accountPrefSaveMark`):
+ * the answer in hand may predate it. The read then counts as not done, and the
+ * tab reads again on its next load.
  */
 export function adoptAccountSettings(
   settings: Pick<SocialSettingsResponse, "explorer" | "sound" | "shell" | "trade_presets">,
@@ -112,15 +118,20 @@ export function adoptAccountSettings(
   if (tradePresetsChangeMark() === marks.presets) {
     const own = settings.trade_presets ? null : ownTradePresets();
     if (settings.trade_presets) adoptTradePresets(settings.trade_presets);
-    // An account with no amounts takes this device's, if its reader ever set them (as sound does).
+    // An account with no amounts takes this device's, if its own reader set them here (as sound does).
     else if (own) void saveAccountTradePresets(getAccessToken, own);
   }
   return true;
 }
 
-/** The amounts this device's reader set themself, or null when they never did. */
+/**
+ * The amounts this device's reader set here themself and no account yet keeps,
+ * or null. Amounts copied from an account that signed in on this device before
+ * are not this reader's to hand up (a shared device).
+ */
 function ownTradePresets() {
-  const stored = typeof window === "undefined" ? null : readBrowserStorage("local", TRADE_PRESETS_KEY);
+  if (typeof window === "undefined" || !tradePresetsPending()) return null;
+  const stored = readBrowserStorage("local", TRADE_PRESETS_KEY);
   return stored === null ? null : readTradePresets(stored);
 }
 
@@ -202,9 +213,10 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
       stop();
       window.removeEventListener("pagehide", leaving);
       document.removeEventListener("visibilitychange", hiding);
-      void flushAccountShellPrefs();
+      // This runs when the account changes, so a change still waiting is dropped rather
+      // than sent: it was the account signing out that made it, and this device keeps it.
+      // A page that really goes away has already flushed, on `pagehide` or on hiding.
+      dropQueuedShellPrefs();
     };
   }, [accountId, client]);
-  // A different account signs in: what this one's reader changed a moment ago is not theirs.
-  useEffect(() => () => dropQueuedShellPrefs(), [accountId]);
 }

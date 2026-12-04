@@ -13,6 +13,7 @@ import type {
 } from "@blast/core/web/contracts/settings.ts";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
+import { markTradePresetsSaved } from "#web/components/social/trade/trade-preset-amounts.ts";
 import { saveSettings } from "./settings-client";
 
 /**
@@ -26,8 +27,9 @@ import { saveSettings } from "./settings-client";
  * A reader folding a column or cycling the theme makes several changes in a
  * second, and the settings route's bucket is shared with every other account
  * change (30 in ten minutes), so changes are **coalesced**: the latest value
- * of each preference goes in one `PUT` a moment later, and a burst that ends
- * where the account already stands sends nothing at all.
+ * of each preference goes in one `PUT` a moment later. A burst that ends
+ * where it began still sends: what the account holds is only ever known from
+ * an answer this device may never have received.
  */
 
 /** How long a change waits for the ones after it, so a burst is one request. */
@@ -90,8 +92,6 @@ let queued: Record<string, unknown> = {};
 let queuedNames = new Set<ShellPrefName>();
 let sender: Queue | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** What the account last answered with, so a burst that changes nothing sends nothing. */
-let acknowledged: ShellChoices = {};
 
 /**
  * Keeps one shell preference on the account, together with the others the
@@ -124,7 +124,6 @@ export function dropQueuedShellPrefs(): void {
   queuedNames = new Set();
   sender = null;
   waiting = 0;
-  acknowledged = {};
 }
 
 /**
@@ -141,22 +140,19 @@ export function flushAccountShellPrefs(leaving = false): Promise<string | null> 
   queuedNames = new Set();
   waiting = 0;
   if (names.length === 0 || !source) return Promise.resolve(null);
-  // A fold and an unfold in the same moment leave the account where it already is.
-  if (names.every((name) => acknowledged[SHELL_PREF_FIELDS[name]] === shell[SHELL_PREF_FIELDS[name]])) {
-    return Promise.resolve(null);
-  }
   return ordered(async () => {
     const result: ApiResult<SocialSettingsResponse> = await saveSettings(
       {
         getAccessToken: source.getAccessToken,
         ...(source.fetch ? { fetch: source.fetch } : {}),
-        ...(leaving ? {} : { signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) }),
+        // A tab switch fires `visibilitychange` too, and that page lives on: a request
+        // that never answers would hold every later save behind it.
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
       },
       { shell },
       leaving,
     );
     if (result.status === "ok") {
-      acknowledged = result.body.shell;
       source.watcher.saved(result.body);
       return null;
     }
@@ -191,6 +187,9 @@ export function saveAccountTradePresets(
       { getAccessToken, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...(fetch ? { fetch } : {}) },
       { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } },
     );
-    return result.status === "ok" ? null : prefSaveFailureMessage("Your amount presets", result);
+    if (result.status !== "ok") return prefSaveFailureMessage("Your amount presets", result);
+    // The account has them now, so they are never handed to another account signing in here.
+    markTradePresetsSaved(presets);
+    return null;
   });
 }

@@ -5,10 +5,12 @@ import { DEFAULT_TRADE_PRESETS } from "@blast/core/modules/social/contracts/sett
 
 import {
   adoptTradePresets,
+  markTradePresetsSaved,
   readTradePresets,
   TRADE_PRESETS_KEY,
   tradePresetLabel,
   tradePresetsChangeMark,
+  tradePresetsPending,
   validateTradePresets,
   writeDeviceTradePresets,
 } from "./trade-preset-amounts.ts";
@@ -89,4 +91,23 @@ test("0175: the words on a preset button", () => {
   assert.equal(tradePresetLabel("sell", "25"), "25%");
   assert.equal(tradePresetLabel("buy", "max"), "Max");
   assert.equal(tradePresetLabel("sell", "max"), "Max");
+});
+
+test("0175: only amounts set on this device, and not yet kept by an account, are pending", () => {
+  device();
+  // The account's own amounts: there is nothing here to hand to anyone.
+  assert.equal(adoptTradePresets(MINE), true);
+  assert.equal(tradePresetsPending(), false);
+
+  // The reader sets their own: pending until an account keeps them.
+  const own = { buy: ["7", "14", "21", "max"], sell: ["5", "10", "15", "max"] } as const;
+  assert.equal(writeDeviceTradePresets(own), true);
+  assert.equal(tradePresetsPending(), true);
+  markTradePresetsSaved(own);
+  assert.equal(tradePresetsPending(), false);
+
+  // A save answering for amounts the reader has already changed again leaves the mark standing.
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  markTradePresetsSaved(own);
+  assert.equal(tradePresetsPending(), true, "the account kept the older amounts, not these");
 });

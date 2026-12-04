@@ -261,6 +261,19 @@ test("0175: an account with no amounts and a device that never set any sends not
   assert.deepEqual(sent, []);
 });
 
+test("0175: amounts copied from one account are never handed to the next one on a shared device", async () => {
+  const { sent } = page();
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  // The first account's amounts land on this device.
+  adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, false);
+  await settled();
+  assert.equal(sent.length, 0);
+  // Another reader signs in on the same device and has set no amounts of their own.
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  await settled();
+  assert.deepEqual(sent, [], "the second account is not given the first one's amounts");
+});
+
 test("0175: amounts the reader saved during a read are not overwritten by its answer", async () => {
   const { values } = page();
   const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
