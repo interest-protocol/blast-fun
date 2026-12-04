@@ -615,9 +615,8 @@ test("live auth preference bridge scopes caches by principal and blocks stale op
   const { BlastActionProvider, useCurrentBlastActions } = await import(
     "../BlastActionProvider"
   );
-  const { DEFAULT_NOTIFICATION_PREFERENCES } = await import(
-    "@blast/core/modules/social/contracts/settings.ts"
-  );
+  const { DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_SHELL_PREFERENCES, DEFAULT_TRADE_PRESETS } =
+    await import("@blast/core/modules/social/contracts/settings.ts");
   const { queryKeys } = await import("#web/lib/query/keys.ts");
   const client = createTestQueryClient();
   const settings = {
@@ -629,6 +628,8 @@ test("live auth preference bridge scopes caches by principal and blocks stale op
     sound: false,
     notifications: DEFAULT_NOTIFICATION_PREFERENCES,
     blast_mode_confirm_actions: false,
+    shell: DEFAULT_SHELL_PREFERENCES,
+    trade_presets: DEFAULT_TRADE_PRESETS,
   };
   client.setQueryData(queryKeys.me.settings("A"), settings);
   let identity = "A";

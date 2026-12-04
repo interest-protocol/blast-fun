@@ -6,6 +6,7 @@ import {
   SOCIAL_SETTINGS_READ_ROUTE,
   SOCIAL_SETTINGS_ROUTE,
   type NotificationPreferences,
+  type ShellTheme,
   type SocialExplorer,
   type SocialSettingsResponse,
 } from "@blast/core/modules/social/contracts/settings.ts";
@@ -24,6 +25,14 @@ type SettingsRow = {
   /** Null while the account has never chosen (0099). */
   sound: boolean | null;
   blast_mode_confirm_actions: boolean;
+  shell_theme: ShellTheme;
+  shell_rail_mini: boolean;
+  shell_aside_collapsed: boolean;
+  shell_amounts_hidden: boolean;
+  shell_hide_small_balances: boolean;
+  shell_recap_pinned: boolean;
+  trade_presets_buy: string[];
+  trade_presets_sell: string[];
 };
 
 const SETTINGS_COLUMNS = `
@@ -33,7 +42,15 @@ const SETTINGS_COLUMNS = `
     a.portfolio_public,
     a.explorer,
     a.sound,
-    a.blast_mode_confirm_actions`;
+    a.blast_mode_confirm_actions,
+    a.shell_theme,
+    a.shell_rail_mini,
+    a.shell_aside_collapsed,
+    a.shell_amounts_hidden,
+    a.shell_hide_small_balances,
+    a.shell_recap_pinned,
+    a.trade_presets_buy,
+    a.trade_presets_sell`;
 
 /**
  * One statement, so the row lock decides against the account's current
@@ -41,7 +58,10 @@ const SETTINGS_COLUMNS = `
  * `$5` the sound switch, `$6` the Blast mode confirmation (each null:
  * unchanged; so a sound choice, once made, is never reset to "no choice").
  * `$7` says whether the hold's pay coin changes, to `$8` (null is
- * each sale's own coin). Going public
+ * each sale's own coin). `$9` is the shell's look and layout as JSON, `$10`
+ * the trade presets' two rows as JSON (each null: unchanged); a shell change
+ * carries only the preferences that moved, and the rest keep their value.
+ * Going public
  * starts sharing at the server's time when private or not yet sharing; on a
  * public account `sharing_since` never moves, so earlier public actions stay
  * named.
@@ -61,7 +81,15 @@ const UPDATE_SETTINGS = `
     explorer = COALESCE($4::text, a.explorer),
     sound = COALESCE($5::boolean, a.sound),
     blast_mode_confirm_actions = COALESCE($6::boolean, a.blast_mode_confirm_actions),
-    commit_too_coin_type = CASE WHEN $7::boolean THEN $8::text ELSE a.commit_too_coin_type END
+    commit_too_coin_type = CASE WHEN $7::boolean THEN $8::text ELSE a.commit_too_coin_type END,
+    shell_theme = COALESCE($9::jsonb ->> 'theme', a.shell_theme),
+    shell_rail_mini = COALESCE(($9::jsonb -> 'rail_mini')::boolean, a.shell_rail_mini),
+    shell_aside_collapsed = COALESCE(($9::jsonb -> 'aside_collapsed')::boolean, a.shell_aside_collapsed),
+    shell_amounts_hidden = COALESCE(($9::jsonb -> 'amounts_hidden')::boolean, a.shell_amounts_hidden),
+    shell_hide_small_balances = COALESCE(($9::jsonb -> 'hide_small_balances')::boolean, a.shell_hide_small_balances),
+    shell_recap_pinned = COALESCE(($9::jsonb -> 'recap_pinned')::boolean, a.shell_recap_pinned),
+    trade_presets_buy = CASE WHEN $10::jsonb IS NULL THEN a.trade_presets_buy ELSE ARRAY(SELECT jsonb_array_elements_text($10::jsonb -> 'buy')) END,
+    trade_presets_sell = CASE WHEN $10::jsonb IS NULL THEN a.trade_presets_sell ELSE ARRAY(SELECT jsonb_array_elements_text($10::jsonb -> 'sell')) END
   WHERE a.account_id = $1
   RETURNING ${SETTINGS_COLUMNS}`;
 
@@ -76,6 +104,15 @@ function settingsOf(row: SettingsRow, notifications: NotificationPreferences): S
     explorer: row.explorer,
     sound: row.sound === null ? null : row.sound === true,
     blast_mode_confirm_actions: row.blast_mode_confirm_actions === true,
+    shell: {
+      theme: row.shell_theme,
+      rail_mini: row.shell_rail_mini === true,
+      aside_collapsed: row.shell_aside_collapsed === true,
+      amounts_hidden: row.shell_amounts_hidden === true,
+      hide_small_balances: row.shell_hide_small_balances === true,
+      recap_pinned: row.shell_recap_pinned === true,
+    },
+    trade_presets: { buy: row.trade_presets_buy, sell: row.trade_presets_sell },
     notifications,
   };
 }
@@ -132,6 +169,8 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
       async (context) => {
         const body = await readSocialJsonWithSchema(context.request, socialSettingsRequestSchema);
         const notifications = body.notifications ?? null;
+        // An empty shell object changes nothing; `COALESCE` over its keys keeps every unnamed preference.
+        const shell = body.shell && Object.keys(body.shell).length > 0 ? body.shell : null;
         const accountId = context.account!.account_id;
         const changesAccount =
           body.private !== undefined ||
@@ -139,7 +178,9 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.commit_too_coin_type !== undefined ||
           body.explorer !== undefined ||
           body.sound !== undefined ||
-          body.blast_mode_confirm_actions !== undefined;
+          body.blast_mode_confirm_actions !== undefined ||
+          shell !== null ||
+          body.trade_presets !== undefined;
 
         const settings = await timed("social.settings", () =>
           context.transaction(
@@ -155,6 +196,8 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
                   body.blast_mode_confirm_actions ?? null,
                   body.commit_too_coin_type !== undefined,
                   body.commit_too_coin_type ?? null,
+                  shell ? JSON.stringify(shell) : null,
+                  body.trade_presets ? JSON.stringify(body.trade_presets) : null,
                 ]);
                 row = result.rows[0];
               } else {
@@ -176,6 +219,8 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.explorer !== undefined && "explorer",
           body.sound !== undefined && "sound",
           body.blast_mode_confirm_actions !== undefined && "blast_mode_confirm_actions",
+          shell && "shell",
+          body.trade_presets !== undefined && "trade_presets",
           notifications && "notifications",
         ].filter(Boolean).join(",") || "none" });
         return context.json(settings);

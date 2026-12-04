@@ -100,6 +100,8 @@ export function useCurvePayment(
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
+    // Dollars per unit of the coin this buy pays with: what turns a $50 preset into an amount.
+    payPrice: buy ? selected?.price ?? null : null,
     payBalance: payingByRoute ? payBalance : undefined,
   };
 }

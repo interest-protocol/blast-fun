@@ -1,5 +1,5 @@
 import { sellPresetAtoms, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
-import { amtExact } from "@blast/core/web/exact-amount.ts";
+import { amtExact, divideExact, exactDecimal, exactNumber } from "@blast/core/web/exact-amount.ts";
 import { parseFormattedAtomic } from "./amount.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
@@ -21,3 +21,17 @@ export function tradePresetAmount(preset: SellPreset, balance: bigint, decimals:
   return atomsGrouped(sellPresetAtoms(preset, coin), decimals);
 }
 
+
+/**
+ * The pay coin's amount worth `usd` at `price` dollars per coin, floored to
+ * its atoms and grouped for the field — what an account's buy preset ($50)
+ * fills in when the reader pays with SUI, USDC or anything else. Null when the
+ * coin has no fresh price, where the percent buttons stand in instead.
+ */
+export function buyPresetAmount(usd: string, price: number | null, decimals: number): string | null {
+  const dollars = exactDecimal(usd);
+  const rate = price === null ? null : exactNumber(price);
+  if (!dollars || !rate || rate.n <= 0n) return null;
+  const amount = divideExact(dollars, rate, decimals);
+  return amount === null ? null : atomsGrouped(amount.n, decimals);
+}

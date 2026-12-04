@@ -4,7 +4,7 @@ import test from "node:test";
 import { qty } from "@blast/core/lib/format.ts";
 
 import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
+  DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_SHELL_PREFERENCES, DEFAULT_TRADE_PRESETS,
   NOTIFICATION_PREFERENCE_KEYS,
   type SocialSettingsResponse,
 } from "@blast/core/modules/social/contracts/settings.ts";
@@ -25,7 +25,7 @@ import {
 const SETTINGS: SocialSettingsResponse = {
   privacy: "public",
   sharing_since_ms: 1,
-  commit_too_coin_type: null, blast_mode_confirm_actions: false,
+  commit_too_coin_type: null, blast_mode_confirm_actions: false, shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS,
   public_portfolio: false,
   explorer: "suiscan",
   sound: true,
@@ -86,6 +86,26 @@ test("UI-07: patches merge (switches merge too), apply over the stored settings,
   assert.equal(isEmptyPatch({ notifications: {} }), true);
   assert.equal(isEmptyPatch({ notifications: { funded: false } }), false);
   assert.equal(isEmptyPatch({ private: false }), false);
+});
+
+/** 0175: a shell change merges field by field, like the notification switches. */
+test("0175: shell changes and amount presets merge and apply over the account's own", () => {
+  const presets = { buy: ["10", "20", "30", "max"], sell: ["10", "20", "30", "max"] } as const;
+  const merged = mergePatches(
+    { shell: { theme: "dark", rail_mini: true } },
+    { shell: { rail_mini: false, recap_pinned: true }, trade_presets: presets },
+  );
+  assert.deepEqual(merged, {
+    shell: { theme: "dark", rail_mini: false, recap_pinned: true },
+    trade_presets: presets,
+  });
+  const shown = applyPatch(SETTINGS, merged);
+  assert.deepEqual(shown.shell, { ...DEFAULT_SHELL_PREFERENCES, theme: "dark", recap_pinned: true });
+  assert.deepEqual(shown.trade_presets, presets);
+  assert.deepEqual(applyPatch(SETTINGS, {}).shell, DEFAULT_SHELL_PREFERENCES);
+  assert.equal(isEmptyPatch({ shell: {} }), true);
+  assert.equal(isEmptyPatch({ shell: { theme: "light" } }), false);
+  assert.equal(isEmptyPatch({ trade_presets: presets }), false);
 });
 
 test("UI-07: the coin amounts the wallet card's rows use: qty", () => {

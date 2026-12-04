@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { DEFAULT_TRADE_PRESETS, TRADE_PRESET_MAX_CHARS, TRADE_PRESET_SLOTS, tradePresetError, validateTradePresets, type TradePresets } from "./trade-presets";
-import { saveTradePresets } from "./use-trade-presets";
+import { useSaveTradePresets } from "./use-trade-presets";
 import { WorkspaceUndo } from "../WorkspaceUndo";
 import styles from "./TradePresetEditor.module.css";
 import workspaceStyles from "../WorkspaceHost.module.css";
@@ -15,6 +15,7 @@ type Draft = Readonly<{ presets: TradePresets; slippage: number }>;
 type Discarded = Draft & Readonly<{ host: Element }>;
 
 export function TradePresetEditor({ presets, disabled, settings }: Readonly<{ presets: TradePresets; disabled: boolean; settings?: Readonly<{ slippage_bps: number; onSave: (bps: number) => void }> }>) {
+  const savePresets = useSaveTradePresets();
   const [slippage, setSlippage] = useState(settings?.slippage_bps ?? 50);
   const [draft, setDraft] = useState<TradePresets>(presets);
   const [open, setOpen] = useState(false);
@@ -47,7 +48,7 @@ export function TradePresetEditor({ presets, disabled, settings }: Readonly<{ pr
     <Sheet className={`${workspaceStyles.tradeSheet} ${styles.editor}`} open={open} labelledBy={heading} onRequestClose={dismiss} onClosed={() => (undoButton.current ?? trigger.current)?.focus({ preventScroll: true })} hasCta>
       <SheetClose onClick={dismiss} />
       <SheetHeading id={heading} title={settings ? "Trade settings" : "Amount presets"} />
-      <form onSubmit={event => { event.preventDefault(); if (!valid || disabled) return; if (saveTradePresets(draft)) { settings?.onSave(slippage); setDiscarded(null); setOpen(false); } else setError("Couldn’t save presets in this browser. Please try again."); }}>
+      <form onSubmit={event => { event.preventDefault(); if (!valid || disabled) return; if (savePresets(draft)) { settings?.onSave(slippage); setDiscarded(null); setOpen(false); } else setError("Couldn’t save presets in this browser. Please try again."); }}>
         {settings && <TradeSlippageField value={slippage} disabled={disabled} onChange={setSlippage} />}
         <div className={styles.fields}>
           {(["buy", "sell"] as const).map(side => <fieldset key={side} className={styles.group}>

@@ -3,7 +3,7 @@ import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { DEFAULT_NOTIFICATION_PREFERENCES, type SocialSettingsResponse } from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_SHELL_PREFERENCES, DEFAULT_TRADE_PRESETS, type SocialSettingsResponse } from "@blast/core/modules/social/contracts/settings.ts";
 
 import { LinkWalletSheet } from "./LinkWalletSheet";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
@@ -19,6 +19,7 @@ const SETTINGS: SocialSettingsResponse = {
   explorer: "suiscan",
   sound: true,
   blast_mode_confirm_actions: false,
+  shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS,
   notifications: { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false },
 };
 const WALLETS = [

@@ -71,6 +71,107 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = Object.
   call_moves: true,
 });
 
+/**
+ * The shell's own look and layout (`blast-ui/prefs.ts`), account-owned since
+ * 0175 so it follows the reader to their phone. The device keeps a copy as
+ * its pre-paint cache (`SHELL_PREFS_BOOT_SCRIPT`), written from the account
+ * on sync; a visitor's copy stays on the device. `rail_mini`,
+ * `aside_collapsed` and `recap_pinned` describe a wide window's columns: a
+ * phone stores them untouched and applies none of them.
+ */
+export const SHELL_THEMES = ["system", "light", "dark"] as const;
+export type ShellTheme = (typeof SHELL_THEMES)[number];
+
+export const shellPreferencesSchema = z.strictObject({
+  theme: z.enum(SHELL_THEMES),
+  /** The left rail at its narrow width. */
+  rail_mini: z.boolean(),
+  /** Home's right column folded. */
+  aside_collapsed: z.boolean(),
+  /** The privacy eye: balances read as dots. */
+  amounts_hidden: z.boolean(),
+  /** Leave holdings under one whole coin out of lists, without changing totals. */
+  hide_small_balances: z.boolean(),
+  /** Home's recap pinned above the feed. */
+  recap_pinned: z.boolean(),
+});
+
+export type ShellPreferences = Readonly<z.infer<typeof shellPreferencesSchema>>;
+export type ShellPreferenceName = keyof ShellPreferences;
+
+/** What an account has until it changes one (the design's defaults in `prefs.ts`). */
+export const DEFAULT_SHELL_PREFERENCES: ShellPreferences = Object.freeze({
+  theme: "system",
+  rail_mini: false,
+  aside_collapsed: false,
+  amounts_hidden: false,
+  hide_small_balances: true,
+  recap_pinned: false,
+});
+
+const shellChangesSchema = shellPreferencesSchema.partial();
+
+/**
+ * The four amount buttons of each trade side, account-owned since 0175: a buy
+ * is a USD amount, a sell a percent of the holding, and `max` on either side
+ * is everything. They fill the buy and sell presets in Blast mode and the
+ * amount buttons of every Buy sheet, so the amounts a reader set on a desktop
+ * are the ones their phone offers.
+ */
+export const TRADE_PRESET_SIDES = ["buy", "sell"] as const;
+export type TradePresetSide = (typeof TRADE_PRESET_SIDES)[number];
+export const TRADE_PRESET_SLOT_COUNT = 4;
+/** The longest preset the rules accept: nine whole digits, a point and two decimals. */
+export const TRADE_PRESET_MAX_CHARS = 12;
+
+/**
+ * Why one preset is refused, or null when it is valid. The rule, not its
+ * words: the browser turns a code into the line under its field, and the
+ * `PUT` refuses the same values the editor does.
+ */
+export const TRADE_PRESET_PROBLEMS = ["empty", "not-a-number", "too-many-decimals", "too-large", "not-above-zero", "above-100"] as const;
+export type TradePresetProblem = (typeof TRADE_PRESET_PROBLEMS)[number];
+
+export function tradePresetProblem(side: TradePresetSide, value: string): TradePresetProblem | null {
+  if (value === "max") return null;
+  if (value === "") return "empty";
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return "not-a-number";
+  if (/\.\d{3,}$/.test(value)) return "too-many-decimals";
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)) return "too-large";
+  if (Number(value) <= 0) return "not-above-zero";
+  if (side === "sell" && Number(value) > 100) return "above-100";
+  return null;
+}
+
+/**
+ * The same rules as one pattern, so the generated JSON Schema refuses what
+ * `tradePresetProblem` refuses (a refinement does not travel into a schema):
+ * `max`, or an amount above zero with at most two decimals — nine whole
+ * digits to buy with, a hundred at most to sell.
+ */
+export const TRADE_PRESET_PATTERNS: Readonly<Record<TradePresetSide, RegExp>> = {
+  buy: /^(?:max|(?=\d*[1-9]|\d*\.\d*[1-9])\d{1,9}(?:\.\d{1,2})?)$/,
+  sell: /^(?:max|100(?:\.0{1,2})?|(?=\d*[1-9]|\d*\.\d*[1-9])\d{1,2}(?:\.\d{1,2})?)$/,
+};
+
+const presetRow = (side: TradePresetSide) =>
+  z
+    .array(z.string().max(TRADE_PRESET_MAX_CHARS).regex(TRADE_PRESET_PATTERNS[side]))
+    .length(TRADE_PRESET_SLOT_COUNT)
+    .refine((values) => values.every((value) => tradePresetProblem(side, value) === null), {
+      message: `Each ${side} preset is ${side === "buy" ? "a USD amount" : "a percent up to 100"} with at most two decimals, or max`,
+    })
+    .readonly();
+
+export const tradePresetsSchema = z.strictObject({ buy: presetRow("buy"), sell: presetRow("sell") });
+
+export type TradePresets = Readonly<z.infer<typeof tradePresetsSchema>>;
+
+/** `$50 / $100 / $500 / Max` to buy with, a quarter, half, three quarters or all of a holding to sell. */
+export const DEFAULT_TRADE_PRESETS: TradePresets = Object.freeze(
+  tradePresetsSchema.parse({ buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] }),
+);
+
 export const SOCIAL_SETTINGS_ROUTE = "PUT /api/social/me/settings";
 export const SOCIAL_SETTINGS_READ_ROUTE = "GET /api/social/me/settings";
 export const SOCIAL_SETTINGS_PATH = "/api/social/me/settings";
@@ -94,10 +195,12 @@ export const socialSettingsRequestSchema = z.strictObject({
   explorer: socialExplorerSchema.optional(),
   sound: z.boolean().optional(),
   blast_mode_confirm_actions: z.boolean().optional(),
+  shell: shellChangesSchema.optional(),
+  trade_presets: tradePresetsSchema.optional(),
   notifications: notificationChangesSchema.optional(),
 }).meta({
   title: "Social settings update",
-  description: "PUT /api/social/me/settings body. Closed; send only the fields that changed. commit_too_coin_type null means each sale's own quote coin; private or public_portfolio before onboarding is 409 onboarding_required; sound is a choice, so only a boolean (never null) is accepted.",
+  description: "PUT /api/social/me/settings body. Closed; send only the fields that changed. commit_too_coin_type null means each sale's own quote coin; private or public_portfolio before onboarding is 409 onboarding_required; sound is a choice, so only a boolean (never null) is accepted; shell takes any of the shell preferences, and trade_presets takes all four amounts of both sides at once.",
 });
 
 export type SocialSettingsRequest = Readonly<z.infer<typeof socialSettingsRequestSchema>>;
@@ -113,10 +216,12 @@ export const socialSettingsResponseSchema = z.strictObject({
   explorer: socialExplorerSchema,
   sound: z.xor([z.null(), z.boolean()]),
   blast_mode_confirm_actions: z.boolean(),
+  shell: shellPreferencesSchema,
+  trade_presets: tradePresetsSchema,
   notifications: notificationPreferencesSchema,
 }).meta({
   title: "Social settings of the caller",
-  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the seven notification switches).",
+  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout, the trade preset amounts, the eight notification switches).",
 });
 
 export type SocialSettingsResponse = Readonly<z.infer<typeof socialSettingsResponseSchema>>;

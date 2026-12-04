@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { DEFAULT_NOTIFICATION_PREFERENCES, type SocialSettingsResponse } from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_SHELL_PREFERENCES, DEFAULT_TRADE_PRESETS, type SocialSettingsResponse } from "@blast/core/modules/social/contracts/settings.ts";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
@@ -12,7 +12,7 @@ const { createRoot } = await import("react-dom/client");
 const { useSettingsSaver } = await import("./use-settings-saver.ts");
 
 const SETTINGS: SocialSettingsResponse = {
-  privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false,
+  privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false, shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS,
   explorer: "suiscan", sound: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES,
 };
 

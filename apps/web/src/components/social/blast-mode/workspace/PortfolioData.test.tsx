@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  DEFAULT_SHELL_PREFERENCES,
+  DEFAULT_TRADE_PRESETS,
+} from "@blast/core/modules/social/contracts/settings.ts";
 import { FeedOverlaysProvider } from "../../feed-ui/shell-bridge.tsx";
 import type { TradeKit, TradeSendInput } from "../../trade/trade-kit.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
@@ -288,7 +292,7 @@ test("Portfolio Sell reaches the existing renderer and a valid explicit final sa
   };
   assert.ok(wallet.address);
   const reply = walletReads(walletCoinViews(wallet), wallet.address).wrap(async input => {
-    if (String(input).endsWith("/settings")) return Response.json({ privacy: "private", sharing_since_ms: null, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false, explorer: "suiscan", sound: true, notifications: DEFAULT_NOTIFICATION_PREFERENCES });
+    if (String(input).endsWith("/settings")) return Response.json({ privacy: "private", sharing_since_ms: null, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false, explorer: "suiscan", sound: true, shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS, notifications: DEFAULT_NOTIFICATION_PREFERENCES });
     return portfolioReply(input);
   });
   const page = await mounted(actor("A"), reply, false, kit);

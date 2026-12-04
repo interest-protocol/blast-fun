@@ -2,7 +2,9 @@ import type { SocialAccountWallet, SocialWalletKind } from "@blast/core/web/cont
 import {
   NOTIFICATION_PREFERENCE_KEYS,
   type NotificationPreferenceKey,
+  type ShellPreferences,
   type SocialSettingsResponse,
+  type TradePresets,
 } from "@blast/core/web/contracts/settings.ts";
 
 import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/blast-ui/nav.ts";
@@ -104,13 +106,18 @@ export type SettingsPatch = Readonly<{
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
   blast_mode_confirm_actions?: boolean;
+  /** Any of the shell's own preferences; the ones left out keep their value. */
+  shell?: Partial<ShellPreferences>;
+  /** Both rows of amount presets, which the editor always saves together. */
+  trade_presets?: TradePresets;
   notifications?: Partial<Record<NotificationPreferenceKey, boolean>>;
 }>;
 
-/** Two patches as one: later values win, notification switches merge. */
+/** Two patches as one: later values win, notification switches and shell preferences merge. */
 export function mergePatches(first: SettingsPatch, second: SettingsPatch): SettingsPatch {
   const notifications = first.notifications || second.notifications ? { ...first.notifications, ...second.notifications } : undefined;
-  return { ...first, ...second, ...(notifications ? { notifications } : {}) };
+  const shell = first.shell || second.shell ? { ...first.shell, ...second.shell } : undefined;
+  return { ...first, ...second, ...(notifications ? { notifications } : {}), ...(shell ? { shell } : {}) };
 }
 
 /** `settings` with `patch` applied, as the page shows it before the server answers. */
@@ -123,6 +130,8 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),
     ...(patch.blast_mode_confirm_actions === undefined ? {} : { blast_mode_confirm_actions: patch.blast_mode_confirm_actions }),
+    ...(patch.trade_presets === undefined ? {} : { trade_presets: patch.trade_presets }),
+    shell: { ...settings.shell, ...patch.shell },
     notifications: { ...settings.notifications, ...patch.notifications },
   };
 }
@@ -130,7 +139,7 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
 /** Whether a patch changes nothing. */
 export function isEmptyPatch(patch: SettingsPatch): boolean {
   return Object.entries(patch).every(([key, value]) =>
-    value === undefined || (key === "notifications" && Object.keys(value as object).length === 0));
+    value === undefined || ((key === "notifications" || key === "shell") && Object.keys(value as object).length === 0));
 }
 
 

@@ -10,7 +10,7 @@ import type { ActionState, FreshReview } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { LaunchpadSignerProvider } from "../transaction/LaunchpadSignerProvider";
 import { TradeRail, type KnownCoin } from "./TradeRail";
-import { tradePresetAmount } from "./trade-display.ts";
+import { buyPresetAmount, tradePresetAmount } from "./trade-display.ts";
 import type { CurveTradeInput } from "./curve-adapter";
 
 const input: CurveTradeInput = { launchId: "0x1", direction: "buy", amount: "10", slippageBps: 100n };
@@ -173,6 +173,16 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
   assert.equal(tradePresetAmount("25", 412380000000n, 9), "103.095");
   assert.equal(tradePresetAmount("max", 123456789123456789n, 9), "123,456,789.123456789");
   assert.equal(tradePresetAmount("50", 2n, 9), "0.000000001");
+});
+
+/** 0175: a buy preset is dollars, turned into the payment coin at its price. */
+test("buy presets become an exact amount of the payment coin, and nothing without a price", () => {
+  assert.equal(buyPresetAmount("50", 2, 9), "25");
+  assert.equal(buyPresetAmount("100", 3, 9), "33.333333333");
+  assert.equal(buyPresetAmount("0.5", 1.25, 6), "0.4");
+  assert.equal(buyPresetAmount("50", null, 9), null, "no price, no amount");
+  assert.equal(buyPresetAmount("50", 0, 9), null);
+  assert.equal(buyPresetAmount("max", 2, 9), null, "Max is not a dollar amount");
 });
 
 test("both fields show their coin as a mark beside its ticker, on Buy and on Sell", () => {

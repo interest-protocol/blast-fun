@@ -1,10 +1,14 @@
+import type { ShellPreferenceName } from "@blast/core/web/contracts/settings.ts";
+
 import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colors.generated.ts";
 
 /**
- * The shell's per-device preferences (canonical UI §1, tokens.md §1): the
+ * The shell's preferences (canonical UI §1, tokens.md §1): the
  * theme, the collapsed rail, the collapsed right column, the hidden
- * amounts and the pinned recap. They live in `localStorage` under the prototype's keys, as JSON,
- * and never reach the server. The page root (`[data-blast-ui]`) carries them
+ * amounts and the pinned recap. A signed-in account owns them (0175, the
+ * settings contract's `shell`), so they follow the reader to their phone; this
+ * device keeps a copy in `localStorage` under the prototype's keys, as JSON,
+ * which is the pre-paint cache and a visitor's only store. The page root (`[data-blast-ui]`) carries them
  * as data attributes, which the CSS reads; `SHELL_PREFS_BOOT_SCRIPT` sets
  * those attributes before the first paint, so a stored dark theme or a
  * collapsed rail never flashes the default first.
@@ -39,6 +43,23 @@ export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   hideSmallBalances: "blast.hideSmallBalances",
   recapPinned: "blast.recapPin",
 };
+
+/** The account field each preference is stored in (`shell` in the settings contract). */
+export const SHELL_PREF_FIELDS: Readonly<Record<ShellPrefName, ShellPreferenceName>> = {
+  theme: "theme",
+  railMini: "rail_mini",
+  asideCollapsed: "aside_collapsed",
+  amountsHidden: "amounts_hidden",
+  hideSmallBalances: "hide_small_balances",
+  recapPinned: "recap_pinned",
+};
+
+/**
+ * The preferences a wide window's columns are about: a phone applies none of
+ * them, so a desktop's folded rail changes nothing there, and its own
+ * (nonexistent) layout never writes over the account's.
+ */
+export const SHELL_LAYOUT_PREFS: readonly ShellPrefName[] = ["railMini", "asideCollapsed", "recapPinned"];
 
 /** Below this viewport width a first visit starts with the rail collapsed. */
 export const RAIL_MINI_BELOW_PX = 1400;
