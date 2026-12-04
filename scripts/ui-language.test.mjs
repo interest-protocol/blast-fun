@@ -5,14 +5,14 @@ import { copyFiles, isCopy, jsxText, namesPlumbing, violations, WORD } from './e
 
 // What the ledger holds today, and why each kind is allowed to stay:
 //   - the privacy and terms pages, which name third-party indexers as infrastructure;
-//   - reason codes and query keys ("indexer-lag", "indexed-pool-trades"), which are
-//     identifiers on the wire, not words on a screen;
-//   - cache keys and API paths built from a cursor;
 //   - thrown invariants in the chart and stream models, which a trader never sees;
 //   - vesting checkpoints, which are a product concept and the user's own word.
+// Reason codes and query keys ("indexer-lag", "indexed-pool-trades") used to be ledgered
+// too. They are not copy, so the lint now tells them apart by shape instead — an
+// identifier has no spaces in it — and twelve entries left the ledger with no copy change.
 // It only shrinks, and CEILING is what makes that true rather than merely stated: without
 // a cap, an entry silenced a new violation exactly as easily as it recorded an old one.
-const CEILING = 26;
+const CEILING = 14;
 
 test('no screen names a checkpoint, cursor, indexer, watermark, backfill or replay', () => {
   const unledgered = violations().filter((hit) => !ledger.includes(hit));
@@ -91,6 +91,22 @@ test('it catches the shapes copy actually takes', () => {
     // statement punctuation is a sentence, whatever word it starts with.
     '<p>default fees apply while indexing catches up with the chain</p>',
     '<p>as soon as indexing catches up your balance will be right</p>',
+    // Short runs after an expression. "Under three words" used to be enough on its own to
+    // call a run code, and then any non-letter opening exempted it — so every label this
+    // app writes after a value was invisible, which is about half the short runs in the
+    // tree. A bullet, a bracket, a percent sign and a digit all open a label.
+    '<span>{venue} (indexed)</span>',
+    '<span> · Indexed</span>',
+    '<span>{label} · Replay</span>',
+    '<span>{pct}% indexed</span>',
+    '<p>{count} (indexed by {source})</p>',
+    '<td>new checkpoint</td>',
+    '<small>in replay</small>',
+    // A group opening is not a statement: six words inside parentheses is a sentence.
+    '<small>(as of the last checkpoint we saw {n})</small>',
+    // Capitals are words. The count only matched a lower-case tail, so a shouted label
+    // counted as no words at all and never reached the copy bar.
+    'const t = "INDEXER LAG";',
   ];
   for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
 });
@@ -138,6 +154,17 @@ test('it leaves code, paths and loop counters alone', () => {
     'const path = "trades?cursor=abc&limit=20";',
     // A plumbing word inside an interpolation is a variable name, not words on a screen.
     'const key = `m:${frame.cursor}`;',
+    // An identifier, not a sentence: one token, no spaces. The count used to split on the
+    // hyphen and read two words, which put ten reason codes and query keys in the ledger.
+    "const r = { reason: 'indexer-lag' };",
+    'const k = { queryKey: "indexed-pool-trades" };',
+    'const d = { "data-cursor-mounting": true };',
+    // A ternary arm, which ends where the code continues. It was ledgered as copy.
+    'setShown((c) => (c.figures.checkpoint > figures.checkpoint ? current : next));',
+    // A condition, whose run opens with a keyword and a parenthesis.
+    'if (frame.checkpoint > seen) { apply(frame); }',
+    // A type annotation inside a group: a statement's punctuation, so the group is code.
+    'function read(value: T, checkpoint: number | undefined): T { return value; }',
     // The parameter and type lists that a JSX run reads the middle of. Each starts with
     // a comma or an unclosed parenthesis and annotates a name, which is why the opening
     // is trusted here and not in a sentence.

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { baseRef, ledgerAt, ledgerGrowth, ledgerOnDisk, lists } from './eslint/ledger-growth.mjs';
+import {
+  baseRef, ledgerAt, ledgerGrowth, ledgerOnDisk, lists, renames,
+} from './eslint/ledger-growth.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,6 +65,51 @@ test('ledgerGrowth names every new allowance and ignores every removal', () => {
   assert.deepEqual(lists({ allowed: ['a'], why: 'text' }), { allowed: ['a'] });
 });
 
+test('a moved file keeps its allowance, and a reworded entry is not a new one', () => {
+  // A rename. Every ledgered path is in the entry text, so without the map a `git mv`
+  // failed a required check and the only way through was deleting an entry.
+  const moved = (entry) => entry.replace('old/a.ts', 'new/a.ts');
+  assert.deepEqual(ledgerGrowth(['old/a.ts:Checkpoint'], ['new/a.ts:Checkpoint'], moved), []);
+  assert.deepEqual(ledgerGrowth(['old/a.ts:Checkpoint'], ['new/a.ts:Checkpoint']),
+    ['allowed: new/a.ts:Checkpoint'], 'without the map the same move reads as growth');
+
+  // Two pages named page.tsx. A path cut short at the first bracket made these one bucket,
+  // and the privacy and terms pages are exactly that shape.
+  assert.deepEqual(
+    ledgerGrowth(['app/privacy/page.tsx:the indexer is behind'],
+      ['app/terms/page.tsx:the indexer is behind']),
+    ['allowed: app/terms/page.tsx:the indexer is behind']);
+  // A route key with brackets and parentheses in it still moves as one path.
+  const movedRoute = (entry) => entry.replace('old/(g)/[id]/page.tsx', 'new/(g)/[id]/page.tsx');
+  assert.deepEqual(
+    ledgerGrowth({ 'old/(g)/[id]/page.tsx': 2 }, { 'new/(g)/[id]/page.tsx': 2 }, movedRoute), []);
+
+  // A `{ file: count }` ledger keeps the path as its key, so the list name moves too.
+  const movedKey = (entry) => entry.replace('old/a.tsx', 'new/a.tsx');
+  assert.deepEqual(ledgerGrowth({ 'old/a.tsx': 2 }, { 'new/a.tsx': 2 }, movedKey), []);
+  assert.deepEqual(ledgerGrowth({ 'old/a.tsx': 2 }, { 'new/a.tsx': 3 }, movedKey),
+    ['new/a.tsx: -> 3'], 'a move does not also raise the count');
+
+  // A reword in place: the privacy page's paragraphs are the entry text itself.
+  assert.deepEqual(ledgerGrowth(['a.ts:indexers may be public'], ['a.ts:indexers can be public']),
+    []);
+  // Two sentences in for one out is growth, and the extra one is named.
+  assert.deepEqual(ledgerGrowth(['a.ts:the indexer is behind'],
+    ['a.ts:the indexer is catching up', 'a.ts:trades are replayed later']),
+  ['allowed: a.ts:trades are replayed later']);
+  // A different file gets no leniency from this one's removal.
+  assert.deepEqual(ledgerGrowth(['a.ts:the indexer is behind'], ['b.ts:the indexer is behind']),
+    ['allowed: b.ts:the indexer is behind']);
+  // The leniency reaches prose only. A pinned name is one token, and swapping which id a
+  // file may hard-code is exactly what that ledger exists to catch.
+  assert.deepEqual(ledgerGrowth({ pins: ['a.ts JOEY'] }, { pins: ['a.ts KARES'] }),
+    ['pins: a.ts KARES'], 'a swapped name is growth');
+  assert.deepEqual(ledgerGrowth(['f.ts:10 NAME'], ['f.ts:42 OTHER']),
+    ['allowed: f.ts:42 OTHER'], 'nor is a reason code prose');
+  // Nor does a bare name, which has no file to be reworded in.
+  assert.deepEqual(ledgerGrowth(['SUI'], ['JOEY']), ['allowed: JOEY'], 'a swap is still growth');
+});
+
 test('the base is the branch we merge into, not this branch\u2019s own last commit', () => {
   // `HEAD^1` is the base only on a merge commit GitHub built. After a local
   // `git merge origin/main` the parents are the other way round, and taking `HEAD^1` from
@@ -99,7 +146,7 @@ for (const { path, fix } of LEDGERS) {
     assert.ok(now, `${base} has ${path} and this tree does not. A ledger cannot be renamed,
 `
       + 'deleted or left unparseable to escape this check: delete its entries instead.');
-    const grew = ledgerGrowth(before, now);
+    const grew = ledgerGrowth(before, now, renames(ROOT, base));
     assert.deepEqual(grew, [],
       `this branch adds an allowance to ${path}. An entry may record an old violation; it\n`
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);

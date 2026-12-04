@@ -44,16 +44,68 @@ export function lists(ledger) {
 // it is edited, and comparing with the number would read that as a new entry.
 const withoutLine = (entry) => entry.replace(/:\d+ /, ' ');
 
+// The source file an entry belongs to. Entries are written four ways across these ledgers
+// — "<file>:<copy>", "<file> <name>", "<name> -> <file>", and a bare name — so this looks
+// for the path rather than a position. A bare name has no file, and gets no leniency below.
+// "Not a space and not a colon" rather than a word-character class: a route path holds
+// brackets and parentheses (`app/(mission-control)/card/[id]/page.tsx`), and a class that
+// stopped at them truncated the path to `page.tsx` — which the privacy and terms pages
+// would then have shared as one bucket below.
+const fileOf = (entry) => entry.match(/[^\s:]*\.(?:tsx?|mjs|jsx|css|md)\b/)?.[0] ?? null;
+
+// What an entry says beyond its path, when that is a sentence: two or more words. A pinned
+// NAME is one token, and so is a reason code, so neither is ever read as prose. That line
+// is what keeps the leniency below to copy: swapping which id a file may hard-code, or
+// which control it may hand-roll, is the very thing those ledgers exist to catch.
+const prose = (entry) => {
+  const file = fileOf(entry);
+  const rest = (file ? entry.replace(file, '') : entry).replace(/^[:\s]+/, '');
+  const words = rest.split(/\s+/).filter((word) => /[A-Za-z]{2,}/.test(word));
+  return words.length > 1 ? rest : null;
+};
+
 /**
  * Every allowance a ledger gained, as "<list>: <entry>". Empty means it only shrank or
  * stayed the same, which is the property every "only shrinks" test name claims.
+ *
+ * `rename` rewrites a path in a base entry to where that file now is, so moving a file
+ * carries its allowance with it. Without it a plain `git mv` of any ledgered file — about
+ * a hundred and seventy of them — failed a required check with no way through but deleting
+ * an entry the move did not fix.
+ *
+ * A SENTENCE whose wording changed while its file did not is a reword, not a new
+ * allowance, so it is matched against a sentence that left the same file in the same list.
+ * This is what makes editing a ledgered sentence possible: the privacy page's paragraphs
+ * ARE the entry text, so every wording change read as growth. It cannot hide a new
+ * violation, because an unmatched entry is only forgiven against one that disappeared —
+ * the file's count never rises — and it reaches prose only, never a pinned name.
  */
-export function ledgerGrowth(before, after) {
-  const was = lists(before);
+export function ledgerGrowth(before, after, rename = (entry) => entry) {
+  // The list NAME is renamed too: a `{ file: count }` ledger keeps the path as its key, so
+  // mapping only the entry text left those ledgers reading a move as a whole new list.
+  const was = Object.fromEntries(
+    Object.entries(lists(before)).map(([name, entries]) => [rename(name), entries]));
   return Object.entries(lists(after)).flatMap(([name, entries]) => {
-    const had = new Set((was[name] ?? []).map(withoutLine));
-    return entries.filter((entry) => !had.has(withoutLine(entry)))
-      .map((entry) => `${name}: ${entry}`);
+    const had = (was[name] ?? []).map((entry) => withoutLine(rename(entry)));
+    // Paired with the entry as the ledger writes it, so a failure names what to delete.
+    const now = entries.map((entry) => [withoutLine(entry), entry]);
+    const kept = new Set(now.map(([entry]) => entry));
+    const have = new Set(had);
+    // How many entries each file gave up in this list.
+    const vacated = new Map();
+    for (const entry of had.filter((entry) => !kept.has(entry))) {
+      const file = fileOf(entry);
+      if (file && prose(entry)) vacated.set(file, (vacated.get(file) ?? 0) + 1);
+    }
+    const gained = now.filter(([entry]) => {
+      if (have.has(entry)) return false;
+      const file = fileOf(entry);
+      const free = file && prose(entry) ? vacated.get(file) ?? 0 : 0;
+      if (free === 0) return true;
+      vacated.set(file, free - 1);
+      return false;
+    });
+    return gained.map(([, written]) => `${name}: ${written}`);
   });
 }
 
@@ -75,7 +127,11 @@ export function ledgerGrowth(before, after) {
  * `merge_group.base_sha` is deliberately not used: for a later entry in a group it can sit
  * outside a depth-2 checkout, which is the same trap as `pull_request.base.sha`.
  *
- * Locally, `origin/main` stands in, and it is tried BEFORE any parent. `HEAD^1` only means
+ * Locally the merge base with `origin/main` stands in, and it is tried BEFORE any parent.
+ * The merge base, not `origin/main` itself: a branch that has not caught up with main is
+ * compared against entries that landed after it started, and every one of them reads as an
+ * allowance this branch removed — or, the other way, main's own new entries read as growth
+ * here. `HEAD^1` only means
  * the base on a merge commit GitHub built: when you merge main into your own branch
  * yourself, `HEAD^1` is your branch and `HEAD^2` is main, the other way round. An earlier
  * version here took `HEAD^1` from the parent count alone, so after a local `git merge
@@ -97,8 +153,33 @@ export function baseRef(cwd) {
   const event = process.env.GITHUB_EVENT_NAME;
   if (event === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
   if (event === 'pull_request' && merged()) return 'HEAD^1';
-  if (resolves('origin/main')) return 'origin/main';
+  if (resolves('origin/main')) {
+    try { return run(['merge-base', 'origin/main', 'HEAD']); } catch { return 'origin/main'; }
+  }
   return merged() ? 'HEAD^1' : null;
+}
+
+/**
+ * A rewriter that maps a path in a base entry to where this branch has moved that file.
+ * `-M` is what finds the moves; without it a rename reads as a delete and an add.
+ */
+export function renames(cwd, base) {
+  let status = '';
+  try {
+    status = git(['diff', '-M', '--name-status', base, '--'],
+      { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return (entry) => entry; }
+  const moved = new Map();
+  for (const line of status.split('\n')) {
+    const [change, from, to] = line.split('\t');
+    if (change?.startsWith('R') && from && to) moved.set(from, to);
+  }
+  if (moved.size === 0) return (entry) => entry;
+  return (entry) => {
+    const file = fileOf(entry);
+    const to = file ? moved.get(file) : undefined;
+    return to ? entry.replace(file, to) : entry;
+  };
 }
 
 /** The ledger as it stands on `base`, or null when that ref does not carry one. */

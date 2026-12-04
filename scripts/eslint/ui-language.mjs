@@ -76,7 +76,7 @@ export const plainText = (text) =>
 // Shapes that are not copy wherever they appear: a path, an import, a CSS declaration, a
 // filename, a member path, a URL, a query string, a call.
 const NOT_COPY = [
-  /^[@./#]/, /^[a-z-]+:\s/, /\.(ts|tsx|css|svg|png|json|mjs)$/,
+  /^[@./#]/, /\.(ts|tsx|css|svg|png|json|mjs)$/,
   // A member expression two dots deep, optional chaining included. Copy does not write
   // `state.view.snapshot` or `part?.provenance?.timestampMs`, and allowing a semicolon
   // through let a ternary over one read as a sentence.
@@ -89,6 +89,10 @@ const NOT_COPY = [
   // A call: an identifier with a parenthesis against it. Parentheses alone are not
   // enough, because copy opens one after a space — "Holders (indexed)", "answer (why)".
   /\w\(/,
+  // A CSS declaration (`grid-column: span 2`). It is gated on length, because copy opens
+  // the same way — `note: indexing is behind the chain` was exempt as a declaration even
+  // on a copy prop — and a declaration is short where a sentence is not.
+  (text) => /^[a-z-]+:\s/.test(text) && letterWords(text) < 4,
 ];
 // Shapes that only tell us something when the text was NOT already a string. A quoted
 // literal and a copy prop are strings by construction, so these four say nothing about
@@ -101,11 +105,20 @@ const CODE_SHAPE = [
   // reason as CODE_START: unanchored, it exempted "Waiting for a new Sui checkpoint".
   /^new\s+[A-Z]/,
 ];
-// Weaker still: how the text starts. A keyword or a dash at the start is evidence of code
-// only where the text reads like code anyway — a type member list (`; checkpoint:
-// number`), the tail of an argument list (`, cursor: string`), a ternary. Three or more
-// words with no statement punctuation is a sentence, whatever word it opens with.
-const CODE_OPENING = [CODE_START, /^[^A-Za-z]/];
+// Text that opens where code was interrupted: the tail of an argument list, a type member
+// list, a ternary arm, a chain. This is NOT "does not start with a letter". A bullet, a
+// bracket, a percent sign or a digit opens a label, which is how this app writes a short
+// one — `· Indexed`, `(indexed)`, `{pct}% indexed`, `{count} (indexed by {source})` — and
+// treating every non-letter opening as code exempted 82 short runs, about half of them
+// real labels.
+const CODE_CONTINUATION = /^[,;:)\]}?|&.]/;
+// A run that OPENS a group is code only where it also carries a statement's punctuation:
+// `(read: T, checkpoint: number)` does; `(indexed)` and `(as of the last checkpoint we
+// saw {n})` do not.
+const OPENS_GROUP = /^[([{]/;
+// Text that ENDS where code continues: a ternary arm, an operator, an open group. The
+// space matters — `current :` is a ternary, `Indexed:` is a label.
+const CODE_CONTINUES = /\s[?:|&.]$|[,;([{=]$/;
 // Punctuation a statement, a type or an argument list carries and a sentence does not: a
 // semicolon, a ternary's spaced `?`, a bracket, an annotation (`cursor: string`), a union
 // (`number | undefined`), or a parenthesis that never closes, because copy balances its
@@ -113,7 +126,7 @@ const CODE_OPENING = [CODE_START, /^[^A-Za-z]/];
 // these appear in copy too — "Lost? Reconnect", "Note: indexing is behind the chain" —
 // which costs nothing, because this only ever decides whether to trust how a run STARTS,
 // and copy like that does not start with a keyword or a comma.
-const CODE_PUNCTUATION = /;|\s\?\s|[[\]]|&&|\|\||\+\+|\w:\s|\s\|\s|\([^)]*$/;
+const CODE_PUNCTUATION = /;|\s\?\s|[[\]]|&&|\|\||\+\+|\w:\s|\s\|\s/;
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
 // A label written as a single capitalised word: "Checkpoint", "Provenance", "Replay".
 // One-word literals are usually keys, so they are not copy by default — but a plumbing
@@ -143,7 +156,12 @@ export function copyFiles() {
     .filter((file) => !/\.test\.tsx?$|\/test\/|\/tests\/|fixture/.test(file));
 }
 
-const letterWords = (text) => (text.match(/[A-Za-z][a-z]+/g) ?? []).length;
+// Words, counted the way a reader sees them: whitespace-separated tokens with letters in
+// them. The old count was `[A-Za-z][a-z]+`, which broke on a hyphen and ignored capitals,
+// so `indexer-lag` counted as two words and was read as a sentence — eleven of the
+// ledgered entries are identifiers like that — while `"INDEXER LAG"` counted as none and
+// was exempt. An identifier has no spaces in it; a sentence does.
+const letterWords = (text) => text.split(/\s+/).filter((word) => /[A-Za-z]{2,}/.test(word)).length;
 
 /** Comments, removed, so prose in a comment is not read as copy. */
 export function withoutComments(text) {
@@ -189,13 +207,23 @@ export function copyOnLine(line) {
  */
 export function isCopy(text, kind) {
   const plain = plainText(text);
-  if (NOT_COPY.some((pattern) => pattern.test(plain))) return false;
+  if (NOT_COPY.some((rule) => (rule instanceof RegExp ? rule.test(plain) : rule(plain)))) {
+    return false;
+  }
   if (kind === 'jsx') {
     if (CODE_SHAPE.some((pattern) => pattern.test(plain))) return false;
-    const readsAsCode = CODE_PUNCTUATION.test(plain) || letterWords(plain) < 3;
-    if (readsAsCode && CODE_OPENING.some((pattern) => pattern.test(plain))) return false;
+    if (CODE_CONTINUATION.test(plain) || CODE_CONTINUES.test(plain)) return false;
+    const statement = CODE_PUNCTUATION.test(plain);
+    // A keyword opening is code where the run carries a statement's punctuation, or where
+    // it opens a call or a condition: `if (frame.checkpoint`. "Under three words" is not
+    // evidence on its own — `in replay` and `new checkpoint` are two words and both copy.
+    if (CODE_START.test(plain) && (statement || plain.includes('('))) return false;
+    if (OPENS_GROUP.test(plain) && statement) return false;
   }
-  return kind !== 'literal' || letterWords(plain) >= 2 || LABEL_WORD.test(plain);
+  // One word is copy only where it is written as copy: `Checkpoint`, not `indexer-lag`.
+  // That bar covers a prop value as well as a bare literal, because the same `reason` prop
+  // carries both a sentence a trader reads and a code only the wire ever sees.
+  return kind === 'jsx' || letterWords(plain) >= 2 || LABEL_WORD.test(plain);
 }
 
 /** Whether the words left once the interpolations are gone name our plumbing. */

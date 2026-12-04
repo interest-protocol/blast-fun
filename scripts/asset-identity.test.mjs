@@ -3,7 +3,13 @@ import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
 import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
-const allowed = { names: ledger.quoteAndProtocol, symbols: ledger.quoteSymbols };
+const allowed = {
+  names: ledger.quoteAndProtocol,
+  symbols: ledger.quoteSymbols,
+  // The files each exempt name was granted for. An exemption is scoped to them and to
+  // whoever imports the name, so an unpinned local cannot claim it.
+  declarations: ledger.quoteDeclarations,
+};
 
 // A ledger entry reads `path:line subject`. Matching on the line number too made the gate
 // fail whenever anything above the line moved, on pull requests that had nothing to do
@@ -56,6 +62,29 @@ test('it resolves constants, which is how this codebase writes an identity branc
   assert.ok(!importable.has('sdk'), 'an unexported local must not be importable');
   // `kares` itself IS exported, which is why the keeper's own branches stay in the ledger.
   assert.ok(importable.has('kares'));
+});
+
+test('every name in the tree that holds an asset id is accounted for', () => {
+  // The primary gate, and the one that does not depend on guessing how a value is
+  // wrapped. The rule is about HARD-CODING an id, and an id can only be hard-coded where
+  // a literal is written, so every such place is listed here with the file that writes
+  // it. A new one fails until someone adds it and says why — whatever wrapper it sits in,
+  // and whatever the code later does with it, including handing it to a call.
+  //
+  // Three rounds of review got past the branch detection by adding one more binding:
+  // first a property of a lower-case object, then an alias, then `Object.freeze([...])`.
+  // None of them could get past this, because none of them can invent an id.
+  const census = [...identityDeclarations()]
+    .flatMap(([name, files]) => files.map((file) => `${file} ${name}`)).sort();
+  const added = census.filter((entry) => !ledger.identityDeclarations.includes(entry));
+  assert.deepEqual(added, [],
+    'a new hard-coded asset id, address or coin type. Fix the shared path so it reaches\n'
+    + 'every asset from its existing data; if it is the venue\u2019s own quote or a protocol\n'
+    + 'address, add it to identityDeclarations with the reason in the commit:\n  '
+    + added.join('\n  '));
+  const gone = ledger.identityDeclarations.filter((entry) => !census.includes(entry));
+  assert.deepEqual(gone, [],
+    `removed already: take these out of identityDeclarations:\n  ${gone.join('\n  ')}`);
 });
 
 test('a branch must test the identity, not merely mention it', () => {
@@ -224,6 +253,7 @@ test('an exemption covers only the declarations it was granted for', () => {
 // a uniqueness refinement, and the coin types beside it are never compared at all. The
 // line is 900 characters long, which is the only reason the two met.
 const CEILING = {
+  identityDeclarations: 64,
   quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 11,
 };
 
@@ -233,8 +263,8 @@ test('every ledger entry still applies, and the lists only shrink', () => {
       `${key} has ${ledger[key].length} entries, over its ceiling of ${cap}. An exception is\n`
       + 'not a parking space: fix the shared path, or argue the ceiling up in review.');
   }
-  for (const key of ['quoteAndProtocol', 'quoteSymbols', 'quoteSchemas', 'assetRegistries',
-    'comparisons']) {
+  for (const key of ['identityDeclarations', 'quoteAndProtocol', 'quoteSymbols',
+    'quoteSchemas', 'assetRegistries', 'comparisons']) {
     assert.deepEqual(ledger[key], [...ledger[key]].sort(), `keep ${key} sorted`);
     assert.equal(new Set(ledger[key]).size, ledger[key].length, `no duplicates in ${key}`);
   }
@@ -244,7 +274,7 @@ test('every ledger entry still applies, and the lists only shrink', () => {
   }
   // An exemption that exempts nothing is dead text. Twelve of these names exempted no hit
   // at all, so the list read as a much bigger concession than it was.
-  const withoutNames = new Set(violations({ names: [], symbols: ledger.quoteSymbols })
+  const withoutNames = new Set(violations({ names: [], symbols: ledger.quoteSymbols, declarations: {} })
     .map((hit) => hit.replace(/^\S+\s/, '').replace(/ \(wrapped\)$/, '')));
   for (const name of ledger.quoteAndProtocol) {
     assert.ok(withoutNames.has(name) || withoutNames.has(`identity list ${name}`),

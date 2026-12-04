@@ -20,7 +20,11 @@
 // enum, where none of them is compared — reporting those needs the enclosing declaration,
 // and on this tree the rule finds 91 lines and nothing real, 76 of them from the joined
 // window alone; and a SINGLE identity handed to a call (`applyBoost(JOEY_TYPE)`) rather
-// than compared. The second one was measured rather than argued: counting a call argument as
+// than compared, which reports 39 lines and finds nothing — though the reason is not the
+// call rule itself: 36 of the 39 are `z.string().regex(COIN_TYPE)`, and they appear only
+// because NAMED_IDENTITY calls anything ending in COIN_TYPE an identity, including that
+// validation pattern. The census below is what makes the call rule unnecessary: an id
+// cannot enter the tree without a declaration, and every declaration is pinned. The second one was measured rather than argued: counting a call argument as
 // participating reports 39 more lines on this tree and finds nothing, because 36 of them
 // are `z.string().regex(COIN_TYPE)` — the same generic name is a validation pattern in
 // one file and an object id in another. A hard-coded SET handed to a call is caught at
@@ -62,8 +66,8 @@ const OPENS_COLLECTION = /^\s*(?:\[|new\s+(?:Set|Map)\s*\(|\{)/;
 const VALUE_WINDOW = 1200;
 const NAMED_IDENTITY = /^(?:[A-Z][A-Z0-9]*_)*[A-Z0-9]*COIN_TYPES?$/;
 // A ticker, as a trader writes one: three to ten capitals, optionally with digits. A
-// hard-coded set of these special-cases assets exactly as a set of object ids does, and
-// one of the two real sets in this tree carries no id at all.
+// hard-coded set of these special-cases assets exactly as a set of object ids does, and a
+// set of tickers is how a coin list gets written when nobody has the ids to hand.
 const TICKER_ONLY = /^(?!(?:[A-Z]{1,2}|GET|PUT|POST|HEAD|PATCH|DELETE|OPTIONS|NONE|ALL|ANY|TRUE|FALSE|NULL|AUTO|FULL|HALF|HIGH|LOW|UP|DOWN|LEFT|RIGHT|TOP|END|NEW|OLD|OPEN|LIVE|DEAD|DONE|IDLE|ERROR|WARN|INFO|DEBUG|TRACE|FATAL|ASC|DESC|UTC)$)[A-Z][A-Z0-9]{2,9}$/;
 const ANY_STRING = /["'`]([^"'`\n]*)["'`]/g;
 // A name that says its value is about assets. A set of tickers is only reported where
@@ -306,10 +310,10 @@ export function identityHit(line, names, allowedSymbols) {
  * This needs no comparison to be a special case: a curated coin list is one by
  * construction, and the one in this tree is never compared, only passed to a query.
  */
-function listDeclarations(file, kinds, lines, allowedNames) {
+function listDeclarations(file, kinds, lines, exempt) {
   const found = [];
   for (const [name, kind] of kinds) {
-    if (kind !== 'list' || allowedNames.includes(name)) continue;
+    if (kind !== 'list' || exempt(name)) continue;
     // The declaration's own line, not the first mention: an import of a package whose
     // name contains the constant's would otherwise be reported instead.
     const at = lines.findIndex((line) =>
@@ -338,6 +342,15 @@ function branchHits(file, lines, names, allowedSymbols) {
   return found;
 }
 
+/**
+ * Whether `name` is exempt IN THIS FILE. The exemption is granted to a name together with
+ * the files that may declare it, so a file that neither imports it nor appears in
+ * `declarations` cannot claim it: `const SUI = SOME_LIST` in a file nobody pinned used to
+ * inherit `SUI`'s exemption and branch under cover of it.
+ */
+const exemptIn = (allowed, file, imported) => (name) => allowed.names.includes(name)
+  && (imported.has(name) || (allowed.declarations?.[name] ?? []).includes(file));
+
 export function violations(allowed = { names: [], symbols: [] }) {
   const global = exportedIdentities();
   const found = [];
@@ -346,9 +359,9 @@ export function violations(allowed = { names: [], symbols: [] }) {
     const lines = text.split('\n');
     const imported = importedIdentities(text, global);
     const kinds = declaredIdentities(text, new Set(imported.keys()));
-    const names = new Set([...namesInScope(kinds, text, imported)]
-      .filter((name) => !allowed.names.includes(name)));
-    found.push(...listDeclarations(file, kinds, lines, allowed.names));
+    const exempt = exemptIn(allowed, file, imported);
+    const names = new Set([...namesInScope(kinds, text, imported)].filter((n) => !exempt(n)));
+    found.push(...listDeclarations(file, kinds, lines, exempt));
     found.push(...branchHits(file, lines, names, allowed.symbols));
   }
   return found.sort();
