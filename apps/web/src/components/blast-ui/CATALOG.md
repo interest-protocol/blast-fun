@@ -569,6 +569,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | --- | --- | --- |
 | `phone-filter-sheet` | New lane filters, as on the board | phone |
 | `phone-filter-sheet-set` | New lane filters set: Reset shows | phone |
+| `phone-filter-sheet-desktop-values` | New lane filters picked on the desktop: 25+ holders and a typed $12.5K cap show as their own chips | phone |
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |

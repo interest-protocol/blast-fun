@@ -7,7 +7,7 @@ import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import type { LaneFilterGroup, LaneFilterOption } from "./home-filters.ts";
+import { chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { ListGlyph, RowChevron } from "./phone-icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
 import { PHONE_TAB_NAME, type PhoneHomeTab } from "./PhoneTabs.tsx";
@@ -79,7 +79,7 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
                 aria-label={row.label}
                 className="flt-opts"
                 onValueChange={(value) => onRow?.(row.key, value)}
-                options={chips(row.options)}
+                options={chips(chipOptions(row, row.value))}
                 value={row.value}
               />
             </div>
