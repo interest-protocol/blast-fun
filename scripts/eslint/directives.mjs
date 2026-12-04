@@ -85,9 +85,15 @@ const namesNoRule = (value) => Object.keys(comments.parseListConfig(value)).leng
  * has no rules run on it at all — but a scan that passes quietly over a file it could not
  * read is how a scan starts missing things, and this one has done it before.
  */
-export async function ruleControls(file, source) {
+export async function ruleControls(file, source, seam = {}) {
+  // The two instances are swappable so the two throws below can be reached from a test:
+  // both of them guard against this module and ESLint disagreeing about which file is
+  // being read, and neither is reachable while the module's own pair agree. Nothing in
+  // the repository passes a seam.
+  const client = seam.eslint ?? eslint;
+  const engine = seam.linter ?? linter;
   if (!source.includes(COULD_HOLD)) return { blanket: false, named: [] };
-  const config = await eslint.calculateConfigForFile(file);
+  const config = await client.calculateConfigForFile(file);
   // An ignored file has no configuration at all. ESLint runs no rule on it, so it cannot
   // be hiding one of our findings — but reading `config.languageOptions` off nothing
   // throws a TypeError that names no file, which is a worse way to learn that.
@@ -99,7 +105,7 @@ export async function ruleControls(file, source) {
     throw new Error(`${file} is linted through a processor, so reading its raw text says`
       + ' nothing about what ESLint honours in it.');
   }
-  const messages = linter.verify(source, [{
+  const messages = engine.verify(source, [{
     files: FILES,
     languageOptions: config.languageOptions,
     // Off because an unused disable is somebody else's problem, and reporting it here
@@ -116,8 +122,12 @@ export async function ruleControls(file, source) {
   // It cannot happen while both base paths above agree, and the "same answer from any
   // directory" test is what holds them together. This is here so that if they ever come
   // apart again the failure is loud instead of a file reading as another file.
-  const code = linter.getSourceCode();
-  if (code?.text !== source) {
+  //
+  // Where the stale text is identical to this file's, so is the stale answer, so there is
+  // nothing to catch — and a byte-order mark is stripped from `SourceCode.text`, so it is
+  // stripped here too rather than reported as a file ESLint could not read.
+  const code = engine.getSourceCode();
+  if (code?.text !== source.replace(/^\uFEFF/, '')) {
     const why = messages.map((message) => message.message).join('; ') || 'it read another file';
     throw new Error(`ESLint did not read ${file}: ${why}`);
   }

@@ -106,8 +106,11 @@ ${REHEARSAL}
 local target and the result. -->
 `;
 
-  const collapse = (text) => text.replace(/\s+/g, ' ').trim();
-  assert.equal(collapse(template), collapse(TEMPLATE),
+  // Byte for byte, not on collapsed whitespace: collapsing let a heading be joined onto
+  // the end of the comment above it, which stops it being a heading at all while every
+  // word stays where it was. The file is pinned whole, so there is nothing to gain by
+  // being lenient about its line breaks.
+  assert.equal(template, TEMPLATE,
     'the template no longer matches what the rules ask for, word for word. A section was\n'
     + 'reworded, moved, added or removed — or a line was added that narrows one of them.');
 });

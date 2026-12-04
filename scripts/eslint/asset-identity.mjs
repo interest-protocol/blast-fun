@@ -159,6 +159,13 @@ const IMPORT_TARGET =
 // What it still cannot see, so nobody has to re-derive it: a target built at run time
 // (`import(\`./${dir}/coins\`)`, `import(path)`), and a tsconfig alias that maps a
 // test-free name into a test folder. Only `#web/test/*` exists today, and it is caught.
+//
+// It also reads a commented-out import as an import, so a shipped file carrying
+// `// import { helper } from "./helper.test";` is reported although it imports nothing.
+// That direction raises a false alarm and can never hide a real one, and the only way to
+// tell a comment from code here is to parse the file — which this census deliberately
+// does not do. Left as a named limit rather than traded for a pattern that could go the
+// other way.
 
 /**
  * Whether an import target is test-only, read a PATH SEGMENT at a time.

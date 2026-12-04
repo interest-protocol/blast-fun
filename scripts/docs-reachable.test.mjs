@@ -33,8 +33,10 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // and no Markdown parser is installed to hand the question to.
 //
 // Reads a link where CommonMark has none, which raises a false alarm and never hides one:
-// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, and inside
-// an HTML comment.
+// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, inside an
+// HTML comment, and inside a fence that is itself inside a blockquote or indented under a
+// list item — the fence line carries its container's prefix, so this walker does not see
+// it as a fence.
 //
 // Misses a link CommonMark has, which is the direction that can hide a broken link or
 // make a reachable document look like an orphan: an escaped bracket in link text
@@ -79,24 +81,39 @@ function inlineLinks(markdown) {
 // indented code block instead (CommonMark 2.2). Its content is code either way, and
 // reading it can only raise a false alarm — never hide a link — so the stricter reading
 // is the safe one.
+//
+// Two more came out of the next review, and both were this walker reading a fence where
+// CommonMark has none, or none where it has one. A BACKTICK fence's info string may not
+// hold a backtick (CommonMark 4.5): ``` ```x``` ``` is a code span in a paragraph, and
+// opening a fence on it swallowed the rest of the document and flipped every later fence,
+// so real links went unchecked. A tilde fence has no such rule. And a document with CRLF
+// line endings kept its `\r`, which `.` does not match and `$` without the `m` flag does
+// not allow, so NO fence was recognised anywhere in it: a fenced example was read as
+// links, and a fenced definition reserved its label and dropped the real one below it.
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+/** The fence a line opens, or null. A backtick fence's info string may hold no backtick. */
+const opens = (fence) => (fence && !(fence[1].startsWith('`') && fence[2].includes('`'))
+  ? fence[1] : null);
+/** Whether a fence line closes `open`: same character, as long, and no info string. */
+const closes = (fence, open) => Boolean(fence) && fence[1][0] === open[0]
+  && fence[1].length >= open.length && fence[2].trim() === '';
+
 function withoutFences(markdown) {
   const kept = [];
   let open = null;
-  for (const line of markdown.split('\n')) {
+  // Split on either ending, so a CRLF document is read like any other.
+  for (const line of markdown.split(/\r?\n/)) {
     const fence = FENCE_LINE.exec(line);
-    if (open === null) {
-      if (fence) open = fence[1];
-      // Blanked rather than dropped, so a line number in this text is the line number in
-      // the file. Nothing here reports one, but a reader comparing the two should not
-      // have to count fences to do it.
-      kept.push(fence ? '' : line);
+    // Blanked rather than dropped, so a line number in this text is the line number in
+    // the file. Nothing here reports one, but a reader comparing the two should not have
+    // to count fences to do it.
+    if (open !== null) {
+      if (closes(fence, open)) open = null;
+      kept.push('');
       continue;
     }
-    const closes = fence && fence[1][0] === open[0]
-      && fence[1].length >= open.length && fence[2].trim() === '';
-    if (closes) open = null;
-    kept.push('');
+    open = opens(fence);
+    kept.push(open === null ? line : '');
   }
   return kept.join('\n');
 }
@@ -214,8 +231,11 @@ function documentLinks(file) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;
-    // A root-absolute link does not resolve from the repository the way it reads: `/docs/x.md`
-    // is the filesystem root. It is kept here, rather than dropped, so it is reported.
+    // A root-absolute link is reported, not resolved. GitHub's renderer does read
+    // `/docs/x.md` from the repository root, so this is our rule and not CommonMark's: an
+    // agent, an editor and every local tool read it as the filesystem root, and this check
+    // exists for the agent. It is kept here, rather than dropped, so it is reported with
+    // what to write instead.
     targets.push({ link, target: normalize(join(base, link.replace(/^\//, ''))), rooted: link.startsWith('/') });
   }
   return targets;
@@ -376,6 +396,29 @@ test('only a real link counts as one, and a real definition is not blocked by pr
       ['docs/guide.md']],
     ['a tab-indented definition, which is indented code',
       '[Guide][guide]\n\n\t[guide]: docs/example.md\n\n[guide]: docs/guide.md', ['docs/guide.md']],
+    // A backtick fence's info string may hold no backtick (CommonMark 4.5), so this line
+    // is a paragraph with a code span in it. Opening a fence on it dropped the real link
+    // below, and left every later fence inverted: the next opener read as a closer.
+    ['a code span that looks like a fence', '```not a fence``` is inline code\n\n[b](docs/real.md)\n',
+      ['docs/real.md']],
+    ['a code span before a real fence',
+      '```x``` inline\n\n[b](docs/real.md)\n\n```\n[a](docs/example.md)\n```\n\n[c](docs/real2.md)\n',
+      ['docs/real.md', 'docs/real2.md']],
+    // A tilde fence has no such rule: tildes in its info string are an info string.
+    ['a tilde fence whose info string holds tildes',
+      '~~~not~a~fence~~~\n[a](docs/example.md)\n~~~\n\n[b](docs/real.md)\n', ['docs/real.md']],
+    // CRLF. Splitting on `\n` alone left a `\r` on every line, which no fence pattern
+    // matches, so nothing in the document was a fence at all.
+    ['a fence in a CRLF document',
+      '```\r\n[a](docs/example.md)\r\n```\r\n\r\n[b](docs/real.md)\r\n', ['docs/real.md']],
+    ['a definition fenced in a CRLF document',
+      '[Guide][guide]\r\n\r\n```md\r\n[guide]: docs/example.md\r\n```\r\n\r\n[guide]: docs/guide.md\r\n',
+      ['docs/guide.md']],
+    // A closing fence may be indented up to three spaces, so four is content and the
+    // block runs on. Without that, the lines after it leave the block early.
+    ['a fence-like line indented four spaces, which closes nothing',
+      '```\n[a](docs/example.md)\n    ```\n[b](docs/still-example.md)\n```\n[c](docs/real.md)\n',
+      ['docs/real.md']],
   ]) {
     assert.deepEqual(linkDestinations(markdown), expected, `fence: ${shape}`);
   }

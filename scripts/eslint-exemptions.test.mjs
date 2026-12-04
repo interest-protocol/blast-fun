@@ -17,25 +17,34 @@
 // Three more versions each read the source in a different way and each disagreed with
 // ESLint somewhere. The directives come from ESLint itself now; `eslint/directives.mjs`
 // has that whole history, and the reason it ends there.
-import { ESLint } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { mentions, ruleControls, SOURCE } from './eslint/directives.mjs';
+import { git } from './eslint/git-env.mjs';
 import { PLUGIN_SOURCES } from './eslint/non-web.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// Through the sanitized helper: with `GIT_DIR` set, a raw `git ls-files` lists THAT
+// repository and the `cwd` here is ignored, so this scan would read another tree and
+// pass by finding nothing. `eslint/git-env.mjs` says why in full.
 const tracked = (...paths) =>
-  execFileSync('git', ['ls-files', ...paths], { cwd: ROOT, encoding: 'utf8' })
+  git(['ls-files', ...paths], { cwd: ROOT })
     .split('\n')
     .filter(Boolean);
 
-const everything = tracked('apps', 'packages', 'scripts');
+// The whole tree, not the three application roots: a configuration change that enables
+// one of our rules somewhere else — `eslint.config.mjs` and `vendor/` are tracked and
+// linted too — would otherwise be neither scanned nor reported as unscanned.
+const everything = tracked();
 const files = everything.filter((file) => SOURCE.test(file));
 const absolute = (file) => join(ROOT, file);
 
@@ -202,45 +211,55 @@ test('every shape a review walked past an earlier version is caught', async () =
 });
 
 // The ground truth, asked of ESLint itself rather than of anything this repository
-// believes about ESLint. For each shape: write the file, run the REAL `eslint` over it
-// with the repository's own configuration, and see whether our rule ended up in
-// `suppressedMessages` — which is ESLint saying "this file switched that rule off". The
-// guard has to give the same answer. Five of these shapes are ones it got wrong: ESLint
-// runs a disable's rule list through `parseListConfig`, which splits on commas, strips a
-// matching quote pair and drops empty names, so `, ` and `""` and `''` and `,,` all name
-// no rule and disable everything. The guard asked `value.trim() === ''` and called each
-// of those files clean.
+// believes about ESLint. For each shape: run the REAL `eslint` over the text with the
+// repository's own configuration, and see whether our rule still REPORTED. The guard has
+// to give the same answer. Five of these shapes are ones it got wrong: ESLint runs a
+// disable's rule list through `parseListConfig`, which splits on commas, strips a matching
+// quote pair and drops empty names, so `, ` and `""` and `''` and `,,` all name no rule
+// and disable everything. The guard asked `value.trim() === ''` and called each of those
+// files clean.
+//
+// "Did the rule report" rather than "is it in `suppressedMessages`", because a config
+// comment — `/* eslint our-rule: "off" */` — suppresses nothing: ESLint reports 0 and
+// suppresses 0, so the narrower oracle could not see that shape at all, and the two
+// config-comment rows below could not have been written.
+//
+// This runs through `lintText` with a path that does not exist, and writes nothing. It
+// used to write a real `.tsx` file into `apps/web/src/components` nine times and remove
+// it, while other test files glob that tree on disk and read what they find — a race that
+// is rare, silent and nothing to do with what this test is about. A killed run also left
+// the file behind, which `eslint .` then reported or, depending on the head last written,
+// suppressed.
 test('the guard agrees with ESLint about every disable ESLint honours', async () => {
   const path = absolute('apps/web/src/components/zz-agreement-probe.tsx');
   const eslint = new ESLint({ cwd: ROOT });
   const body = 'export const A = () => <p>Indexer checkpoint is behind</p>;\n';
+  const reports = async (source) => {
+    const [result] = await eslint.lintText(source, { filePath: path });
+    return result.messages.map(({ ruleId }) => ruleId);
+  };
+
+  // WHICH of our rules the body provokes is discovered rather than assumed. A rule that
+  // reports nothing here would make every comparison below vacuously equal — nothing
+  // reported, nothing to catch — and that is the shape of a check that cannot fail.
+  const plain = await reports(body);
+  const rule = plain.find((id) => id && OURS.test(id));
+  assert.ok(rule, `the probe body provokes none of our rules (${plain.join(', ')}), `
+    + 'so there is nothing to switch off');
+  const plugin = rule.slice(0, rule.indexOf('/'));
+  const heads = [
+    `/* ${DISABLE} , */`, `// ${DISABLE}-next-line ,`, `// ${DISABLE}-next-line ""`,
+    `/* ${DISABLE} '' */`, `/* ${DISABLE} ,, */`, `/* ${DISABLE} */`,
+    `/* ${DISABLE} ${rule} */`, `/* eslint ${rule}: "off" */`, `/* eslint ${rule}: 0 */`,
+    `// ${DISABLE}-next-line no-console`, '// nothing at all',
+  ];
   const disagreed = [];
-  try {
-    // WHICH of our rules the body provokes is discovered rather than assumed. A rule that
-    // reports nothing here would make every comparison below vacuously equal — nothing
-    // suppressed, nothing to catch — and that is the shape of a check that cannot fail.
-    writeFileSync(path, body);
-    const [plain] = await eslint.lintFiles([path]);
-    const rule = plain.messages.map(({ ruleId }) => ruleId).find((id) => id && OURS.test(id));
-    assert.ok(rule, `the probe body provokes none of our rules (${
-      plain.messages.map(({ ruleId }) => ruleId).join(', ')}), so there is nothing to suppress`);
-    const plugin = rule.slice(0, rule.indexOf('/'));
-    const heads = [
-      `/* ${DISABLE} , */`, `// ${DISABLE}-next-line ,`, `// ${DISABLE}-next-line ""`,
-      `/* ${DISABLE} '' */`, `/* ${DISABLE} ,, */`, `/* ${DISABLE} */`,
-      `/* ${DISABLE} ${rule} */`, `// ${DISABLE}-next-line no-console`, '// nothing at all',
-    ];
-    for (const head of heads) {
-      const source = `${head}\n${body}`;
-      writeFileSync(path, source);
-      const [result] = await eslint.lintFiles([path]);
-      const switchedOff = result.suppressedMessages.some(({ ruleId }) => ruleId === rule);
-      const { blanket, named } = await ruleControls(path, source);
-      const caught = blanket || named.some((text) => mentions(text, plugin));
-      if (switchedOff !== caught) disagreed.push(`${head} — eslint ${switchedOff}, guard ${caught}`);
-    }
-  } finally {
-    rmSync(path, { force: true });
+  for (const head of heads) {
+    const source = `${head}\n${body}`;
+    const switchedOff = !(await reports(source)).includes(rule);
+    const { blanket, named } = await ruleControls(path, source);
+    const caught = blanket || named.some((text) => mentions(text, plugin));
+    if (switchedOff !== caught) disagreed.push(`${head} — eslint ${switchedOff}, guard ${caught}`);
   }
   assert.deepEqual(disagreed, [],
     `the guard and ESLint disagree about these:\n  ${disagreed.join('\n  ')}`);
@@ -285,6 +304,11 @@ test('a directive is whatever ESLint honours in that file, not what the text loo
   assert.ok(!await bare(`const s = '// ${DISABLE}-next-line';`, TS));
   assert.ok(!await bare('const t = `a ${x["/* ' + DISABLE + ' */"]} b`;', TS));
 
+  // A byte-order mark is not part of the text ESLint reads, so a file that opens with one
+  // is a file read normally and not a file that could not be read.
+  assert.ok(await bare(`\uFEFF/* ${DISABLE} */\nexport const a = 1;\n`, TS),
+    'a byte-order mark hid a blanket disable behind "ESLint did not read this file"');
+
   // A regex literal is not a comment, and the directive beside it is still read.
   const beside = `const r = /\\/\\*/; // ${DISABLE}-next-line ${plugin}/ui-language`;
   assert.ok((await controlsOf(beside, TS)).named.some((text) => mentions(text, plugin)));
@@ -319,10 +343,63 @@ test('the scan gives the same answer from any directory', () => {
   const script = `import { ruleControls } from ${JSON.stringify(module)};
 const blanket = '/* ' + 'eslint-disable' + ' */\\nexport const b = 2;\\n';
 console.log(JSON.stringify(await ruleControls(${JSON.stringify(probe)}, blanket)));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '--eval', script],
-    { cwd: join(ROOT, 'apps/web'), encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(out), { blanket: true, named: [''] },
-    'a blanket disable has to be seen from a subdirectory too');
+  // Two directories, because each pins a different base path. From `apps/web` the Linter
+  // declines the file. From outside the repository the ESLint instance finds no
+  // configuration file at all, so every file would read as clean — and if a parent
+  // directory ever gains an `eslint.config`, it would find THAT one instead, which is the
+  // same failure wearing a config.
+  for (const cwd of [join(ROOT, 'apps/web'), tmpdir()]) {
+    const out = execFileSync(process.execPath, ['--input-type=module', '--eval', script],
+      { cwd, encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(out), { blanket: true, named: [''] },
+      `a blanket disable has to be seen from ${cwd} too`);
+  }
+});
+
+// Both throws in the guard are there for the day the two ESLint instances disagree about
+// which file is being read. Neither can be reached while they agree, so both are reached
+// here through the seam instead — a deleted throw has to fail a test, not wait for the
+// disagreement it was written for.
+// The guard reads a disable's rule list with the parser the linter reads it with. They
+// are one copy today, and this says so out loud: the root pins `@eslint/plugin-kit`
+// exactly while ESLint asks for a range, so an ESLint upgrade could give the linter a
+// second copy and leave the guard reading the list by older rules than the linter does.
+test('the rule-list parser is the one the linter itself uses', () => {
+  const here = createRequire(import.meta.url);
+  const fromEslint = createRequire(here.resolve('eslint'));
+  assert.equal(here.resolve('@eslint/plugin-kit'), fromEslint.resolve('@eslint/plugin-kit'),
+    'the guard and ESLint have separate copies of @eslint/plugin-kit, so they can read a '
+    + "disable's rule list differently. Match the version the installed eslint resolves.");
+});
+
+test('a mis-based linter is a loud failure, not a file read as another file', async () => {
+  const engine = new Linter({ cwd: join(ROOT, 'apps/web') });
+  const blanket = `/* ${DISABLE} */\nexport const b = 2;\n`;
+  // Inside that base path the stub reads normally, so the throw below is about the PATH
+  // and not about the stub being unusable.
+  assert.deepEqual(
+    await ruleControls(absolute('apps/web/src/lib/zz-probe.ts'), blanket, { linter: engine }),
+    { blanket: true, named: [''] });
+  // Outside it `verify` declines the file and returns before clearing the last source
+  // code, so `getSourceCode()` hands back the file above — the directives of one document
+  // answered about another. The second text differs from the first on purpose: when the
+  // stale text is identical the stale answer is identical too, so there is nothing to
+  // catch and nothing to report.
+  const named = `// ${DISABLE}-next-line no-console\nexport const c = 3;\n`;
+  await assert.rejects(
+    () => ruleControls(absolute('packages/core/src/lib/zz-probe.ts'), named, { linter: engine }),
+    /did not read .*packages\/core\/src\/lib\/zz-probe\.ts/);
+});
+
+test('a file linted through a processor is refused, not read raw', async () => {
+  // No processor is configured for these extensions, so this one is stubbed. It pins the
+  // branch, not ESLint's behaviour: a processor means the text ESLint checks is not the
+  // text in the file, and reading the file would answer about the wrong document.
+  const client = { calculateConfigForFile: async () => ({ processor: 'markdown/markdown' }) };
+  await assert.rejects(
+    () => ruleControls(absolute('apps/web/src/lib/zz-probe.ts'), `/* ${DISABLE} */\n`,
+      { eslint: client }),
+    /is linted through a processor/);
 });
 
 test('a file ESLint cannot read is named, and does not read as clean', async () => {
