@@ -22,22 +22,47 @@ export function BlastTag() {
 }
 
 /**
- * The HOT pill with its flickering flame, on the coins with the most volume in the last hour:
- * `phone` (`lr-hot`, read out as "HOT") or `desktop` (`lr2-hot`, hidden from assistive tech
- * because the row's link already says "hot").
+ * The HOT pill with its flickering flame, on a coin Home marks hot. Four surfaces, named as
+ * `Sparkline` names the same four: the `phone` row (`lr-hot`, read out as "HOT"), the `desktop` row
+ * (`lr2-hot`), the desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). All but
+ * the phone row are hidden from assistive tech, because their link's own name already says "hot".
+ *
+ * The rows draw the pill transparent with a pink outline, which reads on the list's flat
+ * background. The cards draw it on dark glass instead: a card's pill sits on the coin's own
+ * artwork, where an outline over a pale picture disappears. Do not collapse the card forms into
+ * `desktop` — the pill would vanish on exactly the coins people look at most.
  */
-export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" }>) {
-  return form === "phone" ? (
-    <span className="lr-hot">
-      <Flame size={12} />
-      HOT
-    </span>
-  ) : (
-    <span aria-hidden="true" className="lr2-hot">
-      <Flame />
-      HOT
-    </span>
-  );
+export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" | "image" }>) {
+  switch (form) {
+    case "phone":
+      return (
+        <span className="lr-hot">
+          <Flame size={12} />
+          HOT
+        </span>
+      );
+    case "card":
+      return (
+        <span aria-hidden="true" className="gc-hot">
+          <Flame size={12} />
+          HOT
+        </span>
+      );
+    case "image":
+      return (
+        <span aria-hidden="true" className="lg-hot">
+          <Flame size={12} />
+          HOT
+        </span>
+      );
+    case "desktop":
+      return (
+        <span aria-hidden="true" className="lr2-hot">
+          <Flame />
+          HOT
+        </span>
+      );
+  }
 }
 
 /**

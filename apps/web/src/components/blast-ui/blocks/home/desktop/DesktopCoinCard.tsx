@@ -10,7 +10,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
@@ -105,6 +105,7 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.creator) parts.push(`by ${coin.creator.name}`);
+  if (coin.hot) parts.push("hot");
   return parts.join(", ");
 }
 
@@ -158,6 +159,7 @@ function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
       )}
       {hasSpark(coin.spark) ? <Sparkline form="card" values={coin.spark} /> : null}
       {coin.progress === null ? null : <BondingPill progress={coin.progress} />}
+      {coin.hot ? <HotTag form="card" /> : null}
       {quickBuy ? (
         // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
         <div className="gc-qb">

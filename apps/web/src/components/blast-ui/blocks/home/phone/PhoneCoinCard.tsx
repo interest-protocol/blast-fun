@@ -6,7 +6,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { RollText } from "../../../kit/Delta.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
 import { popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
@@ -45,10 +45,13 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
           <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
           {hasSpark(coin.spark) ? <Sparkline form="image" values={coin.spark} /> : null}
+          {coin.hot ? <HotTag form="image" /> : null}
         </span>
         <span className="lg-nm k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
+          {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
+          {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
         <span className="lg-sub">
           <span>{coin.symbol}</span>

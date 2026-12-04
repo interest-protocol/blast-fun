@@ -393,6 +393,7 @@ A desktop Home grid card (`gc`): the coin's picture with its day line, how far a
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
 | `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |
+| `desktop-coin-card-hot` | HOT on a card: bonding, graduated, and not hot | desktop |
 | `desktop-coin-card-worst` | Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s | desktop |
 
 ### DesktopCoinRow

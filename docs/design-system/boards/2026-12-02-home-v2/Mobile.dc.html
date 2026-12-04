@@ -859,6 +859,17 @@ i.hm-pop{font-style:normal}
 .lg-img>.lg-l{margin-top:-24%}
 .lg-img>.k-spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:33.4%}
 .lg-img>.k-spark .ln{stroke-width:2}
+/* HOT on a phone card, in the picture's free top-left corner: the quick buy holds top-right and the
+   day line fills the foot. The list row's pill is transparent with a pink outline, which works on
+   the list's flat background and would vanish over a coin's own artwork, so this one sits on dark
+   glass like the buy beside it. */
+/* The colours are literal, not tokens, for the same reason the curve figure beside it writes
+   `#FFFFFF`: this pill is dark glass in BOTH themes, while `--c-pink-text` flips to a dark pink in
+   light mode because it is meant for light backgrounds. Taking the token put dark pink on near
+   black. */
+.lg-hot{position:absolute;z-index:1;left:6px;top:6px;display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 8px 0 6px;border-radius:999px;background:rgba(10,10,13,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700;line-height:1;letter-spacing:.02em;color:#FF80B8}
+.lg-hot>svg{flex:0 0 auto;width:12px;height:12px}
+@media (prefers-contrast:more){.lg-hot{background:rgba(10,10,13,.82);box-shadow:inset 0 0 0 1px #FF4C98} }
 .lg-nm{display:flex;align-items:center;gap:5px;min-width:0;padding:0 2px;font-size:15px;font-weight:600;line-height:20px}
 .lg-nm>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lg-sub,.lg-mcl{padding:0 2px;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1066,7 +1077,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <sc-if value="{{r.isCard}}" hint-placeholder-val="{{ false }}">
 <div class="lg-cw {{r.shake}}">
 <a href="{{r.href}}" class="{{r.cardCls}}" style="animation-delay: {{r.delay}}" onClick="{{r.go}}">
-<span class="lg-img" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}" aria-hidden="true"><span class="lg-l">{{r.letter}}</span><svg data-trend="{{r.trend}}" class="k-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg></span>
+<span class="lg-img" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}" aria-hidden="true"><span class="lg-l">{{r.letter}}</span><svg data-trend="{{r.trend}}" class="k-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg><sc-if value="{{r.hot}}" hint-placeholder-val="{{ true }}"><span class="lg-hot"><svg class="hf" viewBox="0 0 24 24" width="12" height="12"><path class="hf-o" fill="currentColor" d="M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z"></path><path class="hf-m" fill="#FF8A3D" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z"></path><path class="hf-c" fill="#FFE08A" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z"></path></svg>HOT</span></sc-if></span>
 <span class="lg-nm k-name"><span>{{r.name}}</span><sc-if value="{{r.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb" role="img" aria-label="Team verified by Blast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle><path d="m7.4 12.3 3 3 6.2-6.3"></path></svg></sc-if></span>
 <span class="lg-sub">{{r.t}} · {{r.by}}</span>
 <span class="lg-mcl num"><sc-if value="{{r.hasPop}}" hint-placeholder-val="{{ false }}"><i class="hm-pop" data-side="{{r.popSide}}" data-tier="{{r.popTier}}" aria-hidden="true">{{r.popText}}</i></sc-if><b aria-hidden="true"><sc-for list="{{r.mcD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></b><span aria-hidden="true"> MC · {{r.age2}}</span><span class="vh">Market cap {{r.mc}}, {{r.rchg}}, {{r.age2}} old</span></span>
