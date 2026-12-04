@@ -80,47 +80,46 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 
 ## Found by running the gate (2026-12-04)
 
-The branch's own gate was red before this audit began, and the gate script's `tail -60` showed
-only one of the three failures. All three were Home's, and all three are fixed.
+The branch was red in four places before this audit began, all four from #286, and my own gate
+wrapper was piping each step through `tail -60`, which keeps the last failing assertion and hides
+every one before it. That is why it read as one red check for most of the day. The wrapper writes
+each step's whole output to a file now.
 
-- G.1 DONE - `DesktopLane.module.css` had `:global(.k-pop.lane-pop .lane-ck) > input { color: black }`.
+All four were then found to be **already fixed on `origin/dev`**, by #304, which this branch is 14
+commits behind. I had fixed all four before looking, which is the double work the charter is about;
+the fixes are reverted in `bb3d99e3` and the merge takes dev's. What each one was, and what to
+carry into the merge:
+
+- G.1 - `DesktopLane.module.css` had `:global(.k-pop.lane-pop .lane-ck) > input { color: black }`.
   Nothing in that selector is local, so Next's CSS modules validation refuses the file and the
-  page's styles do not build; `scripts/css-modules.test.mjs` had been saying so since the rule
-  landed. It was dead twice over: kit.css paints that box with `accent-color`, which `color` does
-  not touch, and the rule it answered (`color: inherit` on the app's fields) excludes checkboxes by
-  name, so this one never inherited anything to put back. Deleted, not patched.
-- G.2 DONE - 51 of Home's stylesheets still wrote lengths in px. The rest of the app went to rem on
-  2026-10-27 so that a reader who asks for larger text gets a larger interface rather than a
-  clipped one; these files came straight from the boards' inline styles and never ran the codemod.
-  `node scripts/px-to-rem.mjs` took the 357 lengths over, leaving hairlines physical and keeping the
-  44/48px touch minimums as `max(48px, 3rem)`. On the desk nothing moves at the default text size:
-  the root there is the reader's own 1rem. On a phone above 390px the lengths now grow with the root
-  up to 18px, which is what the glue around them already did, so a converted file and its
-  neighbours agree instead of disagreeing. Measured rather than assumed: eleven phone frames at
-  320, 375, 390, 430, 600 and 760px, dark and light, read before and after for anything past the
-  edge or clipped inside its own box - 130 of the 132 readings are identical. The two that moved
-  are `swap-buy`, which is a desktop frame: the Swap window is 460px wide and already ran past a
-  430px viewport before the change, and below 761px the app draws the phone layout, so that window
-  is never shown at that width. On the desk the dialog is unchanged, since the root there is
-  exactly 1rem.
-- G.3 DONE - The radius check turned down the boards' own corner tokens. kit.css defines `--rd-xs`
-  4px, `--rd-s` 6px, `--rd-m` 8px, `--rd-l` 12px and `--rd-f` 16px on `[data-blast-ui]` - the
-  12/8/6/4 scale Jose approved on 2026-12-02 - and Home's stylesheets use them, so every corner
-  drawn from a token counted as arbitrary. The check now names those five and only those five, and
-  still requires any fallback to be on the scale, so a new `--rd-*` token or an off-scale fallback
-  fails as before. Each of those three doors was shut again with a planted defect, and the on-scale
-  token was checked to still pass.
-
-- G.4 DONE - `next.config.ts` read `VERCEL_ENV` itself, to decide whether a build keeps the dev
-  catalog pages. Only `deployment-identity.ts` may read those three variables
-  (`scripts/deployment-identity-readers.test.mjs`), and that assertion had been red since #286 too:
-  one module decides what production means, so a build cannot disagree with the running app about
-  it. The config asks `deploymentIdentity` now, and only once `VERCEL` says this is a Vercel build,
-  so a local `next build` touches no deployment variable at all and cannot reach that module's
-  "markers disagree" error. Proved through `transpileConfig`, the function Next itself calls to read
-  a TypeScript config, so the new cross-package import is known to load the way a real build loads
-  it: dev server on, local production build off, Vercel production off, dev.blast.fun on, a Vercel
-  preview branch on - the same five answers as before.
+  page's styles do not build. Dev gave the rule a local class (`.knownDev`) and kept the colour.
+  **Carry into the merge as a nit:** the rule is dead either way. kit.css paints that box with
+  `accent-color`, which `color` does not touch, and the `color: inherit` rule it was written against
+  (`blast-ui.css` line 297) names `input:not([type="checkbox"], [type="radio"], ...)`, so this
+  checkbox never inherited anything to put back. A hardcoded `black` would be wrong in the dark.
+- G.2 - 51 of Home's stylesheets still write lengths in px, 357 of them. I ran
+  `node scripts/px-to-rem.mjs` over them and measured eleven phone frames at 320, 375, 390, 430,
+  600 and 760px, dark and light, before and after: 130 of 132 readings identical, the two that moved
+  being `swap-buy`, a desktop frame the app never draws below 761px. **That conversion is wrong, and
+  the measurement was looking the wrong way.** #304 had already tried it and watched the phone
+  layout break above 390px - the sticky tabs slid under the header, the lane pill met the tab bar.
+  My probe read sideways overflow and clipped text, so a vertical collision was invisible to it. The
+  cause is that the glue is aligned with offsets in a generated kit.css that is still all px, while
+  `blast-ui.css` clamps the phone root from 16px at 390px to 18px from about 439px, so converting
+  one side alone pulls them apart. Dev ledgered the px with the fix written down: teach
+  `apps/web/scripts/port-kit.py` to emit rem, then flip the glue in the same PR. **Nothing to carry:
+  take dev's ledger.**
+- G.3 - The radius check turned down the boards' own corner tokens, so every corner drawn from
+  `--rd-xs`/`--rd-s`/`--rd-m`/`--rd-l`/`--rd-f` (the 12/8/6/4 scale Jose approved, defined by
+  kit.css on `[data-blast-ui]`) counted as arbitrary. Dev's fix and mine are the same shape: name
+  those five roles, and require any fallback to be on the board scale. Dev's also excludes the
+  catalog's own CSS from the rem rule, which mine did not. **Take dev's.**
+- G.4 - `next.config.ts` read `VERCEL_ENV` itself to decide whether a build keeps the dev catalog
+  pages, and only `deployment-identity.ts` may read those three variables. Dev's fix and mine are
+  the same line: ask `deploymentIdentity`, and only once `VERCEL` says this is a Vercel build, so a
+  local `next build` touches no deployment variable. I did prove it through `transpileConfig`, the
+  function Next itself calls to read a TypeScript config - dev server on, local production build
+  off, Vercel production off, dev.blast.fun on, a Vercel preview branch on. **Take dev's.**
 
 ## Decisions taken
 - P2.6 desktop width: the design itself caps content at 1180px (1100px inner) and centres it, leaving ~147px each side at 1470. The live build matches the design, so this is not a bug. Skipped unless Jose wants to widen deliberately.
