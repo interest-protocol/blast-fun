@@ -869,6 +869,34 @@ i.hm-pop{font-style:normal}
 .lr-hot{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 6px 0 4px;border-radius:var(--rd-xs);font-size:12px;font-weight:700;letter-spacing:.3px;line-height:1;color:var(--c-pink-text,#FF80B8);box-shadow:inset 0 0 0 1px var(--c-pink-ink,#FF4C98)}
 .lr-hot>svg{width:12px;height:12px}
 .lr-l2{display:flex;align-items:center;gap:6px}
+/* The second line narrows the same way the first does, and for the same reason: `.k-row-main` is
+   the row's only flexible column, so every shortfall lands on it alone. At 320px it was left with
+   52px for a price, three link glyphs and an age that together want 148, and the price — the one
+   number on this line — was cut mid-digit, which reads as a different number rather than a
+   truncated one.
+   The price truncates at every width, not only the narrow ones: "$123,456.79" runs past the line
+   on a 430px screen too, and a number clipped by the edge of its box silently reads as a smaller
+   number, where an ellipsis says there is more to it. It keeps a floor as well, for the reason the
+   ticker above it does: giving it `min-width:0` so it could ellipsis made it the only item on the
+   line able to give, and beside an age of "1,284h" holding its `min-width:auto` width, it gave
+   everything and rendered at zero. The age yields instead — it is context, the price is the number.
+   Then, as the screen narrows, the line sheds what it can afford to:
+   400px, the money column gives back the part of its floor it is not using. 72px was sized for
+   "$123.4K" over "+128.4%" and 56px still holds both, and a floor that never yields makes the
+   column beside it absorb everything.
+   384px, the links go, the same width the HOT pill goes. They are 47px of fixed-size glyphs that
+   cannot shrink at all, and the only part of the row that is pure navigation — the coin page
+   carries the same links.
+   360px, the age goes too, leaving the price the whole line. It outlasts the links because on a
+   launchpad how new a coin is changes what its price means. Both are still spoken: the row's own
+   label reads out "... 2m old, on X".
+   `.num:first-child~.num` and not `:last-child`, because a line holding only the price would match
+   `:last-child` and hide the one thing here that must never go. */
+.lr-l2>.num:first-child{min-width:2.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr-l2>.num:first-child~.num{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:400px){.lr-end{min-width:56px} }
+@media (max-width:384px){.lr-l2>.lr-soc{display:none} }
+@media (max-width:360px){.lr-l2>.num:first-child~.num{display:none} }
 .lr-l2 sub{font-size:9px;line-height:0;vertical-align:-2px}
 .lr-soc{display:inline-flex;align-items:center;gap:4px;color:var(--c-ink-3,#B4B4BB)}
 .lr-soc>svg{width:13px;height:13px}
