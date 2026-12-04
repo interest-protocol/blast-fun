@@ -773,7 +773,10 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-ib:is(:disabled,[aria-disabled="true"])::before{opacity:0}
 .k-ib:is(:disabled,[aria-disabled="true"]):active{transform:none}
 @media (pointer:coarse){
-.k-btn::after,.k-ib::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+/* The quick-buy bolt is 32px tall here, so it needs this floor as much as a button does. It is
+   named only on this sheet: the phone bolts write their own pad with an inset, and a pad that
+   outranks this one's inset while leaving its transform standing lands 22px up and to the left. */
+.k-btn::after,.k-ib::after,.k-qbuy::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
 .k-field{--h:48px;--r:var(--rd-m);position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;height:var(--h);margin:0;padding:0 16px;border:0;border-radius:var(--r);outline:none;-webkit-appearance:none;appearance:none;font-family:Geist,system-ui,sans-serif;font-size:15px;font-weight:400;line-height:22px;color:var(--c-ink,#F5F5F7);caret-color:var(--c-pink-text,#FF80B8);text-align:left;background:rgba(0,0,0,calc(0.3*var(--c-well,1)));box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.08)}
 .k-field.md{--h:40px;--r:var(--rd-m);padding:0 12px}

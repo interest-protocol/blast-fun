@@ -35,7 +35,11 @@ sc-for,sc-if{display:contents}
 .press:active{transform:scale(.97)}
 .tab.press:active{transform:scale(.95)}
 .hit{position:relative}
-.hit::after{content:"";position:absolute;inset:-4px 0}
+/* The pad is centred rather than pinned to the control's sides. `inset:-4px 0` also sets
+   left:0 and right:0, so the 44px width floor further down this sheet — the one every .k-ib and
+   .k-btn gets under a coarse pointer — had nothing to grow into: the header's 36px bell stayed
+   36px wide while the floor read as working. Centred, the two compose. */
+.hit::after{content:"";position:absolute;top:-4px;bottom:-4px;left:50%;width:max(100%,44px);transform:translateX(-50%)}
 /* Money pill (Jose, 2026-11-28): portfolio value and today's change, opens Profile. */
 .mp{flex:0 1 auto;min-width:0;height:44px;padding:0 12px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);-webkit-tap-highlight-color:transparent}
 /* The money pill yields; the bell does not.
@@ -835,8 +839,14 @@ i.hm-pop{font-style:normal}
    A hairline shows once the row sticks. On Launches the lanes are chips over a thumb that follows the lane pager's scroll (--p, 0 to 2). */
 .mn-st{position:sticky;top:60px;z-index:19;margin:0 -16px;padding:0 16px;background:var(--c-bg,#0A0A0D);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .mn-st[data-stuck="true"]{box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
-.mn-row{display:flex;align-items:center;gap:4px;min-height:48px}
-.mn-row>.k-ib.sm::after{content:"";position:absolute;inset:-4px}
+/* 8px between the view toggle and the filter button, not 4: each one's tap pad reaches 4px past
+   its 36px box, so at a 4px gap the two pads met and the browser gave the shared column to the
+   later button, leaving the toggle 40px wide. */
+.mn-row{display:flex;align-items:center;gap:8px;min-height:48px}
+/* No tap pad of its own here. Every .k-ib already gets a 44px one under a coarse pointer, and that
+   rule centres the pad with a transform; a pad written as `inset:-4px` outranked its inset but
+   left the transform standing, so on a phone both pads sat 22px up and to the left of the button
+   they belong to. One rule, not two. */
 .mn-row>.k-ib.sm>.hm-flt-dot{top:6px;right:6px}
 .mn-sp{flex:0 0 36px;height:36px}
 .mn-row>.hm-flt{color:var(--c-ink-2,#D1D1D6)}
