@@ -385,7 +385,7 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A desktop Home grid card (`gc`): one link to the coin with its picture and day line, name, ticker, X, creator and market cap; the quick buy floats in on hover or keyboard focus (kit.css).
+A desktop Home grid card (`gc`): the coin's picture with its day line, how far along its curve it is and the quick buy, then the name, ticker, X, creator and market cap.
 
 | Example | Title | Frame |
 | --- | --- | --- |

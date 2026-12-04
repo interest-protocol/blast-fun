@@ -10,3 +10,31 @@
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .av > .logo { position: static; border-radius: 999px; }
+
+/*
+ * The bonding track's fill. The board writes `--p` as an inline style; a page under this app's
+ * content policy drops style attributes altogether, so the percentage arrives as `data-p` and each
+ * step has its own rule, the way `ringColor` carries the ring's colour. The track is 14px wide, so
+ * a step of five is under a pixel and nothing is lost by rounding to it.
+ */
+.fill[data-p="0"] { --p: 0%; }
+.fill[data-p="5"] { --p: 5%; }
+.fill[data-p="10"] { --p: 10%; }
+.fill[data-p="15"] { --p: 15%; }
+.fill[data-p="20"] { --p: 20%; }
+.fill[data-p="25"] { --p: 25%; }
+.fill[data-p="30"] { --p: 30%; }
+.fill[data-p="35"] { --p: 35%; }
+.fill[data-p="40"] { --p: 40%; }
+.fill[data-p="45"] { --p: 45%; }
+.fill[data-p="50"] { --p: 50%; }
+.fill[data-p="55"] { --p: 55%; }
+.fill[data-p="60"] { --p: 60%; }
+.fill[data-p="65"] { --p: 65%; }
+.fill[data-p="70"] { --p: 70%; }
+.fill[data-p="75"] { --p: 75%; }
+.fill[data-p="80"] { --p: 80%; }
+.fill[data-p="85"] { --p: 85%; }
+.fill[data-p="90"] { --p: 90%; }
+.fill[data-p="95"] { --p: 95%; }
+.fill[data-p="100"] { --p: 100%; }

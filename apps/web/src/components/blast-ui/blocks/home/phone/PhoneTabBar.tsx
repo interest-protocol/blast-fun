@@ -25,16 +25,23 @@ export type PhoneTabBarProps = Readonly<{
 
 /**
  * The phone's floating bottom bar on glass: Home, Swap, the pink Launch button, Search and the
- * profile ball. Each is a 48 px target with its name for screen readers.
+ * profile ball. Each is a 48 px target carrying its word under its glyph.
+ *
+ * The words are the point of the bar: a row of bare glyphs leaves Swap and the profile ball to be
+ * guessed at, and Swap is the one action that has to stay a single press away. They fit inside the
+ * 48 px tab the bar already had, so the bar stays 60 px and nothing above it moves. The raised
+ * Launch button keeps no word: it is the one slot nobody misreads.
  */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   return (
     <Glass aria-label="Main" className={styles.bar} render={<nav />}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={`tab press ${styles.tab}`} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
+        <b aria-hidden="true" className="tab-w">Home</b>
       </Link>
       <Button aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={`tab press ${styles.tab}`} onClick={onSwap}>
         <TabGlyph kind="swap" />
+        <b aria-hidden="true" className="tab-w">Swap</b>
       </Button>
       <Link aria-label="Launch a coin" className="tab-ln" href={launchHref}>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
@@ -42,10 +49,12 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
       {onSearch ? (
         <Button aria-haspopup="dialog" aria-label="Search" className={`tab press ${styles.tab}`} onClick={onSearch}>
           <TabGlyph kind="search" />
+          <b aria-hidden="true" className="tab-w">Search</b>
         </Button>
       ) : (
         <Link aria-current={current === "search" ? "page" : undefined} aria-label="Search" className={`tab press ${styles.tab}`} href={searchHref}>
           <TabGlyph kind="search" />
+          <b aria-hidden="true" className="tab-w">Search</b>
         </Link>
       )}
       {profile}

@@ -1,14 +1,17 @@
 "use client";
 
+import clsx from "clsx";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
+import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
-import { tileFace } from "../../../kit/Tile.tsx";
+import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 
@@ -19,6 +22,8 @@ export type DesktopCoinCardProps = Readonly<{
   /** This card's buy is on its way. */
   busy?: boolean;
   onQuickBuy: QuickBuyPress;
+  /** Bumped when the card has just landed on the board, which plays the arrival once. */
+  arrival?: number;
 }>;
 
 /** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
@@ -32,50 +37,58 @@ export function creatorTone(name: string): CreatorTone {
 }
 
 /**
- * A desktop Home grid card (`gc`): one link to the coin with its picture and day line, name,
- * ticker, X, creator and market cap; the quick buy floats in on hover or keyboard focus (kit.css).
+ * A desktop Home grid card (`gc`): the coin's picture with its day line, how far along its curve
+ * it is and the quick buy, then the name, ticker, X, creator and market cap.
+ *
+ * The card's own link is stretched and empty (`gc-a`), the rich row's pattern, and the body lies
+ * over it letting presses fall through. A card that wrapped its whole body in one link could hold
+ * no control of its own: the coin's X sat inside that link as a bare glyph, so pressing it opened
+ * the coin instead of X, and there was nowhere to put the address.
  */
-export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arrival }: DesktopCoinCardProps) {
+  // Alternating classes, as the rows do: the same class on a second arrival would not replay.
+  const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   return (
-    <div className="gc" role="listitem">
-      <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href}>
-        <CardImage coin={coin} />
-        <span aria-hidden="true" className="gc-n">
-          <span><span>{coin.name}</span></span>
+    <div className={clsx("gc", arrived)} role="listitem">
+      <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
+      <span className="gc-b">
+        <CardImage busy={busy} coin={coin} quickBuy={quickBuy} onQuickBuy={onQuickBuy} />
+        <span className="gc-n">
+          <span aria-hidden="true"><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark size="s" /> : null}
+          <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
         </span>
-        <span aria-hidden="true" className="gc-m">
-          <span><span>{coin.symbol}</span></span>
+        <span className="gc-m">
+          <span aria-hidden="true"><span>{coin.symbol}</span></span>
           {coin.links.x ? (
             <>
-              <span>·</span>
-              <svg fill="currentColor" viewBox="0 0 24 24">
-                <path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" />
-              </svg>
+              <span aria-hidden="true">·</span>
+              <a aria-label={`${coin.name} on X`} className="gc-so" href={coin.links.x} rel="noopener noreferrer" target="_blank">
+                <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" />
+                </svg>
+              </a>
             </>
           ) : null}
           {coin.creator ? (
-            <>
+            <span aria-hidden="true">
               <span>·</span>
               <CreatorBall creator={coin.creator} />
               <span><span>{coin.creator.name}</span></span>
-            </>
+            </span>
           ) : null}
         </span>
-        {coin.marketCap ? (
-          <span aria-hidden="true" className="gc-mc num">
-            <b><span>{coin.marketCap}</span></b> MC{coin.age ? <> · <span>{coin.age}</span></> : null}
-          </span>
-        ) : null}
-      </Link>
-      {quickBuy ? (
-        // The kit's quick-buy dock has no grid-card place (`gc-qb`); this is that wrapper, kit button inside.
-        <div className="gc-qb">
-          <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-            disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-            onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
-        </div>
-      ) : null}
+        {/* The line always stands, so a card without a figure is the same height as one with it and
+          * the grid never steps. A coin too new to have a market cap read says so rather than
+          * dropping the line and leaving the card looking half-drawn. */}
+        <span className="gc-mc num">
+          {coin.marketCap
+            ? <b aria-hidden="true"><span>{coin.marketCap}</span></b>
+            : <NoFigure note={`No market cap read for ${coin.name} yet`} />}
+          <span aria-hidden="true"> MC</span>
+          {coin.age ? <span aria-hidden="true"> · <span>{coin.age}</span></span> : null}
+        </span>
+      </span>
     </div>
   );
 }
@@ -89,22 +102,53 @@ export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; c
 export function cardLabel(coin: DesktopCoin): string {
   const parts = [coin.name, coin.symbol];
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.creator) parts.push(`by ${coin.creator.name}`);
   return parts.join(", ");
+}
+
+/** The fill rounded to the one of 21 steps `DesktopCoinCard.module.css` carries a rule for. */
+function fillStep(progress: number): string {
+  return String(Math.round(Math.min(Math.max(progress, 0), 100) / 5) * 5);
+}
+
+/**
+ * How far along its curve the coin is (`gc-bp`), on the picture's top corner. The row says this
+ * with the ring around its 40px tile; a card's picture is far too big to ring, so the card states
+ * the figure, over a short track that fills to the same point and takes the ring's own colour.
+ *
+ * A graduated coin gets none of it: the figure would read full every time and say nothing.
+ */
+function BondingPill({ progress }: Readonly<{ progress: number }>) {
+  const ring = ringColor(progress);
+  return (
+    <span className={`gc-bp ${ring.className}`} data-ring={ring["data-ring"]}>
+      <i className={styles.fill} data-p={fillStep(progress)} />
+      {bondingPercent(progress)}%
+    </span>
+  );
 }
 
 /**
  * The square picture (`gc-img`): the coin's logo filling it, or its letter on the coin's generated
  * art (`tileFace`), with the day's line across the foot. The kit tile is a fixed-size `k-tile`, so
  * this square is the card's own.
+ *
+ * The curve sits in one corner and the buy in the other, both on the picture rather than over the
+ * writing below it, which leaves every line of text its full width.
  */
-function CardImage({ coin }: Readonly<{ coin: DesktopCoin }>) {
+function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
+  coin: DesktopCoin;
+  quickBuy: QuickBuySetting | null;
+  busy: boolean;
+  onQuickBuy: QuickBuyPress;
+}>) {
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   const face = tileFace(coin.key);
   return (
-    <span aria-hidden="true" className={`gc-img ${face.className}`} data-face={face["data-face"]}>
+    <span className={`gc-img ${face.className}`} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
@@ -113,6 +157,15 @@ function CardImage({ coin }: Readonly<{ coin: DesktopCoin }>) {
         <span>{[...coin.symbol][0] ?? ""}</span>
       )}
       {hasSpark(coin.spark) ? <Sparkline form="card" values={coin.spark} /> : null}
+      {coin.progress === null ? null : <BondingPill progress={coin.progress} />}
+      {quickBuy ? (
+        // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
+        <div className="gc-qb">
+          <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
+            disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+            onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+        </div>
+      ) : null}
     </span>
   );
 }

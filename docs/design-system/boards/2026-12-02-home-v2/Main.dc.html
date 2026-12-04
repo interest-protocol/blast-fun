@@ -1021,21 +1021,62 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @media (max-width:1180px){.gc-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
 @media (max-width:760px){.gc-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .gc{position:relative;min-width:0;border-radius:var(--rd-l);background:var(--c-card,#121217);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 6px 16px -10px rgba(0,0,0,calc(.6*var(--c-sh,1)));transition:transform .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1)}
-.gc-a{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 8px 12px;color:inherit;text-decoration:none;border-radius:var(--rd-m)}
+/* The card's link is a stretched, empty anchor, the rich row's `.lr2-lnk` pattern, rather than a
+   wrapper around the whole card. Wrapping meant nothing on the card could be a control of its own:
+   the coin's X sat inside the card's own anchor as a bare glyph, so pressing it opened the coin
+   instead of X, and a second link could not be added at all. The body lies above the stretched link
+   and lets presses fall through to it, except on the controls that want them. */
+.gc-a{position:absolute;inset:0;z-index:0;border-radius:inherit}
 .gc-a:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
+.gc-b{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 8px 12px}
+.gc-b{pointer-events:none}
+.gc-b .gc-so,.gc-b .lr2-cp{pointer-events:auto}
+/* The coin's own X, a real link on the card as it already is on the row. The hit area reaches a
+   little past the 12px glyph without taking any width from the ticker beside it. */
+.gc-so{position:relative;flex:0 0 auto;width:16px;height:16px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1)}
+.gc-so::after{content:"";position:absolute;inset:-5px}
+.gc-so>svg{flex:0 0 auto;width:12px;height:12px}
+.gc-so:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){.gc-so:hover{color:var(--c-ink,#F5F5F7)} }
+/* How far along its curve the coin is, which the card left out altogether. The row carries it as
+   the ring around its 40px tile; a card's picture is far too big to ring, so the card states the
+   figure instead. The short track fills to the same percentage and takes the ring's own colour,
+   grey at the start and saturating to punch pink near the top, so a card about to graduate reads
+   across the whole grid at a glance. A graduated coin gets none of it: the figure would be full
+   every time and say nothing, and the lane it sits in already says it. */
+.gc-bp{position:absolute;z-index:1;left:6px;top:6px;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:600;line-height:1;color:#FFFFFF;font-variant-numeric:tabular-nums}
+.gc-bp>i{position:relative;flex:0 0 auto;width:14px;height:3px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
+.gc-bp>i::after{content:"";position:absolute;inset:0;border-radius:999px;background:var(--ring,#98989F);transform:translateX(calc(var(--p,0%) - 100%));transition:transform .5s cubic-bezier(.23,1,.32,1)}
+@media (prefers-contrast:more){.gc-bp{background:rgba(0,0,0,.82);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.4)} }
+@media (prefers-reduced-motion:reduce){.gc-bp>i::after{transition:none} }
 .gc-img{position:relative;aspect-ratio:1/1;margin-bottom:8px;border-radius:var(--rd-s);overflow:hidden;display:flex;align-items:center;justify-content:center;padding-bottom:18%;font-size:44px;font-weight:700;line-height:1;color:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);transition:transform .2s cubic-bezier(.23,1,.32,1)}
-.gc-sp{position:absolute;left:0;right:0;bottom:0;width:100%;height:33.4%}
+/* The card's day line, drawn straight onto the coin's own artwork. It carries no area fill: the
+   gradient beneath the line sat as a grey haze across the foot of every picture and dragged the
+   line's colour down with it, so the one thing the line is for, which way this coin is going, read
+   weakest exactly where the artwork was busiest. The stroke on its own reads over anything. */
+.gc-sp{position:absolute;left:0;right:0;bottom:0;width:100%;height:40%}
+.gc-sp .ar{display:none}
 .gc-n{display:flex;align-items:center;gap:4px;min-width:0;font-size:15px;font-weight:600;line-height:20px}
 .gc-n>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gc-m{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap;overflow:hidden}
-.gc-m>svg{flex:0 0 auto;width:12px;height:12px}
+/* A long ticker used to run off the card and stop mid-letter, with nothing to say it had been cut.
+   Each text in the line now gives way with an ellipsis, and the ticker gives way first, so the
+   creator beside it keeps their name. */
+.gc-m>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gc-m>span:first-child{flex:0 1 auto}
 .gc-av{flex:0 0 auto;width:16px;height:16px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700}
 .gc-mc{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
 .gc-mc b{font-weight:600;color:var(--c-up,#3FD38B)}
-.gc-qb{position:absolute;z-index:2;top:14px;right:14px;opacity:0;transform:translateY(-2px);transition:opacity .14s cubic-bezier(.23,1,.32,1),transform .18s cubic-bezier(.23,1,.32,1)}
-.gc:focus-within>.gc-qb{opacity:1;transform:none}
-@media (hover:hover) and (pointer:fine){.gc:hover>.gc-qb{opacity:1;transform:none}.gc:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.12),0 14px 28px -12px rgba(0,0,0,calc(.75*var(--c-sh,1)))} }
-@media (hover:none){.gc-qb{opacity:1;transform:none} }
+/* Hidden means out of reach. The pill carried no `pointer-events` rule, so while invisible it
+   still held the card's top-right corner: a press there, where the reader means to open the coin,
+   bought it instead. The row's own dock (`.k-qbo`) has always done this; the card never did.
+   It now sits at the foot of the picture rather than in the top corner, where it covered whatever
+   the artwork was of, and it rises the last few pixels into place, so it reads as coming forward
+   out of the card rather than dropping onto it. */
+.gc-qb{position:absolute;z-index:2;right:8px;bottom:8px;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1)}
+.gc:focus-within .gc-qb,.gc:focus-within .gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none}
+@media (hover:hover) and (pointer:fine){.gc:hover .gc-qb,.gc:hover .gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none}.gc:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.12),0 14px 28px -12px rgba(0,0,0,calc(.75*var(--c-sh,1)))} }
+@media (hover:none){.gc-qb,.gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none} }
 @media (prefers-reduced-motion:reduce){.gc,.gc-qb,.gc-img{transition:opacity .14s linear,box-shadow .15s linear;transform:none!important}.lr2 .k-delta{animation:none!important} }
 
 /* v56 Emil pass (Jose 2026-12-02): every pressable answers, copy and share turn into a check */
@@ -1777,13 +1818,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="gc-grid" role="list" aria-label="{{gridLabel}}">
 <sc-for list="{{gridCards}}" as="c" hint-placeholder-count="12">
 <div class="gc" role="listitem">
-<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}">
-<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg></span>
-<span class="gc-n" aria-hidden="true"><span>{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if></span>
-<span class="gc-m" aria-hidden="true"><span>{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span>·</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span>·</span><span class="gc-av" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span>{{c.who}}</span></sc-if></span>
+<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}"></a>
+<span class="gc-b">
+<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg><sc-if value="{{c.hasProg}}" hint-placeholder-val="{{ true }}"><span class="gc-bp" aria-hidden="true" style="--ring: {{c.ringCol}}"><i style="--p: {{c.progPct}}"></i>{{c.prog}}</span></sc-if><sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if></span>
+<span class="gc-n"><span aria-hidden="true">{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if><button type="button" class="lr2-cp" data-on="{{c.cpOn}}" aria-label="{{c.copyAria}}" title="Copy address" onClick="{{c.copy}}"><sc-if value="{{c.cpd}}" hint-placeholder-val="{{ false }}"><svg class="ok-in" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{c.cpIdle}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"></path></svg></sc-if></button></span>
+<span class="gc-m"><span aria-hidden="true">{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><a class="gc-so" href="{{c.xHref}}" aria-label="{{c.xAria}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span class="gc-av" aria-hidden="true" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span aria-hidden="true">{{c.who}}</span></sc-if></span>
 <span class="gc-mc num" aria-hidden="true"><b>{{c.mc}}</b> MC<sc-if value="{{c.hasAge}}" hint-placeholder-val="{{ true }}"> · {{c.age}}</sc-if></span>
-</a>
-<sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if>
+</span>
 </div>
 </sc-for>
 </div>
@@ -1930,13 +1971,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="gc-grid" role="list" aria-label="{{gridLabel}}">
 <sc-for list="{{gridCards}}" as="c" hint-placeholder-count="12">
 <div class="gc" role="listitem">
-<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}">
-<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg></span>
-<span class="gc-n" aria-hidden="true"><span>{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if></span>
-<span class="gc-m" aria-hidden="true"><span>{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span>·</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span>·</span><span class="gc-av" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span>{{c.who}}</span></sc-if></span>
+<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}"></a>
+<span class="gc-b">
+<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg><sc-if value="{{c.hasProg}}" hint-placeholder-val="{{ true }}"><span class="gc-bp" aria-hidden="true" style="--ring: {{c.ringCol}}"><i style="--p: {{c.progPct}}"></i>{{c.prog}}</span></sc-if><sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if></span>
+<span class="gc-n"><span aria-hidden="true">{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if><button type="button" class="lr2-cp" data-on="{{c.cpOn}}" aria-label="{{c.copyAria}}" title="Copy address" onClick="{{c.copy}}"><sc-if value="{{c.cpd}}" hint-placeholder-val="{{ false }}"><svg class="ok-in" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{c.cpIdle}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"></path></svg></sc-if></button></span>
+<span class="gc-m"><span aria-hidden="true">{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><a class="gc-so" href="{{c.xHref}}" aria-label="{{c.xAria}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span class="gc-av" aria-hidden="true" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span aria-hidden="true">{{c.who}}</span></sc-if></span>
 <span class="gc-mc num" aria-hidden="true"><b>{{c.mc}}</b> MC<sc-if value="{{c.hasAge}}" hint-placeholder-val="{{ true }}"> · {{c.age}}</sc-if></span>
-</a>
-<sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if>
+</span>
 </div>
 </sc-for>
 </div>

@@ -223,18 +223,26 @@ function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run
     if (signedIn && loading) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
-  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>;
+  // The ball with its word under it, the same shape as the four tabs beside it.
+  const profileSlot = (
+    <>
+      <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={24} viewer={account} /> : <UserIcon />}</span>
+      <b aria-hidden="true" className={styles.tabWord}>You</b>
+    </>
+  );
   return (
     <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <SwapIcon />
+        <b aria-hidden="true" className={styles.tabWord}>Swap</b>
       </button>
       <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={styles.tabLaunch} href={LAUNCH_PATH}>
         <span aria-hidden="true"><PlusIcon /></span>
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
         <SearchIcon />
+        <b aria-hidden="true" className={styles.tabWord}>Search</b>
       </button>
       {/* On Home the Profile tab is a small menu: your profile, and the ⚡ amount every quick buy spends. */}
       {home && account ? (
@@ -243,7 +251,7 @@ function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run
           className={clsx(styles.menu, styles.tabMenu)}
           label="Profile"
           placement={tabMenuPlacement}
-          trigger={<BlastMenuTrigger aria-label="Profile menu" className={styles.tabSwap} data-current={current === "profile" || undefined}>{face}</BlastMenuTrigger>}
+          trigger={<BlastMenuTrigger aria-label="Profile menu" className={styles.tabSwap} data-current={current === "profile" || undefined}>{profileSlot}</BlastMenuTrigger>}
         >
           <BlastMenuLinkItem className={styles.mitem} render={<Link href={profileHref} prefetch={false} />}>
             <UserIcon />
@@ -256,7 +264,7 @@ function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run
         </BlastMenu>
       ) : (
         <Link aria-current={current === "profile" ? "page" : undefined} aria-label="Your profile" href={profileHref} onClick={profileTab} prefetch={false}>
-          {face}
+          {profileSlot}
         </Link>
       )}
     </nav>
@@ -645,6 +653,7 @@ function TabItem({
   return (
     <Link aria-current={current === item ? "page" : undefined} aria-label={label} href={href} prefetch={prefetch}>
       {icon}
+      <b aria-hidden="true" className={styles.tabWord}>{label}</b>
     </Link>
   );
 }

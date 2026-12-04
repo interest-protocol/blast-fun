@@ -8,6 +8,23 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Generated files: never edit these by hand
+
+Three files under `src/components/blast-ui/` are written by a generator. Editing one
+directly works until the next run, then your change is gone and the `--check` gate fails:
+
+- `kit/kit.css` — `python3 scripts/port-kit.py`, from
+  `docs/design-system/boards/2026-12-02-home-v2/{Main,Mobile}.dc.html`. To change it,
+  edit the board and re-run. Phone rules come from `Mobile.dc.html` and land under
+  `max-width: 760px`; desktop from `Main.dc.html` under `min-width: 761px`. Only the
+  boards' `<style>` blocks are ported — inline `style=` on board markup is board-only,
+  and the app mirrors it by hand in the matching `.module.css`.
+- `CATALOG.md` — `node scripts/generate-ui-catalog.mjs`.
+- `kit/catalog/registry.gen.ts` — the same generator.
+
+Each takes `--check`, which writes nothing and fails when the file is stale. Run all
+three before committing any Home V2 change.
+
 ## Interface quality
 
 For UI or CSS changes and reviews, use the

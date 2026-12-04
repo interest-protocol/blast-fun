@@ -93,7 +93,7 @@ function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, b
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy) tap(buy, picked, dialog); },
   };
   return view === "grid"
-    ? <DesktopCoinCard key={coin.key} {...shared} />
+    ? <DesktopCoinCard arrival={arrival} key={coin.key} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
 }
 

@@ -34,7 +34,8 @@ export function PhoneProfileMenu({ profileHref, quickBuy, onQuickBuy, open, onOp
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
       <Menu.Trigger aria-label="Your profile" className={`tab press m-pf ${styles.ball}`}>
-        <span aria-hidden="true" className={styles.face}><PersonGlyph size={17} /></span>
+        <span aria-hidden="true" className={styles.face}><PersonGlyph size={15} /></span>
+        <b aria-hidden="true" className="tab-w">You</b>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />

@@ -437,6 +437,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .av.s18 { width: 1.125rem; height: 1.125rem; }
 [data-blast-ui] .av.s26 { width: 1.625rem; height: 1.625rem; }
 [data-blast-ui] .av.s30 { width: 1.875rem; height: 1.875rem; }
+[data-blast-ui] .av.s24 { width: 1.5rem; height: 1.5rem; }
 [data-blast-ui] .av.s32 { width: 2rem; height: 2rem; }
 [data-blast-ui] .av.s34 { width: 2.125rem; height: 2.125rem; }
 [data-blast-ui] .av.s40 { width: 2.5rem; height: 2.5rem; }

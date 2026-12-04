@@ -51,12 +51,18 @@ sc-for,sc-if{display:contents}
 
 @media (hover:hover) and (pointer:fine){
 .tab:hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.06)} }
+/* The word under each tab's glyph. A row of bare glyphs leaves Swap and the profile ball to be
+   guessed at, and Swap is the one action that has to stay a single press away, so the words are
+   what make that true. They ride inside the 48px tab the bar already has, so the bar stays 60px
+   and nothing above it moves. 12px is the smallest size the boards set a word at: under that is
+   for a single initial in a ball or a badge, never for text. */
+.tab-w{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:13px;font-weight:500;letter-spacing:.01em}
 /* Launch: the one raised, filled slot in the tab bar. */
 .tab-ln{height:48px;display:flex;align-items:center;justify-content:center;outline:0;text-decoration:none}
-.tab-ln-c{width:52px;height:52px;border-radius:var(--rd-l);display:flex;align-items:center;justify-content:center;transform:translateY(-10px);color:#FFFFFF;background:linear-gradient(180deg,#E3307F,#D1196B);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 1px rgba(0,0,0,calc(.28*var(--c-sh,1))),0 0 0 4px var(--c-bg,#0B0B0F),0 10px 22px -8px rgba(227,48,127,.7);transition:transform .16s cubic-bezier(.23,1,.32,1)}
-.tab-ln:active>.tab-ln-c{transform:translateY(-10px) scale(.94)}
+.tab-ln-c{width:46px;height:46px;border-radius:var(--rd-l);display:flex;align-items:center;justify-content:center;transform:translateY(-8px);color:#FFFFFF;background:linear-gradient(180deg,#E3307F,#D1196B);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 1px rgba(0,0,0,calc(.28*var(--c-sh,1))),0 0 0 4px var(--c-bg,#0B0B0F),0 10px 22px -8px rgba(227,48,127,.7);transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.tab-ln:active>.tab-ln-c{transform:translateY(-8px) scale(.94)}
 .tab-ln:focus-visible>.tab-ln-c{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){.tab-ln-c{transition:none}.tab-ln:active>.tab-ln-c{transform:translateY(-10px)} }
+@media (prefers-reduced-motion:reduce){.tab-ln-c{transition:none}.tab-ln:active>.tab-ln-c{transform:translateY(-8px)} }
 @media (prefers-reduced-motion:reduce){
 .press:active,.tab.press:active{transform:none}
 .swap{animation:none}
@@ -1169,20 +1175,20 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <nav class="k-glass" aria-label="Main" style="column-gap: 8px; position: absolute; z-index: 40; left: 12px; right: 12px; bottom: 12px; height: 60px; padding: 6px; border-radius: var(--rd-l); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">
-<a href="Mobile.dc.html" aria-label="Home" aria-current="page" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink,#F5F5F7); background: linear-gradient(180deg,rgba(var(--c-fg-rgb,255,255,255),0.11),rgba(var(--c-fg-rgb,255,255,255),0.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 6px 12px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FF4C98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="th-stroke-pink-ink"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+<a href="Mobile.dc.html" aria-label="Home" aria-current="page" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink,#F5F5F7); background: linear-gradient(180deg,rgba(var(--c-fg-rgb,255,255,255),0.11),rgba(var(--c-fg-rgb,255,255,255),0.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 6px 12px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FF4C98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="th-stroke-pink-ink"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg><b class="tab-w">Home</b>
 </a>
-<button type="button" aria-label="Swap" aria-haspopup="dialog" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"></path></svg>
+<button type="button" aria-label="Swap" aria-haspopup="dialog" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"></path></svg><b class="tab-w">Swap</b>
 </button>
 <a href="#" aria-label="Launch a coin" class="tab-ln"><span class="tab-ln-c" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span></a>
-<a href="SearchMobile.dc.html" aria-label="Search" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<a href="SearchMobile.dc.html" aria-label="Search" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><b class="tab-w">Search</b>
 </a>
-<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
+<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg>
-</span>
+</span><b class="tab-w">You</b>
 </button>
 </nav>
 
