@@ -34,7 +34,11 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, on
   const disabledState = disabled ? "true" : "false";
   return (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={form === "desktop" ? disabledState : undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${post ? " hp-qb" : variant}`} onClick={onClick} type="button">
+      aria-label={label} className={`k-qbuy ct-bolt${post ? " hp-qb" : variant}`} onClick={onClick}
+      // The bolt shows an amount and a coin icon, so what it will buy, and why it will not, were
+      // only ever spoken. A reader using a screen reader was told "Not enough USDC to quick buy 5
+      // USDC of Stone Cut" while a reader using their eyes saw a dimmed button and no reason.
+      title={label} type="button">
       <span className={styles.in} data-form={form}>
         {post ? <PostContent form={form} /> : <AmountContent amount={amount} coin={coin} form={form} />}
       </span>
