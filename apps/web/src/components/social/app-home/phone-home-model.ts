@@ -19,7 +19,7 @@ import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-f
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay } from "./app-home-model";
+import { LANE_WORD, quickBuyAction, TRENDING_WINDOWS, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import type { HomeBuy } from "./use-home-board";
 
 /** Whole dollars from $100 ("$14,251"), cents under it ("$3.42"). */
@@ -123,8 +123,8 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
 }
 
 /** The phone's Trending timeframes the Home read answers (it reads 1 h and 24 h only). */
-export const TRENDING_TIMEFRAMES = ["1h", "24h"] as const satisfies readonly (TrendingTimeframe & HomeV1Window)[];
-export type TrendingWindow = (typeof TRENDING_TIMEFRAMES)[number];
+export const TRENDING_TIMEFRAMES = TRENDING_WINDOWS satisfies readonly (TrendingTimeframe & HomeV1Window)[];
+export type { TrendingWindow };
 
 /** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {

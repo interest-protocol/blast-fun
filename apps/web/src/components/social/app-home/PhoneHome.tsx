@@ -46,7 +46,7 @@ import {
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
-  type RowBuy, type TrendingWindow,
+  type RowBuy,
 } from "./phone-home-model";
 import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
 import { HOME_TABS, type HomeController } from "./use-home-controller";
@@ -385,7 +385,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProps) {
   const client = useAppQueryClient();
-  const [window, setWindow] = useState<TrendingWindow>("1h");
+  const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
   // "More" adds ten rows, up to the read's most; a new timeframe or order starts again at ten.
@@ -410,7 +410,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={HOME_TABS}
     />}
   >
-    <TrendingBar onTimeframe={(next: TrendingTimeframe) => setWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_TIMEFRAMES} />
+    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_TIMEFRAMES} />
     <ListCard
       empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
@@ -469,7 +469,10 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
   const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, enabled && !read.isFetching && !read.isError);
   const { fetchNextPage } = read;
   useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
-  const [verified, setVerified] = useState(false);
+  // The same Verified switch as the desktop's Following Filters, kept with the Home prefs.
+  const filter = home.tabFilters.following;
+  const verified = filter.verified;
+  const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
   const [sheet, setSheet] = useState(false);
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
   const { figuresOf, pops } = useRowFigures(rows, HOME_DEFAULT_WINDOW);

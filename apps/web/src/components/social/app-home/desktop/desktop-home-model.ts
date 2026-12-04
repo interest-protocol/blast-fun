@@ -10,7 +10,6 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import type { DesktopRangeValues } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -21,7 +20,7 @@ import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.t
 import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
 import { priceText } from "../../coins/coin-model";
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures } from "../app-home-model";
+import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 
@@ -95,10 +94,8 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   return { rows, known: column === "new" && filter.knownDev === true };
 }
 
-/** A tab's Filters as typed: its ranges ("10K", "1M") and the Verified switch. */
-export type TabFilter = Readonly<{ ranges: DesktopRangeValues; verified: boolean }>;
-
-export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: {}, verified: false });
+/** A tab's Filters live in the Home prefs, so they come back on the next visit (`app-home-model.ts`). */
+export { NO_TAB_FILTER, type TabFilter } from "../app-home-model";
 
 /** One range's box after typing; an empty box drops its end. */
 export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {

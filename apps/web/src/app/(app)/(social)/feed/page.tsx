@@ -20,7 +20,7 @@ const requestNow = cache((): number => Date.now());
 
 /**
  * `/` while the social feed is on (an internal rewrite): the app Home. The
- * device's `blast.appHome.v2` cookie picks the tab, layout, filters and
+ * device's `blast.appHome.v2` cookie picks the tab, lane, layout, filters and
  * quick-buy amount, so the server paints the first frame as the reader left
  * it; the columns are read on the server exactly as `GET /api/app/home`
  * answers the browser. A failed read paints the columns' retry state.

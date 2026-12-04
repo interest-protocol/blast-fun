@@ -13,16 +13,17 @@ import type { LiveStat } from "./app-home-live.ts";
 
 /**
  * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
- * left it. v1 saved the lane a phone showed, so a visitor could open on Graduated; v1 cookies are
- * ignored, and the lane is no longer stored at all (Home opens on New every visit, as the boards).
+ * left it: the tab, the lane, the view, every filter and the quick buy (Jose, 2026-12-04: "if a user
+ * was on home on grid -> graduated the next time he logs in. he should be there"). A visitor with no
+ * cookie opens on Launches, New, as a list. v1 cookies (which held a lane nobody chose) are ignored.
  */
 export const APP_HOME_PREFS_COOKIE = "blast.appHome.v2";
 export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
 export type AppHomeView = "list" | "grid";
 export type QuickPay = "sui" | "usdc";
-/** Home's word tabs: the launch board, and the coins the people you follow trade. */
-export const APP_HOME_TABS = ["launches", "following"] as const;
+/** Home's tabs, in the board's order: the launch board, Trending, the coins the people you follow trade, and Posts. */
+export const APP_HOME_TABS = ["launches", "trending", "following", "posts"] as const;
 export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 
 /** Each column's own filters; every field is a floor or a span, `0` or `"any"` meaning no filter. */
@@ -37,6 +38,19 @@ export type ColumnFilters = Readonly<{
   knownDeployer: boolean;
 }>;
 
+/** Trending's timeframes: the Home read answers 1 h and 24 h only. */
+export const TRENDING_WINDOWS = ["1h", "24h"] as const;
+export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
+
+/** The tabs with Filters: every list but Posts. */
+export const FILTER_TABS = ["launches", "trending", "following"] as const;
+export type FilterTab = (typeof FILTER_TABS)[number];
+
+/** A tab's Filters as typed: its ranges by id ("mc", "vol"), each end as typed ("10K", "1M"), and the Verified switch. */
+export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>; verified: boolean }>;
+export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}), verified: false });
+const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER });
+
 export type AppHomePrefs = Readonly<{
   view: AppHomeView;
   /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
@@ -46,13 +60,19 @@ export type AppHomePrefs = Readonly<{
   amounts: Readonly<Record<QuickPay, string>>;
   /** The ⚡ buys' max slippage, in basis points. */
   slippageBps: number;
-  /** The word tab Home opens on. */
+  /** The tab Home opens on. */
   tab: AppHomeTab;
+  /** The lane Launches shows: the phone's one lane at a time, and the desktop grid's. */
+  lane: AppHomeColumn;
   filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Known dev. */
   phone: PhoneChoices;
-  /** The phone's Trending sort (`TRENDING_SORT`). */
+  /** Trending's sort (`TRENDING_SORT`), on both boards. */
   sort: string;
+  /** Trending's timeframe, on both boards. */
+  trendingWindow: TrendingWindow;
+  /** Each list tab's Filters (the desktop's ranges and Verified; the phone's Following Verified is the same switch). */
+  tabFilters: Readonly<Record<FilterTab, TabFilter>>;
 }>;
 
 export type LaneChoice = Readonly<{ rows: Readonly<Record<string, string>>; known: boolean }>;
@@ -83,9 +103,12 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   amounts: DEFAULT_QUICK_AMOUNT,
   slippageBps: 100,
   tab: "launches",
+  lane: "new",
   filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
   phone: NO_CHOICES,
   sort: "trending",
+  trendingWindow: "1h",
+  tabFilters: NO_TAB_FILTERS,
 });
 
 export const WITHIN_CHOICES = ["any", "5m", "1h", "6h", "24h"] as const;
@@ -138,6 +161,23 @@ function choicesOf(value: unknown): PhoneChoices {
   })) as Record<AppHomeColumn, LaneChoice>;
 }
 
+/** A range box's end as stored: a number with an optional K, M or B ("10K", "1.5M"), as `capNumber` reads it. */
+const RANGE_END = /^(\d{1,9}(\.\d{0,6})?|\.\d{1,6})[KMB]?$/i;
+
+function tabFilterOf(value: unknown): TabFilter {
+  if (typeof value !== "object" || value === null) return NO_TAB_FILTER;
+  const raw = value as Record<string, unknown>;
+  const rangesRaw = typeof raw.ranges === "object" && raw.ranges !== null ? raw.ranges as Record<string, unknown> : {};
+  const ranges = Object.fromEntries(Object.entries(rangesRaw).flatMap(([id, ends]) => {
+    if (!CHIP.test(id) || typeof ends !== "object" || ends === null) return [];
+    const kept = Object.entries(ends as Record<string, unknown>)
+      .filter((end): end is ["min" | "max", string] => (end[0] === "min" || end[0] === "max") && typeof end[1] === "string" && RANGE_END.test(end[1]));
+    return kept.length ? [[id, Object.fromEntries(kept)]] : [];
+  }));
+  const verified = raw.verified === true;
+  return Object.keys(ranges).length === 0 && !verified ? NO_TAB_FILTER : { ranges, verified };
+}
+
 export function isQuickAmount(value: string): boolean {
   return AMOUNT.test(value);
 }
@@ -174,10 +214,19 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
       ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
       : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
+    lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && CHIP.test(prefs.sort) ? prefs.sort : "trending",
+    trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, "1h"),
+    tabFilters: tabFiltersOf(prefs.tabFilters),
   };
+}
+
+function tabFiltersOf(value: unknown): Readonly<Record<FilterTab, TabFilter>> {
+  if (typeof value !== "object" || value === null) return NO_TAB_FILTERS;
+  const raw = value as Record<string, unknown>;
+  return Object.fromEntries(FILTER_TABS.map((tab) => [tab, tabFilterOf(raw[tab])])) as Record<FilterTab, TabFilter>;
 }
 
 /** The prefs with a new ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
@@ -200,8 +249,14 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
     const choice = prefs.phone[column];
     return Object.keys(choice.rows).length || choice.known ? [[column, choice]] : [];
   }));
+  // A tab's Filters keep only the boxes that read as a number (so typed junk cannot outgrow the cookie), and only while one is set.
+  const tabFilters = Object.fromEntries(FILTER_TABS.flatMap((tab) => {
+    const filter = tabFilterOf(prefs.tabFilters[tab]);
+    return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
+  }));
   const value = encodeURIComponent(JSON.stringify({
-    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, filters, phone, sort: prefs.sort,
+    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, filters, phone,
+    sort: prefs.sort, trendingWindow: prefs.trendingWindow, tabFilters,
   }));
   return `${APP_HOME_PREFS_COOKIE}=${value}; Path=/; Max-Age=${APP_HOME_PREFS_MAX_AGE_S}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }

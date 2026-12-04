@@ -39,7 +39,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following", lane: "graduated",
+    trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } }, verified: false }, following: { ranges: {}, verified: true } },
     filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers",
   };
@@ -55,11 +56,13 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal(tampered.filters.new.minHolders, 0);
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "graduated", laneChosen: true, tab: "posts" }));
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
   assert.equal(junk.slippageBps, 100);
   assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
-  assert.equal("lane" in junk, false, "a stored lane is ignored: Home opens on New every visit");
+  assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");
+  assert.equal(junk.trendingWindow, "1h", "Trending answers 1 h and 24 h only");
+  assert.deepEqual(junk.tabFilters, APP_HOME_DEFAULT_PREFS.tabFilters, "only list tabs have Filters");
 });
 
 test("quick buy: each pay coin keeps its own amount; switching coin brings it back", () => {
@@ -73,7 +76,39 @@ test("quick buy: each pay coin keeps its own amount; switching coin brings it ba
   assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
 });
 
-test("lane: not stored; the cookie key ignores v1 cookies", () => {
+test("where the trader was comes back: grid on Graduated, Trending on 24 h, every tab", () => {
+  // Jose, 2026-12-04: "if a user was on home on grid -> graduated the next time he logs in. he should be there".
+  const back = (prefs: AppHomePrefs) => {
+    const line = appHomePrefsCookieLine(prefs, false);
+    return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
+  };
+  const graduated = back({ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" });
+  assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
+  for (const tab of ["launches", "trending", "following", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
+  for (const lane of ["new", "graduating", "graduated"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, lane }).lane, lane);
+  assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow: "24h" }).trendingWindow, "24h");
+  assert.equal(parseAppHomePrefs(undefined).lane, "new", "no cookie: Launches, New, as a list");
+  assert.equal(parseAppHomePrefs(undefined).tab, "launches");
+  assert.equal(parseAppHomePrefs(undefined).view, "list");
+});
+
+test("tab filters: typed boxes come back; junk and empty boxes are not stored", () => {
+  const typed = {
+    ...APP_HOME_DEFAULT_PREFS,
+    tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, launches: { ranges: { mc: { min: "50K" }, vol: {}, liq: { max: "x".repeat(5_000) } }, verified: true } },
+  };
+  const line = appHomePrefsCookieLine(typed, false);
+  assert.ok(line.length < 1_000, "a pasted wall of text never reaches the cookie");
+  const read = parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
+  assert.deepEqual(read.tabFilters.launches, { ranges: { mc: { min: "50K" } }, verified: true });
+  assert.equal(read.tabFilters.trending, APP_HOME_DEFAULT_PREFS.tabFilters.trending);
+  const cleared = { ...typed, tabFilters: { ...typed.tabFilters, launches: { ranges: { mc: {} }, verified: false } } };
+  assert.equal(appHomePrefsCookieLine(cleared, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false), "cleared boxes store the same cookie as none");
+  const odd = parseAppHomePrefs(JSON.stringify({ tabFilters: { launches: { ranges: { "<x>": { min: "5" }, mc: { min: "5", mid: "7", max: 9 } }, verified: "yes" } } }));
+  assert.deepEqual(odd.tabFilters.launches, { ranges: { mc: { min: "5" } }, verified: false });
+});
+
+test("lane: the cookie key ignores v1 cookies", () => {
   assert.equal(APP_HOME_PREFS_COOKIE, "blast.appHome.v2", "v1 cookies carried unchosen lanes; the key moved so they are not read");
   const odd = parseAppHomePrefs(JSON.stringify({ phone: { new: { rows: { win: "5", "<x>": "1", hold: { a: 1 } }, known: "yes" } }, sort: "drop table" }));
   assert.deepEqual(odd.phone.new, { rows: { win: "5" }, known: false });

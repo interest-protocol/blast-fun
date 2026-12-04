@@ -36,7 +36,7 @@ import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { QUICK_PRESETS, SLIPPAGE_CHOICES, type QuickPay } from "../app-home-model";
+import { QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerBuy, type TrendingWindow } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
@@ -67,8 +67,7 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
 /** The tabs with Filters and Show more: every list but Posts. */
-type ListTab = Exclude<DesktopHomeTab, "posts">;
-const NO_FILTERS: Readonly<Record<ListTab, TabFilter>> = { launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER };
+type ListTab = FilterTab;
 const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{
@@ -118,8 +117,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
   }, []);
 
-  const [timeframe, setTimeframe] = useState<TrendingWindow>("1h");
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const timeframe = home.trendingWindow;
+  const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -182,7 +181,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   };
   // A changed filter or timeframe starts the list again from its first rows (the board's).
   const setFilter = (list: ListTab, next: TabFilter) => {
-    setFilters((now) => ({ ...now, [list]: next }));
+    home.setTabFilter(list, next);
     setPresses((now) => ({ ...now, [list]: 0 }));
   };
   const listing = (list: ListTab): TabListing => ({
@@ -191,7 +190,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
   });
   const pickTimeframe = (next: TrendingWindow) => {
-    setTimeframe(next);
+    home.setTrendingWindow(next);
     setPresses((now) => ({ ...now, trending: 0 }));
   };
   return <div className={styles.page} data-desktop-home="">

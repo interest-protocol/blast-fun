@@ -1,14 +1,14 @@
 "use client";
 
-import { useReducer, useState } from "react";
+import { useReducer } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { withPay, withQuick, type AppHomePrefs, type AppHomeView, type LaneChoice, type QuickBuy, type QuickPay } from "./app-home-model";
+import { APP_HOME_TABS, withPay, withQuick, type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
 
-/** Home's phone tabs, in the board's order. Launches and Following are also the desktop's. */
-export const HOME_TABS = ["launches", "trending", "following", "posts"] as const;
-export type HomeTab = (typeof HOME_TABS)[number];
+/** Home's tabs, in the board's order, on both boards. */
+export const HOME_TABS = APP_HOME_TABS;
+export type HomeTab = AppHomeTab;
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
@@ -38,38 +38,37 @@ export function quickBuyStep(input: Readonly<{ signedIn: boolean; busy: boolean 
 }
 
 /**
- * Home's choices, shared by the phone and desktop trees: the tab, the lane (this visit's only: Home
- * opens on New, as both boards), the view, each lane's Filters sheet choices, Trending's sort and the
- * ⚡ amount per pay coin, plus the quick buys in flight. Saved choices go through `save` (state and
- * the Home cookie).
+ * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
+ * Filters sheet choices, each tab's Filters, Trending's sort and timeframe and the ⚡ amount per pay
+ * coin, plus the quick buys in flight. Every choice goes through `update` (state and the Home cookie),
+ * so the next visit opens where this one was left. Each change applies to the latest prefs, so two in
+ * one press (Trending's Reset clears its Filters and its sort) both hold.
  */
-export function useHomeController(prefs: AppHomePrefs, save: (prefs: AppHomePrefs) => void) {
-  const [tab, setTab] = useState<HomeTab>(prefs.tab);
-  const [lane, setLane] = useState<AppHomeColumn>("new");
+export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const [buys, dispatch] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
   const quick: QuickBuy = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, amounts: prefs.amounts };
   return {
-    tab,
-    /** Opens a tab; Launches and Following are remembered for the next visit. */
-    openTab(next: HomeTab) {
-      setTab(next);
-      if ((next === "launches" || next === "following") && next !== prefs.tab) save({ ...prefs, tab: next });
-    },
-    lane,
-    pickLane: setLane,
+    tab: prefs.tab,
+    openTab: (tab: HomeTab) => update((now) => ({ ...now, tab })),
+    lane: prefs.lane,
+    pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
     view: prefs.view,
-    setView: (view: AppHomeView) => save({ ...prefs, view }),
+    setView: (view: AppHomeView) => update((now) => ({ ...now, view })),
     /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */
     choices: prefs.phone,
     choice: (column: AppHomeColumn) => prefs.phone[column],
-    setChoice: (column: AppHomeColumn, choice: LaneChoice) => save({ ...prefs, phone: { ...prefs.phone, [column]: choice } }),
+    setChoice: (column: AppHomeColumn, choice: LaneChoice) => update((now) => ({ ...now, phone: { ...now.phone, [column]: choice } })),
     sort: prefs.sort,
-    setSort: (sort: string) => save({ ...prefs, sort }),
+    setSort: (sort: string) => update((now) => ({ ...now, sort })),
+    trendingWindow: prefs.trendingWindow,
+    setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
+    tabFilters: prefs.tabFilters,
+    setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
-    setQuick: (next: QuickBuy) => save(withQuick(prefs, next)),
+    setQuick: (next: QuickBuy) => update((now) => withQuick(now, next)),
     /** Switches the pay coin and brings back that coin's own amount. */
-    setPay: (pay: QuickPay) => save(withPay(prefs, pay)),
+    setPay: (pay: QuickPay) => update((now) => withPay(now, pay)),
     buys,
     buy: dispatch,
   };
