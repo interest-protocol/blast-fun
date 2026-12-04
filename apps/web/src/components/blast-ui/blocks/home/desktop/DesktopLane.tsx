@@ -107,7 +107,9 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   return (
-    <div className={styles.lane}>
+    // `lane-col` makes the lane the container its rows read their width from: a row gives the
+    // name the chart's room before the lane runs out, and drops the chart under 366px.
+    <div className={`lane-col ${styles.lane}`}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
         <div className={styles.anchor}>

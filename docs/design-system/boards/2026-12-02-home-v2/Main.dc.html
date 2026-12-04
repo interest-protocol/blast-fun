@@ -162,7 +162,23 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 }
 .bm:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:2px}
 /* Launch list rows: at rest name, ticker, chart, MC and time; hover swaps the chart side for details and quick buy. */
-.lr-spark{flex:0 0 64px;width:64px;height:24px}
+/* The graduated row's name and its price line take their room before the day's chart keeps its
+   width. The name column's basis is its content, so a long name claims space; the chart's shrink
+   factor is weighted far above the column's, so the chart is what gives way, down to a 40px floor
+   (in a 400px lane a long name goes from 146px to 170px and the chart to 40px). Flex shrinking is
+   proportional, though, so the chart can never take quite all of a shortfall: the line gives up a
+   fraction of a pixel too, and a fraction is enough for an ellipsis ("RCLU..."). So the chart is
+   drawn only where an ordinary row never has to shrink it, and under 366px it goes rather than a
+   name, a ticker or a price: the day's shape is the percentage standing beside it already.
+   Today's three lanes are 356px, so Launches draws no chart here, while the wider Trending and
+   Following lists, which are inside no lane, draw it in full. The name's own floor is eight
+   capitals measured in the row's 15px/600 (76.8px); `ch` would have been 82px, the width of eight
+   digits, which no name is. A lane is the container those widths are read from, which is why it
+   declares one. */
+.lane-col{container-type:inline-size}
+.k-spark.lr-spark{flex:0 20 64px;width:64px;height:24px;min-width:40px}
+.k-row:has(>.k-spark)>.k-row-main{flex:1 1 auto;min-width:4.8rem}
+@container (max-width:365px){.k-row>.k-spark.lr-spark{display:none} }
 .lr-end{flex:0 0 auto;min-width:72px;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 .lr-mc{font-size:15px;font-weight:600;line-height:20px}
 .lr-ago{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
@@ -208,9 +224,11 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 /* Presale rows and cards: the sale type with one word, raised or goal with the coin logo, the clock, and Notify me. */
 .ps-sub{display:flex;align-items:center;gap:6px;min-width:0}
 /* In the narrow columns a presale row drops its ticker for the sale word (name and word stay whole). */
-/* The separator between a graduated row's ticker and its price. It carries its own margin
-   because a flex row drops the spaces written around it in the markup. */
-.k-sep{flex:0 0 auto;margin:0 4px}
+/* The separator between a graduated row's ticker and its price. The line spaces its parts 6px
+   apart, which around a 3px separator reads as a 15px gap and cost the ticker its last letter in
+   a 356px lane, so a separated line sets its own, tighter space. */
+.k-sep{flex:0 0 auto}
+.ps-sub:has(>.k-sep){gap:4px}
 .ps-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ps-kw{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:18px}
 .ps-k{flex:0 0 auto;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -1755,7 +1773,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div role="tabpanel" aria-label="Launches" class="{{panelClass}}">
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px">
 <sc-for list="{{cols}}" as="col" hint-placeholder-count="3">
-<div style="min-width: 0">
+<div class="lane-col" style="min-width: 0">
 <div class="lane-hd">
 <h3 class="k-h3 lane-h" data-lane="{{col.k}}" data-glow="{{col.glow}}">{{col.title}}</h3>
 <div style="position: relative; display: flex">
