@@ -31,7 +31,7 @@ import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-
 import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort, type RowBuy, type TrendingWindow } from "../phone-home-model";
-import { useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
+import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TabFilter, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
@@ -154,15 +154,21 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   if (view === "grid") {
     const lane = home.lane;
     const cards = rowsOf(lane, "grid");
+    const current = hasCurrentHomeLane(read, live, lane);
+    const gridFailed = read.isError && cards.length === 0 && (!board || !current);
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
       {cards.length > 0 ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
-      {board && cards.length === 0 ? <HomeGridEmpty title={board[lane].length > 0 ? "No match" : EMPTY_WORD[lane]} /> : null}
+      {board && cards.length === 0 && current
+        ? <HomeGridEmpty title={board[lane].length > 0 ? "No match" : EMPTY_WORD[lane]} /> : null}
       <ShowMore more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} />
-      {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+      {gridFailed ? <>
+        <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p>
+        <Retry onRetry={() => void read.refetch()} />
+      </> : null}
     </div>;
   }
 

@@ -13,6 +13,7 @@ export type PhoneListPage = Readonly<{
   label: string;
   /** The rows (`PhoneCoinRow`) or, in the grid, the cards (`PhoneCoinCard`). */
   rows: ReactNode;
+  emptyGridTitle?: string;
 }>;
 
 export type PhoneListCardProps = Readonly<{
@@ -34,8 +35,6 @@ export type PhoneListCardProps = Readonly<{
   loading?: boolean;
   /** Shown above the list when the shown page has no rows, e.g. "Widen the filters". */
   empty?: string | null;
-  /** The empty message comes from a successful read and can show the mascot in the grid. */
-  showEmptyDance?: boolean;
   /** No gap above the card (Trending, whose bar sits right above it). */
   flush?: boolean;
   /** Under the card: Trending's `MoreButton` while the read holds more rows. */
@@ -59,14 +58,12 @@ function reducedMotion() {
  * "loading more" spinner under them, and a line of text when a list is empty. On Launches it
  * holds the three lanes as swipeable pages.
  */
-export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, showEmptyDance = false, flush = false, more }: PhoneListCardProps) {
+export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
   const pager = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef(false);
   const swapped = useSwapped(page);
-  const panel = ["ln-page", swapped && "swap", view === "grid" && "lg-on"].filter(Boolean).join(" ");
-  // A lone page has no pager; as a grid it still lays its cards out in two columns.
-  const single = [swapped && "swap", view === "grid" && "ln-page lg-on"].filter(Boolean).join(" ");
+  const swipeable = pages.length > 1;
 
   // Shows the chosen page: at once on the first render, smoothly when the lane pill picks another.
   useLayoutEffect(() => {
@@ -93,30 +90,27 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     }, 120);
   };
 
+  const panels = pages.map((one, index) => {
+    const emptyTitle = view === "grid" && !loading ? one.emptyGridTitle : undefined;
+    const grid = view === "grid" && !emptyTitle;
+    const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
+    return (
+      <div aria-label={one.label} className={panel || undefined} key={one.key} role="tabpanel">
+        {emptyTitle ? <HomeGridEmpty active={index === page} title={emptyTitle} /> : one.rows}
+      </div>
+    );
+  });
+
   return (
     <>
       <h2 className="vh">{heading}</h2>
       <div className={`${view === "grid" ? "lg-list" : "k-card m list"} ${flush ? styles.flush : styles.list}`}>
-      {empty ? (
-        view === "grid" && !loading && showEmptyDance
-          ? <HomeGridEmpty title={empty} />
-          : <p className={`k-row-sub ${styles.empty}`}>{empty}</p>
-      ) : null}
-      {pages.length > 1 ? (
+      {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
+      {swipeable ? (
         <div className="ln-pg nosb" onScroll={onScroll} ref={pager}>
-          {pages.map((one) => (
-            <div aria-label={one.label} className={panel} key={one.key} role="tabpanel">
-              {one.rows}
-            </div>
-          ))}
+          {panels}
         </div>
-      ) : (
-        pages.map((one) => (
-          <div aria-label={one.label} className={single || undefined} key={one.key} role="tabpanel">
-            {one.rows}
-          </div>
-        ))
-      )}
+      ) : panels}
       {loading ? <SpinnerRow label="Loading more" /> : null}
       </div>
       {more}

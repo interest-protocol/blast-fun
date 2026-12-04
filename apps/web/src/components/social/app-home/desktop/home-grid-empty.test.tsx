@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { APP_HOME_DEFAULT_PREFS } from "../app-home-model.ts";
+import { hasCurrentHomeLane } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
 import { NO_TAB_FILTER } from "./desktop-home-model.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
@@ -51,13 +52,30 @@ test("an empty desktop Launches grid shows Blast Girl and its lane message", () 
   assert.doesNotMatch(renderToStaticMarkup(<DesktopGrid pending />), mascot);
 });
 
-test("the phone mascot appears only on a settled empty grid", () => {
-  const pages = [{ key: "graduating", label: "Graduating", rows: null }];
-  const props = { heading: "Launches", pages, empty: "Coins past 40% land here live" };
-  const html = renderToStaticMarkup(<PhoneListCard {...props} showEmptyDance view="grid" />);
+test("the settled phone grid shows the mascot inside its swipeable lane", () => {
+  const pages = [
+    { key: "new", label: "New", rows: null },
+    { key: "graduating", label: "Graduating", rows: null, emptyGridTitle: "Coins past 40% land here live" },
+  ];
+  const props = { heading: "Launches", pages, page: 1 };
+  const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
   assert.match(html, mascot);
   assert.match(html, /Coins past 40% land here live/);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} showEmptyDance view="list" />), mascot);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} showEmptyDance loading view="grid" />), mascot);
-  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} empty="Home did not load" view="grid" />), mascot);
+  assert.match(html, /class="ln-pg nosb".*aria-label="Graduating"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
+});
+
+test("a failed refresh needs a live result for the selected lane", () => {
+  const failed = { isError: true, isPlaceholderData: false };
+  const live = {
+    views: { graduating: { coins: new Map(), order: { "5m": [], "1h": [], "6h": [], "24h": [] }, seq: 1 } },
+    trails: new Map(),
+    arrivals: { seq: 0, items: [] },
+    laneless: false,
+  };
+
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "graduating"), true);
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "new"), false);
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "stale" }, "graduating"), false);
 });

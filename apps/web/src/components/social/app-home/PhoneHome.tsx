@@ -48,7 +48,7 @@ import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
   type RowBuy, type TrendingWindow,
 } from "./phone-home-model";
-import { useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
+import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
 import { HOME_TABS, type HomeController } from "./use-home-controller";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useQuickBuy } from "./use-quick-buy";
@@ -332,6 +332,9 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
     return {
       key: column,
       label: LANE_WORD[column],
+      emptyGridTitle: board && rows?.length === 0 && hasCurrentHomeLane(read, live, column)
+        ? board[column].length > 0 ? "No match" : EMPTY_WORD[column]
+        : undefined,
       rows: rows?.map((row) => {
         const key = homeCoinKey(row);
         const stat = statKey(row.coin_type);
@@ -344,9 +347,10 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
     };
   };
   const rows = shown[lane];
-  const empty = board === null
-    ? read.isError ? "Home did not load" : null
-    : rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
+  const failed = read.isError && (board === null
+    || (home.view === "grid" && rows?.length === 0 && !hasCurrentHomeLane(read, live, lane)));
+  const empty = failed ? "Home did not load"
+    : home.view === "list" && rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   return <PhoneScreen
@@ -371,10 +375,10 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
       <PhoneListCard
         empty={empty} heading="Launches" loading={board === null && !read.isError}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
-        page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} showEmptyDance={board !== null} view={home.view}
+        page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    {board === null && read.isError ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
+    {failed ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
   </PhoneScreen>;
 }
 

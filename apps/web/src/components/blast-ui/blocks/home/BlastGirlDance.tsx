@@ -29,23 +29,23 @@ function pickNextDance(current: Dance | null, roll: number): Dance {
   return choices[Math.floor(commonRoll * choices.length)] ?? choices[0];
 }
 
-export function BlastGirlDance() {
+export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean }>) {
   const [dance, setDance] = useState<Dance | null>(null);
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (!animate || reducedMotion) return;
 
     const timer = window.setTimeout(
       () => setDance(pickNextDance(dance, Math.random())),
       dance ? DANCE_DURATION_MS : 0,
     );
     return () => window.clearTimeout(timer);
-  }, [dance, reducedMotion]);
+  }, [animate, dance, reducedMotion]);
 
   return (
     <picture className={styles.art}>
-      {dance ? (
+      {animate && dance ? (
         <source media="(prefers-reduced-motion: no-preference)" srcSet={`${ART}/blast-girl-${dance}.gif`} />
       ) : null}
       <img alt="" height={112} src={`${ART}/blast-girl-dance.png`} width={112} />
@@ -54,6 +54,6 @@ export function BlastGirlDance() {
 }
 
 /** A confirmed empty Home grid, with its message and the shared mascot. */
-export function HomeGridEmpty({ title }: Readonly<{ title: string }>) {
-  return <EmptyState compact illustration={<BlastGirlDance />} role="status" title={title} />;
+export function HomeGridEmpty({ title, active = true }: Readonly<{ title: string; active?: boolean }>) {
+  return <EmptyState compact illustration={<BlastGirlDance animate={active} />} role={active ? "status" : undefined} title={title} />;
 }

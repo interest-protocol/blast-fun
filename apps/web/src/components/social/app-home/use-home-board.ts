@@ -143,6 +143,15 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
   };
 }
 
+export function hasCurrentHomeLane(
+  read: Pick<ReturnType<typeof useHomeBoard>["read"], "isError" | "isPlaceholderData">,
+  live: ReturnType<typeof useHomeBoard>["live"],
+  lane: AppHomeColumn,
+): boolean {
+  return (!read.isError && !read.isPlaceholderData)
+    || ("views" in live && live.health === "live" && live.views[lane] !== undefined);
+}
+
 /**
  * Pops and the latest buy from real trades: Blast coins' trade hints (the tab's activity socket,
  * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
