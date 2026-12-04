@@ -1,6 +1,25 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
+import type { DesktopCoin } from "./coin.ts";
+import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
 import { EDGE_COINS, NEW_GRID } from "./example-coins.ts";
 import { GridExample } from "./example-home.tsx";
+
+/** The worst coins as grid cards: creator handles at their limits, a picture that 404s, no day line. */
+const WORST_CARDS: readonly DesktopCoin[] = WORST_COINS.map((coin, n) => ({
+  ...coin,
+  spark: n % 3 === 0 ? undefined : NEW_GRID[n % NEW_GRID.length]!.spark,
+  creator: [
+    undefined,
+    { name: "averyveryverylongcreatorhandle2026", avatar: null },
+    { name: "jo", avatar: null },
+    { name: "\ud83e\udd8a\ud83d\ude80", avatar: null },
+    { name: "\u738b\u79c0\u82f1", avatar: null },
+    { name: "\u0646\u0648\u0631 \u0627\u0644\u0647\u062f\u0649", avatar: null },
+    { name: "brokenpicture", avatar: "/worst-case-avatar-404.png" },
+    { name: "a", avatar: null },
+    { name: "degenfern", avatar: null },
+  ][n],
+}));
 
 const examples: KitExample[] = [
   {
@@ -32,6 +51,13 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 300,
     render: () => <GridExample coins={NEW_GRID.slice(2, 4)} quickBuy={{ amount: "2", coin: "SUI", enough: false }} />,
+  },
+  {
+    id: "desktop-coin-card-worst",
+    title: "Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s",
+    frame: "desktop",
+    height: 600,
+    render: () => <GridExample coins={WORST_CARDS} label="Worst case" />,
   },
 ];
 

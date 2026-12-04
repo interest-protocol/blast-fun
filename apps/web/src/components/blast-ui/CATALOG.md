@@ -384,6 +384,7 @@ A desktop Home grid card (`gc`): one link to the coin with its picture and day l
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
 | `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |
+| `desktop-coin-card-worst` | Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s | desktop |
 
 ### DesktopCoinRow
 
@@ -401,12 +402,15 @@ A desktop Home lane row.
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
 | `desktop-coin-row-live` | Live trades: bubble, shake, rolling digits (sample feed) | desktop |
+| `desktop-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | desktop |
+| `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |
+| `desktop-coin-row-worst-graduated` | Worst case as line rows: no chart, a two-point chart, no market cap | desktop |
 
 ### DesktopDock
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound and Hotkeys.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -420,6 +424,8 @@ The desktop Home dock: the portfolio total with today's change and Deposit, With
 | `desktop-dock-portfolio` | Dock, portfolio sheet open (Sell and a one-tap Buy per coin) | desktop |
 | `desktop-dock-portfolio-one` | Dock, one coin, a down day | desktop |
 | `desktop-dock-signed-out` | Dock, signed out (no portfolio; the pay switch names the coins) | desktop |
+| `desktop-dock-worst` | Worst case: a nine-figure portfolio with a nine-figure day | desktop |
+| `desktop-dock-worst-no-day` | Worst case: no day read yet, and a zero portfolio | desktop |
 
 ### DesktopHeader
 
@@ -435,6 +441,7 @@ The desktop Home bar: the logo, the live buy pill, then Launch and the account m
 | `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-signed-out` | Header, signed out (Sign in is ours, not on the board) | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
+| `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
 ### DesktopLane
 
@@ -453,6 +460,9 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-filter-on` | New lane filters on, none match | desktop |
 | `desktop-lane-graduating-filters` | Graduating lane filters open | desktop |
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
+| `desktop-lane-worst-one` | Worst case: a lane holding one row, with nothing read yet | desktop |
+| `desktop-lane-worst-many` | Worst case: 400 rows in one lane, unpaginated | desktop |
+| `desktop-lane-worst-title` | Worst case: a lane whose title is far longer than the board's | desktop |
 
 ### DesktopPortfolio
 
@@ -519,6 +529,8 @@ Trending as the board's table (`tr-tbl`): rank, coin, price, the two changes, th
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
+| `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
+| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity (as the app ships) | desktop |
 
 ### LanePill
 
@@ -544,6 +556,7 @@ A coin in Launches' two-column grid: the tinted square with the coin's letter an
 | `phone-coin-card-graduated` | Launches as a grid, Graduated lane | phone |
 | `phone-coin-card-states` | Cards: unpriced, long name and handle, buying, not enough, trade bubble, pay coin, verified | phone |
 | `phone-coin-card-live` | Card taking live trades | phone |
+| `phone-coin-card-worst` | Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s | phone |
 
 ### PhoneCoinRow
 
@@ -558,6 +571,8 @@ A phone Home row.
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a line | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
+| `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | phone |
+| `phone-coin-row-worst-graduated` | Worst case as line rows: no day line, a two-point line, no market cap | phone |
 
 ### PhoneFilterSheet
 
@@ -585,6 +600,7 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
 | `phone-header-down-unread` | Header, a red day, unread notifications | phone |
+| `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -660,6 +676,8 @@ The phone Home's live buy pill (`tk`): who bought how much of which coin, linkin
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
+| `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
+| `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
 ### TrendingBar
 

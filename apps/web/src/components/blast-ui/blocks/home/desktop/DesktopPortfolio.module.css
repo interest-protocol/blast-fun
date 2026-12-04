@@ -26,3 +26,10 @@
 .none { color: var(--c-muted, #98989F); }
 /* The chips already count each group, so the header's count goes before the title's figures do. */
 @media (max-width: 860px) { .count { display: none; } }
+
+/* One button where three bare icons used to sit: a word beside the glyph, per the house rule,
+   and the kit's xs button height so it lines up with the figure it stands next to. */
+.funds.funds.funds {
+  gap: 6px;
+  color: var(--c-ink-3, #B4B4BB);
+}

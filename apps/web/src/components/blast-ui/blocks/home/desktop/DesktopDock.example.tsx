@@ -80,6 +80,20 @@ const examples: KitExample[] = [
     height: 80,
     render: () => <DockExample signedOut />,
   },
+  {
+    id: "desktop-dock-worst",
+    title: "Worst case: a nine-figure portfolio with a nine-figure day",
+    frame: "desktop",
+    height: 420,
+    render: () => <DockExample today={{ amount: "$999,999,999.99", dir: "down" }} total="$1,284,000,000.75" />,
+  },
+  {
+    id: "desktop-dock-worst-no-day",
+    title: "Worst case: no day read yet, and a zero portfolio",
+    frame: "desktop",
+    height: 420,
+    render: () => <DockExample today={null} total="$0.00" />,
+  },
 ];
 
 export default examples;

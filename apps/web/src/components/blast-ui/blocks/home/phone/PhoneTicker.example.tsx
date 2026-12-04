@@ -41,6 +41,30 @@ const examples: KitExample[] = [
     ),
   },
   { id: "phone-ticker-none", title: "Ticker, no buy yet (holds its slot)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  {
+    id: "phone-ticker-worst",
+    title: "Worst case: longest buyer handle, longest ticker, a nine-figure buy",
+    frame: "phone",
+    height: 60,
+    render: () => (
+      <PhoneTicker buy={{
+        ...RHO, id: "worst", who: { name: "averyveryverylongtraderhandle2026", avatar: null }, amount: 9999999999.5, pay: "USDC", big: true,
+        coin: { ...RHO.coin, symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition" },
+      }} />
+    ),
+  },
+  {
+    id: "phone-ticker-worst-rtl",
+    title: "Worst case: an RTL buyer and coin, a one-letter handle",
+    frame: "phone",
+    height: 60,
+    render: () => (
+      <PhoneTicker buy={{
+        ...RHO, id: "worst-rtl", who: { name: "\u0646\u0648\u0631 \u0627\u0644\u0647\u062f\u0649", avatar: null }, amount: 0.1, pay: "SUI", big: false,
+        coin: { ...RHO.coin, symbol: "\u0642\u0645\u0631", name: "\u0639\u0645\u0644\u0629 \u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u0630\u0647\u0628\u064a" },
+      }} />
+    ),
+  },
 ];
 
 export default examples;

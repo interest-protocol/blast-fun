@@ -1,6 +1,14 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
+import type { DesktopCoin } from "./coin.ts";
+import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
 import { GRADUATED_LANE, GRADUATING_LANE, NEW_LANE } from "./example-coins.ts";
 import { LaneExample } from "./example-home.tsx";
+
+/** What an unpaginated lane looks like after a busy hour: 400 rows, the worst data repeating. */
+const WORST_MANY: readonly DesktopCoin[] = Array.from({ length: 400 }, (_, n) => {
+  const coin = WORST_COINS[n % WORST_COINS.length]!;
+  return { ...coin, key: `${coin.key}-${n}`, href: `#${coin.key}-${n}` };
+});
 
 const examples: KitExample[] = [
   {
@@ -69,6 +77,27 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 480,
     render: () => <LaneExample coins={GRADUATING_LANE} hidden={["volume1h", "top10Max"]} lane="graduating" open title="Graduating" />,
+  },
+  {
+    id: "desktop-lane-worst-one",
+    title: "Worst case: a lane holding one row, with nothing read yet",
+    frame: "desktop",
+    height: 160,
+    render: () => <LaneExample coins={WORST_COINS.slice(0, 1)} lane="new" title="New" />,
+  },
+  {
+    id: "desktop-lane-worst-many",
+    title: "Worst case: 400 rows in one lane, unpaginated",
+    frame: "desktop",
+    height: 900,
+    render: () => <LaneExample coins={WORST_MANY} lane="new" title="New" />,
+  },
+  {
+    id: "desktop-lane-worst-title",
+    title: "Worst case: a lane whose title is far longer than the board's",
+    frame: "desktop",
+    height: 200,
+    render: () => <LaneExample coins={WORST_COINS.slice(0, 2)} lane="graduating" title="Graduating very soon, almost there" />,
   },
 ];
 

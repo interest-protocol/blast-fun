@@ -1,6 +1,82 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
+import type { DesktopCoin } from "./coin.ts";
 import { EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_LANE } from "./example-coins.ts";
 import { LiveRowExample, RowsExample } from "./example-home.tsx";
+
+/**
+ * The worst data a real coin can carry, shared by the stress examples here and in the card and
+ * lane examples: every figure missing, names and tickers at the lengths metadata allows,
+ * non-Latin and RTL names, a logo that 404s, and figures at both ends of the scale.
+ */
+function worst(key: string, symbol: string, name: string, rest: Partial<DesktopCoin> = {}): DesktopCoin {
+  return {
+    key,
+    href: `#${key}`,
+    symbol,
+    name,
+    address: `0x5e1f7a0c2b9d4e8f6a3c1b0d9e7f5a2c4b6d8e0f1a3c5b7d9e2f4a6c8b0d1e3f::${key}::${symbol}`,
+    logo: null,
+    kind: "bonding",
+    progress: null,
+    priceUsd: null,
+    marketCap: null,
+    change: null,
+    age: null,
+    links: {},
+    hot: false,
+    verified: false,
+    ...rest,
+  };
+}
+
+/** Rich-row worst cases, one failure per row as real data arrives mixed. */
+export const WORST_COINS: readonly DesktopCoin[] = [
+  // Seconds old: no trade yet, so no price, no market cap and no 24h window.
+  worst("w-fresh", "FRESH", "Fresh Launch", { progress: 0, age: "0s" }),
+  // The longest ticker and name coin metadata allows, with every tag and link on.
+  worst("w-long", "GIGACHADSUPERCYCLE2026", "Gigachad Super Cycle Twenty Twenty Six Edition", {
+    progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h",
+    links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true,
+  }),
+  // One letter, and a logo URL that 404s: the tile must fall back to the letter.
+  worst("w-one", "X", "A", {
+    progress: 100, priceUsd: "0.5", marketCap: "$0", change: { text: "0.0%", dir: "flat" }, age: "1d",
+    logo: "/worst-case-logo-404.png",
+  }),
+  // Pure emoji, as memecoin metadata often is.
+  worst("w-emoji", "🦊🚀", "🦊🚀💎🙌", {
+    progress: 42, priceUsd: "0.0000094", marketCap: "$9.4K", change: { text: "+6.0%", dir: "up" }, age: "3m", links: { x: "#x" },
+  }),
+  // CJK and Arabic (RTL) names and tickers.
+  worst("w-cjk", "柴犬", "柴犬コイン", {
+    progress: 12, priceUsd: "0.0000064", marketCap: "$6.4K", change: { text: "−1.8%", dir: "down" }, age: "5h", hot: true,
+  }),
+  worst("w-rtl", "قمر", "عملة القمر الذهبي", {
+    progress: 88, priceUsd: "0.0000071", marketCap: "$7.1K", change: { text: "+2.0%", dir: "up" }, age: "6h", verified: true,
+  }),
+  // Forty characters with no space and nowhere to break.
+  worst("w-nobreak", "UNSTOPPABLEMEMECOIN", "unstoppablememecoinsupercyclewagmi202612", {
+    progress: 31, priceUsd: "0.0000171", marketCap: "$17.1K", change: { text: "+11.8%", dir: "up" }, age: "7h",
+    links: { x: "#x", web: "#web" },
+  }),
+  // Both ends of the scale: a trillion-dollar cap, a seven-figure percent, a four-figure price.
+  worst("w-huge", "ASTRO", "Astronomical", {
+    progress: 99.9, priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9,999,999%", dir: "up" }, age: "1,284h",
+    links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true,
+  }),
+  // A total loss: zero cap, the largest fall, no links.
+  worst("w-zero", "RUGGED", "Rugged", {
+    progress: 0.4, priceUsd: "0", marketCap: "$0", change: { text: "−100.0%", dir: "down" }, age: "2d",
+  }),
+];
+
+/** The same coins as the Graduated lane draws them: no ring, a day line, name first. */
+export const WORST_GRADUATED: readonly DesktopCoin[] = WORST_COINS.map((coin, n) => ({
+  ...coin,
+  kind: "graduated",
+  progress: null,
+  spark: n % 3 === 0 ? undefined : n % 3 === 1 ? [1, 2] : GRADUATED_LANE[0]!.spark,
+}));
 
 const examples: KitExample[] = [
   {
@@ -65,6 +141,27 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 90,
     render: () => <LiveRowExample coin={NEW_LANE[0]!} />,
+  },
+  {
+    id: "desktop-coin-row-worst",
+    title: "Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T",
+    frame: "desktop",
+    height: 620,
+    render: () => <RowsExample coins={WORST_COINS} lane="new" />,
+  },
+  {
+    id: "desktop-coin-row-worst-graduating",
+    title: "Worst case in the Graduating lane (no age column)",
+    frame: "desktop",
+    height: 620,
+    render: () => <RowsExample coins={WORST_COINS} lane="graduating" />,
+  },
+  {
+    id: "desktop-coin-row-worst-graduated",
+    title: "Worst case as line rows: no chart, a two-point chart, no market cap",
+    frame: "desktop",
+    height: 620,
+    render: () => <RowsExample coins={WORST_GRADUATED} lane="graduated" />,
   },
 ];
 

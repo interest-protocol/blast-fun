@@ -849,7 +849,9 @@ i.hm-pop{font-style:normal}
 @media (prefers-reduced-motion:reduce){.vw-ic>svg,.lg-cw,.lg-qb>span{transition:none}.lg-cw:has(>.lg-card:active),.lg-qb:active>span{transform:none} }
 /* Wallet sheet (2026-12-01): the header pill opens it; drag it down or tap outside to close. */
 button.mp{margin:0;border:0;font:inherit;cursor:pointer}
-.wl-sheet{touch-action:none}
+/* No touch-action here: `none` on the sheet kills native panning in every child scroller, so a
+   long holdings list could not be reached. The sheet drag yields to inner scrollers itself. */
+.wl-sheet{}
 .wl-tot{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0 2px}
 .wl-v{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:46px}
 .wl-tot>.k-delta{font-size:15px;line-height:20px}

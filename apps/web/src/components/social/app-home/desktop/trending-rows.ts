@@ -6,6 +6,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { DesktopCoin, QuickBuySetting } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { NO_FIGURE } from "#web/components/blast-ui/kit/Figures.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 
@@ -18,10 +19,21 @@ export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { 
 
 const SPOKEN_WINDOW: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
 
-/** The move over one window as a cell; "–" when the read has no move over that window yet. */
-export function trendingChange(figures: LiveFigures, window: TrendingWindow): TrendingChange {
+const WINDOW_MS: Readonly<Record<TrendingWindow, number>> = { "1h": 3_600_000, "24h": 86_400_000 };
+
+/**
+ * The move over one window as a cell. Two different things leave it unknown and the reader is
+ * owed the difference: a coin younger than the window has no move to show yet and reads "New",
+ * while an older one with nothing in the window reads as the dash. Either way the cell says why.
+ */
+export function trendingChange(figures: LiveFigures, window: TrendingWindow, launchedMs: number | null, nowMs: number): TrendingChange {
   const view = figures.changeWindow === window ? changeView(figures.changeBps) : null;
-  if (!view) return { text: "–", dir: "flat", say: `No ${SPOKEN_WINDOW[window]} change yet` };
+  if (!view) {
+    const younger = launchedMs !== null && nowMs - launchedMs < WINDOW_MS[window];
+    return younger
+      ? { text: "New", dir: "flat", say: `New: less than ${SPOKEN_WINDOW[window]} old`, note: `Launched less than ${SPOKEN_WINDOW[window]} ago` }
+      : { text: NO_FIGURE, dir: "flat", say: `No ${SPOKEN_WINDOW[window]} change yet`, note: `No trades in the last ${SPOKEN_WINDOW[window]}` };
+  }
   const figure = view.text.replace(/^[+−-]/, "");
   return { ...view, say: `${view.dir === "flat" ? figure : `${view.dir} ${figure}`} over ${SPOKEN_WINDOW[window]}` };
 }
@@ -41,9 +53,11 @@ export type TrendingRowInput = Readonly<{
   other: LiveFigures;
   quickBuy: QuickBuySetting | null;
   busy: boolean;
+  /** Now, to tell a coin too young for the window from one nobody traded. */
+  nowMs: number;
 }>;
 
-export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy }: TrendingRowInput): DesktopTrendingRow {
+export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy, nowMs }: TrendingRowInput): DesktopTrendingRow {
   const day = timeframe === "24h" ? figures : other;
   const dayChange = day.changeWindow === "24h" ? changeView(day.changeBps) : null;
   const price = figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null;
@@ -55,8 +69,8 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
     blast: true,
     price: price ? { text: price, say: priceParts(price).plain } : null,
-    c1: trendingChange(figures, timeframe),
-    c2: trendingChange(other, OTHER_WINDOW[timeframe]),
+    c1: trendingChange(figures, timeframe, row.launched_ms, nowMs),
+    c2: trendingChange(other, OTHER_WINDOW[timeframe], row.launched_ms, nowMs),
     chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",
     volume: figures.volumeUsd === null ? null : readableUsd(figures.volumeUsd),
     holders: figures.holders === null ? null : countText(figures.holders),

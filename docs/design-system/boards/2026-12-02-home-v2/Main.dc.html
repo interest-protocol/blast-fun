@@ -599,6 +599,15 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-key{min-width:18px;height:18px;padding:0 4px;border-radius:var(--rd-xs);flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:500;line-height:1;color:var(--c-muted,#98989F);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 -1px 0 rgba(0,0,0,calc(.4*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.05);transition:color .15s cubic-bezier(.23,1,.32,1)}
 .k-seg>button[aria-selected="true"] .k-key,.k-seg>button[aria-checked="true"] .k-key{color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .k-key.on-action{color:#FFFFFF;background:rgba(255,255,255,.2);box-shadow:none}
+/* A hotkey chip teaches the key for the control under the pointer; standing there on every
+   control at once is just noise. On the page's own chrome (the bar, the lists row and the
+   dock) the chip holds its space and fades in on hover or keyboard focus, so nothing moves
+   and the dock reads as the figures rather than a keyboard map. Chips inside a popover or
+   panel are already behind a reveal and keep showing. */
+:is(.bar,.hm-lhd,.k-dock) .k-key:not(.kt-b){opacity:0;transition:opacity .12s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1)}
+:is(.bar,.hm-lhd,.k-dock) :is(button,a,label):is(:hover,:focus-visible,:focus-within) .k-key:not(.kt-b){opacity:1}
+:is(.bar,.hm-lhd,.k-dock) :is(.hm-srch,.k-seg,.bb-qb):is(:hover,:focus-within) .k-key:not(.kt-b){opacity:1}
+@media (prefers-reduced-motion:reduce){:is(.bar,.hm-lhd,.k-dock) .k-key:not(.kt-b){transition:none}}
 .k-chip{position:relative;flex:0 0 auto;height:32px;margin:0;padding:0 12px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:'Geist',ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .k-chip>svg{flex:0 0 auto;width:15px;height:15px}
 .k-chip:active{transform:scale(.97)}

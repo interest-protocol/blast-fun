@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
+import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -189,16 +189,18 @@ function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps;
           <path d="m6 15 6-6 6 6" />
         </svg>
       </Dialog.Trigger>
-      <div aria-label="Move funds" className="pf-io" role="group">
-        <IconButton aria-label="Deposit" onClick={portfolio.onDeposit} size="xs" title="Deposit" tone="muted">
-          <FundsIcon d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14" />
-        </IconButton>
-        <IconButton aria-label="Withdraw" onClick={portfolio.onWithdraw} size="xs" title="Withdraw" tone="muted">
-          <FundsIcon d="M12 16V4M6.5 9.5 12 4l5.5 5.5M5 20h14" />
-        </IconButton>
-        <IconButton aria-label="Bridge" onClick={portfolio.onBridge} size="xs" title="Bridge" tone="muted">
-          <FundsIcon d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3" />
-        </IconButton>
+      <div className="pf-io">
+        <KitMenu>
+          <KitMenuTrigger className={`k-btn line xs ${styles.funds}`}>
+            <FundsIcon d="M3 7.5A1.5 1.5 0 0 1 4.5 6h13A1.5 1.5 0 0 1 19 7.5V9M3 7.5v9A1.5 1.5 0 0 0 4.5 18h14a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H16a2 2 0 0 0 0 4h4" />
+            Wallet
+          </KitMenuTrigger>
+          <KitMenuPopup aria-label="Move funds">
+            <KitMenuItem icon={<FundsIcon d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14" />} onClick={portfolio.onDeposit}>Deposit</KitMenuItem>
+            <KitMenuItem icon={<FundsIcon d="M12 16V4M6.5 9.5 12 4l5.5 5.5M5 20h14" />} onClick={portfolio.onWithdraw}>Withdraw</KitMenuItem>
+            <KitMenuItem icon={<FundsIcon d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3" />} onClick={portfolio.onBridge}>Bridge</KitMenuItem>
+          </KitMenuPopup>
+        </KitMenu>
       </div>
     </div>
   );

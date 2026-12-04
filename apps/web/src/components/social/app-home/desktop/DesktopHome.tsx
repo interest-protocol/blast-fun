@@ -31,6 +31,7 @@ import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
+import { TelegramIcon, XIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
@@ -60,6 +61,11 @@ const slippageText = (bps: number) => String(bps / 100);
 const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
   [{ label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> }],
   [{ label: "Docs", href: SITE_DOCS_URL, icon: <DocsIcon />, external: true }],
+  // Brand links, not trading controls: they sat in the dock, which is for what you do with money.
+  [
+    { label: "X", href: SITE_X_URL, icon: <XIcon />, external: true },
+    { label: "Telegram", href: SITE_TELEGRAM_URL, icon: <TelegramIcon />, external: true },
+  ],
 ];
 
 type DockPopover = "quick-buy" | "sound" | "hotkeys";
@@ -252,7 +258,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           account={dockAccount}
           announce={announce}
           hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }}
-          links={{ x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
           pay={PAY_COIN[quick.pay]}

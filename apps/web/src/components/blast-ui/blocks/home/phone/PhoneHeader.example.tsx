@@ -22,6 +22,19 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "phone-header-worst",
+    title: "Worst case: a nine-figure wallet, a nine-figure day, no day read yet",
+    frame: "phone",
+    height: 120,
+    render: () => (
+      <>
+        <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread
+          wallet={{ value: "$1,284,000,000.75", today: { text: "\u2212$999,999,999", dir: "down" } }} />
+        <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$0.00", today: null }} />
+      </>
+    ),
+  },
+  {
     // No board frame draws a signed-out header: Sign in takes the pill's place, in its style.
     id: "phone-header-signed-out",
     title: "Header, signed out",

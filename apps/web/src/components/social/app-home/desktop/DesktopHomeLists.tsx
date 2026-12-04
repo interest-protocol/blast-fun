@@ -255,7 +255,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
       if (buy) buys.set(coin.key, buy);
       return trendingRow({
         row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
-        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)),
+        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), nowMs: ctx.nowMs,
       });
     });
     return <DesktopTrending chartLabel="24h" label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} other={other} rows={tableRows}
