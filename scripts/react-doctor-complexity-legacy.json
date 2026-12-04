@@ -72,13 +72,6 @@
       "nesting": 2
     }
   },
-  "src/components/social/app-home/swap/SwapHost.tsx": {
-    "SwapView": {
-      "cyclomatic": 21,
-      "cognitive": 21,
-      "nesting": 2
-    }
-  },
   "src/components/social/app-home/wallet/use-wallet-withdraw.ts": {
     "useWalletWithdraw": {
       "cyclomatic": 15,
