@@ -24,6 +24,9 @@ test('a style prop on a plain element must wait for hydration', () => {
   assert.deepEqual(lint('function A() { const hydrated = useHydrated(); return <span style={hydrated ? { width: 4 } : undefined} />; }'), []);
   assert.deepEqual(lint('function A() { const mounted = useHydrated(); return <span style={mounted ? { width: 4 } : undefined} />; }'), []);
   assert.deepEqual(lint('function A() { const hydrated = useState(false); return <span style={hydrated ? { width: 4 } : undefined} />; }'), ['style']);
+  // A binding written again later no longer means "after hydration".
+  assert.deepEqual(lint('function A() { let hydrated = useHydrated(); hydrated = true; return <span style={hydrated ? { width: 4 } : undefined} />; }'), ['style']);
+  assert.deepEqual(lint('function A() { let hydrated = useHydrated(); return <span style={hydrated ? { width: 4 } : undefined} />; }'), []);
   // A same-named prop in another component of the file is not the hook's result.
   assert.deepEqual(lint('function A() { const hydrated = useHydrated(); return null; } function B({ hydrated }) { return <span style={hydrated ? { width: 4 } : undefined} />; }'), ['style']);
   assert.deepEqual(lint('function A() { const hydrated = useHydrated(); return <ul>{rows.map((row) => <li style={hydrated ? row.style : undefined} />)}</ul>; }'), []);
@@ -39,6 +42,9 @@ test('components and spreads: a component may forward its style to server HTML, 
 test('writing a style as an attribute or as cssText is flagged', () => {
   assert.deepEqual(lint('node.setAttribute("style", "width: 4px");'), ['write']);
   assert.deepEqual(lint('node.style.cssText = "width: 4px";'), ['write']);
+  assert.deepEqual(lint('node["setAttribute"]("style", "width: 4px");'), ['write']);
+  assert.deepEqual(lint('node.style["cssText"] = "width: 4px";'), ['write']);
+  assert.deepEqual(lint('node.setAttribute("class", "a");'), []);
   assert.deepEqual(lint('node.style.setProperty("--p", "1");'), []);
   assert.deepEqual(lint('node.style.cssText = "width: 4px";', 'apps/web/src/components/presale-pages/csp-style.tsx'), []);
 });

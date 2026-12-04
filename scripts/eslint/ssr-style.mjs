@@ -4,6 +4,9 @@ import ledger from './ssr-style-legacy.json' with { type: 'json' };
 // The code that applies `data-csp-style` through the CSSOM is the one place allowed to write a style by hand.
 const WRITERS = /^apps\/web\/src\/components\/(blast-ui|presale-pages)\/csp-style\.tsx?$/;
 
+// `x.name` and `x['name']` are the same member: a literal key is read as written.
+const memberName = (member) => (member.computed ? (member.property.type === 'Literal' ? member.property.value : null) : member.property.name);
+
 const isUndefined = (node) => node?.type === 'Identifier' && node.name === 'undefined';
 
 /**
@@ -39,7 +42,9 @@ export const ssrStyle = {
         const variable = scope.set.get(name);
         if (!variable) continue;
         const init = variable.defs[0]?.node?.init;
-        return init?.type === 'CallExpression' && init.callee.type === 'Identifier' && init.callee.name === 'useHydrated';
+        // A binding written again later (`let hydrated = useHydrated(); hydrated = true;`) no longer says "after hydration".
+        const rewritten = variable.references.some((reference) => reference.isWrite() && !reference.init);
+        return !rewritten && init?.type === 'CallExpression' && init.callee.type === 'Identifier' && init.callee.name === 'useHydrated';
       }
       return false;
     };
@@ -56,10 +61,10 @@ export const ssrStyle = {
       },
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type === 'MemberExpression' && callee.property.name === 'setAttribute' && node.arguments[0]?.value === 'style') found.push({ node, messageId: 'write' });
+        if (callee.type === 'MemberExpression' && memberName(callee) === 'setAttribute' && node.arguments[0]?.value === 'style') found.push({ node, messageId: 'write' });
       },
       AssignmentExpression(node) {
-        if (node.left.type === 'MemberExpression' && node.left.property.name === 'cssText') found.push({ node, messageId: 'write' });
+        if (node.left.type === 'MemberExpression' && memberName(node.left) === 'cssText') found.push({ node, messageId: 'write' });
       },
       'Program:exit'() {
         const used = {};
