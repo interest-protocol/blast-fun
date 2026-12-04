@@ -33,8 +33,100 @@ type SocialApiInit = Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; heade
 export type SocialResponseBody<Body> =
   { safeParse: (value: unknown) => { success: true; data: Body } | { success: false } };
 
+/**
+ * A contract that is a **closed** object: one that refuses a key it does not
+ * name. Read by shape, not with `instanceof`, because the contract is built
+ * against `@blast/core`'s copy of the schema library and reaches this module
+ * through a duck type. `strip()` keeps every field rule and every refinement,
+ * and leaves an unknown key out of the value it returns.
+ */
+type StrippableContract<Body> = SocialResponseBody<Body> & {
+  def: { type: string; shape?: Readonly<Record<string, unknown>>; catchall?: { def: { type: string } } };
+  strip: () => SocialResponseBody<Body>;
+};
+
+/**
+ * The fields that make an answer something the reader signs. A contract that
+ * names one is never made tolerant, wherever it is read from and however it was
+ * declared — derived from a strict parent with `.extend()`, reached through a
+ * local name, or read by a helper of its own. `exactSocialResponse` says the
+ * same thing at a call site; this is the floor under it, so the rule does not
+ * depend on anyone remembering to wrap a new read.
+ */
+const SIGNED_FIELDS = ["transaction_bytes", "transaction_kind_bytes"] as const;
+
+function isClosedObject<Body>(contract: SocialResponseBody<Body>): contract is StrippableContract<Body> {
+  const candidate = contract as Partial<StrippableContract<Body>>;
+  if (typeof candidate.strip !== "function" || candidate.def?.type !== "object") return false;
+  // Unions, arrays, records and read-only wrappers come through here too, and have no object keys to loosen.
+  // An object that already carries the rest of the answer on purpose (`.loose()`, as the sponsored
+  // transaction reads do) is left exactly as it is: loosening it further would instead DROP those fields.
+  if (candidate.def.catchall?.def.type !== "never") return false;
+  const shape = candidate.def.shape;
+  return !shape || !SIGNED_FIELDS.some((field) => field in shape);
+}
+
+/**
+ * Whether this contract is read exactly as declared, with no tolerance for a
+ * field this bundle has never heard of. Read by `signing-reads.test.ts`, which
+ * holds the rule that every answer carrying transaction bytes is read exactly.
+ */
+export function readsExactly<Body>(contract: SocialResponseBody<Body>): boolean {
+  return tolerantContract(contract) === contract;
+}
+
+/**
+ * This contract read exactly as declared, unknown key and all. A build-and-sign
+ * answer is read through this: there an unknown field means the server asked for
+ * something the reader never saw before signing, and refusing is the right
+ * answer. The wrapper hides the shape the tolerance is found by, so the rule
+ * holds however the contract is later declared.
+ */
+export function exactSocialResponse<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
+  return { safeParse: (value: unknown) => contract.safeParse(value) };
+}
+
+/** One tolerant contract per strict one, so a shape is rebuilt once and not per answer. */
+const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
+
+/**
+ * The same contract, reading an answer that carries a field this bundle has
+ * never heard of. A field the server adds must not break the tab that is open
+ * when it ships, so an unknown top-level key is ignored and left out of the
+ * value, while a missing required field, a wrong type and a refused value all
+ * still fail (Jose, 2026-12-04: "schemas should not throw with unknown fields
+ * only wrong fields to allow additive features to be shipped fast").
+ *
+ * The **top level only**. A closed object nested inside the answer, a row
+ * inside an array, and the members of a union still refuse a key they do not
+ * name, and a new value for a field that names its values still fails the whole
+ * answer. Loosening each of those is a wider change across every contract file,
+ * and is not this one.
+ *
+ * An answer the reader signs never reaches the tolerant path. A contract that
+ * names one of `SIGNED_FIELDS` is refused by `isClosedObject` whatever its call
+ * site says, and the reads whose signed field is named something else say so
+ * themselves with `exactSocialResponse`: the wallet challenge
+ * (`socialWalletChallengeSchema`, which signs a `message`) and the commit build
+ * (`socialCommitBuildSchema`). The claim reads
+ * (`socialClaimSchema`, `launchClaimSchema`) are wrapped as well, and are
+ * covered by the field rule too. The two sponsored transaction reads
+ * (`sponsoredTransactionSchema`, `executedSponsoredSchema`) are declared
+ * `.loose()`, which this leaves alone. `curvePaymentBuildSchema`,
+ * `curveSponsoredBuildSchema` and the publish plans are plain objects, which
+ * have always dropped an unknown key; this changes nothing for them.
+ */
+function tolerantContract<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
+  if (!isClosedObject(contract)) return contract;
+  const known = tolerantContracts.get(contract);
+  if (known) return known as SocialResponseBody<Body>;
+  const tolerant = contract.strip();
+  tolerantContracts.set(contract, tolerant as SocialResponseBody<unknown>);
+  return tolerant;
+}
+
 export function parseSocialResponse<Body>(contract: SocialResponseBody<Body>, value: unknown): { data: Body } | null {
-  const parsed = contract.safeParse(value);
+  const parsed = tolerantContract(contract).safeParse(value);
   return parsed.success ? parsed : null;
 }
 

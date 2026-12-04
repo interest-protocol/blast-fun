@@ -32,6 +32,29 @@ import { saveSettings } from "./settings-client";
  * an answer this device may never have received.
  */
 
+/**
+ * Whether the account's server keeps the shell preferences and the amounts at
+ * all (migration 0175). A settings answer that leaves one of them out is a
+ * server that does not keep it yet: a `PUT` naming it would be refused as a
+ * field the route does not know, which would cost the reader an error toast on
+ * every change and spend one of the thirty account changes a ten minutes
+ * allows — shared with their real Settings saves. So until an answer carries
+ * the field, the device keeps the change and sends nothing. Both start true:
+ * a device that has not read the settings yet behaves as it always has, and
+ * one refused save teaches it nothing worse than today.
+ */
+let kept = { shell: true, presets: true };
+
+/** Whether the account's server keeps the amount presets, so a save is worth making. */
+export function accountKeepsTradePresets(): boolean {
+  return kept.presets;
+}
+
+/** What the latest settings answer says the server keeps. */
+export function noteSettingsKept(settings: Pick<SocialSettingsResponse, "shell" | "trade_presets">): void {
+  kept = { shell: settings.shell !== undefined, presets: settings.trade_presets !== undefined };
+}
+
 /** How long a change waits for the ones after it, so a burst is one request. */
 export const SHELL_SAVE_DELAY_MS = 800;
 /** A save the server never answers must not block this device's reads for ever. */
@@ -106,6 +129,14 @@ export function queueAccountShellPref<Name extends ShellPrefName>(
   watcher: ShellSaveWatcher,
   fetch?: typeof globalThis.fetch,
 ): void {
+  // Nowhere to keep it yet: this device applies and keeps the change on its own.
+  // Anything already waiting is forgotten with it, because a later change cannot
+  // replace a value this never queued — leaving it would send the older choice if
+  // the server started keeping them before the waiting save ran.
+  if (!kept.shell) {
+    dropQueuedShellPrefs();
+    return;
+  }
   // Another account signed in while a change waited: that change was theirs, not this one's.
   if (sender && sender.accountId !== accountId) dropQueuedShellPrefs();
   queued[SHELL_PREF_FIELDS[name]] = value;
@@ -116,6 +147,15 @@ export function queueAccountShellPref<Name extends ShellPrefName>(
   timer = setTimeout(() => void flushAccountShellPrefs(), SHELL_SAVE_DELAY_MS);
 }
 
+/**
+ * Which set of waiting changes is the current one. A save that is already on its
+ * way to the route cannot be taken out of the queue it waits in, so it carries
+ * this instead and checks it before sending: a batch from a set that has since
+ * been forgotten is no longer anybody's choice, and sending it would write a
+ * value the reader has already changed.
+ */
+let generation = 0;
+
 /** Forgets what is waiting (another account signed in): the device keeps its own values. */
 export function dropQueuedShellPrefs(): void {
   clearTimeout(timer);
@@ -124,6 +164,7 @@ export function dropQueuedShellPrefs(): void {
   queuedNames = new Set();
   sender = null;
   waiting = 0;
+  generation += 1;
 }
 
 /**
@@ -147,7 +188,17 @@ export function flushAccountShellPrefs(leaving = false): Promise<string | null> 
   queuedNames = new Set();
   waiting = 0;
   if (names.length === 0 || !source) return Promise.resolve(null);
+  const batch = generation;
   return ordered(async () => {
+    // Superseded while this waited its turn: the reader has changed their mind, or
+    // another account signed in. The device keeps what it applied either way.
+    if (generation !== batch) return null;
+    // Read again at the moment of sending, not when the change was made: the first
+    // settings answer may have arrived while this change waited its turn, and said
+    // the server does not keep the look yet. The device has already applied and kept
+    // it, and nothing is marked saved, so the account takes it the next time the
+    // reader changes it — exactly as after a refused save.
+    if (!kept.shell) return null;
     const result: ApiResult<SocialSettingsResponse> = await saveSettings(
       {
         getAccessToken: source.getAccessToken,
@@ -189,7 +240,12 @@ export function saveAccountTradePresets(
   presets: TradePresets,
   fetch?: typeof globalThis.fetch,
 ): Promise<string | null> {
+  // Nowhere to keep them yet. The device owns them, and they are not marked
+  // saved, so they are handed up on the first read that carries the field.
+  if (!kept.presets) return Promise.resolve(null);
   return ordered(async () => {
+    // And again here, in case an answer landed while this save waited behind another.
+    if (!kept.presets) return null;
     const result: ApiResult<unknown> = await saveSettings(
       { getAccessToken, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...(fetch ? { fetch } : {}) },
       { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } },

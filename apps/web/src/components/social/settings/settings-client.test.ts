@@ -77,7 +77,6 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   const soundless = Object.fromEntries(Object.entries(SETTINGS).filter(([key]) => key !== "sound"));
   for (const body of [
     { ...SETTINGS, explorer: "etherscan" },
-    { ...SETTINGS, commit_too_amount_usd: "50" },
     { ...SETTINGS, notifications: { funded: true } },
     { ...SETTINGS, sound: "on" },
     soundless,
@@ -86,6 +85,22 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   ]) {
     assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, body).fetch }), { status: "error", code: "invalid_response", httpStatus: 200 });
   }
+  // A backend that does not keep the look or the amounts yet (before 0175) is read:
+  // one bundle works against it and against the one that does.
+  const older = Object.fromEntries(Object.entries(SETTINGS).filter(([key]) => key !== "shell" && key !== "trade_presets"));
+  assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, older).fetch }), {
+    status: "ok",
+    body: older,
+    httpStatus: 200,
+  });
+  // A setting the server grows that this bundle has never heard of is read, not
+  // refused, and left out of the value: a tab open when the server ships it keeps
+  // working (Jose, 2026-12-04).
+  assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, { ...SETTINGS, commit_too_amount_usd: "50" }).fetch }), {
+    status: "ok",
+    body: SETTINGS,
+    httpStatus: 200,
+  });
   const offline = (async () => {
     throw new TypeError("Failed to fetch");
   }) as unknown as typeof globalThis.fetch;
@@ -134,6 +149,11 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
     wallet: "slush",
   });
   assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, address: "0x1" }).fetch }, "0x1"), {
+    status: "error", code: "invalid_response", httpStatus: 201,
+  });
+  // The challenge is what the reader signs, so it is read exactly as declared: a
+  // field this bundle has never heard of is refused, not trimmed and signed.
+  assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, added_later: 1 }).fetch }, challenge.address), {
     status: "error", code: "invalid_response", httpStatus: 201,
   });
 });

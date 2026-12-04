@@ -18,12 +18,13 @@ import {
   accountPrefSaveMark,
   dropQueuedShellPrefs,
   flushAccountShellPrefs,
+  noteSettingsKept,
   queueAccountShellPref,
   saveAccountTradePresets,
 } from "./account-prefs";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
+import type { ShellChoices, SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import { settingsQuery } from "../queries";
 import type { TokenSource } from "#web/components/social/social-api.ts";
@@ -102,6 +103,7 @@ export function adoptAccountSettings(
   phone = isPhone(),
 ): boolean {
   setDevicePref("explorer", settings.explorer);
+  noteSettingsKept(settings);
   const unsaved = adoptAccountSound(settings.sound, marks.sound);
   if (unsaved !== null) void keepDeviceSound(getAccessToken, unsaved);
   // A save of this device's that began before this answer, or is still on its
@@ -109,6 +111,11 @@ export function adoptAccountSettings(
   // left alone, so the read is not counted as done either.
   const now = accountPrefSaveMark();
   if (marks.saves.pending || now.pending || now.settled !== marks.saves.settled) return false;
+  // A field the answer leaves out altogether is a server that does not keep it
+  // yet: there is nothing to adopt and nowhere to hand this device's choice, so
+  // the device keeps its own and this read does not count as done. The tab reads
+  // again on its next load, and adopts as soon as the server keeps them.
+  if (settings.shell === undefined || settings.trade_presets === undefined) return false;
   // A reader who changed something while the read was in flight keeps their newer choice.
   if (shellPrefChangeMark() === marks.shell) {
     const chosen = deviceShellPrefs(settings.shell);
@@ -139,8 +146,12 @@ function isPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.(SHELL_PHONE_QUERY).matches === true;
 }
 
-/** The preferences the account has chosen, in this device's own names. */
-export function deviceShellPrefs(shell: SocialSettingsResponse["shell"]): Partial<ShellPrefs> {
+/**
+ * The preferences the account has chosen, in this device's own names. An answer
+ * that leaves `shell` out altogether is a server that does not keep it yet, and
+ * never reaches here: the caller keeps the device's own preferences instead.
+ */
+export function deviceShellPrefs(shell: ShellChoices): Partial<ShellPrefs> {
   const names = (Object.keys(SHELL_PREF_FIELDS) as ShellPrefName[]).filter(
     (name) => shell[SHELL_PREF_FIELDS[name]] !== undefined,
   );
