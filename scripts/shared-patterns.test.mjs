@@ -39,7 +39,10 @@ const PINK = /var\(--(pink(-soft|-soft-2|-text|-line|-ink)?|action)\)|#ff4c98|#d
 // Corners come from the approved boards' radius scale (3–26px, now rem: px / 16), the shared
 // --r-* roles, a pill (999px) or a circle; anything else is an arbitrary value.
 const BOARD_RADII = /^(0\.125|0\.1875|0\.25|0\.3125|0\.375|0\.4375|0\.5|0\.5625|0\.625|0\.6875|0\.75|0\.8125|0\.875|0\.9375|1|1\.0625|1\.125|1\.25|1\.375|1\.5|1\.625)rem$/;
-const ROLE_SAFE = { test: (part) => BOARD_RADII.test(part) || /^(0|[1-4]px|999px|62\.4375rem|50%|inherit|var\(--r-[a-z-]+\)|calc\(.*\))$/.test(part) };
+// The V2 kit's own radius roles (`--rd-*`, set on `[data-blast-ui]` by the generated kit.css), with an
+// optional board-radius fallback for a module rendered outside the kit root.
+const KIT_ROLE = new RegExp(`^var\\(--rd-(xs|s|m|l|f)(,\\s*${BOARD_RADII.source.slice(1, -1)})?\\)$`);
+const ROLE_SAFE = { test: (part) => BOARD_RADII.test(part) || KIT_ROLE.test(part) || /^(0|[1-4]px|999px|62\.4375rem|50%|inherit|var\(--r-[a-z-]+\)|calc\(.*\))$/.test(part) };
 
 async function modules() {
   const files = await readdir(SOURCE, { recursive: true });
@@ -93,18 +96,31 @@ function withoutCoarseBlocks(css) {
   return out;
 }
 
+const CATALOG_CSS = /(^|\/)example-[^/]*\.module\.css$|\.example\.module\.css$/;
+
 test('lengths are rem so every page keeps the board proportions at any width', async () => {
   // 16px = 1rem at the 1440px board; px stays only for hairlines (<= 1.5px), media queries and 44/48px touch minimums.
-  const files = [...(await modules()).filter((file) => !file.startsWith('components/legal/')), 'components/blast-ui/blast-ui.css'];
+  // Ours, not the boards', and permanent: catalog CSS styles only the catalog frames (`/dev/ui/frame/<id>`), which
+  // stage each block on a fixed 1100px stage and never reach a user, so viewport proportions cannot apply to it.
+  // It comes in two spellings, `X.example.module.css` and `example-X.module.css`; both are imported only by catalog code.
+  const files = [...(await modules()).filter((file) => !file.startsWith('components/legal/') && !CATALOG_CSS.test(file)), 'components/blast-ui/blast-ui.css'];
+  // Ours, and temporary: the `px` ledger. The V2 kit glue (blast-ui/kit, blast-ui/blocks, social/app-home) aligns with
+  // offsets in the generated kit.css, which is all px, while blast-ui.css clamps the phone root from 16px at 390px to
+  // 18px from ~439px. Converting only the glue breaks that alignment on phones wider than 390px (the sticky tabs slid under
+  // the header, the lane pill met the tab bar), so those files keep their px, at most at the ledgered count. The
+  // follow-up teaches apps/web/scripts/port-kit.py to emit rem and flips these files in the same PR; delete the ledger then.
   const over = [];
   for (const file of files) {
     const css = withoutCoarseBlocks(await readFile(new URL(file, SOURCE), 'utf8'));
+    const found = [];
     for (const [selector, body] of rules(css)) {
       for (const [length, px] of body.matchAll(/(-?\d*\.?\d+)px\b/g)) {
         const value = Math.abs(Number(px));
-        if (value > 1.5 && value !== 44 && value !== 48) over.push(`${file} ${selector.split('\n').pop().trim().slice(0, 60)}: ${length}`);
+        if (value > 1.5 && value !== 44 && value !== 48) found.push(`${file} ${selector.split('\n').pop().trim().slice(0, 60)}: ${length}`);
       }
     }
+    const allowed = cssLegacy.px[file] ?? 0;
+    if (found.length > allowed) over.push(`${file}: ${found.length} > ${allowed}`, ...found);
   }
   assert.deepEqual(over, []);
 });

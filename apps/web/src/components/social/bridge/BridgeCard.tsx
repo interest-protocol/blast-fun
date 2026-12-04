@@ -104,11 +104,11 @@ function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | und
       }
     } catch {
       if (current()) setFailed(change);
-    } finally {
-      if (current()) {
-        attempt.current = null;
-        setSwitching(null);
-      }
+    }
+    // The catch takes every failure, so this runs after both paths (React Compiler cannot lower `finally`).
+    if (current()) {
+      attempt.current = null;
+      setSwitching(null);
     }
   }
 

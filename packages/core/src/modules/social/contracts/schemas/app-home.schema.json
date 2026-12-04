@@ -1140,6 +1140,10 @@
               "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
             }
           ]
+        },
+        "hot": {
+          "description": "The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot.",
+          "type": "boolean"
         }
       },
       "required": [

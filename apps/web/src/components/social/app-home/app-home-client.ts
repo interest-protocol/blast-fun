@@ -13,7 +13,9 @@ const contract = appHomeSchema as unknown as SocialResponseBody<AppHome>;
 /**
  * The app Home's public read (CDN-cached for 10 s, the same for everyone). It reads when
  * the page opens, when the window changes and when the tab comes back after the read went
- * stale; nothing polls. The previous window's columns stay while the next one loads.
+ * stale. The board's own use of it also polls while the tab is visible
+ * (`use-home-board.ts`, `BOARD_REFRESH_MS`), because the row's server-decided fields do not
+ * stream. The previous window's columns stay while the next one loads.
  */
 export function appHomeQuery(window: HomeWindow) {
   return queryOptions({

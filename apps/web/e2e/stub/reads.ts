@@ -87,7 +87,7 @@ function holdings(board: Board) {
 }
 
 /** A Board row as `/api/social/home` answers it: the app Home's own row, minus its app-only fields, plus the asked-for details. */
-const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "links", "pool_key"] as const;
+const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "hot", "links", "pool_key"] as const;
 function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
   const row: Record<string, unknown> = { ...board.row(coin.n, window) };
   const s = board.stats.get(coin.n)!;
