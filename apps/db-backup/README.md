@@ -18,6 +18,7 @@ that inserts the row, so those 39 GB replay from R2.
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 321 MiB compressed, measured, from 827 MB of live tables |
 | Kept | dailies 30 days, Sunday copies under `weekly/` 180 days |
+| Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written last. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means |
 | Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and row counts |
 
 ## What a run checks before it reports success
@@ -42,8 +43,23 @@ and removes the bad object before failing.
    empty and the size floor would still pass. An empty one raises an alert.
 6. The object read back from R2 has the same byte count as the local archive.
 
-It then alerts, without failing, if yesterday's object is missing, which catches
-a night that never ran.
+It then alerts, without failing, if yesterday's **completion marker** is
+missing, which catches both a night that never ran and a run that died after
+uploading. A failed listing is not treated as a missing night, because it is not
+evidence either way.
+
+A mismatch between the archive's table count and the schema's is re-checked
+against the database before it is blamed on the backup role: a migration running
+during the dump produces the same mismatch, and the two get different messages.
+
+### Before anyone shortens Neon instant-restore retention
+
+A green cron run is not sufficient evidence. `public` has no other copy, so
+before the history window is reduced, do a restore drill once: download the
+object named in `latest.json`, check its `sha256` against the manifest, restore
+it into a scratch database by the procedure below, and compare row counts
+against `rowCounts`. The nightly job checks the stored object's length, not its
+digest, and never restores it — only a drill proves the copy is usable.
 
 ### The gap this does not close
 

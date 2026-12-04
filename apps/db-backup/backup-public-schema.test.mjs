@@ -204,7 +204,9 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     assert.match(run.calls, /s3api head-object/);
     assert.match(run.calls, /s3 cp .*latest\.json s3:\/\/blast-public-backups-test\/latest\.json/);
     // Nothing was there for yesterday, so it said a night was missed.
-    assert.match(run.calls, /a night was missed/);
+    assert.match(run.calls, /a night was missed or a run died part-way/);
+    // The completion marker is written last, after the manifest.
+    assert.match(run.calls, /s3 cp .*latest\.json s3:\/\/blast-public-backups-test\/completed\/\d{4}-\d{2}-\d{2}\.json/);
   });
 
   it("produces an archive that really restores", () => {
@@ -324,6 +326,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // It never claimed success and never wrote the manifest.
     assert.doesNotMatch(run.stdout, /backup complete/);
     assert.doesNotMatch(run.calls, /latest\.json/);
+    assert.doesNotMatch(run.calls, /completed\//, "no completion marker for a failed run");
   });
 
   it("fails when the upload itself fails", () => {

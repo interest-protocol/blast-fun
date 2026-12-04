@@ -174,7 +174,17 @@ esac
 log "archive carries data for $actual_tables tables"
 
 if [ "$actual_tables" -ne "$expected_tables" ]; then
-  fail "archive has $actual_tables tables of $expected_tables in public: the backup role cannot read every table, so this dump is incomplete"
+  # The count was read before pg_dump took its own snapshot, so a migration
+  # running in between also makes these differ. Read it again to say which it
+  # was, rather than blaming the role for a schema change.
+  recount=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+    --quiet --command \
+    "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r';") || recount='unknown'
+  if [ "$recount" != "$expected_tables" ]; then
+    fail "public went from $expected_tables tables to $recount while the dump ran, so the archive's $actual_tables do not match: a migration ran during the backup, and tonight's archive is not trustworthy"
+  fi
+  fail "archive has $actual_tables tables of $expected_tables in public, and the schema did not change during the run, so the backup role cannot read every table and this dump is incomplete"
 fi
 
 # A named table the product cannot be rebuilt without. Guards against an
@@ -253,25 +263,32 @@ aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
   --content-type application/json --only-show-errors \
   || fail 'manifest upload failed'
 
+# Written last, and only once every other step has passed. A daily object on
+# its own proves an upload happened, not that the night finished: a run killed
+# after the upload leaves one behind. The marker is what "we have a recovery
+# point for that day" means, and it is what the check below looks for.
+# shellcheck disable=SC2086
+aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/completed/$day.json" \
+  --content-type application/json --only-show-errors \
+  || fail 'completion marker upload failed'
+
 # ------------------------------------------------- 6. did a night go missing
-# Catches a run that never happened: yesterday's prefix should hold an object.
+# Catches a run that never happened, or one that died after uploading.
 # Epoch arithmetic, so this works on busybox date as well as GNU date.
 yesterday_epoch=$(( $(date -u '+%s') - 86400 ))
-yesterday=$(date -u -d "@$yesterday_epoch" '+%Y/%m' 2>/dev/null \
-  || date -u -r "$yesterday_epoch" '+%Y/%m')
-yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y%m%d' 2>/dev/null \
-  || date -u -r "$yesterday_epoch" '+%Y%m%d')
+yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y-%m-%d' 2>/dev/null \
+  || date -u -r "$yesterday_epoch" '+%Y-%m-%d')
 listing_file="$workdir/yesterday.txt"
 # shellcheck disable=SC2086
 if aws $aws_args s3 ls \
-     "s3://$BACKUP_R2_BUCKET/daily/$yesterday/blast-public-$yesterday_day" \
+     "s3://$BACKUP_R2_BUCKET/completed/$yesterday_day.json" \
      > "$listing_file" 2>/dev/null; then
   if [ ! -s "$listing_file" ]; then
-    alert "no backup object for $yesterday_day: a night was missed (today's run succeeded)"
+    alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)"
   fi
 else
   # A failed listing is not evidence either way, so do not claim a missed night.
-  log "could not list yesterday's prefix; not treating that as a missed night"
+  log "could not list yesterday's marker; not treating that as a missed night"
 fi
 
 trap - EXIT INT TERM
