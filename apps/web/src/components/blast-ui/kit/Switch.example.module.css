@@ -2,7 +2,7 @@
 .panel {
   max-width: 320px;
   margin: 16px;
-  border-radius: var(--rd-l, 12px);
+  border-radius: var(--rd-l, 0.75rem);
 }
 
 /* A filter row: label on the left, switch on the right. */

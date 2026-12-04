@@ -14,8 +14,8 @@
   place-items: center;
 }
 .anchor { position: relative; display: flex; }
-.empty { margin: 0; padding: 16px 10px; color: var(--c-muted, #98989F); }
+.empty { margin: 0; padding: 1rem 0.625rem; color: var(--c-muted, #98989F); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
-:global(.k-pop.lane-pop) > .actions > .reset { margin-left: -12px; }
+:global(.k-pop.lane-pop) > .actions > .reset { margin-left: -0.75rem; }
 /* The board's Known dev box keeps the browser's own field colour; the app's inputs inherit the text colour. */
-:global(.k-pop.lane-pop .lane-ck) > input { color: black; }
+:global(.k-pop.lane-pop) .knownDev > input { color: black; }

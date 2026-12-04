@@ -19,5 +19,5 @@
 
 /* The board's inline `style="margin-left: 8px"` on the key chip inside a tip. */
 .key {
-  margin-left: 8px;
+  margin-left: 0.5rem;
 }

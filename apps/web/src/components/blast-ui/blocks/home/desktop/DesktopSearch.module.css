@@ -3,5 +3,5 @@
 .soft.soft { color: var(--c-ink-3, #B4B4BB); }
 .lo { left: 0; }
 .hi { left: 100%; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-:global(.k-pop) > :global(.k-actions) > .reset.reset { margin-left: -12px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+:global(.k-pop) > :global(.k-actions) > .reset.reset { margin-left: -0.75rem; }

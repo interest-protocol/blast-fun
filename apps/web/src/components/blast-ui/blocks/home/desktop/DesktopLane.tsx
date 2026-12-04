@@ -190,7 +190,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       {lane === "new" ? (
-        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
+        <Checkbox checked={filter.knownDev ?? false} className={styles.knownDev} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>

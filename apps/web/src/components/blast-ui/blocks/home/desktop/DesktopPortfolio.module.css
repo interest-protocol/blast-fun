@@ -5,6 +5,6 @@
  * kit's QuickBuy without an amount renders the Posts button (`hp-qb`, 16 px padding), so its padding
  * is set back. Gone once QuickBuy takes a class.
  */
-.actions.actions :global(.k-qbuy.ct-bolt) { height: 36px; padding: 0 12px; }
+.actions.actions :global(.k-qbuy.ct-bolt) { height: 2.25rem; padding: 0 0.75rem; }
 /* The sheet's loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
-.state { min-height: 60px; display: flex; align-items: center; justify-content: center; padding: 8px 16px; }
+.state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }

@@ -1,8 +1,8 @@
 /* Repeated classes outrank kit.css (`[data-blast-ui] .k-dock` and the like). The board's inline styles on the dock, and glue where a kit piece differs from the board's markup. */
-.gut.gut.gut { position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px; background: var(--c-bg, #0A0A0D); }
-.dock.dock.dock { padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px; }
-.payIcon.payIcon { flex: 0 0 auto; width: 16px; height: 16px; object-fit: contain; }
-.amount.amount :global(.ps-coin) { width: 16px; height: 16px; }
+.gut.gut.gut { position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 73.75rem; margin: auto auto 0; padding: 1.25rem 2.5rem 0.75rem; background: var(--c-bg, #0A0A0D); }
+.dock.dock.dock { padding: 0.375rem 0.5rem 0.375rem 0.875rem; justify-content: space-between; gap: 1.25rem; }
+.payIcon.payIcon { flex: 0 0 auto; width: 1rem; height: 1rem; object-fit: contain; }
+.amount.amount :global(.ps-coin) { width: 1rem; height: 1rem; }
 /* blast-ui.css rings a focused input; the kit field already rings itself on focus-within. */
 .amount.amount input:focus-visible { box-shadow: none; }
 /* The kit's ChipGroup holds no label, so the Slippage label sits beside it and the chips join its row. */
