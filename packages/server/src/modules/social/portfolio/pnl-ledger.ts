@@ -13,13 +13,16 @@ const PNL_PERIOD_SQL = "SELECT first_checkpoint::text FROM chain_read_v1.blast_p
  * One statement for every owner's bounded history: the owner's key travels
  * beside its wallet address through `unnest`, so the per-wallet bound and the
  * ordering are the ones a single owner's read uses and the rows are grouped by
- * owner afterwards.
+ * owner afterwards. Both arrays keep the house `(SELECT ...)` wrap: it is what
+ * gives the pair list a stable estimate, so a prepared read on the primary
+ * (the profile's own PnL) reuses one generic plan instead of planning this
+ * 340-line statement on every call.
  */
 const PNL_LEDGER_SQL = `SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id AS presale_id,
       a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
       a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    FROM unnest($1::text[], $2::text[]) AS w(owner_key, address)
+    FROM unnest((SELECT $1::text[]), (SELECT $2::text[])) AS w(owner_key, address)
     CROSS JOIN LATERAL (
       SELECT * FROM chain_read_v1.blast_pnl_activity a
       WHERE a.actor = w.address AND a.kind = ANY($3::text[])

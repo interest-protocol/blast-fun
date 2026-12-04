@@ -120,28 +120,47 @@ test("concurrent Home requests share accounting, but opt-out is checked again be
   assert.equal(f.metrics().ledgerReads, 8, "expired accounting is recomputed");
 });
 
-test("the fleet shares one accounting pass, and each process keeps it for its own lifetime", async () => {
+test("the fleet shares one accounting pass, and the shared answer survives the tier's JSON", async () => {
   const f = fixture(100);
-  let now = 1000;
+  const now = 1000;
   const stored = new Map<string, { value: Promise<unknown>; until: number }>();
-  // The fleet-wide tier as `publicReadCache` behaves: one load of a key per
-  // TTL across processes, and a miss waits for the process already loading it.
+  // The fleet-wide tier as `publicReadCache` behaves: one load of a key per TTL
+  // across processes, a miss waits for the process already loading it, and the
+  // answer is stored as JSON. A `Map` would come back as `{}`, so this crosses
+  // the same boundary the real tier does.
   const shared = (async (key, load, ttlMs) => {
     const held = stored.get(key);
     if (held && held.until > now) return await held.value as never;
-    const entry = { value: load(), until: now + ttlMs };
+    const entry = { value: load().then((value) => JSON.parse(JSON.stringify(value)) as unknown), until: now + ttlMs };
     stored.set(key, entry);
     return await entry.value as never;
   }) as SharedPublicRead;
-  // One API instance: the fleet tier plus its own process cache at the leaderboard's TTL.
-  const instance = () => ({ db: f.db, wallets: f.wallets, shared, cache: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(60_000, 64, () => now) });
+  // One API instance: the fleet tier plus its own process cache at the page TTL.
+  const instance = () => ({ db: f.db, wallets: f.wallets, shared, cache: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, () => now) });
   const instances = [instance(), instance(), instance(), instance()];
   const pages = await Promise.all(instances.map((ledger) => readTraderPortfolios(f.db, ledger, f.ids, now)));
   assert.equal(f.metrics().ledgerReads, 4, "four instances read the page's ledgers once between them");
-  assert.ok(pages.every((page) => page.get(f.ids[0]!)?.public));
-  now += 30_000;
-  await Promise.all(instances.map((ledger) => readTraderPortfolios(f.db, ledger, f.ids, now)));
-  assert.equal(f.metrics().ledgerReads, 4, "a process keeps its answer past the fleet tier's own ten seconds");
+  for (const page of pages) {
+    const portfolio = page.get(f.ids[0]!)!;
+    assert.deepEqual([portfolio.public, portfolio.pnl_usd, portfolio.holdings?.length], [true, "0.00", 1],
+      "the holdings and figures come back from the shared tier intact");
+  }
+});
+
+test("the leaderboard's ledger reads the replica, and only visibility reads the primary", async () => {
+  const f = fixture(100);
+  const statements: string[] = [];
+  const named = (role: string): ReadableDatabase => ({ async read(sql, args) {
+    statements.push(`${role}:${sql.includes("FROM chain_read_v1.blast_pnl_activity a") ? "ledger"
+      : sql.includes("a.portfolio_public") ? "visibility" : sql.includes("blast_pnl_period") ? "period" : "other"}`);
+    return f.db.read(sql, args) as never;
+  } });
+  await readTraderPortfolios(named("replica"), { db: named("primary"), wallets: f.wallets }, f.ids, 1000);
+  const roles = (kind: string) => [...new Set(statements.filter((entry) => entry.endsWith(`:${kind}`)).map((entry) => entry.split(":")[0]))];
+  assert.deepEqual(roles("visibility"), ["primary"], "who shares a portfolio is still asked of the primary");
+  assert.deepEqual(roles("ledger"), ["replica"], "the indexed history never touches the primary");
+  assert.deepEqual(roles("period"), ["replica"], "the period guard moved with the ledger it guards");
+  assert.equal(statements.filter((entry) => entry.startsWith("primary:")).length, 1, "the primary answers one statement a request");
 });
 
 test("global ranking includes inactive accounts beyond 100; every page/search retains global ranks", async () => {

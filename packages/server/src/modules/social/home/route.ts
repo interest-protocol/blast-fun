@@ -60,7 +60,7 @@ export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
   /** The read replica in production (`socialFeedDatabase`). Resolved per request. */
   database: () => ReadableDatabase;
-  /** The primary (`socialPortfolioDatabase`), for the traders' indexed wallet history alongside account visibility. */
+  /** The primary (`socialPortfolioDatabase`), for who shares a portfolio and the people on the page. The indexed wallet history reads the replica. */
   ledgerDatabase: () => ReadableDatabase;
   /** The accounts' wallets with their kinds (`socialAccounts`), as the profile's P&L reads them. */
   wallets: SocialAccountWalletLister;
