@@ -158,6 +158,14 @@ export const fixedSleepSyntax = [
 // retitled — and that is the trade: the alternative is deciding from the syntax around a
 // string whether it is a command, which is the guessing this rule exists to replace.
 // Reword the prose.
+//
+// What it misses, so nobody re-derives it: git when git is not the string's first word —
+// `sh -c 'cd apps && git ls-files'`, `'GIT_DIR=x git status'`, a leading space,
+// `'env git status'` — and a name built at run time, `` `${tool} ls-files` `` or
+// `'g' + 'it'`. Each needs a shell string or an assembled command, and a scan here has no
+// reason to write one. The four `.sh` files under `scripts/` are outside ESLint; none names
+// git today. `scripts/git-env.test.mjs` pins the wiring, since flat config lets a later
+// block replace a rule's options outright.
 const gitMessage = "Ask Git through { git } from scripts/eslint/git-env.mjs, which strips GIT_DIR and its relatives and requires a cwd. A raw git reads whichever repository the environment points at, and a scan pointed elsewhere returns a shorter list instead of failing.";
 const GIT_COMMAND = String.raw`/^(?:\S*\/)?git(?:\s|$)/`;
 export const gitCommandSyntax = [

@@ -1,3 +1,5 @@
+import { ESLint } from 'eslint';
+
 import { strict as assert } from 'node:assert';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -36,4 +38,24 @@ test('Git answers about the checkout at cwd, whatever the environment says', () 
     if (before === undefined) delete process.env.GIT_DIR;
     else process.env.GIT_DIR = before;
   }
+});
+
+// And the rule that keeps a raw call out in the first place, which lives in the ESLint
+// config (`eslint/non-web.mjs`). Nothing pinned its wiring: deleting the block from the
+// exported list left `eslint .` clean, and flat config lets a later block replace a rule's
+// options outright, which this repository has been bitten by before. So the question goes
+// to the real configuration, over a file that is never written.
+//
+// The planted source is built from pieces because the rule would otherwise report this
+// file: a string naming git as its first word is what it matches, and that is deliberate.
+const PLANTED = `execSync('${'g'}it ls-files');\n`;
+
+test('the rule keeping raw git out of these scans is still wired up', async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const [result] = await eslint.lintText(PLANTED, { filePath: join(ROOT, 'scripts/zz-probe.mjs') });
+  const reported = result.messages.map(({ ruleId }) => ruleId);
+  assert.ok(reported.includes('no-restricted-syntax'),
+    `a raw git call under scripts/ reported ${reported.join(', ') || 'nothing'}. The `
+    + 'gitThroughHelper block in eslint/non-web.mjs is missing from the exported config, or '
+    + "a later block has replaced no-restricted-syntax for these files.");
 });

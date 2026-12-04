@@ -130,6 +130,10 @@ export function ledgerGrowth(before, after, rename = (entry) => entry, { reword 
  * makes every ledger unreadable and every comparison skip.
  */
 export function resolves(cwd, ref) {
+  // Ahead of the try, like the two below: this one answers false for an unresolvable ref,
+  // and a missing `cwd` would get the same answer — "the base is not there" — when the
+  // truth is that nothing was asked.
+  requireCwd(cwd);
   try {
     git(['rev-parse', '--verify', `${ref}^{commit}`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
     return true;

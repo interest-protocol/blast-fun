@@ -40,15 +40,23 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // Misses a link CommonMark has, which is the direction that can hide a broken link or
 // make a reachable document look like an orphan: a fence line inside an HTML comment,
 // which opens a block that nothing closes and drops every link after it
-// (`<!--\n```\n-->\n\n[b](docs/real.md)\n` reads as none); an escaped bracket in link text
-// (`[a \] b](x.md)`), an escaped parenthesis in a destination, three levels of balanced
-// parentheses, a `>` inside an unbracketed destination, a shortcut reference followed by a
-// colon in prose, and a definition that interrupts a paragraph — which CommonMark says is
+// (`<!--\n```\n-->\n\n[b](docs/real.md)\n` reads as none); three levels of balanced
+// parentheses; a `>` inside an unbracketed destination; a shortcut reference followed by a
+// colon in prose; and a definition that interrupts a paragraph — which CommonMark says is
 // not a definition at all, so the prose line reserves the label and the real definition
 // below it is dropped.
 //
 // Each needs block-level or inline parsing to settle, not another pattern. The fix is to
 // take the question to a CommonMark parser and delete all of this; parked with that said.
+//
+// Two that WERE on that list are refused instead of missed. An escaped bracket in link
+// text (`[a \] b](x.md)`) and an escaped parenthesis in a destination
+// (`[Guide](docs/missing\(v2.md)`) both stopped the pattern early and left the target
+// unchecked — a broken link reading as no link at all. Rather than read escapes, which is
+// the parser's job, a document that contains one is refused: see "a document this scan
+// cannot read" below. That is the move available wherever this cannot read the grammar —
+// answer loudly instead of quietly — and it is why the list above is shorter than the
+// review's.
 const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\)`;
 const TEXT = String.raw`(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)`;
 const DEST = String.raw`(?:<(?<angle>[^>]*)>|(?<plain>(?:[^()\s>]|\([^()\s]*\))+))`;
@@ -270,6 +278,32 @@ test('every document is reachable, or ledgered while it waits to be linked or de
   assert.deepEqual(orphans, [],
     'unreachable document(s). Link them from a README or AGENTS.md, or delete them:\n  '
     + orphans.join('\n  '));
+});
+
+// The two escape cases above are the ones a review would not let go, and rightly: they are
+// in the direction that hides a broken link. `[Guide](docs/missing\(v2.md)` is a link to a
+// file that does not exist, and the destination pattern stops at the escaped bracket, so
+// the target never gets asked about. Reading escapes properly is the parser's job, so
+// instead of reading them this refuses to answer: an escaped bracket or parenthesis
+// anywhere in a document's prose means this scan cannot be trusted about that document, and
+// it says so instead of passing it. Zero tracked documents contain one, so the cost of the
+// rule is nothing until somebody writes one — and then they get a sentence telling them to
+// use `<angle brackets>` or to drop the escape.
+const ESCAPED_BRACKET = /\\[()[\]]/;
+
+test('a document this scan cannot read is refused, not quietly skipped', () => {
+  // The predicate first, on both sides, so the scan below cannot pass by never matching.
+  assert.match('[a \\] b](x.md)', ESCAPED_BRACKET, 'an escaped bracket in link text');
+  assert.match('[Guide](docs/missing\\(v2.md)', ESCAPED_BRACKET, 'an escaped parenthesis');
+  assert.doesNotMatch('[Guide](docs/plan(v2).md)', ESCAPED_BRACKET, 'balanced brackets are read');
+  assert.doesNotMatch('a \\n in prose, and a (parenthesis)', ESCAPED_BRACKET);
+
+  const unreadable = docs.filter((file) => ESCAPED_BRACKET.test(withoutFences(read(file))));
+  assert.deepEqual(unreadable, [],
+    'document(s) holding an escaped bracket or parenthesis: '
+    + `${unreadable.join(', ')}. This scan reads links with patterns that do not handle `
+    + 'escapes, so a link written that way would go unchecked. Write the destination in '
+    + '<angle brackets>, or drop the escape.');
 });
 
 test('every link to a document resolves, so this checks links and not only reachability', () => {
