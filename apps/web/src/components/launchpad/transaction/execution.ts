@@ -1,5 +1,6 @@
 import { sendSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { decodeLaunchpadEvent } from "@interest-protocol/blast-sdk/launchpad";
 import { decodeMigratorsEvent } from "@interest-protocol/blast-sdk/migrators";
@@ -10,7 +11,7 @@ import { normalizeSuiAddress, parseStructTag, toBase64 } from "@mysten/sui/utils
 import type { FreshReview, ReconciliationOutcome } from "./action-machine.ts";
 import { explorerTransactionUrl } from "./explorer.ts";
 import type { CompletionExpectation } from "./preflight.ts";
-import { isUserRejection, type LaunchpadSigner } from "./signer.ts";
+import type { LaunchpadSigner } from "./signer.ts";
 import { reportWalletSigningFailure } from "./signing-diagnostics.ts";
 
 export type SubmissionResult =
@@ -55,7 +56,7 @@ export async function signAndSubmitOnce({
     }
     signature = signed.signature;
   } catch (error) {
-    if (isUserRejection(error)) return { status: "rejected" };
+    if (isWalletRejection(error)) return { status: "rejected" };
     reportWalletSigningFailure(signer.kind, error);
     return {
       status: "signature-failed",

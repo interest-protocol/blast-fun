@@ -294,8 +294,11 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
     if (symbol === "SUI" || symbol === "USDC") {
       assert.equal(descriptor?.textContent, symbol === "SUI" ? "Sui ecosystem" : "Stablecoin");
     } else {
-      assert.equal(descriptor?.textContent, coin.coinType);
-      assert.equal(descriptor?.getAttribute("title"), symbol === "KSTL" ? "0x5555…5551::coin::KSTL" : "0x5555…5552::coin::LUMN");
+      // Shortened on screen (no hover title on a phone); the copy control carries the full type.
+      const copy = descriptor?.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]');
+      assert.equal(copy?.textContent, symbol === "KSTL" ? "Address 0x5555…5551" : "Address 0x5555…5552");
+      assert.equal(copy?.tabIndex, -1);
+      assert.equal(descriptor?.hasAttribute("title"), false);
     }
     assert.equal(row.getAttribute("aria-selected"), String(coin.coinType === USDC.coinType));
   }

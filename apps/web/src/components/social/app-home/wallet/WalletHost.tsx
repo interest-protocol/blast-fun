@@ -158,7 +158,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
       } else if (result.balanceChanged) {
         void refreshWalletCoinBalance(queries, signer.address, coin.coinType);
       }
-      return { status: "failed", message: result.message };
+      return result.cancelled ? { status: "failed", message: result.message, cancelled: true } : { status: "failed", message: result.message };
     }
     release();
     balances.changed();

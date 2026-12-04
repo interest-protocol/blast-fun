@@ -794,31 +794,34 @@ function CurveTradeFeedback<Input extends TradeInput>({
   state,
   verb,
 }: StateProps<Input>) {
-  const confirmed = state.phase === "succeeded";
   return (
     <div className={styles.feedback} aria-live="polite" aria-atomic="true">
-      {confirmed ? (
-        <>
-          <p className={styles.note}>{verb} confirmed.</p>
-          {state.explorerUrl ? (
-            <TransactionLink href={state.explorerUrl} />
-          ) : null}
-        </>
-      ) : state.phase === "ambiguous" ? (
-        <p role="alert" className={styles.note}>
-          {state.message} <span className={styles.digest}>{state.digest}</span>
-        </p>
-      ) : state.phase === "review" ? (
-        <p className={styles.note}>
-          Check the updated trade before confirming.
-        </p>
-      ) : entryMessage(state) ? (
-        <p role="alert" className={styles.note}>
-          {entryMessage(state)}
-        </p>
-      ) : null}
+      {curveFeedbackLine(state, verb)}
     </div>
   );
+}
+
+function curveFeedbackLine<Input extends TradeInput>(state: StateProps<Input>["state"], verb: string) {
+  switch (state.phase) {
+    case "succeeded":
+      return <>
+        <p className={styles.note}>{verb} confirmed.</p>
+        {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}
+      </>;
+    case "ambiguous":
+      return <p role="alert" className={styles.note}>
+        {state.message} <span className={styles.digest}>{state.digest}</span>
+      </p>;
+    case "review":
+      return <p className={styles.note}>Check the updated trade before confirming.</p>;
+    case "rejected":
+      // A no in the wallet is a cancel, not a failure: a status, on its own node so it is announced.
+      return <p key="cancelled" role="status" className={styles.note}>{state.message}</p>;
+    default: {
+      const message = entryMessage(state);
+      return message ? <p key="alert" role="alert" className={styles.note}>{message}</p> : null;
+    }
+  }
 }
 
 function SignerChoice<Input>({
@@ -979,8 +982,12 @@ function TradeEntry<Input extends TradeInput>({
   );
   return (
     <div className={styles.actions}>
-      {message ? (
-        <p role="alert" className={styles.note}>
+      {message && state.phase === "rejected" ? (
+        <p key="cancelled" role="status" className={styles.note}>
+          <QuoteText text={message} asset={asset} />
+        </p>
+      ) : message ? (
+        <p key="alert" role="alert" className={styles.note}>
           <QuoteText text={message} asset={asset} />
         </p>
       ) : null}

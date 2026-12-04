@@ -101,7 +101,7 @@ test("wallet signing diagnostics distinguish causes and keep private provider de
   let causeReads = 0;
   const cyclic = {
     get cause(): unknown {
-      assert.ok(++causeReads <= 4, "stop reading the wallet error after four levels");
+      assert.ok(++causeReads <= 5, "stop reading the wallet error after five reads: one for the cancel check, four for diagnostics");
       return cyclic;
     },
   };

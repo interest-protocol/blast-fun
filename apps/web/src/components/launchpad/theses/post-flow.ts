@@ -1,7 +1,7 @@
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SignerKind } from "../transaction/action-machine.ts";
 import type { SignerSource } from "../transaction/controller.ts";
-import { isUserRejection } from "../transaction/signer.ts";
 import { publishThesis, type PostCredential } from "./theses-client.ts";
 import { draftInput, publishedNote, type ComposerDraft, type ComposerResult } from "./theses-model.ts";
 
@@ -9,8 +9,8 @@ export type PostAttempt = Readonly<{ problems: string[]; published: boolean; res
 
 const NOTHING = "Nothing was posted.";
 
-function problem(message: string, code?: string): PostAttempt {
-  return { problems: [], published: false, result: { tone: "problem", message: code ? diagnosticMessage(message, { code }) : message } };
+function problem(message: string, code?: string, tone: "problem" | "cancelled" = "problem"): PostAttempt {
+  return { problems: [], published: false, result: { tone, message: code ? diagnosticMessage(message, { code }) : message } };
 }
 
 /**
@@ -53,7 +53,7 @@ export async function postThesis({
       credential = { kind: "wallet", address, signPersonalMessage: signer.signPersonalMessage };
     }
   } catch (error) {
-    if (isUserRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, "wallet_rejected");
+    if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, undefined, "cancelled");
     const reason = publicErrorMessage(error, "The sign-in could not start. Try again.", "authentication_unavailable");
     return problem(`${reason} ${NOTHING}`);
   }
@@ -61,6 +61,6 @@ export async function postThesis({
   const { input } = draftInput(draft, launchId, address);
   if (!input) return problem(`The post could not be prepared. ${NOTHING}`, "invalid_request");
   const outcome = await publish({ input, credential, idempotencyKey });
-  if (outcome.status !== "published") return problem(outcome.message);
+  if (outcome.status !== "published") return problem(outcome.message, undefined, outcome.status === "cancelled" ? "cancelled" : "problem");
   return { problems: [], published: true, result: { tone: "ok", message: publishedNote(draft.kind, outcome.post) } };
 }

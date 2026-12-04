@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
-import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon } from "./Icons";
+import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
 
@@ -25,7 +25,8 @@ export type ToastOptions = Readonly<{
   href?: string;
   link?: string;
   id?: string;
-  tone?: "error" | "pending";
+  /** `neutral`: a cancel, nothing happened and nothing failed; a muted info glyph, and it closes on its timer. */
+  tone?: "error" | "pending" | "neutral";
   action?: Readonly<{ label: string; onClick: () => void }>;
   /** Mobile claim feedback occupies space beside its result instead of floating over it. */
   mobileTargetId?: string;
@@ -47,7 +48,8 @@ const showToast: ShowToast = (title, options = {}) => {
     : <ToastBody id={id} options={options} returnFocus={returnFocus} title={title} />, {
     className: [options.tone === "error" ? styles.error : options.sub || options.href || options.action ? styles.rich : undefined, options.mobileTargetId ? styles.anchored : undefined].filter(Boolean).join(" ") || undefined,
     dismissible: false,
-    duration: inline ? Infinity : life,
+    // A placed row stays until it unmounts, except a neutral note, which closes on its timer as it does anywhere.
+    duration: inline && options.tone !== "neutral" ? Infinity : life,
     position: options.mobileTargetId ? inline ? "top-center" : "bottom-right" : undefined,
     id: options.id,
   });
@@ -75,7 +77,7 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-const toastDuration = (options: ToastOptions) => options.tone || options.action ? Infinity : options.href ? 7000 : 3600;
+const toastDuration = (options: ToastOptions) => options.tone === "error" || options.tone === "pending" || options.action ? Infinity : options.href ? 7000 : 3600;
 
 const MOBILE_QUERY = "(max-width: 760px)";
 const mobileTargets = new Map<string, HTMLElement>();
@@ -110,7 +112,7 @@ function PlacedToastBody(props: Parameters<typeof ToastBody>[0]) {
   useLayoutEffect(() => {
     const entry = sonner.getToasts().find(toast => toast.id === props.id);
     if (!entry || !("jsx" in entry) || !entry.jsx) return;
-    const duration = target ? Infinity : toastDuration(props.options);
+    const duration = target && props.options.tone !== "neutral" ? Infinity : toastDuration(props.options);
     // Separate the empty shells from floating messages so they add no stack gaps.
     const position = target ? "top-center" : "bottom-right";
     if (entry.duration !== duration || entry.position !== position) {
@@ -188,8 +190,8 @@ export function ToastBody({
   }
   return (
     <>
-      <span className={options.tone === "error" ? `${styles.tick} ${styles.errorIcon}` : styles.tick}>
-        {options.tone === "error" ? <AlertCircleIcon /> : <CheckIcon />}
+      <span className={options.tone === "error" ? `${styles.tick} ${styles.errorIcon}` : options.tone === "neutral" ? `${styles.tick} ${styles.neutralIcon}` : styles.tick}>
+        {options.tone === "error" ? <AlertCircleIcon /> : options.tone === "neutral" ? <InfoIcon /> : <CheckIcon />}
       </span>
       <span className={styles.text}>
         <b>{options.titleContent ?? title}</b>

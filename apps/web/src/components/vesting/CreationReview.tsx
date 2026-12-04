@@ -22,12 +22,14 @@ export type CreationReviewState = Readonly<{
   sender: string | null;
 }>;
 
-export function CreationReview({ review, setReview, wallet, confirm, error, pending = false }: Readonly<{
+export function CreationReview({ review, setReview, wallet, confirm, error, cancelled = null, pending = false }: Readonly<{
   review: CreationReviewState | null;
   setReview: (value: CreationReviewState | null) => void;
   wallet: Readonly<{ busy: boolean; phase: string }>;
   confirm: () => Promise<void>;
   error: string | null;
+  /** A no in the wallet: a calm status, never an alert. */
+  cancelled?: string | null;
   pending?: boolean;
 }>) {
   const confirming = useRef(false);
@@ -52,7 +54,7 @@ export function CreationReview({ review, setReview, wallet, confirm, error, pend
           </span>
         </div> : null}
         {pending && review ? <p role="status">Submitted. Awaiting confirmation. <a href={`https://suiscan.xyz/mainnet/tx/${review.attempt.digest}`} target="_blank" rel="noreferrer">View original transaction</a></p> : null}
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
         <button className="btn btn-primary" disabled={wallet.busy} onClick={() => void create()} type="button">
           <LoadingIndicator label={wallet.phase} loading={wallet.busy}>{pending ? "Check transaction status" : "Create vesting in wallet"}</LoadingIndicator>
         </button>

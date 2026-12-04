@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * dock and its sheet show, and the header's latest buy.
  */
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -186,7 +186,8 @@ const WHOLE = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD
 
 /** Dollars as the sheet shows them: whole from $1,000 ("$4,298"), cents under it ("$982.01"). */
 export function sheetDollars(usd: number): string {
-  return Math.abs(usd) >= 1000 ? WHOLE.format(usd) : MONEY.format(usd);
+  const text = (Math.abs(usd) >= 1000 ? WHOLE : MONEY).format(Math.abs(usd));
+  return usd < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
 /** The dock's total and today's move from the shell's portfolio read; null before it is known. */

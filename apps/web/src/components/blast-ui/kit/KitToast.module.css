@@ -56,3 +56,8 @@
 .strong {
   font-weight: 600;
 }
+
+/* A cancel's glyph: muted, neither the green of a win nor the red of a failure. */
+[data-blast-ui] .neutral {
+  color: var(--c-muted, rgba(245, 245, 247, 0.6));
+}

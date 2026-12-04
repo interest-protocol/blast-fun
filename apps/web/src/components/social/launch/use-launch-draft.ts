@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
+import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
@@ -274,7 +275,8 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
         if (launchStore.get().accountId !== owner) return;
         if (answer?.status === "ok") adopt(answer.body, false);
-        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed") });
+        const stopped = publishStopped(error, "Launching could not finish.", "launch_failed");
+        launchStore.set({ publishError: stopped.message, publishCancelled: stopped.cancelled });
       })
       .finally(() => {
         launching.current = false;

@@ -109,6 +109,7 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
+    if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };
     if (surface.current === origin && origin?.dataset.presaleId === presaleId) {
       setRound((count) => count + 1);

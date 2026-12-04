@@ -20,8 +20,7 @@ import { vestingFeedbackId } from "#web/components/social/portfolio/portfolio-mo
 import { TokenAmount, Identifier } from "./DetailValues";
 import { overviewSchedule } from "./overview-model";
 import { useVestingWallet } from "./use-vesting-wallet";
-import { VestingReviewRequiredError } from "./vesting-errors";
-import { isSignatureRefusal } from "#web/lib/sui-signing.ts";
+import { VestingReviewRequiredError, WalletRejectedError } from "./vesting-errors";
 import styles from "./VestingOverview.module.css";
 
 /** Public schedules use the utility vesting review flow, including its recorded-digest recovery. */
@@ -43,6 +42,8 @@ export function useOverviewClaim(
   const [working, setWorking] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A no in the wallet: a calm status line, never an error. */
+  const [cancelled, setCancelled] = useState<string | null>(null);
   const [completed, setCompleted] = useState<Record<string, string>>({});
   const view = schedule ? overviewSchedule(schedule, nowMs, false) : null;
   const href = attempt
@@ -54,6 +55,7 @@ export function useOverviewClaim(
     lock.current = true;
     setWorking(true);
     setError(null);
+    setCancelled(null);
     setAttempt(null);
     setSubmitted(false);
     await wallet
@@ -95,6 +97,7 @@ export function useOverviewClaim(
     lock.current = true;
     setWorking(true);
     setError(null);
+    setCancelled(null);
     setSubmitted(true);
     const execution = submitted
       ? wallet.refresh(attempt)
@@ -128,15 +131,16 @@ export function useOverviewClaim(
         void refresh().catch(() => undefined);
       })
       .catch((cause: unknown) => {
-        if (cause instanceof VestingReviewRequiredError) {
+        // A no in the wallet first: the same review may be signed again, and nothing failed.
+        if (cause instanceof WalletRejectedError) {
+          setSubmitted(false);
+          setCancelled(
+            "You rejected the claim in your wallet. Nothing was sent. Retry when you’re ready.",
+          );
+        } else if (cause instanceof VestingReviewRequiredError) {
           setAttempt(null);
           setSubmitted(false);
           setError(cause.message);
-        } else if (isSignatureRefusal(cause)) {
-          setSubmitted(false);
-          setError(
-            "You rejected the claim in your wallet. Nothing was sent. Retry when you’re ready.",
-          );
         } else
           setError(
             cause instanceof Error
@@ -184,6 +188,7 @@ export function useOverviewClaim(
         explorer={EXPLORER_NAMES[explorer]}
         submitted={submitted}
         error={error}
+        cancelled={cancelled}
         busy={busy}
         phase={wallet.phase}
         walletAddress={wallet.wallet}
@@ -209,6 +214,7 @@ function OverviewClaimReview({
   explorer,
   submitted,
   error,
+  cancelled,
   busy,
   phase,
   walletAddress,
@@ -227,13 +233,14 @@ function OverviewClaimReview({
   explorer: string;
   submitted: boolean;
   error: string | null;
+  cancelled: string | null;
   busy: boolean;
   phase: string;
   walletAddress: string | null;
   retry: () => void;
   confirm: () => void;
 }>) {
-  const label = claimReviewLabel(attempt, error, submitted);
+  const label = claimReviewLabel(attempt, error ?? cancelled, submitted);
   return (
     <>
       {walletNode}
@@ -274,12 +281,7 @@ function OverviewClaimReview({
                 ) : null}
               </p>
             ) : null}
-            {error ? (
-              <p role="alert" className={styles.claimError}>
-                <AlertCircleIcon />
-                <span>{error}</span>
-              </p>
-            ) : null}
+            <ClaimOutcome error={error} cancelled={cancelled} />
           </div>
         ) : null}
         <SheetCta>
@@ -304,6 +306,12 @@ function OverviewClaimReview({
       </Sheet>
     </>
   );
+}
+
+/** A failure is an alert; a no in the wallet is a calm status on its own node, so it is announced. */
+function ClaimOutcome({ error, cancelled }: Readonly<{ error: string | null; cancelled: string | null }>) {
+  if (error) return <p key="error" role="alert" className={styles.claimError}><AlertCircleIcon /><span>{error}</span></p>;
+  return cancelled ? <p key="cancelled" role="status" className={styles.claimCancelled}>{cancelled}</p> : null;
 }
 
 function claimReviewLabel(

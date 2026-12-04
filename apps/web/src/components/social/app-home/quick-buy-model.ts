@@ -18,6 +18,8 @@ export type CurveStep =
   | Readonly<{ kind: "choose" }>
   /** `sent`: submitted, and the chain does not show it yet. */
   | Readonly<{ kind: "done"; digest: string; sent: boolean }>
+  /** The trader said no in the wallet: a cancel, not a failure. Nothing was sent. */
+  | Readonly<{ kind: "cancelled"; message: string }>
   /** `review`: the fresh read changed what the tap agreed to; the action is cancelled, nothing signed. */
   | Readonly<{ kind: "failed"; message: string; review?: boolean }>;
 
@@ -27,8 +29,8 @@ export function curveStep(state: ActionState<unknown>): CurveStep {
     case "choosing-signer": return { kind: "choose" };
     case "succeeded": return { kind: "done", digest: state.digest, sent: false };
     case "ambiguous": return { kind: "done", digest: state.digest, sent: true };
-    case "failed":
-    case "rejected": return { kind: "failed", message: shortMessage(state.message) };
+    case "rejected": return { kind: "cancelled", message: shortMessage(state.message) };
+    case "failed": return { kind: "failed", message: shortMessage(state.message) };
     case "blocked": return { kind: "failed", message: shortMessage(state.block.message) };
     case "review": return { kind: "failed", message: MOVED, review: true };
     // A submit that never started (an amount the curve refuses) leaves the action editing.

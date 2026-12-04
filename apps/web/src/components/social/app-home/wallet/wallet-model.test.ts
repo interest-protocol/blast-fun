@@ -85,7 +85,8 @@ test("counting and sending hold the form and keep failures until it changes", ()
   assert.equal(counting.off, false);
   assert.equal(counting.announce, "Sending 2 SUI in 3 seconds. Undo to cancel.");
   assert.equal(form({ amount: "2", to: FRIEND, sending: true }).label, "Sending");
-  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: "Signing was cancelled." }).line, { text: "Signing was cancelled.", err: true });
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", err: true });
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", err: false }, "a cancel is no error");
 });
 
 test("the QR leaves the coin mark's middle clear", () => {

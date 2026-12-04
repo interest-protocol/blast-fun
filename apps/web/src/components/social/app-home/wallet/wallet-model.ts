@@ -92,6 +92,8 @@ const NAME = /^[a-z0-9-]{3,63}\.sui$/i;
 /** A name.sui lookup for the To field. */
 export type NameLookup = Readonly<{ name: string; status: "pending" | "resolved" | "missing" | "error"; address: string | null }>;
 
+export type WithdrawFailure = Readonly<{ message: string; cancelled: boolean }>;
+
 export type WithdrawInput = Readonly<{
   coin: WalletCoinView;
   fee: SocialTransferFee;
@@ -105,8 +107,8 @@ export type WithdrawInput = Readonly<{
   count: number;
   /** The send is with the wallet or the chain. */
   sending: boolean;
-  /** The last send's failure, shown until the form changes. */
-  failure: string | null;
+  /** The last send's failure (or cancel, `cancelled`, which reads calm), shown until the form changes. */
+  failure: WithdrawFailure | null;
 }>;
 
 export type WithdrawFormView = Readonly<{
@@ -157,10 +159,10 @@ function buttonLabel(input: WithdrawInput, to: Recipient, atoms: bigint, over: b
   return `Withdraw ${amountText}`;
 }
 
-/** The line under the form: a failed send, else the first mistake, else what Withdraw sends. Empty while busy. */
-function formLine(failure: string | null, busy: boolean, err: string, send: string): Readonly<{ text: string; err: boolean }> {
+/** The line under the form: a failed send, else the first mistake, else what Withdraw sends. Empty while busy. A cancel is no error. */
+function formLine(failure: WithdrawFailure | null, busy: boolean, err: string, send: string): Readonly<{ text: string; err: boolean }> {
   if (busy) return { text: "", err: false };
-  if (failure !== null) return { text: failure, err: true };
+  if (failure !== null) return { text: failure.message, err: !failure.cancelled };
   if (err) return { text: err, err: true };
   return { text: send, err: false };
 }

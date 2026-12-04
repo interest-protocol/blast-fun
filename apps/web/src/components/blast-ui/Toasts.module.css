@@ -102,6 +102,9 @@ ol.toasts.inline > li.toast[data-sonner-toast] {
 
 .rich .tick { width: 1.5rem; height: 1.5rem; }
 .tick svg { width: 0.75rem; height: 0.75rem; }
+/* A cancel: neither the pink of a win nor the red of a failure. */
+.neutralIcon { background: transparent; color: var(--muted); }
+.neutralIcon svg { width: 1.25rem; height: 1.25rem; }
 
 .text {
   overflow-wrap: anywhere;

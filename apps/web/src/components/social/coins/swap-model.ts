@@ -153,8 +153,9 @@ export type SwapPanels = Readonly<{
   out: Readonly<{ text: string; muted: boolean; pending: boolean }>;
   /** `≈ $342.00` under what you get; null when you get a dollar coin, whose amount already is its dollar value. */
   outUsd: string | null;
-  inBalance: string;
-  outBalance: string;
+  /** Null while the balance is unknown: the line shows a skeleton while it is read, else nothing. */
+  inBalance: string | null;
+  outBalance: string | null;
 }>;
 
 function balanceText(coin: WalletCoinView, hidden: boolean): string {
@@ -169,8 +170,8 @@ export function dollarCoin(coinType: string): boolean {
 /** `≈ $342.00`, or the bare `—` when the dollar value is unknown. */
 const approx = (usd: string) => (usd === NO_VALUE ? NO_VALUE : `≈ ${usd}`);
 
-/** A panel's balance line; `Balance —` until the wallet read answers. */
-const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? `Balance ${NO_VALUE}` : balanceText(coin, hidden));
+/** A panel's balance line; null until the wallet read answers. */
+const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? null : balanceText(coin, hidden));
 
 /**
  * The two panels: the quote's own amounts and dollar values. While the

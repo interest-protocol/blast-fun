@@ -407,7 +407,8 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
     </div>
-    {!celebration && state.publishError ? <p className={cx("cr-launch-error")} role="alert"><DiagnosticText message={state.publishError} /></p> : null}
+    {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
+      : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} /> : null}
   </div>;
 }

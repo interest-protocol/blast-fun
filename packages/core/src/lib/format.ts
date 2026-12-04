@@ -15,6 +15,7 @@ import {
   fixedExact,
   groupDigits,
   groupedExact,
+  MINUS,
   multiplyExact,
   numShortExact,
   pxNumExact,
@@ -25,9 +26,12 @@ import {
   type Exact,
 } from "./exact-amount.ts";
 
-/** `$` + en-US grouping with `digits` fraction digits: `$2,000`, `$1,200.00`. */
+export { MINUS };
+
+/** `$` + en-US grouping with `digits` fraction digits: `$2,000`, `$1,200.00`, `−$45`; never a minus on a zero. */
 export function usd(value: number, digits = 0): string {
-  return `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const text = Math.abs(Number(value)).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${value < 0 && /[1-9]/.test(text) ? MINUS : ""}$${text}`;
 }
 
 /** Dollars to the cent; a nonzero amount under a cent is `<$0.01`, never `$0.00`. */
@@ -66,7 +70,7 @@ export function servedText(dollars: string, atoms: Parameters<typeof servedUsd>[
 function readsAs(figure: string): number {
   if (figure.startsWith("<")) return 0;
   const unit = { K: 1e3, M: 1e6, B: 1e9 }[figure.slice(-1)] ?? 1;
-  return Math.round(Number(figure.replace(/[$,KMB]/g, "")) * unit * 100) / 100;
+  return Math.round(Number(figure.replace(MINUS, "-").replace(/[$,KMB]/g, "")) * unit * 100) / 100;
 }
 
 /** `dollars` rounded down to what `dollarsText` prints: to the cent under a dollar, else whole; a positive amount stays positive. */
@@ -112,7 +116,7 @@ function signed(value: number, format: (exact: Exact) => string): string {
   const exact = exactNumber(Math.abs(value));
   if (exact === null) return String(value);
   const text = format(exact);
-  return value < 0 && /[1-9]/.test(text) ? `-${text}` : text;
+  return value < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
 /** What a hidden amount reads (the privacy eye). */
@@ -138,7 +142,7 @@ export function px(value: number): string {
 /** A signed percentage with a true minus: `+2.41%`, `−1.86%`, `+412%`. */
 export function signPct(value: number): string {
   const abs = Math.abs(value);
-  return `${value >= 0 ? "+" : "−"}${trimZeros(abs.toFixed(abs >= 100 ? 0 : 2))}%`;
+  return `${value >= 0 ? "+" : MINUS}${trimZeros(abs.toFixed(abs >= 100 ? 0 : 2))}%`;
 }
 
 /** A fee in millionths of each trade as a percent, to two places without trailing zeros: 2,500 → `0.25%`, 10,000 → `1%`. */
@@ -155,7 +159,7 @@ export function multiple(value: number): string {
 export function signedUsd0(value: number): string {
   const whole = Math.round(value);
   if (whole === 0) return "$0";
-  return `${whole > 0 ? "+" : "−"}${usd0(Math.abs(whole))}`;
+  return `${whole > 0 ? "+" : MINUS}${usd0(Math.abs(whole))}`;
 }
 
 /** Time left (§0.2 `timeLeft`): `11d 0h` from a day, `6h 12m` from an hour, else `1m 16s`; `0m 0s` once passed. */
@@ -344,10 +348,8 @@ export function tapeAgo(ms: number): string {
  * Returns the figure without its `$`, as the reference's helper does.
  */
 export function shortFloor(value: number): string {
-  if (value >= 1e6) return `${trimZeros((Math.floor(value / 1e4) / 100).toFixed(2))}M`;
-  if (value >= 1e5) return `${Math.floor(value / 1e3)}K`;
-  if (value >= 1e3) return `${trimZeros((Math.floor(value / 100) / 10).toFixed(1))}K`;
-  return Math.floor(value).toLocaleString("en-US");
+  const exact = exactNumber(value);
+  return exact === null ? String(value) : shortFloorExact(exact);
 }
 
 /**
@@ -375,7 +377,7 @@ export function bxUsd(value: number): string {
 
 /** `bxSigned`: a signed `bxUsd` with a true minus — `+$84`, `−$12.40`. */
 export function bxSigned(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${bxUsd(Math.abs(value))}`;
+  return `${value >= 0 ? "+" : MINUS}${bxUsd(Math.abs(value))}`;
 }
 
 /**

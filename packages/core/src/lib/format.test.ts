@@ -33,6 +33,11 @@ test("collapsed right column: coin amounts shorten to fit a 44px tile", () => {
   assert.equal(shortQty(0), "0");
   // Fails if a carry stays in the smaller unit (`1000K`, `1000`).
   assert.deepEqual([shortQty(999_999), shortQty(999.6)], ["1M", "1K"]);
+  // Fails while billions have no tier (`1000M`): the edge either side, the carry, and half-up rounding.
+  assert.deepEqual(
+    [shortQty(999_949_999), shortQty(999_950_000), shortQty(1e9), shortQty(1_249_999_999), shortQty(1_250_000_000), shortQty(12_345_000_000)],
+    ["999.9M", "1B", "1B", "1.2B", "1.3B", "12.3B"],
+  );
 });
 
 test("coin amounts in full keep two decimals below 10k and shorten from a million", () => {
@@ -144,6 +149,7 @@ test("R3-06: a raised figure rounds down, so it never reads as the target before
   assert.equal(f.shortFloor(2_000_000), "2M");
   assert.equal(f.shortFloor(999), "999");
   assert.equal(f.shortFloor(0), "0");
+  assert.deepEqual([f.shortFloor(999_999_999), f.shortFloor(1e9), f.shortFloor(1_999_999_999)], ["999.99M", "1B", "1.99B"]);
   // The old rule rounded, which read as complete one dollar early.
   assert.equal(f.raisedShort(399_999, 400_000), "$399K");
   assert.equal(f.raisedShort(399_999, 400_000) === f.short(399_999), false);
@@ -274,7 +280,9 @@ test("quoteUsd multiplies whole quote coins by the price exactly, and only USDC 
 // Fails if the number formats round the float instead of the printed decimal, lose a minus, or print `-$0`.
 test("qty, bxUsd and bxPx round the printed number half up and keep its minus unless it reads as zero", () => {
   assert.deepEqual([qty(1_005_000), bxUsd(1.005), bxPx(1.115)], ["1.01M", "$1.01", "$1.12"]);
-  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["-2.5M", "-$5.50", "$0", "$1,410.35"]);
+  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["−2.5M", "−$5.50", "$0", "$1,410.35"]);
+  // One minus in money text: every path writes U+2212 before the dollar sign, and a zero carries none.
+  assert.deepEqual([usd(-1_200), cents(-0.5), usd0(-0.4), short(-450)], ["−$1,200", "−$0.50", "$0", "−$450"]);
 });
 
 test("a raw address used as a name is shortened; real names and callsigns stay whole", async () => {
@@ -296,8 +304,8 @@ test("a USDC sale's amount under a dollar reads in cents, never as nothing", asy
   assert.equal(f.qs(quote, { usd: "0.60", atoms: "600000" }), "0.60 USDC");
   assert.equal(f.usdc(0.003), "<0.01 USDC");
   assert.equal(f.raisedShort(0.06, 400_000), "$0.06");
-  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1), f.dollarsText(-5.5)], ["$0", "$1", "$1", "$-6"]);
-  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "-5 USDC", "$1.25M"]);
+  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1), f.dollarsText(-5.5)], ["$0", "$1", "$1", "−$6"]);
+  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "−5 USDC", "$1.25M"]);
 });
 
 // Fails if cents rounding writes "$1.00" for an amount that is next to one dollar, which itself reads "$1".

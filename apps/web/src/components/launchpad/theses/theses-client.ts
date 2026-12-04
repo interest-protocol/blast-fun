@@ -1,6 +1,8 @@
 import { browserCsrfToken } from "#web/lib/web-security/csrf-client.ts";
 import { CSRF_HEADER_NAME } from "@blast/core/lib/web-security/csrf-contract.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import { parsePublicPost, parseThesisListResponse, type ThesisListResponse } from "@blast/core/modules/launchpad-social/list-contract.ts";
 import type { PostInput } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
@@ -118,8 +120,10 @@ async function walletProof(
   let signature: string;
   try {
     signature = await credential.signPersonalMessage(new TextEncoder().encode(challenge.message));
-  } catch {
-    return { status: "cancelled", message: `The wallet did not sign the proof. ${NOTHING}` };
+  } catch (error) {
+    // Only this wallet call is read for a refusal; anything else is a failure, never dressed as a cancel.
+    if (isWalletRejection(error)) return { status: "cancelled", message: `The wallet did not sign the proof. ${NOTHING}` };
+    return unavailable(diagnosticMessage("The wallet couldn’t sign the proof, so nothing was posted. Try again.", { code: "sign_failed" }));
   }
   return { proof: { ...challenge, signature } };
 }

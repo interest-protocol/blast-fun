@@ -1,7 +1,7 @@
 "use client";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { use, useEffect, useRef, useSyncExternalStore } from "react";
+import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
@@ -10,6 +10,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
@@ -42,6 +43,8 @@ export type SellJob = Readonly<{
 export type SellOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
   | Readonly<{ kind: "failed"; message: string }>
+  /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
+  | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
 type JobProps = Readonly<{ job: SellJob; onSettled: (job: SellJob, outcome: SellOutcome) => void; onDone: (job: SellJob) => void }>;
@@ -99,7 +102,7 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: "failed", message: shortMessage(result.message) };
+    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     // The swap path toasts the fill itself.
     return { kind: "ok", sent: result.status === "pending", toasted: true };
   } catch {
@@ -150,9 +153,12 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     sell.submit({ confirmInWallet: true });
   }, [session.curve, sell, job, onSettled, onDone]);
 
-  useEffect(() => {
+  // The outcome is reported once, from the trade's own transitions: its store's subscription calls this the moment
+  // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render
+  // later. An effect event reads the newest signers and callbacks without re-subscribing.
+  const settle = useEffectEvent((current: ActionState<unknown>) => {
     if (!started.current || settled.current) return;
-    const step = curveStep(state);
+    const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
     if (step.kind === "choose" && !chosen.current && kind) {
@@ -165,10 +171,25 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
       onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
       return;
     }
+    if (step.kind === "cancelled") {
+      onSettled(job, { kind: "cancelled", message: step.message });
+      onDone(job);
+      return;
+    }
     if (step.kind === "choose" || step.review) sell.cancel();
     onSettled(job, { kind: "failed", message: step.kind === "choose" ? NOT_SOLD : soldWords(step.message) });
     onDone(job);
-  }, [state, signers, sell, job, onSettled, onDone]);
+  });
+  useEffect(() => {
+    let live = true;
+    const check = () => queueMicrotask(() => { if (live) settle(sell.getState()); });
+    check();
+    const stop = sell.subscribe(check);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [sell]);
 
   // Only this press's submit reaches these phases: the session is the press's own.
   const landed = state.phase === "succeeded" || state.phase === "ambiguous" ? state.digest : null;

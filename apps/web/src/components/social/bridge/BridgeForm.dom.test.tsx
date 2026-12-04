@@ -597,7 +597,7 @@ test("a failed balance can be retried and blocks signing until it loads", async 
     await form.pickUsdc();
     await form.type("20");
     await waitFor(() => /bridge_balance_failed/.test(form.codes()), "the balance error");
-    assert.match(form.text(), /Balance —/);
+    assert.doesNotMatch(form.text(), /Balance/, "a failed read shows no balance line, so no dash stands in for one");
     assert.equal(form.blocked(), true);
     assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.querySelector(".err-code")?.textContent ?? "", /bridge_balance_failed/);
     assert.equal(calls.sends + calls.approves, 0);

@@ -14,7 +14,7 @@ test("curve step: waits while working, picks the wallet, finishes on the chain's
   assert.deepEqual(curveStep(at("choosing-signer")), { kind: "choose" });
   assert.deepEqual(curveStep(at("succeeded", { digest: "D" })), { kind: "done", digest: "D", sent: false });
   assert.deepEqual(curveStep(at("ambiguous", { digest: "D", message: "x" })), { kind: "done", digest: "D", sent: true }, "sent, not yet seen");
-  assert.deepEqual(curveStep(at("rejected", { message: "You cancelled in your wallet." })), { kind: "failed", message: "You cancelled in your wallet." });
+  assert.deepEqual(curveStep(at("rejected", { message: "You cancelled in your wallet." })), { kind: "cancelled", message: "You cancelled in your wallet." }, "a no in the wallet is a cancel, not a failure");
   assert.deepEqual(curveStep(at("failed", { message: "Out of gas. Code: gas_low." })), { kind: "failed", message: "Out of gas." }, "the code stays out of the toast");
   assert.deepEqual(curveStep(at("blocked", { block: { message: "The curve is full." } })), { kind: "failed", message: "The curve is full." });
   assert.equal(curveStep(at("review")).kind === "failed" && (curveStep(at("review")) as { review?: boolean }).review, true, "a changed review is cancelled, never signed");

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast, Toaster, type ToastClassnames } from "sonner";
 
+import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
 import styles from "./KitToast.module.css";
 
@@ -24,9 +25,9 @@ const LIFE_MS = 3600;
 export type KitToastAction = Readonly<{ label: string; href: string } | { label: string; onClick: () => void }>;
 
 export type KitToastContent = Readonly<{
-  /** The glyph's colour: `ok` green (the default), `err` red. */
-  tone?: "ok" | "err";
-  /** The glyph: a check for `ok` and an alert for `err` by default. Give your own its tone class: `<BellIcon className="ok" />`. */
+  /** The glyph's colour: `ok` green (the default), `err` red, `neutral` muted (a cancel: nothing happened, nothing failed). */
+  tone?: "ok" | "err" | "neutral";
+  /** The glyph: a check for `ok`, an alert for `err` and an info circle for `neutral` by default. Give your own its tone class: `<BellIcon className="ok" />`. */
   icon?: ReactNode;
   /** One line: "Bought <KitToastStrong>MOON</KitToastStrong> for 10 SUI". Ellipsised when long. */
   text: ReactNode;
@@ -68,7 +69,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, action, lg 
     return () => observer.disconnect();
   }, []);
 
-  const glyph = icon ?? (tone === "err" ? <AlertIcon className="err" /> : <CheckIcon className="ok" />);
+  const glyph = icon ?? (tone === "err" ? <AlertIcon className="err" /> : tone === "neutral" ? <InfoIcon className={styles.neutral} /> : <CheckIcon className="ok" />);
   return (
     <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
       {glyph}
