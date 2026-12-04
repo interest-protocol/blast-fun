@@ -55,6 +55,7 @@ import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useQuickBuy } from "./use-quick-buy";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/index.ts";
+import { useUnreadPosts } from "./posts/use-unread-posts.ts";
 import { openWallet, useWalletOpen, WalletHost } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
@@ -202,6 +203,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletOpen();
   const unread = useUnreadNotifications().count > 0;
+  const unreadPosts = useUnreadPosts(home.tab === "posts");
   const balances = usePayBalances();
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState(false);
@@ -232,7 +234,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
         filter={filter} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
-        tab={home.tab} tabs={HOME_TABS} view={home.tab === "launches" ? home.view : null}
+        tab={home.tab} tabs={HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
       />
       {children}
     </section>

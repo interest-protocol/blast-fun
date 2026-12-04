@@ -42,6 +42,7 @@ import { openBuy } from "../buy-dialog";
 import { tickerBuy, type TrendingWindow } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
+import { useUnreadPosts } from "../posts/use-unread-posts.ts";
 import { focusHomeSearch, HomeSearch, isHomeSearchOpen } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { useHomeBoard } from "../use-home-board";
@@ -110,6 +111,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;
+  const unreadPosts = useUnreadPosts(tab === "posts");
   const launches = tab === "launches";
   // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
@@ -219,7 +221,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <DesktopTabs
               filters={tab === "posts" ? undefined
                 : <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />}
-              keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs}
+              keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
