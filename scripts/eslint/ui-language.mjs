@@ -82,8 +82,18 @@ const CLASS_ATTRIBUTE = /class(?:es|name|names)?$/i;
 // times in `packages/core/src`, and not one of them is CSS. So a key is a class list only
 // where it is spelt the way a class list is ever spelt — `class`, `classes`, or a name
 // ending in `className` or `classNames`, which is the prop habit (`rowClassName`) arriving
-// through an object. `errorClass`, `assetClass` and `firstClass` are not class lists.
-const CLASS_KEY = /^class(?:es)?$|class(?:name|names)$/i;
+// through an object. `errorClass`, `assetClass` and `firstClass` are not class lists, and
+// neither is a bare `class`: as a KEY that is an asset class or a school class, since React
+// spells the attribute `className` — so only the attribute test keeps that spelling.
+//
+// Two residuals, named rather than left to be discovered. `{ itemClass: 'flex
+// cursor-pointer' }` reports while `itemClass="flex cursor-pointer"` does not, because one
+// is a contract and the other is a word; `TrendingCoinStrip` is the only component with
+// that prop and no string sits under its key form. And `{ classNames: { title: 'flex
+// cursor-pointer' } }` reports, because a class map reached through a plain object key does
+// not get the attribute's contract. Both are the shouting direction, the one to be wrong
+// in: a false alarm is answered by the ledger, and a silence is answered by nobody.
+const CLASS_KEY = /^classes$|class(?:name|names)$/i;
 
 // `{ className: … }` and `{ ['className']: … }` both promise their value is a class list.
 // `{ [className]: … }` promises nothing: the key is whatever that variable holds when it
@@ -127,6 +137,19 @@ const CARRIES_CLASSES = new Set([
 ]);
 
 /**
+ * What a JSX attribute says about the string below it. It is the end of the question either
+ * way, since nothing above an attribute can make its value a class list.
+ *
+ * No case for a copy attribute: not one name in COPY_KEY is spelt like a class list, so
+ * both tests here already answer false for every one of them. The guard that was here read
+ * well and could not fire, which a mutation proved, so it is gone.
+ */
+const attributeSays = (node, throughObject) => {
+  const name = attributeName(node) ?? '';
+  return throughObject ? CLASS_KEY.test(name) : CLASS_ATTRIBUTE.test(name);
+};
+
+/**
  * What an object key says about its own value: that it is a class list, that someone
  * READS it, or nothing either way. A key that says nothing leaves the question to the
  * nodes further out, which is how a class map's inner keys (`{ row: … }`) work.
@@ -141,35 +164,49 @@ function keySays(node) {
 /**
  * Whether anything above this string says its words are class names.
  *
- * Two things end the question before the class test is asked. A COPY key means someone
- * reads this value, and that beats any class-ish name further out: in
- * `{ firstClass: { title: 'Replaying your trades' } }` the title is a title, inside a
- * variant map that happens to be called `firstClass`. And an object on the way up changes
- * which test the attribute gets, because a class MAP is named exactly (`classes`,
- * `classNames`) while a class list prop is named by its ending (`itemClass`): without
- * that, `<Card subclass={{ … }} />` excused everything under it.
+ * A COPY key means someone reads this value, so `{ firstClass: { title: 'Replaying your
+ * trades' } }` is a title inside a variant map that happens to be called `firstClass`. But
+ * it does NOT end the walk, because a class map's slots are named with exactly those words:
+ * `classes={{ heading: 'flex cursor-pointer' }}` is Base UI's contract, and eight of the
+ * nine slot names in this tree's components are in COPY_KEY. So a reader key is remembered
+ * and the walk carries on; an ATTRIBUTE that says class map still wins, and an outer class
+ * KEY does not, which is what keeps `{ classes: [{ title: 'Indexing 101' }] }` reported.
+ *
+ * And an object on the way up changes which test the attribute gets, because a class map is
+ * named exactly (`classes`, `classNames`) while a class list prop is named by its ending
+ * (`itemClass`): without that, `<Card subclass={{ … }} />` excused everything under it.
  */
 function insideClassList(node) {
-  let throughObject = false;
+  const seen = { object: false, array: false, reader: false };
   for (let at = node.parent; at; at = at.parent) {
     if (joinsClasses(at)) return true;
     // An attribute is the end of the question either way: `label` is not a class list, and
     // nothing above a JSX attribute can make it one.
-    if (at.type === 'JSXAttribute') {
-      // No early return for a copy attribute: not one name in COPY_KEY is spelt like a
-      // class list, so both tests below already answer false for every one of them. The
-      // guard that was here read well and could not fire, which a mutation proved.
-      const name = attributeName(at) ?? '';
-      return throughObject ? CLASS_KEY.test(name) : CLASS_ATTRIBUTE.test(name);
-    }
-    if (at.type === 'Property') {
-      const says = keySays(at);
-      if (says !== null) return says;
-      throughObject = true;
-    }
+    if (at.type === 'JSXAttribute') return !seen.array && attributeSays(at, seen.object);
+    if (at.type === 'ArrayExpression') seen.array = true;
+    const says = keyVerdict(at, seen);
+    if (says !== null) return says;
     if (!CARRIES_CLASSES.has(at.type)) return false;
   }
   return false;
+}
+
+/**
+ * Notes what this node is for the walk, and answers only where its KEY settles the question.
+ *
+ * A class map is `{ slot: string }`. An array on the way up says this is a list of data
+ * instead, so `{ classes: ['Indexed funds', 'Stable coins'] }` and
+ * `<Picker classes={[{ name: 'Indexed funds' }]} />` hold asset classes rather than class
+ * lists — both were silent while the name alone decided. A joiner's array argument is
+ * unaffected, because a joiner answers before this runs.
+ */
+function keyVerdict(node, seen) {
+  if (node.type !== 'Property') return null;
+  const says = keySays(node);
+  seen.object = true;
+  if (says === true) return !seen.reader && !seen.array;
+  seen.reader ||= says === false;
+  return null;
 }
 
 const attributeName = (node) =>

@@ -389,11 +389,55 @@ test('a class list is read by the style sheet, not by a trader', () => {
   // And the spellings a class list really does have as a key, which is what keeps the
   // narrowing honest rather than a retreat to `className` alone.
   for (const code of [
-    'const r = { class: "flex cursor-pointer" };',
     'const r = { classes: { row: "flex cursor-pointer" } };',
     'const r = { ["className"]: "flex cursor-pointer" };',
     'const r = { triggerClassNames: "flex cursor-pointer" };',
   ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+
+  // The leftover of the key narrowing, in the two spellings that really ARE class-list
+  // names. A class map is `{ slot: string }`, so an ARRAY on the way up says this is a list
+  // of data and the name above it is a word again. Without that, the name alone decided and
+  // every one of these was silent while naming an asset class or a school class.
+  for (const code of [
+    'const asset = { class: "Indexed funds" };',
+    'const asset = { symbol: "X", class: { name: "Indexed funds" } };',
+    'const filters = { classes: ["Indexed funds", "Stable coins"] };',
+    'const school = { classes: [{ name: "Indexing 101 basics" }] };',
+    'const x = <Picker classes={[{ name: "Indexed funds" }]} />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // A joiner's array argument is untouched by that, because a joiner answers first.
+  for (const code of [
+    'const x = <div className={clsx(["flex cursor-pointer"])} />;',
+    'const x = <div className={cx("flex", ["gap-2 cursor-grab"], { "cursor-pointer": on })} />;',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+
+  // A computed key is read by its literal on BOTH sides of the question, so a variable
+  // named `title` no longer makes its value copy by position. The string falls back to the
+  // sentence test, which is the honest default rather than a silence: one word stays quiet
+  // and a sentence still reports.
+  assert.deepEqual(said('const m = { [title]: "indexing" };'), []);
+  assert.ok(lint('const m = { [title]: "The indexer is behind the chain" };').length > 0);
+
+  // A class MAP's slots are named with exactly the words a copy prop uses: eight of the
+  // nine slot names these components take are in COPY_KEY, so making a reader key end the
+  // walk reported every one of them as copy. Base UI's contract is that every value in
+  // this object is a class list, whatever the slot is called — and the object key form
+  // deliberately does NOT get that, which is what keeps the `classes: [{ title }]` case
+  // above reported.
+  for (const slot of ['heading', 'title', 'label', 'summary', 'content', 'caption',
+    'legend', 'footer', 'root']) {
+    const code = `const x = <Accordion classes={{ ${slot}: "flex cursor-pointer" }} />;`;
+    assert.deepEqual(said(code), [], `false positive: ${code}`);
+  }
+  for (const code of [
+    'const x = <Menu classNames={{ content: "flex cursor-pointer", label: "gap-2 cursor-default" }} />;',
+    // Including a one-token value, which under a copy key only an identifier is excused.
+    'const x = <DayPicker classNames={{ footer: "flex cursor-pointer", caption: "cursor" }} />;',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+  // And the cost of giving that contract to the ATTRIBUTE only, stated as a test rather
+  // than left in a comment: the same map reached through a plain object key reports.
+  assert.ok(lint('const slots = { classNames: { title: "flex cursor-pointer" } };').length > 0);
 
   // Nine of the thirteen container types were unpinned, because the two fixtures that
   // covered them held ONE-TOKEN strings: `"cursor-wait"` has no whitespace, so the
