@@ -63,6 +63,16 @@ test('ledgerGrowth names every new allowance and ignores every removal', () => {
   assert.deepEqual(lists({ allowed: ['a'], why: 'text' }), { allowed: ['a'] });
 });
 
+test('the base is the branch we merge into, not this branch\u2019s own last commit', () => {
+  // `HEAD^1` is the base only on a merge commit GitHub built. After a local
+  // `git merge origin/main` the parents are the other way round, and taking `HEAD^1` from
+  // the parent count alone compared each ledger against this branch's previous commit:
+  // every comparison passed and said nothing. Outside CI, origin/main wins.
+  const base = baseRef(ROOT);
+  if (process.env.LEDGER_BASE || process.env.GITHUB_EVENT_NAME) return;
+  assert.notEqual(base, 'HEAD^1', 'a local run must not compare against its own last commit');
+});
+
 test('a base to compare against is always found in CI', () => {
   // The failure mode this guards is the one that makes a growth check worthless: no base
   // ref, so every comparison below skips, and the run reads as green. contributor.yml

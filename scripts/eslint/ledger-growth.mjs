@@ -75,7 +75,14 @@ export function ledgerGrowth(before, after) {
  * `merge_group.base_sha` is deliberately not used: for a later entry in a group it can sit
  * outside a depth-2 checkout, which is the same trap as `pull_request.base.sha`.
  *
- * Locally, `origin/main` stands in. `LEDGER_BASE` overrides everything.
+ * Locally, `origin/main` stands in, and it is tried BEFORE any parent. `HEAD^1` only means
+ * the base on a merge commit GitHub built: when you merge main into your own branch
+ * yourself, `HEAD^1` is your branch and `HEAD^2` is main, the other way round. An earlier
+ * version here took `HEAD^1` from the parent count alone, so after a local `git merge
+ * origin/main` it compared each ledger against this branch's own previous commit and
+ * reported no growth — three honest skips became three meaningless passes.
+ *
+ * `LEDGER_BASE` overrides everything.
  */
 export function baseRef(cwd) {
   if (process.env.LEDGER_BASE) return process.env.LEDGER_BASE;
@@ -83,11 +90,15 @@ export function baseRef(cwd) {
   const resolves = (ref) => {
     try { run(['rev-parse', '--verify', ref]); return true; } catch { return false; }
   };
-  if (process.env.GITHUB_EVENT_NAME === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
-  try {
-    if (run(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2) return 'HEAD^1';
-  } catch { /* not a repository with history: fall through */ }
-  return resolves('origin/main') ? 'origin/main' : null;
+  const merged = () => {
+    try { return run(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2; }
+    catch { return false; }
+  };
+  const event = process.env.GITHUB_EVENT_NAME;
+  if (event === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
+  if (event === 'pull_request' && merged()) return 'HEAD^1';
+  if (resolves('origin/main')) return 'origin/main';
+  return merged() ? 'HEAD^1' : null;
 }
 
 /** The ledger as it stands on `base`, or null when that ref does not carry one. */
