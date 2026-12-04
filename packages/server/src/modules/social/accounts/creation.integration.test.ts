@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -210,7 +211,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
-      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
       accounts,
       primary: () => primary,
     });

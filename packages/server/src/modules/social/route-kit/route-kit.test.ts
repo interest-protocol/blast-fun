@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { copyFile, rm } from "node:fs/promises";
@@ -526,7 +527,7 @@ test("expired-session cookie clearing makes shared inner responses private acros
 
 test("review L4: failed wallet-session lookups count per IP; once full, no cookie from that IP is looked up", async () => {
   let lookups = 0;
-  const authFailures = new MemoryRateLimiter();
+  const authFailures = new MemoryRateLimiter({ clock: frozenClock() });
   const { kit: social } = kit({
     authFailures,
     walletSessions: {

@@ -1,4 +1,5 @@
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -221,7 +222,7 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
 });
 
 test("review H2: the third wrong signature expires the reservation; the platform cap counts only a valid, unexpired one", async () => {
-  const limits = new MemoryRateLimiter();
+  const limits = new MemoryRateLimiter({ clock: frozenClock() });
   const h = executeHarness({ limits });
   const { reservation, signature } = await signedReservation();
   h.executions.rows.push(reservation);
