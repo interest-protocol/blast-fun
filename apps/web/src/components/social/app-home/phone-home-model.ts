@@ -6,7 +6,7 @@
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeSort, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
+import { cents, HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
@@ -58,9 +58,13 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
     value: total === null ? "Wallet" : dollars(total),
     // The same rule the dock uses: a figure standing in for a total nobody could add up says so.
     ...summary?.total_usd === null && summary?.unpriced_assets === true ? { partial: PARTIAL_BALANCE_NOTE } : {},
+    // Today's move in cents, the same figure the dock shows. The total rounds above $100 to keep the
+    // pill short, but the move is the figure a reader watches all day: rounded, the phone said
+    // "+$121" for the same move the desktop called "+$120.50", and neither could be checked against
+    // the other. Three characters at the worst width, and the move gives up its room first anyway.
     today: today === null || total === null ? null : Math.abs(today.usd) < 0.005
       ? { text: "$0", dir: "flat" }
-      : { text: `${today.usd > 0 ? "+" : "−"}${dollars(Math.abs(today.usd))}`, dir: today.usd > 0 ? "up" : "down" },
+      : { text: `${today.usd > 0 ? "+" : "−"}${cents(Math.abs(today.usd))}`, dir: today.usd > 0 ? "up" : "down" },
   };
 }
 
