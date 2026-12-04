@@ -132,17 +132,24 @@ test('a moved file keeps its allowance, and a reworded entry is not a new one', 
   assert.deepEqual(ledgerGrowth(['SUI'], ['JOEY']), ['allowed: JOEY'], 'a swap is still growth');
 });
 
-test('the base is the branch we merge into, not this branch\u2019s own last commit', () => {
+test('the base is the branch we merge into, not this branch\u2019s own last commit', (t) => {
   // `HEAD^1` is the base only on a merge commit GitHub built. After a local
   // `git merge origin/main` the parents are the other way round, and taking `HEAD^1` from
   // the parent count alone compared each ledger against this branch's previous commit:
   // every comparison passed and said nothing. Outside CI, origin/main wins.
+  //
+  // The scoping is deliberate, and so is saying so OUT LOUD: an early `return` here reports
+  // a pass, so on every CI run this test was green having asserted nothing, and nothing in
+  // the output said which. `baseRef` is still called before the skip, so a throw still
+  // fails the test wherever it runs.
   const base = baseRef(ROOT);
-  if (process.env.LEDGER_BASE || process.env.GITHUB_EVENT_NAME) return;
+  if (process.env.LEDGER_BASE || process.env.GITHUB_EVENT_NAME) {
+    return t.skip('local-only: in CI HEAD^1 legitimately IS the base, and LEDGER_BASE overrides both');
+  }
   assert.notEqual(base, 'HEAD^1', 'a local run must not compare against its own last commit');
 });
 
-test('a base to compare against is always found in CI', () => {
+test('a base to compare against is always found in CI', (t) => {
   // The failure mode this guards is the one that makes a growth check worthless: no base
   // ref, so every comparison below skips, and the run reads as green. contributor.yml
   // checks out with fetch-depth 2, so a run on a merge commit has its base as the first
@@ -152,7 +159,9 @@ test('a base to compare against is always found in CI', () => {
   // that introduces them there is nothing to compare against, and failing there would
   // mean a ledger could never be added at all. That window closes the moment this merges.
   const base = baseRef(ROOT);
-  if (!process.env.CI) return;
+  // The mirror of the skip above, and the worse half of the pair: a test named for what CI
+  // guarantees reported a PASS on every local run, having asserted nothing at all.
+  if (!process.env.CI) return t.skip('CI-only: outside CI there is no fetch-depth to rely on');
   assert.ok(base, 'no base ref: every comparison below would have skipped, which is not a pass');
   // Nonempty is not the same as readable. A base that does not resolve makes every
   // `git show <base>:<ledger>` fail, which reads as "the base has no such ledger", so all
