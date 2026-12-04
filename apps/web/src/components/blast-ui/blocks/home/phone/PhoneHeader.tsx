@@ -16,6 +16,11 @@ export type PhoneWallet = Readonly<{
   value: string;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  /**
+   * Some of what you hold has no price, so the total is a subtotal: the pill says " · Partial" and
+   * this sentence says why. Absent when the total is whole.
+   */
+  partial?: string;
 }>;
 
 export type PhoneHeaderProps = Readonly<{
@@ -33,11 +38,13 @@ export type PhoneHeaderProps = Readonly<{
 
 /** "Wallet $14,251, up $96 today": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
-  if (!wallet.today) return `Wallet ${wallet.value}`;
+  const why = wallet.partial ? ` ${wallet.partial}` : "";
+  if (!wallet.today) return `Wallet ${wallet.value}.${why}`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
-  return wallet.today.dir === "flat"
+  const said = wallet.today.dir === "flat"
     ? `Wallet ${wallet.value}, flat today`
     : `Wallet ${wallet.value}, ${wallet.today.dir} ${move} today`;
+  return `${said}.${why}`;
 }
 
 /**
@@ -55,6 +62,7 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
         <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
           <span className="mp-v">{wallet.value}</span>
           {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
+          {wallet.partial ? <span aria-hidden="true" className="mp-p">· Partial</span> : null}
         </Button>
       ) : (
         // No signed-out header on the board: Sign in takes the wallet pill's place and size.

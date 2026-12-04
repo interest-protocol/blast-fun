@@ -9,6 +9,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
@@ -55,6 +56,8 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   const today = summary?.today ?? null;
   return {
     value: total === null ? "Wallet" : dollars(total),
+    // The same rule the dock uses: a figure standing in for a total nobody could add up says so.
+    ...summary?.total_usd === null && summary?.unpriced_assets === true ? { partial: PARTIAL_BALANCE_NOTE } : {},
     today: today === null || total === null ? null : Math.abs(today.usd) < 0.005
       ? { text: "$0", dir: "flat" }
       : { text: `${today.usd > 0 ? "+" : "−"}${dollars(Math.abs(today.usd))}`, dir: today.usd > 0 ? "up" : "down" },

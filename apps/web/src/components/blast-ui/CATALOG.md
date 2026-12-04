@@ -612,6 +612,7 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet
 | `phone-header` | Header, signed in | phone |
 | `phone-header-down-unread` | Header, a red day, unread notifications | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
+| `phone-header-partial` | Header, a total that leaves an unpriced holding out | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard

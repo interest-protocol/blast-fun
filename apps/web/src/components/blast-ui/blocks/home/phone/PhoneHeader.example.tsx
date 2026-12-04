@@ -1,3 +1,4 @@
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 
@@ -31,6 +32,20 @@ const examples: KitExample[] = [
         <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u2212$999,999,999", dir: "down" } }} />
         <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$0.00", today: null }} />
+      </>
+    ),
+  },
+  {
+    id: "phone-header-partial",
+    title: "Header, a total that leaves an unpriced holding out",
+    frame: "phone",
+    height: 120,
+    render: () => (
+      <>
+        <PhoneHeader homeHref="#home" notificationsHref="#notifications"
+          wallet={{ value: "$227", today: { text: "+$1.20", dir: "up" }, partial: PARTIAL_BALANCE_NOTE }} />
+        <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread
+          wallet={{ value: "$1,284,000,000.75", today: { text: "\u2212$999,999,999", dir: "down" }, partial: PARTIAL_BALANCE_NOTE }} />
       </>
     ),
   },

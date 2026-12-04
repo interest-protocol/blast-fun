@@ -29,6 +29,17 @@ test("wallet pill: the total and today's move in the board's words; hidden stays
   assert.equal(phoneWallet(ready(14_251, 96), true).today, null);
 });
 
+test("wallet pill: a total standing in for one nobody could add up says so", () => {
+  const summary = (over: Record<string, unknown>) =>
+    ({ status: "ready", summary: { total_usd: null, known_value_usd: 226.77, today: { usd: 1.2, pct: 1 }, ...over } }) as never;
+  const partial = phoneWallet(summary({ unpriced_assets: true }), false);
+  assert.equal(partial.value, "$227", "the figure is what can be added up, in the pill's own rounding");
+  assert.match(partial.partial ?? "", /no price/, "and it says why it is not the whole of it");
+  assert.equal(phoneWallet(summary({ unpriced_assets: false }), false).partial, undefined, "a whole total carries no mark");
+  assert.equal(phoneWallet(summary({ total_usd: 226.77, unpriced_assets: true }), false).partial, undefined, "nor does one the read could add up itself");
+  assert.equal(phoneWallet(summary({ unpriced_assets: true }), true).partial, undefined, "a hidden wallet says nothing about itself");
+});
+
 test("wallet pill: a total of a million or more is written compactly, so the bell keeps its place", () => {
   // The pill sits beside the notifications bell on a 320px screen, where "$1,284,000,000.75" is
   // wider than the phone. Written compactly a real wallet never comes near that width. The board

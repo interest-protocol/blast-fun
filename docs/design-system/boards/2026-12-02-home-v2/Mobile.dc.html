@@ -53,7 +53,21 @@ sc-for,sc-if{display:contents}
    "Wallet $1,284,000,000.75, down $999,999,999 today" in full. `phoneWallet` also writes totals of
    a million or more compactly, so a real wallet reaches the ellipsis only at absurd sizes. */
 .mp-v{flex:0 1 auto;min-width:2.75rem;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600;line-height:20px}
-.mp-d{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px}
+/* The money pill's own floor, 72px: flex shares a shortfall out in proportion, so the total was
+   losing a pixel and showing an ellipsis while today's move still had room to give. Every real
+   total fits above this floor and stays whole; only an absurd one is cut, as before. */
+.mp.num>.mp-v{min-width:4.5rem}
+/* Today's move gives up its room long before the total does: both shrank together, so a narrow
+   phone cut the one figure the pill exists for. A hundred times the shrink is a priority, not a
+   size: the move only loses digits once the total has none to spare. */
+.mp-d{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px}
+/* The mark on a total that leaves something out. It never shrinks: half the word would say
+   nothing, so the figure and today's move give up their room first. */
+.mp-p{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
+/* On the narrowest phones a pill carrying the mark has room for two figures, not three, and a
+   cut "+$1\u2026" says less than nothing. The total stays, the mark stays, today's move goes; the
+   wallet sheet still has it. */
+@media (max-width:360px){.mp:has(>.mp-p)>.mp-d{display:none} }
 .mp:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 [aria-current="page"] svg,[aria-current="page"] svg *{stroke-width:2.2}
 /* Tab switch: the new list settles in. */
