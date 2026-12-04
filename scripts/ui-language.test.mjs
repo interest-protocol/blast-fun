@@ -13,8 +13,12 @@ const INTERNAL = /\b(indexed|checkpoint|cursor|watermark|provenance|replay|backf
 // Three unambiguous sources of copy a person reads. Deliberately narrow: TypeScript
 // generics and doc comments also sit between '>' and '<', so a loose scan reports them.
 const COPY_PROP = /\b(term|label|aria-label|title|placeholder|alt|heading|empty|caption|summary)="([^"]+)"/g;
-const SENTENCE = /"([A-Z][A-Za-z0-9 ,.'’!?%$—-]{2,})"/g;
-const JSX_TEXT = /> *([A-Z][A-Za-z0-9 ,.'’!?%$—-]{2,}) *</g;
+const SENTENCE = /"([A-Z][A-Za-z0-9 ,.:'’!?%$/()—-]{2,})"/g;
+// JSX text between two tags on one line. Punctuation is allowed, including colons,
+// slashes and brackets, so "No swaps indexed yet: refresh to check." is caught. What is
+// excluded is type syntax and expressions, which are the only other things that sit
+// between '>' and '<': they carry ';', '=', '{' or '}'.
+const JSX_TEXT = /> *([A-Za-z][^<>{}=;]*?) *</g;
 // Known gap: JSX text wrapped across several lines is not matched. Keep such copy short
 // enough to sit on one line, or name it in a copy-bearing prop.
 
@@ -45,9 +49,14 @@ test('this check can see a violation when there is one', () => {
   assert.ok(copyStrings('<Stat term="Indexed holders">1</Stat>').some((value) => INTERNAL.test(value)));
   assert.ok(copyStrings('<p aria-label="Replay controls">x</p>').some((value) => INTERNAL.test(value)));
   assert.ok(copyStrings('<p>No swaps indexed yet</p>').some((value) => INTERNAL.test(value)));
+  // punctuation must not hide a violation
+  assert.ok(copyStrings('<p>No swaps indexed yet: refresh to check.</p>').some((v) => INTERNAL.test(v)));
+  assert.ok(copyStrings('<p>Holders (indexed) / total</p>').some((v) => INTERNAL.test(v)));
   assert.ok(!copyStrings('<Stat term="Holders">1</Stat>').some((value) => INTERNAL.test(value)));
   // type syntax and doc comments are not copy
   assert.ok(!copyStrings('const x: ReadonlyMap<string, Checkpoint> = new Map();').some((v) => INTERNAL.test(v)));
+  assert.ok(!copyStrings('function f(): Promise<Checkpoint> { return g(); }').some((v) => INTERNAL.test(v)));
+  assert.ok(!copyStrings('type T = Map<string, Cursor>;').some((v) => INTERNAL.test(v)));
   assert.ok(!copyStrings('/** a checkpoint the read must reach */').some((v) => INTERNAL.test(v)));
 });
 
