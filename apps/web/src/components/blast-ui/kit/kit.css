@@ -1705,7 +1705,7 @@
 [data-blast-ui] .hm-sw{position:relative;flex:1 1 200px;max-width:300px;min-width:0}
 [data-blast-ui] .hm-sf.is-open{z-index:41}
 [data-blast-ui] .k-pop.sr-pop{width:480px;padding:12px;gap:10px}
-[data-blast-ui] .sr-list{max-height:min(440px,calc(100vh - 240px));overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:flex;flex-direction:column;gap:8px}
+[data-blast-ui] .sr-list{max-height:min(440px,calc(100vh - 320px));overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:flex;flex-direction:column;gap:8px}
 [data-blast-ui] .sr-g{display:flex;flex-direction:column;gap:2px}
 [data-blast-ui] .sr-gh{padding:6px 8px 4px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 [data-blast-ui] .sr-r{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:12px;min-height:48px;padding:6px 8px;border-radius:var(--rd-s);text-decoration:none;color:inherit;transition:transform .16s cubic-bezier(.23,1,.32,1)}

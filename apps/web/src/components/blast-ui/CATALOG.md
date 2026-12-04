@@ -430,6 +430,7 @@ The desktop Home dock: the portfolio total with today's change and Deposit, With
 | `desktop-dock-quick-buy` | Dock, Quick buy open | desktop |
 | `desktop-dock-sound` | Dock, Sound open | desktop |
 | `desktop-dock-muted` | Dock, sound off | desktop |
+| `desktop-dock-sound-switch` | Dock, sound with no volume to set (the button is the switch) | desktop |
 | `desktop-dock-live` | Dock, live day (today's change moves every 2 s and flashes) | desktop |
 | `desktop-dock-portfolio` | Dock, portfolio sheet open (Sell and a one-tap Buy per coin) | desktop |
 | `desktop-dock-portfolio-one` | Dock, one coin, a down day | desktop |

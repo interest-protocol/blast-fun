@@ -150,7 +150,8 @@ type DockStart = Readonly<{
   signedOut?: boolean;
   open?: "quick-buy" | "sound" | "hotkeys";
   keys?: HomeHotkeys;
-  sound?: Readonly<{ on: boolean; volume: number }>;
+  /** Leave `volume` out for the case the app is in today: nothing to set but the switch. */
+  sound?: Readonly<{ on: boolean; volume?: number }>;
   /** Moves today's change every 2 s, so it flashes. */
   live?: boolean;
 }>;
@@ -160,6 +161,11 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
   const [sound, setSound] = useState(startSound);
+  // A frame with no volume keeps none: that case is the button acting as the switch.
+  const changeSound = (on: boolean, volume: number | undefined) => {
+    const level = volume ?? sound.volume;
+    setSound(level === undefined ? { on } : { on, volume: level });
+  };
   const [keys, setKeys] = useState(startKeys);
   const [open, setOpen] = useState(start);
   const [sheetOpen, setSheetOpen] = useState(sheet);
@@ -193,7 +199,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
           slippage, slippages: ["0.5", "1", "3"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
-        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume: volume ?? sound.volume }), ...popover("sound") }} />
+        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} />
     </div>
   );
 }

@@ -49,6 +49,13 @@ const examples: KitExample[] = [
     render: () => <DockExample sound={{ on: false, volume: 70 }} />,
   },
   {
+    id: "desktop-dock-sound-switch",
+    title: "Dock, sound with no volume to set (the button is the switch)",
+    frame: "desktop",
+    height: 80,
+    render: () => <DockExample sound={{ on: true }} />,
+  },
+  {
     id: "desktop-dock-live",
     title: "Dock, live day (today's change moves every 2 s and flashes)",
     frame: "desktop",
