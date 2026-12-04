@@ -168,6 +168,12 @@ export function flushAccountShellPrefs(leaving = false): Promise<string | null> 
   waiting = 0;
   if (names.length === 0 || !source) return Promise.resolve(null);
   return ordered(async () => {
+    // Read again at the moment of sending, not when the change was made: the first
+    // settings answer may have arrived while this change waited its turn, and said
+    // the server does not keep the look yet. The device has already applied and kept
+    // it, and nothing is marked saved, so the account takes it the next time the
+    // reader changes it — exactly as after a refused save.
+    if (!kept.shell) return null;
     const result: ApiResult<SocialSettingsResponse> = await saveSettings(
       {
         getAccessToken: source.getAccessToken,
@@ -213,6 +219,8 @@ export function saveAccountTradePresets(
   // saved, so they are handed up on the first read that carries the field.
   if (!kept.presets) return Promise.resolve(null);
   return ordered(async () => {
+    // And again here, in case an answer landed while this save waited behind another.
+    if (!kept.presets) return null;
     const result: ApiResult<unknown> = await saveSettings(
       { getAccessToken, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...(fetch ? { fetch } : {}) },
       { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } },

@@ -322,3 +322,21 @@ test("0175: a server that does not keep the look or the amounts yet leaves this 
   await settled();
   assert.equal(sent.length, 1, "the amounts are handed up now");
 });
+
+test("0175: a change made before the first read is dropped once that read says the server does not keep it", async () => {
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  const { values, sent } = page();
+  assert.equal(writeDeviceTradePresets(mine), true);
+  setShellPref("theme", "light");
+  // The reader changes the theme before this tab has read the settings once: the
+  // device applies it at once, and the account save waits for the ones after it.
+  setShellPref("theme", "dark");
+  queueAccountShellPref("acct", token, "theme", "dark", { report: () => undefined, saved: () => undefined });
+  // The first answer lands while it waits, and it is a server built before 0175.
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  // The waiting change is read again at the moment of sending, so it never leaves.
+  assert.equal(await flushAccountShellPrefs(), null);
+  await settled();
+  assert.deepEqual(sent, [], "a change that was already waiting is not sent either");
+  assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"', "the device keeps the change it applied");
+});
