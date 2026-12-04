@@ -294,11 +294,14 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
     if (symbol === "SUI" || symbol === "USDC") {
       assert.equal(descriptor?.textContent, symbol === "SUI" ? "Sui ecosystem" : "Stablecoin");
     } else {
-      // Shortened on screen (no hover title on a phone); the copy control carries the full type.
-      const copy = descriptor?.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]');
+      // Shortened on screen (no hover title on a phone), on its own line across the row; the copy control carries the full type.
+      const typeLine = row.querySelector(":scope > .pickerType");
+      assert.equal(descriptor, null, "the name column holds no coin type");
+      const copy = typeLine?.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]');
       assert.equal(copy?.textContent, symbol === "KSTL" ? "Address 0x5555…5551::coin::KSTL" : "Address 0x5555…5552::coin::LUMN");
       assert.equal(copy?.tabIndex, -1);
-      assert.equal(descriptor?.hasAttribute("title"), false);
+      assert.equal(copy?.querySelectorAll("code wbr").length, 2, "a long type wraps before a `::`, not inside the address");
+      assert.equal(typeLine?.hasAttribute("title"), false);
     }
     assert.equal(row.getAttribute("aria-selected"), String(coin.coinType === USDC.coinType));
   }

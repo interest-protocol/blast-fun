@@ -585,9 +585,6 @@ function PickerCoin({
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}
         </CoinIdentity>
-        {(purpose === "vesting" || !coreCoin(coin.coinType)) ? (
-          <CoinTypeLine coinType={coin.coinType} />
-        ) : null}
         {purpose !== "vesting" && coreCoin(coin.coinType) ? (
           <span>{coreCoin(coin.coinType)!.category}</span>
         ) : null}
@@ -605,6 +602,8 @@ function PickerCoin({
       <span className={styles.qtick}>
         {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
       </span>
+      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
+      {(purpose === "vesting" || !coreCoin(coin.coinType)) ? <CoinTypeLine coinType={coin.coinType} /> : null}
     </Combobox.Item>
   );
 }

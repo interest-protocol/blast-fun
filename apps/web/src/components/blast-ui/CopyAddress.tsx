@@ -1,9 +1,21 @@
 "use client";
 
+import { Fragment, type ReactNode } from "react";
+
 import { shortCoinType } from "@blast/core/web/format.ts";
 
 import { CopyButton } from "./CopyButton";
 import styles from "./CopyAddress.module.css";
+
+/** A coin type that has to wrap breaks before a `::` first, so the address stays whole. */
+function breakable(preview: string): ReactNode {
+  const [head = preview, ...rest] = preview.split("::");
+  let path = head;
+  return [head, ...rest.map((part) => {
+    path = `${path}::${part}`;
+    return <Fragment key={path}><wbr />::{part}</Fragment>;
+  })];
+}
 
 export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropagation }: Readonly<{
   value: string;
@@ -30,7 +42,7 @@ export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropa
         return true;
       }}
     >
-      <span>{prefix}{name ?? <code className={styles.value}>{preview}</code>}</span>
+      <span>{prefix}{name ?? <code className={styles.value}>{breakable(preview)}</code>}</span>
     </CopyButton>
   );
 }
