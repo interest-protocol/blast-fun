@@ -70,12 +70,32 @@ const DISABLE = `eslint-${'disable'}`;
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 
+/**
+ * The directives in one tracked file, named when it cannot be parsed.
+ *
+ * A parse failure is a real answer — see `comments` — but on its own it arrives as a
+ * TSError about a column number, which is a mystery to whoever is adding the file. The
+ * one shape the parser is configured to miss is a TypeScript `<T>x` cast, so the message
+ * says so.
+ */
+function directivesIn(file, source = read(file)) {
+  try {
+    return directives(source);
+  } catch (error) {
+    throw new Error(
+      `${file} does not parse, so this scan cannot tell whether it switches off one of our\n`
+      + 'rules. If it holds a TypeScript `<T>x` cast, write it as `x as T`, which this repo\n'
+      + `uses everywhere else. Otherwise fix the syntax error.\n\n${error.message}`,
+      { cause: error });
+  }
+}
+
 test('no file switches off one of our own rules inline', () => {
   const plugins = Object.keys(PLUGIN_SOURCES);
   assert.ok(plugins.length > 0, 'no plugins found to check');
   const found = [];
   for (const file of files) {
-    for (const { body } of directives(read(file))) {
+    for (const { body } of directivesIn(file)) {
       const plugin = plugins.find((name) => mentions(body, name));
       if (plugin) found.push(`${file} names ${plugin}/ in an eslint directive`);
     }
@@ -92,7 +112,7 @@ test('no file our rules run on carries a disable that names no rule', async () =
   assert.ok(scope.length > 1000, `our rules run on only ${scope.length} files`);
   const found = [];
   for (const file of scope) {
-    for (const { kind, rules } of directives(read(file))) {
+    for (const { kind, rules } of directivesIn(file)) {
       if (kind.startsWith(DISABLE) && rules.length === 0) {
         found.push(`${file} disables every rule, ours included`);
       }
@@ -104,7 +124,7 @@ test('no file our rules run on carries a disable that names no rule', async () =
 // Both searches above pass on an empty list, so the list must be real.
 test('the scan reads the tree, so it cannot pass by reading nothing', () => {
   assert.ok(files.length > 2000, `only ${files.length} files scanned`);
-  const seen = files.filter((file) => directives(read(file)).length > 0);
+  const seen = files.filter((file) => directivesIn(file).length > 0);
   assert.ok(seen.length > 20, `only ${seen.length} files carry any directive at all`);
 });
 
@@ -159,6 +179,21 @@ test('every shape a review walked past the first version is caught', () => {
 // `/* eslint x` opened a comment that was not a comment, and the match ran to the next
 // `*/`, swallowing a REAL directive below it. Comments are scanned now rather than
 // matched, so a `/*` inside quotes is not a comment and the real one is still found.
+// A parse failure must say which file and what to do. On its own it arrives as a TSError
+// about a column number, and a check nobody can act on is a check somebody switches off.
+test('a file that does not parse is named, with the one shape that causes it', () => {
+  assert.throws(
+    () => directivesIn('apps/web/src/example.ts', `/* ${DISABLE}`),
+    (error) => {
+      assert.match(error.message, /apps\/web\/src\/example\.ts/, 'the file is not named');
+      assert.match(error.message, /does not parse/);
+      assert.match(error.message, /x as T/, 'the message does not say how to fix the likely cause');
+      return true;
+    });
+  // ...and a file that parses still goes through unchanged.
+  assert.deepEqual(directivesIn('apps/web/src/example.ts', 'const a = 1;'), []);
+});
+
 test('a directive is read from comments, not from text that looks like one', () => {
   const plugin = Object.keys(PLUGIN_SOURCES)[0];
   const bare = (source) =>
