@@ -12,3 +12,16 @@
   padding: 16px;
   color: var(--c-muted, #98989f);
 }
+
+/*
+ * Before the pager is placed (the server's paint, until hydration), the chosen lane is shown by
+ * shifting every page left, so a remembered lane is the first frame; placing it drops the shift.
+ * A stylesheet rule per page, not an inline style: the CSP drops style attributes in server HTML.
+ */
+[data-blast-ui] .pager[data-start="1"] > * {
+  transform: translateX(-100%);
+}
+
+[data-blast-ui] .pager[data-start="2"] > * {
+  transform: translateX(-200%);
+}
