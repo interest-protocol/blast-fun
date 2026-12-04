@@ -340,3 +340,29 @@ test("0175: a change made before the first read is dropped once that read says t
   assert.deepEqual(sent, [], "a change that was already waiting is not sent either");
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"', "the device keeps the change it applied");
 });
+
+test("0175: a change waiting when the read lands is not what finally reaches the account", async () => {
+  const { values, sent } = page();
+  setShellPref("theme", "light");
+  // The reader folds the rail before this tab has read the settings once, so the
+  // save is waiting for the ones after it.
+  setShellPref("theme", "dark");
+  queueAccountShellPref("acct", token, "theme", "dark", { report: () => undefined, saved: () => undefined });
+  // The first answer lands and says the server does not keep the look yet. Nothing
+  // is flushed: the waiting save simply stops being a save.
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  // The reader changes their mind while the server still does not keep it. This
+  // device applies the newer choice and queues it nowhere.
+  setShellPref("theme", "light");
+  queueAccountShellPref("acct", token, "theme", "light", { report: () => undefined, saved: () => undefined });
+  // Now the server keeps the look. The older value must not be what leaves.
+  assert.equal(adoptAccountSettings(adopted("suiscan", null), marks(), token, false), true);
+  assert.equal(await flushAccountShellPrefs(), null);
+  await settled();
+  assert.deepEqual(
+    sent.filter((request) => "shell" in (request.body as Record<string, unknown>)),
+    [],
+    "the stale choice is never sent",
+  );
+  assert.equal(values.get(SHELL_PREF_KEYS.theme), '"light"', "and the device keeps the newer one");
+});

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { saveAccountTradePresets } from "#web/components/social/settings/account-prefs.ts";
+import { accountKeepsTradePresets, saveAccountTradePresets } from "#web/components/social/settings/account-prefs.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import {
   useTradePresets,
@@ -37,6 +37,9 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
       if (!writeDeviceTradePresets(presets)) return false;
       const { signedIn, hasAccount, getAccessToken } = latest.current;
       if (!signedIn || !hasAccount || !getAccessToken) return true;
+      // The account's server does not keep the amounts yet (before migration 0175):
+      // this device owns them, so there is nothing to save and nothing to re-read.
+      if (!accountKeepsTradePresets()) return true;
       void saveAccountTradePresets(getAccessToken, presets).then((message) => {
         // A failure stays until the reader dismisses it: the editor has already closed.
         if (message) toast(message, { tone: "error" });

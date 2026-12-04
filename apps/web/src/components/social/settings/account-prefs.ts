@@ -45,6 +45,11 @@ import { saveSettings } from "./settings-client";
  */
 let kept = { shell: true, presets: true };
 
+/** Whether the account's server keeps the amount presets, so a save is worth making. */
+export function accountKeepsTradePresets(): boolean {
+  return kept.presets;
+}
+
 /** What the latest settings answer says the server keeps. */
 export function noteSettingsKept(settings: Pick<SocialSettingsResponse, "shell" | "trade_presets">): void {
   kept = { shell: settings.shell !== undefined, presets: settings.trade_presets !== undefined };
@@ -125,7 +130,13 @@ export function queueAccountShellPref<Name extends ShellPrefName>(
   fetch?: typeof globalThis.fetch,
 ): void {
   // Nowhere to keep it yet: this device applies and keeps the change on its own.
-  if (!kept.shell) return;
+  // Anything already waiting is forgotten with it, because a later change cannot
+  // replace a value this never queued — leaving it would send the older choice if
+  // the server started keeping them before the waiting save ran.
+  if (!kept.shell) {
+    dropQueuedShellPrefs();
+    return;
+  }
   // Another account signed in while a change waited: that change was theirs, not this one's.
   if (sender && sender.accountId !== accountId) dropQueuedShellPrefs();
   queued[SHELL_PREF_FIELDS[name]] = value;
