@@ -1,6 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
-import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { tradeAtLeastUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 
 /**
  * The HOT flame: does this coin have attention **right now**?
@@ -22,12 +22,17 @@ import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-si
  *   (`TINY_TRADE_USD`) is a cent, so a 2-cent trade counts as a whole trade
  *   and its wallet as a whole buyer; a breadth farm then costs only wallets.
  *   This floor is the flame's own and leaves every other count and the
- *   Volume column alone.
+ *   Volume column alone. The dollars must also be **proven**: a trade whose
+ *   USD is unknown counts for nothing here, because every gate but the pace
+ *   is money or wallets.
  * - **A same-transaction round trip counts for nothing.** A wallet that buys
  *   and sells the same coin inside one transaction (the conservative "WT1"
  *   wash trade of arxiv:2609.10246, about 17 % of the trades in the
  *   launchpad that paper measures) has every row of that transaction
- *   dropped, on the `activity_digest` index.
+ *   dropped, on the `activity_digest` index. A round trip split across two
+ *   transactions is **not** caught: a wallet that buys and sells minutes
+ *   apart is also what a real trader looks like, so the audit chose the
+ *   conservative definition. Closing that needs its own ruling.
  */
 
 /** "Right now": the span the flame judges. */
@@ -106,18 +111,33 @@ type HeatRow = Readonly<{ coin_type: string; buyers: number; trades: number; vol
  * baseline window. `round_trip` lists the (coin, transaction, wallet) triples
  * that both bought and sold, and the anti-join drops their rows.
  *
+ * Order matters in two places:
+ *
+ * - `round_trip` reads the window **before** the size floor. A wallet that
+ *   buys $50 and sells 50 cents in one transaction is still a round trip;
+ *   finding them after the floor would lose the sell and let the buy count.
+ * - A row counts only when its dollars are **proven** at or over
+ *   `HOT_TRADE_USD` (`counts`). `NOT tradeUnderUsdSql` would keep a trade
+ *   whose USD is unknown, which then lifts `buyers` and `trades` while adding
+ *   nothing to `volume_usd` — a flame on money nobody showed.
+ * - The sum reads the same measure as that test (`tradeUsdSql`), so a row
+ *   counted for its size brings the dollars it was counted for. Summing
+ *   `usd_value` would leave a USDC trade proven by its atoms contributing
+ *   nothing, since that column comes from a quote feed and can be NULL.
+ *
  * `ReadableDatabase` admits `SELECT` statements only, so the `WITH` chain is
  * wrapped as a derived table (as `MARKET_TRADES_SQL` is).
  */
 const HEAT_SQL = `SELECT heat.* FROM (
   WITH heat_window AS (
-    SELECT a.coin_type, a.actor, a.digest, a.kind, a.usd_value,
-      a.timestamp_ms > $2::bigint - ${HOT_WINDOW_MS} AS recent
+    SELECT a.coin_type, a.actor, a.digest, a.kind,
+      ${tradeUsdSql("a")} AS usd,
+      a.timestamp_ms > $2::bigint - ${HOT_WINDOW_MS} AS recent,
+      ${tradeAtLeastUsdSql("a", `${HOT_TRADE_USD}::numeric`)} AS counts
     FROM chain_read_v1.activity a
     WHERE a.coin_type = ANY($1::text[])
       AND a.timestamp_ms > $2::bigint - ${HOT_BASE_WINDOW_MS} AND a.timestamp_ms <= $2::bigint
       AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint
-      AND NOT ${tradeUnderUsdSql("a", `${HOT_TRADE_USD}::numeric`)}
   ),
   round_trip AS (
     SELECT w.coin_type, w.digest, w.actor FROM heat_window w
@@ -127,11 +147,11 @@ const HEAT_SQL = `SELECT heat.* FROM (
   SELECT h.coin_type,
     count(DISTINCT h.actor) FILTER (WHERE h.recent AND h.kind = 'trade_buy')::int AS buyers,
     count(*) FILTER (WHERE h.recent)::int AS trades,
-    sum(h.usd_value) FILTER (WHERE h.recent)::text AS volume_usd,
+    sum(h.usd) FILTER (WHERE h.recent)::text AS volume_usd,
     count(*)::int AS base_trades
   FROM heat_window h
   LEFT JOIN round_trip r ON r.coin_type = h.coin_type AND r.digest = h.digest AND r.actor = h.actor
-  WHERE r.digest IS NULL
+  WHERE r.digest IS NULL AND h.counts
   GROUP BY h.coin_type
 ) heat`;
 assertChainReadThroughViews(HEAT_SQL);
