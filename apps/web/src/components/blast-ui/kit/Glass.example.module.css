@@ -2,20 +2,20 @@
 .headerEnd {
   display: flex;
   justify-content: flex-end;
-  padding: 6px 16px 0;
+  padding: 0.375rem 1rem 0;
 }
 
 /* A thick layer needs content behind it to show the blur; this stands in for the page under a popover. */
 .stage {
-  padding: 24px 16px;
+  padding: 1.5rem 1rem;
 }
 
 .panel {
-  padding: 16px;
-  border-radius: var(--rd-l, 12px);
+  padding: 1rem;
+  border-radius: var(--rd-l, 0.75rem);
 }
 
 /* Set inline on the board's header dock; the row class lifts it over the kit's `.k-dock` gap. */
 .headerEnd > .tight {
-  gap: 2px;
+  gap: 0.125rem;
 }

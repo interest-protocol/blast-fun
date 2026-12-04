@@ -2,39 +2,39 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 /* Room around an example row. */
 .pad {
-  padding: 24px 16px;
+  padding: 1.5rem 1rem;
 }
 
 /* A row as wide as its chips, as in a toolbar. */
 .fit {
   display: flex;
-  padding: 24px 16px;
+  padding: 1.5rem 1rem;
 }
 
 /* A chip row that wraps (Sort on the phone filter sheet). */
 .wrap {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 /* A desktop lane filter's chips, 6 px apart. */
 .lane {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 /* The phone filter sheet the sort chips sit on. */
 .sheet {
-  margin: 16px 8px;
-  padding: 20px;
-  border-radius: var(--rd-f, 16px);
+  margin: 1rem 0.5rem;
+  padding: 1.25rem;
+  border-radius: var(--rd-f, 1rem);
 }
 
 /*
@@ -43,6 +43,6 @@
  */
 .scopeSpot {
   display: flex;
-  padding: 24px 16px 24px 16.25px;
+  padding: 1.5rem 1rem 1.5rem 1.0156rem;
   will-change: transform;
 }

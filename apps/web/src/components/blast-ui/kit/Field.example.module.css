@@ -1,40 +1,40 @@
 /* Room around an example. */
 .pad {
-  padding: 24px 16px;
+  padding: 1.5rem 1rem;
 }
 
 /* The filter popover the range sits on. */
 .panel {
-  max-width: 320px;
-  margin: 16px;
-  padding: 16px;
-  border-radius: var(--rd-l, 12px);
+  max-width: 20rem;
+  margin: 1rem;
+  padding: 1rem;
+  border-radius: var(--rd-l, 0.75rem);
 }
 
 /* The filter popover's Min and Max, side by side. */
 .range {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0.5rem;
   /* The board's popover glass paints its fields on a layer (greyscale smoothing); this matches. */
   will-change: transform;
 }
 
 /* The desktop header's search field. */
 .search {
-  max-width: 300px;
+  max-width: 18.75rem;
 }
 
 /* The search field pulls its key chip 2 px toward the edge. */
 .key.key {
-  margin-right: -2px;
+  margin-right: -0.125rem;
 }
 
 /* The send panel: amount, presets, address. */
 .send {
   display: grid;
-  gap: 12px;
-  max-width: 360px;
+  gap: 0.75rem;
+  max-width: 22.5rem;
 }
 
 .balance {
@@ -42,14 +42,14 @@
 }
 
 .coin {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--c-ink, #f5f5f7);
 }
 
 /* The desktop search sits under the header's glass fade: its text paints on a layer, as here. */
 .searchSpot {
-  padding: 8px 16px 24px;
+  padding: 0.5rem 1rem 1.5rem;
   will-change: transform;
 }
 
@@ -58,5 +58,5 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 64px;
+  height: 4rem;
 }

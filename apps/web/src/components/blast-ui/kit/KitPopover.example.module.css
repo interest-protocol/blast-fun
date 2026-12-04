@@ -2,6 +2,6 @@
 .bar {
   display: flex;
   justify-content: flex-end;
-  height: 400px;
-  padding: 18px 132px 0 0;
+  height: 25rem;
+  padding: 1.125rem 8.25rem 0 0;
 }

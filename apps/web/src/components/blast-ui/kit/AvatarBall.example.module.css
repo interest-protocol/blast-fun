@@ -5,7 +5,7 @@
  * the browser draws its text on its own layer with greyscale smoothing. The layer hint matches it.
  */
 .phoneTicker {
-  padding: 0 16px;
+  padding: 0 1rem;
   will-change: transform;
 }
 
@@ -14,8 +14,8 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 60px;
-  margin: 0 -16px;
+  height: 3.75rem;
+  margin: 0 -1rem;
 }
 
 /*
@@ -32,8 +32,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 16px;
+  gap: 0.75rem;
+  padding: 1rem;
 }
 
 /* A stack of `p` faces overlapping, each cut from the surface. */
@@ -42,5 +42,5 @@
 }
 
 .stack > * + * {
-  margin-left: -6px;
+  margin-left: -0.375rem;
 }

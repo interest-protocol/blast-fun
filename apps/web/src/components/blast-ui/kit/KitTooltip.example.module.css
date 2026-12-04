@@ -1,11 +1,11 @@
 /* A stand-in for the board's 48 px rail link, with room for the tip. */
 .lane {
-  padding: 36px 20px;
+  padding: 2.25rem 1.25rem;
 }
 
 .trigger {
   display: block;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--rd-m, 8px);
+  width: max(48px, 3rem);
+  height: max(48px, 3rem);
+  border-radius: var(--rd-m, 0.5rem);
 }

@@ -3,15 +3,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
+  gap: 1rem;
+  padding: 1rem;
 }
 
 .pic {
   position: relative;
-  width: 120px;
-  height: 90px;
-  border-radius: var(--rd-s, 6px);
+  width: 7.5rem;
+  height: 5.625rem;
+  border-radius: var(--rd-s, 0.375rem);
   overflow: hidden;
   background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
 }

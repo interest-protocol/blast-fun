@@ -3,11 +3,11 @@
  * header, the 1180 px gutter holding the tabs row and the open list, and the dock stuck to the foot.
  */
 .page { display: flex; min-height: 100vh; min-width: 0; }
-.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
+.column { display: flex; flex: 999 1 35rem; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
-.gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
-.lists { padding-top: 8px; }
-.body { margin-top: 24px; min-width: 0; }
+.gut { width: 100%; max-width: 73.75rem; margin: 0 auto; padding: 0 2.5rem 6rem; }
+.lists { padding-top: 0.5rem; }
+.body { margin-top: 1.5rem; min-width: 0; }
 
 /*
  * Launches: the three lanes side by side, two when there is not room for three, one when there is
@@ -17,11 +17,16 @@
  * three were squeezed to 308 px, narrower than the 356 px the board draws them at. Measured on the
  * page: 340 puts the third lane at a 1220 px window (1038 px of room) and the second at about 870,
  * which is where Jose asked for them.
+ *
+ * The floor is written as rem, as every length here is, so those window widths are the ones a
+ * reader at the default text size sees. A reader who asks for larger text gets the lanes at their
+ * own size, and so meets each of these windows sooner: the controls keep their proportions, which
+ * is what the bounded scale in blast-ui.css is for.
  */
-.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 8px; }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21.25rem, 100%), 1fr)); gap: 0.5rem; }
 .lane { min-width: 0; }
 
 /* Trending and Following: one list of rows. */
-.list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
-.note { margin: 0; padding: 16px 10px; }
-.retry { display: flex; justify-content: center; padding: 16px 0; }
+.list { display: grid; gap: 0; max-width: 45rem; min-width: 0; }
+.note { margin: 0; padding: 1rem 0.625rem; }
+.retry { display: flex; justify-content: center; padding: 1rem 0; }
