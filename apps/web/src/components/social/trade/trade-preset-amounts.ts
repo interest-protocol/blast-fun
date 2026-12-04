@@ -113,10 +113,7 @@ export function tradePresetsPending(): boolean {
  * own copy when storage refused to keep them, the stored row otherwise.
  */
 export function tradePresetsNow(): TradePresets | null {
-  if (typeof window === "undefined") return null;
-  if (memory !== null) return memory;
-  const raw = readBrowserStorage("local", TRADE_PRESETS_KEY);
-  return raw === null ? null : readTradePresets(raw);
+  return typeof window === "undefined" ? null : effective(readBrowserStorage("local", TRADE_PRESETS_KEY));
 }
 
 /**
@@ -146,7 +143,17 @@ function subscribe(notify: () => void) {
 /** This device's amounts (the defaults on the server and while hydrating). */
 export function useTradePresets(): TradePresets {
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
-  return raw === null && memory !== null ? memory : readTradePresets(raw);
+  return effective(raw) ?? DEFAULT_TRADE_PRESETS;
+}
+
+/**
+ * The amounts in use for a stored row: this page's own copy when the browser
+ * refused to keep it, and the row itself once another tab has written one —
+ * that tab's write is newer than anything this page is holding on to.
+ */
+function effective(raw: string | null): TradePresets | null {
+  if (memory !== null && raw === memoryOver) return memory;
+  return raw === null ? null : readTradePresets(raw);
 }
 
 /**
@@ -165,6 +172,8 @@ export function writeDeviceTradePresets(presets: TradePresets): boolean {
 
 /** The amounts in use on this page when the browser refused to store them (private mode, quota). */
 let memory: TradePresets | null = null;
+/** The row storage held when it refused them, so a write by another tab is seen for what it is: newer. */
+let memoryOver: string | null = null;
 
 /**
  * Puts the account's amounts on this device. Nothing is saved back and the
@@ -188,6 +197,7 @@ function storeTradePresets(presets: TradePresets): boolean {
   // Storage that refuses keeps the amounts for this page, so the buttons still change and the
   // account save still goes: a reader in a private window keeps their own amounts.
   memory = stored ? null : presets;
+  memoryOver = stored ? null : readBrowserStorage("local", TRADE_PRESETS_KEY);
   try {
     window.dispatchEvent(new window.Event(CHANGED));
   } catch {

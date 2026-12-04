@@ -131,3 +131,23 @@ test("0175: a storage that starts refusing leaves the page's own mark in charge"
   assert.equal(values.get(TRADE_PRESETS_KEY) === JSON.stringify(theirs), false, "storage kept the old row");
   assert.equal(tradePresetsPending(), false, "nothing here is this reader's to hand to the next account");
 });
+
+test("0175: another tab's stored amounts beat the copy this page kept when its write was refused", () => {
+  const values = device();
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  assert.equal(adoptTradePresets(theirs), true);
+
+  // This page's own write is refused, so it holds the reader's amounts itself.
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  const refuse = () => {
+    throw new Error("quota");
+  };
+  window.localStorage.setItem = refuse;
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.deepEqual(tradePresetsNow(), MINE);
+
+  // Another tab then writes amounts of its own: that row is newer than this page's copy.
+  const newer = { buy: ["1", "2", "3", "max"], sell: ["1", "2", "3", "max"] } as const;
+  values.set(TRADE_PRESETS_KEY, JSON.stringify(newer));
+  assert.deepEqual(tradePresetsNow(), newer, "the other tab's amounts, not this page's");
+});
