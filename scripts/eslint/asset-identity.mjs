@@ -36,10 +36,10 @@ const SYMBOL_FIELD = /\b(symbol|ticker)\b/;
 // The symbol has to sit against the operator that tests it. A quoted word elsewhere on
 // the same line ("buy", "Sell") is not a symbol branch.
 const SYMBOL_BRANCH = new RegExp(
-  '\\b(?:symbol|ticker)\\b[^\\n;]{0,50}?'
+  '\\b(?:symbol|ticker)\\b[^\\n;=]{0,50}?'
   + '(?:[=!]==?\\s*|\\.(?:includes|has|startsWith|endsWith)\\s*\\(\\s*|\\bcase\\s+)'
   + '["\'`]([A-Z][A-Z0-9_]{1,15})["\'`]'
-  + '|["\'`]([A-Z][A-Z0-9_]{1,15})["\'`]\\s*[=!]==?[^\\n;]{0,50}?\\b(?:symbol|ticker)\\b',
+  + '|["\'`]([A-Z][A-Z0-9_]{1,15})["\'`]\\s*[=!]==?[^\\n;=]{0,50}?\\b(?:symbol|ticker)\\b',
   'g',
 );
 
@@ -65,11 +65,25 @@ export function identityConstants() {
  * `allowed` holds the names and symbols a branch may legitimately test: the venue's own
  * quote assets, which every price and every trade is denominated in.
  */
+/**
+ * Whether `name` is an operand of the comparison on this line, rather than a value that
+ * merely sits on it: `const picked = enabled ? SPECIAL_COIN_TYPE : other` tests `enabled`.
+ */
+function participates(line, name) {
+  return new RegExp(
+    `[=!]==?\\s*${name}\\b`
+    + `|\\b${name}\\s*[=!]==?`
+    + `|\\.(?:includes|has|startsWith|endsWith|match|test)\\s*\\(\\s*${name}\\b`
+    + `|\\b${name}\\s*\\.\\s*(?:includes|has)\\s*\\(`
+    + `|\\bcase\\s+${name}\\b`,
+  ).test(line);
+}
+
 /** What one line decides from an asset's identity, or null if it decides nothing. */
-function identityHit(line, names, allowedSymbols) {
+export function identityHit(line, names, allowedSymbols) {
   if (COMMENT.test(line) || !COMPARE.test(line)) return null;
   if (INLINE_OBJECT_ID.test(line)) return 'inline object id';
-  const named = [...names].find((name) => new RegExp(`\\b${name}\\b`).test(line));
+  const named = [...names].find((name) => participates(line, name));
   if (named) return named;
   if (!SYMBOL_FIELD.test(line)) return null;
   const symbols = [...line.matchAll(SYMBOL_BRANCH)].map(([, a, b]) => a ?? b)
@@ -82,9 +96,18 @@ export function violations(allowed = { names: [], symbols: [] }) {
   const found = [];
   for (const file of sourceFiles()) {
     const lines = readFileSync(join(ROOT, file), 'utf8').split('\n');
+    const hits = lines.map((line) => identityHit(line, names, allowed.symbols));
     for (const [index, line] of lines.entries()) {
-      const hit = identityHit(line, names, allowed.symbols);
-      if (hit !== null) found.push(`${file}:${index + 1} ${hit}`);
+      if (hits[index] !== null) {
+        found.push(`${file}:${index + 1} ${hits[index]}`);
+        continue;
+      }
+      // A formatter can put the operator and its literal on separate lines, which hid the
+      // comparison from a line-at-a-time scan. The window is reported at its first line,
+      // and only where neither line reports alone, so one construct is not named twice.
+      if (hits[index + 1] !== null && hits[index + 1] !== undefined) continue;
+      const wrapped = identityHit(`${line} ${lines[index + 1] ?? ''}`, names, allowed.symbols);
+      if (wrapped !== null) found.push(`${file}:${index + 1} ${wrapped} (wrapped)`);
     }
   }
   return found.sort();

@@ -120,7 +120,7 @@ export function useOverviewClaim(
         setSubmitted(false);
         const transaction = explorerTransactionUrl(explorer, result.digest);
         toast("Vested coins claimed", {
-          sub: `${view?.name ?? "Vesting"} · balances update once the claim settles`,
+          sub: `${view?.name ?? "Vesting"} · balances update when the latest schedule data arrives`,
           href: transaction ?? undefined,
           link: `View on ${EXPLORER_NAMES[explorer]}`,
           mobileTargetId: inlineFeedback ? vestingFeedbackId(schedule.schedule_id) : undefined,

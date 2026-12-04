@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { identityConstants, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { identityConstants, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
 const allowed = { names: ledger.quoteAndProtocol, symbols: ledger.quoteSymbols };
 
@@ -31,10 +31,44 @@ test('it resolves constants, which is how this codebase writes an identity branc
   assert.ok(!constants.has('lpType'), 'a lowercase local leaked into the constant set');
 });
 
+test('a branch must test the identity, not merely mention it', () => {
+  const names = ['SPECIAL_COIN_TYPE'];
+  const hit = (line, symbols = []) => identityHit(line, names, symbols);
+
+  // Real branches, which must keep being caught.
+  assert.ok(hit('if (coinType === SPECIAL_COIN_TYPE) boost();'));
+  assert.ok(hit('if (SPECIAL_COIN_TYPE === coinType) boost();'));
+  assert.ok(hit('if (list.includes(SPECIAL_COIN_TYPE)) boost();'));
+  assert.ok(hit('if (coin.symbol === "WIF") boost();'));
+  assert.ok(hit('if ("WIF" === coin.symbol) boost();'));
+  // A comparison a formatter wrapped: violations() joins the pair before this runs.
+  assert.ok(hit('if (coin.symbol === "WIF") boost();'), 'the joined window must still match');
+
+  // Not identity branches. Each of these failed the check before.
+  assert.equal(hit('const symbol = status === "READY" ? coin.symbol : "";'), null,
+    'a status comparison beside a symbol field is not a symbol branch');
+  assert.equal(hit('const selected = enabled === true ? SPECIAL_COIN_TYPE : otherType;'), null,
+    'the constant must be an operand, not just present on the line');
+  assert.equal(hit('const label = status === "READY" ? "Ready" : "Waiting";'), null);
+  // An approved quote symbol stays allowed.
+  assert.equal(hit('if (coin.symbol === "SUI") price();', ['SUI']), null);
+});
+
 test('no single-asset special case is left to exempt', () => {
   // JOEY's bespoke X share card was the last one. If this list grows, the fix belongs in
   // the shared path, not here.
   assert.deepEqual(ledger.comparisons, []);
+});
+
+test('the quote-symbol exception stays the venue\u2019s own quote assets', () => {
+  // Sorting and uniqueness alone would let "WIF" in, and then a branch on WIF passes.
+  const APPROVED = ['SUI', 'TEST_SUI', 'TSUI', 'USDC'];
+  for (const symbol of ledger.quoteSymbols) {
+    assert.ok(APPROVED.includes(symbol),
+      `${symbol} is not a quote asset: a branch on it belongs in the shared path`);
+  }
+  assert.ok(ledger.quoteSymbols.length <= APPROVED.length,
+    'the quote-symbol list only shrinks');
 });
 
 test('every ledger entry still applies, and the lists only shrink', () => {

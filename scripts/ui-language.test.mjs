@@ -47,6 +47,10 @@ test('it catches the shapes copy actually takes', () => {
     'const t = { label: "Checkpoint vesting" };',
     'const h = "Choose 1–256 checkpoints.";',
     '<p>Holders (indexed) / total</p>',
+    // An apostrophe in a single-quoted string: the literal used to stop at the backslash.
+    "const warning = 'The indexer isn\\'t ready.';",
+    // JSX text is a copy surface, so one word on it is still copy.
+    '<span>Checkpoint</span>',
   ];
   for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
 });
@@ -59,6 +63,10 @@ test('it leaves code, paths and loop counters alone', () => {
     'const label = `Recipient ${index + 1}`;',
     'el.style.zIndex = "75";',
     'const n = items.findIndex((item) => item.id === id);',
+    // Type syntax: `> ... <` reads the middle of a conditional type as if it were JSX.
+    'type T = Promise<X> extends Checkpoint ? Promise<Y> : never;',
+    // A query string, not a sentence. Allowing escapes inside a literal exposed this.
+    'const url = `${ENDPOINT}?${new URLSearchParams({ q, group, cursor })}`;',
   ];
   for (const line of cases) assert.ok(!namesPlumbing(line), `false positive on: ${line}`);
 });

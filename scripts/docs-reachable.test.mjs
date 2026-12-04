@@ -14,6 +14,12 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // files, the top-level README, every SKILL.md (a skill is entered through the Skill tool)
 // and the pull request template, which GitHub and agents both reach by convention.
 const LINK = /\[[^\]]*\]\(\s*<?([^)>\s]+)/g;
+// Reference-style links, whose target sits in a definition line of its own:
+//   [Guide][guide]
+//   [guide]: docs/new-guide.md
+// Without these a document reached only by reference looked unreachable and needed a
+// ledger entry it had not earned.
+const LINK_DEFINITION = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?([^>\s]+)>?/gm;
 // The ledger names every orphan, so counting it as a mention would make this check
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
@@ -54,7 +60,8 @@ function namedBySource() {
 function linksFrom(file) {
   const base = dirname(file);
   const targets = [];
-  for (const [, raw] of read(file).matchAll(LINK)) {
+  const text = read(file);
+  for (const [, raw] of [...text.matchAll(LINK), ...text.matchAll(LINK_DEFINITION)]) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;

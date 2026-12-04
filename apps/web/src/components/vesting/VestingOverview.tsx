@@ -1,4 +1,5 @@
 "use client";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { walletVestingSchedulesSchema } from "@blast/core/modules/vesting/responses.ts";
@@ -299,7 +300,7 @@ function useWalletSchedules(viewer: ReturnType<typeof useSocialViewer>) {
         walletVestingSchedulesSchema,
       );
       if (result.status === "refused" && result.reasons?.includes("vesting_index_unavailable"))
-        throw new VestingCapabilityUnavailable("Vesting history is not ready yet. Your wallet list is unavailable; public schedule links still work.");
+        throw new VestingCapabilityUnavailable("Vesting history is not ready yet. Your wallet list is unavailable; public schedule links still work.", "vesting_index_unavailable");
       if (result.status !== "ok")
         throw new Error("Your schedules are temporarily unavailable. You can still open a public schedule by ID below.");
       return result.body;
@@ -345,7 +346,7 @@ function ScheduleListContent({ nowMs, hidden, viewer, read, rows, tab, hasAlloca
 function VestingReadError({ error, retry }: Readonly<{ error: Error; retry: () => void }>) {
   const unavailable = error instanceof VestingCapabilityUnavailable;
   return <EmptyState action={unavailable ? null : <Button onClick={retry}>Retry</Button>} role="alert" title={unavailable ? "Wallet history unavailable" : "Your vesting schedules couldn’t load"}>
-    {error.message}
+    <DiagnosticText message={error.message} />
   </EmptyState>;
 }
 

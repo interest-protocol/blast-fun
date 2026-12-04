@@ -23,7 +23,7 @@ export const WORD = new RegExp(
 );
 // Single-line only: a template literal allowed to cross newlines swallows the code
 // between two unrelated backticks and reports comments as copy.
-const LITERAL = /"([^"\\\n]{4,})"|'([^'\\\n]{4,})'|`([^`\\\n]{4,})`/g;
+const LITERAL = /"((?:[^"\\\n]|\\.){4,})"|'((?:[^'\\\n]|\\.){4,})'|`((?:[^`\\\n]|\\.){4,})`/g;
 const JSX_TEXT = /> *([A-Za-z][^<>\n]*?) *[<{]/g;
 const COPY_PROP = new RegExp(
   '\\b(term|label|aria-label|title|placeholder|alt|heading|empty|caption|summary'
@@ -35,6 +35,12 @@ const COPY_PROP = new RegExp(
 const NOT_COPY = [
   /^[@./#]/, /^[a-z-]+:\s/, /\.(ts|tsx|css|svg|png|json|mjs)$/,
   /=>|===|!==|\+\+|&&|\|\|/, /\b(return|const|let|function|typeof|await)\b/,
+  // Type syntax, which `> ... <` picks up out of a conditional or generic type.
+  /\b(extends|keyof|infer|satisfies|readonly|implements)\b/,
+  // An expression that builds something, such as a query string. Allowing escapes inside
+  // a literal let these through: a URL template with `/\s+/g` in it used to stop at the
+  // backslash, and now does not.
+  /\bnew\s+[A-Z]/,
 ];
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
 
@@ -56,17 +62,23 @@ export function copyFiles() {
 
 const letterWords = (text) => (text.match(/[A-Za-z][a-z]+/g) ?? []).length;
 
-/** The copy one line puts on a screen, as [text, cameFromACopyProp] pairs. */
+/**
+ * The copy one line puts on a screen, as [text, isACopySurface] pairs. A copy prop and
+ * JSX text are copy surfaces: whatever sits there is shown to someone, so a one-word
+ * value counts. A bare string literal is not, because most of them are identifiers.
+ */
 export function copyOnLine(line) {
-  const props = new Set([...line.matchAll(COPY_PROP)].map((match) => match[2]));
-  const found = new Set(props);
+  const surfaces = new Set([...line.matchAll(COPY_PROP)].map((match) => match[2]));
+  for (const match of line.matchAll(JSX_TEXT)) surfaces.add(match[1]);
+  const found = new Set(surfaces);
   for (const match of line.matchAll(LITERAL)) found.add(match[1] ?? match[2] ?? match[3]);
-  for (const match of line.matchAll(JSX_TEXT)) found.add(match[1]);
-  return [...found].map((text) => [text, props.has(text)]);
+  return [...found].map((text) => [text, surfaces.has(text)]);
 }
 
-export const isCopy = (text, fromProp) =>
-  fromProp || (letterWords(text) >= 2 && !NOT_COPY.some((pattern) => pattern.test(text)));
+// The exclusions apply to every surface: a copy prop holding a path or an operator is
+// still not copy. Only the two-word rule is waived, because a surface is always shown.
+export const isCopy = (text, onSurface) =>
+  !NOT_COPY.some((pattern) => pattern.test(text)) && (onSurface || letterWords(text) >= 2);
 
 const hitsOnLine = (line) =>
   copyOnLine(line).filter(([text, fromProp]) => WORD.test(text) && isCopy(text, fromProp));

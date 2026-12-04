@@ -20,8 +20,8 @@ const POOL = `blast_curve:0x${"a1".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
 const expected = { network: "mainnet" as const, deployment: DEPLOYMENT };
 const round = { startsAtMs: 1_790_200_000_000, endsAtMs: 1_790_203_600_000, totalQuote: 1n, quoteType: "0x2::sui::SUI", readAtMs: 1_790_200_600_000 };
-const provenance = (checkpoint: number, lagMs = 20, deployment = DEPLOYMENT): Provenance => ({ source: "blast-infra", network: "mainnet", deployment, checkpoint, timestampMs: 1, observedAt: 1, lagMs });
-const pushed = (checkpoint: number, bidderCount: number, lagMs = 20, deployment = DEPLOYMENT) => ({
+const provenance = (checkpoint: number, lagMs: number | null = 20, deployment = DEPLOYMENT): Provenance => ({ source: "blast-infra", network: "mainnet", deployment, checkpoint, timestampMs: 1, observedAt: 1, lagMs });
+const pushed = (checkpoint: number, bidderCount: number, lagMs: number | null = 20, deployment = DEPLOYMENT) => ({
   poolKey: POOL,
   provenance: provenance(checkpoint, lagMs, deployment),
   openingRound: { durationMs: 1n, startsAtMs: 1n, endsAtMs: 2n, totalCommittedQuote: 1n, bidderCount, settlement: null, deliveredCount: 0, undeliveredCount: bidderCount, state: "open" as const },
@@ -33,6 +33,8 @@ test("a pushed round replaces the indexed count only from a later checkpoint", (
   assert.deepEqual(liveBidderCount(bidders(), pushed(10, 9)), bidders(), "the page's own checkpoint stays authoritative");
   assert.deepEqual(liveBidderCount(bidders(), pushed(11, 3)), { count: 3, stale: false });
   assert.deepEqual(liveBidderCount(bidders(), pushed(11, 3, 600_000)), { count: 3, stale: true });
+  assert.deepEqual(liveBidderCount(bidders(), pushed(11, 3, null)), { count: 3, stale: true },
+    "a round that reports no lag has unknown freshness, which is not the same as fresh");
   assert.deepEqual(liveBidderCount(bidders(), { ...pushed(11, 3), poolKey: `blast_curve:0x${"b2".repeat(32)}` }), bidders(), "another pool's round");
   assert.deepEqual(liveBidderCount({ ...bidders(), live: null }, pushed(11, 3)), { ...bidders(), live: null });
 });

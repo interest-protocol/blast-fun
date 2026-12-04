@@ -147,3 +147,18 @@ must use a fixed local diagnostic code for those transport/parse failures.
   when metadata is added, and run the workspace typecheck.
 - For each migrated route family, inventory its outer runtime/gate catches
   as well as its handler: failures before the handler need the same treatment.
+
+## Vesting read refusals
+
+Two vesting reads can be refused because a capability is unavailable rather
+than because the request was wrong. Both are web-local codes: the screen keeps
+showing what it already has, and the code identifies which capability failed.
+
+- `vesting_index_unavailable` — the wallet's schedule history could not be
+  listed. A public schedule opened by ID still works.
+- `vesting_authority_unavailable` — a schedule is readable but cancellation
+  authority could not be verified, so cancellation stays blocked.
+
+Both are raised as `VestingCapabilityUnavailable`, which builds its message
+with `diagnosticMessage`, and are rendered with `DiagnosticText` so the code
+appears on its own muted line.
