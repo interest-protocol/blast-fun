@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import tsParser from '@typescript-eslint/parser';
 import { Linter } from 'eslint';
 import ledger from './eslint/ui-language-legacy.json' with { type: 'json' };
-import { readsAsCopy, uiLanguage, WORD } from './eslint/ui-language.mjs';
+import { letterWords, readsAsCopy, uiLanguage, WORD } from './eslint/ui-language.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -197,15 +197,57 @@ test('one URL or one bracket does not switch off the sentence around it', () => 
     'const m = "note: the indexer is behind the chain";',
   ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
 
-  // A string with no whitespace in it is still judged on what it IS.
+  // A path, a URL or a key stays quiet, and it is worth being exact about WHY, because
+  // the patterns that used to claim this job were deleted for not doing it: a string with
+  // no whitespace has at most one word, so the word count alone keeps it quiet.
   for (const code of [
     'const p = "./lib/cursor.ts";',
     'const k = "indexer.lag.count";',
     'const u = "https://docs.example.com/checkpoint";',
     'const q = "/api/trades?cursor=abc";',
     'const f = "checkpoint.json";',
+    'const s = "@blast/indexer/client";',
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+  for (const text of ['./lib/cursor.ts', 'indexer.lag.count', '@blast/indexer/client']) {
+    assert.ok(letterWords(text) < 2, `${text} would need a pattern to stay quiet`);
+  }
+
+  // The two patterns that are left must each be reachable: a multi-word string that the
+  // word count WOULD call copy, and does not because of what it is.
+  for (const code of [
+    'const c = { style: "1px solid var(--cursor)" };',
+    'const c = { style: "calc(100% - var(--cursor-width))" };',
     'const c = { style: "cursor: pointer" };',
   ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+  assert.ok(letterWords('1px solid var(--cursor)') >= 2, 'that case no longer needs a pattern');
+});
+
+// Between tags is a copy position for the same reason JSXText is: it renders. Leaving it
+// out left the commonest status label one node away from passing.
+test('an expression between tags is copy, and so is a copy prop default', () => {
+  for (const code of [
+    'const x = <p>{busy ? "indexing\u2026" : "live"}</p>;',
+    'const x = <p>{`${pct}% indexed`}</p>;',
+    'const x = <p>{n} {"indexed"}</p>;',
+    'const x = <p>{n + " indexed"}</p>;',
+    'const x = <>{busy ? "Indexing\u2026" : "Live"}</>;',
+    'function Badge({ label = "Indexing\u2026" }) { return <b>{label}</b>; }',
+    'function Badge({ detail = "the cursor is behind" }) { return <b>{detail}</b>; }',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // A label keeps its trailing punctuation; the ellipsis is why this used to be missed.
+  for (const code of [
+    'const m = "Indexing\u2026";',
+    'const m = "Replaying.";',
+  ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
+
+  // Every member of the climb must carry its weight, or it is decoration.
+  for (const code of [
+    'const x = <Badge label={("indexing\u2026") satisfies string} />;',
+    'const x = <Badge label={value! || "indexing\u2026"} />;',
+    'const x = <Badge label={a ? (b ? "indexing\u2026" : "x") : "y"} />;',
+    'const x = <Badge label={`${a} indexing\u2026`} />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
 });
 
 test('code is not copy, and the parser is why that needs no rules', () => {

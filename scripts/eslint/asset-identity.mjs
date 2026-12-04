@@ -110,10 +110,11 @@ export function literalFiles() {
     .filter((file) => !TEST_FILE.test(file) && !/package-lock\.json$/.test(file));
 }
 
-// What actually ships to a trader. A harness under `loadtest/` or `scripts/` importing a
+// What actually ships to a trader. `src` is matched at any depth, because a nested app
+// (`apps/web/analytics/src/`) ships just as much as a top-level one. A harness under `loadtest/` or `scripts/` importing a
 // fixture is the harness doing its job, and 34 of them do; none of that code reaches a
 // browser. So the boundary is `src/`, where it means something.
-const SHIPPED = /^(?:apps|packages)\/[^/]+\/src\/.*\.(?:tsx?|mts|cts|mjs|cjs|jsx?)$/;
+const SHIPPED = /^(?:apps|packages)\/(?:[^/]+\/)*src\/.*\.(?:tsx?|mts|cts|mjs|cjs|jsx?)$/;
 
 /**
  * Every shipped module that imports a test-only module. Pinned at none.
@@ -128,18 +129,34 @@ const SHIPPED = /^(?:apps|packages)\/[^/]+\/src\/.*\.(?:tsx?|mts|cts|mjs|cjs|jsx
  * limit and not a hole.
  */
 export function testOnlyImports() {
-  const from = /(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g;
   const found = [];
   for (const file of literalFiles()) {
     if (!SHIPPED.test(file)) continue;
     const source = readFileSync(join(ROOT, file), 'utf8');
-    for (const [, target] of source.matchAll(from)) {
-      if (TEST_FILE.test(target) || /\.test$|\.test\./.test(target)) {
-        found.push(`${file} imports ${target}`);
-      }
+    for (const [, target] of source.matchAll(IMPORT_TARGET)) {
+      if (testOnlyTarget(target)) found.push(`${file} imports ${target}`);
     }
   }
   return found.sort();
+}
+
+// A backtick is in there because `import(\`./x.test\`)` is an import like any other.
+const IMPORT_TARGET = /(?:from|import|require)\s*\(?\s*['"`]([^'"`]+)['"`]/g;
+
+/**
+ * Whether an import target is test-only, read a PATH SEGMENT at a time.
+ *
+ * Matching the target as one string missed `./test`, which has neither a trailing slash
+ * nor an extension and resolves to `test/index.ts` — a review moved a coin type there and
+ * compared it with `===` in shipped code, past every gate. `#web/test` and a bare
+ * `./x.test` went the same way. A segment is the unit the resolver uses, so it is the unit
+ * to ask about: `testing-utils` and `latest` are not test modules, and `test` is.
+ */
+export function testOnlyTarget(target) {
+  return target
+    .split(/[\\/]/)
+    .some((part) => part === 'test' || part === 'tests' || part === '__tests__'
+      || /\.test(?:\.\w+)?$/.test(part));
 }
 
 export function identityLiterals() {

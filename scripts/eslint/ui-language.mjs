@@ -79,6 +79,9 @@ const attributeName = (node) =>
 const PASSES_THROUGH = new Set([
   'ConditionalExpression', 'LogicalExpression', 'TemplateLiteral',
   'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression',
+  // `function Badge({ label = 'Indexing…' })` \u2014 a default renders like any other value,
+  // and climbing it lands on the pattern's own property.
+  'AssignmentPattern',
 ]);
 const climbs = (parent) =>
   PASSES_THROUGH.has(parent.type)
@@ -92,6 +95,11 @@ function copyPosition(node) {
   const holder = parent?.type === 'JSXExpressionContainer' ? parent.parent : parent;
   const attribute = attributeName(holder);
   if (attribute) return COPY_KEY.has(attribute) ? 'jsx' : null;
+  // `<p>{busy ? 'Indexing…' : 'Live'}</p>` renders between the tags, exactly as JSXText
+  // does, so it is copy by position for the same reason \u2014 no key needed. Leaving this
+  // out was the same shallowness as testing only a prop's direct child: the commonest
+  // status label simply moved one node over and passed.
+  if (holder?.type === 'JSXElement' || holder?.type === 'JSXFragment') return 'jsx';
   if (holder?.type === 'Property') {
     const key = holder.key?.name ?? holder.key?.value;
     return typeof key === 'string' && COPY_KEY.has(key) ? 'prop' : null;
@@ -99,21 +107,30 @@ function copyPosition(node) {
   return null;
 }
 
-const LABEL_WORD = /^[A-Z][a-z]+$/;
+const LABEL_WORD = /^[A-Z][a-z]+[.\u2026!?:]*$/;
 /** Words as a reader sees them: whitespace-separated tokens with letters in them. */
 export const letterWords = (text) =>
   text.split(/\s+/).filter((word) => /[A-Za-z]{2,}/.test(word)).length;
 
 export const plainText = (text) => text.replace(/\s+/g, ' ').trim();
 
-// About what the string IS \u2014 a path, a URL, a query string, a member chain, a call.
-// Every one of these matches a FRAGMENT, so they are asked only of a string with no
-// whitespace in it. Asked of any string they switched off whole sentences: one URL, one
-// `(` or one leading `#` was enough, and `'The indexer is behind, see https://status.x'`
-// read as not-copy because of its last word.
-const NOT_COPY_TOKEN = [
-  /^[@./#]/, /\.(ts|tsx|css|svg|png|json|mjs)$/, /:\/\//, /[?&]\w+=/,
-  /\b\w+\??\.\w+\??\.\w+/, /\w\(/,
+// What the string IS, asked of the whole string.
+//
+// A previous version held six patterns for paths, URLs, query strings, member chains and
+// calls. Each matched a FRAGMENT, and asking them of a whole string switched off the
+// sentence around one URL or one `(`. Anchoring them to whitespace-free strings fixed that
+// and made all six DEAD, which a review proved by deleting them with every test still
+// green: a string with no whitespace has at most one word, so only `LABEL_WORD` can call
+// it copy, and no path or URL has that shape. They are gone rather than kept as decoration.
+//
+// What is left are two shapes that really do appear inside a multi-word string and are
+// never trader copy. Both are matched by an unambiguous token, not by a fragment that
+// ordinary prose also contains \u2014 `100% indexed` must stay copy.
+// A package specifier was in this list too, until the same reachability question was
+// asked of it: it has no whitespace, so it can never get past the word count either. One
+// pattern that cannot fire is a comment pretending to be a check.
+const NOT_COPY = [
+  /\bvar\(--/, /\bcalc\(/,            // a CSS value naming a custom property
 ];
 // A CSS declaration (`grid-column: span 2`) has whitespace by nature, so it is asked of
 // every string, gated on length because copy opens the same way \u2014 `note: indexing is
@@ -128,7 +145,7 @@ const cssDeclaration = (text) => /^[a-z-]+:\s/.test(text) && letterWords(text) <
  */
 export function readsAsCopy(text) {
   if (cssDeclaration(text)) return false;
-  if (!/\s/.test(text) && NOT_COPY_TOKEN.some((rule) => rule.test(text))) return false;
+  if (NOT_COPY.some((rule) => rule.test(text))) return false;
   return letterWords(text) >= 2 || LABEL_WORD.test(text);
 }
 
@@ -159,10 +176,15 @@ export const uiLanguage = {
     const reportString = (node, raw) => {
       const text = plainText(raw);
       const position = copyPosition(node);
-      // Under a JSX attribute the value is rendered, so there is nothing to subtract: a
-      // hyphenated `label="re-indexing"` is still a word on screen. Under an object key the
-      // same name also carries a code only the wire sees (`reason: 'indexer-lag'`), and
-      // only there does an identifier shape excuse it.
+      // Under a JSX attribute, or between tags, the value is rendered, so a hyphen does
+      // not make it a code: `label="re-indexing"` is still a word on screen. Under an
+      // object key the same name also carries a code only the wire sees (`reason:
+      // 'indexer-lag'`), and only there does an identifier shape excuse it.
+      //
+      // That is not universal, and the cost is named rather than hidden: three copy-key
+      // ATTRIBUTES in this tree do carry a code or an id (`reason={… 'guest_save_failed'}`,
+      // `heading="pf-rewards"`). None holds a plumbing word, so none reports today. If one
+      // ever does, the report is correct about the prop name and the fix is to rename it.
       if (position === 'jsx') report(node, raw);
       else if (position === 'prop') { if (!IDENTIFIER.test(text)) report(node, raw); }
       else if (readsAsCopy(text)) report(node, raw);
