@@ -96,14 +96,17 @@ function withoutCoarseBlocks(css) {
   return out;
 }
 
+const CATALOG_CSS = /(^|\/)example-[^/]*\.module\.css$|\.example\.module\.css$/;
+
 test('lengths are rem so every page keeps the board proportions at any width', async () => {
   // 16px = 1rem at the 1440px board; px stays only for hairlines (<= 1.5px), media queries and 44/48px touch minimums.
-  // Ours, not the boards': `*.example.module.css` styles only the catalog frames (`/dev/ui/frame/<id>`), which stage
-  // each block on a fixed 1100px stage and never reach a user, so viewport proportions cannot apply to them.
-  const files = [...(await modules()).filter((file) => !file.startsWith('components/legal/') && !file.endsWith('.example.module.css')), 'components/blast-ui/blast-ui.css'];
+  // Ours, not the boards', and permanent: catalog CSS styles only the catalog frames (`/dev/ui/frame/<id>`), which
+  // stage each block on a fixed 1100px stage and never reach a user, so viewport proportions cannot apply to it.
+  // It comes in two spellings, `X.example.module.css` and `example-X.module.css`; both are imported only by catalog code.
+  const files = [...(await modules()).filter((file) => !file.startsWith('components/legal/') && !CATALOG_CSS.test(file)), 'components/blast-ui/blast-ui.css'];
   // Ours, and temporary: the `px` ledger. The V2 kit glue (blast-ui/kit, blast-ui/blocks, social/app-home) aligns with
   // offsets in the generated kit.css, which is all px, while blast-ui.css clamps the phone root from 16px at 390px to
-  // 18px from ~439px. Converting only the glue breaks that alignment between 390px and 439px (the sticky tabs slid under
+  // 18px from ~439px. Converting only the glue breaks that alignment on phones wider than 390px (the sticky tabs slid under
   // the header, the lane pill met the tab bar), so those files keep their px, at most at the ledgered count. The
   // follow-up teaches apps/web/scripts/port-kit.py to emit rem and flips these files in the same PR; delete the ledger then.
   const over = [];
