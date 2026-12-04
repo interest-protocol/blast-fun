@@ -105,7 +105,9 @@ test('the single-asset special cases are only the two we have accepted', () => {
   // added quietly.
   //
   //  * The KARES keeper path (`apps/workers/.../blast-keeper`): one sale's migration,
-  //    already run on mainnet. Generalising it is its own change, tracked as an issue.
+  //    already run on mainnet. Generalising or retiring it is its own change, tracked as
+  //    https://github.com/interest-protocol/blast-fun/issues/302. When that closes, these
+  //    eleven entries go and the ceiling drops to 1.
   //  * `HOME_FEATURED_COINS`: Jose's editorial pick for Home's carousel, 2026-12-03.
   const owners = ['apps/workers/src/modules/blast-keeper/', 'featured-coins.ts'];
   for (const entry of ledger.comparisons) {

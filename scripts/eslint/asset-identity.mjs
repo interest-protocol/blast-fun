@@ -166,6 +166,43 @@ export function identityHit(line, names, allowedSymbols) {
   return symbols.length > 0 ? `symbol ${symbols.join(',')}` : null;
 }
 
+/**
+ * Each hard-coded SET of asset identities a file declares, reported at its declaration.
+ * This needs no comparison to be a special case: a curated coin list is one by
+ * construction, and the one in this tree is never compared, only passed to a query.
+ */
+function listDeclarations(file, text, lines, allowedNames) {
+  const found = [];
+  for (const [name, kind] of declaredIdentities(text)) {
+    if (kind !== 'list' || allowedNames.includes(name)) continue;
+    // The declaration's own line, not the first mention: an import of a package whose
+    // name contains the constant's would otherwise be reported instead.
+    const at = lines.findIndex((line) =>
+      new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`).test(line));
+    found.push(`${file}:${at + 1} identity list ${name}`);
+  }
+  return found;
+}
+
+/** Each line of a file that decides something from an asset's identity. */
+function branchHits(file, lines, names, allowedSymbols) {
+  const found = [];
+  const hits = lines.map((line) => identityHit(line, names, allowedSymbols));
+  for (const [index, line] of lines.entries()) {
+    if (hits[index] !== null) {
+      found.push(`${file}:${index + 1} ${hits[index]}`);
+      continue;
+    }
+    // A formatter can put the operator and its literal on separate lines, which hid the
+    // comparison from a line-at-a-time scan. The window is reported at its first line,
+    // and only where neither line reports alone, so one construct is not named twice.
+    if (hits[index + 1] !== null && hits[index + 1] !== undefined) continue;
+    const wrapped = identityHit(`${line} ${lines[index + 1] ?? ''}`, names, allowedSymbols);
+    if (wrapped !== null) found.push(`${file}:${index + 1} ${wrapped} (wrapped)`);
+  }
+  return found;
+}
+
 export function violations(allowed = { names: [], symbols: [] }) {
   const global = identityConstants();
   const found = [];
@@ -174,31 +211,8 @@ export function violations(allowed = { names: [], symbols: [] }) {
     const lines = text.split('\n');
     const names = new Set([...namesInScope(text, global)]
       .filter((name) => !allowed.names.includes(name)));
-
-    // A hard-coded set of assets, reported where it is declared. This needs no comparison
-    // to be a special case: a curated coin list is one by construction.
-    for (const [name, kind] of declaredIdentities(text)) {
-      if (kind !== 'list' || allowed.names.includes(name)) continue;
-      // The declaration's own line, not the first mention: an import of a package whose
-      // name contains the constant's would otherwise be reported instead.
-      const at = lines.findIndex((line) =>
-        new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`).test(line));
-      found.push(`${file}:${at + 1} identity list ${name}`);
-    }
-
-    const hits = lines.map((line) => identityHit(line, names, allowed.symbols));
-    for (const [index, line] of lines.entries()) {
-      if (hits[index] !== null) {
-        found.push(`${file}:${index + 1} ${hits[index]}`);
-        continue;
-      }
-      // A formatter can put the operator and its literal on separate lines, which hid the
-      // comparison from a line-at-a-time scan. The window is reported at its first line,
-      // and only where neither line reports alone, so one construct is not named twice.
-      if (hits[index + 1] !== null && hits[index + 1] !== undefined) continue;
-      const wrapped = identityHit(`${line} ${lines[index + 1] ?? ''}`, names, allowed.symbols);
-      if (wrapped !== null) found.push(`${file}:${index + 1} ${wrapped} (wrapped)`);
-    }
+    found.push(...listDeclarations(file, text, lines, allowed.names));
+    found.push(...branchHits(file, lines, names, allowed.symbols));
   }
   return found.sort();
 }
