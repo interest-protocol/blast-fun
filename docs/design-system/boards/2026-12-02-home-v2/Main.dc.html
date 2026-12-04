@@ -233,7 +233,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 #lr-gold stop:nth-child(2){animation-delay:-.8s}
 #lr-gold stop:nth-child(3){animation-delay:-1.6s}
 @keyframes lr-shine{0%,100%{stop-color:#FFB23E}50%{stop-color:#FFF1B8}25%,75%{stop-color:#FFD45C} }
-@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,#lr-gold stop{animation:none} }
+@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,.lr-rsvg[data-t="3"] .fl,.lr-rsvg[data-t="4"] .fl,#lr-gold stop{animation:none} }
 /* Home filters: a drawn range over Min and Max, then a verified switch. The inputs are the real control. */
 .flt-g{display:flex;flex-direction:column;gap:8px}
 .flt-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
@@ -1167,7 +1167,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @keyframes hf-o{0%{transform:scaleY(.93) skewX(-3deg)}55%{transform:scaleY(1.06) skewX(2deg)}100%{transform:translateY(-.3px) scaleY(.98) skewX(4deg)}}
 @keyframes hf-m{0%{transform:scale(.92,1.04) skewX(4deg)}50%{transform:scale(1.04,.94) skewX(-3deg)}100%{transform:translateY(-.4px) scale(.97,1.08) skewX(-1deg)}}
 @keyframes hf-c{0%{transform:scale(.9,.9)}60%{transform:scale(1.05,1.12) translateY(-.3px)}100%{transform:scale(.96,1.02)}}
-@media (prefers-reduced-motion:reduce){.hf path{animation:none}}
+@media (prefers-reduced-motion:reduce){.hf path,.hf .hf-m,.hf .hf-c{animation:none}}
 
 /* Wallet popover: Others row */
 .wal-o{text-decoration:none;color:inherit;margin:0 -8px;padding:0 8px;border-radius:var(--rd-s);transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
