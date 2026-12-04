@@ -1,25 +1,50 @@
-import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { useSyncExternalStore } from "react";
-import { readTradePresets, TRADE_PRESETS_KEY, validateTradePresets, type TradePresets } from "./trade-presets";
+"use client";
 
-const CHANGED = "blast:trade-presets";
-function snapshot() {
-  return readBrowserStorage("local", TRADE_PRESETS_KEY);
-}
-function subscribe(notify: () => void) {
-  const storage = (event: StorageEvent) => { if (event.key === TRADE_PRESETS_KEY || event.key === null) notify(); };
-  window.addEventListener("storage", storage);
-  window.addEventListener(CHANGED, notify);
-  return () => { window.removeEventListener("storage", storage); window.removeEventListener(CHANGED, notify); };
-}
-export function useTradePresets() {
-  return readTradePresets(useSyncExternalStore(subscribe, snapshot, () => null));
-}
-export function saveTradePresets(presets: TradePresets): boolean {
-  if (!validateTradePresets(presets)) return false;
-  try {
-    if (!writeBrowserStorage("local", TRADE_PRESETS_KEY, JSON.stringify(presets))) return false;
-    window.dispatchEvent(new window.Event(CHANGED));
-    return true;
-  } catch { return false; }
+import { useCallback, useEffect, useRef } from "react";
+
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { invalidateAfter } from "#web/lib/query/invalidate.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { saveAccountTradePresets } from "#web/components/social/settings/account-prefs.ts";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import {
+  useTradePresets,
+  writeDeviceTradePresets,
+} from "#web/components/social/trade/trade-preset-amounts.ts";
+import type { TradePresets } from "@blast/core/web/contracts/settings.ts";
+
+export { useTradePresets };
+
+/**
+ * Keeps edited amount presets: on this device at once (so the editor closes
+ * without waiting), and on a signed-in account, so the same amounts fill the
+ * Buy sheet on the reader's phone. False only when the amounts break the
+ * rules, which is what the editor reports; a browser that refuses to store
+ * them does not stop the account save.
+ */
+export function useSaveTradePresets(): (presets: TradePresets) => boolean {
+  const viewer = useSocialViewer();
+  const toast = useToast();
+  const client = useAppQueryClient();
+  // A viewer with a callsign has a Blast Account (the session knows it once `me` answered).
+  const latest = useRef({ signedIn: viewer.signedIn, hasAccount: viewer.callsign !== null, getAccessToken: viewer.getAccessToken });
+  useEffect(() => {
+    latest.current = { signedIn: viewer.signedIn, hasAccount: viewer.callsign !== null, getAccessToken: viewer.getAccessToken };
+  });
+
+  return useCallback(
+    (presets: TradePresets) => {
+      if (!writeDeviceTradePresets(presets)) return false;
+      const { signedIn, hasAccount, getAccessToken } = latest.current;
+      if (!signedIn || !hasAccount || !getAccessToken) return true;
+      void saveAccountTradePresets(getAccessToken, presets).then((message) => {
+        // A failure stays until the reader dismisses it: the editor has already closed.
+        if (message) toast(message, { tone: "error" });
+        // Saved: the account's settings read is out of date (the next one reads the new amounts).
+        else void invalidateAfter(client, { kind: "settings" });
+      });
+      return true;
+    },
+    [client, toast],
+  );
 }

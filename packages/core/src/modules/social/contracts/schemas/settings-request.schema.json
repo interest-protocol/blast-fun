@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/settings-request.schema.json",
   "title": "Social settings update",
-  "description": "PUT /api/social/me/settings body. Closed; send only the fields that changed. commit_too_coin_type null means each sale's own quote coin; private or public_portfolio before onboarding is 409 onboarding_required; sound is a choice, so only a boolean (never null) is accepted.",
+  "description": "PUT /api/social/me/settings body. Closed; send only the fields that changed. commit_too_coin_type null means each sale's own quote coin; private or public_portfolio before onboarding is 409 onboarding_required; sound is a choice, so only a boolean (never null) is accepted; shell takes any of the shell preferences, and trade_presets takes all four amounts of both sides at once.",
   "type": "object",
   "properties": {
     "private": {
@@ -65,6 +65,67 @@
           "maxLength": 512
         }
       ]
+    },
+    "shell": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "rail_mini": {
+          "type": "boolean"
+        },
+        "aside_collapsed": {
+          "type": "boolean"
+        },
+        "amounts_hidden": {
+          "type": "boolean"
+        },
+        "hide_small_balances": {
+          "type": "boolean"
+        },
+        "recap_pinned": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "trade_presets": {
+      "type": "object",
+      "properties": {
+        "buy": {
+          "readOnly": true,
+          "minItems": 4,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 12,
+            "pattern": "^(?:max|(?=.*[1-9])(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,2})?)$"
+          }
+        },
+        "sell": {
+          "readOnly": true,
+          "minItems": 4,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 12,
+            "pattern": "^(?:max|100(?:\\.0{1,2})?|(?=.*[1-9])(?:0|[1-9]\\d?)(?:\\.\\d{1,2})?)$"
+          }
+        }
+      },
+      "required": [
+        "buy",
+        "sell"
+      ],
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

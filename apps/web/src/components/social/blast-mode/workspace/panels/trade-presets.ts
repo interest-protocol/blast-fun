@@ -1,41 +1,51 @@
 import { SELL_PRESETS, sellPresetAmount } from "#web/components/social/trade/trade-ticket.ts";
 import type { TradeDraft } from "#web/components/social/trade/trade-ticket.ts";
 import { compareExact } from "@blast/core/web/exact-amount.ts";
+import {
+  DEFAULT_TRADE_PRESETS,
+  TRADE_PRESET_MAX_CHARS,
+  tradePresetProblem,
+  type TradePresetProblem,
+  type TradePresets,
+} from "@blast/core/web/contracts/settings.ts";
 import { amountInAtoms, presetDraft, typedUsd, type TradeFacts } from "./trade-model";
 
-export type TradePresets = Readonly<{ buy: readonly string[]; sell: readonly string[] }>;
-export const DEFAULT_TRADE_PRESETS: TradePresets = { buy: ["50", "100", "500", "max"], sell: SELL_PRESETS.map(([value]) => value) };
+/**
+ * The amount presets as the workspace's panels use them. The amounts
+ * themselves, their rules and their defaults belong to the account's settings
+ * contract; this device's copy lives in
+ * `social/trade/trade-preset-amounts.ts`.
+ */
+export type { TradePresets };
+export { DEFAULT_TRADE_PRESETS, TRADE_PRESET_MAX_CHARS };
+export {
+  readTradePresets,
+  TRADE_PRESETS_KEY,
+  tradePresetLabel,
+  validateTradePresets,
+} from "#web/components/social/trade/trade-preset-amounts.ts";
+
 export const TRADE_PRESET_SLOTS = [1, 2, 3, 4] as const;
-export const TRADE_PRESETS_KEY = "blast.workspace.trade-presets.v1";
 
-/** Bound settings at the storage boundary; amounts stay decimal strings. */
-export function validateTradePresets(value: unknown): value is TradePresets {
-  if (!value || typeof value !== "object" || !("buy" in value) || !("sell" in value)) return false;
-  return validRow(value.buy, "buy") && validRow(value.sell, "sell");
+/** The default sell row is the swap's own preset percents, so both offer the same amounts. */
+if (DEFAULT_TRADE_PRESETS.sell.join() !== SELL_PRESETS.map(([value]) => value).join()) {
+  throw new Error("DEFAULT_TRADE_PRESETS.sell must match SELL_PRESETS.");
 }
 
-function validRow(value: unknown, side: "buy" | "sell") {
-  return Array.isArray(value) && value.length === 4 && value.every(item => typeof item === "string" && tradePresetError(side, item) === null);
-}
-
-/** The longest preset the rules accept: nine whole digits, a point and two decimals. */
-export const TRADE_PRESET_MAX_CHARS = 12;
+/** The line under a preset's field, from the contract's rule; null when the value is valid. */
+const PRESET_PROBLEMS: Readonly<Record<TradePresetProblem, string>> = {
+  empty: "Enter a value",
+  "not-a-number": "Number or max",
+  "too-many-decimals": "Max 2 decimals",
+  "too-large": "Too large",
+  "not-above-zero": "Above 0",
+  "above-100": "Up to 100",
+};
 
 /** What is wrong with one preset, in a few words for the line under its field; null when it is valid. */
 export function tradePresetError(side: "buy" | "sell", value: string): string | null {
-  if (value === "max") return null;
-  if (value === "") return "Enter a value";
-  if (!/^\d+(?:\.\d+)?$/.test(value)) return "Number or max";
-  if (/\.\d{3,}$/.test(value)) return "Max 2 decimals";
-  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)) return "Too large";
-  if (Number(value) <= 0) return "Above 0";
-  if (side === "sell" && Number(value) > 100) return "Up to 100";
-  return null;
-}
-
-export function readTradePresets(raw: string | null): TradePresets {
-  try { const value: unknown = JSON.parse(raw ?? "null"); return validateTradePresets(value) ? value : DEFAULT_TRADE_PRESETS; }
-  catch { return DEFAULT_TRADE_PRESETS; }
+  const problem = tradePresetProblem(side, value);
+  return problem === null ? null : PRESET_PROBLEMS[problem];
 }
 
 export function tradePresetDraft(side: "buy" | "sell", value: string, facts: TradeFacts): TradeDraft | null {
@@ -53,8 +63,4 @@ export function isTradePresetSelected(draft: TradeDraft, value: string, facts: T
   if (!selected || draft.unit !== "token") return false;
   const atoms = amountInAtoms(selected, facts);
   return atoms !== null && atoms > 0n && atoms === amountInAtoms(draft, facts);
-}
-
-export function tradePresetLabel(side: "buy" | "sell", value: string) {
-  return value === "max" ? "Max" : side === "sell" ? `${value}%` : `$${value}`;
 }

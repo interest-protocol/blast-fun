@@ -8,7 +8,9 @@ import {
   setSoundEnabled,
   soundChangeMark,
 } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+} from "@blast/core/modules/social/contracts/settings.ts";
 
 import { keepDeviceSound, saveAccountSound, soundSaveFailureMessage } from "./use-sound-switch.ts";
 
@@ -36,6 +38,8 @@ const STORED = {
   privacy: "public",
   sharing_since_ms: 1,
   commit_too_coin_type: null, blast_mode_confirm_actions: false,
+  shell: {},
+  trade_presets: null,
   public_portfolio: false,
   explorer: "suiscan",
   sound: false,

@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { DEFAULT_TRADE_PRESETS } from "@blast/core/modules/social/contracts/settings.ts";
+
+import {
+  adoptTradePresets,
+  markTradePresetsSaved,
+  readTradePresets,
+  TRADE_PRESETS_KEY,
+  tradePresetLabel,
+  tradePresetsChangeMark,
+  tradePresetsNow,
+  tradePresetsPending,
+  validateTradePresets,
+  writeDeviceTradePresets,
+} from "./trade-preset-amounts.ts";
+
+/**
+ * 0175: this device's copy of the account's amount presets. Anything stored
+ * that no longer fits the rules reads as the defaults, a browser that refuses
+ * to store them still lets the reader use and save them, and only the reader's
+ * own change moves the mark a settings read is compared against.
+ */
+
+const MINE = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+
+/** A device whose storage may refuse, as a private window's does. */
+function device(refuse = false) {
+  const values = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (refuse) throw new Error("quota");
+        values.set(key, value);
+      },
+    },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => true,
+    Event: class {
+      readonly type: string;
+      constructor(type: string) {
+        this.type = type;
+      }
+    },
+  };
+  return values;
+}
+
+test.after(() => {
+  delete (globalThis as { window?: unknown }).window;
+});
+
+test("0175: stored amounts outside the rules, or none at all, read as the defaults", () => {
+  assert.deepEqual(readTradePresets(null), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets("not json"), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["50"], sell: ["25"] })), DEFAULT_TRADE_PRESETS);
+  // An older browser may hold `050`: it means `50`, so the row is kept, not thrown away.
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["050", "01", "2", "max"], sell: MINE.sell })), {
+    buy: ["50", "1", "2", "max"],
+    sell: MINE.sell,
+  });
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["abc", "1", "2", "max"], sell: MINE.sell })), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets(JSON.stringify(MINE)), MINE);
+  // The same text reads back as the same object, so a render does not parse it again.
+  assert.equal(readTradePresets(JSON.stringify(MINE)), readTradePresets(JSON.stringify(MINE)));
+  assert.equal(validateTradePresets(MINE), true);
+  assert.equal(validateTradePresets({ buy: MINE.buy }), false);
+});
+
+test("0175: the reader's own change moves the mark; the account's does not", () => {
+  const values = device();
+  const before = tradePresetsChangeMark();
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), MINE);
+  assert.equal(tradePresetsChangeMark(), before + 1);
+  assert.equal(adoptTradePresets(DEFAULT_TRADE_PRESETS), true);
+  assert.equal(tradePresetsChangeMark(), before + 1, "adoption is not a change of this device's");
+  assert.equal(writeDeviceTradePresets({ buy: ["0", "1", "2", "max"], sell: MINE.sell }), false, "amounts outside the rules");
+});
+
+test("0175: a browser that refuses to store them still lets the reader use and save them", () => {
+  const values = device(true);
+  assert.equal(writeDeviceTradePresets(MINE), true, "the account save must not depend on storage");
+  assert.equal(values.has(TRADE_PRESETS_KEY), false);
+});
+
+test("0175: the words on a preset button", () => {
+  assert.equal(tradePresetLabel("buy", "50"), "$50");
+  assert.equal(tradePresetLabel("sell", "25"), "25%");
+  assert.equal(tradePresetLabel("buy", "max"), "Max");
+  assert.equal(tradePresetLabel("sell", "max"), "Max");
+});
+
+test("0175: only amounts set on this device, and not yet kept by an account, are pending", () => {
+  device();
+  // The account's own amounts: there is nothing here to hand to anyone.
+  assert.equal(adoptTradePresets(MINE), true);
+  assert.equal(tradePresetsPending(), false);
+
+  // The reader sets their own: pending until an account keeps them.
+  const own = { buy: ["7", "14", "21", "max"], sell: ["5", "10", "15", "max"] } as const;
+  assert.equal(writeDeviceTradePresets(own), true);
+  assert.equal(tradePresetsPending(), true);
+  markTradePresetsSaved(own);
+  assert.equal(tradePresetsPending(), false);
+
+  // A save answering for amounts the reader has already changed again leaves the mark standing.
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  markTradePresetsSaved(own);
+  assert.equal(tradePresetsPending(), true, "the account kept the older amounts, not these");
+});
+
+test("0175: a storage that starts refusing leaves the page's own mark in charge", () => {
+  const values = device();
+  // The reader's amounts are stored and marked pending.
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.equal(tradePresetsPending(), true);
+  assert.deepEqual(tradePresetsNow(), MINE);
+
+  // Storage fills up. The stored `true` can no longer be cleared, so it stops counting.
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  window.localStorage.setItem = () => {
+    throw new Error("quota");
+  };
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  assert.equal(adoptTradePresets(theirs), true, "the account's amounts are still used on this page");
+  assert.deepEqual(tradePresetsNow(), theirs, "the page's own copy, not the row storage still holds");
+  assert.equal(values.get(TRADE_PRESETS_KEY) === JSON.stringify(theirs), false, "storage kept the old row");
+  assert.equal(tradePresetsPending(), false, "nothing here is this reader's to hand to the next account");
+});
+
+test("0175: another tab's stored amounts beat the copy this page kept when its write was refused", () => {
+  const values = device();
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  assert.equal(adoptTradePresets(theirs), true);
+
+  // This page's own write is refused, so it holds the reader's amounts itself.
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  const refuse = () => {
+    throw new Error("quota");
+  };
+  window.localStorage.setItem = refuse;
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.deepEqual(tradePresetsNow(), MINE);
+
+  // Another tab then writes amounts of its own: that row is newer than this page's copy.
+  const newer = { buy: ["1", "2", "3", "max"], sell: ["1", "2", "3", "max"] } as const;
+  values.set(TRADE_PRESETS_KEY, JSON.stringify(newer));
+  assert.deepEqual(tradePresetsNow(), newer, "the other tab's amounts, not this page's");
+});

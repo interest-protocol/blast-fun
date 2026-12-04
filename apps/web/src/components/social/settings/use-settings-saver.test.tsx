@@ -12,7 +12,7 @@ const { createRoot } = await import("react-dom/client");
 const { useSettingsSaver } = await import("./use-settings-saver.ts");
 
 const SETTINGS: SocialSettingsResponse = {
-  privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false,
+  privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, blast_mode_confirm_actions: false, public_portfolio: false, shell: {}, trade_presets: null,
   explorer: "suiscan", sound: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES,
 };
 

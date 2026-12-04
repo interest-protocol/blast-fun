@@ -7,7 +7,7 @@ import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
+import { buyPresetAmount, compactTradeText, tradePresetAmount } from "./trade-display.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Button, ButtonLink, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -27,7 +27,9 @@ import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
-import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
+import { PresetButtons, type AmountPresetOption } from "#web/components/social/coins/AmountPresets.tsx";
+import { SELL_PRESETS, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
+import { tradePresetLabel, useTradePresets } from "#web/components/social/trade/trade-preset-amounts.ts";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
@@ -211,12 +213,14 @@ export function TradeRail<Input extends TradeInput>({
   price,
   estimate,
   receipt,
-  paymentControl, paymentNote, payAsset, paymentReady = true, payBalance,
+  paymentControl, paymentNote, payAsset, paymentReady = true, payBalance, payPrice,
   coin,
 }: Readonly<{
   /** The traded coin as the page knows it, so its mark and ticker show before the route read. */
   coin?: KnownCoin | null;
   paymentControl?: ReactNode; paymentNote?: ReactNode; payAsset?: Asset | null; paymentReady?: boolean; payBalance?: WalletCoinBalance;
+  /** Dollars per unit of the coin a buy pays with, for the account's buy presets; null without a fresh price. */
+  payPrice?: number | null;
   session: Session<Input>;
   asset: Asset | null;
   ready: boolean;
@@ -310,6 +314,7 @@ export function TradeRail<Input extends TradeInput>({
           ready={ready}
           controller={controller}
           paymentControl={paymentControl}
+          payPrice={payPrice}
           units={units}
           receiveAsset={asset}
           received={received}
@@ -444,7 +449,7 @@ function AmountUnit({ coin }: Readonly<{ coin: UnitCoin | null }>) {
 }
 
 function TradeAmount<Input extends TradeInput>({
-  id, state, asset, amount, ready, controller, paymentControl, units, receiveAsset, received, compactSell,
+  id, state, asset, amount, ready, controller, paymentControl, payPrice, units, receiveAsset, received, compactSell,
 }: Readonly<{
   units: Readonly<{ pay: UnitCoin | null; receive: UnitCoin | null }>;
   id: string;
@@ -454,6 +459,7 @@ function TradeAmount<Input extends TradeInput>({
   ready: boolean;
   controller: ActionController<Input>;
   paymentControl?: ReactNode;
+  payPrice?: number | null;
   receiveAsset: Asset | null;
   received: bigint | null;
   compactSell: boolean;
@@ -482,7 +488,7 @@ function TradeAmount<Input extends TradeInput>({
           {paymentControl ?? <AmountUnit coin={units.pay} />}
         </div>
       </FieldGroup>
-      <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
+      <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} payPrice={payPrice} />
       <TradeReceive asset={receiveAsset} unit={units.receive} received={received} buying={amount.buying} compactSell={compactSell} />
     </div>
   );
@@ -516,15 +522,36 @@ function TradeReceive({ asset, unit, received, buying, compactSell }: Readonly<{
   );
 }
 
-function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller }: Readonly<{
+/**
+ * The amount buttons: the account's own presets (`trade_presets`), so the
+ * amounts a reader set in Blast mode are the ones every Buy sheet offers,
+ * on their phone too. A buy's presets are dollars, turned into the payment
+ * coin at its own price; a sell's are percents of the holding. Where the
+ * payment coin has no fresh price, the fixed percent buttons stand in, so a
+ * press always fills an amount the reader can review.
+ */
+function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller, payPrice }: Readonly<{
   ready: boolean;
   amount: ReturnType<typeof amountView>;
   state: ActionState<Input>;
   controller: ActionController<Input>;
+  /** Dollars per unit of the coin the amount field is in, or null without a fresh price. */
+  payPrice?: number | null;
 }>) {
-  return <AmountPresets disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
+  const presets = useTradePresets();
+  // A price of zero or a stale NaN buys nothing: the percent buttons stand in, so every press fills an amount.
+  const dollars = amount.buying && typeof payPrice === "number" && Number.isFinite(payPrice) && payPrice > 0;
+  const options: readonly AmountPresetOption[] = dollars
+    ? presets.buy.map((value) => [value, tradePresetLabel("buy", value)] as const)
+    : amount.buying
+      ? SELL_PRESETS
+      : presets.sell.map((value) => [value, tradePresetLabel("sell", value)] as const);
+  return <PresetButtons options={options} disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
-    controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
+    const filled = dollars && preset !== "max"
+      ? buyPresetAmount(preset, payPrice, amount.decimals)
+      : tradePresetAmount(preset as SellPreset, amount.balance, amount.decimals);
+    if (filled !== null) controller.edit({ ...state.input, amount: filled });
   }} />;
 }
 

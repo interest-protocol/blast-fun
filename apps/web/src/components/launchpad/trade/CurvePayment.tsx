@@ -22,6 +22,7 @@ import {
   SkeletonBox,
   SkeletonRegion,
 } from "#web/components/blast-ui/Skeleton.tsx";
+import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import type { CurveTradeInput } from "./curve-adapter";
 import type { Curve } from "./curve-read";
@@ -38,6 +39,8 @@ export function useCurvePayment(
   const wallet = useCoinTradeWallet();
   const viewer = useSocialViewer();
   const accepted = curvePaymentCoin(curve, session.balances?.quote);
+  // The quote coin's live dollar rate (the page's own price source), so a $50 preset is an amount here too.
+  const quoteUsd = useQuoteUsdState(curve?.quote.coinType ?? null, { live: true });
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   const selected = selectedCurvePayment(accepted, picked);
   const connected = connectedWallet(wallet);
@@ -100,8 +103,25 @@ export function useCurvePayment(
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
+    // Dollars per unit of the coin this buy pays with: what turns a $50 preset into an amount.
+    // The curve's own quote coin is priced by the page's rate; a routed coin carries its wallet price.
+    payPrice: buy ? payCoinPrice(selected, accepted, quoteUsd.rate) : null,
     payBalance: payingByRoute ? payBalance : undefined,
   };
+}
+
+/**
+ * Dollars per unit of the coin a buy pays with, or null while no fresh rate is
+ * known. Only the curve's own quote coin has one: its rate is read live and
+ * keeps ticking. A picked routed coin carries the price of the wallet read
+ * that listed it, which no one refreshes while the sheet is open, so it is not
+ * used — the percent buttons stand in rather than fill an amount from a price
+ * that has moved.
+ */
+export function payCoinPrice(selected: WalletCoinView | null, accepted: WalletCoinView | null, quoteUsd: string | null) {
+  if (!selected || !accepted || selected.coinType !== accepted.coinType) return null;
+  const price = Number(quoteUsd ?? Number.NaN);
+  return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 function selectedCurvePayment(accepted: WalletCoinView | null, picked: WalletCoinView | null) {

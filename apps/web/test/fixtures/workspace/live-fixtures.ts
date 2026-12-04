@@ -1,5 +1,7 @@
 import { createWorkspaceStore } from "../../../src/components/social/blast-mode/workspace/model.ts";
-import { NOTIFICATION_PREFERENCE_KEYS } from "@blast/core/modules/social/contracts/settings.ts";
+import {
+  NOTIFICATION_PREFERENCE_KEYS,
+} from "@blast/core/modules/social/contracts/settings.ts";
 import { coinRows, homeCoinRows, history, saleId } from "./coin-fixtures";
 import { presaleDetail, presaleFacts, presaleViewer } from "./presale-fixtures";
 import { fixtureTradeQuote, fixtureWallet } from "../social/trade/trade-fixtures.ts";
@@ -42,6 +44,7 @@ export function liveResponse(path: string, body: Record<string, unknown> = {}) {
   if (url.pathname === "/api/social/me/settings") return Response.json({
     privacy: "private", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false,
     explorer: "suiscan", sound: false, blast_mode_confirm_actions: false,
+    shell: {}, trade_presets: null,
     notifications: Object.fromEntries(NOTIFICATION_PREFERENCE_KEYS.map((key) => [key, false])),
   });
   if (url.pathname === "/kit/wallet") return Response.json(fixtureWallet());

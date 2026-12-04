@@ -25,9 +25,10 @@ export function socialErrorBody(value: unknown): Record<string, unknown> | null 
  * (UI-13) and Profile (UI-06), so the session rework (OA-16) changes one
  * place. A JSON `body`, a `raw` one sent with its own type (a picture
  * upload), or a `form` the browser encodes as `multipart/form-data` (a sale
- * cover, R3-28).
+ * cover, R3-28). `keepalive` lets a small write outlive the page that sent it
+ * (a preference saved as the reader closes the tab).
  */
-type SocialApiInit = Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; headers?: Readonly<Record<string, string>>; body?: unknown; raw?: Blob; form?: FormData }>;
+type SocialApiInit = Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; headers?: Readonly<Record<string, string>>; body?: unknown; raw?: Blob; form?: FormData; keepalive?: boolean }>;
 
 export type SocialResponseBody<Body> =
   { safeParse: (value: unknown) => { success: true; data: Body } | { success: false } };
@@ -62,6 +63,7 @@ export async function callSocialApi<Body>(
       ...payload,
       method: init.method,
       cache: "no-store",
+      ...(init.keepalive ? { keepalive: true } : {}),
       credentials: auth.credentials,
       signal: options.signal,
       headers: {
