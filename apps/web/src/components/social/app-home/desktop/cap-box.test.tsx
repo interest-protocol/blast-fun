@@ -84,6 +84,10 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await key("1000001K");
   await key("10000012K");
   assert.equal(box().value, "1000001K");
+  await key("10000000");
+  await key("100000000");
+  assert.equal(box().value, "10000000", "a ninth digit is refused, not rewritten as 100M");
+  await key("1000001K");
   assert.equal(saved.choice.rows.mcMin, "1000001000");
 
   // A stripped keystroke mid-text keeps the caret where it was.

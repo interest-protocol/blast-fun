@@ -59,15 +59,20 @@ export function capText(value: number): string {
 /** Text on its way to a bound while it is typed ("1.", ".5", "2K"): K, M or B only after a digit. */
 const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 
+/** Full-width ASCII from an IME ("１０Ｋ") as plain ASCII; nothing else is rewritten. */
+const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+
 /**
- * A market cap box's text after a keystroke or paste: digits, a dot and K/M/B, with full-width digits
- * read as digits. Null refuses it, so the box and its bound stay: text that cannot become a bound
- * ("1K4", "1..5"), or a longer text the box cannot say exactly, which cutting or rounding would turn
- * into another amount. A longer paste the box can say exactly ("$1,000,000.00") becomes that text ("1M").
+ * A market cap box's text after a change from `before`: digits, a dot and K/M/B, with full-width
+ * characters read as plain ones. Null refuses it, so the box and its bound stay: text that cannot
+ * become a bound ("1K4", "1..5"), a keystroke past `CAP_BOX_CHARS`, or a longer paste the box cannot
+ * say exactly, which cutting or rounding would turn into another amount. A longer paste the box can
+ * say exactly ("$1,000,000.00") becomes that text ("1M").
  */
-export function boxText(raw: string): string | null {
-  const clean = raw.normalize("NFKC").replace(/[^0-9.kmbKMB]/g, "");
+export function boxText(raw: string, before = ""): string | null {
+  const clean = halfWidth(raw).replace(/[^0-9.kmbKMB]/g, "");
   if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
+  if (clean.length - before.length <= 1) return null;
   const value = capNumber(clean);
   if (value === null) return null;
   const text = capText(value);

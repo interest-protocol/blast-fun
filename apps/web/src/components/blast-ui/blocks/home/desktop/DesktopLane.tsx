@@ -158,9 +158,10 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
     onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
       const input = event.target;
-      const text = boxText(input.value);
-      const shown = text ?? typing[box] ?? filter[box] ?? "";
-      if (shown !== input.value) keepCaret(input, input.value.length - shown.length);
+      const before = typing[box] ?? filter[box] ?? "";
+      const text = boxText(input.value, before);
+      const shown = text ?? before;
+      if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
       set({ [box]: text });
@@ -219,12 +220,15 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
 type CapBox = "mcMin" | "mcMax";
 
 /**
- * Puts the caret back where the trader was typing once React has rewritten a box's text (a refused or
- * cleaned keystroke), which would otherwise move it to the end.
+ * Puts the caret back where the trader was typing once React has rewritten a box's text to `shown` (a
+ * refused or cleaned keystroke), which would otherwise move it to the end. Skipped if the box has lost
+ * focus or changed again by then.
  */
-function keepCaret(input: HTMLInputElement, dropped: number): void {
+function keepCaret(input: HTMLInputElement, dropped: number, shown: string): void {
   const at = Math.max(0, (input.selectionStart ?? input.value.length) - dropped);
-  requestAnimationFrame(() => input.setSelectionRange(at, at));
+  requestAnimationFrame(() => {
+    if (input.ownerDocument.activeElement === input && input.value === shown) input.setSelectionRange(at, at);
+  });
 }
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {
