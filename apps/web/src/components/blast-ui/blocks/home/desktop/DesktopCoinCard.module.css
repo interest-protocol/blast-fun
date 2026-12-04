@@ -37,4 +37,5 @@
 .fill[data-p="85"] { --p: 85%; }
 .fill[data-p="90"] { --p: 90%; }
 .fill[data-p="95"] { --p: 95%; }
-/* No full step: a bonding coin is never finished, and a full bar is the claim that it is. */
+/* The full step is only ever reached by a curve that has actually filled (`fillStep`). */
+.fill[data-p="100"] { --p: 100%; }

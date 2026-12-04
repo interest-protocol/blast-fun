@@ -110,16 +110,22 @@ export function cardLabel(coin: DesktopCoin): string {
 }
 
 /**
- * The fill rounded DOWN to one of the 20 steps `DesktopCoinCard.module.css` carries a rule for.
+ * The fill rounded DOWN to one of the 21 steps `DesktopCoinCard.module.css` carries a rule for.
  *
  * Down, not to the nearest: a bar that rounds up overstates, and the figure printed beside it
  * does not. Rounding to the nearest fifth drew a coin at 97.6% as a completely full bar next to
  * the words "97%" — the strongest claim the card can make, "this curve is finished", on a coin
- * with 2% still to raise. Flooring leaves the bar a little short of the figure, which is the
- * safe direction to be wrong in, and 95 is the last step, so a bonding coin never draws full.
+ * with 2% still to raise. Flooring leaves the bar a little short of the figure instead, which is
+ * the safe direction to be wrong in.
+ *
+ * A curve that really has filled is the exception and draws full, matching the 100 its figure
+ * reads (`bondingPercent`). Quantising exists to stop a bar overstating a number still moving;
+ * a complete curve has no such number, and showing it four steps short would understate the one
+ * state a trader most needs to recognise.
  */
 function fillStep(progress: number): string {
-  return String(Math.floor(Math.min(Math.max(progress, 0), 99) / 5) * 5);
+  if (progress >= 100) return "100";
+  return String(Math.floor(Math.max(progress, 0) / 5) * 5);
 }
 
 /**

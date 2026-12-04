@@ -28,10 +28,23 @@ async function cardAt(progress: number) {
   return { drawn, said };
 }
 
-test("the track never claims more than the figure beside it, and never claims the curve is finished", async () => {
-  for (const progress of [0, 12.7, 32, 57, 73.8, 88, 97.6, 99, 99.99]) {
+test("the track never claims more than the figure beside it", async () => {
+  for (const progress of [0, 12.7, 32, 57, 73.8, 88, 97.6, 99, 99.99, 100]) {
     const { drawn, said } = await cardAt(progress);
     assert.ok(drawn <= said, `at ${progress}% the bar drew ${drawn}% beside the words "${said}%"`);
-    assert.ok(drawn < 100, `at ${progress}% the bar drew full, which says the curve is finished`);
   }
+});
+
+test("only a curve that has actually filled reads as finished, and it does", async () => {
+  // A coin whose curve is complete waits in Graduating with progress 100 until it migrates
+  // (`advanceLifecycle` sets 10,000 bps for migration_ready too). It has to be distinguishable
+  // from one still raising, in both directions: nothing short of complete may draw full, and
+  // complete must not be shown four steps short as though it were still going.
+  for (const progress of [97.6, 99, 99.6, 99.99]) {
+    const { drawn, said } = await cardAt(progress);
+    assert.ok(drawn < 100, `at ${progress}% the bar drew full, claiming a raise that is still open`);
+    assert.ok(said < 100, `at ${progress}% the figure read ${said}%, claiming a raise that is still open`);
+  }
+  const complete = await cardAt(100);
+  assert.deepEqual(complete, { drawn: 100, said: 100 }, "a filled curve reads filled, bar and figure together");
 });

@@ -91,8 +91,17 @@ export function ringTier(progress: number): "1" | "2" | "3" | "4" {
   return progress < 25 ? "1" : progress < 70 ? "2" : progress < 90 ? "3" : "4";
 }
 
-/** The fill as people read it: tenths first, then down, never 100 before graduation. */
+/**
+ * The fill as people read it: tenths first, then down.
+ *
+ * 100 means the curve is complete, and only a complete curve may say so. Everything short of it
+ * reads at most 99, because rounding is what makes a number lie here: 99.99% rounds to 100 and
+ * would tell a trader the raise is over while it is still taking money. A curve that really has
+ * filled says 100 and is believed, which is the whole point of refusing it to the others. The
+ * coin may still be waiting to migrate — the lane it sits in says that, this number does not.
+ */
 export function bondingPercent(progress: number): number {
+  if (progress >= 100) return 100;
   return Math.min(99, Math.floor(Math.round(progress * 10) / 10));
 }
 
