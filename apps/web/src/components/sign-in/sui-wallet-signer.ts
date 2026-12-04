@@ -102,7 +102,7 @@ export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignI
 async function silentConnect(kit: SocialKit, wallet: UiWallet) {
   const input = { wallet, silent: true } as Parameters<SocialKit["connectWallet"]>[0];
   return kit.connectWallet(input).catch((error: unknown) => {
-    if (isWalletRejection(error) || /closed/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    if (isWalletRejection(error) || (error instanceof Error && /closed/i.test(`${error.name} ${error.message}`))) throw error;
     return null;
   });
 }

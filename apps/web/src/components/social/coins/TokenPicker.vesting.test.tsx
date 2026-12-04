@@ -218,7 +218,15 @@ test("Ctrl or Command C in the search copies the highlighted coin's full type, a
   assert.equal(await press({ key: "c", metaKey: true }), true);
   assert.equal(await press({ key: "с", code: "KeyC", ctrlKey: true }), true, "a non-Latin layout still copies");
   assert.deepEqual(copied, [UNLISTED.coinType, UNLISTED.coinType, UNLISTED.coinType]);
-  assert.deepEqual(toasts, [["Copied TOKEN address", "neutral"], ["Copied TOKEN address", "neutral"], ["Copied TOKEN address", "neutral"]], "every copy is shown, a repeat too");
+  assert.deepEqual(toasts, [["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined]], "every copy is shown, a repeat too");
+  assert.equal(await press({ key: "j", code: "KeyC", ctrlKey: true }), false, "Dvorak's Ctrl+J is not a copy");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  assert.equal(await press({ key: "c", ctrlKey: true }), true);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } });
+  assert.equal(await press({ key: "c", ctrlKey: true }), true);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  assert.deepEqual(toasts.slice(3), [["Couldn’t copy the address.", "error"], ["Couldn’t copy the address.", "error"]], "a missing or refused clipboard is an error, never a tick");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, "TOK");
     input.dispatchEvent(new window.Event("input", { bubbles: true }));

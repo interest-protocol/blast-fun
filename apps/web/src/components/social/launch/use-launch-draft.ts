@@ -274,7 +274,9 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
         if (launchStore.get().accountId !== owner) return;
         if (answer?.status === "ok") adopt(answer.body, false);
-        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed"), publishCancelled: error instanceof PublicError && error.code === "wallet_rejected" });
+        // A cancel is not an error, so it carries no code: our own sentence from `sendPublishTransaction`.
+        const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
+        launchStore.set({ publishError: cancelled ? error.message : publicErrorMessage(error, "Launching could not finish.", "launch_failed"), publishCancelled: cancelled });
       })
       .finally(() => {
         launching.current = false;

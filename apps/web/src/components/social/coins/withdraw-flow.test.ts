@@ -349,7 +349,7 @@ test("a cancelled signature sends nothing; an aborted execution is reported as f
   const signer: WithdrawSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => Promise.reject(new Error("User rejected")) };
   assert.deepEqual(
     await runWithdraw({ api: { getAccessToken: async () => "t", fetch: cancel.fetch }, client, signer }, request),
-    { status: "failed", message: "Withdrawal cancelled. Nothing was sent. Code: wallet_rejected.", digest: null, cancelled: true },
+    { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true },
   );
   // A wallet that fails to sign is a failure in its own words, never dressed as a cancel.
   const broken = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
@@ -434,7 +434,9 @@ for (const failure of ["changed bytes", "User rejected", "private wallet failure
     const result = await runWithdraw({ api: { getAccessToken: async () => null, fetch }, client: walletClient(async () => { submitted += 1; return { $kind: "Transaction" }; }), signer, onDigest: () => { digests += 1; } }, { ...request, coinType: USDC_COIN_TYPE });
     assert.equal(result.status, "failed");
     if (result.status === "failed") {
-      assert.match(result.message, /Code: (invalid_response|wallet_rejected|sign_failed)\./);
+      // A cancel is calm and carries no code; a failure carries its code.
+      if (failure === "User rejected") assert.equal(result.message, "Withdrawal cancelled. Nothing was sent.");
+      else assert.match(result.message, /Code: (invalid_response|sign_failed)\./);
       assert.doesNotMatch(result.message, /private wallet failure/);
     }
     assert.equal(result.digest, null);

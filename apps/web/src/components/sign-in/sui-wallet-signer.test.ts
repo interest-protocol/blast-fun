@@ -177,6 +177,17 @@ test("a wallet that prompts on a silent connect and is refused is not asked agai
   assert.deepEqual(f.signed, []);
 });
 
+test("a silent connect that ends in any closed wording is not followed by a second prompt", async (t) => {
+  for (const error of [new Error("Connection closed"), Object.assign(new Error("x"), { name: "PromptClosedError" })]) {
+    const f = walletFixture();
+    t.after(f.cleanup);
+    f.refuseSilently(error);
+    await assert.rejects(walletCommitSigner(ADDRESS).signTransaction(bytes));
+    assert.equal(f.connects(), 0, error.message);
+    assert.deepEqual(f.signed, []);
+  }
+});
+
 test("sign-out drops the connection sign-in kept, also after a reload", async (t) => {
   const f = walletFixture();
   t.after(f.cleanup);

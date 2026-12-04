@@ -278,5 +278,5 @@ function preparationFailed(error: unknown): WithdrawResult {
 }
 
 const BALANCE_CHANGED = diagnosticMessage("Your balance changed. Check the amount. Nothing was sent.", { code: "insufficient_balance" });
-const CANCELLED = diagnosticMessage("Withdrawal cancelled. Nothing was sent.", { code: "wallet_rejected" });
+const CANCELLED = "Withdrawal cancelled. Nothing was sent.";
 const FAILED_ON_SUI = diagnosticMessage("The withdrawal failed on Sui. Your coins did not move.", { code: "execution_failed" });

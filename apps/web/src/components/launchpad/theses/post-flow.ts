@@ -53,7 +53,7 @@ export async function postThesis({
       credential = { kind: "wallet", address, signPersonalMessage: signer.signPersonalMessage };
     }
   } catch (error) {
-    if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, "wallet_rejected", "cancelled");
+    if (isWalletRejection(error)) return problem(`Signing in was cancelled. ${NOTHING}`, undefined, "cancelled");
     const reason = publicErrorMessage(error, "The sign-in could not start. Try again.", "authentication_unavailable");
     return problem(`${reason} ${NOTHING}`);
   }

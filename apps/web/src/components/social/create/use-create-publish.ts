@@ -121,8 +121,9 @@ async function runPublishing(
 
 /** A publish that stopped. A no in the wallet (`sendPublishTransaction`'s code) pauses it calmly; anything else is a failure. */
 function pausePublishing(error: unknown, toast: ReturnType<typeof useToast>) {
-  const message = publicErrorMessage(error, "Publishing could not finish.", "publish_failed");
   const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
+  // A cancel is not an error, so it carries no code: our own sentence from `sendPublishTransaction`.
+  const message = cancelled ? error.message : publicErrorMessage(error, "Publishing could not finish.", "publish_failed");
   createStore.set({ publishError: message, publishCancelled: cancelled });
   // The open sheet shows the error and says once that progress is saved; with it closed, the toast says both.
   if (!createStore.get().reviewOpen) toast("Publishing paused. Your progress is saved.", { sub: message, tone: cancelled ? "neutral" : "error" });

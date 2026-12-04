@@ -622,13 +622,14 @@ function useCopyHighlightedType() {
     const coin = highlighted.current;
     const input = event.currentTarget;
     // `code` too, so a non-Latin layout (Ctrl+С on a Russian keyboard) still copies.
-    const copyKeys = (event.key.toLowerCase() === "c" || event.code === "KeyC") && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    const letter = event.key.toLowerCase();
+    const copyKeys = (letter === "c" || (!/^[a-z]$/.test(letter) && event.code === "KeyC")) && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     const selected = input.selectionStart !== input.selectionEnd || (window.getSelection?.()?.toString() ?? "") !== "";
     if (!coin || !copyKeys || selected) return;
     event.preventDefault();
-    const failed = () => toast("Couldn’t copy the address.");
+    const failed = () => toast("Couldn’t copy the address.", { tone: "error" });
     try {
-      navigator.clipboard.writeText(coin.coinType).then(() => toast(`Copied ${coin.symbol} address`, { tone: "neutral" }), failed);
+      navigator.clipboard.writeText(coin.coinType).then(() => toast(`Copied ${coin.symbol} address`), failed);
     } catch {
       failed();
     }

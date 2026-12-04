@@ -100,7 +100,7 @@ export async function runWalletLink(
       connected = await adapter.connect(choice.name);
     } catch (error) {
       if (error instanceof WalletNotInstalledError) return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.notInstalled(choice.name), { code: "request_failed" }) };
-      return isWalletRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
+      return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge(api, connected.address);
     if (challenge.status !== "ok") return refusal(challenge);
@@ -108,7 +108,7 @@ export async function runWalletLink(
     try {
       signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     } catch (error) {
-      return isWalletRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
+      return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
     const linked = await linkWallet(api, challenge.body, signature, choice.kind);
     if (linked.status !== "ok") return refusal(linked);

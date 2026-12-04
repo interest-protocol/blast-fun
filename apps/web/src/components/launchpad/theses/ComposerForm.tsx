@@ -190,11 +190,19 @@ export function ComposerForm({
   );
 }
 
-/** A failed post is an alert with its code on its own line; waiting and calm outcomes are a status. */
+/**
+ * Waiting and calm outcomes are a status that stays mounted, so "Waiting…" after a retry is announced; a failed
+ * post is an alert beside it with its code on its own line, and takes the status line's place while it shows.
+ */
 function ComposerStatus({ pending, result }: Readonly<{ pending: SignerKind | null; result: ComposerResult | null }>) {
-  if (pending === null && result?.tone === "problem") {
-    return <p className={styles.status} key="problem" role="alert" data-tone="problem"><DiagnosticText message={result.message} /></p>;
-  }
+  const problem = pending === null && result?.tone === "problem" ? result.message : null;
   const waiting = pending === "privy" ? "Waiting for Privy and Blast…" : pending === "wallet" ? "Waiting for the wallet and Blast…" : null;
-  return <p className={styles.status} key="status" role="status" data-tone={pending === null ? result?.tone : undefined}>{waiting ?? result?.message}</p>;
+  return (
+    <>
+      <p className={problem === null ? styles.status : "sr-only"} role="status" data-tone={pending === null && problem === null ? result?.tone : undefined}>
+        {waiting ?? (problem === null ? result?.message : null)}
+      </p>
+      {problem === null ? null : <p className={styles.status} role="alert" data-tone="problem"><DiagnosticText message={problem} /></p>}
+    </>
+  );
 }

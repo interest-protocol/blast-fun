@@ -18,11 +18,14 @@ export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: st
 
 // Whole words only, so "cancellation" or "rejecting" in a transport error is not a no. "Closed" counts only for a
 // popup, window, modal, dialog or user: a closed connection or socket is a failure.
-const REJECTION_WORDS = /\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed\b|\bclosed\b[^.]{0,20}\b(?:popup|window|modal|dialog|user)\b/i;
+const REJECTION_WORDS = /\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\buser\b[^.]{0,20}\b(?:reject|cancel|declin|dismiss)\w*|\b(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed\b|\bclosed\b[^.]{0,20}\b(?:popup|window|modal|dialog|user)\b/i;
 
 // An error's name alone is evidence only when it names the user's no or a closed popup (`UserRejectedRequestError`,
 // `PopupClosedError`), never a request a provider cancelled itself (`RequestCancelledError` on a timeout).
 const REFUSAL_NAME = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed|closed)\b|\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed|closed)\b[^.]{0,20}\bby user\b|\b(?:popup|window|modal|dialog)\b[^.]{0,20}\bclosed\b/i;
+
+// A timeout is never the trader's no, whatever else the provider says ("signing window closed" on a timeout).
+const TIMEOUT = /\btime(?:d)?\s?out\b/i;
 
 /** Splits camel and snake case (`UserRejectedRequestError`, `popup_closed`) into words for the matcher. */
 function words(text: string): string {
@@ -76,6 +79,8 @@ export function isWalletRejection(error: unknown): boolean {
   const object = typeof error === "object" && error !== null;
   const message = object ? readText(() => (error as { message?: unknown }).message) : readText(() => String(error));
   const name = object ? readText(() => (error as { name?: unknown }).name) : "";
+  const code = object ? readText(() => { const value = (error as { code?: unknown }).code; return typeof value === "number" ? String(value) : value; }) : "";
+  if (TIMEOUT.test(words(`${code} ${name} ${message}`))) return false;
   return REJECTION_WORDS.test(words(message)) || REFUSAL_NAME.test(words(name));
 }
 

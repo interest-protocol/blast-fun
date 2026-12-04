@@ -86,7 +86,7 @@ test("a draft with problems asks nothing of any signer; signer failures and refu
   const declined = await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "wallet", signers: source(async () => {
     throw new Error("User rejected the request");
   }), publish });
-  assert.deepEqual(declined.result, { tone: "cancelled", message: "Signing in was cancelled. Nothing was posted. Code: wallet_rejected." }, "a no in the wallet reads calm, not as a problem");
+  assert.deepEqual(declined.result, { tone: "cancelled", message: "Signing in was cancelled. Nothing was posted." }, "a no in the wallet reads calm, not as a problem");
   const cases: Array<[SignerSource, string, RegExp]> = [
     [source(async () => {
       throw new Error("No Sui wallet was found. Install Slush or another Sui wallet.");

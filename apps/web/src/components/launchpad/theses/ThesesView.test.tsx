@@ -122,4 +122,10 @@ test("a creator update needs no stance; problems, progress and the result are an
   assert.match(text(posting), /Waiting for the wallet and Blast…/);
   const done = form({ result: { tone: "ok", message: "Posted as a community thesis." } });
   assert.match(done, /role="status"[^>]*>Posted as a community thesis\./);
+  const failed = form({ result: { tone: "problem", message: "The wallet couldn’t sign the proof, so nothing was posted. Try again. Code: sign_failed." } });
+  assert.match(failed, /role="alert"[^>]*data-tone="problem"[^>]*>.*couldn’t sign the proof.*sign_failed/s, "a failure is an alert with its code");
+  assert.match(failed, /role="status"/, "the status region stays mounted for the next announcement");
+  const declined = form({ result: { tone: "cancelled", message: "Signing in was cancelled. Nothing was posted." } });
+  assert.match(declined, /role="status"[^>]*data-tone="cancelled"[^>]*>Signing in was cancelled/);
+  assert.doesNotMatch(declined, /role="alert"/, "a cancel is calm");
 });

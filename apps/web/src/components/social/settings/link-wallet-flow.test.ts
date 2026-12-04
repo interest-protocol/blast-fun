@@ -105,7 +105,7 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
   const closed = adapter({ connect: async () => Promise.reject(new Error("User rejected the request.")) });
   assert.deepEqual(await linkWallet({ choice: SLUSH, adapter: closed.value, getAccessToken: token, fetch: ok.fetch }), {
     status: "cancelled",
-    message: `${LINK_MESSAGES.cancelled} Code: wallet_rejected.`,
+    message: LINK_MESSAGES.cancelled,
   });
   const declined = adapter({ sign: async () => Promise.reject(Object.assign(new Error("nope"), { code: 4001 })) });
   assert.equal((await linkWallet({ choice: SLUSH, adapter: declined.value, getAccessToken: token, fetch: server({ status: 201, body: CHALLENGE }).fetch })).status, "cancelled");
