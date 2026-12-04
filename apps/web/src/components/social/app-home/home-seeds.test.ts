@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
+import { hydrate, InfiniteQueryObserver, QueryClient, QueryObserver, type DehydratedState, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
@@ -72,15 +72,23 @@ test("Posts is seeded as the feed's first page; nothing read seeds nothing", () 
   assert.equal(homeSeedState({ trending: null, posts: null }, AT), null);
 });
 
-/** A browser cache whose re-reads are recorded instead of sent. */
-function browser(): { client: QueryClient; rereads: unknown[] } {
+/** A browser cache; `reads` counts every list read its screens send. */
+function browser(): { client: QueryClient; reads: unknown[] } {
   const client = new QueryClient();
-  const rereads: unknown[] = [];
-  client.refetchQueries = (async (filters) => {
-    rereads.push(filters?.queryKey);
-  }) as QueryClient["refetchQueries"];
-  return { client, rereads };
+  const reads: unknown[] = [];
+  client.setDefaultOptions({ queries: { queryFn: async ({ queryKey }) => { reads.push(queryKey); return null; } } });
+  return { client, reads };
 }
+
+/** A list on screen, read the way Home reads it (`staleTime: "static"`). */
+function onScreen(client: QueryClient, queryKey: QueryKey, infinite = false): () => void {
+  const observer = infinite
+    ? new InfiniteQueryObserver(client, { queryKey, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined })
+    : new QueryObserver(client, { queryKey, staleTime: "static" });
+  return observer.subscribe(() => undefined);
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const POSTS_KEY = feedQuery(HOME_FEED_ENDPOINT, null).queryKey;
 
@@ -88,12 +96,13 @@ function posts(id: string): SocialFeedPage {
   return { items: [{ id }], next_cursor: null } as unknown as SocialFeedPage;
 }
 
-test("a return to Home brings older Trending rows up to the newer server read, never back", () => {
+test("a return to Home brings older Trending rows up to the newer server read, never back", async () => {
   const query = trendingSeedQuery("24h", "volume");
   const key = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
-  const { client, rereads } = browser();
+  const { client, reads } = browser();
   const row = () => client.getQueryData<HomeCoinsPage>(key)?.coins[0]?.coin_type;
   fillSeeds(client, seedState({ trending: { query, page: page([coin(1)]) }, posts: null }, AT), "render");
+  onScreen(client, key);
   assert.equal(row(), "0x1::c::C");
   // The cache holds the list, so the newer seed waits for mount, then lands through setQueryData.
   const newer = seedState({ trending: { query, page: page([coin(2)]) }, posts: null }, AT + 60_000);
@@ -104,33 +113,46 @@ test("a return to Home brings older Trending rows up to the newer server read, n
   assert.equal(client.getQueryState(key)?.dataUpdatedAt, AT + 60_000);
   // A replayed older page keeps the newer rows and reads nothing: they postdate it.
   followSeeds(client, seedState({ trending: { query, page: page([coin(3)]) }, posts: null }, AT), AT, AT + 120_000);
+  await settled();
   assert.equal(row(), "0x2::c::C");
-  assert.deepEqual(rereads, []);
+  assert.deepEqual(reads, []);
 });
 
-test("a return to Home keeps a reader's loaded Posts pages and place", () => {
-  const { client, rereads } = browser();
+test("a return to Home keeps a reader's loaded Posts pages and place", async () => {
+  const { client, reads } = browser();
   const reading = { pages: [{ page: posts("a"), answered: 0 }, { page: posts("b"), answered: 0 }, { page: posts("c"), answered: 0 }], pageParams: [null, "b", "c"] };
   client.setQueryData(POSTS_KEY, reading, { updatedAt: AT });
+  onScreen(client, POSTS_KEY, true);
   const seed = seedState({ trending: null, posts: posts("new") }, AT + 60_000);
   fillSeeds(client, seed, "render");
   followSeeds(client, seed, AT + 60_000, AT + 61_000);
   assert.equal(client.getQueryData(POSTS_KEY), reading);
   // Replayed later, the reader's own pages are still theirs: not replaced, not read again.
   followSeeds(client, seed, AT + 60_000, AT + 60_000 + SEED_REPLAY_MS + 1);
+  await settled();
   assert.equal(client.getQueryData(POSTS_KEY), reading);
-  assert.deepEqual(rereads, []);
+  assert.deepEqual(reads, []);
 });
 
-test("a replayed page reads its lists again once; a page just served does not", () => {
-  const { client, rereads } = browser();
-  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: posts("a") }, AT);
+test("a replayed page reads the lists on screen again once and drops the rest; a page just served does neither", async () => {
+  const { client, reads } = browser();
+  const query = trendingSeedQuery("24h", "volume");
+  const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+  const desktopKey = discoverQuery(trendingQuery("24h", "volume", shownRows("trending", 0)), true).queryKey;
+  const seed = seedState({ trending: { query, page: page([coin(1)]) }, posts: posts("a") }, AT);
   fillSeeds(client, seed, "render");
+  // A phone on Trending: its ten rows and Posts are on screen; the desktop's twelve are not.
+  onScreen(client, phoneKey);
+  onScreen(client, POSTS_KEY, true);
   followSeeds(client, seed, AT, AT + 5_000);
-  assert.deepEqual(rereads, []);
+  await settled();
+  assert.deepEqual(reads, []);
+  assert.notEqual(client.getQueryData(desktopKey), undefined);
+
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
-  assert.equal(rereads.length, 3, "the phone's and the desktop's Trending pages and Posts");
-  assert.ok(rereads.some((key) => JSON.stringify(key) === JSON.stringify(POSTS_KEY)));
+  await settled();
+  assert.deepEqual(reads.map((key) => JSON.stringify(key)).sort(), [phoneKey, POSTS_KEY].map((key) => JSON.stringify(key)).sort());
+  assert.equal(client.getQueryData(desktopKey), undefined, "the desktop's old rows are gone, so its next mount reads them");
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {

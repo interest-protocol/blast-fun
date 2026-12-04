@@ -19,11 +19,16 @@ export const SEED_BUDGET_MS = 1_000;
 /**
  * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
  * just served. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts
- * within a few seconds of its read.
+ * within a few seconds of its read. Page age and "older than the seed" compare the server's clock with
+ * the browser's, so a device clock off by more than this is a known limit: ahead, every page counts
+ * as replayed and is read once more; behind, a replay is not noticed and a seed can lay older rows
+ * over the browser's own read, until the list's next live refresh.
  */
 export const SEED_REPLAY_MS = 60_000;
 
 const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
+
+type SeedEntry = DehydratedState["queries"][number];
 
 /**
  * Puts the seeds into the cache for lists it does not hold yet, so they paint in the first render on
@@ -44,7 +49,8 @@ export function fillSeeds(client: QueryClient, state: DehydratedState, during: "
  *   keeps a figure the newer read lacks;
  * - Posts is never replaced, so a reader's loaded pages and place stay;
  * - on a replayed page, a list whose rows are the page's own (or older, for Trending) is read again
- *   once, so Back never leaves old rows on screen as current.
+ *   once if it is on screen, and dropped if not, so its next mount reads it: Back never leaves old
+ *   rows on screen as current.
  */
 export function followSeeds(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
   fillSeeds(client, state, "effect");
@@ -58,8 +64,18 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
     }
     const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
     const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    if (replayed && pageRows) void client.refetchQueries({ queryKey: seed.queryKey, exact: true, type: "active" });
+    if (replayed && pageRows) reread(client, seed);
   }
+}
+
+/**
+ * One read of a seeded list with its own options. Not `refetchQueries`: it skips a query whose
+ * observer has `staleTime: "static"`, which both seeded lists use.
+ */
+function reread(client: QueryClient, seed: SeedEntry): void {
+  const query = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
+  if (query?.isActive()) void query.fetch().catch(() => undefined);
+  else client.removeQueries({ queryKey: seed.queryKey, exact: true });
 }
 
 /**
