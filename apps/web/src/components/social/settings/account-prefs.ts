@@ -147,6 +147,15 @@ export function queueAccountShellPref<Name extends ShellPrefName>(
   timer = setTimeout(() => void flushAccountShellPrefs(), SHELL_SAVE_DELAY_MS);
 }
 
+/**
+ * Which set of waiting changes is the current one. A save that is already on its
+ * way to the route cannot be taken out of the queue it waits in, so it carries
+ * this instead and checks it before sending: a batch from a set that has since
+ * been forgotten is no longer anybody's choice, and sending it would write a
+ * value the reader has already changed.
+ */
+let generation = 0;
+
 /** Forgets what is waiting (another account signed in): the device keeps its own values. */
 export function dropQueuedShellPrefs(): void {
   clearTimeout(timer);
@@ -155,6 +164,7 @@ export function dropQueuedShellPrefs(): void {
   queuedNames = new Set();
   sender = null;
   waiting = 0;
+  generation += 1;
 }
 
 /**
@@ -178,7 +188,11 @@ export function flushAccountShellPrefs(leaving = false): Promise<string | null> 
   queuedNames = new Set();
   waiting = 0;
   if (names.length === 0 || !source) return Promise.resolve(null);
+  const batch = generation;
   return ordered(async () => {
+    // Superseded while this waited its turn: the reader has changed their mind, or
+    // another account signed in. The device keeps what it applied either way.
+    if (generation !== batch) return null;
     // Read again at the moment of sending, not when the change was made: the first
     // settings answer may have arrived while this change waited its turn, and said
     // the server does not keep the look yet. The device has already applied and kept

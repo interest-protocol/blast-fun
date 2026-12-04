@@ -219,3 +219,35 @@ test("0175: a server that keeps no amounts is sent none, and takes them once it 
   assert.equal(await saveAccountTradePresets(token, presets, open.fetch), null);
   assert.deepEqual(open.sent[0]?.body, { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } });
 });
+
+test("0175: a save already waiting its turn is not sent once a newer choice has replaced it", async () => {
+  dropQueuedShellPrefs();
+  noteSettingsKept(ANSWER);
+  // A save that does not answer until it is told to, so the next one has to wait.
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const slow = (async () => {
+    await held;
+    return new Response(JSON.stringify(ANSWER), { status: 200 });
+  }) as unknown as typeof globalThis.fetch;
+  const shell = net();
+
+  const amounts = saveAccountTradePresets(token, { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] }, slow);
+  // The reader folds the rail. This save is handed to the queue, where it waits.
+  queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, shell.fetch);
+  const look = flushAccountShellPrefs();
+  // The first settings answer lands: this server does not keep the look yet.
+  noteSettingsKept(BEFORE_0175);
+  // The reader changes their mind while it does not. The newer choice is kept on the
+  // device and queued nowhere, so the waiting save is no longer anybody's choice.
+  queueAccountShellPref(ACCOUNT, token, "railMini", false, quiet, shell.fetch);
+  // The server keeps the look again before the queue reaches the waiting save.
+  noteSettingsKept(ANSWER);
+
+  release();
+  assert.equal(await amounts, null);
+  assert.equal(await look, null);
+  assert.equal(shell.sent.length, 0, "the superseded save is not sent");
+});
