@@ -54,14 +54,19 @@ export type PhoneQuickBuy = Readonly<{
   coin: PayCoin;
   /** False when the wallet holds less than the amount. */
   enough: boolean;
+  /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
+  held?: string | null;
 }>;
 
-/** The bolt's spoken name, the board's words for each state. */
+/**
+ * The bolt's spoken name, the board's words for each state. A bolt that cannot buy says what the
+ * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
+ */
 export function quickBuyLabel(setting: PhoneQuickBuy, name: string): string {
   const amount = `${setting.amount} ${setting.coin}`;
-  return setting.enough
-    ? `Quick buy ${amount} of ${name}`
-    : `Not enough ${setting.coin} to quick buy ${amount} of ${name}. Change amount`;
+  if (setting.enough) return `Quick buy ${amount} of ${name}`;
+  const have = setting.held ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}.` : `Not enough ${setting.coin} to quick buy ${amount} of ${name}.`;
+  return `${have} Change amount`;
 }
 
 /** "up 1.8%", "down 6.0%", "flat": the change as the row's label speaks it. */

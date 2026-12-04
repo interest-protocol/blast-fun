@@ -132,7 +132,7 @@ function QuickBuySheet({ home, portfolio: state }: Readonly<{ home: HomeControll
     setDraft(home.quick.amount);
     setOpen(true);
   });
-  const view = quickBuySheetView(draft, pay, state.status === "ready" ? state.summary.wallet ?? null : null, atoms);
+  const view = quickBuySheetView(draft, pay, state.status === "ready" ? state.summary.wallet ?? null : null, atoms, QUICK_PRESETS.phone[pay]);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");

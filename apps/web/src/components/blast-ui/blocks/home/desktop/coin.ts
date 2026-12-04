@@ -51,6 +51,8 @@ export type QuickBuySetting = Readonly<{
   coin: PayCoin;
   /** False when the wallet holds less than the amount. */
   enough: boolean;
+  /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
+  held?: string | null;
 }>;
 
 /** A trade that just landed on a coin, shown once as a bubble when `id` changes. */
@@ -62,11 +64,17 @@ export type TradePop = Readonly<{
   huge?: boolean;
 }>;
 
-/** The bolt's spoken name, as the board words it for each state. */
+/**
+ * The bolt's spoken name, as the board words it for each state. A bolt that cannot buy says what the
+ * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
+ */
 export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
   if (!setting.amount) return "Quick buy: set an amount first";
   const amount = `${setting.amount} ${setting.coin}`;
-  return setting.enough ? `Quick buy ${amount} of ${name}` : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
+  if (setting.enough) return `Quick buy ${amount} of ${name}`;
+  return setting.held
+    ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}`
+    : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
 }
 
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */

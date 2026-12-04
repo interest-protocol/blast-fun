@@ -62,9 +62,11 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.equal(rowBuy(coin(), QUICK, NOW, false, null), null);
   const unknown = rowBuy(coin(), QUICK, NOW, true, null);
   assert.equal(unknown?.route, "curve");
-  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true });
-  assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" })?.pill.enough, false, "1 SUI held, 2 wanted");
+  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null }, "no balance read yet, so nothing to say about one");
+  const short = rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
+  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00" }, "1 SUI held, 2 wanted");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
+  assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
   assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null), null, "a quote we cannot pay has no ⚡");
 });
 
@@ -97,4 +99,13 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   assert.deepEqual(quickBuySheetView("25", "usdc", wallet, atoms).receipt, { each: "$25.00", left: "77" });
   const unknown = quickBuySheetView("10", "sui", null, null);
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
+});
+
+test("quick buy sheet: a preset the wallet cannot cover is switched off, and only then", () => {
+  const wallet = { sui: { units: 5, usd: 18 }, usdc: { units: 0.09, usd: 0.09 } };
+  const atoms = { sui: "5000000000", usdc: "90000" };
+  const presets = ["1", "5", "10", "50"];
+  assert.deepEqual(quickBuySheetView("1", "sui", wallet, atoms, presets).over, ["10", "50"], "5 SUI held covers 1 and 5");
+  assert.deepEqual(quickBuySheetView("1", "usdc", wallet, atoms, presets).over, presets, "9 cents covers nothing");
+  assert.deepEqual(quickBuySheetView("1", "sui", wallet, null, presets).over, [], "no balance read yet switches nothing off");
 });

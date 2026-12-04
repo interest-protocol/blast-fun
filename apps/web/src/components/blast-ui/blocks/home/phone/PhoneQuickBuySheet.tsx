@@ -25,6 +25,8 @@ export type PhoneQuickBuySheetProps = Readonly<{
   onAmount: (typed: string) => void;
   /** One-tap amounts in `coin`. */
   presets: readonly string[];
+  /** Presets the wallet cannot cover: shown in place, not pickable. */
+  over: readonly string[];
   /** The field's amount is more than the wallet holds. */
   low: boolean;
   note: QuickBuyNote | null;
@@ -44,7 +46,7 @@ function CoinMark({ coin, size }: Readonly<{ coin: PayCoin; size: 14 | 18 | 20 }
  * with its presets, what one buy costs and how many the wallet covers, and Done. It only sets the
  * amount; a buy stays one tap. Every change applies as it is made.
  */
-export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, low, note, receipt }: PhoneQuickBuySheetProps) {
+export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, over, low, note, receipt }: PhoneQuickBuySheetProps) {
   const payLabel = useId();
   const field = useId();
   const noteId = useId();
@@ -97,7 +99,12 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             className={styles.presets}
             num
             onPick={onAmount}
-            options={presets.map((preset) => ({ value: preset, label: <>{preset}<CoinMark coin={coin} size={14} /></>, "aria-label": `${preset} ${coin}` }))}
+            options={presets.map((preset) => ({
+              value: preset,
+              label: <>{preset}<CoinMark coin={coin} size={14} /></>,
+              "aria-label": over.includes(preset) ? `${preset} ${coin}, more than you have` : `${preset} ${coin}`,
+              off: over.includes(preset),
+            }))}
             value={presets.find((preset) => Number(amount) === Number(preset))}
           />
           <p className={`qb-msg ${styles.note}`} data-low={note?.low ? "" : undefined} id={noteId} role="status">

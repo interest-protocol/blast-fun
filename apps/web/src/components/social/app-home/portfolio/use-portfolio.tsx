@@ -9,6 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
+import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { PortfolioSellPct, PortfolioSellView } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
@@ -380,11 +381,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean }> {
   const name = coin.name ?? coin.symbol;
   if (!buy) return { label: `Buy ${name}`, disabled: false };
-  const spend = `${buy.pill.amount} ${buy.pill.coin}`;
-  const pill = { amount: buy.pill.amount, coin: buy.pill.coin };
-  return buy.pill.enough
-    ? { ...pill, label: `Quick buy ${spend} of ${name}`, disabled: false }
-    : { ...pill, label: `Not enough ${buy.pill.coin} to quick buy ${spend} of ${name}`, disabled: true };
+  // One wording for every bolt on Home, so a short one says what the wallet holds here too.
+  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough };
 }
 
 /**
