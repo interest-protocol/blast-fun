@@ -10,7 +10,7 @@ import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/ho
 
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { Trail } from "./app-home-live.ts";
-import { changeText, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
+import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 
 export type HomeCoinView = Readonly<{
   key: string;
@@ -92,13 +92,6 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     ...(tick === undefined ? {} : { tick }),
   };
 }
-
-/** The lane rows' chips that a Home read or live figure can answer; the rest have no backend yet. */
-export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = {
-  new: ["win", "mcMin", "mcMax", "hold"],
-  graduating: ["prog", "mcMin", "mcMax", "hold"],
-  graduated: ["mcMin", "mcMax", "hold", "last"],
-};
 
 /** The lane's Filters sheet groups this Home can apply honestly, in the board's order. */
 export function phoneFilterGroups(column: AppHomeColumn) {

@@ -11,7 +11,6 @@ import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat,
   statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, type LiveStat,
 } from "./app-home-live.ts";
-import { filterColumn, NO_FILTERS } from "./app-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 const ID = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -96,7 +95,6 @@ test("lane board: the lane's newer trade time reaches a read row, even under str
   const board = laneBoard({ new: [], graduating: [read], graduated: [] }, { graduating: view([lane]) }, "1h");
   assert.equal(board.graduating[0]!.last_trade_ms, NOW - 60_000);
   assert.equal(board.graduating[0]!.price_as_of_ms, NOW, "the price stays the read's");
-  assert.deepEqual(filterColumn(board.graduating, "graduating", { ...NO_FILTERS, within: "1h" }, NOW).map((row) => row.symbol), ["C1"]);
 });
 
 test("lane board: a read row takes the lane's newer unstreamed numbers, never older ones", () => {

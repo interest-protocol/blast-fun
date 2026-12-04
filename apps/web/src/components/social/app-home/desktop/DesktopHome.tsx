@@ -66,7 +66,7 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
-/** The tabs with Filters and Show more: every list but Posts. */
+/** Show more presses per list tab, none at first. */
 const NO_PRESSES: Readonly<Record<FilterTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{

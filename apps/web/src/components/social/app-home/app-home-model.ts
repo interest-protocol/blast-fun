@@ -26,17 +26,6 @@ export type QuickPay = "sui" | "usdc";
 export const APP_HOME_TABS = ["launches", "trending", "following", "posts"] as const;
 export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 
-/** Each column's own filters; every field is a floor or a span, `0` or `"any"` meaning no filter. */
-export type ColumnFilters = Readonly<{
-  /** New: launched within. Graduated: last trade within. */
-  within: "any" | "5m" | "1h" | "6h" | "24h";
-  minMarketCap: number;
-  minVolume: number;
-  minHolders: number;
-  /** Graduating only: progress floor in percent. */
-  minProgress: number;
-  knownDeployer: boolean;
-}>;
 
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
 export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
@@ -71,7 +60,6 @@ export type AppHomePrefs = Readonly<{
   tab: AppHomeTab;
   /** The lane Launches shows: the phone's one lane at a time, and the desktop grid's. */
   lane: AppHomeColumn;
-  filters: Readonly<Record<AppHomeColumn, ColumnFilters>>;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Known dev. */
   phone: PhoneChoices;
   /** Trending's sort (`TRENDING_SORT`), on both boards. */
@@ -86,8 +74,6 @@ export type LaneChoice = Readonly<{ rows: Readonly<Record<string, string>>; know
 export type PhoneChoices = Readonly<Record<AppHomeColumn, LaneChoice>>;
 export const NO_CHOICE: LaneChoice = Object.freeze({ rows: Object.freeze({}), known: false });
 const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_CHOICE, graduated: NO_CHOICE });
-
-export const NO_FILTERS: ColumnFilters = Object.freeze({ within: "any", minMarketCap: 0, minVolume: 0, minHolders: 0, minProgress: 0, knownDeployer: false });
 
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "1", usdc: "5" });
 
@@ -111,66 +97,57 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   slippageBps: 100,
   tab: "launches",
   lane: "new",
-  filters: Object.freeze({ new: NO_FILTERS, graduating: NO_FILTERS, graduated: NO_FILTERS }),
   phone: NO_CHOICES,
   sort: "trending",
   trendingWindow: "1h",
   tabFilters: NO_TAB_FILTERS,
 });
 
-export const WITHIN_CHOICES = ["any", "5m", "1h", "6h", "24h"] as const;
-export const MARKET_CAP_CHOICES = [0, 10_000, 50_000, 100_000, 1_000_000] as const;
-export const VOLUME_CHOICES = [0, 1_000, 10_000, 100_000] as const;
-export const HOLDER_CHOICES = [0, 10, 50, 100, 500] as const;
-export const PROGRESS_CHOICES = [0, 60, 80, 90] as const;
-
 /** Each lane's one-word title. */
 export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Graduating", graduated: "Graduated" });
 
-/** Which filters a column offers (the plan's per-column list, minus the holder-health ones the read does not carry yet). */
-export const COLUMN_FILTER_FIELDS: Readonly<Record<AppHomeColumn, readonly (keyof ColumnFilters)[]>> = Object.freeze({
-  new: ["within", "minMarketCap", "minHolders", "knownDeployer"],
-  graduating: ["minProgress", "minMarketCap", "minVolume", "minHolders"],
-  graduated: ["minMarketCap", "minVolume", "minHolders", "within"],
+/**
+ * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
+ * lane popover writes the same keys. Dev share, an hour's volume and top-10 share are left out until
+ * the Home read carries them. Known dev is New's only.
+ */
+export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = Object.freeze({
+  new: ["win", "mcMin", "mcMax", "hold"],
+  graduating: ["prog", "mcMin", "mcMax", "hold"],
+  graduated: ["mcMin", "mcMax", "hold", "last"],
 });
-
-const WITHIN_MS: Readonly<Record<ColumnFilters["within"], number>> = { any: Infinity, "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
+const KNOWN_DEV_LANE: AppHomeColumn = "new";
 const AMOUNT = /^(?=.*[1-9])\d{1,9}(\.\d{1,6})?$/;
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
   return choices.includes(value as T) ? value as T : fallback;
 }
 
-function filtersOf(value: unknown): ColumnFilters {
-  if (typeof value !== "object" || value === null) return NO_FILTERS;
+/** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
+const SORT = /^[a-z0-9]{1,12}$/i;
+/**
+ * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
+ * `"1000000000"`). Any is the chip left out.
+ */
+const CHIP_VALUE = /^\d{1,21}$/;
+
+/**
+ * A lane's choice as stored: only chips the lane offers (`PHONE_FILTER_KEYS`) with a number set, and
+ * Known dev only on New. Anything else is dropped on read and on write, because a chip the sheet
+ * cannot show would filter with no way to clear it, and a chip put back to Any would keep the cookie.
+ */
+function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
+  if (typeof value !== "object" || value === null) return NO_CHOICE;
   const raw = value as Record<string, unknown>;
-  return {
-    within: pick(raw.within, WITHIN_CHOICES, "any"),
-    minMarketCap: pick(raw.minMarketCap, MARKET_CAP_CHOICES, 0),
-    minVolume: pick(raw.minVolume, VOLUME_CHOICES, 0),
-    minHolders: pick(raw.minHolders, HOLDER_CHOICES, 0),
-    minProgress: pick(raw.minProgress, PROGRESS_CHOICES, 0),
-    knownDeployer: raw.knownDeployer === true,
-  };
+  const rows = typeof raw.rows === "object" && raw.rows !== null ? raw.rows as Record<string, unknown> : {};
+  const kept = PHONE_FILTER_KEYS[column].flatMap((key) => typeof rows[key] === "string" && CHIP_VALUE.test(rows[key]) ? [[key, rows[key]]] : []);
+  const known = column === KNOWN_DEV_LANE && raw.known === true;
+  return kept.length === 0 && !known ? NO_CHOICE : { rows: Object.fromEntries(kept), known };
 }
 
-/** Chip keys and Trending's sort are short words (`"mcMin"`, `"gainers"`); anything else is dropped. */
-const CHIP = /^[a-z0-9]{1,12}$/i;
-/**
- * A lane chip's value: Any, or a number (`"5"`, `"25000"`). Anything else is dropped, because a value
- * that is not a number fails every row's comparison and would empty the lane.
- */
-const CHIP_VALUE = /^(any|\d{1,12}(\.\d{1,6})?)$/;
-
 function choicesOf(value: unknown): PhoneChoices {
-  if (typeof value !== "object" || value === null) return NO_CHOICES;
-  const raw = value as Record<string, unknown>;
-  return Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
-    const lane = (typeof raw[column] === "object" && raw[column] !== null ? raw[column] : {}) as Record<string, unknown>;
-    const rows = typeof lane.rows === "object" && lane.rows !== null ? lane.rows as Record<string, unknown> : {};
-    const kept = Object.entries(rows).filter((entry): entry is [string, string] => CHIP.test(entry[0]) && typeof entry[1] === "string" && CHIP_VALUE.test(entry[1]));
-    return [column, { rows: Object.fromEntries(kept), known: lane.known === true }];
-  })) as Record<AppHomeColumn, LaneChoice>;
+  const raw = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  return Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, storedLaneChoice(column, raw[column])])) as Record<AppHomeColumn, LaneChoice>;
 }
 
 /**
@@ -178,7 +155,7 @@ function choicesOf(value: unknown): PhoneChoices {
  * read this one grammar, so every end that filters during the visit comes back on the next; its
  * length bound keeps typed text from outgrowing the cookie.
  */
-const DOLLAR_TEXT = /^(\d{1,9}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
+const DOLLAR_TEXT = /^(\d{1,12}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
 const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
 
 /** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
@@ -227,7 +204,6 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   if (typeof raw !== "object" || raw === null) return APP_HOME_DEFAULT_PREFS;
   const prefs = raw as Record<string, unknown>;
   const pay = pick(prefs.pay, ["sui", "usdc"] as const, "sui");
-  const filters = (typeof prefs.filters === "object" && prefs.filters !== null ? prefs.filters : {}) as Record<string, unknown>;
   const saved = (typeof prefs.amounts === "object" && prefs.amounts !== null ? prefs.amounts : {}) as Record<string, unknown>;
   const amountOf = (value: unknown, coin: QuickPay) => typeof value === "string" && isQuickAmount(value) ? value : DEFAULT_QUICK_AMOUNT[coin];
   const amount = amountOf(prefs.amount ?? saved[pay], pay);
@@ -242,9 +218,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
       : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
-    filters: Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, filtersOf(filters[column])])) as Record<AppHomeColumn, ColumnFilters>,
     phone: choicesOf(prefs.phone),
-    sort: typeof prefs.sort === "string" && CHIP.test(prefs.sort) ? prefs.sort : "trending",
+    sort: typeof prefs.sort === "string" && SORT.test(prefs.sort) ? prefs.sort : "trending",
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, "1h"),
     tabFilters: tabFiltersOf(prefs.tabFilters),
   };
@@ -267,6 +242,31 @@ export function withPay(prefs: AppHomePrefs, pay: QuickPay): AppHomePrefs {
 }
 
 /**
+ * One press's change, applied to newer prefs: every field the press changed (`before` → `after`,
+ * down to a lane's chip or a range's end) takes the press's value, and every other field keeps
+ * `base`'s. Another tab's newer choices (a quick-buy amount, a slippage) therefore survive a press
+ * here, whatever this screen last showed.
+ */
+export function rebasePrefs(base: AppHomePrefs, before: AppHomePrefs, after: AppHomePrefs): AppHomePrefs {
+  return rebased(base, before, after) as AppHomePrefs;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function rebased(base: unknown, before: unknown, after: unknown): unknown {
+  if (before === after) return base;
+  if (!isRecord(before) || !isRecord(after) || !isRecord(base)) return JSON.stringify(before) === JSON.stringify(after) ? base : after;
+  const out: Record<string, unknown> = { ...base };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (key in after) out[key] = rebased(base[key], before[key], after[key]);
+    else delete out[key];
+  }
+  return out;
+}
+
+/**
  * The Set-Cookie line for the prefs. Only what differs from the default is stored, so the cookie stays
  * small, and prefs back at the defaults remove the cookie (`Max-Age=0`): a visitor who swipes to
  * Graduated and back to New carries no cookie, so pages with a shared copy keep serving it to them
@@ -282,13 +282,10 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
 
 /** The cookie's value: the prefs as JSON, URI-encoded. */
 function appHomePrefsValue(prefs: AppHomePrefs): string {
-  const filters = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
-    const changed = Object.entries(prefs.filters[column]).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value);
-    return changed.length ? [[column, Object.fromEntries(changed)]] : [];
-  }));
+  // Each lane keeps only chips it offers that are set, and only while one is.
   const phone = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
-    const choice = prefs.phone[column];
-    return Object.keys(choice.rows).length || choice.known ? [[column, choice]] : [];
+    const choice = storedLaneChoice(column, prefs.phone[column]);
+    return choice === NO_CHOICE ? [] : [[column, choice]];
   }));
   // A tab's Filters keep only the boxes that read as a number (so typed junk cannot outgrow the cookie), and only while one is set.
   const tabFilters = Object.fromEntries(FILTER_TABS.flatMap((tab) => {
@@ -296,41 +293,14 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
   return encodeURIComponent(JSON.stringify({
-    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, filters, phone,
+    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, trendingWindow: prefs.trendingWindow, tabFilters,
   }));
 }
 
 const DEFAULT_PREFS_VALUE = appHomePrefsValue(APP_HOME_DEFAULT_PREFS);
 
-export function activeFilters(filters: ColumnFilters): number {
-  return Object.entries(filters).filter(([key, value]) => NO_FILTERS[key as keyof ColumnFilters] !== value).length;
-}
-
 const usd = (value: string | null): number => value === null ? 0 : Number(value);
-
-/** A column's rows after its filters, in the board's order, judged by the numbers shown (`figures`). */
-export function filterColumn(
-  rows: readonly AppHomeCoin[], column: AppHomeColumn, filters: ColumnFilters, nowMs: number,
-  figures: (row: AppHomeCoin) => Pick<LiveFigures, "marketCapUsd" | "volumeUsd" | "holders" | "progressBps"> = (row) => liveFigures(row),
-): readonly AppHomeCoin[] {
-  const fields = new Set(COLUMN_FILTER_FIELDS[column]);
-  const on = (field: keyof ColumnFilters) => fields.has(field) && filters[field] !== NO_FILTERS[field];
-  const span = WITHIN_MS[filters.within];
-  return rows.filter((row) => {
-    const shown = figures(row);
-    if (on("minMarketCap") && usd(shown.marketCapUsd) < filters.minMarketCap) return false;
-    if (on("minVolume") && usd(shown.volumeUsd) < filters.minVolume) return false;
-    if (on("minHolders") && (shown.holders ?? 0) < filters.minHolders) return false;
-    if (on("minProgress") && (shown.progressBps ?? 0) < filters.minProgress * 100) return false;
-    if (on("knownDeployer") && !row.known_deployer) return false;
-    if (on("within")) {
-      const at = column === "new" ? row.launched_ms : row.last_trade_ms;
-      if (at === null || nowMs - at > span) return false;
-    }
-    return true;
-  });
-}
 
 /** The column's three busiest coins in the window, by priced volume; none without volume. */
 export function hotKeys(rows: readonly AppHomeCoin[]): ReadonlySet<string> {

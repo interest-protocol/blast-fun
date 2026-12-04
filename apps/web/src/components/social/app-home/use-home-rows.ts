@@ -14,8 +14,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { followingPools } from "./app-home-following";
 import { statKey } from "./app-home-live";
-import { liveFigures, type QuickPay } from "./app-home-model";
-import type { TrendingWindow } from "./app-home-model";
+import { liveFigures, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { useHomeTrades } from "./use-home-board";
 import { usePoolStats } from "./use-following-live";
 

@@ -7,7 +7,7 @@ import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/ho
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
-import { capNumber, liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
   capText,
@@ -70,12 +70,7 @@ test("a saved tab order holds only with each tab once; moves clamp", () => {
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, -5), DESKTOP_TAB_ORDER);
 });
 
-test("market cap boxes read K, M and B", () => {
-  assert.equal(capNumber("5K"), 5000);
-  assert.equal(capNumber(" 1.2m "), 1_200_000);
-  assert.equal(capNumber("950"), 950);
-  assert.equal(capNumber("5Q"), null);
-  assert.equal(capNumber(""), null);
+test("market cap boxes show K, M and B", () => {
   assert.equal(capText(5000), "5K");
   assert.equal(capText(1_200_000), "1.2M");
   assert.equal(capText(950), "950");

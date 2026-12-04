@@ -6,8 +6,6 @@ import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-hom
 
 import { withPay, withQuick, type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
 
-/** Home's tabs, in the board's order, on both boards. */
-
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
 export type QuickBuyEvent = Readonly<{ type: "start" | "success" | "failure"; key: string }>;
