@@ -2,15 +2,13 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { soundChangeMark } from "#web/components/blast-feel/index.ts";
-import { shellPrefChangeMark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 import { settingsQuery } from "../queries";
-import { adoptAccountSettings } from "./use-account-settings-sync";
+import { adoptAccountSettings, settingsMarks } from "./use-account-settings-sync";
 
 export type SettingsRecord =
   | Readonly<{ accountId: string; status: "ready"; settings: SocialSettingsResponse }>
@@ -33,7 +31,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     const source = tokens.current;
     if (!accountId || !source) return;
     const controller = new AbortController();
-    const marks = { sound: soundChangeMark(), shell: shellPrefChangeMark() };
+    const marks = settingsMarks();
     void freshSettings(client, source, accountId).then((settings) => {
       if (controller.signal.aborted) return;
       if (settings) {

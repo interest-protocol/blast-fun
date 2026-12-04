@@ -539,7 +539,8 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
   payPrice?: number | null;
 }>) {
   const presets = useTradePresets();
-  const dollars = amount.buying && payPrice !== undefined && payPrice !== null;
+  // A price of zero or a stale NaN buys nothing: the percent buttons stand in, so every press fills an amount.
+  const dollars = amount.buying && typeof payPrice === "number" && Number.isFinite(payPrice) && payPrice > 0;
   const options: readonly AmountPresetOption[] = dollars
     ? presets.buy.map((value) => [value, tradePresetLabel("buy", value)] as const)
     : amount.buying

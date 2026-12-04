@@ -182,6 +182,10 @@ test("0175: a priced buy offers the account's dollar amounts; without a price th
   assert.match(unpriced.text, /25% 50% 75% Max/);
   const selling = render(editing, { direction: "sell", payPrice: 2 });
   assert.match(selling.text, /25% 50% 75% Max/);
+  // A rate of zero, or one that never read, buys nothing: the percents stand in.
+  for (const payPrice of [0, Number.NaN, null]) {
+    assert.match(render(editing, { payPrice }).text, /25% 50% 75% Max/, String(payPrice));
+  }
 });
 
 /** 0175: a buy preset is dollars, turned into the payment coin at its price. */

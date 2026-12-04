@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/settings-response.schema.json",
   "title": "Social settings of the caller",
-  "description": "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout, the trade preset amounts, the eight notification switches).",
+  "description": "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout the account has chosen (a field it has never chosen is absent, and the device keeps its own), the trade preset amounts (null until the account sets them), the eight notification switches).",
   "type": "object",
   "properties": {
     "privacy": {
@@ -124,47 +124,46 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "theme",
-        "rail_mini",
-        "aside_collapsed",
-        "amounts_hidden",
-        "hide_small_balances",
-        "recap_pinned"
-      ],
       "additionalProperties": false
     },
     "trade_presets": {
-      "type": "object",
-      "properties": {
-        "buy": {
-          "readOnly": true,
-          "minItems": 4,
-          "maxItems": 4,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "maxLength": 12,
-            "pattern": "^(?:max|(?=\\d*[1-9]|\\d*\\.\\d*[1-9])\\d{1,9}(?:\\.\\d{1,2})?)$"
-          }
+      "oneOf": [
+        {
+          "type": "null"
         },
-        "sell": {
-          "readOnly": true,
-          "minItems": 4,
-          "maxItems": 4,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "maxLength": 12,
-            "pattern": "^(?:max|100(?:\\.0{1,2})?|(?=\\d*[1-9]|\\d*\\.\\d*[1-9])\\d{1,2}(?:\\.\\d{1,2})?)$"
-          }
+        {
+          "type": "object",
+          "properties": {
+            "buy": {
+              "readOnly": true,
+              "minItems": 4,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 12,
+                "pattern": "^(?:max|(?=.*[1-9])(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,2})?)$"
+              }
+            },
+            "sell": {
+              "readOnly": true,
+              "minItems": 4,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 12,
+                "pattern": "^(?:max|100(?:\\.0{1,2})?|(?=.*[1-9])(?:0|[1-9]\\d?)(?:\\.\\d{1,2})?)$"
+              }
+            }
+          },
+          "required": [
+            "buy",
+            "sell"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "buy",
-        "sell"
-      ],
-      "additionalProperties": false
+      ]
     }
   },
   "required": [

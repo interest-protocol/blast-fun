@@ -22,15 +22,34 @@ export const TRADE_PRESETS_KEY = "blast.workspace.trade-presets.v1";
 /** This tab's own change, which `storage` events do not report to the tab that made it. */
 const CHANGED = "blast:trade-presets";
 
+/**
+ * How many times this device's reader has set the amounts. A read of the
+ * account compares the mark it started with, so amounts saved while the read
+ * was in flight are not overwritten by the older answer.
+ */
+let changes = 0;
+export function tradePresetsChangeMark(): number {
+  return changes;
+}
+
 export function validateTradePresets(value: unknown): value is TradePresets {
   return tradePresetsSchema.safeParse(value).success;
 }
 
+/** The last text read, so a render that re-reads the same amounts does not parse them again. */
+let parsed: Readonly<{ raw: string | null; presets: TradePresets }> = { raw: null, presets: DEFAULT_TRADE_PRESETS };
+
 /** The stored amounts; anything missing, malformed or outside the rules reads as the defaults. */
 export function readTradePresets(raw: string | null): TradePresets {
+  if (raw === parsed.raw) return parsed.presets;
+  parsed = { raw, presets: parseTradePresets(raw) };
+  return parsed.presets;
+}
+
+function parseTradePresets(raw: string | null): TradePresets {
   try {
-    const parsed = tradePresetsSchema.safeParse(JSON.parse(raw ?? "null"));
-    return parsed.success ? parsed.data : DEFAULT_TRADE_PRESETS;
+    const result = tradePresetsSchema.safeParse(JSON.parse(raw ?? "null"));
+    return result.success ? result.data : DEFAULT_TRADE_PRESETS;
   } catch {
     return DEFAULT_TRADE_PRESETS;
   }
@@ -64,6 +83,19 @@ export function useTradePresets(): TradePresets {
  * private window still sees their account's amounts follow them.
  */
 export function writeDeviceTradePresets(presets: TradePresets): boolean {
+  changes += 1;
+  return storeTradePresets(presets);
+}
+
+/**
+ * Puts the account's amounts on this device. Nothing is saved back and the
+ * change mark does not move: these amounts came from the account.
+ */
+export function adoptTradePresets(presets: TradePresets): boolean {
+  return storeTradePresets(presets);
+}
+
+function storeTradePresets(presets: TradePresets): boolean {
   if (!validateTradePresets(presets)) return false;
   try {
     if (!writeBrowserStorage("local", TRADE_PRESETS_KEY, JSON.stringify(presets))) return false;

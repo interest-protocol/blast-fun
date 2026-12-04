@@ -19,7 +19,8 @@ export function PresetButtons({ options, selected = null, disabled, onPick }: Re
   onPick(value: string): void;
 }>) {
   return <div aria-label="Amount presets" className={styles.presets} role="group">
-    {options.map(([value, label]) => <Button aria-pressed={selected === value} className={styles.preset} disabled={disabled} key={value} onClick={() => onPick(value)} size="sm" variant="ghost">{label}</Button>)}
+    {/* Keyed by slot: a reader may set the same amount in two slots. */}
+    {options.map(([value, label], slot) => <Button aria-pressed={selected === value} className={styles.preset} disabled={disabled} key={slot} onClick={() => onPick(value)} size="sm" variant="ghost">{label}</Button>)}
   </div>;
 }
 

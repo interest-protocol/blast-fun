@@ -60,6 +60,7 @@ test("0175: the preset pattern and the preset rule agree on every shape", () => 
   const values = [
     "max", "0", "0.0", "0.00", "0.5", ".5", "1", "25", "50", "99.99", "100", "100.00", "100.5", "101",
     "500", "999999999", "1000000000", "25.555", "", "abc", "1e3", "-5", "50 ", "Max",
+    "050", "099", "0100", "007.5", "00", "0000000000050",
   ];
   for (const side of TRADE_PRESET_SIDES) {
     for (const value of values) {

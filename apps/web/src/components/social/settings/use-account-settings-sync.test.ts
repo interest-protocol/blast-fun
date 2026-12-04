@@ -8,16 +8,17 @@ import {
   soundChangeMark,
   soundEnabledNow,
 } from "#web/components/blast-feel/feel-sound-pref.ts";
-import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
-  DEFAULT_SHELL_PREFERENCES,
-  DEFAULT_TRADE_PRESETS,
-} from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
 import { SHELL_PREF_KEYS } from "#web/components/blast-ui/prefs.ts";
-import { setShellPref, shellPrefChangeMark } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { readTradePresets, TRADE_PRESETS_KEY } from "#web/components/social/trade/trade-preset-amounts.ts";
+import { setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
+import {
+  readTradePresets,
+  TRADE_PRESETS_KEY,
+  writeDeviceTradePresets,
+} from "#web/components/social/trade/trade-preset-amounts.ts";
 
-import { adoptAccountSettings, deviceShellPrefs } from "./use-account-settings-sync.ts";
+import { adoptAccountSettings, deviceShellPrefs, settingsMarks } from "./use-account-settings-sync.ts";
+import { flushAccountShellPrefs, queueAccountShellPref } from "./account-prefs.ts";
 
 /**
  * OA-33 (amending OA-25 Q3a) at the point a signed-in session reads its
@@ -53,14 +54,14 @@ function page(stored: Readonly<Record<string, string>> = {}) {
   return { values, sent };
 }
 
-/** The fields the sync reads, with the account holding the defaults. */
+/** The fields the sync reads, from an account that has chosen nothing but its explorer. */
 function adopted(explorer: "suiscan" | "suivision", sound: boolean | null) {
-  return { explorer, sound, shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS } as const;
+  return { explorer, sound, shell: {}, trade_presets: null } as const;
 }
 
 /** Where this device stood when a read began: a newer choice here wins over the answer. */
 function marks(sound = soundChangeMark()) {
-  return { sound, shell: shellPrefChangeMark() };
+  return { ...settingsMarks(), sound };
 }
 
 const ANSWER = {
@@ -70,8 +71,8 @@ const ANSWER = {
   public_portfolio: false,
   explorer: "suiscan",
   sound: null,
-  shell: DEFAULT_SHELL_PREFERENCES,
-  trade_presets: DEFAULT_TRADE_PRESETS,
+  shell: {},
+  trade_presets: null,
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
 } as const;
 
@@ -191,7 +192,7 @@ test("0175: a theme chosen while the read was in flight stands, and the amounts 
   setShellPref("theme", "light");
   const presets = { buy: ["5", "10", "20", "max"], sell: ["25", "50", "75", "max"] } as const;
   adoptAccountSettings(
-    { ...adopted("suiscan", null), shell: { ...DEFAULT_SHELL_PREFERENCES, theme: "dark" }, trade_presets: presets },
+    { ...adopted("suiscan", null), shell: { theme: "dark" }, trade_presets: presets },
     mark,
     token,
     false,
@@ -199,4 +200,56 @@ test("0175: a theme chosen while the read was in flight stands, and the amounts 
   await settled();
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"light"', "the reader's newer choice");
   assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), presets);
+});
+
+test("0175: an account that has chosen nothing leaves this device exactly as it was", async () => {
+  const { values, sent } = page();
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  await settled();
+  for (const key of Object.values(SHELL_PREF_KEYS)) assert.equal(values.has(key), false, key);
+  assert.equal(values.has(TRADE_PRESETS_KEY), false, "no amounts to adopt");
+  assert.deepEqual(sent, []);
+});
+
+test("0175: only the preferences the account chose are adopted; the rest stay this device's", async () => {
+  const { values } = page();
+  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark", rail_mini: true } }, marks(), token, false);
+  await settled();
+  assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"');
+  assert.equal(values.get(SHELL_PREF_KEYS.railMini), "true");
+  for (const name of ["asideCollapsed", "amountsHidden", "hideSmallBalances", "recapPinned"] as const) {
+    assert.equal(values.has(SHELL_PREF_KEYS[name]), false, name);
+  }
+  assert.deepEqual(deviceShellPrefs({ theme: "dark", rail_mini: true }, false), { theme: "dark", railMini: true });
+  assert.deepEqual(deviceShellPrefs({ theme: "dark", rail_mini: true }, true), { theme: "dark" });
+});
+
+test("0175: an answer that may predate this device's own save in flight is not adopted", async () => {
+  const { values } = page();
+  const quiet = { report: () => undefined, saved: () => undefined };
+  // The reader flips the theme; the save is still waiting for the ones after it.
+  queueAccountShellPref(token, "theme", "light", quiet, (async () => new Response("{}", { status: 500 })) as unknown as typeof globalThis.fetch);
+  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false);
+  await settled();
+  assert.equal(values.has(SHELL_PREF_KEYS.theme), false, "the read is older than the reader's flip");
+  await flushAccountShellPrefs();
+  // Once nothing is in flight, a later read is adopted as usual.
+  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false);
+  await settled();
+  assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"');
+});
+
+test("0175: amounts the reader saved during a read are not overwritten by its answer", async () => {
+  const { values } = page();
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  const mark = marks();
+  assert.equal(writeDeviceTradePresets(mine), true);
+  adoptAccountSettings(
+    { ...adopted("suiscan", null), trade_presets: { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } },
+    mark,
+    token,
+    false,
+  );
+  await settled();
+  assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine);
 });

@@ -99,7 +99,16 @@ export const shellPreferencesSchema = z.strictObject({
 export type ShellPreferences = Readonly<z.infer<typeof shellPreferencesSchema>>;
 export type ShellPreferenceName = keyof ShellPreferences;
 
-/** What an account has until it changes one (the design's defaults in `prefs.ts`). */
+/**
+ * What the account has chosen, field by field. A field it has never chosen is
+ * absent, and the device keeps its own value: the browser's default follows the
+ * window (a narrow desktop opens with the rail folded), so an account's
+ * "default" must never be adopted over a reader's stored choice.
+ */
+export const shellChoicesSchema = shellPreferencesSchema.partial();
+export type ShellChoices = Readonly<z.infer<typeof shellChoicesSchema>>;
+
+/** What a browser shows with nothing stored and no account choice (`prefs.ts`). */
 export const DEFAULT_SHELL_PREFERENCES: ShellPreferences = Object.freeze({
   theme: "system",
   rail_mini: false,
@@ -109,7 +118,6 @@ export const DEFAULT_SHELL_PREFERENCES: ShellPreferences = Object.freeze({
   recap_pinned: false,
 });
 
-const shellChangesSchema = shellPreferencesSchema.partial();
 
 /**
  * The four amount buttons of each trade side, account-owned since 0175: a buy
@@ -136,6 +144,8 @@ export function tradePresetProblem(side: TradePresetSide, value: string): TradeP
   if (value === "max") return null;
   if (value === "") return "empty";
   if (!/^\d+(?:\.\d+)?$/.test(value)) return "not-a-number";
+  // Canonical amounts only: `050` is `50` written oddly, and the stored value is the one the buttons show.
+  if (/^0\d/.test(value)) return "not-a-number";
   if (/\.\d{3,}$/.test(value)) return "too-many-decimals";
   if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)) return "too-large";
   if (Number(value) <= 0) return "not-above-zero";
@@ -150,8 +160,8 @@ export function tradePresetProblem(side: TradePresetSide, value: string): TradeP
  * digits to buy with, a hundred at most to sell.
  */
 export const TRADE_PRESET_PATTERNS: Readonly<Record<TradePresetSide, RegExp>> = {
-  buy: /^(?:max|(?=\d*[1-9]|\d*\.\d*[1-9])\d{1,9}(?:\.\d{1,2})?)$/,
-  sell: /^(?:max|100(?:\.0{1,2})?|(?=\d*[1-9]|\d*\.\d*[1-9])\d{1,2}(?:\.\d{1,2})?)$/,
+  buy: /^(?:max|(?=.*[1-9])(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?)$/,
+  sell: /^(?:max|100(?:\.0{1,2})?|(?=.*[1-9])(?:0|[1-9]\d?)(?:\.\d{1,2})?)$/,
 };
 
 const presetRow = (side: TradePresetSide) =>
@@ -195,7 +205,7 @@ export const socialSettingsRequestSchema = z.strictObject({
   explorer: socialExplorerSchema.optional(),
   sound: z.boolean().optional(),
   blast_mode_confirm_actions: z.boolean().optional(),
-  shell: shellChangesSchema.optional(),
+  shell: shellChoicesSchema.optional(),
   trade_presets: tradePresetsSchema.optional(),
   notifications: notificationChangesSchema.optional(),
 }).meta({
@@ -216,12 +226,12 @@ export const socialSettingsResponseSchema = z.strictObject({
   explorer: socialExplorerSchema,
   sound: z.xor([z.null(), z.boolean()]),
   blast_mode_confirm_actions: z.boolean(),
-  shell: shellPreferencesSchema,
-  trade_presets: tradePresetsSchema,
+  shell: shellChoicesSchema,
+  trade_presets: z.xor([z.null(), tradePresetsSchema]),
   notifications: notificationPreferencesSchema,
 }).meta({
   title: "Social settings of the caller",
-  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout, the trade preset amounts, the eight notification switches).",
+  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout the account has chosen (a field it has never chosen is absent, and the device keeps its own), the trade preset amounts (null until the account sets them), the eight notification switches).",
 });
 
 export type SocialSettingsResponse = Readonly<z.infer<typeof socialSettingsResponseSchema>>;
