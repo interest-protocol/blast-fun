@@ -26,7 +26,7 @@ const REFUSAL_NAME = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined
 
 // A timeout is never the trader's no ("signing window closed" on a timeout): a timeout code or name always wins, and
 // a timeout in the message wins unless the message also says the user refused ("User denied … Request timeout is 60s").
-const TIMEOUT = /\btime(?:d)?\s?out\b/i;
+const TIMEOUT = /\btime(?:d)?\s?out\b|\bETIMEDOUT\b/i;
 const USER_REFUSAL = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:rejected|denied|declined|cancell?ed|dismissed)\b[^.]{0,20}\bby (?:the )?user\b/i;
 
 /** Splits camel and snake case (`UserRejectedRequestError`, `popup_closed`) into words for the matcher. */

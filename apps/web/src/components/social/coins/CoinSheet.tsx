@@ -326,7 +326,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const suiPrice = usePrice(screen.kind === "coin" && screen.key === "sui" ? { coin: SUI_COIN_TYPE } : null);
 
   const balanceKnown = props.wallet.status === "ready";
-  const balancePending = props.wallet.status === "loading" || props.wallet.status === "creating";
+  const balancePending = walletPending(props.wallet.status);
   const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "wallet" as const, coins: PUBLIC_PREFERRED_COINS };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
@@ -396,10 +396,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
             </span>
           </div>
         </div>
-        <div className={styles.coinBal}>
-          <b className="num">{!balanceKnown ? balancePending ? <SkeletonText>0.00 {coin.symbol}</SkeletonText> : null : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
-          <CoinBalanceValue coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />
-        </div>
+        <CoinBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />
         {/* One primary (Trade); moving money in or out is a quiet second line, and the sheet fits this screen. */}
         <div className={styles.acts}>
           <Button
@@ -1092,9 +1089,28 @@ function initialTrade(screen: CoinScreen): TradeState {
   return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
 }
 
-/** The holding in dollars: only for a balance that was read (never $0.00 for an unread wallet), a skeleton while it is. */
-function CoinBalanceValue({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
-  if (!known) return pending ? <span className="num"><SkeletonText>$0.00</SkeletonText></span> : null;
-  if (hidden) return <span className="num">{HIDDEN_AMOUNT}</span>;
-  return coin.value === null ? null : <span className="num">{cents(coin.value)}</span>;
+/** The wallet is still being read (or made): its balances show as skeletons, not as nothing. */
+function walletPending(status: string): boolean {
+  return status === "loading" || status === "creating";
+}
+
+/**
+ * The coin's holding: the amount and its dollars, only for a balance that was read (never a dash or $0.00 for an
+ * unread wallet), skeletons while it is, nothing once the read failed.
+ */
+function CoinBalance({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
+  if (!known) {
+    return (
+      <div className={styles.coinBal}>
+        <b className="num">{pending ? <SkeletonText>0.00 {coin.symbol}</SkeletonText> : null}</b>
+        {pending ? <span className="num"><SkeletonText>$0.00</SkeletonText></span> : null}
+      </div>
+    );
+  }
+  return (
+    <div className={styles.coinBal}>
+      <b className="num">{hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
+      {hidden ? <span className="num">{HIDDEN_AMOUNT}</span> : coin.value === null ? null : <span className="num">{cents(coin.value)}</span>}
+    </div>
+  );
 }

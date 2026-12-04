@@ -806,19 +806,17 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
             </a>
           </p>
         ) : null}
-        {error ? (
-          <p className={styles.error} key="error" role="alert">
-            {error}
-          </p>
-        ) : cancelled ? (
-          <p className={styles.notice} key="cancelled" role="status">
-            {cancelled}
-          </p>
-        ) : null}
+        <ReviewOutcome error={error} cancelled={cancelled} />
       </div>
       <ReviewAction view={view} />
     </Sheet>
   );
+}
+
+/** A failure is an alert; a no in the wallet is a calm status on its own node, so it is announced. */
+function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; cancelled: string | null }>) {
+  if (error) return <p className={styles.error} key="error" role="alert">{error}</p>;
+  return cancelled ? <p className={styles.notice} key="cancelled" role="status">{cancelled}</p> : null;
 }
 
 function ReviewAction({ view }: Readonly<{ view: DetailView }>) {

@@ -52,6 +52,37 @@ function rowOf(coin: WalletCoinView): WalletWithdrawRow {
 type Ready = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
 type Done = WithdrawSent & Readonly<{ usdText: string | null }>;
 
+/** The sent screen: what went where, and Done hands it back. */
+function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): WalletWithdrawView {
+  return {
+    step: "done",
+    sub: `${done.amountText} to ${done.toText}`,
+    amount: done.usdText ? `${done.amountText} · ${done.usdText}` : done.amountText,
+    to: done.toText,
+    fee,
+    onDone,
+    announce: `Sent ${done.amountText}.`,
+  };
+}
+
+/** The list's line when no row shows: a search with no match, or a wallet with nothing in it yet. */
+function listNote(rows: readonly unknown[] | null, held: boolean): string | null {
+  if (rows === null || rows.length > 0) return null;
+  return held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.";
+}
+
+/** Pastes the clipboard into the recipient, unless a send already started; a blocked read focuses the field instead. */
+function pasteRecipient(sending: () => boolean, set: (text: string) => void) {
+  const field = () => focusWithdrawField("to");
+  try {
+    navigator.clipboard.readText().then((text) => {
+      if (!sending()) set(text.trim());
+    }, field);
+  } catch {
+    field();
+  }
+}
+
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
  * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
@@ -110,18 +141,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     };
   }, [name]);
 
-  if (done) {
-    const sub = `${done.amountText} to ${done.toText}`;
-    return {
-      step: "done",
-      sub,
-      amount: done.usdText ? `${done.amountText} · ${done.usdText}` : done.amountText,
-      to: done.toText,
-      fee,
-      onDone: () => onSent(done, true),
-      announce: `Sent ${done.amountText}.`,
-    };
-  }
+  if (done) return doneView(done, fee, () => onSent(done, true));
 
   const coin = coinKey === null ? null : (coins?.find((each) => each.key === coinKey) ?? null);
   if (coin === null) {
@@ -139,7 +159,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
         setFailure(null);
         focusWithdrawField("amount");
       },
-      note: rows === null || rows.length > 0 ? null : held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.",
+      note: listNote(rows, held),
     };
   }
 
@@ -225,16 +245,10 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     toBad: form.toBad,
     onPaste: () => {
       if (busy) return;
-      const field = () => focusWithdrawField("to");
-      try {
-        navigator.clipboard.readText().then((text) => {
-          if (held.current) return;
-          setTo(text.trim());
-          setFailure(null);
-        }, field);
-      } catch {
-        field();
-      }
+      pasteRecipient(() => held.current, (text) => {
+        setTo(text);
+        setFailure(null);
+      });
     },
     resolved: form.resolved,
     fee,

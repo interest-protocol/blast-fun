@@ -1,7 +1,7 @@
 "use client";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { use, useEffect, useRef, useSyncExternalStore } from "react";
+import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -9,6 +9,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
@@ -148,9 +149,12 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     buy.submit({ confirmInWallet: true });
   }, [session.curve, walletPending, buy, job, onSettled, onDone]);
 
-  useEffect(() => {
+  // The outcome is reported once, from the trade's own transitions: its store's subscription calls this the moment
+  // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render
+  // later. An effect event reads the newest signers and callbacks without re-subscribing.
+  const settle = useEffectEvent((current: ActionState<unknown>) => {
     if (!started.current || settled.current) return;
-    const step = curveStep(state);
+    const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
     if (step.kind === "choose" && !chosen.current && kind) {
@@ -172,7 +176,17 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     if (step.kind === "choose" || step.review) buy.cancel();
     onSettled(job, { kind: "failed", message: step.kind === "choose" ? NOT_SENT : step.message });
     onDone(job);
-  }, [state, signers, buy, job, onSettled, onDone]);
+  });
+  useEffect(() => {
+    let live = true;
+    const check = () => queueMicrotask(() => { if (live) settle(buy.getState()); });
+    check();
+    const stop = buy.subscribe(check);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [buy]);
 
   // Only this tap's submit reaches these phases: the session is the tap's own.
   const landed = state.phase === "succeeded" || state.phase === "ambiguous" ? state.digest : null;

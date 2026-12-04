@@ -13,7 +13,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
@@ -647,10 +647,9 @@ function useCopyHighlightedType() {
  * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
  */
 function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
-  const keep = (event: SyntheticEvent) => event.stopPropagation();
   return (
-    <span className={styles.pickerType} onClick={keep} onMouseUp={keep}>
-      <CoinTypeTag coinType={coinType} tabIndex={-1} />
+    <span className={styles.pickerType}>
+      <CoinTypeTag coinType={coinType} tabIndex={-1} stopPropagation />
     </span>
   );
 }

@@ -48,6 +48,7 @@ test("a wallet refusal is told apart from a failure by its code or its words", (
     ["4001 wins over timeout words", Object.assign(new Error("timeout"), { code: 4001 }), true],
     ["a Privy timeout code beside a closed window is a failure", Object.assign(new Error("The signing window closed"), { privyErrorCode: "client_request_timeout" }), false],
     ["a timeout on the cause beside a closed window is a failure", new Error("The signing window closed", { cause: Object.assign(new Error("Request timed out"), { code: "ETIMEDOUT" }) }), false],
+    ["a timeout code alone on the cause beside a closed window is a failure", new Error("The signing window closed", { cause: { code: "ETIMEDOUT" } }), false],
     ["a user cancel", new Error("User cancel"), true],
     ["a failure that only mentions a user is not a cancel", new Error("User request failed: rejecting duplicate nonce"), false],
     ["a refusal that mentions a timeout is still a refusal", new Error("User denied request signature. Request timeout is 60s"), true],
