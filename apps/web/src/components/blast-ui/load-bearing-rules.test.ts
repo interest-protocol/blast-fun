@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { blastSheets, higher, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
+import { DOCK_FIT_STEPS } from "./blocks/home/desktop/dock-fit.ts";
 
 /**
  * The floors and stops that hold a row together are the ones that actually win.
@@ -88,6 +89,26 @@ const CASES: readonly Case[] = [
     value: "1 1 auto",
     at: 1280,
   },
+  // The last two are the dock's fit ladder, asked with its attribute taken as set: that is the
+  // state being weighed, and the attribute sits on an ancestor like any class above.
+  {
+    what: "Deposit, Withdraw and Bridge, dropped from a dock whose row has run out of room",
+    classes: ["pf-io"],
+    within: ["k-dock", "pf-l"],
+    property: "display",
+    wins: '.k-dock[data-fit~="move"] .pf-io',
+    value: "none",
+    at: 1024,
+  },
+  {
+    what: "the dock's sound and hotkeys group, dropped before the money is touched",
+    classes: ["bb-tools"],
+    within: ["k-dock", "bb-right"],
+    property: "display",
+    wins: '.k-dock[data-fit~="sound"] .bb-tools',
+    value: "none",
+    at: 1024,
+  },
 ];
 
 /** True when a rule's `@media` applies at this width; the sheets only ever condition on width. */
@@ -140,29 +161,37 @@ function declared(body: string, property: string): string | undefined {
   return found?.[1]?.trim();
 }
 
-test("every load-bearing rule outranks the rules it answers", () => {
-  const sheets = blastSheets();
-  for (const probe of CASES) {
-    const held = new Set(probe.classes);
-    const candidates: Rule[] = [];
-    for (const sheet of sheets) {
-      for (const rule of sheet.rules) {
-        if (!applies(rule.media, probe.at) || declared(rule.body, probe.property) === undefined) continue;
-        for (const selector of split(rule.selector)) {
-          // The ancestor half of a selector is taken as satisfied: these elements really do sit
-          // where the rules expect them. What is being weighed is the contest on the element.
-          const subject = subjectClasses(selector);
-          if (subject.length === 0 || !subject.every((name) => held.has(name))) continue;
-          // A rule hung on anything else is about another element that happens to share a class:
-          // `.lr-l1>.lr-tk` is the rich row's ticker on line one, not the graduated row's on the
-          // line below, and `.lr-l2>.num:first-child~.num` is the age standing after the price,
-          // not the price. So every class a rule asks of what comes before has to be one this
-          // element really sits under or after.
-          if (!ancestorClasses(selector).every((name) => probe.within.includes(name))) continue;
-          candidates.push({ ...rule, selector });
-        }
+/** Does a selector ask only for what this element is, and only for ancestors it really sits under? */
+function about(selector: string, probe: Case): boolean {
+  // The ancestor half of a selector is taken as satisfied: these elements really do sit where the
+  // rules expect them. What is being weighed is the contest on the element.
+  const subject = subjectClasses(selector);
+  if (subject.length === 0 || !subject.every((name) => probe.classes.includes(name))) return false;
+  // A rule hung on anything else is about another element that happens to share a class:
+  // `.lr-l1>.lr-tk` is the rich row's ticker on line one, not the graduated row's on the line
+  // below, and `.lr-l2>.num:first-child~.num` is the age standing after the price, not the price.
+  // So every class a rule asks of what comes before has to be one this element really sits under
+  // or after.
+  return ancestorClasses(selector).every((name) => probe.within.includes(name));
+}
+
+/** Every rule that could set this element's property at this width, each on its own selector. */
+function candidatesFor(probe: Case): Rule[] {
+  const candidates: Rule[] = [];
+  for (const sheet of blastSheets()) {
+    for (const rule of sheet.rules) {
+      if (!applies(rule.media, probe.at) || declared(rule.body, probe.property) === undefined) continue;
+      for (const selector of split(rule.selector)) {
+        if (about(selector, probe)) candidates.push({ ...rule, selector });
       }
     }
+  }
+  return candidates;
+}
+
+test("every load-bearing rule outranks the rules it answers", () => {
+  for (const probe of CASES) {
+    const candidates = candidatesFor(probe);
     assert.ok(candidates.length > 0, `${probe.what}: no rule sets ${probe.property} at ${probe.at}px`);
     const top = candidates.reduce((best, rule) =>
       higher(specificity(rule.selector), specificity(best.selector)) >= 0 ? rule : best);
@@ -173,4 +202,25 @@ test("every load-bearing rule outranks the rules it answers", () => {
       ` from \`${probe.wins}\`. Candidates: ${candidates.map((rule) => `${rule.selector} {${probe.property}:${declared(rule.body, probe.property)}}`).join(", ")}`,
     );
   }
+});
+
+/**
+ * The dock hides its own controls, so the ladder lives in two places: the step names in
+ * `dock-fit.ts`, which the dock writes into `data-fit`, and the rules in the sheet that read them.
+ * A step renamed or dropped on one side leaves the other silently doing nothing — the dock would
+ * keep setting `links` while the sheet waited for `social`, and the row would spill as it did
+ * before any of this. So the names and their order have to match, and the order matters: it is
+ * what the dock gives up first.
+ */
+test("the dock's fit ladder is the one the dock sets", () => {
+  const steps: string[] = [];
+  for (const sheet of blastSheets()) {
+    for (const rule of sheet.rules) {
+      for (const [, step] of rule.selector.matchAll(/\[data-fit~="([^"]+)"\]/g)) {
+        if (!steps.includes(step!)) steps.push(step!);
+      }
+    }
+  }
+  assert.deepEqual(steps, [...DOCK_FIT_STEPS],
+    `the sheet's fit steps are ${JSON.stringify(steps)}, the dock sets ${JSON.stringify(DOCK_FIT_STEPS)}`);
 });

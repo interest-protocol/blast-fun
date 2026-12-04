@@ -1934,9 +1934,11 @@
 [data-blast-ui] .pf-ps{display:flex;gap:6px}
 [data-blast-ui] .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 [data-blast-ui] .pf-go{flex:0 0 auto;margin-left:auto}
-@media (max-width:900px){[data-blast-ui] .pf-io{display:none}[data-blast-ui] .pf-d{display:none}}
-@media (max-width:880px){[data-blast-ui] .bb-tools>a{display:none}}
-@media (max-width:840px){[data-blast-ui] .bb-tools>div:nth-of-type(2){display:none}}
+[data-blast-ui] .k-dock[data-fit~="links"] .bb-tools>a{display:none}
+[data-blast-ui] .k-dock[data-fit~="keys"] .bb-tools>div:nth-of-type(2){display:none}
+[data-blast-ui] .k-dock[data-fit~="sound"] .bb-tools{display:none}
+[data-blast-ui] .k-dock[data-fit~="move"] .pf-io{display:none}
+[data-blast-ui] .k-dock[data-fit~="today"] .pf-d{display:none}
 @media (prefers-reduced-motion:reduce){[data-blast-ui] .pf-sheet{animation:k-fade .15s linear both}[data-blast-ui] .pf-b,[data-blast-ui] .pf-x{transition:background-color .15s linear}[data-blast-ui] .pf-b:active,[data-blast-ui] .pf-x:active{transform:none;opacity:.7}[data-blast-ui] .pf-chev{transition:none}}
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 }

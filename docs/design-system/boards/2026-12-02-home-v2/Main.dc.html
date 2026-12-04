@@ -1533,11 +1533,25 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-ps{display:flex;gap:6px}
 .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 .pf-go{flex:0 0 auto;margin-left:auto}
-@media (max-width:900px){.pf-io{display:none}.pf-d{display:none} }
-/* Then the two social links (nothing to do with a trade), then the hotkeys button, so the
-   sound control and every trading control survive to the 761px floor. */
-@media (max-width:880px){.bb-tools>a{display:none} }
-@media (max-width:840px){.bb-tools>div:nth-of-type(2){display:none} }
+/* The dock drops its least valuable controls when its row stops fitting, and takes them back the
+   moment it fits again. `data-fit` names what has gone, and the dock sets it by measuring itself
+   (`dock-fit.ts`, and `dockFit` in this board's script).
+   It used to hide at window widths instead: .pf-io and .pf-d at 900px, the links at 880px, the
+   hotkeys button at 840px. But the dock's width comes from the window while its content's width
+   comes from the data, and the window never knows the balance. A trader holding $225 needs 873px
+   of row; one holding $1,284,000,000 needs 989px. So every balance had a band just above 900px
+   where the row had already outgrown the dock and the X and Telegram links hung outside its glass
+   edge with nothing hidden yet: 45px out at a 1024px window, 129px at 940px.
+   The order is cheapest first. The two social links have nothing to do with a trade and sit in the
+   footer as well. The hotkeys button goes next; its own key still opens the panel. Then sound,
+   which also has a key. Then Deposit, Withdraw and Bridge, which the portfolio sheet repeats. Last
+   of all today's change, because it is the only figure here, and a trader can still read it in the
+   sheet. */
+.k-dock[data-fit~="links"] .bb-tools>a{display:none}
+.k-dock[data-fit~="keys"] .bb-tools>div:nth-of-type(2){display:none}
+.k-dock[data-fit~="sound"] .bb-tools{display:none}
+.k-dock[data-fit~="move"] .pf-io{display:none}
+.k-dock[data-fit~="today"] .pf-d{display:none}
 @media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none;opacity:.7}.pf-chev{transition:none} }
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 </style>
@@ -2477,6 +2491,24 @@ class Component extends DCLogic {
     return (this._data || (this._data = this.build())).holdings.filter(function (h) { return h.val >= 1; }).sort(function (a, b) { return b.val - a.val; });
   }
 
+  /* The dock keeps only what fits. Level by level it drops its cheapest control (the CSS lists
+     them under `[data-fit~=...]`) until the row stops overflowing, and it starts from nothing
+     dropped every time, so a widened window takes them straight back. Taking one back needs 12px
+     to spare: today's change is redrawn as the market moves, and a figure a pixel wider would
+     otherwise make the X and Telegram links blink once a second. A dock that fits costs one write
+     and one read; only a dock that does not climbs the levels. */
+  dockFit() {
+    var dock = document.querySelector('.k-dock');
+    if (!dock) { return; }
+    var steps = ['links', 'keys', 'sound', 'move', 'today'];
+    var was = dock.getAttribute('data-fit') || '', dropped = was === '' ? 0 : was.split(' ').length;
+    for (var n = 0; n <= steps.length; n++) {
+      dock.setAttribute('data-fit', steps.slice(0, n).join(' '));
+      /* Sub-pixel widths round scrollWidth up, so one pixel over is not yet a reason to hide. */
+      if (dock.clientWidth - dock.scrollWidth >= (n < dropped ? 12 : -1)) { return; }
+    }
+  }
+
   componentDidMount() {
     this.themeOn();
     var self = this;
@@ -2539,6 +2571,16 @@ class Component extends DCLogic {
     } catch (e) { /* no storage */ }
     // Live SUI price and your coins' PnL: one tick every 3 s; a moved % flashes green or red.
     this._suiT = setInterval(function () { self.suiTick(); }, 3000);
+
+    /* The dock's own width follows the window, so its box is the signal to measure again. Its
+       content's width follows the data, which never changes that box: componentDidUpdate covers
+       that. */
+    this.dockFit();
+    try { this._dockRo = new ResizeObserver(function () { self.dockFit(); }); this._dockRo.observe(document.querySelector('.k-dock')); } catch (e) { this._dockRo = null; }
+  }
+
+  componentDidUpdate() {
+    this.dockFit();
   }
 
   componentWillUnmount() {
@@ -2552,6 +2594,7 @@ class Component extends DCLogic {
     document.removeEventListener('keydown', this._key);
     clearInterval(this._suiT); clearTimeout(this._popF); clearTimeout(this._pfT);
     clearInterval(this._newT); clearTimeout(this._moreT); clearTimeout(this._reT); if (this._io) { this._io.disconnect(); }
+    if (this._dockRo) { this._dockRo.disconnect(); }
   }
 
   /* A post opens in place; one at a time. */

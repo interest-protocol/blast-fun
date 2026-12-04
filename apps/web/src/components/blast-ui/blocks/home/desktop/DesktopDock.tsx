@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
@@ -14,6 +14,7 @@ import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from 
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { useDockFit } from "./dock-fit.ts";
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "./DesktopTabs.tsx";
@@ -92,11 +93,15 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
   const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
+  const dock = useRef<HTMLElement>(null);
+  // Every figure the dock draws: when one gets longer the row needs more room, and the dock's own
+  // box does not move, so a resize alone would miss it.
+  useDockFit(dock, [portfolio?.total, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
     <div className={clsx("gut", styles.gut)}>
       <DesktopPortfolio portfolio={portfolio}>
         {(left) => (
-        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer />}>
+        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer ref={dock} />}>
           {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
