@@ -42,7 +42,7 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - P2.2 todo - Tab order Launches, Trending, Following, Posts (Q W E R) with an unread dot on Posts.
 - P2.3 todo - Timeframe label ("24h") in each column header beside the filter icon.
 - P2.4 todo - Daily gain in the dock and mobile header, same decimals in both.
-- P2.5 decision needed - Default quick-buy amount 2 SUI (design) vs 1 SUI today.
+- P2.5 DONE - The board's footer bolt says 2 SUI; the default was 1. Nothing argues for the smaller figure: 1 SUI is not one of the phone sheet's presets either (5/10/25/50), so a reader who never opens the sheet taps an amount no part of the design names. Now 2 SUI, the board's own figure, and USDC stays at 5. A reader who has set their own amount keeps it: the default only applies to a coin never set, and the stored amounts are read ahead of it.
 - P2.6 SKIP (design caps content at 1100px and centres it; live matches. Reopen only as a deliberate improvement) - Desktop width: content stops ~1100px and is centred, ~150px dead space at 1470px.
 - P2.7 todo - Graduating column empty. Show the closest coins by bonding % when none is past 40%, message as a caption.
 - P2.8 todo - Columns by width: 3 at >=1220, 2 at 900-1219 (Graduated as a tab or stacked), 1 with a stage switcher at <=899.

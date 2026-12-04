@@ -61,7 +61,8 @@ const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_
 
 export const NO_FILTERS: ColumnFilters = Object.freeze({ within: "any", minMarketCap: 0, minVolume: 0, minHolders: 0, minProgress: 0, knownDeployer: false });
 
-export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "1", usdc: "5" });
+// The board's own figures: a first tap small enough not to think about, in either coin.
+export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
 
 /** The quick-buy amount presets each board draws: the phone sheet's and the desktop popover's. */
 export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record<QuickPay, readonly string[]>>>> = Object.freeze({

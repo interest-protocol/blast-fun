@@ -69,7 +69,7 @@ test("quick buy: each pay coin keeps its own amount; switching coin brings it ba
   assert.equal(withPay(APP_HOME_DEFAULT_PREFS, "usdc").amount, "5", "a coin never set pays its default");
   const read = parseAppHomePrefs(JSON.stringify({ pay: "usdc", amount: "50", amounts: { sui: "25", usdc: "9" } }));
   assert.deepEqual(read.amounts, { sui: "25", usdc: "50" }, "the pay coin's amount wins over a stale copy");
-  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "2", usdc: "5" });
 });
 
 test("lane: not stored; the cookie key ignores v1 cookies", () => {
