@@ -22,6 +22,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -426,7 +427,7 @@ export function TokenPickerBody({
             spellCheck={false}
             {...copyType.inputProps}
           />
-          {copyType.notes}
+          {copyType.hint}
           {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search" />} tabIndex={0}><CloseIcon /></Combobox.Clear> : null}
         </FieldGroup>
         <PickerQuickChoices
@@ -609,46 +610,41 @@ function PickerCoin({
 }
 
 /**
- * The coin's address, shortened, as the shared coin-type tag shows it everywhere, and a tap copies the
- * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
- * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
- */
-/**
  * The keyboard way to copy a coin's full type: the row's copy control sits inside a listbox option, where a
- * focusable control would break the list's keys, so Ctrl or Command C in the search box (with no text selected)
- * copies the highlighted coin's type and says so.
+ * focusable control would break the list's keys, so Ctrl or Command C in the search box copies the highlighted
+ * coin's type when no text is selected. The toast shows and announces it, every time.
  */
 function useCopyHighlightedType() {
   const highlighted = useRef<WalletCoinView | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [note, setNote] = useState("");
+  const toast = useToast();
   const hintId = useId();
-  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
-  function say(text: string) {
-    if (timer.current !== null) clearTimeout(timer.current);
-    setNote(text);
-    timer.current = setTimeout(() => setNote(""), 1800);
-  }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     const coin = highlighted.current;
     const input = event.currentTarget;
-    const copyKeys = event.key.toLowerCase() === "c" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
-    if (!coin || !copyKeys || input.selectionStart !== input.selectionEnd) return;
+    // `code` too, so a non-Latin layout (Ctrl+С on a Russian keyboard) still copies.
+    const copyKeys = (event.key.toLowerCase() === "c" || event.code === "KeyC") && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    const selected = input.selectionStart !== input.selectionEnd || (window.getSelection?.()?.toString() ?? "") !== "";
+    if (!coin || !copyKeys || selected) return;
     event.preventDefault();
-    navigator.clipboard.writeText(coin.coinType).then(() => say(`Copied ${coin.symbol} address`), () => say("Couldn’t copy the address."));
+    const failed = () => toast("Couldn’t copy the address.");
+    try {
+      navigator.clipboard.writeText(coin.coinType).then(() => toast(`Copied ${coin.symbol} address`, { tone: "neutral" }), failed);
+    } catch {
+      failed();
+    }
   }
   return {
     onItemHighlighted: (coin: WalletCoinView | undefined) => { highlighted.current = coin ?? null; },
     inputProps: { "aria-describedby": hintId, "aria-keyshortcuts": "Control+C Meta+C", onKeyDown },
-    notes: (
-      <>
-        <span className="sr-only" id={hintId}>Control or Command C copies the highlighted coin’s full address.</span>
-        <span className="sr-only" role="status">{note}</span>
-      </>
-    ),
+    hint: <span className="sr-only" id={hintId}>Control or Command C copies the highlighted coin’s full address.</span>,
   };
 }
 
+/**
+ * The coin's address, shortened, as the shared coin-type tag shows it everywhere, and a tap copies the
+ * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
+ * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
+ */
 function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
   const keep = (event: SyntheticEvent) => event.stopPropagation();
   return (

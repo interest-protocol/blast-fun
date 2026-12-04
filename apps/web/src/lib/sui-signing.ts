@@ -16,8 +16,14 @@ export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: st
   }
 }
 
-// "Closed" counts only for a popup or window the trader closed: a closed connection or socket is a failure.
-const REJECTION_WORDS = /reject|denied|declin|cancel|dismiss|(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed|closed\b[^.]{0,20}\b(?:popup|window|modal|dialog)/i;
+// Whole words only, so "cancellation" or "rejecting" in a transport error is not a no. "Closed" counts only for a
+// popup, window, modal, dialog or user: a closed connection or socket is a failure.
+const REJECTION_WORDS = /\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed\b|\bclosed\b[^.]{0,20}\b(?:popup|window|modal|dialog|user)\b/i;
+
+/** Splits camel and snake case (`UserRejectedRequestError`, `popup_closed`) into words for the matcher. */
+function words(text: string): string {
+  return text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");
+}
 
 function rejectionCode(value: unknown): boolean {
   return typeof value === "object" && value !== null && (value as { code?: unknown }).code === 4001;
@@ -26,9 +32,9 @@ function rejectionCode(value: unknown): boolean {
 /**
  * Whether the trader said no in their wallet (code 4001, or a rejected,
  * denied, declined, cancelled or dismissed request, or a closed popup), as opposed to a
- * failure. Wallets word refusals differently and some name them in camel case
- * (`UserRejectedRequestError`), so the words are matched anywhere in the name
- * and message.
+ * failure. Wallets word refusals differently and some name them in camel or
+ * snake case (`UserRejectedRequestError`, `popup_closed`), so names are split
+ * into words and whole words are matched in the name and message.
  *
  * Scope: call it only on an error thrown by the wallet's own sign or connect
  * call. Sui and network errors carry the same words ("rejected as invalid by
@@ -41,7 +47,7 @@ export function isWalletRejection(error: unknown): boolean {
   if (rejectionCode(error)) return true;
   if (typeof error === "object" && error !== null && rejectionCode((error as { cause?: unknown }).cause)) return true;
   const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return REJECTION_WORDS.test(text);
+  return REJECTION_WORDS.test(words(text));
 }
 
 /** A wallet answered other bytes than the ones it was asked to sign: nothing it signed may go out. */

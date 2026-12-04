@@ -1014,7 +1014,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       </div>
       <div className={clsx(coinStyles.amtFoot, styles.amountBalance)}>
         {amountNote ? <span className={styles.amountError} id={`${id}-amount-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
-        {!amountError ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : balanceText}</span> : null}
+        {!amountError && (balanceLoading || balanceText !== null) ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : balanceText}</span> : null}
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (

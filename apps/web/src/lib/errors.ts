@@ -68,6 +68,8 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   publish_progress_invalid: "Saved publish progress could not be read. Keep this draft and contact support.",
   wallet_rejected: "You cancelled the wallet request. Nothing was signed.",
   sign_failed: "Your wallet could not sign. Reconnect it and try again.",
+  wallet_confirmation_incomplete: "Wallet confirmation didn’t finish. Nothing was sent. Try again.",
+  bridge_quote_expired: "That quote expired. Try again.",
   execution_failed: "The transaction failed on Sui. Its changes were reverted; network fees may have been spent.",
   price_moved: "The price moved beyond your quote. Refresh the quote and retry.",
   pool_unavailable: "The trade pool is temporarily unavailable. Refresh and retry.",

@@ -96,12 +96,13 @@ export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignI
  * own autoConnect makes this same call, but only when the kit loads with the
  * page, and this one loads at the first trade. Its types leave `silent` out;
  * it is passed through to the wallet as is. A refusal is rethrown, so a wallet
- * that prompts anyway is not asked twice.
+ * that prompts anyway is not asked twice; here any "closed" counts as one,
+ * since a silent probe cannot tell a dismissed prompt from a dropped transport.
  */
 async function silentConnect(kit: SocialKit, wallet: UiWallet) {
   const input = { wallet, silent: true } as Parameters<SocialKit["connectWallet"]>[0];
   return kit.connectWallet(input).catch((error: unknown) => {
-    if (isWalletRejection(error)) throw error;
+    if (isWalletRejection(error) || /closed/i.test(error instanceof Error ? error.message : String(error))) throw error;
     return null;
   });
 }

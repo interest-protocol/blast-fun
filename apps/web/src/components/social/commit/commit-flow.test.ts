@@ -335,7 +335,7 @@ test("T-028-AC-5 (AC-092): a refused signature executes nothing, and nothing is 
     { api: { getAccessToken: async () => null, fetch: fetcher }, signer: refuse },
     { presaleId: PRESALE, order: ORDER },
   );
-  assert.deepEqual(refused, { status: "refused", message: `${COMMIT_SIGNATURE_REFUSED} Code: wallet_rejected.`, cancelled: true });
+  assert.deepEqual(refused, { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true });
   assert.ok(!paths().some((path) => path.endsWith("/execute")), "nothing executed");
 
   // Blasting off: not one call (not even the build), not one signature.

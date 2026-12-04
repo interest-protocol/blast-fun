@@ -1,4 +1,5 @@
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { useId } from "react";
 
@@ -183,14 +184,17 @@ export function ComposerForm({
           <p className={styles.body}>{draft.body}</p>
         </article>
       ) : null}
-      <p className={styles.status} role="status" data-tone={pending === null ? result?.tone : undefined}>
-        {pending === "privy"
-          ? "Waiting for Privy and Blast…"
-          : pending === "wallet"
-            ? "Waiting for the wallet and Blast…"
-            : result?.message}
-      </p>
+      <ComposerStatus pending={pending} result={result} />
       {pending === null && onRetry ? <Button onClick={onRetry} size="sm" type="button" variant="ghost">Retry</Button> : null}
     </form>
   );
+}
+
+/** A failed post is an alert with its code on its own line; waiting and calm outcomes are a status. */
+function ComposerStatus({ pending, result }: Readonly<{ pending: SignerKind | null; result: ComposerResult | null }>) {
+  if (pending === null && result?.tone === "problem") {
+    return <p className={styles.status} key="problem" role="alert" data-tone="problem"><DiagnosticText message={result.message} /></p>;
+  }
+  const waiting = pending === "privy" ? "Waiting for Privy and Blast…" : pending === "wallet" ? "Waiting for the wallet and Blast…" : null;
+  return <p className={styles.status} key="status" role="status" data-tone={pending === null ? result?.tone : undefined}>{waiting ?? result?.message}</p>;
 }

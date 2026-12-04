@@ -280,6 +280,6 @@ function notSigned(unsigned: Unsigned): CommitResult {
   }
 
   return unsigned.reason === "rejected"
-    ? { status: "refused", message: diagnosticMessage(COMMIT_SIGNATURE_REFUSED, { code: "wallet_rejected" }), cancelled: true }
+    ? { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true }
     : { status: "refused", message: diagnosticMessage("Your wallet could not sign it. Nothing was sent.", { code: "sign_failed" }) };
 }
