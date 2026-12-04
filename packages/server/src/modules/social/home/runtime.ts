@@ -77,6 +77,16 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
  * permits (`docs/architecture/latency-and-capacity.md`), so no answer is older than 30 s.
  */
 export const HOME_DISCOVER_STALE_MS = 20_000;
+/**
+ * How long the traders leaderboard's accounting is reused. Its figures are
+ * each account's PnL since launch and the holdings behind it, not a live
+ * price: a minute-old ranking of totals built over months is the same
+ * ranking, and the rest of a trader's row (identity, rank position, recent
+ * activity, coins) is still read on every request. The accounting is the
+ * leaderboard's whole database cost, so it is the one Home read that does not
+ * follow the CDN's ten seconds.
+ */
+export const HOME_TRADERS_PORTFOLIOS_TTL_MS = 60_000;
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
     activity: createReadCache<HomeActivityStreamPage>(HOME_PAGE_READ_TTL_MS, 64),
@@ -92,7 +102,7 @@ function homeReadCaches() {
     // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
-    portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_PAGE_READ_TTL_MS, 64),
+    portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_TRADERS_PORTFOLIOS_TTL_MS, 64),
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),

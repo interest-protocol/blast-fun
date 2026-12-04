@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import type { QueryResultRow } from "pg";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { createReadCache, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import { parseTradersQuery, readHomeTraders, type TraderPortfolioRead, readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 
 /** Instrument database work without making elapsed-time assertions on a shared host. */
@@ -64,9 +64,9 @@ test("100 public candidates holding a coin keep the same top ten while bounding 
   const page = await readHomeTraders(f.db, "24h", { nowMs: 1000, hiddenKinds: [], terms: null, portfolios: { db: f.db, wallets: f.wallets } }, { search: "", page: 1, limit: 10 });
   assert.deepEqual(page.traders.map((trader) => [trader.key, trader.rank, trader.portfolio.pnl_usd]), Array.from({ length: 10 }, (_, index) => [`c:trader${String(index).padStart(3, "0")}`, 1, "0.00"]));
   const metrics = f.metrics();
-  assert.equal(metrics.ledgerReads, 100, "all candidates still participate in ranking");
-  assert.equal(metrics.holdingsReads, 25, "holdings are batched four accounts per statement");
-  assert.equal(metrics.peak, 4, "the account workers bound concurrent ledger queries");
+  assert.equal(metrics.ledgerReads, 4, "one ledger statement per group of 25, not one per candidate");
+  assert.equal(metrics.holdingsReads, 4, "holdings are read for the same group in one statement");
+  assert.equal(metrics.peak, 1, "one group's ledger statement runs at a time");
   assert.equal(metrics.detailReads, 1);
   assert.deepEqual(metrics.detailAccounts, f.ids.slice(0, 10));
 });
@@ -99,7 +99,7 @@ test("a failed portfolio read rejects the response and stops scheduling the rema
   let started = 0;
   await assert.rejects(readTraderPortfolios(f.db, { db: f.db, wallets: { async wallets() { started++; throw failure; } } }, f.ids, 1000), failure);
   await setImmediate();
-  assert.equal(started, 4);
+  assert.equal(started, 25, "only the failing group's wallets were asked for");
 });
 
 
@@ -109,17 +109,40 @@ test("concurrent Home requests share accounting, but opt-out is checked again be
   const cache = createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, () => now);
   const ledger = { db: f.db, wallets: f.wallets, cache };
   const results = await Promise.all(Array.from({ length: 20 }, () => readTraderPortfolios(f.db, ledger, f.ids, now)));
-  assert.equal(f.metrics().ledgerReads, 100, "twenty requests share one accounting pass");
+  assert.equal(f.metrics().ledgerReads, 4, "twenty requests share one accounting pass");
   assert.ok(results.every((result) => result.get(f.ids[0]!)?.public));
   f.setPublic(0);
   assert.ok([...(await readTraderPortfolios(f.db, ledger, f.ids, now)).values()].every((value) => !value.public));
-  assert.equal(f.metrics().ledgerReads, 100);
+  assert.equal(f.metrics().ledgerReads, 4);
   f.setPublic(100);
   now += 10_001;
   await readTraderPortfolios(f.db, ledger, f.ids, now);
-  assert.equal(f.metrics().ledgerReads, 200, "expired accounting is recomputed");
+  assert.equal(f.metrics().ledgerReads, 8, "expired accounting is recomputed");
 });
 
+test("the fleet shares one accounting pass, and each process keeps it for its own lifetime", async () => {
+  const f = fixture(100);
+  let now = 1000;
+  const stored = new Map<string, { value: Promise<unknown>; until: number }>();
+  // The fleet-wide tier as `publicReadCache` behaves: one load of a key per
+  // TTL across processes, and a miss waits for the process already loading it.
+  const shared = (async (key, load, ttlMs) => {
+    const held = stored.get(key);
+    if (held && held.until > now) return await held.value as never;
+    const entry = { value: load(), until: now + ttlMs };
+    stored.set(key, entry);
+    return await entry.value as never;
+  }) as SharedPublicRead;
+  // One API instance: the fleet tier plus its own process cache at the leaderboard's TTL.
+  const instance = () => ({ db: f.db, wallets: f.wallets, shared, cache: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(60_000, 64, () => now) });
+  const instances = [instance(), instance(), instance(), instance()];
+  const pages = await Promise.all(instances.map((ledger) => readTraderPortfolios(f.db, ledger, f.ids, now)));
+  assert.equal(f.metrics().ledgerReads, 4, "four instances read the page's ledgers once between them");
+  assert.ok(pages.every((page) => page.get(f.ids[0]!)?.public));
+  now += 30_000;
+  await Promise.all(instances.map((ledger) => readTraderPortfolios(f.db, ledger, f.ids, now)));
+  assert.equal(f.metrics().ledgerReads, 4, "a process keeps its answer past the fleet tier's own ten seconds");
+});
 
 test("global ranking includes inactive accounts beyond 100; every page/search retains global ranks", async () => {
   const f = fixture(125);
