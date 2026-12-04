@@ -39,17 +39,7 @@ const PINK = /var\(--(pink(-soft|-soft-2|-text|-line|-ink)?|action)\)|#ff4c98|#d
 // Corners come from the approved boards' radius scale (3–26px, now rem: px / 16), the shared
 // --r-* roles, a pill (999px) or a circle; anything else is an arbitrary value.
 const BOARD_RADII = /^(0\.125|0\.1875|0\.25|0\.3125|0\.375|0\.4375|0\.5|0\.5625|0\.625|0\.6875|0\.75|0\.8125|0\.875|0\.9375|1|1\.0625|1\.125|1\.25|1\.375|1\.5|1\.625)rem$/;
-// The boards' own corner tokens, which kit.css defines on [data-blast-ui]: --rd-xs 4px, --rd-s 6px,
-// --rd-m 8px, --rd-l 12px, --rd-f 16px. Each one stands for a corner BOARD_RADII already allows
-// written out, so naming them admits no radius the scale does not. The five are listed rather than
-// matched as --rd-anything, and a fallback has to be on the scale as well, so a new token or an
-// off-scale fallback still fails here.
-const BOARD_TOKEN = /^var\(--rd-(?:xs|s|m|l|f)(?:,\s*([^)]+))?\)$/;
-const ROLE_SAFE = { test: (part) => {
-  const token = BOARD_TOKEN.exec(part);
-  if (token) return token[1] === undefined || BOARD_RADII.test(token[1].trim());
-  return BOARD_RADII.test(part) || /^(0|[1-4]px|999px|62\.4375rem|50%|inherit|var\(--r-[a-z-]+\)|calc\(.*\))$/.test(part);
-} };
+const ROLE_SAFE = { test: (part) => BOARD_RADII.test(part) || /^(0|[1-4]px|999px|62\.4375rem|50%|inherit|var\(--r-[a-z-]+\)|calc\(.*\))$/.test(part) };
 
 async function modules() {
   const files = await readdir(SOURCE, { recursive: true });

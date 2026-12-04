@@ -5,13 +5,13 @@
 .header {
   display: flex;
   align-items: center;
-  padding: 1rem;
+  padding: 16px;
   will-change: transform;
 }
 
 /* The view switch sits at x .0625 on the board; the same fraction draws the same edges. */
 .viewSpot {
-  padding: 0.6875rem 1rem 1rem 1.0039rem;
+  padding: 11px 16px 16px 16.0625px;
 }
 
 /*
@@ -22,18 +22,18 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 4rem;
+  height: 64px;
 }
 
 .tabs {
-  flex: 0 1 32.5rem;
+  flex: 0 1 520px;
   min-width: 0;
 }
 
 /* The view switch's icons, as Home sizes them. */
 .view > button > svg {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 14px;
+  height: 14px;
 }
 
 /*
@@ -42,8 +42,8 @@
  */
 .bar {
   display: flex;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem 0.5rem;
+  gap: 8px;
+  padding: 12px 16px 8px;
   will-change: transform;
 }
 

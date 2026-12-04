@@ -1,8 +1,8 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 1rem;
+  gap: 8px;
+  padding: 16px;
 }
 
 /*
@@ -14,14 +14,14 @@
 .dock {
   display: flex;
   align-items: center;
-  padding: 1rem;
+  padding: 16px;
   will-change: transform;
 }
 
 .header {
-  padding-left: 1.0195rem;
+  padding-left: 16.3125px;
 }
 
 .dock {
-  padding-left: 1.0254rem;
+  padding-left: 16.40625px;
 }

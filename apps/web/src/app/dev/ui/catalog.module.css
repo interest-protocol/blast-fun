@@ -1,10 +1,10 @@
 .page {
   min-height: 100dvh;
-  padding: 1.5rem;
+  padding: 24px;
   box-sizing: border-box;
   background: #16161a;
   color: #e8e8ee;
-  font: 0.875rem/1.45 system-ui, sans-serif;
+  font: 14px/1.45 system-ui, sans-serif;
 }
 
 .page a {
@@ -13,23 +13,23 @@
 
 .page code {
   color: #a9a8b4;
-  font-size: 0.75rem;
+  font-size: 12px;
 }
 
 .component {
-  margin-block: 2rem;
-  scroll-margin-top: 1.5rem;
+  margin-block: 32px;
+  scroll-margin-top: 24px;
 }
 
 .example {
-  margin-block: 1rem 1.75rem;
+  margin-block: 16px 28px;
 }
 
 .frames {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 1rem;
+  gap: 16px;
 }
 
 .figure {

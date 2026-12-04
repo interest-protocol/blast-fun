@@ -6,11 +6,11 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 3.75rem;
-  padding: 0 1rem;
+  height: 60px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 [data-blast-ui] .spacer {
@@ -19,5 +19,5 @@
 
 [data-blast-ui] .dock.dock {
   flex: 0 0 auto;
-  gap: 0.125rem;
+  gap: 2px;
 }

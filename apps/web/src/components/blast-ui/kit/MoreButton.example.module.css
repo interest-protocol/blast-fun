@@ -3,6 +3,6 @@
  * page's scroller, which Chrome draws on its own layer (grayscale text antialiasing, as on the board).
  */
 .lane {
-  padding: 0 1rem;
+  padding: 0 16px;
   will-change: transform;
 }

@@ -1,7 +1,7 @@
 /* The board's key sits as a flex item at the end of a field or a tab. */
 .row {
   display: flex;
-  padding: 1.5rem 1rem;
+  padding: 24px 16px;
 }
 
 /*
@@ -10,7 +10,7 @@
  */
 .inField {
   display: flex;
-  padding: 1.5rem 1rem;
+  padding: 24px 16px;
   cursor: default;
   will-change: transform;
 }

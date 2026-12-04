@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
@@ -8,15 +7,9 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
  * route only in `next dev` and on non-production Vercel builds (dev.blast.fun, behind its password).
  * Production builds, and every local production build, leave it out. Its pages also 404 themselves
  * wherever `catalogEnabled` says off.
- *
- * Which deployment this is comes from `deploymentIdentity`, because that module owns the Vercel
- * identity variables and nothing else may read them (`scripts/deployment-identity-readers.test.mjs`):
- * one place decides what production means, so a build cannot disagree with the running app about
- * it. It is asked only once `VERCEL` says this is a Vercel build, so a local build never reaches
- * it and `next build` here needs no deployment variables at all.
  */
 function withDevPages(phase: string): readonly string[] {
-  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
+  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || (process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "production");
   return devBuild ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
 }
 

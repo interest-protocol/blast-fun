@@ -1,4 +1,4 @@
 /* The phone board's lane section, whose side gutter is set inline there (`padding: 0 16px`). */
 .lane {
-  padding: 0 1rem;
+  padding: 0 16px;
 }

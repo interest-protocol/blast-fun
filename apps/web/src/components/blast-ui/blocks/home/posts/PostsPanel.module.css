@@ -1,9 +1,9 @@
 /* The board's Posts panel stops under the sticky header when a tab change scrolls it into view. */
-.panel { scroll-margin-top: 4.75rem; }
+.panel { scroll-margin-top: 76px; }
 
 /* An empty or failed list: one muted line, and Retry under it when the read failed. */
-.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; padding: 1rem 0; }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 0; }
 .empty > p { margin: 0; }
 
 /* The phone list sits 16px under the tab row, as the board's list does. */
-.phoneList { margin-top: 1rem; }
+.phoneList { margin-top: 16px; }

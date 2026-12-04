@@ -9,7 +9,7 @@
 .av[data-tone="pink"] { background: #5A1F3A; color: #FFB3CF; }
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.av > .logo { position: static; border-radius: 62.4375rem; }
+.av > .logo { position: static; border-radius: 999px; }
 
 /*
  * The bonding track's fill. The board writes `--p` as an inline style; a page under this app's
