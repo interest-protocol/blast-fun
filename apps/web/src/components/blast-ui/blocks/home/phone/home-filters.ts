@@ -37,7 +37,10 @@ export type LaneFilterSet = Readonly<{ known: boolean; groups: readonly LaneFilt
 /** Every row's first chip: the filter is off. */
 export const ANY = "any";
 
-const SCALES = [["K", 1e3], ["M", 1e6], ["B", 1e9]] as const;
+export const SCALES = [["K", 1e3], ["M", 1e6], ["B", 1e9]] as const;
+
+/** How many characters a desktop market cap box holds (the board's rule). */
+export const CAP_BOX_CHARS = 8;
 
 /**
  * A number with at most two decimals and K, M or B from a thousand: 5000 is "5K", 1234567 is

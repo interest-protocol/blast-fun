@@ -11,6 +11,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
+import { CAP_BOX_CHARS } from "../phone/home-filters.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -201,9 +202,9 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   );
 }
 
-/** What a market cap box keeps: digits, a dot and K/M/B, eight characters at most (the board's rule). */
+/** What a market cap box keeps: digits, a dot and K/M/B, `CAP_BOX_CHARS` at most. */
 function cleanAmount(text: string): string {
-  return text.replace(/[^0-9.kmbKMB]/g, "").slice(0, 8);
+  return text.replace(/[^0-9.kmbKMB]/g, "").slice(0, CAP_BOX_CHARS);
 }
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {

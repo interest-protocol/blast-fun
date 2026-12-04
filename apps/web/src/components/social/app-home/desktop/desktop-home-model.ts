@@ -14,7 +14,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { compactNumber } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { CAP_BOX_CHARS, compactNumber, SCALES } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -35,10 +35,20 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduated: ["volume1h"],
 };
 
-/** Whole dollars as a box shows them: short when that reads back exactly (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else every digit (10004 → "10004"). */
+/**
+ * Whole dollars as a box shows them, within the box's length: short when that reads back exactly
+ * (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else the shortest text that does (10004 → "10004",
+ * 1000001000 → "1000001K"), so an edit to it or to another filter keeps the cap. A cap no text that
+ * fits says exactly shows short (1000001001 → "1B").
+ */
 export function capText(value: number): string {
   const short = compactNumber(value);
-  return capNumber(short) === value ? short : String(value);
+  if (capNumber(short) === value) return short;
+  const exact = [["", 1] as const, ...SCALES]
+    .map(([suffix, scale]) => `${value / scale}${suffix}`)
+    .filter((text) => text.length <= CAP_BOX_CHARS && capNumber(text) === value)
+    .sort((a, b) => a.length - b.length);
+  return exact[0] ?? short;
 }
 
 function chip(choice: LaneChoice, key: string): number | undefined {

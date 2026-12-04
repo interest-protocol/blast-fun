@@ -5,9 +5,10 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { CAP_BOX_CHARS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
-import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { capNumber, liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
   capText,
@@ -74,9 +75,18 @@ test("market cap boxes show K, M and B", () => {
   assert.equal(capText(5000), "5K");
   assert.equal(capText(1_200_000), "1.2M");
   assert.equal(capText(950), "950");
-  // A cap the short form cannot say exactly keeps every digit, so the next edit does not round it.
+  // A cap the short form cannot say exactly shows the shortest exact text that fits the box, so an edit keeps it.
   assert.equal(capText(10_004), "10004");
   assert.equal(capText(999_999), "999999");
+  assert.equal(capText(1_000_001_000), "1000001K");
+  assert.equal(capText(1_000_001_000_000), "1000001M");
+  // No exact text fits: short, as before.
+  assert.equal(capText(1_000_001_001), "1B");
+  for (const value of [10_004, 999_999, 1_000_001_000, 1_000_001_000_000, 123_456_789]) {
+    const text = capText(value);
+    assert.ok(text.length <= CAP_BOX_CHARS, text);
+    assert.notEqual(capNumber(text), null, `${text} reads back`);
+  }
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {
