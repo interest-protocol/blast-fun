@@ -6,6 +6,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
 import { sharedControls } from "./shared-controls.mjs";
 import { sharedPatterns } from "./shared-patterns.mjs";
+import { ssrStyle } from "./ssr-style.mjs";
 import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 
 // Shared rules are identical for full-repository and scoped worker/core lint.
@@ -13,7 +14,7 @@ import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 // `eslint --cache` keys on each plugin's meta name and version. An inline plugin without them is keyed by
 // its namespace alone, so editing a rule or its legacy allowlist would keep every cached pass. Hash their sources.
 const blastUiVersion = createHash("sha256")
-  .update(["shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json"]
+  .update(["shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json", "ssr-style.mjs", "ssr-style-legacy.json"]
     .map((file) => readFileSync(new URL(file, import.meta.url))).join("\0"))
   .digest("hex");
 
@@ -170,8 +171,15 @@ export default defineConfig([
   {
     files: ["apps/web/src/**/*.tsx"],
     ignores: ["**/*.test.tsx"],
-    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns } } },
-    rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error" },
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns, "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error", "blast-ui/ssr-style": "error" },
+  },
+  {
+    // A style written as an attribute or as cssText is dropped by the CSP, in a hook as much as in a component.
+    files: ["apps/web/src/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/ssr-style": "error" },
   },
   { settings: { next: { rootDir: "apps/web/" } } },
   {
