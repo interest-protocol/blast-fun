@@ -4,7 +4,7 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeSort, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -14,7 +14,6 @@ import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/c
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import type { TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
@@ -122,10 +121,6 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   return { route, action, pay: spend.pay, amount: spend.amount, pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough } };
 }
 
-/** The phone's Trending timeframes the Home read answers (it reads 1 h and 24 h only). */
-export const TRENDING_TIMEFRAMES = ["1h", "24h"] as const satisfies readonly (TrendingTimeframe & HomeV1Window)[];
-export type TrendingWindow = (typeof TRENDING_TIMEFRAMES)[number];
-
 /** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   trending: "relevant",
@@ -136,7 +131,7 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
 };
 
 export function trendingSort(sort: string): string {
-  return sort in TRENDING_ORDER ? sort : "trending";
+  return Object.hasOwn(TRENDING_ORDER, sort) ? sort : "trending";
 }
 
 /** Gainers: the read's coins by their move over the window, best first; the rest keep the read's order. */

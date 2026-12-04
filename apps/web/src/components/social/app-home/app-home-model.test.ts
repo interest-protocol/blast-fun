@@ -7,11 +7,11 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import {
   APP_HOME_DEFAULT_PREFS,
   APP_HOME_PREFS_COOKIE,
-  NO_FILTERS,
-  activeFilters,
+  capNumber,
+  NO_CHOICE,
+  NO_TAB_FILTER,
   changeText,
   appHomePrefsCookieLine,
-  filterColumn,
   liveFigures,
   parseAppHomePrefs,
   quickAmountOf,
@@ -38,8 +38,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following",
-    filters: { ...APP_HOME_DEFAULT_PREFS.filters, graduating: { ...NO_FILTERS, minProgress: 80 } },
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following", lane: "graduated",
+    trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } }, verified: false }, following: { ranges: {}, verified: true } },
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers",
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -53,12 +53,14 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal("window" in tampered, false, "an old cookie's window is dropped: Launches is always the day");
   assert.equal(tampered.view, "list");
   assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
-  assert.equal(tampered.filters.new.minHolders, 0);
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "graduated", laneChosen: true, tab: "posts" }));
+  assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
+  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
   assert.equal(junk.slippageBps, 100);
   assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
-  assert.equal("lane" in junk, false, "a stored lane is ignored: Home opens on New every visit");
+  assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");
+  assert.equal(junk.trendingWindow, "1h", "Trending answers 1 h and 24 h only");
+  assert.deepEqual(junk.tabFilters, APP_HOME_DEFAULT_PREFS.tabFilters, "only list tabs have Filters");
 });
 
 test("quick buy: each pay coin keeps its own amount; switching coin brings it back", () => {
@@ -72,7 +74,104 @@ test("quick buy: each pay coin keeps its own amount; switching coin brings it ba
   assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
 });
 
-test("lane: not stored; the cookie key ignores v1 cookies", () => {
+test("where the trader was comes back: grid on Graduated, Trending on 24 h, every tab", () => {
+  // Jose, 2026-12-04: "if a user was on home on grid -> graduated the next time he logs in. he should be there".
+  const back = (prefs: AppHomePrefs) => {
+    const line = appHomePrefsCookieLine(prefs, false);
+    return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
+  };
+  const graduated = back({ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" });
+  assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
+  for (const tab of ["launches", "trending", "following", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
+  for (const lane of ["new", "graduating", "graduated"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, lane }).lane, lane);
+  assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow: "24h" }).trendingWindow, "24h");
+  assert.equal(parseAppHomePrefs(undefined).lane, "new", "no cookie: Launches, New, as a list");
+  assert.equal(parseAppHomePrefs(undefined).tab, "launches");
+  assert.equal(parseAppHomePrefs(undefined).view, "list");
+});
+
+test("tab filters: typed boxes come back; junk and empty boxes are not stored", () => {
+  const typed = {
+    ...APP_HOME_DEFAULT_PREFS,
+    tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, launches: { ranges: { mc: { min: "50K", max: "9".repeat(5_000) }, vol: {} }, verified: true } },
+  };
+  const line = appHomePrefsCookieLine(typed, false);
+  assert.ok(line.length < 1_000, "a pasted wall of digits in a shown box never reaches the cookie");
+  const read = parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
+  assert.deepEqual(read.tabFilters.launches, { ranges: { mc: { min: "50K" } }, verified: true });
+  assert.equal(read.tabFilters.trending, APP_HOME_DEFAULT_PREFS.tabFilters.trending);
+  const cleared = { ...typed, tabFilters: { ...typed.tabFilters, launches: { ranges: { mc: {} }, verified: false } } };
+  assert.equal(appHomePrefsCookieLine(cleared, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false), "cleared boxes store the same cookie as none");
+  const odd = parseAppHomePrefs(JSON.stringify({ tabFilters: { launches: { ranges: { "<x>": { min: "5" }, mc: { min: "5", mid: "7", max: 9 } }, verified: "yes" } } }));
+  assert.deepEqual(odd.tabFilters.launches, { ranges: { mc: { min: "5" } }, verified: false });
+});
+
+test("dollar boxes read K, M and B, up to twelve whole digits", () => {
+  assert.equal(capNumber("5K"), 5000);
+  assert.equal(capNumber(" 1.2m "), 1_200_000);
+  assert.equal(capNumber("950"), 950);
+  assert.equal(capNumber("1000000000"), 1e9, "a plain ten-digit cap filters (Trending runs past $10B)");
+  assert.equal(capNumber("999999999999"), 999_999_999_999);
+  assert.equal(capNumber("1000000000000"), null);
+  assert.equal(capNumber("5Q"), null);
+  assert.equal(capNumber(""), null);
+});
+
+test("every range end that filters during the visit comes back on the next; an end that does not filter is not stored", () => {
+  const reads = ["5K", " 1.2m ", "950", "999999999999B", "123456789.123456", ".5M", "1000000000"];
+  const junk = ["0.0000001", "1000000000000", "9".repeat(5_000), "5Q", "1e9", "abc"];
+  const stored = (text: string) => {
+    const prefs = { ...APP_HOME_DEFAULT_PREFS, tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, launches: { ranges: { mc: { min: text } }, verified: false } } };
+    const line = appHomePrefsCookieLine(prefs, false);
+    return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";"))).tabFilters.launches.ranges.mc?.min;
+  };
+  for (const text of reads) {
+    assert.notEqual(capNumber(text), null, text);
+    assert.equal(stored(text), text.trim(), text);
+  }
+  for (const text of junk) {
+    assert.equal(capNumber(text), null, text.slice(0, 20));
+    assert.equal(stored(text), undefined, text.slice(0, 20));
+  }
+});
+
+test("a stored filter the board cannot show or answer is dropped, so it never empties a list unseen", () => {
+  // `liq` is a real Trending range the popover hides and no read carries; `zzz` is any other well-formed id.
+  const ranges = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" }, zzz: { max: "1M" }, vol: { min: "1K" } } } } }));
+  assert.deepEqual(ranges.tabFilters.trending, { ranges: { vol: { min: "1K" } }, verified: false });
+  const onlyUnknown = parseAppHomePrefs(JSON.stringify({ tabFilters: { launches: { ranges: { liq: { min: "5K" } } } } }));
+  assert.equal(onlyUnknown.tabFilters.launches, NO_TAB_FILTER);
+  // A lane keeps only the chips its sheet shows, set to a whole number: a word fails every row, and a
+  // chip the sheet hides (Graduating's 1 h volume, New's dev share, Known dev off New) cannot be cleared.
+  const chips = parseAppHomePrefs(JSON.stringify({ phone: {
+    graduated: { rows: { mcMin: "abc", hold: "50", last: "any", prog: "90" }, known: true },
+    graduating: { rows: { vol: "1000", top10: "20" } },
+    new: { rows: { dev: "5", win: "15" } },
+  } }));
+  assert.deepEqual(chips.phone.graduated, { rows: { hold: "50" }, known: false });
+  assert.equal(chips.phone.graduating, NO_CHOICE);
+  assert.deepEqual(chips.phone.new, { rows: { win: "15" }, known: false });
+});
+
+test("a lane chip put back to Any leaves no cookie behind", () => {
+  // Launches → Filters → Holders 10+, then Any: the sheet stores the row as "any".
+  const any = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "any", mcMin: "any" }, known: false } } };
+  assert.match(appHomePrefsCookieLine(any, false), /=; Max-Age=0;/);
+  const hidden = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, graduating: { rows: { vol: "1000" }, known: true } } };
+  assert.match(appHomePrefsCookieLine(hidden, false), /=; Max-Age=0;/, "nor does a chip the sheet cannot show");
+  const set = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "10", mcMin: "any" }, known: false } } };
+  const line = appHomePrefsCookieLine(set, false);
+  assert.deepEqual(parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";"))).phone.new, { rows: { hold: "10" }, known: false });
+});
+
+test("prefs back at the defaults remove the cookie; anything else keeps it a year", () => {
+  assert.equal(appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, true), `${APP_HOME_PREFS_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax; Secure`);
+  const back = { ...APP_HOME_DEFAULT_PREFS, lane: "graduated" as const };
+  assert.match(appHomePrefsCookieLine(back, false), /; Max-Age=31536000; Path=\/; SameSite=Lax$/);
+  assert.match(appHomePrefsCookieLine({ ...back, lane: "new" }, false), /=; Max-Age=0;/, "swiping back to New leaves no cookie");
+});
+
+test("lane: the cookie key ignores v1 cookies", () => {
   assert.equal(APP_HOME_PREFS_COOKIE, "blast.appHome.v2", "v1 cookies carried unchosen lanes; the key moved so they are not read");
   const odd = parseAppHomePrefs(JSON.stringify({ phone: { new: { rows: { win: "5", "<x>": "1", hold: { a: 1 } }, known: "yes" } }, sort: "drop table" }));
   assert.deepEqual(odd.phone.new, { rows: { win: "5" }, known: false });
@@ -82,16 +181,6 @@ test("lane: not stored; the cookie key ignores v1 cookies", () => {
 test("quick amount: a comma decimal reads as a point", () => {
   assert.equal(quickAmountOf(" 2,5 "), "2.5");
   assert.equal(quickAmountOf("10"), "10");
-});
-
-test("filters: each column applies only its own fields; counts what differs", () => {
-  const rows = [coin("a", { market_cap_usd: "5000.00", progress_bps: 9_500 }), coin("b", { known_deployer: true, launched_ms: NOW - 7_200_000 })];
-  assert.deepEqual(filterColumn(rows, "new", { ...NO_FILTERS, minMarketCap: 10_000 }, NOW).map((row) => row.symbol), ["B"]);
-  assert.deepEqual(filterColumn(rows, "new", { ...NO_FILTERS, within: "1h" }, NOW).map((row) => row.symbol), ["A"]);
-  assert.deepEqual(filterColumn(rows, "new", { ...NO_FILTERS, knownDeployer: true }, NOW).map((row) => row.symbol), ["B"]);
-  assert.deepEqual(filterColumn(rows, "graduating", { ...NO_FILTERS, minProgress: 90 }, NOW).map((row) => row.symbol), ["A"]);
-  assert.equal(filterColumn(rows, "graduated", { ...NO_FILTERS, knownDeployer: true, minProgress: 90 }, NOW).length, 2, "fields a column lacks never filter it");
-  assert.equal(activeFilters({ ...NO_FILTERS, minVolume: 1_000, knownDeployer: true }), 2);
 });
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {

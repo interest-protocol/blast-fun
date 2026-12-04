@@ -5,18 +5,17 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
-import { APP_HOME_DEFAULT_PREFS } from "../app-home-model.ts";
+import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "../app-home-model.ts";
 import { hasCurrentHomeLane } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
-import { NO_TAB_FILTER } from "./desktop-home-model.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
 
 const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;
 const emptyBoard = { new: [], graduating: [], graduated: [] };
 const noop = () => {};
 
-function DesktopGrid({ pending = false }: Readonly<{ pending?: boolean }>) {
-  const home = useHomeController(APP_HOME_DEFAULT_PREFS, noop);
+function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; prefs?: AppHomePrefs }>) {
+  const home = useHomeController(prefs, noop);
   const read = useQuery({ queryKey: ["fixture"], queryFn: () => new Promise<never>(() => {}) }, new QueryClient());
   return <LaunchesPanel
     balances={null}
@@ -52,6 +51,20 @@ test("an empty desktop Launches grid shows Blast Girl and its lane message", () 
   assert.doesNotMatch(renderToStaticMarkup(<DesktopGrid pending />), mascot);
 });
 
+test("a remembered lane is the server's first frame: the desktop grid and the phone pager", () => {
+  const html = renderToStaticMarkup(<DesktopGrid prefs={{ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" }} />);
+  assert.match(html, /Graduations land here live/);
+  assert.doesNotMatch(html, /New launches land here live/);
+  assert.match(html, /aria-label="Lane" data-i="2"/, "the lane control's thumb sits on Graduated");
+  assert.match(html, /role="radio" aria-checked="true"[^>]*>Graduated</);
+
+  const pages = ["New", "Graduating", "Graduated"].map((label) => ({ key: label, label, rows: label }));
+  const phone = renderToStaticMarkup(<PhoneListCard heading="Launches" page={2} pages={pages} view="grid" />);
+  assert.match(phone, /class="ln-pg nosb [^"]+" data-start="2"/, "the pager is shifted to its page before any script runs");
+  assert.doesNotMatch(phone, /style=/, "no inline style: the CSP drops it from server HTML");
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard heading="Launches" page={0} pages={pages} view="grid" />), /data-start/, "the first lane needs no shift");
+});
+
 test("the settled phone grid shows the mascot inside its swipeable lane", () => {
   const pages = [
     { key: "new", label: "New", rows: null },
@@ -61,7 +74,7 @@ test("the settled phone grid shows the mascot inside its swipeable lane", () => 
   const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
   assert.match(html, mascot);
   assert.match(html, /Coins past 40% land here live/);
-  assert.match(html, /class="ln-pg nosb".*aria-label="Graduating"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
+  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Graduating"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
 });

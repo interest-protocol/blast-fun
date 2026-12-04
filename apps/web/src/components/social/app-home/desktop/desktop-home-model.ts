@@ -10,7 +10,6 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import type { DesktopRangeValues } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -21,7 +20,7 @@ import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.t
 import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
 import { priceText } from "../../coins/coin-model";
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures } from "../app-home-model";
+import { capNumber, type LaneChoice, type LiveFigures, type TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 
@@ -34,17 +33,6 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduating: ["volume1h", "top10Max"],
   graduated: ["volume1h"],
 };
-
-const CAP = /^(\d+(?:\.\d*)?|\.\d+)([KMB])?$/i;
-const SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
-
-/** A market cap box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
-export function capNumber(text: string | undefined): number | null {
-  const match = text ? CAP.exec(text.trim()) : null;
-  if (!match) return null;
-  const value = Number(match[1]) * (match[2] ? SCALE[match[2].toUpperCase()]! : 1);
-  return Number.isFinite(value) ? Math.round(value) : null;
-}
 
 /** Whole dollars as a box shows them (5000 → "5K", 1200000 → "1.2M", 950 → "950"). */
 export function capText(value: number): string {
@@ -94,11 +82,6 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: column === "new" && filter.knownDev === true };
 }
-
-/** A tab's Filters as typed: its ranges ("10K", "1M") and the Verified switch. */
-export type TabFilter = Readonly<{ ranges: DesktopRangeValues; verified: boolean }>;
-
-export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: {}, verified: false });
 
 /** One range's box after typing; an empty box drops its end. */
 export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {

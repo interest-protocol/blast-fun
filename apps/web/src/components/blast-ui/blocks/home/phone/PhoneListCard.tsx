@@ -64,15 +64,22 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const placed = useRef(false);
   const swapped = useSwapped(page);
   const swipeable = pages.length > 1;
+  // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
+  // until the first layout effect scrolls to it, so a lane other than the first is already the
+  // first frame (a scroll position is not in HTML).
+  const [start] = useState(page);
 
   // Shows the chosen page: at once on the first render, smoothly when the lane pill picks another.
   useLayoutEffect(() => {
     const el = pager.current;
     if (!el || !el.clientWidth) return;
+    // The shift goes first, so the scroll below is not clamped to the shifted pages' width.
+    delete el.dataset.start;
     const x = page * el.clientWidth;
-    if (Math.abs(el.scrollLeft - x) < 1) return;
-    if (!placed.current || reducedMotion()) el.scrollLeft = x;
-    else el.scrollTo({ left: x, behavior: "smooth" });
+    if (Math.abs(el.scrollLeft - x) >= 1) {
+      if (!placed.current || reducedMotion()) el.scrollLeft = x;
+      else el.scrollTo({ left: x, behavior: "smooth" });
+    }
     placed.current = true;
   }, [page]);
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -107,7 +114,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
       <div className={`${view === "grid" ? "lg-list" : "k-card m list"} ${flush ? styles.flush : styles.list}`}>
       {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
       {swipeable ? (
-        <div className="ln-pg nosb" onScroll={onScroll} ref={pager}>
+        <div className={`ln-pg nosb ${styles.pager}`} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
           {panels}
         </div>
       ) : panels}

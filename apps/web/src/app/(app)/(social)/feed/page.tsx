@@ -20,7 +20,7 @@ const requestNow = cache((): number => Date.now());
 
 /**
  * `/` while the social feed is on (an internal rewrite): the app Home. The
- * device's `blast.appHome.v2` cookie picks the tab, layout, filters and
+ * device's `blast.appHome.v2` cookie picks the tab, lane, layout, filters and
  * quick-buy amount, so the server paints the first frame as the reader left
  * it; the columns are read on the server exactly as `GET /api/app/home`
  * answers the browser. A failed read paints the columns' retry state.
@@ -29,7 +29,7 @@ export default async function SocialHomePage() {
   await connection();
   const { trading } = await requestLaunchFlags();
   const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
-  // Home reopened on Following reads the board only if the reader goes back to Launches.
+  // Home reopened on any tab but Launches skips the board read; the browser reads it if the reader goes back.
   const initial = prefs.tab !== "launches" ? null : await readAppHomeFromBackend(LAUNCHES_WINDOW).catch(() => {
     recordMetric("social.home", { outcome: "error", read: "app-home" });
     return null;
