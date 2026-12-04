@@ -22,7 +22,9 @@ export function BlastTag() {
 }
 
 /**
- * The HOT pill with its flickering flame, on the coins with the most volume in the last hour:
+ * The HOT pill with its flickering flame, on a coin the server says has attention right now
+ * (`home/heat.ts`: separate buyers, dollars and trades in the last five minutes, at a pace past
+ * the coin's own hour). It is not a rank, so a list can show no flame, one, or every row:
  * `phone` (`lr-hot`, read out as "HOT") or `desktop` (`lr2-hot`, hidden from assistive tech
  * because the row's link already says "hot").
  */

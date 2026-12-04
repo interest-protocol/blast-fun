@@ -3,9 +3,11 @@
  * address scheme the stub and the specs share. Pure data: the stub (bun) and the specs (node) both import it.
  * Row: [symbol, name, market cap, change %, progress %, age hours, links "xwt", verified, volume].
  * Verified as the board marks them: EMBER, STONE, GLINT and VELA.
- * Volume also picks HOT: a seed with `HOT_SEED_VOLUME` or more is hot, which is RAD, QUILL, TIDE and
- * JADE, ONYX, REEF, as the board marks them. The real `hot` is the server's call on the coin's last
- * five minutes (`packages/server/.../home/heat.ts`); the stub only needs the same rows to wear it.
+ * Volume also picks HOT: a row whose volume is `HOT_VOLUME` or more is hot, which at the seeded
+ * volumes is RAD, QUILL, TIDE, JADE, ONYX and REEF, as the board marks them. The read tests live
+ * volume, not the seed, so a spec that trades a coin past the line sees its flame appear. The real
+ * `hot` is the server's call on the coin's last five minutes (`packages/server/.../home/heat.ts`);
+ * the stub only needs an absolute line, so that a lane can show no flame, one, or every row.
  */
 // The presale pages' fixture sales (relative, as web tests import packages/core's fixtures).
 import { fixtureSummaries } from "../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -21,8 +23,8 @@ export const SEEDS: Readonly<Record<Lane, readonly Seed[]>> = {
   graduated: [["AUG", "August", 148000, 3.8, 100, 2, "x", false, 5200], ["NIGHT", "Night Shift", 86000, 0.4, 100, 6, "x", false, 5100], ["SUN", "Sun", 121000, -1.9, 100, 12, "x", false, 5000], ["VELA", "Vela", 94000, 6.3, 100, 25, "x", true, 4900], ["RCLUB", "RCLUB", 61800, -2.4, 100, 30, "x", false, 4800], ["YARN", "Yarn", 140000, 0.1, 100, 49, "x", false, 4700], ["ZEST", "Zest", 59000, -1.8, 100, 55, "x", false, 4600], ["BIRCH", "Birch", 119000, 2.2, 100, 73, "x", false, 4500], ["CEDAR", "Cedar", 86000, 7.4, 100, 80, "x", false, 4400], ["DELTA", "Delta", 77000, 7.3, 100, 97, "x", false, 4300], ["ECHO", "Echo", 66000, -3.8, 100, 101, "x", false, 4200], ["FJORD", "Fjord", 159000, -1.5, 100, 121, "x", false, 4100], ["GROVE", "Grove", 178000, 3.2, 100, 126, "x", false, 4000]],
 };
 
-/** A seed volume at or over this wears the flame in the stub read: the board's six HOT rows and no other. */
-export const HOT_SEED_VOLUME = 10_000;
+/** Volume at or over this wears the flame in the stub read: at the seeded volumes, six rows and no other. */
+export const HOT_VOLUME = 10_000;
 
 /** Rows per lane in the read (the seed rows, then numbered extras). */
 export const LANE_ROWS = 20;

@@ -10,6 +10,7 @@ import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { solidLarge } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { tabActivityHints } from "../home/activity-hints.ts";
@@ -29,8 +30,10 @@ import { useHomePools } from "./use-home-pools";
  * figures, but the row's server-decided fields do not stream: `hot` is a claim about the coin's
  * last five minutes, so without this read the flame would freeze at the moment the tab opened.
  * It also keeps a tab moving while the stream is down or stale, when the read is the one source
- * that still does. The answer is `public, s-maxage=10`, so a tab's extra reads are served by the
- * edge and the origin still builds one answer per window per 10 s however many tabs are open.
+ * that still does. The answer is `public, s-maxage=10, stale-while-revalidate=20`, so a tab's
+ * extra reads are served by the edge: the origin builds about one answer per window per 10 s
+ * per edge region, not one per tab. A failed read keeps the app's own backoff instead of this
+ * cadence, so an outage or a 429 is not polled flat every 30 s.
  */
 const BOARD_REFRESH_MS = 30_000;
 const NO_STATS: LiveStats = new Map();
@@ -85,7 +88,7 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
     ...appHomeQuery(LAUNCHES_WINDOW),
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
-    refetchInterval: BOARD_REFRESH_MS,
+    refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
   const lanesLive = useHomeLive(data !== undefined, followed);

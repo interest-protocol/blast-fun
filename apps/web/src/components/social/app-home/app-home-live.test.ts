@@ -82,6 +82,7 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(row.market_cap_usd, "5.00");
   assert.equal(row.volume_usd, "7.00");
   assert.equal(row.known_deployer, false);
+  assert.equal(row.hot, undefined, "the lane carries no `hot`: a lane-only coin wears no flame until the read decides");
   assert.equal(row.last_trade_ms, null);
   const known = laneRowOf(laneCoin(4, 0, { kd: 1, s: stat({ k: 0, a: NOW - 5 }) }), "1h")!;
   assert.equal(known.known_deployer, true, "the read's known deployer rides the lane, so the filter keeps it");
@@ -100,10 +101,11 @@ test("lane board: the lane's newer trade time reaches a read row, even under str
 });
 
 test("lane board: a read row takes the lane's newer unstreamed numbers, never older ones", () => {
-  const older = coin(1, { price_as_of_ms: NOW - 10_000, market_cap_usd: "1.00", holders: 3, volume_usd: "2.00" });
+  const older = coin(1, { price_as_of_ms: NOW - 10_000, market_cap_usd: "1.00", holders: 3, volume_usd: "2.00", hot: true });
   const fresh = laneCoin(1, 0, { s: stat({ k: 0, t: NOW, m: "8.00", h: 9, w: { "1h": ["6.00", 10] } }) });
   const [row] = laneBoard({ new: [older], graduating: [], graduated: [] }, { new: view([fresh]) }, "1h").new;
   assert.deepEqual([row!.market_cap_usd, row!.holders, row!.volume_usd, row!.price_as_of_ms], ["8.00", 9, "6.00", NOW - 10_000], "the lane carries no price: its time stays the read's");
+  assert.equal(row!.hot, true, "and the server's `hot` survives the lane's figures: the flame is not a streamed field");
   const newer = coin(1, { price_as_of_ms: NOW + 1, market_cap_usd: "1.00" });
   assert.equal(laneBoard({ new: [newer], graduating: [], graduated: [] }, { new: view([fresh]) }, "1h").new[0], newer);
 });
