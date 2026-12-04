@@ -61,7 +61,8 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
     let trailed = false;
     let timer: number | null = null;
     const schedule = () => {
-      timer ??= window.setTimeout(() => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
         timer = null;
         const items = pending;
         const nextTrails = trailed ? new Map(trails) : null;

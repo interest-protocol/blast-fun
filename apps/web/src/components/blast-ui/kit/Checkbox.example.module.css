@@ -13,5 +13,5 @@
   width: 316px;
   margin: 16px;
   padding: 16px;
-  border-radius: var(--rd-l, 12px);
+  border-radius: var(--rd-l, 0.75rem);
 }

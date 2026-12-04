@@ -456,11 +456,14 @@ test("a pending switch cannot block a replacement connector or open a signature"
     await waitFor(() => card.primary()?.textContent === "Bridge", "replacement wallet switched");
     await act(async () => previous.resolve());
     assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /Rabby/);
+    assert.equal(old.subscriptions.size, 0, "the replaced wallet's provider listener was removed");
+    assert.equal(replacement.subscriptions.size, 1);
     assert.deepEqual(old.steps, ["switch:1"]);
     assert.deepEqual(replacement.steps, ["switch:1"]);
   } finally {
     previous.resolve();
     await card.unmount();
+    assert.equal(replacement.subscriptions.size, 0);
   }
 });
 
