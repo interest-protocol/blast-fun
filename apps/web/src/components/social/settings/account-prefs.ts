@@ -129,6 +129,13 @@ export function dropQueuedShellPrefs(): void {
 /**
  * Sends the waiting changes now (the delay elapsed, or the page is going
  * away). `leaving` lets the request outlive the page.
+ *
+ * A save still waits for the one before it, `leaving` included: two saves of
+ * the same preference must not cross, or the older value lands last and the
+ * account keeps the wrong one. So a change made in the moment a page ends,
+ * with an earlier save still in flight, may never leave — the device keeps and
+ * applies it, and the account takes it the next time the reader changes it,
+ * exactly as it would after any refused save.
  */
 export function flushAccountShellPrefs(leaving = false): Promise<string | null> {
   clearTimeout(timer);

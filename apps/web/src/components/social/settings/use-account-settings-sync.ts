@@ -10,9 +10,8 @@ import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { adoptShellPrefs, keepShellPrefsOnAccount, shellPrefChangeMark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   adoptTradePresets,
-  readTradePresets,
-  TRADE_PRESETS_KEY,
   tradePresetsChangeMark,
+  tradePresetsNow,
   tradePresetsPending,
 } from "#web/components/social/trade/trade-preset-amounts.ts";
 import {
@@ -130,9 +129,9 @@ export function adoptAccountSettings(
  * are not this reader's to hand up (a shared device).
  */
 function ownTradePresets() {
-  if (typeof window === "undefined" || !tradePresetsPending()) return null;
-  const stored = readBrowserStorage("local", TRADE_PRESETS_KEY);
-  return stored === null ? null : readTradePresets(stored);
+  // The amounts in use, not the stored row: a browser that refused to keep the
+  // new ones still shows them, and those are the reader's.
+  return tradePresetsPending() ? tradePresetsNow() : null;
 }
 
 /** True on a phone-sized window, where the shell has no rail, side column or pinned recap. */

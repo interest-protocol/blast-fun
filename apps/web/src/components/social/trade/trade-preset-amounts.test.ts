@@ -10,6 +10,7 @@ import {
   TRADE_PRESETS_KEY,
   tradePresetLabel,
   tradePresetsChangeMark,
+  tradePresetsNow,
   tradePresetsPending,
   validateTradePresets,
   writeDeviceTradePresets,
@@ -110,4 +111,23 @@ test("0175: only amounts set on this device, and not yet kept by an account, are
   assert.equal(writeDeviceTradePresets(MINE), true);
   markTradePresetsSaved(own);
   assert.equal(tradePresetsPending(), true, "the account kept the older amounts, not these");
+});
+
+test("0175: a storage that starts refusing leaves the page's own mark in charge", () => {
+  const values = device();
+  // The reader's amounts are stored and marked pending.
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.equal(tradePresetsPending(), true);
+  assert.deepEqual(tradePresetsNow(), MINE);
+
+  // Storage fills up. The stored `true` can no longer be cleared, so it stops counting.
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  window.localStorage.setItem = () => {
+    throw new Error("quota");
+  };
+  const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
+  assert.equal(adoptTradePresets(theirs), true, "the account's amounts are still used on this page");
+  assert.deepEqual(tradePresetsNow(), theirs, "the page's own copy, not the row storage still holds");
+  assert.equal(values.get(TRADE_PRESETS_KEY) === JSON.stringify(theirs), false, "storage kept the old row");
+  assert.equal(tradePresetsPending(), false, "nothing here is this reader's to hand to the next account");
 });

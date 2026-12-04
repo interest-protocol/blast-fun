@@ -78,19 +78,27 @@ function canonical(value: unknown): unknown {
 
 /** The mark, for a page whose storage refuses it. */
 let pendingInMemory = false;
+/**
+ * False once a write of the mark failed. A storage that starts refusing could
+ * otherwise leave a stored `true` that nothing can clear, and the next account
+ * to sign in here would be handed amounts an account already keeps — so from
+ * then on this page's own mark is the one that counts.
+ */
+let pendingStored = true;
 
 function setPending(pending: boolean): void {
   pendingInMemory = pending;
   try {
-    writeBrowserStorage("local", TRADE_PRESETS_PENDING_KEY, JSON.stringify(pending));
+    pendingStored = writeBrowserStorage("local", TRADE_PRESETS_PENDING_KEY, JSON.stringify(pending));
   } catch {
-    // Storage refused: the mark holds for this page's life.
+    pendingStored = false;
   }
 }
 
 /** True when this device's amounts are its reader's own and no account keeps them. */
 export function tradePresetsPending(): boolean {
   if (typeof window === "undefined") return false;
+  if (!pendingStored) return pendingInMemory;
   const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
   if (raw === null) return pendingInMemory;
   try {
@@ -101,13 +109,22 @@ export function tradePresetsPending(): boolean {
 }
 
 /**
+ * The amounts in use on this device now, or null when it has none: the page's
+ * own copy when storage refused to keep them, the stored row otherwise.
+ */
+export function tradePresetsNow(): TradePresets | null {
+  if (typeof window === "undefined") return null;
+  if (memory !== null) return memory;
+  const raw = readBrowserStorage("local", TRADE_PRESETS_KEY);
+  return raw === null ? null : readTradePresets(raw);
+}
+
+/**
  * An account now keeps `presets` (a save answered). The amounts stop being
  * pending, unless the reader has changed them again since.
  */
 export function markTradePresetsSaved(presets: TradePresets): void {
-  if (typeof window === "undefined") return;
-  const current = memory ?? readTradePresets(readBrowserStorage("local", TRADE_PRESETS_KEY));
-  if (JSON.stringify(current) === JSON.stringify(presets)) setPending(false);
+  if (JSON.stringify(tradePresetsNow()) === JSON.stringify(presets)) setPending(false);
 }
 
 function snapshot() {
