@@ -194,6 +194,15 @@ test("live board: launches top New, a crossing joins Graduating by progress, a m
   assert.equal(liveBoard(read, [], new Map()).new.length, 2);
 });
 
+test("live board: a launch row keeps the read's `hot`, so the newest coins can still wear the flame", () => {
+  const read = { new: [coin(1, { hot: true }), coin(2, { hot: false })], graduating: [], graduated: [] };
+  // The laneless path: `useLaunches` builds these rows from the launch stream, which decides no `hot`,
+  // and a launch row shadows the read's row for the same coin.
+  const board = liveBoard(read, [coin(1), coin(2), coin(9)], new Map());
+  assert.deepEqual(board.new.map((row) => [row.symbol, row.hot]), [["C1", true], ["C2", false], ["C9", undefined]],
+    "a shadowing launch carries the read's verdict either way; a launch the read does not hold stays cold");
+});
+
 test("the glow: only a visible arrival, never a filtered-out coin or rank churn", () => {
   const shown = { new: [coin(1)], graduating: [coin(2)], graduated: [] };
   const key = (n: number) => statKey(`${ID(n)}::c::C`);
