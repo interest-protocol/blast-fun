@@ -62,7 +62,7 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - BU.1 DONE - A nine-figure balance pushed the notifications bell off a 320px screen and made the page scroll sideways. The money pill could never yield (`flex:0 0 auto` + `nowrap`). It now yields, day's move first, total last behind a 2.75rem floor, and a total of a million or more is written compactly through `short`.
 - BU.2 DONE - A 404 coin logo left the browser's broken-image icon at the picture's full size. `onError` never fires for an image that finished before React arrived (HTTP cache, or server-rendered markup). `Tile`'s `ref` guard now lives in `coin-images.ts` and every remote picture uses it. Swap's balance mark was drawn raw and now goes through the same policy.
 - BU.3 DONE - The press guard skipped `kit/`, so it covered none of Home's controls, and all 56 of their scaled presses cancelled the scale under reduced motion without dipping: a reader who asked for less motion got no answer at all. 28 board rules now dip to .7, the copy button gained the fallback it never had, and the guard reads `kit.css`.
-- BU.4 todo - 12 looping animations still run under reduced motion on Create, Onboarding and Profile. Ledgered in `reduced-motion-loops.test.ts`. Onboarding's spinner and Profile's skeleton are one line each; Create's launch sequence is a design question (what a celebration looks like for a reader who asked for stillness). Own PR, not this one.
+- BU.4 DONE - Nine of the twelve were never running. `create.module.css` answers its whole launch scene in one rule, `.cr-launch * { animation: none !important }`, and an `!important` declaration beats every normal one whatever its selector weighs, so the only question is whether each element sits inside `.cr-launch` - and each does, since `CreatePublishProgress.tsx` renders the scene as its child. The ledger compares subjects, and that stop's subject is `*`, which matches nothing by name: telling `*` apart from a class needs real elements, which is the same limit its own note already describes. The rocket is the one drawn outside `.cr-launch`, and it is answered twice over - the block hides `.cr-launch-flight`, an element with no box runs no animation, and `LaunchFlight.tsx` returns null under reduced motion before either rule is reached. So nine entries say "cannot be seen from a stylesheet", not "not done", and the comment says so now instead of calling them a design question. The other three were real and are fixed: Create's `.spin` was dead CSS - no file in `create/` or `launch/` ever asks for the class - so it went, keeping the keyframes the launch spinner runs; Onboarding's spinner slows to the 1.4s the profile's takes, because a spinner is the one sign that work is happening and stopping it would leave a reader with nothing; and the Profile skeleton holds one shade, because a skeleton says "loading" by its shape and its pulse is motion with no news in it. No celebration was redesigned: there was nothing to decide.
 - BU.5 DONE - `HotTag form="phone"` was read twice: the pill and `RichLabel` both sit in the row's link, so a screen reader said "HOT, hot". Every form is now aria-hidden, guarded by `Tag.test.tsx`.
 - BU.6 DONE - The tab strip had no gap of its own: `space-between` shares out what is left over, and on a narrow phone there is nothing left over, so the four labels met and read as one word ("LaunchesTrendingFollowing"). An 8px floor between them fixes that, but a floor is 24px the row did not have, which pushed Posts off a 390px screen. So on phones under 400px the label is a point smaller and the strip gives up its 8px right margin to the row's own gap. Measured: all four tabs fit at 375, 390 and 430; at 360 and 320 three fit and the strip scrolls for the fourth, which it could already do, and the labels read as four words at every width. The audit's own case, 320px, is clean.
 - BU.8 DONE - A rule that loses the cascade reads exactly like one that works. Five did in this audit, the last being the chart's shrink on `.lr-spark`, beaten by `.k-spark` lower down the sheet at equal weight. `load-bearing-rules.test.ts` now names each floor and stop this row depends on, with the value it has to win with, and weighs the sheet the way a browser does.
@@ -77,6 +77,50 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 
 ## P4 continued
 - P4.5 DONE - "Show more" is gone from all five of Home's lists: Launches as a grid, Launches as three lanes, Trending on the desk, Trending on the phone, and Following. The rows after the ones on screen arrive as the reader reaches the end. The button was a thing to find and press at the foot of every list, on a screen held in one hand, for rows the page could fetch itself - and it was the only way down, so a reader who never saw it took the first ten coins for the whole list. The ring row stays where it was: at the foot of a list it reads as "there is more below", which is the question the button answered. The button comes back for one case, as "Try again", when the ask itself failed, because a list that quietly stops growing leaves the reader nothing to do. Posts already worked this way, with its own copy of the observer; there is one copy now (`useEndReached`), and Posts reads from it. Two things in that hook are load-bearing and both were checked with a planted defect. An observer only reports a crossing, so an end that stays in view after a growth never reports again: it re-arms on the row count, which is what keeps rows coming while the reader holds still at the bottom. And each row count gets one growth however often it re-arms, which is what stops a reader parked at the foot of a list reading every page in four frames. The reach is 240px for a list of coins, where a first page that ends just below the fold must not read twice on open, and stays at Posts' 800px for the feed, which is read a screenful at a time. Cost: nothing new per visit, and at most four more reads of a list a reader scrolls to the end of (ten rows to fifty in tens on the phone, twelve to fifty in eights on the desk), each one cached at the edge by window, order and length. No new live sockets: `APP_HOME_LIVE_POOLS` caps a list at 24 whatever it shows. Launches grows with no request at all - its rows are already read and only sliced. The scrolling itself still wants a look on dev, where the lists have real rows: this checkout has no backend origin, so Home draws skeletons here and only the tests exercise it.
+
+## Found by running the gate (2026-12-04)
+
+The branch's own gate was red before this audit began, and the gate script's `tail -60` showed
+only one of the three failures. All three were Home's, and all three are fixed.
+
+- G.1 DONE - `DesktopLane.module.css` had `:global(.k-pop.lane-pop .lane-ck) > input { color: black }`.
+  Nothing in that selector is local, so Next's CSS modules validation refuses the file and the
+  page's styles do not build; `scripts/css-modules.test.mjs` had been saying so since the rule
+  landed. It was dead twice over: kit.css paints that box with `accent-color`, which `color` does
+  not touch, and the rule it answered (`color: inherit` on the app's fields) excludes checkboxes by
+  name, so this one never inherited anything to put back. Deleted, not patched.
+- G.2 DONE - 51 of Home's stylesheets still wrote lengths in px. The rest of the app went to rem on
+  2026-10-27 so that a reader who asks for larger text gets a larger interface rather than a
+  clipped one; these files came straight from the boards' inline styles and never ran the codemod.
+  `node scripts/px-to-rem.mjs` took the 357 lengths over, leaving hairlines physical and keeping the
+  44/48px touch minimums as `max(48px, 3rem)`. On the desk nothing moves at the default text size:
+  the root there is the reader's own 1rem. On a phone above 390px the lengths now grow with the root
+  up to 18px, which is what the glue around them already did, so a converted file and its
+  neighbours agree instead of disagreeing. Measured rather than assumed: eleven phone frames at
+  320, 375, 390, 430, 600 and 760px, dark and light, read before and after for anything past the
+  edge or clipped inside its own box - 130 of the 132 readings are identical. The two that moved
+  are `swap-buy`, which is a desktop frame: the Swap window is 460px wide and already ran past a
+  430px viewport before the change, and below 761px the app draws the phone layout, so that window
+  is never shown at that width. On the desk the dialog is unchanged, since the root there is
+  exactly 1rem.
+- G.3 DONE - The radius check turned down the boards' own corner tokens. kit.css defines `--rd-xs`
+  4px, `--rd-s` 6px, `--rd-m` 8px, `--rd-l` 12px and `--rd-f` 16px on `[data-blast-ui]` - the
+  12/8/6/4 scale Jose approved on 2026-12-02 - and Home's stylesheets use them, so every corner
+  drawn from a token counted as arbitrary. The check now names those five and only those five, and
+  still requires any fallback to be on the scale, so a new `--rd-*` token or an off-scale fallback
+  fails as before. Each of those three doors was shut again with a planted defect, and the on-scale
+  token was checked to still pass.
+
+- G.4 DONE - `next.config.ts` read `VERCEL_ENV` itself, to decide whether a build keeps the dev
+  catalog pages. Only `deployment-identity.ts` may read those three variables
+  (`scripts/deployment-identity-readers.test.mjs`), and that assertion had been red since #286 too:
+  one module decides what production means, so a build cannot disagree with the running app about
+  it. The config asks `deploymentIdentity` now, and only once `VERCEL` says this is a Vercel build,
+  so a local `next build` touches no deployment variable at all and cannot reach that module's
+  "markers disagree" error. Proved through `transpileConfig`, the function Next itself calls to read
+  a TypeScript config, so the new cross-package import is known to load the way a real build loads
+  it: dev server on, local production build off, Vercel production off, dev.blast.fun on, a Vercel
+  preview branch on - the same five answers as before.
 
 ## Decisions taken
 - P2.6 desktop width: the design itself caps content at 1180px (1100px inner) and centres it, leaving ~147px each side at 1470. The live build matches the design, so this is not a bug. Skipped unless Jose wants to widen deliberately.
