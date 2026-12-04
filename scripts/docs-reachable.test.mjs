@@ -15,9 +15,14 @@ const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { retu
 
 function reachable() {
   const seen = new Set();
-  const queue = docs.filter((file) => /(^|\/)(AGENTS|CLAUDE|README)\.md$/.test(file) === false
-    ? false : /(^|\/)(AGENTS|CLAUDE)\.md$/.test(file) || file === 'README.md');
-  for (const file of tracked.filter((f) => !f.endsWith('.md'))) {
+  const queue = docs.filter((file) => /(^|\/)(AGENTS|CLAUDE)\.md$/.test(file)
+    || /(^|\/)SKILL\.md$/.test(file)
+    || file === 'README.md'
+    || file === '.github/pull_request_template.md');
+  // The ledger names every orphan, so counting it as a mention would make the check
+  // vacuous: each ledgered file would look reachable through the ledger itself.
+  const LEDGER = 'scripts/eslint/docs-unreachable-ledger.json';
+  for (const file of tracked.filter((f) => !f.endsWith('.md') && f !== LEDGER)) {
     const text = read(file);
     if (!text) continue;
     for (const doc of docs) if (text.includes(doc)) queue.push(doc);
