@@ -15,20 +15,37 @@
 //   * the declaration of a hard-coded SET of asset identities, because a curated list of
 //     coins special-cases them by construction, whatever the code then does with it.
 //
-// What it still cannot see: a coin type written as a bare `::module::TYPE` tail with no
-// object id; a set of ids written out as literals and bound to no name, such as a schema
-// enum, where none of them is compared — reporting those needs the enclosing declaration,
-// and on this tree the rule finds 91 lines and nothing real, 76 of them from the joined
-// window alone; and a SINGLE identity handed to a call (`applyBoost(JOEY_TYPE)`) rather
-// than compared, which reports 39 lines and finds nothing — though the reason is not the
-// call rule itself: 36 of the 39 are `z.string().regex(COIN_TYPE)`, and they appear only
-// because NAMED_IDENTITY calls anything ending in COIN_TYPE an identity, including that
-// validation pattern. The census below is what makes the call rule unnecessary: an id
-// cannot enter the tree without a declaration, and every declaration is pinned. The second one was measured rather than argued: counting a call argument as
-// participating reports 39 more lines on this tree and finds nothing, because 36 of them
-// are `z.string().regex(COIN_TYPE)` — the same generic name is a validation pattern in
-// one file and an object id in another. A hard-coded SET handed to a call is caught at
-// its declaration, which is the shape this tree actually has.
+// WHAT IT CANNOT SEE, and the shape to look for if one turns up.
+//
+// A coin type written as a bare `::module::TYPE` tail with no object id in front of it.
+//
+// An id literal that is never bound to a name AND never compared. That is the one real
+// gap, and it is narrow because of the census below: an `0x…` literal has to be bound
+// somewhere to be used twice, and every binding in the tree is pinned by file and name. So
+// what survives is a literal written inline at its only use and not against an operator —
+// `applyBoost("0x…::joey::JOEY")`, or a set of them inside a schema enum
+// (`z.enum(["0x…::a::A", "0x…::b::B"])`). If a special case of that shape ever ships, this
+// is the rule to add, and the two paragraphs below say what it costs.
+//
+// Two rules that would cover that gap were written on a scratch copy, measured against
+// this tree, and left out. Both are OUR limits, not the house rule's, and the reason is
+// that each reports many lines and finds nothing — a check like that gets the module
+// suppressed, and then it misses what it was built for.
+//
+//   * An identity handed to a CALL rather than compared: 39 lines, 0 real. 36 of the 39
+//     are `z.string().regex(COIN_TYPE)`, which is the correct way to write a validation
+//     pattern — NAMED_IDENTITY calls anything ending in COIN_TYPE an identity, and the
+//     same generic name is a pattern in `lib/sui/ids.ts` and an object id elsewhere. To
+//     reverse this, require the argument to be a name the census pins, and expect to
+//     triage those 36.
+//   * A SET of id literals bound to no name, where none is compared: 91 lines, 0 real. 76
+//     are artefacts of the joined window that exists to catch a comparison a formatter
+//     split across lines, and the remaining 15 are the sponsor's protocol package table,
+//     already exempt by name. To reverse this, report at the enclosing declaration rather
+//     than the line, and fix the window first.
+//
+// A hard-coded set handed to a call IS caught, at its declaration, which is the shape this
+// tree actually has.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
