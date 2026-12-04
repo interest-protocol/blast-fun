@@ -2,10 +2,12 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
+import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -26,6 +28,9 @@ export type DesktopMove = Readonly<{
   fx?: DeltaDir;
 }>;
 
+/** The one glyph for a figure that is not known, as the board draws it. */
+const NO_FIGURE = "—";
+
 /** One coin you hold, for the portfolio sheet. Every figure is already formatted. */
 export type DesktopPortfolioCoin = Readonly<{
   key: string;
@@ -35,19 +40,41 @@ export type DesktopPortfolioCoin = Readonly<{
   tone?: TileTone;
   /** The coin type, so two coins with one ticker get their own tint. */
   toneKey?: string;
-  href: string;
+  /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
+  href?: string;
   /** "$1.2M"; left out when unknown. */
   marketCap?: string | null;
   /** What it is worth now ("$1,234.50"). */
   value: string;
   /** What you paid ("$800.00"); left out when the cost is unknown. */
   cost?: string | null;
+  /** How much you hold ("140.10 SUI"), shown under the value when there is no cost to show. */
+  amount?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"); null when unknown. */
   gain: (DesktopMove & Readonly<{ pct: string }>) | null;
-  /** The one-tap buy: "Quick buy 2 SUI of Stone Cut", in flight, or not possible (no amount, no funds). */
-  buy: Readonly<{ label: string; busy?: boolean; disabled?: boolean }>;
+  /**
+   * With no gain, what the cell shows instead: never a blank cell. `note` says in one line why
+   * there is none, as the cell's tooltip and in the row's spoken name. Defaults to a plain dash.
+   */
+  gainMissing?: Readonly<{ text?: string; note?: string }>;
+  /**
+   * The one-tap buy: "Quick buy 2 SUI of Stone Cut", in flight, or not possible (no amount, no
+   * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ 5 ⬡").
+   * Left out for the wallet's own SUI and USDC: they are cash, so that row sells and buys nothing.
+   */
+  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean }>;
   /** Its sell row, while open (Sell pressed). */
   selling?: PortfolioSellView | null;
+}>;
+
+/**
+ * The sheet's coin groups (All, Ecosystem, Memes, Stables): one press narrows a long list. The
+ * owner filters `coins` to the picked group, so the sheet shows what the chips say it will.
+ */
+export type DesktopPortfolioTabs = Readonly<{
+  items: readonly Readonly<{ id: string; label: string; count: number }>[];
+  value: string;
+  onValue: (id: string) => void;
 }>;
 
 export type DesktopPortfolioProps = Readonly<{
@@ -55,10 +82,17 @@ export type DesktopPortfolioProps = Readonly<{
   total: string;
   /** Today's change; null while unknown (the figure stays out). */
   today: DesktopMove | null;
+  /**
+   * Some of what you hold has no price, so the total is a subtotal: the dock and the sheet say
+   * " · Partial" after it and read this sentence out. Absent when the total is complete.
+   */
+  partial?: string;
   /** The key that opens the sheet ("P"). */
   hotkey: string;
   /** Your coins, biggest first; null while they load (one loading row), empty for the empty line. */
   coins: readonly DesktopPortfolioCoin[] | null;
+  /** The group chips over the list; left out when every coin is in one group. */
+  tabs?: DesktopPortfolioTabs;
   profileHref: string;
   onDeposit: () => void;
   onWithdraw: () => void;
@@ -92,6 +126,11 @@ export function splitCents(total: string): readonly [string, string] {
 /** "1 coin", "7 coins". */
 export function coinCount(count: number): string {
   return count === 1 ? "1 coin" : `${count} coins`;
+}
+
+/** Today's move in words, for a total's spoken name: ", up $96.40 today". */
+function todaySaid(today: DesktopMove | null): string {
+  return today ? `, ${today.dir === "flat" ? "flat" : today.dir} ${today.amount} today` : "";
 }
 
 /**
@@ -130,15 +169,17 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
 }
 
 function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps; shown: boolean }>) {
-  const { total, today, hotkey } = portfolio;
+  const { total, today, hotkey, partial } = portfolio;
   const [whole, cents] = splitCents(total);
-  const move = today ? `, ${today.dir === "flat" ? "flat" : today.dir} ${today.amount} today` : "";
   return (
     <div className="pf-l">
       {/* Base UI's dialog trigger carries the board's classes; the kit has no portfolio button. */}
-      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${move}. ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
+      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}.${partial ? ` ${partial}` : ""} ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
         <KeyChip placement="above">{hotkey}</KeyChip>
-        <span aria-hidden="true" className="num pf-v">{whole}<small>{cents}</small></span>
+        <span aria-hidden="true" className="num pf-v">
+          {whole}<small>{cents}</small>
+          {partial ? <small className={styles.partial}> · Partial</small> : null}
+        </span>
         {today ? (
           <span aria-hidden="true" className="k-delta num pf-d" data-dir={today.dir} data-fx={flash(today)}>
             {sign(today.dir)}{today.amount} today
@@ -171,15 +212,39 @@ function FundsIcon({ d }: Readonly<{ d: string }>) {
   );
 }
 
+/**
+ * What the portfolio is worth, at the top of the sheet: the same total and today's move the dock
+ * shows, so the sheet never makes you look back at the dock to read them.
+ */
+function SheetTotal({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
+  const { total, today, partial } = portfolio;
+  const [whole, cents] = splitCents(total);
+  return (
+    <div className={styles.sum}>
+      <span aria-hidden="true" className="num">
+        {whole}<small>{cents}</small>
+        {partial ? <small className={styles.partial}> · Partial</small> : null}
+      </span>
+      {today ? (
+        <span aria-hidden="true" className={`k-delta num ${styles.today}`} data-dir={today.dir} data-fx={flash(today)}>
+          {sign(today.dir)}{today.amount} today
+        </span>
+      ) : null}
+      <span className="vh">{`Worth ${total}${todaySaid(today)}.${partial ? ` ${partial}` : ""}`}</span>
+    </div>
+  );
+}
+
 function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const close = useRef<HTMLButtonElement>(null);
-  const { coins } = portfolio;
+  const { coins, tabs } = portfolio;
   return (
     // The board lands on Close when the sheet rises; Base UI hands focus back to the total after.
     <Dialog.Popup className="pf-sheet" id="pf-sheet" initialFocus={close} render={<section />}>
       <div className="pf-hd">
         <Dialog.Title className="pf-h" render={<h2 />}>Portfolio</Dialog.Title>
-        <span className="pf-n num">{coins ? coinCount(coins.length) : ""}</span>
+        <SheetTotal portfolio={portfolio} />
+        <span className={`pf-n num ${styles.count}`}>{coins ? coinCount(coins.length) : ""}</span>
         <Link className="pf-all" href={portfolio.profileHref}>
           Profile
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
@@ -188,6 +253,14 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
+      {tabs ? (
+        <ChipGroup aria-label="Which coins to show" className={styles.tabs} num onValueChange={tabs.onValue} value={tabs.value}
+          options={tabs.items.map((item) => ({
+            value: item.id,
+            label: <>{item.label}<small>{item.count}</small></>,
+            "aria-label": `${item.label}, ${coinCount(item.count)}`,
+          }))} />
+      ) : null}
       <div aria-hidden="true" className="pf-th"><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
       <ul aria-label="Your coins" className="pf-list">
         {coins === null ? (
@@ -203,10 +276,76 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   );
 }
 
+/** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
+function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
+  const { gain } = coin;
+  if (gain) return `${coin.name}, worth ${coin.value}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}.`;
+  return `${coin.name}, worth ${coin.value}.${missing.note ? ` ${missing.note}` : ""}`;
+}
+
+type GainMissing = NonNullable<DesktopPortfolioCoin["gainMissing"]>;
+
+/** The coin's face: its tile and name, a link to its page when it has one (cash does not). */
+function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: string }>) {
+  const face = (
+    <>
+      <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
+      <span aria-hidden="true" className="pf-cn">
+        <b>{coin.name}</b>
+        <span>{coin.symbol}{coin.marketCap ? ` · ${coin.marketCap}` : ""}</span>
+      </span>
+    </>
+  );
+  if (coin.href) return <Link aria-label={`${said} Open coin`} className="pf-c" href={coin.href}>{face}</Link>;
+  return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
+}
+
+/** What it is worth, over what it cost you, or over how much of it you hold when the cost is unknown. */
+function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+  const under = coin.cost ? `In ${coin.cost}` : coin.amount;
+  return (
+    <span aria-hidden="true" className="pf-val num">
+      <b>{coin.value}</b>
+      {under ? <span>{under}</span> : null}
+    </span>
+  );
+}
+
+/** Your gain, or the dash that stands in for it with the reason as its tooltip. */
+function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
+  const { gain } = coin;
+  if (!gain) {
+    return (
+      <span aria-hidden="true" className="pf-g num" title={missing.note}>
+        <b className={styles.none}>{missing.text ?? NO_FIGURE}</b>
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>
+      <b>{sign(gain.dir)}{gain.amount}</b><span>{gain.pct}</span>
+    </span>
+  );
+}
+
+/** Sell and the one-tap buy. Cash carries neither, and its cell keeps the column's width. */
+function Actions({ coin, portfolio, sell }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; sell: RefObject<HTMLButtonElement | null> }>) {
+  const { buy, selling } = coin;
+  if (!buy) return <span className={`pf-a ${styles.actions}`} />;
+  return (
+    <span className={`pf-a ${styles.actions}`}>
+      <KitButton aria-expanded={Boolean(selling)} aria-label={`Sell ${coin.name}`} className="pf-sb" onClick={() => portfolio.onSell(coin.key)} ref={sell} size="xs" variant="line">Sell</KitButton>
+      <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
+        onClick={() => {
+          if (!buy.busy) portfolio.onBuy(coin.key);
+        }} />
+    </span>
+  );
+}
+
 function Row({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps }>) {
-  const { gain, selling } = coin;
-  const { onSell, onBuy } = portfolio;
-  const said = gain ? `, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}` : "";
+  const { selling } = coin;
+  const missing = coin.gainMissing ?? {};
   const sell = useRef<HTMLButtonElement>(null);
   const wasBusy = useRef(false);
   // A sale that ends closes the row; focus goes back to its Sell, as the board's does.
@@ -217,27 +356,10 @@ function Row({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; portfol
   return (
     <li className="pf-r" data-pt={coin.symbol} data-sell={selling ? "true" : "false"}>
       <div className="pf-row">
-        <Link aria-label={`${coin.name}, worth ${coin.value}${said}. Open coin`} className="pf-c" href={coin.href}>
-          <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
-          <span aria-hidden="true" className="pf-cn">
-            <b>{coin.name}</b>
-            <span>${coin.symbol}{coin.marketCap ? ` · ${coin.marketCap}` : ""}</span>
-          </span>
-        </Link>
-        <span aria-hidden="true" className="pf-val num">
-          <b>{coin.value}</b>
-          {coin.cost ? <span>In {coin.cost}</span> : null}
-        </span>
-        <span aria-hidden="true" className="pf-g num" data-dir={gain?.dir} data-fx={gain ? flash(gain) : ""}>
-          {gain ? <><b>{sign(gain.dir)}{gain.amount}</b><span>{gain.pct}</span></> : null}
-        </span>
-        <span className={`pf-a ${styles.actions}`}>
-          <KitButton aria-expanded={Boolean(selling)} aria-label={`Sell ${coin.name}`} className="pf-sb" onClick={() => onSell(coin.key)} ref={sell} size="xs" variant="line">Sell</KitButton>
-          <QuickBuy busy={coin.buy.busy} disabled={coin.buy.disabled} form="desktop" label={coin.buy.label}
-            onClick={() => {
-              if (!coin.buy.busy) onBuy(coin.key);
-            }} />
-        </span>
+        <CoinCell coin={coin} said={rowSaid(coin, missing)} />
+        <ValueCell coin={coin} />
+        <GainCell coin={coin} missing={missing} />
+        <Actions coin={coin} portfolio={portfolio} sell={sell} />
       </div>
       {selling ? (
         <PortfolioSell name={coin.name} onGo={() => portfolio.onSellGo?.(coin.key)} onPct={(pct) => portfolio.onSellPct?.(coin.key, pct)} sell={selling} />

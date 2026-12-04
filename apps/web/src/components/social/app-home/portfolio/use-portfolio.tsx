@@ -8,9 +8,11 @@ import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modu
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
 import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { PortfolioSellPct, PortfolioSellView } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
@@ -28,9 +30,10 @@ import { useSignInGate, useSocialViewer } from "../../SignInGate";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
-import { dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import type { HomeController } from "../use-home-controller";
+import { useWalletView } from "../wallet/wallet-store";
 import {
   atomsDecimal,
   boardCoin,
@@ -42,6 +45,7 @@ import {
   nextTicks,
   NO_TICKS,
   payOfQuote,
+  portfolioGrouping,
   portfolioPriceCoins,
   sellAtoms,
   sellCopy,
@@ -114,7 +118,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
-  const { holdings, owned } = useHoldings({ token: viewer.getAccessToken, signedIn, open, summary: portfolio });
+  // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
+  const walletOpen = useWalletView() === "wallet";
+  const { holdings, owned } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio });
 
   const streamed = usePortfolioPrices(signedIn ? owned : null);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
@@ -128,6 +134,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange?.(next);
   }, [onOpenChange]);
 
+  // Which group of coins the sheet shows ("all", or one of `PORTFOLIO_GROUPS`).
+  const [group, setGroup] = useState("all");
   const [selling, setSelling] = useState<Selling | null>(null);
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
@@ -321,7 +329,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
+      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
       selling: sellView(coin),
     };
   };
@@ -332,7 +340,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
-    coins: coins ? coins.map(coinView) : null,
+    ...partialNote(figures),
+    ...sheetCoins(coins ? coins.map(coinView) : null, state, hidden, group, setGroup),
     profileHref,
     ...funds,
     onSell,
@@ -348,7 +357,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
     total: figures?.total ?? wallet.value,
     today: wallet.today,
-    balances: walletBalances(state.status === "ready" ? state.summary : null, hidden),
+    ...partialNote(figures),
+    balances: walletBalances(state.status === "ready" ? state.summary : null, coins, hidden),
     profileHref,
   } : null;
 
@@ -363,14 +373,47 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 }
 
-/** The ⚡'s words, as the board says them: what one tap spends, or why it cannot. */
-function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; disabled: boolean }> {
+/**
+ * The ⚡'s button, as the board draws it: the amount and the coin one tap spends ("⚡ 5 ⬡"), and
+ * the words that say so in full, or why it cannot. Without an amount it is the plain "Buy" button.
+ */
+function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean }> {
   const name = coin.name ?? coin.symbol;
   if (!buy) return { label: `Buy ${name}`, disabled: false };
   const spend = `${buy.pill.amount} ${buy.pill.coin}`;
+  const pill = { amount: buy.pill.amount, coin: buy.pill.coin };
   return buy.pill.enough
-    ? { label: `Quick buy ${spend} of ${name}`, disabled: false }
-    : { label: `Not enough ${buy.pill.coin} to quick buy ${spend} of ${name}`, disabled: true };
+    ? { ...pill, label: `Quick buy ${spend} of ${name}`, disabled: false }
+    : { ...pill, label: `Not enough ${buy.pill.coin} to quick buy ${spend} of ${name}`, disabled: true };
+}
+
+/**
+ * The wallet's own SUI and USDC as sheet rows, so the sheet's rows add up to the total over them.
+ * A coin you hold none of says nothing, so it stays out; the wallet sheet still lists both, as that
+ * is where you go to fund them.
+ */
+function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly DesktopPortfolioCoin[] {
+  const wallet = state.status === "ready" ? state.summary.wallet : undefined;
+  if (!wallet) return [];
+  return [["SUI", wallet.sui] as const, ["USDC", wallet.usdc] as const]
+    .filter(([, coin]) => coin.units > 0)
+    .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
+}
+
+/**
+ * The sheet's coins and its group chips: the wallet's cash over the holdings, in the chips' order
+ * and narrowed to the group picked. Null holdings (the full read is still out) keep its loading row.
+ */
+function sheetCoins(rows: readonly DesktopPortfolioCoin[] | null, state: PortfolioSummaryState, hidden: boolean, group: string, onValue: (id: string) => void): Pick<DesktopPortfolioProps, "coins" | "tabs"> {
+  if (rows === null) return { coins: null };
+  const grouped = portfolioGrouping([...cashCoins(state, hidden), ...rows], group);
+  if (!grouped.chips) return { coins: grouped.rows };
+  return { coins: grouped.rows, tabs: { items: grouped.chips, value: grouped.group, onValue } };
+}
+
+/** What the dock and the wallet sheet say after a total that leaves unpriced holdings out. */
+function partialNote(figures: ReturnType<typeof dockFigures>): Pick<DesktopPortfolioProps, "partial"> {
+  return figures?.partial === true ? { partial: PARTIAL_BALANCE_NOTE } : {};
 }
 
 function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
@@ -381,14 +424,15 @@ function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
 const noToken = async () => null;
 
 /**
- * The shell reads the summary view, which leaves out what each coin cost. The sheet's rows ("In $X" and the gain)
- * need the full read: one request when the sheet opens (shared and kept a minute). `holdings` is that read, the
- * summary if it fails, null while it loads; `owned` is the best read there is (the summary until the full one).
+ * The shell reads the summary view, which has no coin rows at all. The portfolio sheet's rows ("In $X" and the
+ * gain) and the wallet sheet's lines need the full read: one request when either opens (shared and kept a minute).
+ * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
  */
-function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; signedIn: boolean; open: boolean; summary: SocialPortfolio | null }>) {
-  const { token, signedIn, open, summary } = input;
+function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; signedIn: boolean; open: boolean; walletOpen: boolean; summary: SocialPortfolio | null }>) {
+  const { token, signedIn, open, walletOpen, summary } = input;
   const client = useAppQueryClient();
-  const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: signedIn && open && token !== undefined, retry: false }, client);
+  const wanted = signedIn && (open || walletOpen) && token !== undefined;
+  const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: wanted, retry: false }, client);
   const holdings = full.data ?? (full.isError ? summary : null);
   return { holdings, owned: holdings ?? summary };
 }

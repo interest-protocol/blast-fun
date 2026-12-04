@@ -3,9 +3,11 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * dock and its sheet show, and the header's latest buy.
  */
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -15,8 +17,9 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
 import { priceText } from "../../coins/coin-model";
@@ -200,19 +203,25 @@ export function moveTab(order: readonly DesktopHomeTab[], tab: DesktopHomeTab, t
 
 const MONEY = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const WHOLE = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Dollars as the sheet shows them: whole from $1,000 ("$4,298"), cents under it ("$982.01"). */
 export function sheetDollars(usd: number): string {
   return Math.abs(usd) >= 1000 ? WHOLE.format(usd) : MONEY.format(usd);
 }
 
-/** The dock's total and today's move from the shell's portfolio read; null before it is known. */
-export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null }> | null {
+/**
+ * The dock's total and today's move from the shell's portfolio read; null before it is known.
+ * `partial` says the figure is only the priced part of what you hold, so the dock and the sheet can
+ * say " · Partial" instead of passing a subtotal off as the whole portfolio. Hidden amounts
+ * qualify nothing: there is no figure to qualify.
+ */
+export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null; partial: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   if (total === null) return null;
-  if (hidden) return { total: HIDDEN_AMOUNT, today: null };
+  if (hidden) return { total: HIDDEN_AMOUNT, today: null, partial: false };
   const today = summary.today;
   return {
     total: MONEY.format(total),
@@ -220,6 +229,7 @@ export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Read
       amount: MONEY.format(Math.abs(today.usd)),
       dir: moveDir(today.usd),
     },
+    partial: summary.total_usd === null && summary.unpriced_assets === true,
   };
 }
 
@@ -246,11 +256,51 @@ function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
   return { amount: sheetDollars(Math.abs(pnl)), dir: moveDir(pnl), pct: gainPct(multiple) };
 }
 
+/**
+ * Why a row has no gain, in one line. The Gain cell shows a dash and says this, because a blank
+ * cell leaves you wondering whether the coin is flat or the figure is missing. A coin with no price
+ * cannot be compared with anything; a cost comes from the chain's activity log, which the read
+ * walks per coin, so it can arrive after the value does.
+ */
+function gainNote(coin: PortfolioCoin): string {
+  if (coin.value_usd === null) return "No price for this coin yet, so there is no gain.";
+  if (coin.basis_usd === null) return "What you paid for this isn’t known yet, so there is no gain.";
+  if (coin.basis_complete !== true) return "Part of what you paid for this isn’t known yet, so there is no gain.";
+  if (Number(coin.basis_usd) === 0) return "You paid nothing for this, so there is no gain to measure.";
+  return "There is no gain to show for this coin yet.";
+}
+
+/** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
+function sheetValue(usd: number): string {
+  return usd > 0 && usd < 0.005 ? "<$0.01" : sheetDollars(usd);
+}
+
+/** A holding's dollars, taking the served exact value when the rounded one is a sub-cent zero. */
+function holdingUsd(coin: PortfolioCoin): number | null {
+  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
+}
+
+/** A balance in whole coins, as the sheet and the wallet show it ("140.10"); dust reads <0.01, never 0.00. */
+export function coinUnits(units: number): string {
+  return units > 0 && units < 0.01 ? "<0.01" : UNITS.format(units);
+}
+
+/** How much of a coin you hold ("1,204,000 JOEY"); null without its decimals. */
+function heldAmount(coin: PortfolioCoin): string | null {
+  const units = atomsValue(coin.balance, coin.decimals ?? null);
+  return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;
+}
+
+/** The dash (or the hidden mark) a Gain cell shows in place of a gain, and why there is none. */
+function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
+  return hidden ? { text: HIDDEN_AMOUNT } : { text: NO_VALUE, note: gainNote(coin) };
+}
+
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
 export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin {
   const name = coin.name ?? coin.symbol;
-  const value = figure(coin.value_usd);
-  const shownValue = value === null ? "—" : sheetDollars(value);
+  const value = holdingUsd(coin);
+  const gain = hidden ? null : coinGain(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
@@ -258,10 +308,37 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
     href: coinPagePath(coin.coin_type),
-    value: hidden ? HIDDEN_AMOUNT : shownValue,
+    value: hidden ? HIDDEN_AMOUNT : value === null ? NO_VALUE : sheetValue(value),
     cost: hidden || coin.basis_usd === null ? null : sheetDollars(Number(coin.basis_usd)),
-    gain: hidden ? null : coinGain(coin),
+    amount: hidden ? null : heldAmount(coin),
+    gain,
+    ...(gain ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${name}` },
+  };
+}
+
+/** The coin type behind each pay coin, so a cash row keys and tints like any other holding. */
+export const PAY_COIN_TYPE: Readonly<Record<PayCoin, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
+
+/**
+ * The wallet's own SUI or USDC as a sheet row. Without these two the rows did not add up to the
+ * total over them, which left people counting the difference themselves. Cash has nothing to
+ * compare against and no coin page of its own, so the row carries no gain, no link and no actions:
+ * the dock's Deposit, Withdraw, Bridge and Swap are where cash moves.
+ */
+export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
+  const type = PAY_COIN_TYPE[pay];
+  const core = coreCoin(type);
+  return {
+    key: type,
+    symbol: pay,
+    name: core?.name ?? pay,
+    logo: core?.logoUrl ?? null,
+    toneKey: type,
+    value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? NO_VALUE : sheetValue(wallet.usd),
+    amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
+    gain: null,
+    gainMissing: { text: hidden ? HIDDEN_AMOUNT : NO_VALUE, ...(hidden ? {} : { note: "Cash in your wallet, so there is no gain to measure." }) },
   };
 }
 

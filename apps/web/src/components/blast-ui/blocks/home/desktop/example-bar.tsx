@@ -128,7 +128,7 @@ function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortf
     cost: held.cost,
     gain: { amount: held.gain, dir: held.dir, pct: held.pct },
     buy: quick
-      ? { label: `Quick buy ${quick} of ${held.name}`, busy }
+      ? { label: `Quick buy ${quick} of ${held.name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
       : { label: "Quick buy: set an amount first", disabled: true },
   };
 }

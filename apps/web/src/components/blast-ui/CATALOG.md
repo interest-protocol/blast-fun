@@ -464,6 +464,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet (Sell, presets and Sell $X work) | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (one row, the rows' height) | desktop |
+| `desktop-portfolio-partial` | Portfolio sheet, a partial total (an unpriced holding) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail
@@ -687,12 +688,12 @@ The board's sell row under a holding (`.pf-sx`): 25 / 50 / 75 / 100 %, then what
 
 [blocks/home/portfolio/PortfolioWallet.tsx](blocks/home/portfolio/PortfolioWallet.tsx) · examples [blocks/home/portfolio/PortfolioWallet.example.tsx](blocks/home/portfolio/PortfolioWallet.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioWallet`
 
-The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, the SUI and USDC you hold, and the way to the full portfolio.
+The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, every coin you hold, and the way to the full portfolio.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `portfolio-wallet` | Phone wallet money (board) | phone |
-| `portfolio-wallet-down` | Phone wallet money, a down day, no USDC | phone |
+| `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 
 ### DesktopPost
 

@@ -176,8 +176,9 @@ const PHONE_WALLET: PortfolioWalletProps = {
   total: "$14,251.38",
   today: { text: "+$96", dir: "up" },
   balances: [
-    { symbol: "SUI", amount: "140.10", usd: "$507.16" },
-    { symbol: "USDC", amount: "1,930.12", usd: "$1,930.12" },
+    { key: "sui", symbol: "SUI", pay: "SUI", amount: "140.10", usd: "$507.16" },
+    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
+    { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1,204,000.00", usd: "$4,298.00" },
   ],
   profileHref: "#portfolio",
 };
