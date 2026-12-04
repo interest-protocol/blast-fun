@@ -63,6 +63,11 @@ jobs:
           # stays at the PR's last base update and falls outside the depth-2 checkout once main moves.
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$(git rev-parse HEAD^1)" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
+      - name: Check React complexity against its ledger
+        # Same base as the step above. apps/web/doctor.config.mjs leaves complexity to this step, which
+        # judges every changed file against scripts/react-doctor-complexity-legacy.json.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: node scripts/react-doctor-gate.mjs --base "$(git rev-parse HEAD^1)"
       - name: Build web and verify production boundaries
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
         env:
