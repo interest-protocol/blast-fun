@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { git } from './eslint/git-env.mjs';
+import { trackedFiles } from './eslint/git-env.mjs';
 import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' };
 
 // A document an agent cannot reach is a document an agent will not read. It still rots,
@@ -168,8 +168,7 @@ const CEILING = 79;
 // Anchored on the repo, not the shell's directory: run from apps/web, a check that
 // resolves paths against the working directory scans nothing and passes.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const tracked = git(['ls-files'], { cwd: ROOT })
-  .split('\n').filter(Boolean);
+const tracked = trackedFiles(ROOT);
 const docs = tracked.filter((file) => file.endsWith('.md'));
 
 function read(file) {
@@ -185,6 +184,37 @@ const isRoot = (file) => /(^|\/)(AGENTS|CLAUDE)\.md$/.test(file)
   || file === 'README.md'
   || file === '.github/pull_request_template.md';
 
+// A mention is a whole path, not a substring of one. `text.includes(doc)` counted
+// `old/docs/plan.md` as a mention of `docs/plan.md`, which made an orphan look reachable
+// and let it out of the ledger — the direction that hides work rather than inventing it.
+// So the text is read as path-shaped tokens and each token is compared whole, with a
+// leading `./` dropped because that is the same path written differently.
+//
+// The token ends where the path does. The lookahead has to let a sentence's full stop
+// through — most mentions in this repo are prose, `See docs/presale/foundation.md.` — while
+// still refusing a longer path: a `.` counts as part of the token only when a path
+// character follows it, so `docs/plan.md.bak` is its own token and names nothing.
+const PATH_TOKEN = /[\w./-]*\.md(?![\w-]|\.[\w-])/g;
+
+/** Every document path a text names, as whole paths. */
+function mentionedPaths(text) {
+  return new Set([...text.matchAll(PATH_TOKEN)].map(([token]) => token.replace(/^\.\//, '')));
+}
+
+/**
+ * Which of `candidates` a text names.
+ *
+ * One function, called by the scan below and by the test that pins it, so that loosening
+ * the comparison back to a substring fails that test instead of only changing the scan.
+ * It takes the whole candidate list rather than one document because the text is
+ * tokenised once per file here; asking document by document re-read every source file
+ * once per document, which took this scan from seconds to minutes.
+ */
+function namesDocs(text, candidates) {
+  const mentioned = mentionedPaths(text);
+  return candidates.filter((doc) => mentioned.has(doc));
+}
+
 /** Documents named outright by a tracked source file, CI job or package manifest. */
 function namedBySource() {
   const named = [];
@@ -192,7 +222,7 @@ function namedBySource() {
   for (const file of sources) {
     const text = read(file);
     if (!text) continue;
-    named.push(...docs.filter((doc) => text.includes(doc)));
+    named.push(...namesDocs(text, docs));
   }
   return named;
 }
@@ -290,6 +320,17 @@ test('every document is reachable, or ledgered while it waits to be linked or de
 // rule is nothing until somebody writes one — and then they get a sentence telling them to
 // use `<angle brackets>` or to drop the escape.
 const ESCAPED_BRACKET = /\\[()[\]]/;
+
+test('a document is named by its whole path, not by a path that ends with it', () => {
+  const names = (text, doc) => namesDocs(text, [doc]).length === 1;
+  assert.ok(names('see docs/plan.md for the rest', 'docs/plan.md'));
+  assert.ok(names('See docs/plan.md.', 'docs/plan.md'), 'at the end of a sentence');
+  assert.ok(names('see ./docs/plan.md', 'docs/plan.md'), 'the same path written with ./');
+  assert.ok(names('read("docs/plan.md")', 'docs/plan.md'), 'quoted in code');
+  assert.ok(!names('see old/docs/plan.md', 'docs/plan.md'),
+    'a retired copy is not the live document, and counting it let an orphan out of the ledger');
+  assert.ok(!names('see docs/plan.md.bak', 'docs/plan.md'), 'nor is a backup of it');
+});
 
 test('a document this scan cannot read is refused, not quietly skipped', () => {
   // The predicate first, on both sides, so the scan below cannot pass by never matching.

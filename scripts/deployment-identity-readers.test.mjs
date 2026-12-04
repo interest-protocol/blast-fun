@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { git } from './eslint/git-env.mjs';
+import { trackedFiles } from './eslint/git-env.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER = 'packages/core/src/lib/config/deployment-identity.ts';
@@ -13,8 +13,7 @@ const SOURCE = /\.(?:ts|tsx|mjs|cjs|js)$/;
 const TEST = /\.test\.|\/test\//;
 
 test('only deployment-identity.ts reads the Vercel identity variables', () => {
-  const files = git(['ls-files', 'apps', 'packages', 'scripts'], { cwd: ROOT })
-    .split('\n')
+  const files = trackedFiles(ROOT, ['apps', 'packages', 'scripts'])
     .filter((file) => SOURCE.test(file) && !TEST.test(file) && file !== OWNER);
   // A floor, because this scan's answer is a list it builds itself: run from a
   // subdirectory with no `cwd` it listed 35 files, passed, and said nothing.

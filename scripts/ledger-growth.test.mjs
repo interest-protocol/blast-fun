@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { git } from './eslint/git-env.mjs';
 import {
   baseRef, fileOf, ledgerAt, ledgerGrowth, ledgerOnDisk, lists, renames, resolves,
 } from './eslint/ledger-growth.mjs';
@@ -230,3 +233,65 @@ for (const { path, fix, reword = false } of LEDGERS) {
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);
   });
 }
+
+/** A throwaway repository, so these two can be asked about a tree this one is not. */
+function scratchRepo(build) {
+  const dir = mkdtempSync(join(tmpdir(), 'blast-ledger-'));
+  const run = (...args) => git(args, { cwd: dir, stdio: ['ignore', 'ignore', 'ignore'] });
+  try {
+    run('init', '--quiet');
+    run('config', 'user.email', 'test@example.invalid');
+    run('config', 'user.name', 'Ledger Test');
+    return build(dir, run);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A base that is this branch's own previous commit makes the comparison compare a ledger
+// with itself, which is a check that cannot fail. `HEAD^1` is the base only on a merge ref
+// GitHub built: a merge of main INTO this branch reverses the parents, so the old local
+// fallback picked exactly the wrong parent on exactly the branch most likely to have one.
+test('with no base to compare against, there is no base rather than this branch', () => {
+  const event = process.env.GITHUB_EVENT_NAME;
+  try {
+    delete process.env.GITHUB_EVENT_NAME;
+    const found = scratchRepo((dir, run) => {
+      writeFileSync(join(dir, 'a.txt'), 'one\n');
+      run('add', '--all');
+      run('commit', '--quiet', '-m', 'first');
+      run('checkout', '--quiet', '-b', 'side');
+      writeFileSync(join(dir, 'b.txt'), 'two\n');
+      run('add', '--all');
+      run('commit', '--quiet', '-m', 'side');
+      run('checkout', '--quiet', '-');
+      writeFileSync(join(dir, 'c.txt'), 'three\n');
+      run('add', '--all');
+      run('commit', '--quiet', '-m', 'ours');
+      // The shape that matters: side merged INTO our branch, so HEAD^1 is OUR commit.
+      run('merge', '--no-edit', '--quiet', 'side');
+      return baseRef(dir);
+    });
+    assert.equal(found, null,
+      'a merge of another branch into this one is not a base: HEAD^1 is our own commit');
+  } finally {
+    if (event === undefined) delete process.env.GITHUB_EVENT_NAME;
+    else process.env.GITHUB_EVENT_NAME = event;
+  }
+});
+
+// "The base does not carry this ledger yet" is a reason to skip. "We could not read it" is
+// not, and both used to answer null, so a readable ledger could grow with nothing watching.
+test('an unreadable ledger on the base is a failure, not a skip', () => {
+  scratchRepo((dir, run) => {
+    writeFileSync(join(dir, 'good.json'), '["a"]\n');
+    writeFileSync(join(dir, 'bad.json'), '["a",\n');
+    run('add', '--all');
+    run('commit', '--quiet', '-m', 'ledgers');
+
+    assert.deepEqual(ledgerAt(dir, 'HEAD', 'good.json'), ['a']);
+    assert.equal(ledgerAt(dir, 'HEAD', 'absent.json'), null,
+      'a ledger the base does not carry is the honest skip');
+    assert.throws(() => ledgerAt(dir, 'HEAD', 'bad.json'), /do not parse as JSON/);
+  });
+});

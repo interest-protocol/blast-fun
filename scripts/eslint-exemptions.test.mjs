@@ -29,17 +29,14 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { mentions, ruleControls, SOURCE } from './eslint/directives.mjs';
-import { git } from './eslint/git-env.mjs';
+import { trackedFiles } from './eslint/git-env.mjs';
 import { PLUGIN_SOURCES } from './eslint/non-web.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Through the sanitized helper: with `GIT_DIR` set, a raw `git ls-files` lists THAT
 // repository and the `cwd` here is ignored, so this scan would read another tree and
 // pass by finding nothing. `eslint/git-env.mjs` says why in full.
-const tracked = (...paths) =>
-  git(['ls-files', ...paths], { cwd: ROOT })
-    .split('\n')
-    .filter(Boolean);
+const tracked = (...paths) => trackedFiles(ROOT, paths);
 
 // The whole tree, not the three application roots: a configuration change that enables
 // one of our rules somewhere else — `eslint.config.mjs` and `vendor/` are tracked and

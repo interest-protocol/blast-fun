@@ -34,6 +34,18 @@ export function requireCwd(cwd) {
     + ' happens to be sitting in, and answers about that one instead.');
 }
 
+/**
+ * The tracked files under `paths` (or the whole checkout), one per entry.
+ *
+ * `-z` is not a detail. Without it Git QUOTES a path holding a byte outside ASCII —
+ * `"apps/web/src/caf\303\251.ts"`, with the quotes in the output — so every scan that
+ * splits on newlines reads a name no file has, finds nothing to read, and passes. Two
+ * scans here were doing that; this exists so the next one cannot.
+ */
+export function trackedFiles(cwd, paths = []) {
+  return git(['ls-files', '-z', ...paths], { cwd }).split('\0').filter(Boolean);
+}
+
 /** `git`, reading the checkout at `cwd` whatever the environment says. */
 export function git(args, options = {}) {
   requireCwd(options.cwd);

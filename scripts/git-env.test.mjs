@@ -1,11 +1,13 @@
 import { ESLint } from 'eslint';
 
 import { strict as assert } from 'node:assert';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { git, gitEnv, requireCwd } from './eslint/git-env.mjs';
+import { git, gitEnv, requireCwd, trackedFiles } from './eslint/git-env.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,6 +39,29 @@ test('Git answers about the checkout at cwd, whatever the environment says', () 
   } finally {
     if (before === undefined) delete process.env.GIT_DIR;
     else process.env.GIT_DIR = before;
+  }
+});
+
+// The third way a scan reads a tree and finds nothing: Git quotes a path holding a byte
+// outside ASCII, so a scan splitting on newlines asks for a filename with quotation marks
+// in it, cannot open it, and passes. A review found two scans here doing exactly that.
+test('a tracked path outside ASCII is listed, not quoted away', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blast-tracked-'));
+  try {
+    git(['init', '--quiet'], { cwd: dir });
+    const name = 'caf\u00e9.ts';
+    writeFileSync(join(dir, name), 'export const a = 1;\n');
+    git(['add', '--all'], { cwd: dir });
+    assert.deepEqual(trackedFiles(dir), [name]);
+
+    // And what a newline split reads instead, which is the whole point: a name that is not
+    // a file, so the scan reads nothing and says nothing.
+    const quoted = git(['ls-files'], { cwd: dir }).split('\n').filter(Boolean);
+    assert.notDeepEqual(quoted, [name], 'Git no longer quotes this path, so the pin is moot');
+    assert.ok(!existsSync(join(dir, quoted[0])),
+      `${quoted[0]} opened as a file, so this no longer shows what quoting costs`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

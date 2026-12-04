@@ -293,6 +293,41 @@ test('copy keeps its position through whatever expression wraps it', () => {
   ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
 });
 
+// Tailwind's `cursor-pointer` is the mouse pointer. Before this, a class list went to the
+// sentence test like any other string, so two utilities with one of our words among them
+// read as copy and the rule asked a CSS utility to say something else to the trader.
+test('a class list is read by the style sheet, not by a trader', () => {
+  for (const code of [
+    'const x = <div className="flex cursor-pointer" />;',
+    'const x = <div class="flex cursor-pointer" />;',
+    'const x = <Row rowClassName="gap-2 cursor-not-allowed" />;',
+    'const x = <Item itemClass="flex cursor-grab" />;',
+    'const x = <Menu triggerClassName="w-full cursor-pointer" />;',
+    'const x = <div className={cx("flex cursor-pointer", open && "ring")} />;',
+    'const x = <div className={clsx(busy ? "cursor-wait" : "cursor-pointer")} />;',
+    // The joiner's arguments are class lists wherever the call sits, so it does not
+    // depend on finding the attribute above it.
+    'const c = cx("flex cursor-pointer", "gap-2 cursor-grab");',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+
+  // The exemption is the POSITION of that one string, not the element around it.
+  assert.deepEqual(
+    said('const x = <div className="flex cursor-pointer">The indexer is behind</div>;'),
+    ['The indexer is behind'],
+    'copy between the tags still reports');
+  assert.deepEqual(
+    said('const x = <div className={cx("cursor-pointer")} title="Indexing\u2026" />;'),
+    ['Indexing\u2026'],
+    'a copy prop on the same element still reports');
+
+  // And it is only class lists: every other attribute outside COPY_KEY keeps the sentence
+  // test, which is what catches a plumbing sentence nobody thought to name a copy prop.
+  for (const code of [
+    'const x = <Alert error="The indexer is behind the chain" />;',
+    'const x = <Toast banner="Replaying your trades" />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+});
+
 // Each content pattern matches a FRAGMENT, so asking them of a whole string let one URL,
 // one `(` or one leading `#` switch off a sentence around it.
 test('one URL or one bracket does not switch off the sentence around it', () => {

@@ -85,11 +85,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { git } from './git-env.mjs';
+import { trackedFiles } from './git-env.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tracked = (...paths) =>
-  git(['ls-files', '-z', ...paths], { cwd: ROOT }).split('\0').filter(Boolean);
+  trackedFiles(ROOT, paths);
 
 export function sourceFiles() {
   return tracked('apps', 'packages')

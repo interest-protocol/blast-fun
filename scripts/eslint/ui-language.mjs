@@ -63,6 +63,27 @@ const COPY_KEY = new Set([
 ]);
 const IDENTIFIER = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/;
 
+// A class list is a style sheet's vocabulary, not words on a screen. Our vocabulary and
+// Tailwind's collide in one name: `cursor-pointer` and `cursor-not-allowed` are the mouse
+// pointer, so `className="flex cursor-pointer"` read as a sentence about our plumbing —
+// two words, a banned one among them — and the rule told a trader-facing message to say
+// something else about a CSS utility. No guess is needed here either: the POSITION says
+// nobody reads these words, exactly as it does for a copy prop.
+//
+// Every class-list prop in this tree is covered — `className`, `class`, `rowClassName`,
+// `triggerClassName`, `itemClass`, `classNames`, `classes` — by reading the END of the
+// name, because that is what makes a prop a class list. The trade is named: a prop whose
+// name merely ends in those letters would be excused too. No copy key does, and a new one
+// that did would be misnamed.
+const CLASS_ATTRIBUTE = /class(?:es|name|names)?$/i;
+// The same words reach a class list through a joiner, and its arguments are class lists by
+// the function's contract wherever the call sits, so this does not depend on finding the
+// attribute above it. `cx` and `clsx` are the two this tree uses; the rest are the names
+// the same helper goes by elsewhere.
+const CLASS_JOINER = new Set(['cx', 'clsx', 'cn', 'classNames', 'twMerge', 'twJoin']);
+const joinsClasses = (node) => node?.type === 'CallExpression'
+  && node.callee?.type === 'Identifier' && CLASS_JOINER.has(node.callee.name);
+
 const attributeName = (node) =>
   node?.type === 'JSXAttribute'
     ? (node.name?.type === 'JSXNamespacedName' ? node.name.name?.name : node.name?.name)
@@ -86,7 +107,11 @@ const climbs = (parent) =>
 
 /**
  * Where this string sits: 'jsx' where it is RENDERED (a copy attribute, or between tags),
- * 'prop' for an object key, else null.
+ * 'prop' for an object key, 'class' where it is a class list nobody reads, else null.
+ *
+ * What it cannot see: a class list held in a variable first (`const c = cx('flex
+ * cursor-pointer')` used as `className={c}`) lands on the declarator, where the position
+ * says nothing and the sentence test decides. Following that would need scope analysis.
  */
 function copyPosition(node) {
   let child = node;
@@ -94,7 +119,11 @@ function copyPosition(node) {
   const parent = child.parent;
   const holder = parent?.type === 'JSXExpressionContainer' ? parent.parent : parent;
   const attribute = attributeName(holder);
-  if (attribute) return COPY_KEY.has(attribute) ? 'jsx' : null;
+  if (attribute) {
+    if (CLASS_ATTRIBUTE.test(attribute)) return 'class';
+    return COPY_KEY.has(attribute) ? 'jsx' : null;
+  }
+  if (joinsClasses(holder)) return 'class';
   // `<p>{busy ? 'Indexing…' : 'Live'}</p>` renders between the tags, exactly as JSXText
   // does, so it is copy by position for the same reason — no key needed. Leaving this
   // out was the same shallowness as testing only a prop's direct child: the commonest
@@ -232,6 +261,8 @@ export const uiLanguage = {
       // ever does, the report is correct about the prop name and the fix is to rename it.
       if (position === 'jsx') return true;
       if (position === 'prop') return !IDENTIFIER.test(text);
+      // A class list is read by the style sheet, not by a trader.
+      if (position === 'class') return false;
       // Where the position settles nothing, the sentence test decides.
       return readsAsCopy(text);
     };

@@ -29,7 +29,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { git } from './eslint/git-env.mjs';
+import { trackedFiles } from './eslint/git-env.mjs';
 
 const ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
 
@@ -52,8 +52,7 @@ function workspaceDirs() {
  */
 function testDirs() {
   return [...new Set(
-    git(['ls-files', '-z', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js'], { cwd: ROOT })
-      .split('\0').filter(Boolean)
+    trackedFiles(ROOT, ['*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js'])
       .map((file) => dirname(join(ROOT, file))),
   )];
 }

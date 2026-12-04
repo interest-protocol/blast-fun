@@ -198,7 +198,13 @@ export function baseRef(cwd) {
   if (resolves(cwd, 'origin/main')) {
     try { return run(['merge-base', 'origin/main', 'HEAD']); } catch { return 'origin/main'; }
   }
-  return merged() ? 'HEAD^1' : null;
+  // No `origin/main` and no event: nothing here knows what this branch was cut from.
+  // `HEAD^1` was the old answer whenever HEAD was a merge, and that is wrong in the one
+  // case that matters most — a merge of `main` INTO this branch reverses the parents, so
+  // `HEAD^1` is this branch's own previous commit and the ledger is compared with itself.
+  // A comparison that cannot fail is worse than no comparison, which is why this is null
+  // and `LEDGER_BASE` is the way to name a base by hand.
+  return null;
 }
 
 /**
@@ -211,13 +217,21 @@ export function renames(cwd, base) {
   requireCwd(cwd);
   let status = '';
   try {
-    status = git(['diff', '-M', '--name-status', base, '--'],
+    // `-z` for the same reason the tracked-file scans use it: without it Git quotes a path
+    // holding a byte outside ASCII, and a quoted name matches no ledger entry, so the
+    // rename goes unseen and the entry reads as a brand new allowance. With `-z` the
+    // fields are NUL-separated and a rename carries two of them.
+    status = git(['diff', '-M', '-z', '--name-status', base, '--'],
       { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return (entry) => entry; }
   const moved = new Map();
-  for (const line of status.split('\n')) {
-    const [change, from, to] = line.split('\t');
-    if (change?.startsWith('R') && from && to) moved.set(from, to);
+  const fields = status.split('\0').filter(Boolean);
+  for (let at = 0; at < fields.length;) {
+    const change = fields[at];
+    const renamed = change.startsWith('R');
+    const [from, to] = [fields[at + 1], fields[at + 2]];
+    if (renamed && from && to) moved.set(from, to);
+    at += renamed ? 3 : 2;
   }
   if (moved.size === 0) return (entry) => entry;
   return (entry) => {
@@ -227,15 +241,30 @@ export function renames(cwd, base) {
   };
 }
 
-/** The ledger as it stands on `base`, or null when that ref does not carry one. */
+/**
+ * The ledger as it stands on `base`, or null when that ref does not carry one.
+ *
+ * Three answers used to look identical, and only one of them is a reason to skip: the base
+ * does not carry this ledger yet, which is the honest skip on the pull request that
+ * introduces it; the read failed; and the file did not parse. The last two mean "this was
+ * not checked", and answering null for them let a readable current ledger grow unwatched.
+ * So existence is asked first, and after that a failure throws.
+ */
 export function ledgerAt(cwd, base, path) {
-  // Ahead of the try: these swallow a missing ref on purpose, and a missing `cwd`
-  // would be swallowed with it, leaving a silent fallback instead of an answer.
+  // Ahead of the try: a missing ref is swallowed on purpose, and a missing `cwd` would be
+  // swallowed with it, leaving a silent fallback instead of an answer.
   requireCwd(cwd);
+  const quiet = { cwd, stdio: ['ignore', 'pipe', 'ignore'] };
   try {
-    return JSON.parse(git(['show', `${base}:${path}`],
-      { cwd, stdio: ['ignore', 'pipe', 'ignore'] }));
+    git(['cat-file', '-e', `${base}:${path}`], { ...quiet, stdio: ['ignore', 'ignore', 'ignore'] });
   } catch { return null; }
+  const text = git(['show', `${base}:${path}`], quiet);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${path} on ${base} is ${text.length} bytes that do not parse as JSON`
+      + ` (${error.message}), so this branch's ledger was never compared with it.`);
+  }
 }
 
 /**
