@@ -41,7 +41,7 @@ import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
+  DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
@@ -328,7 +328,6 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
-    const hot = board ? hotKeys(board[column]) : new Set<string>();
     return {
       key: column,
       label: LANE_WORD[column],
@@ -339,7 +338,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
         const key = homeCoinKey(row);
         const stat = statKey(row.coin_type);
         return coinNode(row, {
-          column, figures: figuresOf(row), hot: hot.has(key), nowMs, trail: live.trails.get(stat), view: home.view,
+          column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
           buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
           pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
         });
