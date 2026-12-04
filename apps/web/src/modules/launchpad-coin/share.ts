@@ -43,13 +43,11 @@ export function coinShareMetadata(coin: { coinType: string | null; name: string;
     height: COIN_SHARE_HEIGHT,
     type: "image/png",
   };
-  const twitter = { title, description, site: "@blastdotfun" };
-
   return {
     title,
     description,
     alternates: { canonical },
     openGraph: { type: "website", title, description, url: pageUrl, siteName: SITE_NAME, images: [image] },
-    twitter: { ...twitter, card: "summary_large_image", images: [image] },
+    twitter: { title, description, site: "@blastdotfun", card: "summary_large_image", images: [image] },
   };
 }

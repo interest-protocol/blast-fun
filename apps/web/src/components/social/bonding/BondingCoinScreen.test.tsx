@@ -147,7 +147,7 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   const doc = render({ ...graduated, curve: lagging.curve, source: lagging.source, conflict: { indexed: "live", fresh: "migrated" } });
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
   assert.equal(doc.querySelector("progress"), null);
-  assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
+  assert.match(doc.body.textContent!, /Graduated.*Live data is catching up/);
 });
 
 test("graduated reading order groups market stats above the chart and recent trades", () => {
