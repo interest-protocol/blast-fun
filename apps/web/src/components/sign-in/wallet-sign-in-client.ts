@@ -1,4 +1,5 @@
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import {
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH,
   SOCIAL_WALLET_HINT_COOKIE,
@@ -48,16 +49,6 @@ export function rememberedWalletName(address: string): string | null {
 /** Whether this browser holds the wallet session hint (a session may be live). */
 export function hasWalletSessionHint(cookie: string): boolean {
   return cookie.split(";").some((part) => part.trim() === `${SOCIAL_WALLET_HINT_COOKIE}=1`);
-}
-
-/**
- * A wallet's refusal (closing Slush, rejecting the connection or the
- * signature) is a cancel; anything else is a failure. Wallet Standard
- * wallets reject with varied messages, so the words are matched.
- */
-export function isWalletRejection(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return /reject|denied|cancel|closed|declin/i.test(text);
 }
 
 async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST"): Promise<Response> {

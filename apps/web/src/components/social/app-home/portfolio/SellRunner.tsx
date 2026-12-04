@@ -42,6 +42,8 @@ export type SellJob = Readonly<{
 export type SellOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
   | Readonly<{ kind: "failed"; message: string }>
+  /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
+  | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
 type JobProps = Readonly<{ job: SellJob; onSettled: (job: SellJob, outcome: SellOutcome) => void; onDone: (job: SellJob) => void }>;
@@ -99,7 +101,7 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: "failed", message: shortMessage(result.message) };
+    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     // The swap path toasts the fill itself.
     return { kind: "ok", sent: result.status === "pending", toasted: true };
   } catch {
@@ -163,6 +165,11 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     settled.current = true;
     if (step.kind === "done") {
       onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
+      return;
+    }
+    if (step.kind === "cancelled") {
+      onSettled(job, { kind: "cancelled", message: step.message });
+      onDone(job);
       return;
     }
     if (step.kind === "choose" || step.review) sell.cancel();

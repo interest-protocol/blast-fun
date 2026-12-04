@@ -83,8 +83,14 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.doesNotMatch(running, />Launch</);
   assert.doesNotMatch(running, /You pay/);
   assert.match(running, /Follow your wallet’s prompts/);
-  const failed = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "Rejected in the wallet." }} />);
+  const failed = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "The launch could not finish." }} />);
   assert.match(failed, />Resume launch</);
+  assert.match(failed, /class="cr-launch-error[^"]*" role="alert"/);
+  // A no in the wallet pauses calmly: a status, not an alert, and Resume stays.
+  const cancelled = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "Launch cancelled. Nothing was sent.", publishCancelled: true }} />);
+  assert.match(cancelled, />Resume launch</);
+  assert.match(cancelled, /class="cr-launch-error[^"]*" role="status"/);
+  assert.doesNotMatch(cancelled, /role="alert"/);
 });
 
 test("a live confirmed launch plays the scene and flight before the success sheet; a restored launch does not replay", async (t) => {

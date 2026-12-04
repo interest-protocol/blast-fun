@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
-import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon } from "./Icons";
+import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
 
@@ -25,7 +25,8 @@ export type ToastOptions = Readonly<{
   href?: string;
   link?: string;
   id?: string;
-  tone?: "error" | "pending";
+  /** `neutral`: a cancel, nothing happened and nothing failed; a muted info glyph, and it closes on its timer. */
+  tone?: "error" | "pending" | "neutral";
   action?: Readonly<{ label: string; onClick: () => void }>;
   /** Mobile claim feedback occupies space beside its result instead of floating over it. */
   mobileTargetId?: string;
@@ -75,7 +76,7 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-const toastDuration = (options: ToastOptions) => options.tone || options.action ? Infinity : options.href ? 7000 : 3600;
+const toastDuration = (options: ToastOptions) => options.tone === "error" || options.tone === "pending" || options.action ? Infinity : options.href ? 7000 : 3600;
 
 const MOBILE_QUERY = "(max-width: 760px)";
 const mobileTargets = new Map<string, HTMLElement>();
@@ -188,8 +189,8 @@ export function ToastBody({
   }
   return (
     <>
-      <span className={options.tone === "error" ? `${styles.tick} ${styles.errorIcon}` : styles.tick}>
-        {options.tone === "error" ? <AlertCircleIcon /> : <CheckIcon />}
+      <span className={options.tone === "error" ? `${styles.tick} ${styles.errorIcon}` : options.tone === "neutral" ? `${styles.tick} ${styles.neutralIcon}` : styles.tick}>
+        {options.tone === "error" ? <AlertCircleIcon /> : options.tone === "neutral" ? <InfoIcon /> : <CheckIcon />}
       </span>
       <span className={styles.text}>
         <b>{options.titleContent ?? title}</b>

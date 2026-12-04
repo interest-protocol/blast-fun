@@ -149,6 +149,9 @@ function trimZeros(text: string): string {
   return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
 }
 
+/** The one minus sign in money text (U+2212, as wide as `+`); machine decimals keep the ASCII hyphen. */
+export const MINUS = "\u2212";
+
 /** `value` exactly, trailing zeros dropped, never grouped: `412.38`, `0.000001`, `7`. */
 export function exactText(value: Exact): string {
   return trimZeros(fixedExact(value, value.scale, "floor"));
@@ -185,10 +188,11 @@ export function numShortExact(value: Exact): string {
 }
 
 /**
- * A coin amount for a narrow tile, exact: `1.3M`, `18K`, `5.4K`, `412`,
- * `41.3`. A carry moves up a unit: `999,999` reads `1M`, `999.6` reads `1K`.
+ * A coin amount for a narrow tile, exact: `1.3B`, `1.3M`, `18K`, `5.4K`, `412`,
+ * `41.3`. A carry moves up a unit: `999,950,000` reads `1B`, `999,999` reads `1M`, `999.6` reads `1K`.
  */
 export function shortQtyExact(value: Exact): string {
+  if (atLeastPow10(value, 9) || carriesUp(value, 6, 1)) return `${trimZeros(fixedExact(shiftExact(value, 9), 1))}B`;
   if (atLeastPow10(value, 6) || carriesUp(value, 3, 0)) return `${trimZeros(fixedExact(shiftExact(value, 6), 1))}M`;
   if (atLeastPow10(value, 4)) return `${fixedExact(shiftExact(value, 3), 0)}K`;
   if (atLeastPow10(value, 3) || carriesUp(value, 0, 0)) return `${trimZeros(fixedExact(shiftExact(value, 3), 1))}K`;

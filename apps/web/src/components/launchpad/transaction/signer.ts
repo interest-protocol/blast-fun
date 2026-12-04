@@ -108,12 +108,3 @@ export function walletSigner({
     ...(signPersonalMessage ? { signPersonalMessage } : {}),
   };
 }
-
-const REJECTION = /\b(reject(ed|ion)?|denied|declined|cancell?ed)\b/i;
-
-/** Whether a signing error means the user refused, as opposed to a failure. */
-export function isUserRejection(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const code = (error as Error & { code?: unknown }).code;
-  return code === 4001 || REJECTION.test(error.message);
-}

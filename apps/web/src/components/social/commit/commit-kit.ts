@@ -48,7 +48,8 @@ export type CommitFacts = Readonly<{
 export type CommitSendResult =
   | Readonly<{ status: "sent"; digest: string }>
   | Readonly<{ status: "pending"; digest: string; message: string }>
-  | Readonly<{ status: "refused"; message: string | null }>;
+  /** `cancelled`: the trader said no in the wallet (a calm line, no error sound). */
+  | Readonly<{ status: "refused"; message: string | null; cancelled?: true }>;
 
 export type CommitKit = Readonly<{
   signedIn: boolean;

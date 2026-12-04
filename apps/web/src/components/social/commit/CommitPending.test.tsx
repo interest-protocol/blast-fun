@@ -189,9 +189,10 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
 
   provider.setMode("cancelled");
   await act(async () => submit().click());
-  await waitFor(() => container.querySelector('[data-inline-commit] [role="alert"]'), "explicit later cancellation is a refusal");
+  // A no in the wallet is a calm status, never an alert.
+  await waitFor(() => [...container.querySelectorAll('[data-inline-commit] [role="status"]')].some((node) => /didn’t confirm|cancel|reject/i.test(node.textContent ?? "")), "explicit later cancellation is a calm refusal");
   assert.equal(container.querySelector('[data-inline-commit] [data-commit-pending]'), null);
-  assert.match(container.querySelector('[data-inline-commit] [role="alert"]')!.textContent!, /cancel|confirm|reject/i);
+  assert.equal(container.querySelector('[data-inline-commit] [role="alert"]'), null, "a cancel is not an error");
   assert.equal(provider.counts.signs, 2);
   assert.deepEqual(builds[1], {
     presale_id: provider.detail.presale.presale_id,

@@ -4,10 +4,10 @@ import { fromBase64 } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
-import { isWalletRejection } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import { executeSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { PublicError } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
 /**
  * The steps a coin's publication repeats for each of its transactions

@@ -18,7 +18,7 @@ type CopyAction = () => boolean | void | Promise<boolean | void>;
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
  * `size`: xs 28 (default), sm 32, chip 36, md 40.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead." }: Readonly<{
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex }: Readonly<{
   onCopy: CopyAction;
   label: string;
   title?: string;
@@ -28,6 +28,8 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   failureMessage?: string;
   variant?: "ghost" | "secondary" | "primary";
   size?: "xs" | "sm" | "chip" | "md";
+  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
+  tabIndex?: number;
 }>) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,7 +63,7 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   const glyph = children === undefined || variant !== "secondary";
   return (
     <>
-      <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={() => void copy()} title={copied ? COPIED : hoverExcerpt(title)} type="button">
+      <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={() => void copy()} tabIndex={tabIndex} title={copied ? COPIED : hoverExcerpt(title)} type="button">
         {glyph ? (
           <span aria-hidden="true" className={styles.icon}>
             <span data-visible={!copied}><CopyIcon /></span>

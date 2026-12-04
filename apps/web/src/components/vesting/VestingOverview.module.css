@@ -59,6 +59,8 @@
 .claimError { display: flex; align-items: flex-start; gap: 0.5rem; color: var(--down); }
 .claimError > svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.125rem; }
 .claimError > span { min-width: 0; overflow-wrap: anywhere; }
+/* A no in the wallet: nothing was sent and nothing failed, so it reads calm. */
+.claimCancelled { color: var(--muted); overflow-wrap: anywhere; }
 @media (hover: hover) and (pointer: fine) { .identity:hover .summaryCopy > b { text-decoration: underline; text-underline-offset: 0.1875rem; } .recipient:hover, .disclosure > summary:hover, .lookup > summary:hover { color: var(--ink); } }
 @media (max-width: 760px) {
   :global([data-blast-ui]) .filters :global(.seg) { display: grid; width: 100%; grid-auto-columns: minmax(0, 1fr); }

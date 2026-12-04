@@ -293,7 +293,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const wallet = read.wallet;
     const signer = blastWalletSigner(wallet, () => privy.current?.signer() ?? null, walletSessionSigner);
     if (!signer || signer.address !== wallet.address) {
-      toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }));
+      toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }), { tone: "error" });
       return false;
     }
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
@@ -328,7 +328,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return "pending";
     }
     if (result.status === "failed") {
-      toast(result.message);
+      toast(result.message, { tone: result.cancelled ? "neutral" : "error" });
       if (result.digest) {
         // It reached Sui: whatever happened, the balances may have changed.
         balances.changed();
@@ -409,7 +409,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       await navigator.clipboard.writeText(address);
       return true;
     } catch {
-      toast(diagnosticMessage("Copying is blocked here. Select the address instead.", { code: "request_failed" }));
+      toast(diagnosticMessage("Copying is blocked here. Select the address instead.", { code: "request_failed" }), { tone: "error" });
       return false;
     }
   };

@@ -13,15 +13,15 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { shortCoinType } from "./coin-display.ts";
+import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -113,6 +113,8 @@ type TokenPickerProps = Readonly<{
   /** Vesting accepts every coin, independently of trading eligibility. */
   purpose?: "swap" | "vesting";
   balancesKnown?: boolean;
+  /** The wallet's balances are still being read (a failed read is not pending). */
+  balancesPending?: boolean;
   /** Additional context-specific shortcuts, including a presale’s accepted asset. */
   quickChoices?: readonly WalletCoinView[];
   catalogCoins?: readonly WalletCoinView[];
@@ -276,6 +278,7 @@ export function TokenPickerBody({
   allowPresales = false,
   purpose = "swap",
   balancesKnown = false,
+  balancesPending = false,
   quickChoices = [],
   featuredCoins = [],
   catalogCoins = [],
@@ -455,6 +458,7 @@ export function TokenPickerBody({
                       allowPresales={allowPresales}
                       purpose={purpose}
                       balanceKnown={balancesKnown}
+                      balancePending={balancesPending}
                       onPick={onPick}
                     />
                   )}
@@ -535,6 +539,7 @@ function PickerStatus({
 
 function PickerCoin({
   balanceKnown,
+  balancePending,
   coin,
   current,
   hidden,
@@ -548,6 +553,7 @@ function PickerCoin({
   allowPresales: boolean;
   purpose: "swap" | "vesting";
   balanceKnown: boolean;
+  balancePending: boolean;
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
@@ -586,7 +592,7 @@ function PickerCoin({
         ) : null}
       </span>
       <span className={styles.v}>
-        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} /> : <>
+        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
           <b className="num">{figures.value}</b>
           {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
         </>}
@@ -599,21 +605,23 @@ function PickerCoin({
 }
 
 /**
- * A coin type on one line, cut inside its address at any width (audit detail pass): the address
- * shrinks to an ellipsis before `::module::NAME` gives way.
+ * The coin's address, shortened, as the shared coin-type tag shows it everywhere, and a tap copies the
+ * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
+ * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
  */
 function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
-  const split = Math.max(0, coinType.indexOf("::"));
+  const keep = (event: SyntheticEvent) => event.stopPropagation();
   return (
-    <span className={styles.pickerType} title={hoverExcerpt(shortCoinType(coinType))}>
-      <span>{coinType.slice(0, split)}</span>
-      <span>{coinType.slice(split)}</span>
+    <span className={styles.pickerType} onClick={keep} onMouseUp={keep}>
+      <CoinTypeTag coinType={coinType} tabIndex={-1} />
     </span>
   );
 }
 
-function VestingBalance({ coin, hidden, known }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean }>) {
-  if (!known) return <><b aria-hidden="true">—</b><span>Balance unavailable</span></>;
+function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
+  // While the read is out both lines hold their space; only a failed read says so.
+  if (!known && pending) return <><b className="num"><SkeletonText>0.00</SkeletonText></b><span><SkeletonText>Balance</SkeletonText></span></>;
+  if (!known) return <span>Balance unavailable</span>;
   if (hidden) return <><b className="num">{HIDDEN_AMOUNT}</b><span>Balance hidden</span></>;
   const exact = formatVestingAmount(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals);
   return <><b className="num">{compactAmount.format(coin.amount)}</b><span aria-label={`Exact balance: ${exact} ${coin.symbol}`}>Balance</span></>;

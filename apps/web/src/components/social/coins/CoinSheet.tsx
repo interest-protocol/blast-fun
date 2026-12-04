@@ -19,7 +19,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "../queries";
 import { presaleCoinView } from "./swap-client";
 
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Sheet, SheetClose, useSheet } from "#web/components/blast-ui/Sheet.tsx";
 import { atomsValue, cents, dollarsText, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -273,15 +273,17 @@ function swapPromotionEnabled(open: boolean, screen: CoinScreen): boolean {
   return open && (screen.kind === "trade" || screen.kind === "pickt");
 }
 
-function CoinPickerRow({ coin, balanceKnown, hidden, disabled, onPick }: Readonly<{
-  coin: WalletCoinView; balanceKnown: boolean; hidden: boolean; disabled: boolean; onPick: () => void;
+/** A coin to withdraw. Its balance line is a skeleton while the wallet is read, and absent when there is no read to wait for. */
+function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, onPick }: Readonly<{
+  coin: WalletCoinView; balanceKnown: boolean; balancePending: boolean; hidden: boolean; disabled: boolean; onPick: () => void;
 }>) {
-  const balance = !balanceKnown ? "Balance —" : hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount);
+  const balance = balanceKnown ? (hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)) : balancePending ? <SkeletonText>Balance 0.00</SkeletonText> : null;
   return <Button className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick} size="lg" variant="nav">
     <CoinMark coin={coin} />
     <span className={styles.t}>
       <b>{coin.name}</b>
-      <span className="num">{balance}</span>
+      {/* A no-break space holds the line when there is no balance to show, so a recovered read does not grow the row. */}
+      <span className="num">{balance ?? "\u00a0"}</span>
     </span>
     {balanceKnown && coin.value !== null ? <span className={styles.v}>
       <b className="num">{hidden ? HIDDEN_AMOUNT : coinValue(coin)}</b>
@@ -324,6 +326,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const suiPrice = usePrice(screen.kind === "coin" && screen.key === "sui" ? { coin: SUI_COIN_TYPE } : null);
 
   const balanceKnown = props.wallet.status === "ready";
+  const balancePending = props.wallet.status === "loading" || props.wallet.status === "creating";
   const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "wallet" as const, coins: PUBLIC_PREFERRED_COINS };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
@@ -347,7 +350,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         {head("Withdraw")}
         <CoinBrowser coins={list} owned={balanceKnown} load={props.listHoldings} mode="withdraw" {...browser("withdraw")}>{rows => <div className={styles.coinList}>
           {rows.map((coin) => (
-            <CoinPickerRow balanceKnown={balanceKnown} coin={coin} disabled={balanceKnown && coin.atoms === ZERO_ATOMS && !hasOther} hidden={hidden} key={coin.key} onPick={() => { setPicked(current => [...current.filter(each => each.key !== coin.key), coin]); go({ kind: "wd", key: coin.key }); }} />
+            <CoinPickerRow balanceKnown={balanceKnown} balancePending={balancePending} coin={coin} disabled={balanceKnown && coin.atoms === ZERO_ATOMS && !hasOther} hidden={hidden} key={coin.key} onPick={() => { setPicked(current => [...current.filter(each => each.key !== coin.key), coin]); go({ kind: "wd", key: coin.key }); }} />
           ))}
         </div>}</CoinBrowser>
         {list.length === 0 ? <p className={styles.status}>Nothing to withdraw yet. Deposit first.</p> : null}
@@ -394,7 +397,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           </div>
         </div>
         <div className={styles.coinBal}>
-          <b className="num">{!balanceKnown ? props.wallet.status === "loading" ? <SkeletonText>Balance</SkeletonText> : null : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
+          <b className="num">{!balanceKnown ? balancePending ? <SkeletonText>0.00 {coin.symbol}</SkeletonText> : null : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</b>
           {hidden ? <span className="num">{HIDDEN_AMOUNT}</span> : coin.value === null ? null : <span className="num">{cents(coin.value)}</span>}
         </div>
         {/* One primary (Trade); moving money in or out is a quiet second line, and the sheet fits this screen. */}
@@ -457,6 +460,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           fee={wallet.fee}
           trading={props.trading}
           balanceKnown={balanceKnown}
+          balancePending={balancePending}
           onWithdraw={props.onWithdraw}
           suiAtoms={coinOf("sui").atoms}
           draft={props.first.kind === "wd" && props.first.key === shown.key ? props.walletDraft : undefined}
@@ -550,7 +554,7 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
       <div aria-hidden="true" className={commitStyles.amt}>
         <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span></div>
         <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
-        <div className={commitStyles.amtFoot}><SkeletonText>Balance — {quoteSymbol}</SkeletonText></div>
+        <div className={commitStyles.amtFoot}><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
       </div>
       <div aria-hidden="true" className={commitStyles.presets}>{["10", "25", "100", "Max"].map((label) => <span className={commitStyles.preset} key={label}><SkeletonText>{label}</SkeletonText></span>)}</div>
       <div aria-hidden="true" className={commitStyles.allocation}>
@@ -721,10 +725,11 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
   );
 }
 
-function WithdrawAvailable({ coin, known }: Readonly<{ coin: WalletCoinView; known: boolean }>) {
+/** The balance a withdrawal can spend: a skeleton while it is read (the swap screen's rule), nothing when the read failed (Retry balance says what to do). */
+function WithdrawAvailable({ coin, known, pending }: Readonly<{ coin: WalletCoinView; known: boolean; pending: boolean }>) {
   const hidden = useShellPrefs().amountsHidden;
-  const amount = !known ? "—" : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount);
-  return <span>Available {amount}</span>;
+  if (!known) return pending ? <span>Available <SkeletonLine label="Checking balance" /></span> : null;
+  return <span>Available {hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</span>;
 }
 
 function coinAtBalance(coin: WalletCoinView, balance: WalletCoinBalance) {
@@ -732,25 +737,29 @@ function coinAtBalance(coin: WalletCoinView, balance: WalletCoinBalance) {
   return { ...coin, atoms: balance.atoms, amount: atomsValue(balance.atoms, coin.decimals) ?? 0 };
 }
 
-function withdrawFunding(selectedCoin: WalletCoinView, balance: WalletCoinBalance, gasBalance: WalletCoinBalance, separateGas: boolean, listing: { known: boolean; gas: bigint } | null) {
+type WithdrawListing = Readonly<{ known: boolean; pending: boolean; gas: bigint }>;
+
+function withdrawFunding(selectedCoin: WalletCoinView, balance: WalletCoinBalance, gasBalance: WalletCoinBalance, separateGas: boolean, listing: WithdrawListing | null, enabled: boolean) {
   const retryBalance = balance.status === "unavailable" ? balance.retry : null;
   const retryGas = separateGas && gasBalance.status === "unavailable" ? gasBalance.retry : null;
   const coin = coinAtBalance(selectedCoin, balance);
   return {
     coin,
     balanceKnown: listing?.known ?? balance.status === "ready",
+    // Signed out there is no read to wait for, so nothing is drawn as pending.
+    balancePending: enabled && (listing ? listing.pending : balance.status === "loading"),
     gasKnown: listing !== null || !separateGas || gasBalance.status === "ready",
     gas: listing?.gas ?? (gasBalance.status === "ready" ? gasBalance.atoms : coin.atoms),
     retryBalance: retryBalance ?? retryGas,
   };
 }
 
-function useWithdrawBalances(selectedCoin: WalletCoinView, fee: SocialTransferFee, address: string | null, enabled: boolean, listing: { known: boolean; gas: bigint } | null) {
+function useWithdrawBalances(selectedCoin: WalletCoinView, fee: SocialTransferFee, address: string | null, enabled: boolean, listing: WithdrawListing | null) {
   const separateGas = fee === "wallet" && selectedCoin.coinType !== USDC_COIN_TYPE && selectedCoin.coinType !== SUI_COIN_TYPE;
   const exact = enabled && listing === null;
   const balance = useWalletCoinBalance(address, selectedCoin.coinType, exact);
   const gasBalance = useWalletCoinBalance(address, SUI_COIN_TYPE, exact && separateGas);
-  return withdrawFunding(selectedCoin, balance, gasBalance, separateGas, listing);
+  return withdrawFunding(selectedCoin, balance, gasBalance, separateGas, listing, enabled);
 }
 
 function withdrawLabel(check: ReturnType<typeof withdrawCheck>, funded: boolean, checking: boolean) {
@@ -773,13 +782,14 @@ function WithdrawTerms({ coinType, fee }: Readonly<{ coinType: string; fee: Soci
   );
 }
 
-function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, amountRef, onAmount, onMax }: Readonly<{
+function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
   id: string;
   coin: WalletCoinView;
   amount: string;
   value: string;
   locked: boolean;
   balanceKnown: boolean;
+  balancePending: boolean;
   amountRef: React.RefObject<HTMLInputElement | null>;
   onAmount: (value: string) => void;
   onMax: () => void;
@@ -819,7 +829,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, amountR
       </div>
       <div className={styles.amtFoot}>
         <span>{value}</span>
-        <WithdrawAvailable coin={coin} known={balanceKnown} />
+        <WithdrawAvailable coin={coin} known={balanceKnown} pending={balancePending} />
       </div>
     </div>
   );
@@ -867,6 +877,7 @@ function WithdrawForm({
   suiAtoms,
   trading,
   balanceKnown: listingKnown,
+  balancePending: listingPending,
   onWithdraw,
   draft,
   draftSurface,
@@ -878,6 +889,8 @@ function WithdrawForm({
   suiAtoms: bigint;
   trading: CoinSheetTrading;
   balanceKnown: boolean;
+  /** The wallet listing is still being read (a failed read is not pending). */
+  balancePending: boolean;
   onWithdraw: CoinSheetProps["onWithdraw"];
   draft?: WalletActionDraft;
   draftSurface?: string;
@@ -885,8 +898,8 @@ function WithdrawForm({
   const id = useId();
   const enabled = active && trading.signedIn && !trading.sessionPending;
   const hidden = useShellPrefs().amountsHidden;
-  const listing = trading.walletAddress === undefined ? { known: listingKnown, gas: suiAtoms } : null;
-  const { coin, balanceKnown, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
+  const listing = trading.walletAddress === undefined ? { known: listingKnown, pending: listingPending, gas: suiAtoms } : null;
+  const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
   const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk }> | null>(null);
@@ -954,6 +967,7 @@ function WithdrawForm({
         value={check.value}
         locked={locked}
         balanceKnown={balanceKnown}
+        balancePending={balancePending}
         amountRef={amountRef}
         onAmount={typeAmount}
         onMax={() => { setAmount(groupDigits(exactText({ n: maxWithdrawAtoms(coin, fee), scale: coin.decimals }))); setTouched(true); }}

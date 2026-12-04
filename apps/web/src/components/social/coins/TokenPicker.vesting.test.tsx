@@ -85,9 +85,18 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
       '[aria-label="Exact balance: 9007199254740993 atoms TOKEN"]',
     ),
   );
-  assert.ok(container.querySelector('[title="0xaaaa…aaaa::coin::TOKEN"]'));
-  assert.equal(container.querySelector(`[title="${UNLISTED.coinType}"]`), null);
-  assert.ok(container.querySelector('[title="0xbbbb…bbbb::coin::TOKEN"]'));
+  // The twins differ by address, shown shortened on screen (a phone has no hover title) and copied in full.
+  const copies = rows.map((row) => row.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]')!);
+  assert.deepEqual(copies.map((copy) => copy.textContent), ["Address 0xaaaa…aaaa", "Address 0xbbbb…bbbb"]);
+  assert.ok(copies.every((copy) => copy.tabIndex === -1), "the search input keeps the listbox's keyboard focus");
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  await act(async () => {
+    copies[0]!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    copies[0]!.click();
+  });
+  assert.deepEqual(copied, [UNLISTED.coinType]);
+  assert.equal(picks.length, 0, "copying the address does not pick the coin");
   assert.equal(
     container
       .querySelector('input[role="combobox"]')

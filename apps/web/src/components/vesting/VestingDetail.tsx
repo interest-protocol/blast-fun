@@ -75,6 +75,8 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
   const currentOwner = useRef(owner);
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
   const [error, setError] = useVestingAccountState<string | null>(owner, null),
+    /** A no in the wallet: a calm status line beside the review, never an error. */
+    [cancelled, setCancelled] = useVestingAccountState<string | null>(owner, null),
     [preparing, setPreparing] = useVestingAccountState<Exclude<
       VestingIntent["action"],
       "create"
@@ -141,6 +143,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         : null;
     if (submitted && attempt) { setReviewOpen(true); return; }
     setError(null);
+    setCancelled(null);
     setSubmitted(false);
     setPreparing(action);
     await reportVestingAction(
@@ -158,6 +161,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     if (!attempt || wallet.viewer.sessionPending || !wallet.viewer.signedIn) return;
     if (!submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet)) return;
     setError(null);
+    setCancelled(null);
     setChecking(true);
     await reportVestingAction(
       async () => {
@@ -194,6 +198,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
       },
       (caught) => setError(caught),
       () => setChecking(false),
+      setCancelled,
     );
   }
   const view = {
@@ -209,6 +214,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     eligibility,
     read,
     error,
+    cancelled,
     submitted,
     reviewOpen,
     setReviewOpen,
@@ -705,7 +711,7 @@ function reviewTitle(attempt: VestingAttempt | null): string {
 }
 
 function ActionReview({ view }: Readonly<{ view: DetailView }>) {
-  const { schedule, amounts, wallet, attempt, setAttempt, error } = view;
+  const { schedule, amounts, wallet, attempt, setAttempt, error, cancelled } = view;
   return (
     <Sheet
       open={attempt !== null && view.reviewOpen}
@@ -801,8 +807,12 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
           </p>
         ) : null}
         {error ? (
-          <p className={styles.error} role="alert">
+          <p className={styles.error} key="error" role="alert">
             {error}
+          </p>
+        ) : cancelled ? (
+          <p className={styles.notice} key="cancelled" role="status">
+            {cancelled}
           </p>
         ) : null}
       </div>

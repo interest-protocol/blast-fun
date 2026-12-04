@@ -16,11 +16,31 @@ export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: st
   }
 }
 
-const REJECTION = /\b(reject(ed|ion)?|denied|declined|cancell?ed|closed)\b/i;
-export function isSignatureRefusal(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const code = (error as Error & { code?: unknown }).code;
-  return code === 4001 || REJECTION.test(error.message);
+const REJECTION_WORDS = /reject|denied|declin|cancel|closed|dismiss/i;
+
+function rejectionCode(value: unknown): boolean {
+  return typeof value === "object" && value !== null && (value as { code?: unknown }).code === 4001;
+}
+
+/**
+ * Whether the trader said no in their wallet (code 4001, or a rejected,
+ * denied, declined, cancelled, closed or dismissed request), as opposed to a
+ * failure. Wallets word refusals differently and some name them in camel case
+ * (`UserRejectedRequestError`), so the words are matched anywhere in the name
+ * and message.
+ *
+ * Scope: call it only on an error thrown by the wallet's own sign or connect
+ * call. Sui and network errors carry the same words ("rejected as invalid by
+ * validators", "Access denied", "connection closed"), so any wider error would
+ * read a real failure as a cancel. The embedded signer's sign call is itself
+ * a network call, so a dropped connection there can still read as a cancel;
+ * that was so before this check was shared, and it leaves nothing sent.
+ */
+export function isWalletRejection(error: unknown): boolean {
+  if (rejectionCode(error)) return true;
+  if (typeof error === "object" && error !== null && rejectionCode((error as { cause?: unknown }).cause)) return true;
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return REJECTION_WORDS.test(text);
 }
 
 /** A wallet answered other bytes than the ones it was asked to sign: nothing it signed may go out. */

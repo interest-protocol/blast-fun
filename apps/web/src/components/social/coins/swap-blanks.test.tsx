@@ -219,26 +219,27 @@ test("after a trade both balances are read again; the last numbers stay up while
   assert.equal(api.balanceReads.length, 4, "two reads on opening, two after the trade");
 });
 
-test("a balance read that fails after a good one shows a dash, never the old number", async (t) => {
+test("a balance read that fails after a good one shows nothing, never the old number", async (t) => {
   const api = server(t, { balances: { [USDC.coinType]: "50000000", [SUI.coinType]: "7000000000" }, prices: { [SUI.coinType]: "2" } });
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_900_000_000n));
   await screen.type("10");
 
   api.state.failing.add(USDC.coinType).add(SUI.coinType);
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
-  await waitFor(() => screen.panels().every((panel) => panel.includes("Balance —")), "both failed reads to show as a dash");
+  await waitFor(() => screen.panels().every((panel) => !panel.includes("Balance")), "both failed reads to leave the balance line empty");
+  assert.doesNotMatch(screen.panels().join(" "), /Balance|50|7 SUI/);
 
   assert.equal(screen.max().disabled, true);
 });
 
-test("a failed balance read of the coin you receive and an old price both show a dash and leave Swap usable", async (t) => {
+test("a failed balance read of the coin you receive shows no balance, an old price a dash, and Swap stays usable", async (t) => {
   const api = server(t, { balances: { [USDC.coinType]: "50000000" }, prices: { [SUI.coinType]: "2" }, priceAgeMs: 10 * 60_000 });
   api.state.failing.add(SUI.coinType);
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_000_000_000n));
   await screen.type("10");
 
   const [, receive] = screen.panels();
-  assert.match(receive!, /Balance —/);
+  assert.doesNotMatch(receive!, /Balance/);
   assert.match(receive!, /SUI—$/, "the dollar value is a dash");
   assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|could not load/);
   assert.equal(screen.swap().disabled, false);

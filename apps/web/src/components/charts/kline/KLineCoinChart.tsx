@@ -3,6 +3,7 @@
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { MINUS } from "@blast/core/web/format.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -456,7 +457,7 @@ function ReadoutPrices({ bar, previous, precision, marketCap, dollar }: Readonly
         {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} prefix={dollar ? "$" : ""} />}
       </span>;
     })}
-    <span data-side={direction(change)}>{change > 0 ? "+" : ""}{(change * 100).toFixed(2)}%</span>
+    <span data-side={direction(change)}>{readoutChange(change)}</span>
   </span>;
 }
 
@@ -474,10 +475,16 @@ function readoutDate(interval: CandleInterval) {
     : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: interval === "1s" ? "2-digit" : undefined, hourCycle: "h23", timeZoneName: "short" });
 }
 
+/** The candle's move as a signed percent with a true minus; a move that rounds to nothing carries no sign. */
+function readoutChange(change: number) {
+  const text = Math.abs(change * 100).toFixed(2);
+  return `${!/[1-9]/.test(text) ? "" : change > 0 ? "+" : MINUS}${text}%`;
+}
+
 /** The axis fold: 0.0₄812 for 0.0000812. */
 function foldZeros(value: string | number) {
   const text = String(value);
-  const prefix = text.match(/^-?\$?/)?.[0] ?? "";
+  const prefix = text.match(/^[-\u2212]?\$?/)?.[0] ?? "";
   const amount = text.slice(prefix.length);
   if (Number(amount) === 0) return prefix.includes("$") ? "$0" : "0";
   return prefix + subscriptZeros(amount);

@@ -6,7 +6,6 @@ import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 
 import {
-  isRejection,
   LINK_COPY,
   LINK_MESSAGES,
   LINK_WALLETS,
@@ -140,6 +139,4 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
     status: "failed",
     message: `${LINK_MESSAGES.failed} Code: service_unavailable.`,
   });
-  assert.equal(isRejection(new Error("Popup closed")), true);
-  assert.equal(isRejection(new Error("timeout")), false);
 });

@@ -988,7 +988,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
   children: ReactNode;
 }>) {
   // No wallet, or a read that failed, shows no figure.
-  const balanceText = balance === undefined ? NO_VALUE : `${bridgeBalanceText(balance, token.decimals)} ${token.symbol}`;
+  const balanceText = balance === undefined ? null : `Balance ${bridgeBalanceText(balance, token.decimals)} ${token.symbol}`;
   const amountNote = amountError ?? amountWarning;
   return (
     <div className={coinStyles.amt}>
@@ -1014,7 +1014,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       </div>
       <div className={clsx(coinStyles.amtFoot, styles.amountBalance)}>
         {amountNote ? <span className={styles.amountError} id={`${id}-amount-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
-        {!amountError ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : `Balance ${balanceText}`}</span> : null}
+        {!amountError ? <span>{balanceLoading ? <SkeletonText>Balance 0.0000 {token.symbol}</SkeletonText> : balanceText}</span> : null}
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (

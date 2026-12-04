@@ -22,6 +22,7 @@ import {
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -121,10 +122,16 @@ async function confirmRecipient({ wallet, terms, current, onStep }: Pick<BridgeO
   return typeof proof === "string" ? proof : null;
 }
 
+/** Only a no in the wallet is a cancel; a failed or changed signature is a failure. */
+function unsignedNotice(reason: string) {
+  return { status: "notice", text: reason === "rejected" ? "Sui signature cancelled. Nothing was sent." : "Your Sui wallet couldn’t sign it. Nothing was sent. Try again." } as const;
+}
+
 async function executeBridgeOut({ wallet, signer, current, signal, getAccessToken, terms, onStep, onSubmit }: BridgeOutSession) {
   const proof = await confirmRecipient({ wallet, terms, current, onStep });
   if (!current()) return null;
-  if (proof === null) return { status: "notice", text: "Wallet confirmation cancelled. Try again." } as const;
+  // Null is a missing signer or chain switch, not necessarily a no: say it did not finish.
+  if (proof === null) return { status: "notice", text: "Wallet confirmation didn’t finish. Nothing was sent. Try again." } as const;
 
   onStep("Preparing bridge");
   const prepared = await prepareBridgeOut({ getAccessToken, signal }, terms, proof);
@@ -148,7 +155,7 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
   const signed = await signExactly(signer, transaction.bytes, signal);
   if (!current()) return null;
   if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
-  if (signed.status !== "signed") return { status: "notice", text: "Sui signature cancelled. Try again." } as const;
+  if (signed.status !== "signed") return unsignedNotice(signed.reason);
 
   // Keep the digest and reservation before asking the server to submit.
   const receipt = JSON.stringify({
@@ -288,7 +295,8 @@ function readBridgeOutQuote(currentAmount: string | undefined, settled: string, 
 }
 
 function sourceBalance(balance: WalletCoinBalance, atoms: bigint | null, from: MayanBridgeOutTerms["ask"]["from"]) {
-  if (balance.status !== "ready") return { balanceLabel: "Balance —", short: false };
+  // A value or nothing: a skeleton while the read is out, nothing once it failed (Refresh balance says what to do).
+  if (balance.status !== "ready") return { balanceLabel: balance.status === "loading" ? <>Balance <SkeletonLine label="Checking balance" /></> : null, short: false };
   const { decimals } = MAYAN_BRIDGE_OUT_INPUTS[from];
   return {
     balanceLabel: `Balance ${bridgeBalanceText(balance.atoms, decimals)} ${from}`,
@@ -609,7 +617,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
       </div>
       <div className={`${coinStyles.amtFoot} ${styles.amountBalance}`}>
         {amountNote ? <span className={styles.amountError} id={`${id}-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
-        {!amountError ? <span>{balanceLabel}</span> : null}
+        {!amountError && balanceLabel !== null ? <span>{balanceLabel}</span> : null}
       </div>
       <div className={styles.amountPresets}>
         {balance.status === "unavailable" && balance.retry ? <Button disabled={locked} onClick={balance.retry} size="sm" variant="ghost">Refresh balance</Button> : (

@@ -173,6 +173,13 @@ test("a declined proof signature or a refused challenge posts nothing", async ()
   assert.equal(cancelled.status, "cancelled");
   assert.equal(first.calls.length, 1, "no post after a declined signature");
 
+  // A wallet that fails to sign is a failure, never dressed as a cancel.
+  const broken: PostCredential = { kind: "wallet", address: WALLET, signPersonalMessage: async () => { throw new Error("Internal wallet error"); } };
+  const failing = recorder([Response.json({ requestId: "r", challenge }, { status: 201 })]);
+  const failed = await publishThesis({ input: INPUT, credential: broken, fetcher: failing.fetcher, csrf: () => "c" });
+  assert.equal(failed.status, "unavailable");
+  assert.equal(failing.calls.length, 1, "no post after a failed signature");
+
   const second = recorder([Response.json({ requestId: "r", error: { code: "LAUNCHPAD_RATE_LIMITED", message: "x" } }, { status: 429, headers: { "Retry-After": "60" } })]);
   const limited = await publishThesis({ input: INPUT, credential: declined, fetcher: second.fetcher, csrf: () => "c" });
   assert.equal(limited.status, "unavailable");

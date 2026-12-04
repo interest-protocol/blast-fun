@@ -64,7 +64,8 @@ export type WithdrawResult =
   | Readonly<{ status: "sent"; digest: string; transfer: SocialTransfer | null }>
   /** Submitted or possibly sent; retain its digest so a retry only checks settlement. */
   | Readonly<{ status: "pending"; digest: string; transfer: SocialTransfer | null }>
-  | Readonly<{ status: "failed"; message: string; digest: string | null; balanceChanged?: true }>;
+  /** `cancelled`: the trader said no in the wallet or closed the sheet; nothing was sent, and it is no failure. */
+  | Readonly<{ status: "failed"; message: string; digest: string | null; balanceChanged?: true; cancelled?: true }>;
 
 /** The user-facing reason for a refused call (OA-13: the design has no failure copy). */
 export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
@@ -174,10 +175,8 @@ async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest,
   }
 
   const signed = await signExactly(signer, bytes, deps.api.signal);
-  if (signed.status === "unsigned") {
-    return notSent(signed.reason === "mismatch" ? walletUnsignedMessage(signed) : CANCELLED);
-  }
-  if (deps.api.signal?.aborted) return notSent(CANCELLED);
+  if (signed.status === "unsigned") return unsignedResult(signed);
+  if (deps.api.signal?.aborted) return cancelled();
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
@@ -203,11 +202,11 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
 
   const signed = await signSponsored({ api: deps.api, sponsorship: sponsorship.body, kind, signer, signal: deps.api.signal });
   if (signed.status === "unsigned") {
-    return notSent(signed.reason === "mismatch" && signed.error === undefined
-      ? diagnosticMessage("Blast returned a different transaction. Nothing was signed.", { code: "invalid_response" })
-      : signed.reason === "mismatch" ? walletUnsignedMessage(signed) : CANCELLED);
+    return signed.reason === "mismatch" && signed.error === undefined
+      ? notSent(diagnosticMessage("Blast returned a different transaction. Nothing was signed.", { code: "invalid_response" }))
+      : unsignedResult(signed);
   }
-  if (deps.api.signal?.aborted) return notSent(CANCELLED);
+  if (deps.api.signal?.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
     const answer = await signed.send();
@@ -246,15 +245,20 @@ function settledResult(transfer: SocialTransfer | null, digest: string): Withdra
   return { status: transfer?.status === "confirmed" ? "sent" : "pending", digest, transfer };
 }
 
-function walletUnsignedMessage(unsigned: Unsigned): string {
+/** A wallet that did not sign: a no is a cancel; changed bytes or a signing error is a failure in its own words. */
+function unsignedResult(unsigned: Unsigned): WithdrawResult {
   switch (unsigned.reason) {
-    case "mismatch":
-      return diagnosticMessage("Your wallet returned a different transaction. Nothing was submitted.", { code: "invalid_response" });
     case "rejected":
-      return publicErrorMessage(unsigned.error, "Withdrawal cancelled. Nothing was sent.", "wallet_rejected");
+      return cancelled();
+    case "mismatch":
+      return notSent(diagnosticMessage("Your wallet returned a different transaction. Nothing was submitted.", { code: "invalid_response" }));
     case "sign_failed":
-      return publicErrorMessage(unsigned.error, "Your wallet could not sign. Reconnect it and try again. Nothing was sent.", "sign_failed");
+      return notSent(publicErrorMessage(unsigned.error, "Your wallet could not sign. Reconnect it and try again. Nothing was sent.", "sign_failed"));
   }
+}
+
+function cancelled(): WithdrawResult {
+  return { status: "failed", message: CANCELLED, digest: null, cancelled: true };
 }
 
 function notSent(message: string, balanceChanged = false): WithdrawResult {

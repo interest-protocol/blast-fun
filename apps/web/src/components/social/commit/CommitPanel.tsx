@@ -85,7 +85,7 @@ export type CommitPanelProps = Readonly<{
   blockers: readonly CommitBlocker[];
   nowMs: number;
   /** Starts the commit. The panel shows the phase and any refusal it answers. */
-  onBlast: (input: CommitBlastInput, onPhase: (phase: CommitPhase) => void) => Promise<Readonly<{ ok: true; digest?: string; pending?: string } | { ok: false; message?: string }>>;
+  onBlast: (input: CommitBlastInput, onPhase: (phase: CommitPhase) => void) => Promise<Readonly<{ ok: true; digest?: string; pending?: string } | { ok: false; message?: string; cancelled?: true }>>;
   /** "Add USDC" / "Add SUI": the Deposit sheet for that coin. */
   onDeposit: (coin: CommitPayCoin) => void;
   /** Spread on the primary button by a surface that charges it (hold to blast). */
@@ -307,7 +307,8 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
     sale, quoteCoin, walletCoins, signedIn: session.signedIn, active, busy, draft, initialPayCoin, initialPaymentCoin, onDraftChange,
   });
   const walletExpected = session.signedIn && !session.sessionPending;
-  const [refused, setRefused] = useState<string | null>(null);
+  /** The last blast's refusal; `cancelled` when the trader said no in the wallet (a calm status, not an alert). */
+  const [refused, setRefused] = useState<Readonly<{ message: string; cancelled: boolean }> | null>(null);
   const [pending, setPending] = useState<Readonly<{ message: string; digest?: string }> | null>(null);
   const ownAmount = useRef<HTMLInputElement | null>(null);
 
@@ -349,10 +350,10 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
         ...(!routed ? { quoteAtoms: (parseAtoms(typed, quoteCoin.decimals) ?? BigInt(0)).toString() } : {}),
         ...swapOrder(routed, payment.quote, swapCoin),
       }, setPhase);
-      if (!result.ok) setRefused(result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }));
+      if (!result.ok) setRefused({ message: result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }), cancelled: result.cancelled === true });
       else if (result.pending) setPending({ message: result.pending, digest: result.digest });
     })().catch((error) => {
-      setRefused(publicErrorMessage(error, "This commitment could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed"));
+      setRefused({ message: publicErrorMessage(error, "This commitment could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed"), cancelled: false });
     }).finally(() => {
       submitting.current = false;
       setPhase(null);
@@ -384,7 +385,7 @@ function paymentConversion(input: CommitInput, routed: boolean, atoms: string | 
 }
 
 function paymentBalance(input: CommitInput, routed: boolean, coin: WalletCoinView | null, signedIn: boolean): string {
-  if (!signedIn) return "Balance —";
+  if (!signedIn) return "";
   return routed && coin ? `Balance ${atomsToField(coin.atoms, coin.decimals)} ${coin.symbol}` : balanceLine(input);
 }
 
@@ -509,7 +510,8 @@ function CommitAmount({ controls }: Readonly<{ controls: ReturnType<typeof useCo
         </div>
         <div className={styles.amtFoot}>
           {routed ? <span>{conversion}</span> : null}
-          {signedIn && balance.status !== "ready" ? <PendingBalance balance={balance} /> : <CommitBalance balance={balanceLine} coin={balanceCoin} />}
+          {/* Signed out there is no balance to show: the slot stays, empty, never a dash. */}
+          {!signedIn ? <span /> : balance.status !== "ready" ? <PendingBalance balance={balance} /> : <CommitBalance balance={balanceLine} coin={balanceCoin} />}
         </div>
       </div>
   );
@@ -546,7 +548,8 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
         ) : null}
 
         <span className="sr-only" role="status">{phaseLabel}</span>
-        {refused ? <p className={styles.note} role="alert">{refused}</p> : null}
+        {refused?.cancelled ? <p className={styles.note} key="cancelled" role="status">{refused.message}</p> : null}
+        {refused && !refused.cancelled ? <p className={styles.note} key="refused" role="alert">{refused.message}</p> : null}
         <CommitPendingNotice pending={pending} />
       </div>
       <CommitAction compact={props.compact} controls={controls} />

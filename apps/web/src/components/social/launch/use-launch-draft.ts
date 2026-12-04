@@ -274,7 +274,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
         if (launchStore.get().accountId !== owner) return;
         if (answer?.status === "ok") adopt(answer.body, false);
-        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed") });
+        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed"), publishCancelled: error instanceof PublicError && error.code === "wallet_rejected" });
       })
       .finally(() => {
         launching.current = false;

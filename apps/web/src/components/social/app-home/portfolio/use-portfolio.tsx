@@ -227,6 +227,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       left.delete(job.key);
       return left;
     });
+    if (outcome.kind === "cancelled") {
+      // A no in the wallet: nothing was sent, so the plan and the selection stay as they were.
+      kitToast({ tone: "neutral", text: outcome.message }, { id: `sell:${job.key}` });
+      return;
+    }
     if (outcome.kind === "failed") {
       // The cut for earlier sales stays: this failure says nothing about them, and a newer read or an
       // "all sold" press clears it.

@@ -349,7 +349,14 @@ test("a cancelled signature sends nothing; an aborted execution is reported as f
   const signer: WithdrawSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => Promise.reject(new Error("User rejected")) };
   assert.deepEqual(
     await runWithdraw({ api: { getAccessToken: async () => "t", fetch: cancel.fetch }, client, signer }, request),
-    { status: "failed", message: "Withdrawal cancelled. Nothing was sent. Code: wallet_rejected.", digest: null },
+    { status: "failed", message: "Withdrawal cancelled. Nothing was sent. Code: wallet_rejected.", digest: null, cancelled: true },
+  );
+  // A wallet that fails to sign is a failure in its own words, never dressed as a cancel.
+  const broken = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+  const failing: WithdrawSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => Promise.reject(new Error("Internal wallet error")) };
+  assert.deepEqual(
+    await runWithdraw({ api: { getAccessToken: async () => "t", fetch: broken.fetch }, client, signer: failing }, request),
+    { status: "failed", message: "Your wallet could not sign. Reconnect it and try again. Nothing was sent. Code: sign_failed.", digest: null },
   );
   const signed: Uint8Array[] = [];
   const aborted = routes({

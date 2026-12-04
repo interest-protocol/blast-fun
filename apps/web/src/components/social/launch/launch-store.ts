@@ -56,6 +56,8 @@ export type LaunchState = Readonly<{
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
+  /** The pause in `publishError` is a no in the wallet (a calm status, not an alert). */
+  publishCancelled: boolean;
   publishedLaunchId: string | null;
 }>;
 
@@ -93,6 +95,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     sheetOpen: false,
     publishStep: null,
     publishError: null,
+    publishCancelled: false,
     publishedLaunchId: null,
   };
 }

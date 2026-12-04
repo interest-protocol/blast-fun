@@ -266,7 +266,7 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       judged.current = judgement;
       return null;
     },
-    onRefused: (message) => toast(message),
+    onRefused: (message) => toast(message, { tone: "error" }),
     onBlast: async () => {
       const { kit: now, target: sale, onSent } = latest.current;
       const held = judged.current;
@@ -276,7 +276,8 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       // The host played the outcome's sound and toasted a success; a refusal's sentence is ours to show.
       if (result.status === "pending") return;
       if (result.status === "sent") onSent?.(sale.presaleId);
-      else toast(result.message ?? "That didn’t go through. Nothing was sent.");
+      else if (result.status === "refused" && result.cancelled) toast(result.message ?? "You didn’t confirm it. Nothing was sent.", { tone: "neutral" });
+      else toast(result.message ?? "That didn’t go through. Nothing was sent.", { tone: "error" });
     },
   });
 

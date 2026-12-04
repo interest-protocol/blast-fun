@@ -19,7 +19,7 @@ const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const { VestingOverview } = await import("./VestingOverview");
 hooks.deregister();
-import { VestingReviewRequiredError } from "./execute-reviewed";
+import { VestingReviewRequiredError, WalletRejectedError } from "./execute-reviewed";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 const wallet = `0x${"a".repeat(64)}`;
@@ -248,7 +248,8 @@ test(`direct claims recover rejection and ${recovery} execution without submitti
   const prepare = t.mock.fn(async () => attempt);
   let outcome: "rejected" | "pending" | "unreachable" = "rejected";
   const execute = t.mock.fn(async () => {
-    if (outcome === "rejected") throw Object.assign(new Error("User rejected request"), { code: 4001 });
+    // The send path turns a no in the wallet into `WalletRejectedError` (execute-reviewed.test.ts).
+    if (outcome === "rejected") throw new WalletRejectedError({ cause: Object.assign(new Error("User rejected request"), { code: 4001 }) });
     if (outcome === "unreachable") throw new Error("Unable to confirm. Check the original transaction before retrying.");
     return attempt;
   });
@@ -273,7 +274,8 @@ test(`direct claims recover rejection and ${recovery} execution without submitti
   assert.match(document.querySelector('[role="dialog"]')!.textContent!, /Paid by your wallet/);
   assert.equal(execute.mock.callCount(), 0, "opening the review never signs");
   await click("Confirm in wallet");
-  assert.match(document.querySelector('[role="alert"]')!.textContent!, /You rejected.*Nothing was sent/);
+  assert.match(document.querySelector('[role="status"][class*="claimCancelled"]')!.textContent!, /You rejected.*Nothing was sent/);
+  assert.equal(document.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
   assert.equal(host.querySelector('dl[aria-label="SUI vesting balances"]')!.textContent, "Claimed0.1SUIUnclaimed0.9SUIAvailable to claim0.4SUI");
   outcome = recovery;
   await click("Retry in wallet");

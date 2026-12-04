@@ -1,4 +1,5 @@
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialLinkedWalletKind } from "@blast/core/web/contracts/wallets.ts";
 
@@ -77,13 +78,6 @@ export const LINK_MESSAGES = {
   failed: "The wallet couldn't be linked. Nothing changed. Try again.",
 } as const;
 
-/** Whether a wallet error means the person said no (closed the popup or rejected the request). */
-export function isRejection(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 4001 || /reject|denied|declin|cancel|closed|dismiss/i.test(text);
-}
-
 function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOutcome {
   if (result.status === "refused") {
     if (result.code === "wallet_taken") return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.taken, result) };
@@ -106,7 +100,7 @@ export async function runWalletLink(
       connected = await adapter.connect(choice.name);
     } catch (error) {
       if (error instanceof WalletNotInstalledError) return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.notInstalled(choice.name), { code: "request_failed" }) };
-      return isRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
+      return isWalletRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge(api, connected.address);
     if (challenge.status !== "ok") return refusal(challenge);
@@ -114,7 +108,7 @@ export async function runWalletLink(
     try {
       signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     } catch (error) {
-      return isRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
+      return isWalletRejection(error) ? { status: "cancelled", message: diagnosticMessage(LINK_MESSAGES.cancelled, { code: "wallet_rejected" }) } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
     const linked = await linkWallet(api, challenge.body, signature, choice.kind);
     if (linked.status !== "ok") return refusal(linked);

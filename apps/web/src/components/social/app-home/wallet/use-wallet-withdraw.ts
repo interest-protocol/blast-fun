@@ -7,7 +7,7 @@ import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type W
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup } from "./wallet-model.ts";
+import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
@@ -16,7 +16,9 @@ const UNDO_SECONDS = 3;
 
 export type WithdrawSendResult =
   | Readonly<{ status: "sent"; digest: string }>
-  | Readonly<{ status: "failed" | "pending"; message: string }>;
+  /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. */
+  | Readonly<{ status: "failed"; message: string; cancelled?: true }>
+  | Readonly<{ status: "pending"; message: string }>;
 
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
@@ -33,6 +35,10 @@ export type WalletWithdrawInput = Readonly<{
   /** Done after Sent, or a send that lands after the wallet closed: the toast and the close. */
   onSent: (sent: WithdrawSent, closing: boolean) => void;
 }>;
+
+function failureOf(result: Exclude<WithdrawSendResult, { status: "sent" }>): WithdrawFailure {
+  return { message: result.message, cancelled: result.status === "failed" && result.cancelled === true };
+}
 
 export function coinMark(coin: WalletCoinView): WalletCoinMark {
   const pay = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
@@ -61,7 +67,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   const [lookup, setLookup] = useState<NameLookup | null>(null);
   const [count, setCount] = useState(0);
   const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<WithdrawFailure | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
@@ -157,13 +163,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
         setPreset(null);
         setTo("");
       } else {
-        setFailure(result.message);
+        setFailure(failureOf(result));
       }
       return;
     }
     setSending(false);
     if (result.status === "sent") setDone({ ...sent, digest: result.digest });
-    else setFailure(result.message);
+    else setFailure(failureOf(result));
   };
 
   const start = (ready: Ready) => {

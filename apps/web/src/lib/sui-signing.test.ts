@@ -3,7 +3,7 @@ import test from "node:test";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { signExactly, type TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
-import { sponsoredWalletSigner, WalletChangedBytes } from "./sui-signing.ts";
+import { isWalletRejection, sponsoredWalletSigner, WalletChangedBytes } from "./sui-signing.ts";
 
 const ADDRESS = `0x${"ca1".padEnd(64, "0")}`;
 const SPONSOR_BYTES = new Uint8Array([1, 2, 3, 4]);
@@ -22,4 +22,26 @@ test("a wallet session on Blast's gas signs exactly the sponsor's bytes, and ref
   assert.equal(changed.status, "unsigned");
   assert.equal(changed.status === "unsigned" && changed.reason, "mismatch");
   assert.ok(changed.status === "unsigned" && changed.error instanceof WalletChangedBytes);
+});
+
+test("a wallet refusal is told apart from a failure by its code or its words", () => {
+  const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+  const cases: ReadonlyArray<readonly [string, unknown, boolean]> = [
+    ["4001 with a neutral message", Object.assign(new Error("nope"), { code: 4001 }), true],
+    ["4001 on a plain object", { code: 4001, message: "x" }, true],
+    ["4001 on the cause", new Error("Signing failed", { cause: { code: 4001 } }), true],
+    ["rejected", new Error("User rejected the request"), true],
+    ["denied", new Error("Request denied"), true],
+    ["declined", new Error("The user declined"), true],
+    ["cancelled", new Error("Transaction was cancelled"), true],
+    ["closed", new Error("Popup closed"), true],
+    ["dismissed", new Error("Dismissed by user"), true],
+    ["camel-case name, neutral message", named("UserRejectedRequestError", "x"), true],
+    ["network error", new Error("Network error"), false],
+    ["other code", Object.assign(new Error("boom"), { code: 5000 }), false],
+    ["non-Error string with a word", "cancelled", true],
+    ["non-Error string without one", "nope", false],
+    ["null", null, false],
+  ];
+  for (const [label, error, expected] of cases) assert.equal(isWalletRejection(error), expected, label);
 });

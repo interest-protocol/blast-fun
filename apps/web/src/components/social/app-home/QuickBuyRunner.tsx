@@ -26,6 +26,8 @@ export type QuickBuyJob = Readonly<{ id: number; key: string; href: string; symb
 export type QuickBuyOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
   | Readonly<{ kind: "failed"; message: string }>
+  /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
+  | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
 type JobProps = Readonly<{ job: QuickBuyJob; onSettled: (job: QuickBuyJob, outcome: QuickBuyOutcome) => void; onDone: (job: QuickBuyJob) => void }>;
@@ -85,7 +87,7 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: QuickBuyJob): Prom
       coins: { in: { symbol: job.buy.pill.coin, decimals: job.buy.pay === "sui" ? 9 : 6 }, out: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: "failed", message: shortMessage(result.message) };
+    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     // The swap path toasts the fill itself.
     return { kind: "ok", sent: result.status === "pending", toasted: true };
   } catch {
@@ -160,6 +162,11 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     if (step.kind === "done") {
       // The session stays mounted until the fill's event is read (its sound and verified report).
       onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
+      return;
+    }
+    if (step.kind === "cancelled") {
+      onSettled(job, { kind: "cancelled", message: step.message });
+      onDone(job);
       return;
     }
     if (step.kind === "choose" || step.review) buy.cancel();

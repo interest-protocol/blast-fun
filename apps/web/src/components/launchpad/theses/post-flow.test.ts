@@ -83,10 +83,11 @@ test("a draft with problems asks nothing of any signer; signer failures and refu
   assert.deepEqual(blocked, { problems: ["Choose a stance: Bullish, Bearish or Neutral."], published: false, result: null });
   assert.deepEqual(idle.asked, []);
 
+  const declined = await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "wallet", signers: source(async () => {
+    throw new Error("User rejected the request");
+  }), publish });
+  assert.deepEqual(declined.result, { tone: "cancelled", message: "Signing in was cancelled. Nothing was posted. Code: wallet_rejected." }, "a no in the wallet reads calm, not as a problem");
   const cases: Array<[SignerSource, string, RegExp]> = [
-    [source(async () => {
-      throw new Error("User rejected the request");
-    }), "wallet", /^Signing in was cancelled\. Nothing was posted\. Code: wallet_rejected\.$/],
     [source(async () => {
       throw new Error("No Sui wallet was found. Install Slush or another Sui wallet.");
     }), "wallet", /The sign-in could not start\. Try again\. Code: authentication_unavailable\. Nothing was posted\./],
@@ -104,4 +105,6 @@ test("a draft with problems asks nothing of any signer; signer failures and refu
   const refused = publisher({ status: "refused", message: "This launch is not indexed by Blast right now, so it cannot take posts. Nothing was posted." });
   const attempt = await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers: idle, publish: refused.publish });
   assert.deepEqual(attempt.result, { tone: "problem", message: "This launch is not indexed by Blast right now, so it cannot take posts. Nothing was posted." });
+  const proofDeclined = publisher({ status: "cancelled", message: "The wallet did not sign the proof. Nothing was posted." });
+  assert.equal((await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers: idle, publish: proofDeclined.publish })).result?.tone, "cancelled");
 });

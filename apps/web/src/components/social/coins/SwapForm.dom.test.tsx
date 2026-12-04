@@ -297,7 +297,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
     assert.doesNotMatch(first.textContent ?? "", /42/);
     await render(false, false, null);
     assert.equal(slot(), first);
-    assert.equal(first.textContent, "Balance —");
+    assert.equal(first.textContent, "", "signed out: no balance, and no dash in its place");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = originalFetch;
@@ -363,7 +363,8 @@ test("a declined signature keeps its line and lets the same amount be pressed ag
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /You didn’t confirm it/);
+    assert.match(container.querySelector('p[role="status"]')!.textContent!, /You didn’t confirm it/);
+    assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
     assert.equal(button.disabled, false, "nothing was sent, so the button stays on");
     await pressTrade(button, client);
     assert.equal(calls, 2, "a second press asks the wallet again");
