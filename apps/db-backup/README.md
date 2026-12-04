@@ -135,16 +135,20 @@ Trigger the job by hand in Render once, and check all four:
 aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/latest.json -
 ```
 
-`tables` should be 161, `rowCounts` should show non-zero counts, and
-`crossSchemaViews` should say `social_feed_entries`.
+`tables` should be 161, `rowCounts` should show non-zero counts,
+`crossSchemaViews` should say `social_feed_entries`, and `roles` should list
+nine roles.
 
-3. The completion marker for today exists:
+3. The log says either `yesterday's backup completed` or raises the
+   missed-night alert. If it says it could not query the marker, the R2 token
+   cannot list the bucket, so fix that before trusting the schedule.
+4. The completion marker for today exists:
 
 ```bash
 aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/completed/
 ```
 
-4. Then do the restore drill in [Restore](#restore) once, against a scratch
+5. Then do the restore drill in [Restore](#restore) once, against a scratch
    database. Until that has been done, this is an untested backup.
 
 ## If `public` were lost tomorrow
@@ -277,15 +281,21 @@ pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
 ```
 
 ```bash
-grep -wE 'social_feed_entries' ./all.txt > ./views.txt
+views=$(jq -r '.crossSchemaViews' latest.json | tr ',' '|')
+```
+
+`crossSchemaViews` is comma-separated and `grep -E` wants `|`, so convert it.
+If the field is **empty**, skip the next two commands entirely and use
+`all.txt` as `toc.txt`: `grep -wE ''` matches every line and would put the whole
+archive in `views.txt`.
+
+```bash
+grep -wE "$views" ./all.txt > ./views.txt
 ```
 
 ```bash
-grep -vwE 'social_feed_entries' ./all.txt > ./toc.txt
+grep -vwE "$views" ./all.txt > ./toc.txt
 ```
-
-Use the `|`-joined `crossSchemaViews` field in place of `social_feed_entries`
-when there is more than one.
 
 ### Into a scratch database, to read the data
 
@@ -312,9 +322,13 @@ migration as already applied.
 3. Create every role in the manifest's `roles` field first. A restore that
    keeps owners and grants fails on the first role that does not exist, and
    rolls everything back. The field is read from the catalog on the night of the
-   dump, so use it rather than a list from memory; at the time of writing it is
-   `blast_indexer`, `blast_replica`, `blast_social`, `blast_watcher`,
-   `blast_web` and `neondb_owner`.
+   dump, so use it rather than a list from memory. Skip any name starting
+   `pg_`: those are predefined roles that already exist. At the time of writing
+   the list is `blast_analytics_identity`, `blast_analytics_identity_owner`,
+   `blast_indexer`, `blast_partner_verifier`, `blast_replica`, `blast_social`,
+   `blast_watcher`, `blast_web` and `neondb_owner` — nine, not the six that
+   owners and table grants alone would suggest, because production also has 96
+   column-level grants and 22 function grants.
 4. Restore everything except the skipped views, with owners and grants intact:
 
 ```bash

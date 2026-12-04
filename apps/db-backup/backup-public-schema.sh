@@ -70,12 +70,16 @@ aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
 # part of a malformed password back as a host name.
 PGPASSWORD="$BACKUP_DATABASE_PASSWORD"
 export PGPASSWORD
-# Cut the authority out first, so a colon in the scheme, the port or a query
-# parameter is not mistaken for a password, and an `@` in a query parameter does
-# not get the URL rejected. libpq also accepts `password=` as a query parameter
-# and in a keyword string, and prefers it over PGPASSWORD, so reject that too.
+# A connection URI only, so a libpq keyword string cannot carry `password=`
+# past the checks below.
+case "$BACKUP_DATABASE_URL" in
+  postgres://*|postgresql://*) ;;
+  *) fail 'BACKUP_DATABASE_URL must be a postgresql:// URI' ;;
+esac
+# libpq ends the authority at `@` or `/`, not at `?` or `#`, so cut at `/`
+# only. Cutting at `?` would let a password containing `?` through.
 authority=${BACKUP_DATABASE_URL#*://}
-authority=${authority%%[/?#]*}
+authority=${authority%%/*}
 case "$authority" in
   *@*)
     case "${authority%%@*}" in
@@ -83,8 +87,11 @@ case "$authority" in
     esac
     ;;
 esac
+# `password=` as a query parameter, which libpq prefers over PGPASSWORD.
+# Anchored on the separator so `sslpassword=` is not mistaken for it.
 case "$BACKUP_DATABASE_URL" in
-  *password=*) fail 'BACKUP_DATABASE_URL must carry no password=; use BACKUP_DATABASE_PASSWORD' ;;
+  *\?password=*|*\&password=*)
+    fail 'BACKUP_DATABASE_URL must carry no password parameter; use BACKUP_DATABASE_PASSWORD' ;;
 esac
 
 if [ -z "${BACKUP_ALERT_WEBHOOK_URL:-}" ]; then
@@ -169,23 +176,33 @@ cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
   || fail 'could not list the views depending on another schema'
 log "views depending on another schema: ${cross_schema_views:-none}"
 
-# Every role the archive's ALTER OWNER and GRANT entries name. A restore that
-# keeps owners and grants fails on the first one that does not exist, so the
-# manifest carries the list instead of the runbook guessing at it.
+# Every role any public object depends on. pg_shdepend is the only place that
+# records all of them at once: owners, table grants, and the column, function
+# and schema grants that reading pg_class.relacl alone misses. Production has
+# 96 column grants and 22 function ACLs, so that difference is real: the narrow
+# query returned 6 roles where this one returns 9. A restore that keeps owners
+# and grants dies on the first role that does not exist and rolls everything
+# back, so the manifest carries the list and the runbook never guesses.
 grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
   --quiet --command \
-  "SELECT coalesce(string_agg(DISTINCT x.role, ',' ORDER BY x.role), '') FROM (
-     SELECT pg_get_userbyid(c.relowner) AS role
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'S', 'p')
-      UNION
-     SELECT a.grantee::regrole::text AS role
-       FROM pg_class c
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       CROSS JOIN aclexplode(c.relacl) a
-      WHERE n.nspname = 'public' AND c.relacl IS NOT NULL
-   ) x
-   WHERE x.role NOT IN ('-', '') AND x.role NOT LIKE 'pg\\_%';") \
+  "SELECT coalesce(string_agg(DISTINCT d.refobjid::regrole::text, ','
+                              ORDER BY d.refobjid::regrole::text), '')
+     FROM pg_shdepend d
+    WHERE d.refclassid = 'pg_authid'::regclass
+      AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+      AND (
+        (d.classid = 'pg_class'::regclass AND d.objid IN (
+           SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'))
+     OR (d.classid = 'pg_proc'::regclass AND d.objid IN (
+           SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public'))
+     OR (d.classid = 'pg_type'::regclass AND d.objid IN (
+           SELECT t.oid FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+            WHERE n.nspname = 'public'))
+     OR (d.classid = 'pg_namespace'::regclass AND d.objid = (
+           SELECT oid FROM pg_namespace WHERE nspname = 'public'))
+      );") \
   || fail 'could not list the roles the archive refers to'
 log "roles the archive refers to: ${grant_roles:-none}"
 
@@ -333,16 +350,17 @@ yesterday_epoch=$(( $(date -u '+%s') - 86400 ))
 yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y-%m-%d' 2>/dev/null \
   || date -u -r "$yesterday_epoch" '+%Y-%m-%d')
 # `aws s3 ls` exits 1 when a prefix matches nothing, which is precisely the
-# case this is looking for, so it cannot tell "absent" from "call failed".
-# list-objects-v2 exits 0 and prints the count.
+# case being detected, so it cannot tell "absent" from "call failed".
+# list-objects-v2 exits 0 either way. Look for the key itself rather than
+# KeyCount, which not every S3 implementation returns.
+marker_key="completed/$yesterday_day.json"
 # shellcheck disable=SC2086
-if key_count=$(aws $aws_args s3api list-objects-v2 \
-     --bucket "$BACKUP_R2_BUCKET" --prefix "completed/$yesterday_day.json" \
-     --query KeyCount --output text 2>/dev/null); then
-  case "$key_count" in
-    0) alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)" ;;
-    ''|*[!0-9]*) log "unreadable key count for yesterday's marker; not treating that as a missed night" ;;
-    *) log "yesterday's backup completed" ;;
+if marker=$(aws $aws_args s3api list-objects-v2 \
+     --bucket "$BACKUP_R2_BUCKET" --prefix "$marker_key" \
+     --output text 2>/dev/null); then
+  case "$marker" in
+    *"$marker_key"*) log "yesterday's backup completed" ;;
+    *) alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)" ;;
   esac
 else
   # A failed call is not evidence either way, so do not claim a missed night.

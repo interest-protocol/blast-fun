@@ -31,24 +31,61 @@ function dockerAvailable() {
 const required = ["mission_control_profiles", "social_notifications", "presale_allowlist_entries"];
 
 /** Roles live in the cluster, not the database, so creation must be idempotent. */
-function ensureRole(database, role) {
+function ensureRole(database, role, inContainer = container) {
   sql(
     database,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}')
        THEN CREATE ROLE ${role} LOGIN PASSWORD 'testonly'; END IF; END $$`,
+    inContainer,
   );
 }
 
-function sql(database, statement) {
+function sql(database, statement, inContainer = container) {
   return execFileSync(
     "docker",
-    ["exec", "-i", container, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", statement],
+    ["exec", "-i", inContainer, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", statement],
     { encoding: "utf8" },
   ).trim();
 }
 
+/** Waits for a real query, because pg_isready answers yes to initdb's server. */
+function waitForPostgres(name) {
+  let streak = 0;
+  for (let attempt = 0; attempt < 45 && streak < 2; attempt += 1) {
+    execFileSync("sleep", ["1"]);
+    const probe = spawnSync("docker", [
+      "exec", name, "psql", "-U", "postgres", "-d", "testdb", "-q", "-c", "select 1",
+    ], { encoding: "utf8" });
+    streak = probe.status === 0 ? streak + 1 : 0;
+  }
+  return streak === 2;
+}
+
+/**
+ * A second cluster, so a role the manifest failed to list is actually missing.
+ * Roles live in the cluster, not the database, so restoring into the cluster
+ * that produced the dump can never catch an incomplete role list.
+ */
+function withFreshCluster(run) {
+  const name = `blast-db-backup-restore-${process.pid}`;
+  spawnSync("docker", ["rm", "-f", name], { encoding: "utf8" });
+  const started = spawnSync("docker", [
+    "run", "-d", "--name", name,
+    "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
+    "-p", "127.0.0.1::5432", image,
+  ], { encoding: "utf8" });
+  assert.equal(started.status, 0, `could not start the restore cluster: ${started.stderr}`);
+  try {
+    assert.ok(waitForPostgres(name), "the restore cluster never became ready");
+    const mapped = execFileSync("docker", ["port", name, "5432/tcp"], { encoding: "utf8" });
+    return run({ name, port: mapped.trim().split("\n")[0].split(":").pop() });
+  } finally {
+    spawnSync("docker", ["rm", "-f", name], { encoding: "utf8" });
+  }
+}
+
 /** A PATH directory holding recorders for `aws` and `curl`. */
-function makeStubs(root, { awsExit = 0, headSize = null, keyCount = 0 } = {}) {
+function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false } = {}) {
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   execFileSync("mkdir", ["-p", bin]);
@@ -74,7 +111,11 @@ case " $* " in
       *latest.json) cp "$src" ${join(root, "uploaded-manifest.json")};;
     esac
     exit ${awsExit};;
-  *" s3api list-objects-v2 "*) echo "${keyCount}"; exit 0;;
+  # The real call exits 0 whether or not the prefix matched, and prints the
+  # matching keys. KeyCount is deliberately not used.
+  *" s3api list-objects-v2 "*)
+    ${markerPresent ? 'echo "CONTENTS	completed/yesterday.json	123"' : 'true'}
+    exit 0;;
   # The real CLI exits 1 when a prefix matches nothing, so anything that goes
   # back to "s3 ls" for an absence check will fail its test.
   *" s3 ls "*) exit 1;;
@@ -139,17 +180,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       port = mapped.trim().split("\n")[0].split(":").pop();
       assert.match(port, /^\d+$/, `could not read the mapped port from "${mapped}"`);
     }
-    // `pg_isready` answers yes to the temporary server initdb runs, which then
-    // shuts down. Wait for a real query to succeed twice instead.
-    let streak = 0;
-    for (let attempt = 0; attempt < 45 && streak < 2; attempt += 1) {
-      execFileSync("sleep", ["1"]);
-      const probe = spawnSync("docker", [
-        "exec", container, "psql", "-U", "postgres", "-d", "testdb", "-q", "-c", "select 1",
-      ], { encoding: "utf8" });
-      streak = probe.status === 0 ? streak + 1 : 0;
-    }
-    assert.equal(streak, 2, "the disposable database never became ready");
+    assert.ok(waitForPostgres(container), "the disposable database never became ready");
 
     sql("postgres", "DROP DATABASE IF EXISTS backup_ok");
     sql("postgres", "CREATE DATABASE backup_ok");
@@ -184,6 +215,11 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // filtering the view itself out of the table of contents, so a restore that
     // keeps grants fails on it unless it is moved out too.
     sql("backup_ok", "GRANT SELECT ON social_feed_entries TO backup_reader");
+    // A role with no blanket read, so a restored grant is the only way it can
+    // hold this privilege. backup_reader has pg_read_all_data and would pass
+    // whether or not the grant came back.
+    ensureRole("backup_ok", "feed_viewer");
+    sql("backup_ok", "GRANT SELECT ON mission_control_profiles TO feed_viewer");
   });
 
   after(() => {
@@ -289,62 +325,79 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     }
   });
 
-  it("restores over a database with owners and grants kept", () => {
+  it("restores over a fresh cluster with owners and grants kept", () => {
     const run = runBackup(root, { database: "backup_ok" });
     assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
     const archive = join(run.root, "uploaded.dump");
     const manifest = JSON.parse(readFileSync(join(run.root, "uploaded-manifest.json"), "utf8"));
 
-    // The roles come from the manifest, not from a list typed into the runbook.
-    assert.match(manifest.roles, /backup_reader/);
-    assert.match(manifest.roles, /postgres/);
+    // The roles come from the catalog via the manifest, not from a list typed
+    // into the runbook. pg_read_all_data is a predefined role, not one to make.
+    const roles = manifest.roles.split(",").filter((role) => !role.startsWith("pg_"));
+    assert.ok(roles.includes("feed_viewer"), `roles should include feed_viewer, got ${manifest.roles}`);
     assert.match(manifest.crossSchemaViews, /social_feed_entries/);
 
-    sql("postgres", "DROP DATABASE IF EXISTS backup_owned");
-    sql("postgres", "CREATE DATABASE backup_owned");
-    try {
-      for (const role of manifest.roles.split(",")) ensureRole("backup_owned", role);
-      sql("backup_owned", "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public");
+    withFreshCluster(({ name, port: freshPort }) => {
+      sql("postgres", "CREATE DATABASE backup_owned", name);
+      // Only what the manifest named. A role it failed to list is genuinely
+      // absent here, which is the whole point of a second cluster.
+      for (const role of roles) ensureRole("backup_owned", role, name);
+      sql("backup_owned", "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public", name);
 
       const listing = execFileSync("docker", [
         "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
         "pg_restore", "--list", "/restore.dump",
       ], { encoding: "utf8" });
-      // The grant on the skipped view is a separate entry from the view.
       assert.match(listing, /ACL public TABLE social_feed_entries/);
 
+      // The runbook's own rule: grep -w over the whole line.
       const skipped = manifest.crossSchemaViews.split(",");
-      const owned = (line) => {
-        if (/ SCHEMA - public /.test(line)) return "drop";
-        const tokens = line.split(/\s+/);
-        return skipped.some((view) => tokens.includes(view)) ? "views" : "keep";
-      };
-      const lines = listing.split("\n");
+      const matchesSkipped = (line) =>
+        skipped.some((view) => new RegExp(`\\b${view}\\b`).test(line));
+      const lines = listing.split("\n").filter((line) => !/ SCHEMA - public /.test(line));
       const toc = join(run.root, "toc-owned.txt");
-      writeFileSync(toc, lines.filter((l) => owned(l) === "keep").join("\n"));
-      // Everything about the skipped views, kept for a second pass.
-      const views = lines.filter((l) => owned(l) === "views");
-      assert.ok(views.some((l) => / VIEW public social_feed_entries /.test(l)));
-      assert.ok(views.some((l) => /ACL public TABLE social_feed_entries/.test(l)));
+      const views = join(run.root, "views-owned.txt");
+      writeFileSync(toc, lines.filter((line) => !matchesSkipped(line)).join("\n"));
+      writeFileSync(views, lines.filter(matchesSkipped).join("\n"));
 
-      // No --no-owner and no --no-privileges: this is the recovery path.
-      execFileSync("docker", [
+      const restore = (list) => execFileSync("docker", [
         "run", "--rm", "--network", "host",
-        "-v", `${archive}:/restore.dump:ro`, "-v", `${toc}:/toc.txt:ro`,
+        "-v", `${archive}:/restore.dump:ro`, "-v", `${list}:/list.txt:ro`,
         image, "pg_restore",
-        "--dbname", `postgresql://postgres:testonly@127.0.0.1:${port}/backup_owned`,
-        "--single-transaction", "--use-list", "/toc.txt", "/restore.dump",
+        "--dbname", `postgresql://postgres:testonly@127.0.0.1:${freshPort}/backup_owned`,
+        "--single-transaction", "--use-list", "/list.txt", "/restore.dump",
       ], { encoding: "utf8" });
 
-      const before = sql("backup_ok", "SELECT count(*) FROM mission_control_profiles");
-      const after = sql("backup_owned", "SELECT count(*) FROM mission_control_profiles");
-      assert.equal(after, before);
-      // The grant really came back, which is the point of this path.
-      const granted = sql("backup_owned", "SELECT has_table_privilege('backup_reader', 'public.mission_control_profiles', 'SELECT')");
-      assert.equal(granted, "t");
-    } finally {
-      sql("postgres", "DROP DATABASE IF EXISTS backup_owned");
-    }
+      // No --no-owner and no --no-privileges: this is the recovery path, and
+      // every GRANT in the archive has to find its role.
+      restore(toc);
+
+      assert.equal(
+        sql("backup_owned", "SELECT count(*) FROM mission_control_profiles", name),
+        sql("backup_ok", "SELECT count(*) FROM mission_control_profiles"),
+      );
+      // feed_viewer holds no blanket read, so this is only true if the
+      // archive's GRANT was restored.
+      assert.equal(
+        sql("backup_owned", "SELECT has_table_privilege('feed_viewer', 'public.mission_control_profiles', 'SELECT')", name),
+        "t",
+        "the restored grant should give feed_viewer access",
+      );
+      // And not to a table nobody granted it, or the assertion above would
+      // pass for the wrong reason.
+      assert.equal(
+        sql("backup_owned", "SELECT has_table_privilege('feed_viewer', 'public.social_notifications', 'SELECT')", name),
+        "f",
+        "feed_viewer should not reach a table it was never granted",
+      );
+
+      // Step 5 of the runbook: the skipped views come back once the schema
+      // they read exists.
+      sql("backup_owned", "CREATE SCHEMA chain_read_v1", name);
+      sql("backup_owned", "CREATE TABLE chain_read_v1.activity (id bigserial primary key, kind text)", name);
+      restore(views);
+      assert.equal(sql("backup_owned", "SELECT count(*) FROM social_feed_entries", name), "0");
+    });
   });
 
   it("refuses the run when the backup role cannot read every table", () => {
