@@ -48,7 +48,8 @@ const showToast: ShowToast = (title, options = {}) => {
     : <ToastBody id={id} options={options} returnFocus={returnFocus} title={title} />, {
     className: [options.tone === "error" ? styles.error : options.sub || options.href || options.action ? styles.rich : undefined, options.mobileTargetId ? styles.anchored : undefined].filter(Boolean).join(" ") || undefined,
     dismissible: false,
-    duration: inline ? Infinity : life,
+    // A placed row stays until it unmounts, except a neutral note, which closes on its timer as it does anywhere.
+    duration: inline && options.tone !== "neutral" ? Infinity : life,
     position: options.mobileTargetId ? inline ? "top-center" : "bottom-right" : undefined,
     id: options.id,
   });
@@ -111,7 +112,7 @@ function PlacedToastBody(props: Parameters<typeof ToastBody>[0]) {
   useLayoutEffect(() => {
     const entry = sonner.getToasts().find(toast => toast.id === props.id);
     if (!entry || !("jsx" in entry) || !entry.jsx) return;
-    const duration = target ? Infinity : toastDuration(props.options);
+    const duration = target && props.options.tone !== "neutral" ? Infinity : toastDuration(props.options);
     // Separate the empty shells from floating messages so they add no stack gaps.
     const position = target ? "top-center" : "bottom-right";
     if (entry.duration !== duration || entry.position !== position) {

@@ -16,7 +16,8 @@ export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: st
   }
 }
 
-const REJECTION_WORDS = /reject|denied|declin|cancel|closed|dismiss/i;
+// "Closed" counts only for a popup or window the trader closed: a closed connection or socket is a failure.
+const REJECTION_WORDS = /reject|denied|declin|cancel|dismiss|(?:popup|window|modal|dialog|user)\b[^.]{0,20}\bclosed|closed\b[^.]{0,20}\b(?:popup|window|modal|dialog)/i;
 
 function rejectionCode(value: unknown): boolean {
   return typeof value === "object" && value !== null && (value as { code?: unknown }).code === 4001;
@@ -24,7 +25,7 @@ function rejectionCode(value: unknown): boolean {
 
 /**
  * Whether the trader said no in their wallet (code 4001, or a rejected,
- * denied, declined, cancelled, closed or dismissed request), as opposed to a
+ * denied, declined, cancelled or dismissed request, or a closed popup), as opposed to a
  * failure. Wallets word refusals differently and some name them in camel case
  * (`UserRejectedRequestError`), so the words are matched anywhere in the name
  * and message.
@@ -32,9 +33,9 @@ function rejectionCode(value: unknown): boolean {
  * Scope: call it only on an error thrown by the wallet's own sign or connect
  * call. Sui and network errors carry the same words ("rejected as invalid by
  * validators", "Access denied", "connection closed"), so any wider error would
- * read a real failure as a cancel. The embedded signer's sign call is itself
- * a network call, so a dropped connection there can still read as a cancel;
- * that was so before this check was shared, and it leaves nothing sent.
+ * read a real failure as a cancel. "Closed" counts only beside a popup,
+ * window, modal, dialog or user, so a dropped connection in the embedded
+ * signer's own network call stays a failure.
  */
 export function isWalletRejection(error: unknown): boolean {
   if (rejectionCode(error)) return true;

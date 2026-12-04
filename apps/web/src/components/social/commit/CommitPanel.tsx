@@ -4,6 +4,7 @@ import { atomsToField, parseAtoms } from "#web/components/social/trade/trade-tic
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import clsx from "clsx";
@@ -549,7 +550,7 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 
         <span className="sr-only" role="status">{phaseLabel}</span>
         {refused?.cancelled ? <p className={styles.note} key="cancelled" role="status">{refused.message}</p> : null}
-        {refused && !refused.cancelled ? <p className={styles.note} key="refused" role="alert">{refused.message}</p> : null}
+        {refused && !refused.cancelled ? <p className={styles.note} key="refused" role="alert"><DiagnosticText message={refused.message} /></p> : null}
         <CommitPendingNotice pending={pending} />
       </div>
       <CommitAction compact={props.compact} controls={controls} />

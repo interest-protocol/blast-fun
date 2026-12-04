@@ -13,7 +13,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
@@ -298,6 +298,7 @@ export function TokenPickerBody({
     setOwnedPageState({ hideSmall: hideSmallBalances, page });
   const [revision, setRevision] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const copyType = useCopyHighlightedType();
   const term = coinSearchTerm(query, purpose);
   // The search takes focus where a keyboard is likely (the gate's `(hover: hover)`); a phone keeps its keyboard down until asked.
   useEffect(() => {
@@ -400,6 +401,7 @@ export function TokenPickerBody({
         itemToStringLabel={(coin: WalletCoinView) => coin.symbol}
         itemToStringValue={(coin: WalletCoinView) => coin.coinType}
         items={groups as Group[]}
+        onItemHighlighted={copyType.onItemHighlighted}
         onInputValueChange={(value) => {
           if (coinSearchTerm(value, purpose) !== term) setRevision(current => current + 1);
           setQuery(value);
@@ -422,7 +424,9 @@ export function TokenPickerBody({
             ref={inputRef}
             render={<TextField />}
             spellCheck={false}
+            {...copyType.inputProps}
           />
+          {copyType.notes}
           {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search" />} tabIndex={0}><CloseIcon /></Combobox.Clear> : null}
         </FieldGroup>
         <PickerQuickChoices
@@ -609,6 +613,42 @@ function PickerCoin({
  * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
  * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
  */
+/**
+ * The keyboard way to copy a coin's full type: the row's copy control sits inside a listbox option, where a
+ * focusable control would break the list's keys, so Ctrl or Command C in the search box (with no text selected)
+ * copies the highlighted coin's type and says so.
+ */
+function useCopyHighlightedType() {
+  const highlighted = useRef<WalletCoinView | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [note, setNote] = useState("");
+  const hintId = useId();
+  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
+  function say(text: string) {
+    if (timer.current !== null) clearTimeout(timer.current);
+    setNote(text);
+    timer.current = setTimeout(() => setNote(""), 1800);
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const coin = highlighted.current;
+    const input = event.currentTarget;
+    const copyKeys = event.key.toLowerCase() === "c" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    if (!coin || !copyKeys || input.selectionStart !== input.selectionEnd) return;
+    event.preventDefault();
+    navigator.clipboard.writeText(coin.coinType).then(() => say(`Copied ${coin.symbol} address`), () => say("Couldn’t copy the address."));
+  }
+  return {
+    onItemHighlighted: (coin: WalletCoinView | undefined) => { highlighted.current = coin ?? null; },
+    inputProps: { "aria-describedby": hintId, "aria-keyshortcuts": "Control+C Meta+C", onKeyDown },
+    notes: (
+      <>
+        <span className="sr-only" id={hintId}>Control or Command C copies the highlighted coin’s full address.</span>
+        <span className="sr-only" role="status">{note}</span>
+      </>
+    ),
+  };
+}
+
 function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
   const keep = (event: SyntheticEvent) => event.stopPropagation();
   return (

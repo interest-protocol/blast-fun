@@ -175,6 +175,34 @@ test("the coin picker selects the highlighted row with the keyboard", async (t) 
   assert.equal(picks[0]?.coinType, UNLISTED.coinType);
 });
 
+test("Ctrl or Command C in the search copies the highlighted coin's full type, and says so", async (t) => {
+  const picks: WalletCoinView[] = [];
+  const container = await mount(t, {
+    current: null,
+    wallet: [UNLISTED],
+    pins: [],
+    hidden: false,
+    purpose: "vesting",
+    onPick: (coin) => picks.push(coin),
+    listCoins: async () => [],
+  });
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  assert.equal(input.getAttribute("aria-keyshortcuts"), "Control+C Meta+C");
+  assert.match(document.getElementById(input.getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent ?? "", /copies the highlighted coin’s full address/);
+  await act(async () => {
+    input.focus();
+    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  assert.deepEqual(copied, [UNLISTED.coinType]);
+  assert.ok([...container.querySelectorAll('[role="status"]')].some((node) => node.textContent === "Copied TOKEN address"));
+  assert.equal(picks.length, 0, "copying does not pick the coin");
+});
+
 test("vesting resolves case-sensitive full types without Swap search normalization", async (t) => {
   const queries: (string | null)[] = [];
   const container = await mount(t, {

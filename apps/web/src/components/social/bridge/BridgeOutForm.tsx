@@ -122,16 +122,18 @@ async function confirmRecipient({ wallet, terms, current, onStep }: Pick<BridgeO
   return typeof proof === "string" ? proof : null;
 }
 
-/** Only a no in the wallet is a cancel; a failed or changed signature is a failure. */
-function unsignedNotice(reason: string) {
-  return { status: "notice", text: reason === "rejected" ? "Sui signature cancelled. Nothing was sent." : "Your Sui wallet couldn’t sign it. Nothing was sent. Try again." } as const;
+/** Only a no in the wallet is a cancel (no code); a failed or changed signature is a failure and carries its code. */
+function unsignedNotice(reason: "rejected" | "sign_failed" | "mismatch") {
+  if (reason === "rejected") return { status: "notice", text: "Sui signature cancelled. Nothing was sent." } as const;
+  if (reason === "mismatch") return { status: "notice", text: diagnosticMessage("Your Sui wallet signed a different transaction. Nothing was sent.", { code: "invalid_response" }) } as const;
+  return { status: "notice", text: diagnosticMessage("Your Sui wallet couldn’t sign it. Nothing was sent. Try again.", { code: "sign_failed" }) } as const;
 }
 
 async function executeBridgeOut({ wallet, signer, current, signal, getAccessToken, terms, onStep, onSubmit }: BridgeOutSession) {
   const proof = await confirmRecipient({ wallet, terms, current, onStep });
   if (!current()) return null;
   // Null is a missing signer or chain switch, not necessarily a no: say it did not finish.
-  if (proof === null) return { status: "notice", text: "Wallet confirmation didn’t finish. Nothing was sent. Try again." } as const;
+  if (proof === null) return { status: "notice", text: diagnosticMessage("Wallet confirmation didn’t finish. Nothing was sent. Try again.", { code: "wallet_confirmation_incomplete" }) } as const;
 
   onStep("Preparing bridge");
   const prepared = await prepareBridgeOut({ getAccessToken, signal }, terms, proof);
