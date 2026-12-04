@@ -98,7 +98,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
   // box does not move, so a resize alone would miss it.
   useDockFit(dock, [portfolio?.total, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
-    <div className={clsx("gut", styles.gut)}>
+    <div className={clsx("gut gut-dock", styles.gut)}>
       <DesktopPortfolio portfolio={portfolio}>
         {(left) => (
         <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer ref={dock} />}>

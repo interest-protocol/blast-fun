@@ -1537,6 +1537,17 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-ps{display:flex;gap:6px}
 .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 .pf-go{flex:0 0 auto;margin-left:auto}
+/* The strip the dock sits on. It used to be filled with the page colour, so a list did not pass
+   behind the dock: it stopped dead at the dock's top edge, and the glass had nothing to show. It is
+   clear now everywhere the dock covers and above it, where rows slide under the bar and its own
+   blur takes them, and it keeps the page colour only in the 12px below the dock, where a row would
+   otherwise show as a sliver beneath the bar. The join is under the dock, so it is never seen. */
+.gut-dock{background:linear-gradient(to bottom,transparent 0 calc(100% - 12px),var(--c-bg,#0A0A0D) calc(100% - 12px))}
+/* A reader who asked for less transparency gets the strip filled again, so nothing passes behind
+   the dock at all. It has to sit after the rule above, not with the other reduced-transparency
+   rules near the top of this sheet: a media query adds no weight, so written there it would lose
+   to the gradient on the later line and quietly do nothing. */
+@media (prefers-reduced-transparency:reduce){.gut-dock{background:var(--c-bg,#0A0A0D)} }
 /* The dock drops its least valuable controls when its row stops fitting, and takes them back the
    moment it fits again. `data-fit` names what has gone, and the dock sets it by measuring itself
    (`dock-fit.ts`, and `dockFit` in this board's script).
@@ -2111,7 +2122,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 </main>
 
-<div class="gut" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px; background: var(--c-bg,#0A0A0D)">
+<div class="gut gut-dock" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px">
 <div style="position: relative">
 <div class="k-toast-dock" role="status" aria-live="polite" style="position: absolute; z-index: 37; left: 0; right: 0; bottom: calc(100% + 10px)">
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
