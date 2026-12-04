@@ -452,8 +452,13 @@
 @media (pointer: coarse) { .topbar .desktopAudio { display: none; } }
 .accountBalance { width: 14rem; flex: 0 0 14rem; justify-content: space-between; }
 .balanceCompact { display: none; }
-/* Narrower screens show the short amount, and Partial when it is a priced subtotal, on one line; the pill grows rather than cut either. */
-@media (max-width: 1200px) {
+/*
+ * Narrower screens show the short amount, and Partial when it is a priced subtotal, on one line; the
+ * pill grows rather than cut either. It changes at the same width the side column leaves at, rather
+ * than 19px earlier on its own: one width where the chrome simplifies reads as one decision, and two
+ * reflows 19px apart read as a bug.
+ */
+@media (max-width: 1219px) {
   .accountBalance { width: auto; min-width: 10.5rem; flex: none; }
   .balanceExact { display: none; }
   .balanceCompact { display: inline; }
