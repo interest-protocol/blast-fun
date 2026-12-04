@@ -227,7 +227,7 @@ test("a tab's Filters keep rows inside each set range; an unknown figure fails a
   assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, true), true);
 });
 
-test("Show more adds the board's step to each tab's first rows", () => {
+test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
   assert.equal(shownRows("launches", 2), 17);
   assert.equal(shownRows("trending", 1), 20);

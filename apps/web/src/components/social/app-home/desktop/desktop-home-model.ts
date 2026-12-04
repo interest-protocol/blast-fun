@@ -133,7 +133,7 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verifi
   return true;
 }
 
-/** "Show more" on a tab: the rows shown first, and how many each press adds (the board's). */
+/** A tab's list: the rows shown first, and how many each growth adds (the board's). */
 export const SHOW_MORE = {
   launches: { first: 9, step: 4 },
   trending: { first: 12, step: 8 },

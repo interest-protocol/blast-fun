@@ -8,7 +8,6 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type A
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -45,6 +44,7 @@ import {
   DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
+import { ListEnd } from "./ListEnd";
 import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
   type RowBuy, type TrendingWindow,
@@ -389,7 +389,8 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const [window, setWindow] = useState<TrendingWindow>("1h");
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
-  // "More" adds ten rows, up to the read's most; a new timeframe or order starts again at ten.
+  // Ten more rows as the reader reaches the end, up to the read's most; a new timeframe or order
+  // starts again at ten.
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
@@ -417,9 +418,12 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
       empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
-      more={read.data && limit < HOME_PAGE_MAX && read.data.total > limit
-        ? <MoreButton busy={growing} className="tr-more" onClick={() => growing || setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })} />
-        : null}
+      more={<ListEnd
+        failed={read.isError} label="Loading more coins"
+        more={read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit}
+        onMore={() => { if (!growing) setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) }); }}
+        shown={ordered.length}
+      />}
     />
   </PhoneScreen>;
 }

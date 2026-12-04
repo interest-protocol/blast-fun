@@ -11,7 +11,6 @@ import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/c
 import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
@@ -28,6 +27,7 @@ import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
 import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
+import { ListEnd } from "../ListEnd.tsx";
 import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort, type RowBuy, type TrendingWindow } from "../phone-home-model";
@@ -74,17 +74,12 @@ const LANE_POOLS = Math.floor(APP_HOME_LIVE_POOLS / APP_HOME_COLUMNS.length);
 /** The Following read's page size (as the phone reads it). */
 const FOLLOWING_READ_LIMIT = 50;
 
-/** A tab's Filters and its Show more presses, which DesktopHome keeps per tab. */
+/** A tab's Filters and how many times it has grown, which DesktopHome keeps per tab. */
 export type TabListing = Readonly<{ filter: TabFilter; presses: number; onMore: () => void }>;
 
 /** A row's dollar figures that the Filters' ranges read: market cap and volume in the list's window. */
 function rangeFigures(row: AppHomeCoin, figures: LiveFigures): RangeFigures {
   return { mc: marketCapOf(row, figures), vol: figures.volumeUsd };
-}
-
-/** The board's "Show more" under a list, while the list or its read has more. */
-function ShowMore({ more, busy = false, onMore }: Readonly<{ more: boolean; busy?: boolean; onMore: () => void }>) {
-  return more ? <MoreButton busy={busy} label="Show more" onClick={onMore} /> : null;
 }
 
 /** What every list needs to draw a coin and buy it: one tap, or the buy dialog (`dialog`, Shift on the ⚡). */
@@ -182,7 +177,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
       <DesktopCoinGrid label={LANE_WORD[lane]}>{rowsOf(lane, "grid")}</DesktopCoinGrid>
-      <ShowMore more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} />
+      <ListEnd label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
     </div>;
   }
@@ -210,7 +205,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
         </div>
       ))}
     </div>
-    <ShowMore more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} />
+    <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
   </div>;
 }
@@ -249,7 +244,7 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
 
 /**
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
- * board's table (each figure header sorts the rows shown); Show more reads a longer page, up to 50.
+ * board's table (each figure header sorts the rows shown); reaching the end reads a longer page, up to 50.
  */
 export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{
   view: DesktopView;
@@ -301,7 +296,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
         loading={!read.data && !read.isError} pops={pops} rows={ordered} view={view} />
     )}
-    <ShowMore busy={read.isPlaceholderData && read.isFetching} more={more} onMore={onMore} />
+    <ListEnd failed={read.isError} label="Loading more coins" more={more} onMore={onMore} shown={ordered.length} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
   </div>;
 }
@@ -313,7 +308,7 @@ function followingEmpty(signedOut: boolean, failed: boolean, filtered: boolean):
   return filtered ? "No match" : "Follow traders to see their coins";
 }
 
-/** Following: the coins the people you follow traded today, newest first, live; Show more reads the next page when needed. */
+/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
 export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
@@ -344,7 +339,7 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
     <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label="Following" loading={loading} pops={pops}
       rows={signedOut ? [] : rows} view="list" />
     {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
-    <ShowMore busy={read.isFetchingNextPage} more={!signedOut && (kept.length > want || unread)} onMore={onMore} />
+    <ListEnd failed={read.isFetchNextPageError} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore} shown={rows.length} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
   </div>;
 }

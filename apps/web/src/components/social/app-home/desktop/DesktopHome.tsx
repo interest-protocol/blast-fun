@@ -68,7 +68,7 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
-/** The tabs with Filters and Show more: every list but Posts. */
+/** The tabs with Filters and a list that grows as the reader reaches its end: every list but Posts. */
 type ListTab = Exclude<DesktopHomeTab, "posts">;
 const NO_FILTERS: Readonly<Record<ListTab, TabFilter>> = { launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER };
 const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
