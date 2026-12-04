@@ -1433,6 +1433,7 @@
 @media (forced-colors:active){[data-blast-ui] .k-glass,[data-blast-ui] .k-glass-thick,[data-blast-ui] .k-tip{border:1px solid CanvasText}[data-blast-ui] .k-x:focus-visible,[data-blast-ui] .k-toast-act:focus-visible,[data-blast-ui] .k-qbuy:focus-visible{outline-color:Highlight}}
 [data-blast-ui] .lane-hd{position:relative;display:flex;align-items:center;gap:6px;padding:8px 4px 6px 10px}
 [data-blast-ui] .lane-hd>.k-h3{flex:1 1 auto;min-width:0}
+[data-blast-ui] .lane-tf{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap}
 [data-blast-ui] .lane-h[data-lane="new"]{color:var(--c-lane-new)}
 [data-blast-ui] .lane-h[data-lane="almost"]{color:var(--c-lane-mid)}
 [data-blast-ui] .lane-h[data-lane="grad"]{color:var(--c-lane-done)}

@@ -947,6 +947,13 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 [data-theme="light"]{--c-lane-new:#0A5BC4;--c-lane-mid:#C0125E;--c-lane-done:#8F5400}
 .lane-hd{position:relative;display:flex;align-items:center;gap:6px;padding:8px 4px 6px 10px}
 .lane-hd>.k-h3{flex:1 1 auto;min-width:0}
+/* What the two figures at the end of every row are. They carried no label at all, so the
+   percentage could have been an hour's move or a day's, and the figure above it could have
+   been a price. Muted and 13px, the same as any other label on the board: a header, not a
+   footnote. It names both figures in the order they appear, which also keeps "24h" from
+   reading as "coins launched in the last 24 hours" beside a lane whose filter says exactly
+   that. */
+.lane-tf{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap}
 .lane-h[data-lane="new"]{color:var(--c-lane-new)}
 .lane-h[data-lane="almost"]{color:var(--c-lane-mid)}
 .lane-h[data-lane="grad"]{color:var(--c-lane-done)}
@@ -1808,6 +1815,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="lane-col" style="min-width: 0">
 <div class="lane-hd">
 <h3 class="k-h3 lane-h" data-lane="{{col.k}}" data-glow="{{col.glow}}">{{col.title}}</h3>
+<span class="lane-tf" aria-hidden="true">MCap · 24h</span>
 <div style="position: relative; display: flex">
 <button type="button" class="k-ib xs muted lane-flt" aria-label="{{col.fltAria}}" title="Filters" aria-haspopup="dialog" aria-expanded="{{col.fltOpenStr}}" onClick="{{col.toggleFlt}}">
 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>

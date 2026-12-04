@@ -112,6 +112,10 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     <div className={`lane-col ${styles.lane}`}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
+        {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
+            row already speaks "market cap" and "24 hours" in its own label, so saying it again here
+            would only be heard between the lane's name and its filter button. */}
+        <span aria-hidden="true" className="lane-tf">MCap · 24h</span>
         <div className={styles.anchor}>
           <KitPopover onOpenChange={onFiltersOpenChange} open={filtersOpen}>
             <KitPopoverTrigger render={
