@@ -182,7 +182,7 @@ try {
     const age = panel().getByRole('button', { name: /^Inspect full holder count observation/ });
     assert.doesNotMatch(await age.innerText(), /Snapshot time/);
     assert.match(await age.innerText(), /now|ago/);
-    await panel().getByText('No indexed holders', { exact: true }).waitFor();
+    await panel().getByText('No holders yet', { exact: true }).waitFor();
     await panel().getByRole('button', { name: 'Trades', exact: true }).click();
     assert.equal(await panel().getByText('Blast pool & presale trades · 24h · other venues excluded', { exact: true }).count(), 0);
     await panel().getByRole('button', { name: 'Posts', exact: true }).click();
