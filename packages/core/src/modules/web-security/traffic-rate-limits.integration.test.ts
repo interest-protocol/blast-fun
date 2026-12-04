@@ -16,7 +16,7 @@ test("first-party read windows are shared atomically across Redis connections an
   t.after(() => connections.forEach((connection) => connection.close()));
   const namespace = `test:${randomUUID()}`;
   // Every count below must land in one minute window.
-  await awaitRedisWindowRoom(connections[0]!, 60, 15);
+  await awaitRedisWindowRoom(connections[0]!, 60, 5);
   const policies = { ...DEFAULT_RATE_POLICIES, social_read: {
     ...DEFAULT_RATE_POLICIES.social_read, windows: [{ limit: 3, windowSeconds: 60 }],
   } };

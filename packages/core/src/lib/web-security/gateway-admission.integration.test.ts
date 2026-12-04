@@ -17,7 +17,7 @@ test("gateway nonce and first admission are atomic across connections, including
   t.after(() => connections.forEach((connection) => connection.close()));
   const namespace = `gateway-test:${randomUUID()}`;
   // Every count below must land in one minute window.
-  await awaitRedisWindowRoom(connections[0]!, 60, 15);
+  await awaitRedisWindowRoom(connections[0]!, 60, 5);
   const instances = connections.map((redis) => new RedisRateLimitEnforcer({ redis, namespace, subjectPepper: pepper }));
   const shared = nonce();
   const results = await Promise.allSettled(Array.from({ length: 40 }, (_, index) => instances[index % 2]!.consumeAll(["social_read_prices"], { ip: "198.51.100.7" }, shared)));

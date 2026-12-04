@@ -36,7 +36,7 @@ test("DefiLlama reads share and enforce their Redis allowance across instances",
   const left = new RedisRateLimitEnforcer({ ...options, redis: first });
   const right = new RedisRateLimitEnforcer({ ...options, redis: second });
   // Every count below must land in one minute window.
-  await awaitRedisWindowRoom(first, 60, 15);
+  await awaitRedisWindowRoom(first, 60, 5);
   const subject = { ip: "198.18.0.1" };
   assert.equal((await left.consume("defillama_read", subject)).allowed, true);
   assert.equal((await right.consume("defillama_read", subject)).allowed, true);
@@ -74,6 +74,8 @@ test("real Redis shares atomic quotas across instances, preserves usage on polic
   });
   const limiter = (redis: typeof first, minute: number, day: number, windowSeconds = 60) =>
     new RedisRateLimitEnforcer({ redis, namespace, subjectPepper: pepper, policies: policies(minute, day, windowSeconds) });
+  // Every count below, through the combined block, must land in one minute window.
+  await awaitRedisWindowRoom(first, 60, 15);
   const left = limiter(first, 20, 25);
   const right = limiter(second, 20, 25);
   const subject = { apiKeyId: "key-a" };

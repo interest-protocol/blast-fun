@@ -21,8 +21,9 @@ test(
     assert.equal(new URL(redisUrl).hostname, "127.0.0.1");
     const redis = createRedisConnection(redisUrl, "quota");
     // Every count below must land in one minute window.
-    await awaitRedisWindowRoom(redis, 60, 15);
-    const namespace = "a".repeat(64);
+    await awaitRedisWindowRoom(redis, 60, 5);
+    // Fresh per run: a fixed namespace would carry spent quota into the next run on this Redis.
+    const namespace = randomUUID().replaceAll("-", "").repeat(2);
     const secret = "s".repeat(32);
     let reads = 0;
     let verifications = 0;
@@ -188,7 +189,7 @@ test(
     assert.equal(new URL(redisUrl).hostname, "127.0.0.1");
     const redis = createRedisConnection(redisUrl, "quota");
     // Every count below must land in one minute window.
-    await awaitRedisWindowRoom(redis, 60, 15);
+    await awaitRedisWindowRoom(redis, 60, 5);
     // Fresh namespaces, so counters from other runs on this Redis cannot interfere.
     const [namespace, dev, unknown] = Array.from({ length: 3 }, () =>
       randomUUID().replaceAll("-", "").repeat(2),
