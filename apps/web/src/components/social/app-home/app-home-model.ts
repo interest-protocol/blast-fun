@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
+import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
@@ -149,21 +150,6 @@ function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
 function choicesOf(value: unknown): PhoneChoices {
   const raw = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   return Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, storedLaneChoice(column, raw[column])])) as Record<AppHomeColumn, LaneChoice>;
-}
-
-/**
- * A dollar box's text: a number with an optional K, M or B ("10K", "1.5M"). The filters and the cookie
- * read this one grammar, so every end that filters during the visit comes back on the next; its
- * length bound keeps typed text from outgrowing the cookie.
- */
-const DOLLAR_TEXT = /^(\d{1,12}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
-const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
-
-/** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
-export function capNumber(text: string | undefined): number | null {
-  const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
-  if (!match) return null;
-  return Math.round(Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1));
 }
 
 const isRangeId = (id: string): boolean => (TAB_RANGE_IDS as readonly string[]).includes(id);

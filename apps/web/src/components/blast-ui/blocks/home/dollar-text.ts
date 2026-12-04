@@ -21,3 +21,55 @@ export function compactNumber(n: number): string {
   }
   return text;
 }
+
+/**
+ * A dollar box's text: a number with an optional K, M or B ("10K", "1.5M"). The filters and the cookie
+ * read this one grammar, so every end that filters during the visit comes back on the next; its
+ * length bound keeps typed text from outgrowing the cookie.
+ */
+const DOLLAR_TEXT = /^(\d{1,12}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
+const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
+
+/** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
+export function capNumber(text: string | undefined): number | null {
+  const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
+  if (!match) return null;
+  return Math.round(Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1));
+}
+
+/** The largest whole-billion text a market cap box holds. */
+const BOX_MOST_BILLIONS = 10 ** (CAP_BOX_CHARS - 1) - 1;
+
+/**
+ * Whole dollars as a box shows them, always within the box's length: short when that reads back
+ * exactly (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else the shortest text that does (10004 →
+ * "10004", 1000001000 → "1000001K"). A cap no text that fits says exactly shows short (1000001001 →
+ * "1B"), past that in whole billions (12345670000000 → "12346B"), up to the most the box holds.
+ */
+export function capText(value: number): string {
+  const short = compactNumber(value);
+  const exact = [short, ...[["", 1] as const, ...SCALES].map(([suffix, scale]) => `${value / scale}${suffix}`)]
+    .filter((text) => text.length <= CAP_BOX_CHARS && capNumber(text) === value)
+    .sort((a, b) => a.length - b.length);
+  if (exact[0] !== undefined) return exact[0];
+  if (short.length <= CAP_BOX_CHARS) return short;
+  return `${Math.min(Math.round(value / 1e9), BOX_MOST_BILLIONS)}B`;
+}
+
+/** Text on its way to a bound while it is typed ("1.", ".5", "2K"): K, M or B only after a digit. */
+const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
+
+/**
+ * A market cap box's text after a keystroke or paste: digits, a dot and K/M/B, with full-width digits
+ * read as digits. Null refuses it, so the box and its bound stay: text that cannot become a bound
+ * ("1K4", "1..5"), or a longer text the box cannot say exactly, which cutting or rounding would turn
+ * into another amount. A longer paste the box can say exactly ("$1,000,000.00") becomes that text ("1M").
+ */
+export function boxText(raw: string): string | null {
+  const clean = raw.normalize("NFKC").replace(/[^0-9.kmbKMB]/g, "");
+  if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
+  const value = capNumber(clean);
+  if (value === null) return null;
+  const text = capText(value);
+  return capNumber(text) === value ? text : null;
+}

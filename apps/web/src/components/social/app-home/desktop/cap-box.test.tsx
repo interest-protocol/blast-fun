@@ -67,8 +67,17 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
     assert.equal(box().value, text);
   }
   assert.equal(saved.choice.rows.mcMin, "1500000");
-  await act(async () => box().blur());
+
+  // Text that cannot become a bound is refused: the box and the bound stay.
+  await key("1.5MK");
   assert.equal(box().value, "1.5M");
+  assert.equal(saved.choice.rows.mcMin, "1500000");
+
+  // Leaving the box shows the saved filter in short.
+  await key("1000");
+  assert.equal(box().value, "1000");
+  await act(async () => box().blur());
+  assert.equal(box().value, "1K");
 
   // A keystroke past eight characters is refused: the K stays and so does the bound.
   await act(async () => box().focus());
@@ -76,5 +85,28 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await key("10000012K");
   assert.equal(box().value, "1000001K");
   assert.equal(saved.choice.rows.mcMin, "1000001000");
+
+  // A stripped keystroke mid-text keeps the caret where it was.
+  await key("1000");
+  await act(async () => {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    setValue.call(box(), "1x000");
+    box().setSelectionRange(2, 2);
+    box().dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  assert.equal(box().value, "1000");
+  assert.equal(box().selectionStart, 1);
+
+  // A paste that reads but is longer than the box becomes its short text.
+  await key("$1,000,000.00");
+  assert.equal(box().value, "1M");
+  assert.equal(saved.choice.rows.mcMin, "1000000");
+
+  // Reset clears the box and the filter.
+  const reset = [...window.document.querySelectorAll("button")].find((button) => button.textContent === "Reset")!;
+  await act(async () => reset.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  assert.equal(box().value, "");
+  assert.deepEqual(saved.choice.rows, {});
   await act(async () => root.unmount());
 });

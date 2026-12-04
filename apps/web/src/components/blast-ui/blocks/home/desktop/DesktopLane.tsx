@@ -11,7 +11,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SpinnerRow } from "../../../kit/Spinner.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
-import { CAP_BOX_CHARS } from "../dollar-text.ts";
+import { boxText } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -157,7 +157,10 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
     value: typing[box] ?? filter[box] ?? "",
     onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      const text = cleanAmount(event.target.value);
+      const input = event.target;
+      const text = boxText(input.value);
+      const shown = text ?? typing[box] ?? filter[box] ?? "";
+      if (shown !== input.value) keepCaret(input, input.value.length - shown.length);
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
       set({ [box]: text });
@@ -206,7 +209,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>
-          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => onChange({})}>Reset</KitButton>
+          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => { setTyping({}); onChange({}); }}>Reset</KitButton>
         </div>
       ) : null}
     </>
@@ -216,12 +219,12 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
 type CapBox = "mcMin" | "mcMax";
 
 /**
- * What a market cap box keeps: digits, a dot and K/M/B. Null past `CAP_BOX_CHARS`: that keystroke is
- * refused and the bound stays, where cutting the text would drop its K, M or B and save another amount.
+ * Puts the caret back where the trader was typing once React has rewritten a box's text (a refused or
+ * cleaned keystroke), which would otherwise move it to the end.
  */
-function cleanAmount(text: string): string | null {
-  const clean = text.replace(/[^0-9.kmbKMB]/g, "");
-  return clean.length > CAP_BOX_CHARS ? null : clean;
+function keepCaret(input: HTMLInputElement, dropped: number): void {
+  const at = Math.max(0, (input.selectionStart ?? input.value.length) - dropped);
+  requestAnimationFrame(() => input.setSelectionRange(at, at));
 }
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {

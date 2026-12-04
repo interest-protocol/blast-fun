@@ -5,13 +5,12 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { CAP_BOX_CHARS } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
+import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
-import { capNumber, liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
-  capText,
   desktopBuyOf,
   dockFigures,
   hotkeyTarget,

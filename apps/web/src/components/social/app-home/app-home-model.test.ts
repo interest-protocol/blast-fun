@@ -3,11 +3,11 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
+import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import {
   APP_HOME_DEFAULT_PREFS,
   APP_HOME_PREFS_COOKIE,
-  capNumber,
   NO_CHOICE,
   NO_TAB_FILTER,
   changeText,
