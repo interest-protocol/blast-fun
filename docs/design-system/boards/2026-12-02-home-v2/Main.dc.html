@@ -4368,9 +4368,12 @@ class Component extends DCLogic {
       var on = (self.state.trScope || 'all') === x[0];
       return { label: x[1], on: on ? 'true' : 'false', pick: function () { if (!on) { self.trFlip({ trScope: x[0], trHot: null, more: Object.assign({}, self.state.more || {}, { trending: 0 }) }); } } };
     });
+    // The price line's column says what it is, not when. It draws a day, and a day is also one of
+    // the two change columns beside it, so '24h' put the same word on a percentage and a line;
+    // '7d' told them apart but the read carries no week, so it would print a day as a week.
     // Column sort, as on Following: highest first, then lowest first, then back to the trending order.
     var srtT = isTr ? this.state.sort : null, c2L = trTf === '24h' ? '1h' : '24h';
-    var TH = [['price', 'Price', ''], ['c1', trTf, ''], ['c2', c2L, ' tr-c2'], [null, '7d', ' tr-sp'], ['vol', 'Volume ' + trTf, ' tr-vol'], ['mc', 'Market cap', ''],
+    var TH = [['price', 'Price', ''], ['c1', trTf, ''], ['c2', c2L, ' tr-c2'], [null, 'Chart', ' tr-sp'], ['vol', 'Volume ' + trTf, ' tr-vol'], ['mc', 'Market cap', ''],
       ['liq', 'Liquidity', ' tr-liq'], ['hold', 'Holders', ' tr-hold'], ['tx', 'Trades', ' tr-tx']];
     var trHeads = TH.map(function (h) {
       var on = !!srtT && srtT.k === h[0];

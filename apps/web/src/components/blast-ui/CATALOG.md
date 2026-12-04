@@ -534,8 +534,6 @@ Home's list row on desktop: the four lists with their keys, the search field, th
 
 [blocks/home/desktop/DesktopTrending.tsx](blocks/home/desktop/DesktopTrending.tsx) · examples [blocks/home/desktop/DesktopTrending.example.tsx](blocks/home/desktop/DesktopTrending.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTrending`
 
-Trending as the board's table (`tr-tbl`): rank, coin, price, the two changes, the chart (where the quick buy floats in on hover or focus), volume, market cap, liquidity, holders and trades with the buy and sell bar.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |

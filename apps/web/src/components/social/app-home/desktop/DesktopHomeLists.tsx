@@ -282,7 +282,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
         quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), nowMs: ctx.nowMs,
       });
     });
-    return <DesktopTrending chartLabel="24h" label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} other={other} rows={tableRows}
+    return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} other={other} rows={tableRows}
       sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => setPicked({ order: sort, sort: nextTableSort(tableSort, key) })} />;

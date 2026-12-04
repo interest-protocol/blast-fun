@@ -52,8 +52,6 @@ export type DesktopTrendingProps = Readonly<{
   /** The picked timeframe ("1h") and the second change column's ("24h"). */
   timeframe: string;
   other: string;
-  /** The chart column's header (the board's "7d"). */
-  chartLabel: string;
   /** Leave Liquidity out: no read carries it. */
   liquidity: boolean;
   rows: readonly DesktopTrendingRow[];
@@ -70,12 +68,23 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
  * buy and sell bar. Each figure header sorts: highest first, lowest first, then the list's order.
  * kit.css drops columns as the table narrows.
  */
-export function DesktopTrending({ label, timeframe, other, chartLabel, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+/**
+ * What the price line's column is called.
+ *
+ * It used to take the window it draws, and the window it draws is a day, which is also one of the
+ * two change columns beside it: the table had two columns headed "24h", one a percentage and one a
+ * line. The board calls it "7d", which would tell them apart, but the read thins a day's prices into
+ * `HOME_SPARK_POINTS` and carries no week, so that word would print a day as a week. This one says
+ * what the column is rather than when, which is the thing its neighbours do not say.
+ */
+const CHART_HEAD = "Chart";
+
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: chartLabel, cls: " tr-sp" },
+    { key: null, label: CHART_HEAD, cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
     ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),

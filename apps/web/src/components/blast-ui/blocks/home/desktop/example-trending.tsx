@@ -80,7 +80,7 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true }: Rea
   return (
     <div className={clsx("tr", styles.table)}>
       <KitDefs />
-      <DesktopTrending chartLabel="7d" label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
+      <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
         rows={shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))} sort={sort}
         onQuickBuy={(coin) => {
           setBusy(coin.key);
