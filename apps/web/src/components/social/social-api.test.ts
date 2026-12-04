@@ -47,6 +47,19 @@ test("an answer declared loose keeps the rest of itself, and is not trimmed", ()
   assert.deepEqual(parseSocialResponse(loose, { bytes: "AA", kept: 1 })?.data, { bytes: "AA", kept: 1 });
 });
 
+test("a closed answer carrying transaction bytes is never made tolerant", () => {
+  // The rule does not depend on the call site remembering to wrap: a contract
+  // that names the bytes is read exactly wherever it is read from, including one
+  // derived from a strict parent with `.extend()`.
+  const signed = z.strictObject({ digest: z.string(), transaction_bytes: z.string() });
+  assert.equal(parseSocialResponse(signed, { digest: "d", transaction_bytes: "AA", added_later: 1 }), null);
+  const kind = z.strictObject({ digest: z.string() }).extend({ transaction_kind_bytes: z.string() });
+  assert.equal(parseSocialResponse(kind, { digest: "d", transaction_kind_bytes: "AA", added_later: 1 }), null);
+  // And an answer that carries no bytes is still read tolerantly.
+  const plain = z.strictObject({ digest: z.string() });
+  assert.deepEqual(parseSocialResponse(plain, { digest: "d", added_later: 1 })?.data, { digest: "d" });
+});
+
 test("a contract that is not an object is left exactly as it is", () => {
   const union = z.xor([z.null(), z.strictObject({ kept: z.string() })]);
   assert.deepEqual(parseSocialResponse(union, null)?.data, null);
