@@ -24,14 +24,14 @@ function frozen(state: ActionState<CurveTradeInput>): ActionController<CurveTrad
   };
 }
 
-function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
+function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint }; payPrice?: number | null } = {}) {
   let bridges = 0;
   const session = {
     controllers: { buy: frozen(state), sell: frozen({ ...editing, input: { ...input, direction: "sell" } }) },
     direction: options.direction ?? "buy", setDirection() {}, balances: { quote: 20_000_000_000n, meme: 15_000_000n }, refresh() {},
   };
   const html = renderToStaticMarkup(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => void (bridges += 1)}>
-    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} price={options.price} estimate={() => options.estimate ?? null} paymentControl={options.paymentControl} payBalance={options.payBalance} receipt={() => null} />
+    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} price={options.price} estimate={() => options.estimate ?? null} paymentControl={options.paymentControl} payBalance={options.payBalance} payPrice={options.payPrice} receipt={() => null} />
   </LaunchpadSignerProvider>);
   return { html, text: html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " "), bridges };
 }
@@ -173,6 +173,15 @@ test("curve amount presets floor fractional atoms and preserve exact Max and tin
   assert.equal(tradePresetAmount("25", 412380000000n, 9), "103.095");
   assert.equal(tradePresetAmount("max", 123456789123456789n, 9), "123,456,789.123456789");
   assert.equal(tradePresetAmount("50", 2n, 9), "0.000000001");
+});
+
+test("0175: a priced buy offers the account's dollar amounts; without a price the percents stand in", () => {
+  const priced = render(editing, { payPrice: 2 });
+  assert.match(priced.text, /\$50 \$100 \$500 Max/);
+  const unpriced = render(editing);
+  assert.match(unpriced.text, /25% 50% 75% Max/);
+  const selling = render(editing, { direction: "sell", payPrice: 2 });
+  assert.match(selling.text, /25% 50% 75% Max/);
 });
 
 /** 0175: a buy preset is dollars, turned into the payment coin at its price. */
