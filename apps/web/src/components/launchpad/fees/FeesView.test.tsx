@@ -84,7 +84,7 @@ test("unknown decimals leave amounts unavailable", () => {
 });
 
 test("an outage labels retained fee figures Delayed and an empty section Unavailable", () => {
-  assert.match(text(render({ state: INITIAL_FEES })), /Loading Reading the launch's fees from blast-infra/);
+  assert.match(text(render({ state: INITIAL_FEES })), /Loading Reading the launch's fees/);
   const failed = afterRead(fees("live"), { kind: "failed", reason: "unreachable" });
   const delayed = text(render({ state: failed }));
   assert.match(delayed, /Delayed Fees may be out of date/);

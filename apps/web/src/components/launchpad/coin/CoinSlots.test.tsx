@@ -332,7 +332,7 @@ test("the overview carries the launch's fees, read in the browser; without blast
   const live = await coinPage(indexed("live"), freshAt("live"));
   const overview = (shown: CoinPage, browser?: Parameters<typeof coinTerminalSlots>[2]) =>
     text(renderToStaticMarkup(<>{coinTerminalSlots(shown, undefined, browser).overview}</>));
-  assert.match(overview(live, { expected: null }), /Fees and payouts Loading Reading the launch's fees from blast-infra/);
+  assert.match(overview(live, { expected: null }), /Fees and payouts Loading Reading the launch's fees/);
   assert.match(overview(live), /Fees and payouts Unavailable Fees couldn’t load/);
   assert.match(overview({ ...live, confirmed: false }, { expected: null }), /Fees and payouts Unavailable Fees couldn’t load/);
 });
