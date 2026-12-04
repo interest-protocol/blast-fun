@@ -121,9 +121,7 @@
     "TSUI",
     "USDC"
   ],
-  "quoteSchemas": [
-    "packages/core/src/modules/social/contracts/create.ts:476 inline object id"
-  ],
+  "quoteSchemas": [],
   "assetRegistries": [
     "packages/core/src/modules/social/portfolio/core-coins.ts:114 MAJOR_POOL_KEYS",
     "packages/core/src/modules/social/portfolio/core-coins.ts:17 identity list CORE_COINS",

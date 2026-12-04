@@ -2,6 +2,7 @@
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+import { diagnosticFor } from "#web/lib/errors.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { vestingEligibilitySchema } from "@blast/core/modules/vesting/responses.ts";
 
@@ -922,7 +923,12 @@ function cancellationExplanation({
     return "Retry the schedule refresh before preparing a cancellation.";
   if (eligibility.isPending || eligibility.isFetching)
     return <SkeletonLine label="Checking cancellation permissions…" />;
-  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Unable to check cancellation permissions.";
+  // The capability error's own message already carries its code; an ordinary read failure
+  // carried none, and `DiagnosticText` only splits a code off a sentence that has one.
+  if (eligibility.isError)
+    return eligibility.error instanceof VestingCapabilityUnavailable
+      ? eligibility.error.message
+      : diagnosticFor("Unable to check cancellation permissions.", eligibility.error);
   if (eligibility.data === undefined)
     return "Cancellation permissions are unknown.";
   return eligibility.data

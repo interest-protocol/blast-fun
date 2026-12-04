@@ -11,10 +11,10 @@
 // inside a `${...}`, which is a variable name and not words. So a new hit means fix the copy,
 // and a deliberate exception goes in ui-language-legacy.json with the reason in the
 // commit.
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { git } from './git-env.mjs';
 
 // Bare "index" is deliberately absent. Loop counters, `z-index` and "Document index" are
 // not indexer vocabulary, and banning the word would bury the real hits in noise.
@@ -123,8 +123,7 @@ const LABEL_WORD = /^[A-Z][a-z]+$/;
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tracked = (...paths) =>
-  execFileSync('git', ['ls-files', '-z', ...paths], { cwd: ROOT, encoding: 'utf8' })
-    .split('\0').filter(Boolean);
+  git(['ls-files', '-z', ...paths], { cwd: ROOT }).split('\0').filter(Boolean);
 
 /**
  * Every source file that can put words on a screen. The interface, not the server: in

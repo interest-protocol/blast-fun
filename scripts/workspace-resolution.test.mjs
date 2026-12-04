@@ -25,11 +25,11 @@
 // are @blast packages too, and leaving them out is what made this check keep failing when
 // it was first written.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { git } from './eslint/git-env.mjs';
 
 const ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
 
@@ -52,8 +52,7 @@ function workspaceDirs() {
  */
 function testDirs() {
   return [...new Set(
-    execFileSync('git', ['ls-files', '-z', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js'],
-      { cwd: ROOT, encoding: 'utf8' })
+    git(['ls-files', '-z', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js'], { cwd: ROOT })
       .split('\0').filter(Boolean)
       .map((file) => dirname(join(ROOT, file))),
   )];

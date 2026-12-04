@@ -1,6 +1,7 @@
 "use client";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { diagnosticFor } from "#web/lib/errors.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { walletVestingSchedulesSchema } from "@blast/core/modules/vesting/responses.ts";
 
@@ -345,8 +346,11 @@ function ScheduleListContent({ nowMs, hidden, viewer, read, rows, tab, hasAlloca
 
 function VestingReadError({ error, retry }: Readonly<{ error: Error; retry: () => void }>) {
   const unavailable = error instanceof VestingCapabilityUnavailable;
+  // Only the capability error builds its own message with a code. Every other read
+  // failure threw a plain Error, and this renderer showed its sentence with no code at
+  // all, because `DiagnosticText` splits a code off a sentence rather than adding one.
   return <EmptyState action={unavailable ? null : <Button onClick={retry}>Retry</Button>} role="alert" title={unavailable ? "Wallet history unavailable" : "Your vesting schedules couldn’t load"}>
-    <DiagnosticText message={error.message} />
+    <DiagnosticText message={unavailable ? error.message : diagnosticFor(error.message, error)} />
   </EmptyState>;
 }
 

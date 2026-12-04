@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { git } from './eslint/git-env.mjs';
 import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' };
 
 // A document an agent cannot reach is a document an agent will not read. It still rots,
@@ -18,8 +18,16 @@ const LINK = /\[[^\]]*\]\(\s*<?([^)>\s]+)/g;
 //   [Guide][guide]
 //   [guide]: docs/new-guide.md
 // Without these a document reached only by reference looked unreachable and needed a
-// ledger entry it had not earned.
-const LINK_DEFINITION = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?([^>\s]+)>?/gm;
+// ledger entry it had not earned. The LABEL is captured as well as the target, because a
+// definition on its own renders nothing: `[unused]: docs/orphan.md` with no `[unused]`
+// anywhere would otherwise make an orphan look reachable and let it out of the ledger.
+const LINK_DEFINITION = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^>\s]+)>?/gm;
+// A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
+// shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
+// label out: those are followed by `(` or `:`.
+const REFERENCE_USE = /\[([^\]]*)\]\[([^\]]*)\]|\[([^\]]+)\](?![([:])/g;
+// Labels match case-insensitively, with runs of whitespace collapsed (CommonMark 4.7).
+const label = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 // The ledger names every orphan, so counting it as a mention would make this check
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
@@ -29,7 +37,7 @@ const CEILING = 79;
 // Anchored on the repo, not the shell's directory: run from apps/web, a check that
 // resolves paths against the working directory scans nothing and passes.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+const tracked = git(['ls-files'], { cwd: ROOT })
   .split('\n').filter(Boolean);
 const docs = tracked.filter((file) => file.endsWith('.md'));
 
@@ -58,12 +66,27 @@ function namedBySource() {
   return named;
 }
 
+/** Every reference label this document actually uses. */
+function usedLabels(text) {
+  const used = new Set();
+  for (const [, inner, full, shortcut] of text.matchAll(REFERENCE_USE)) {
+    // A collapsed reference has an empty second pair, so its label is the text itself.
+    const name = full === undefined ? shortcut : (full || inner);
+    if (name) used.add(label(name));
+  }
+  return used;
+}
+
 /** The documents one document links to. */
 function documentLinks(file) {
   const base = dirname(file);
   const targets = [];
   const text = read(file);
-  for (const [, raw] of [...text.matchAll(LINK), ...text.matchAll(LINK_DEFINITION)]) {
+  const used = usedLabels(text);
+  const definitions = [...text.matchAll(LINK_DEFINITION)]
+    .filter(([, name]) => used.has(label(name)))
+    .map(([, , target]) => [null, target]);
+  for (const [, raw] of [...text.matchAll(LINK), ...definitions]) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;
@@ -117,6 +140,17 @@ test('every link to a document resolves, so this checks links and not only reach
     }
   }
   assert.deepEqual(broken, [], `broken document link(s):\n  ${broken.join('\n  ')}`);
+});
+
+test('a reference definition nothing uses is not a link', () => {
+  // `[unused]: docs/orphan.md` renders nothing. Counting it made an orphan look reachable
+  // through a definition no reader can follow, which let it out of the ledger.
+  assert.deepEqual([...usedLabels('See [Guide][guide] and [other].')], ['guide', 'other']);
+  assert.deepEqual([...usedLabels('[guide][]')], ['guide'], 'a collapsed reference is a use');
+  assert.deepEqual([...usedLabels('[A  Guide][The   Label]')], ['the label'],
+    'a label matches with its whitespace collapsed and its case folded');
+  assert.deepEqual([...usedLabels('[Guide](docs/x.md)\n[unused]: docs/orphan.md')], [],
+    'an inline link\u2019s text and a definition\u2019s own label are not uses');
 });
 
 test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {

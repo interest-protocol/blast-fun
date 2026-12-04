@@ -16,21 +16,23 @@
 //     coins special-cases them by construction, whatever the code then does with it.
 //
 // What it still cannot see: a coin type written as a bare `::module::TYPE` tail with no
-// object id, and a SINGLE identity handed to a call (`applyBoost(JOEY_TYPE)`) rather than
-// compared. The second one was measured rather than argued: counting a call argument as
+// object id; a set of ids written out as literals and bound to no name, such as a schema
+// enum, where none of them is compared — reporting those needs the enclosing declaration,
+// and on this tree the rule finds 91 lines and nothing real, 76 of them from the joined
+// window alone; and a SINGLE identity handed to a call (`applyBoost(JOEY_TYPE)`) rather
+// than compared. The second one was measured rather than argued: counting a call argument as
 // participating reports 39 more lines on this tree and finds nothing, because 36 of them
 // are `z.string().regex(COIN_TYPE)` — the same generic name is a validation pattern in
 // one file and an object id in another. A hard-coded SET handed to a call is caught at
 // its declaration, which is the shape this tree actually has.
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { git } from './git-env.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tracked = (...paths) =>
-  execFileSync('git', ['ls-files', '-z', ...paths], { cwd: ROOT, encoding: 'utf8' })
-    .split('\0').filter(Boolean);
+  git(['ls-files', '-z', ...paths], { cwd: ROOT }).split('\0').filter(Boolean);
 
 export function sourceFiles() {
   return tracked('apps', 'packages')
@@ -39,8 +41,18 @@ export function sourceFiles() {
 }
 
 const OBJECT_ID = '0x[0-9a-fA-F]{20,}';
-const INLINE_OBJECT_ID = new RegExp(OBJECT_ID);
 const IDENTITY_LITERAL = new RegExp(`["'\`]${OBJECT_ID}`, 'g');
+// An id written out AND tested on the same line. Merely appearing on the line is not
+// enough: `branchHits` joins a line with the next one to catch a comparison a formatter
+// wrapped, and a bare `INLINE_OBJECT_ID.test(line)` then read
+// `const address = "0x…";` followed by `if (enabled === true) refresh();` as a branch on
+// the address. The operand has to sit against the operator, parentheses allowed.
+const INLINE_BRANCH = new RegExp(
+  `[=!]==?\\s*\\(*\\s*["'\`]${OBJECT_ID}`
+  + `|["'\`]${OBJECT_ID}[^"'\`\n]*["'\`]\\s*\\)*\\s*[=!]==?`
+  + `|\\.(?:includes|has|startsWith|endsWith|match|test|get|indexOf)\\s*\\(\\s*["'\`]${OBJECT_ID}`
+  + `|\\bcase\\s+["'\`]${OBJECT_ID}`,
+);
 // Any declaration, of any case. Restricting this to ALL_CAPS is what hid `kares`.
 const DECLARATION = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=/g;
 // A value that opens a collection: an array, a Set or a Map of identities.
@@ -259,9 +271,12 @@ export function identityConstants() {
  * A property path counts: `kares.object.objectId` is still a branch on `kares`.
  */
 function participates(line, name) {
+  // Parentheses around the operand are allowed on both sides: `=== (SPECIAL_COIN_TYPE)`
+  // and `(SPECIAL_COIN_TYPE) === coinType` are the same branch, and requiring the bare
+  // name next to the operator let a grouped operand past the gate.
   return new RegExp(
-    `[=!]==?\\s*${name}\\b`
-    + `|\\b${name}(?:\\.[\\w$]+)*\\s*[=!]==?`
+    `[=!]==?\\s*\\(*\\s*${name}\\b`
+    + `|\\b${name}(?:\\.[\\w$]+)*\\s*\\)*\\s*[=!]==?`
     + `|\\.(?:includes|has|startsWith|endsWith|match|test|get|indexOf)\\s*\\(\\s*${name}\\b`
     + `|\\b${name}\\s*\\.\\s*(?:includes|has|get|indexOf)\\s*\\(`
     // A runtime lookup, not a TypeScript indexed-access type: `typeof CORE_COINS[number]`
@@ -276,7 +291,7 @@ export function identityHit(line, names, allowedSymbols) {
   if (COMMENT.test(line)) return null;
   const compares = COMPARE.test(line);
   if (!compares && !INDEX_ACCESS.test(line)) return null;
-  if (compares && INLINE_OBJECT_ID.test(line)) return 'inline object id';
+  if (compares && INLINE_BRANCH.test(line)) return 'inline object id';
   const named = [...names].find((name) => participates(line, name));
   if (named) return named;
   if (!compares || !SYMBOL_FIELD.test(line)) return null;

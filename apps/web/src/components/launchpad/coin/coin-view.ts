@@ -46,7 +46,7 @@ const REASONS: Readonly<Record<string, string>> = {
 /** A reason code in words; a reason that is already a sentence stays, without its final period. */
 export function describeReason(reason: string): string {
   if (REASONS[reason]) return REASONS[reason];
-  // A bare code is our plumbing, not the trader's business: it goes to the log, not the screen.
+  // A bare code is our plumbing, not the trader's business, so it never reaches the screen.
   return /\s/.test(reason) ? reason.replace(/\.$/, "") : "live data could not answer";
 }
 

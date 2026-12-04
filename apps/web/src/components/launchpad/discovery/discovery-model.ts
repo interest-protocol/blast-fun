@@ -85,7 +85,7 @@ const REASONS: Readonly<Record<string, string>> = {
 
 /** A degraded read's reason in words. */
 export function describeReason(reason: string): string {
-  // A bare code is our plumbing, not the trader's business: it goes to the log, not the screen.
+  // A bare code is our plumbing, not the trader's business, so it never reaches the screen.
   return REASONS[reason] ?? "live data could not answer";
 }
 

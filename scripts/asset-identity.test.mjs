@@ -79,6 +79,15 @@ test('a branch must test the identity, not merely mention it', () => {
   assert.equal(hit('const label = status === "READY" ? "Ready" : "Waiting";'), null);
   // An approved quote symbol stays allowed.
   assert.equal(hit('if (coin.symbol === "SUI") price();', ['SUI']), null);
+
+  // An id written out and tested on the spot is a branch; parentheses change nothing.
+  assert.ok(hit('if (coinType === "0x12345678901234567890::joey::JOEY") boost();'));
+  assert.ok(hit('if (coinType === (SPECIAL_COIN_TYPE)) boost();'), 'a grouped operand is one');
+  assert.ok(hit('if ((SPECIAL_COIN_TYPE) === coinType) boost();'), 'on either side');
+  // An id that only SITS on the joined window is not. This exact pair was reported: the
+  // window gave the check an id from one statement and a comparison from the next.
+  assert.equal(hit('const address = "0x12345678901234567890"; if (enabled === true) go();'), null,
+    'an id must participate in the comparison, not merely share a line with one');
 });
 
 test('the shapes a special case is actually written in', () => {
@@ -210,8 +219,12 @@ test('an exemption covers only the declarations it was granted for', () => {
 // `CREATE_QUOTE_TYPE` is `= USDC_COIN_TYPE`, `SUI_TYPE` is `SUI_COIN_TYPE` under an
 // alias. They are the same concession as the twenty-one, not a new one, and the branches
 // they cover were always there.
+// `quoteSchemas` is 0, not 1. Its single entry was `create.ts:476 inline object id`, and
+// it was a false report: the `===` on that line is `new Set(items).size === items.length`,
+// a uniqueness refinement, and the coin types beside it are never compared at all. The
+// line is 900 characters long, which is the only reason the two met.
 const CEILING = {
-  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 1, assetRegistries: 4, comparisons: 11,
+  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 11,
 };
 
 test('every ledger entry still applies, and the lists only shrink', () => {

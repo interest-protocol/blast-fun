@@ -7,9 +7,9 @@
 //
 // The shape is taken from `scripts/ssr-style.test.mjs` on fix/ssr-style-props, so the two
 // read the same way. The comparison is pure and unit-tested; only the base ref is I/O.
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { git } from './git-env.mjs';
 
 /** A count of n, as n separate allowances, so a comparison of sets reads it correctly. */
 const allowances = (name, count) =>
@@ -79,14 +79,13 @@ export function ledgerGrowth(before, after) {
  */
 export function baseRef(cwd) {
   if (process.env.LEDGER_BASE) return process.env.LEDGER_BASE;
-  const git = (args) => execFileSync('git', args,
-    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const run = (args) => git(args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const resolves = (ref) => {
-    try { git(['rev-parse', '--verify', ref]); return true; } catch { return false; }
+    try { run(['rev-parse', '--verify', ref]); return true; } catch { return false; }
   };
   if (process.env.GITHUB_EVENT_NAME === 'merge_group' && resolves('HEAD^1')) return 'HEAD^1';
   try {
-    if (git(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2) return 'HEAD^1';
+    if (run(['rev-list', '--parents', '-n', '1', 'HEAD']).split(/\s+/).length > 2) return 'HEAD^1';
   } catch { /* not a repository with history: fall through */ }
   return resolves('origin/main') ? 'origin/main' : null;
 }
@@ -94,8 +93,8 @@ export function baseRef(cwd) {
 /** The ledger as it stands on `base`, or null when that ref does not carry one. */
 export function ledgerAt(cwd, base, path) {
   try {
-    return JSON.parse(execFileSync('git', ['show', `${base}:${path}`],
-      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    return JSON.parse(git(['show', `${base}:${path}`],
+      { cwd, stdio: ['ignore', 'pipe', 'ignore'] }));
   } catch { return null; }
 }
 
