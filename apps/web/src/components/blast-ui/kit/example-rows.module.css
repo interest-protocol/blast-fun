@@ -4,14 +4,14 @@
  * same anti-aliasing.
  */
 .phone {
-  width: 21.625rem;
-  margin: 0.5rem 1.375rem;
+  width: 346px;
+  margin: 8px 22px;
   will-change: transform;
 }
 
 .desktop {
-  width: 22.25rem;
-  margin: 0.5rem 1rem;
+  width: 356px;
+  margin: 8px 16px;
   will-change: transform;
 }
 

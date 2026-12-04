@@ -8,9 +8,9 @@
  * `aria-hidden`), so the toast moves as on the board.
  */
 [data-blast-ui] .dock[data-sonner-toaster] {
-  left: 0.75rem;
-  right: 0.75rem;
-  bottom: var(--k-dock-b, 1.5rem);
+  left: 12px;
+  right: 12px;
+  bottom: var(--k-dock-b, 24px);
   width: auto;
   transform: none;
   font-family: inherit;
@@ -18,7 +18,7 @@
 
 @media (max-width: 760px) {
   [data-blast-ui] .dock[data-sonner-toaster] {
-    bottom: var(--k-dock-b-lg, 5.25rem);
+    bottom: var(--k-dock-b-lg, 84px);
   }
 }
 
@@ -45,8 +45,8 @@
 
 /* sonner's row is focusable (`tabindex="0"`): show its ring on the toast. */
 [data-blast-ui] .row[data-sonner-toast]:focus-visible :global(.k-toast) {
-  outline: 0.125rem solid var(--c-pink-text, #ff80b8);
-  outline-offset: 0.125rem;
+  outline: 2px solid var(--c-pink-text, #ff80b8);
+  outline-offset: 2px;
 }
 
 .contents {

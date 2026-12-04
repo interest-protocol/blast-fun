@@ -3,17 +3,17 @@
  * header, the 1180 px gutter holding the tabs row and the open list, and the dock stuck to the foot.
  */
 .page { display: flex; min-height: 100vh; min-width: 0; }
-.column { display: flex; flex: 999 1 35rem; flex-direction: column; min-width: 0; min-height: 100vh; }
+.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
-.gut { width: 100%; max-width: 73.75rem; margin: 0 auto; padding: 0 2.5rem 6rem; }
-.lists { padding-top: 0.5rem; }
-.body { margin-top: 1.5rem; min-width: 0; }
+.gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
+.lists { padding-top: 8px; }
+.body { margin-top: 24px; min-width: 0; }
 
 /* Launches: the three lanes side by side, down to one under 300 px each. */
-.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18.75rem, 100%), 1fr)); gap: 0.5rem; }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; }
 .lane { min-width: 0; }
 
 /* Trending and Following: one list of rows. */
-.list { display: grid; gap: 0; max-width: 45rem; min-width: 0; }
-.note { margin: 0; padding: 1rem 0.625rem; }
-.retry { display: flex; justify-content: center; padding: 1rem 0; }
+.list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
+.note { margin: 0; padding: 16px 10px; }
+.retry { display: flex; justify-content: center; padding: 16px 0; }

@@ -6,7 +6,7 @@
  */
 @container (min-width: 1041px) {
   .noLiq.noLiq.noLiq {
-    --tr: 2.5rem minmax(0, 1fr) 6rem 4.25rem 4.25rem 5rem 5.25rem 5.25rem 4.5rem 5.25rem;
+    --tr: 40px minmax(0, 1fr) 96px 68px 68px 80px 84px 84px 72px 84px;
   }
 }
 

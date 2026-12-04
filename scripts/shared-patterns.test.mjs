@@ -101,15 +101,22 @@ test('lengths are rem so every page keeps the board proportions at any width', a
   // Ours, not the boards': `*.example.module.css` styles only the catalog frames (`/dev/ui/frame/<id>`), which stage
   // each block on a fixed 1100px stage and never reach a user, so viewport proportions cannot apply to them.
   const files = [...(await modules()).filter((file) => !file.startsWith('components/legal/') && !file.endsWith('.example.module.css')), 'components/blast-ui/blast-ui.css'];
+  // Ledgered: the V2 kit glue (blast-ui/kit, blast-ui/blocks, social/app-home) sits against the generated kit.css,
+  // which is all px, so rem glue would scale while the kit beside it does not (on phones wider than 390px the root
+  // grows to 18px and glue collided with kit offsets). Those files keep their px at most at the ledgered count.
+  // Delete the `px` ledger when apps/web/scripts/port-kit.py emits rem, so kit and glue scale together.
   const over = [];
   for (const file of files) {
     const css = withoutCoarseBlocks(await readFile(new URL(file, SOURCE), 'utf8'));
+    const found = [];
     for (const [selector, body] of rules(css)) {
       for (const [length, px] of body.matchAll(/(-?\d*\.?\d+)px\b/g)) {
         const value = Math.abs(Number(px));
-        if (value > 1.5 && value !== 44 && value !== 48) over.push(`${file} ${selector.split('\n').pop().trim().slice(0, 60)}: ${length}`);
+        if (value > 1.5 && value !== 44 && value !== 48) found.push(`${file} ${selector.split('\n').pop().trim().slice(0, 60)}: ${length}`);
       }
     }
+    const allowed = cssLegacy.px[file] ?? 0;
+    if (found.length > allowed) over.push(`${file}: ${found.length} > ${allowed}`, ...found);
   }
   assert.deepEqual(over, []);
 });
