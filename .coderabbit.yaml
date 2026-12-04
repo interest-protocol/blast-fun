@@ -1,0 +1,14 @@
+# CodeRabbit has to agree before anything merges here, and its auto review runs on the
+# default branch only unless a base branch is listed below. Every V2 pull request targets
+# `dev`, so without this file CodeRabbit skipped them all and said so in a comment nobody
+# read: "Auto reviews are disabled on base/target branches other than the default branch."
+#
+# Entries are regular expressions matched against the target branch name without anchoring,
+# so the anchors are deliberate: a bare `dev` would also match `dev-2` and `development`.
+# `main` is not listed because the default branch is reviewed without being named.
+#
+# Reference: https://docs.coderabbit.ai/reference/configuration
+reviews:
+  auto_review:
+    base_branches:
+      - "^dev$"
