@@ -23,9 +23,11 @@ export function BlastTag() {
 
 /**
  * The HOT pill with its flickering flame, on a coin Home marks hot. Four surfaces, named as
- * `Sparkline` names the same four: the `phone` row (`lr-hot`, read out as "HOT"), the `desktop` row
- * (`lr2-hot`), the desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). All but
- * the phone row are hidden from assistive tech, because their link's own name already says "hot".
+ * `Sparkline` names the same four: the `phone` row (`lr-hot`), the `desktop` row (`lr2-hot`), the
+ * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Every one is hidden from
+ * assistive tech, because each sits inside a link whose own name already ends in "hot". The phone
+ * row used to be the exception and was read twice over — "HOT" from this pill and "hot" again from
+ * the row's hidden label, in the same breath.
  *
  * The rows draw the pill transparent with a pink outline, which reads on the list's flat
  * background. The cards draw it on dark glass instead: a card's pill sits on the coin's own
@@ -36,7 +38,7 @@ export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" |
   switch (form) {
     case "phone":
       return (
-        <span className="lr-hot">
+        <span aria-hidden="true" className="lr-hot">
           <Flame size={12} />
           HOT
         </span>
