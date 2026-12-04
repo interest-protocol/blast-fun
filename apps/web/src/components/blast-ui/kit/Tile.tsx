@@ -1,6 +1,6 @@
 "use client";
 
-import { coinLogoUrl, useCoinImages } from "../coin-images.ts";
+import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
 import styles from "./Tile.module.css";
 
 /** The board's four letter tints, in its order: violet, cyan, warn (amber), neutral. */
@@ -71,19 +71,13 @@ export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "defa
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={(event) => { event.currentTarget.dataset.ready = ""; }}
-          ref={(image) => { if (image?.complete) settled(image, url, images.fail); }} />
+          ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...symbol][0] ?? ""}</span>
       )}
     </span>
   );
-}
-
-/** An image that finished before React attached its handlers: shown when it decoded to pixels, else a failure. */
-function settled(image: HTMLImageElement, url: string, fail: (url: string) => void): void {
-  if (image.naturalWidth > 0) image.dataset.ready = "";
-  else fail(url);
 }
 
 /** The ring's tier, the board's cut points: 1 under 25%, 2 under 70%, 3 under 90% (pink pulse), else 4 (gold). */

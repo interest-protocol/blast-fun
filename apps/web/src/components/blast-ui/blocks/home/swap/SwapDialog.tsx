@@ -4,7 +4,7 @@ import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 
-import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
+import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { Chip } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
@@ -175,11 +175,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
             <WalletIcon className={styles.wallet} />
             <span className="vh">Balance </span>
             {pay.balance}
-            {pay.coin.logo ? (
-              // The pay coin's own icon at the balance's size.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img alt={pay.coin.symbol} className="ps-coin" height={14} src={pay.coin.logo} width={14} />
-            ) : null}
+            <BalanceMark coin={pay.coin} />
           </span>
         )}
         trailing={(
@@ -302,6 +298,24 @@ function CoinButton({ coin, label, onClick, verified }: Readonly<{ coin: SwapCoi
   );
 }
 
+/**
+ * The pay coin's own mark beside its balance, at the board's 14px.
+ *
+ * It goes through `coinLogoUrl` and the shared failure store for the same reasons `CoinFace` does:
+ * the logo is public coin metadata on any host, so it can be a scheme we do not serve, and it can
+ * 404. Drawn raw it gave the browser's broken-image icon inside the balance line. A coin whose logo
+ * will not load now reads exactly like a coin that has none — the balance alone — and the store
+ * means one failure is remembered here, in the dialog's face and in every row at once.
+ */
+function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
+  const images = useCoinImages();
+  const url = coinLogoUrl(coin.logo, undefined, images.failed);
+  if (!url) return null;
+  // Public metadata can use any HTTPS host; the place's rule sizes it.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img alt={coin.symbol} className="ps-coin" height={14} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={14} />;
+}
+
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
 function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
   const images = useCoinImages();
@@ -309,7 +323,7 @@ function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
   if (url) {
     // Public metadata can use any HTTPS host; the place's rule sizes it.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} referrerPolicy="no-referrer" src={url} width={28} />;
+    return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
 }

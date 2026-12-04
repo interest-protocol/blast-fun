@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";
-import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
+import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -167,7 +167,7 @@ function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} />
+        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
         <span>{[...coin.symbol][0] ?? ""}</span>
       )}
@@ -195,7 +195,7 @@ function CreatorBall({ creator }: Readonly<{ creator: NonNullable<DesktopCoin["c
       {url && failed !== url ? (
         // A remote picture of any host; a failure falls back to the initial.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} />
+        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} ref={(image) => settledImage(image, url, setFailed)} />
       ) : (
         <span>{[...creator.name][0] ?? ""}</span>
       )}
