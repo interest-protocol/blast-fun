@@ -82,8 +82,8 @@ function countOpen(source, file) {
 
 /** Entries that are new, or whose count went up, against the ledger on the target branch. */
 export function ledgerGrowth(before, after) {
-  return Object.entries(after).flatMap(([file, { why, ...counts }]) => Object.entries(counts)
-    .filter(([kind, count]) => count > (before[file]?.[kind] ?? 0))
+  return Object.entries(after).flatMap(([file, entry]) => Object.entries(entry)
+    .filter(([kind, count]) => kind !== 'why' && count > (before[file]?.[kind] ?? 0))
     .map(([kind, count]) => `${file} ${kind}: ${before[file]?.[kind] ?? 0} -> ${count}`));
 }
 
