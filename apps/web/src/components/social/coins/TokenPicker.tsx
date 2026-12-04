@@ -565,6 +565,7 @@ function PickerCoin({
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
+  const typed = purpose === "vesting" || !coreCoin(coin.coinType);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -573,6 +574,7 @@ function PickerCoin({
           styles.lrow,
           styles.coinRow,
           styles.tpRow,
+          typed && styles.typed,
           state.selected && styles.on,
           state.highlighted && styles.kb,
         )
@@ -606,7 +608,7 @@ function PickerCoin({
         {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
       </span>
       {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
-      {(purpose === "vesting" || !coreCoin(coin.coinType)) ? <CoinTypeLine coinType={coin.coinType} /> : null}
+      {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}
     </Combobox.Item>
   );
 }

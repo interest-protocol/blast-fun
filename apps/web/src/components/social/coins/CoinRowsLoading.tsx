@@ -12,7 +12,7 @@ export function CoinRowsLoading({ label = "Loading coins", count = 3, typeLine =
   return (
     <div aria-busy="true" aria-label={label} className={styles.coinList} role="status">
       {Array.from({ length: count }, (_, row) => (
-        <div aria-hidden="true" className={clsx(styles.lrow, styles.coinRow)} key={row}>
+        <div aria-hidden="true" className={clsx(styles.lrow, styles.coinRow, typeLine && styles.typed)} key={row}>
           <span className={styles.pickerIdentity}>
             <span className={styles.identity}>
               <span className={styles.skeleton} data-coin-mark="" data-coin-size={28} />

@@ -248,7 +248,7 @@ export function shortCoinType(coinType: string): string {
   const [address = coinType, module, ...rest] = coinType.split("::");
   const head = address.length > 10 ? shortAddress(address) : address;
   // A generic's own addresses shorten too (`MarketCoin<0x5d4b…a1c2::coin::COIN>`), so it stays a short line.
-  const name = rest.join("::").replace(/0x[0-9a-fA-F]{11,}/g, (inner) => shortAddress(inner));
+  const name = rest.join("::").replace(/(?<![\w])0x[0-9a-fA-F]{11,}(?=::)/g, (inner) => shortAddress(inner));
   if (module === undefined) return head;
   if (name === "") return `${head}::${module}`;
   return module === name.toLowerCase() ? `${head}::${name}` : `${head}::${module}::${name}`;

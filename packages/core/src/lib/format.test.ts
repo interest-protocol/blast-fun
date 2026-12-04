@@ -107,6 +107,9 @@ test("a coin type is shortened yet two coins in one package never read the same"
   assert.equal(shortCoinType(pkg), "0x1a2b…9f0e");
   // A module ID is not a wallet: its module stays.
   assert.equal(shortCoinType(`${pkg}::alpha`), "0x1a2b…9f0e::alpha");
+  // Hex inside a type's own name is part of the name, never shortened, so these two still differ.
+  assert.equal(shortCoinType(`${pkg}::coins::T0x123456aaaa7890`), "0x1a2b…9f0e::coins::T0x123456aaaa7890");
+  assert.notEqual(shortCoinType(`${pkg}::coins::T0x123456aaaa7890`), shortCoinType(`${pkg}::coins::T0x123456bbbb7890`));
   // A generic's inner address is shortened too, so the line stays short.
   assert.equal(shortCoinType(`${pkg}::reserve::MarketCoin<${pkg}::coin::COIN>`), "0x1a2b…9f0e::reserve::MarketCoin<0x1a2b…9f0e::coin::COIN>");
 });
