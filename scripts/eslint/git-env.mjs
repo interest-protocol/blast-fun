@@ -46,8 +46,48 @@ export function trackedFiles(cwd, paths = []) {
   return git(['ls-files', '-z', ...paths], { cwd }).split('\0').filter(Boolean);
 }
 
+// The same escaping `trackedFiles` exists to avoid is not peculiar to `ls-files`: Git
+// escapes a path on output from every listing it has — `--name-only`, `--name-status`,
+// `--porcelain`, `--raw` — unless asked for `-z`. These are one output under several
+// names, and `--name-status` is the second caller that had to learn it (a rename into such
+// a path rewrote a ledger entry to Git's spelling of it rather than the file's).
+//
+// The ESLint rule on `scripts/**` makes every call come through this function, so the
+// question can be asked once, here, of the arguments themselves: a listing of paths
+// without `-z` is REFUSED. It is the move the rest of this PR keeps arriving at — where a
+// guard cannot make the answer right it can still decline to give a wrong one — and it
+// costs nothing, because every reader here wants literal paths.
+const LISTS_PATHS = new Set(['ls-files', '--name-only', '--name-status', '--porcelain', '--raw']);
+
+/** Throws if these arguments ask Git to list paths in the spelling it escapes. */
+export function requireNulSeparated(args) {
+  if (!args.some((arg) => LISTS_PATHS.has(arg)) || args.includes('-z')) return;
+  throw new Error('a Git listing of paths needs -z: without it Git escapes a path holding'
+    + ' a byte outside ASCII, and the scan reads a name that no file has.');
+}
+
+// One test has to ASK for the escaped spelling, because it exists to show what the
+// quoting costs. That makes it a way past the refusal above, and a documented way past a
+// check is an inline disable: the next caller to hit a quoting error has a named escape
+// and this comment telling them where it is. A count pin would make a second one a red
+// test; a key nobody else can hold makes a second one impossible. This symbol is not
+// exported, so `quoted: true` from any other module is just an unknown value and the
+// refusal still applies.
+const QUOTED = Symbol('the escaped listing, for the test that shows what quoting costs');
+
+/**
+ * The tracked files as Git SPELLS them, quoting and all — the one unguarded listing.
+ *
+ * It is a function rather than an option so that the hatch is this shape and no other:
+ * `ls-files` over one `cwd`, and nothing a caller can widen into an arbitrary listing.
+ */
+export function quotedListing(cwd) {
+  return git(['ls-files'], { cwd, quoted: QUOTED });
+}
+
 /** `git`, reading the checkout at `cwd` whatever the environment says. */
-export function git(args, options = {}) {
+export function git(args, { quoted, ...options } = {}) {
   requireCwd(options.cwd);
+  if (quoted !== QUOTED) requireNulSeparated(args);
   return execFileSync('git', args, { encoding: 'utf8', ...options, env: gitEnv() });
 }
