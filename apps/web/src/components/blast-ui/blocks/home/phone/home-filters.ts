@@ -82,7 +82,8 @@ export function chipOptions(row: LaneFilterGroup, values: readonly string[]): re
     const chip = { value, label: options.some((option) => option.label === short) ? format(n, true) : short };
     // Any is not a number, so it never compares greater.
     const at = options.findIndex((option) => Number(option.value) > n);
-    options = at === -1 ? [...options, chip] : options.toSpliced(at, 0, chip);
+    // Not `toSpliced`: Firefox has it from 115 and the floor is 111.
+    options = at === -1 ? [...options, chip] : [...options.slice(0, at), chip, ...options.slice(at)];
   }
   return options;
 }
