@@ -1,4 +1,4 @@
-import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
@@ -17,12 +17,12 @@ import { lifetimePnl, pnlAssetIds, readPnlAssets } from "@blast/server/modules/s
 import { participantOf, sideAcross, sideOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, rowsWithSql, selectHome, visibleKinds, type GroupedRow, type SideRow } from "@blast/server/modules/social/home/sql.ts";
-import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 
 /** Global public PnL since launch; the activity window only scopes each visible row's details. */
 
-/** The traders read's context: the page's, plus the profile's ledger (the primary) and wallet lister. */
+/** The traders read's context: the page's, plus the accounts' visibility (the primary) and wallet lister. */
 export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: TraderLedger }>;
 
 type TraderRow = GroupedRow & Readonly<{ coins_total: number }>;
@@ -36,9 +36,27 @@ const PRIVATE: TraderPortfolioRead = Object.freeze({ public: false, value_usd: n
 /**
  * What the profile's PnL since launch reads, for the traders section: the
  * indexed history of Blast-launched coins across all venues for every
- * linked wallet. One rule on every surface.
+ * linked wallet. One rule on every surface. `db` is the primary, which
+ * answers who shares a portfolio right now; the indexed history itself is
+ * read from the replica, with the balances it is measured against.
  */
-export type TraderLedger = Readonly<{ db: ReadableDatabase; wallets: SocialAccountWalletLister; cache?: ReadCache<ReadonlyMap<string, TraderPortfolioRead>> }>;
+export type TraderLedger = Readonly<{
+  db: ReadableDatabase;
+  wallets: SocialAccountWalletLister;
+  cache?: ReadCache<ReadonlyMap<string, TraderPortfolioRead>>;
+  /** The fleet-wide tier (`publicReadCache("social")`); without it each process accounts for itself. */
+  shared?: SharedPublicRead;
+}>;
+
+/**
+ * How many accounts one accounting pass reads at a time. The ledger read is
+ * one statement per group instead of one per account, which is what the
+ * leaderboard's database time was spent on; the group is bounded because a
+ * group's whole bounded history (up to `COST_BASIS_ROWS_PER_WALLET` rows a
+ * wallet) is in memory at once, and the next group is read only after this
+ * one's rows are released.
+ */
+export const LEDGER_ACCOUNTS_PER_READ = 25;
 
 /** Signed displayed cents, kept exact for ordering and shares. */
 function centsOf(value: string): bigint {
@@ -120,37 +138,45 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   if (accountIds.length === 0) return answer;
   const shared = (await ledger.db.read<{ account_id: string }>(PUBLIC_PORTFOLIOS_SQL, [[...new Set(accountIds)]])).rows.map((row) => row.account_id);
   if (shared.length === 0) return answer;
-  const load = () => calculateTraderPortfolios(db, ledger, shared, nowMs);
+  const key = JSON.stringify([...shared].sort());
   // Visibility is checked on the primary on EVERY request, before cache reuse.
   // Only financial calculations are reused; identities/ranks are read afresh.
-  const values = ledger.cache ? await ledger.cache.read(JSON.stringify([...shared].sort()), load) : await load();
+  // The accounting itself is the same for everyone, so the fleet shares one
+  // pass of it (`sharedLoad`) and each process keeps that answer for its own TTL.
+  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v1:${key}`,
+    async () => [...await calculateTraderPortfolios(db, ledger, shared, nowMs)]);
+  const load: ReadLoad<ReadonlyMap<string, TraderPortfolioRead>> = async (readAt) => new Map(await entries(readAt));
+  const values = ledger.cache ? await ledger.cache.read(key, load) : await load(() => {});
   for (const id of shared) answer.set(id, values.get(id)!);
   return answer;
 }
 
 async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLedger, shared: readonly string[], nowMs: number): Promise<ReadonlyMap<string, TraderPortfolioRead>> {
   const answer = new Map<string, TraderPortfolioRead>();
-  // Release each batch's historical rows before reading the next. The old path
-  // retained all 100 ledgers, even though only the computed figures are returned.
-  for (let offset = 0; offset < shared.length; offset += 4) {
-    const batch = shared.slice(offset, offset + 4);
+  // One statement reads a group's ledgers, and the group's historical rows are
+  // released before the next group is read: only the computed figures are kept.
+  for (let offset = 0; offset < shared.length; offset += LEDGER_ACCOUNTS_PER_READ) {
+    const batch = shared.slice(offset, offset + LEDGER_ACCOUNTS_PER_READ);
     const walletsByAccount = ledger.wallets.walletsForAccounts ? await ledger.wallets.walletsForAccounts(batch) : null;
     const wallets = new Map(await Promise.all(batch.map(async (id) =>
       [id, walletsByAccount?.get(id) ?? await ledger.wallets.wallets(id)] as const)));
+    const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
+    // The ledger reads from the replica, like the balances it is measured
+    // against: one statement for the whole group, not one per account.
     const [ledgers, holdings] = await Promise.all([
-      Promise.all(batch.map(async (id) => ({ id, rows: await readPnlLedger(ledger.db, wallets.get(id)!.map((wallet) => wallet.address)) }))),
-      readWalletHoldingsBatch(db, new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]))),
+      readPnlLedgers(db, addresses),
+      readWalletHoldingsBatch(db, addresses),
     ]);
-    const assets = await readPnlAssets(db, [...new Set(ledgers.flatMap((read) => pnlAssetIds(read.rows)))]);
+    const assets = await readPnlAssets(db, [...new Set([...ledgers.values()].flatMap((read) => pnlAssetIds(read)))]);
     const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
-    for (const read of ledgers) {
-      const ownAssets = pnlAssetIds(read.rows).flatMap((id) => {
-        const asset = assetsByLaunch.get(id);
+    for (const [id, read] of ledgers) {
+      const ownAssets = pnlAssetIds(read).flatMap((assetId) => {
+        const asset = assetsByLaunch.get(assetId);
         return asset ? [asset] : [];
       });
-      const wallet = holdings.get(read.id)!;
-      const pnl = lifetimePnl(read.rows, wallet, ownAssets, nowMs);
-      answer.set(read.id, { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) });
+      const wallet = holdings.get(id)!;
+      const pnl = lifetimePnl(read, wallet, ownAssets, nowMs);
+      answer.set(id, { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) });
     }
   }
   return answer;

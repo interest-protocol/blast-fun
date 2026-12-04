@@ -1214,3 +1214,44 @@ test("unpriced core coins precede other unpriced holdings and zero balances are 
     }
   });
 });
+
+test("one statement reads the leaderboard's ledgers and gives each account the rows its own read returns", { skip }, async () => {
+  await withFixture(async ({ admin, url }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    // Kai's two wallets and Nova's one, interleaved in time, plus a hidden
+    // sale's row (counted, never a basis) and a wallet nobody on the page owns.
+    await seedChainRead(admin, { activity: [
+      { ...tradeRow("buy", TRADED, "1000000000000", "100"), actor: W.kai, tx_sender: W.kai },
+      { ...tradeRow("buy", TRADED, "2000000000000", "200"), actor: KAI_SECOND_WALLET, tx_sender: KAI_SECOND_WALLET },
+      { ...tradeRow("buy", HIDDEN, "3000000000000", "300"), actor: W.kai, tx_sender: W.kai },
+      { ...tradeRow("sell", TRADED, "500000000000", "80"), actor: W.kai, tx_sender: W.kai },
+      tradeRow("buy", ONLY_CLAIM, "1000000000000", "50"),
+      { ...tradeRow("buy", TRADED, "9000000000000", "900"), actor: W.anon, tx_sender: W.anon },
+    ] });
+    // The leaderboard reads the group on the replica; the profile reads one
+    // account on the primary. Both must see the same rows.
+    const replica = createRuntimePool(urlAs(url, "blast_replica"), POOL, "ledger-batch-replica");
+    const pool = createRuntimePool(urlAs(url, "blast_web"), POOL, "ledger-batch-web");
+    try {
+      const db = autocommitReader(pool, "social");
+      const { readPnlLedger, readPnlLedgers } = await import("@blast/server/modules/social/portfolio/pnl-ledger.ts");
+      const owners = new Map([
+        [FEED_STORY_ACCOUNTS.kai, [W.kai, KAI_SECOND_WALLET]],
+        [FEED_STORY_ACCOUNTS.nova, [W.nova]],
+        [FEED_STORY_ACCOUNTS.ghost, []],
+      ]);
+      const together = await readPnlLedgers(autocommitReader(replica, "social"), owners);
+      for (const [id, wallets] of owners) {
+        assert.deepEqual(together.get(id), await readPnlLedger(db, wallets), `${id} reads the same ledger alone as in the group`);
+      }
+      assert.deepEqual(together.get(FEED_STORY_ACCOUNTS.kai)!.rows.map((row) => [row.actor, row.kind, row.usd_value]),
+        [[W.kai, "trade_buy", "100"], [KAI_SECOND_WALLET, "trade_buy", "200"], [W.kai, "trade_sell", "80"]],
+        "both wallets, in chain order, with the hidden sale's row dropped after it was counted");
+      assert.equal(together.get(FEED_STORY_ACCOUNTS.nova)!.rows.length, 1, "another account's rows never leak in");
+      assert.deepEqual(together.get(FEED_STORY_ACCOUNTS.ghost), { rows: [], truncated: false });
+    } finally {
+      await Promise.all([pool.end(), replica.end()]);
+    }
+  });
+});

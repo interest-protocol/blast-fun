@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { QueryResultRow } from "pg";
+
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { readPnlLedger, readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+
+const SALE = `0x${"a".repeat(64)}`;
+
+type StoredRow = Readonly<{ actor: string; kind: string; presale_id: string | null; timestamp_ms: number; part: number }>;
+
+const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow> = {}): StoredRow =>
+  ({ actor, kind: "trade_buy", presale_id: SALE, timestamp_ms, part: 0, ...extra });
+
+/**
+ * The indexed history as the statement reads it: each wallet's own oldest rows
+ * up to the bound the read passes, every pair of the `unnest` evaluated on its
+ * own, the whole answer ordered by owner and then chain order.
+ */
+function indexedActivity(history: readonly StoredRow[]) {
+  const counts = { period: 0, activity: 0 };
+  const db: ReadableDatabase = {
+    async read<Row extends QueryResultRow>(sql: string, values: readonly unknown[] = []) {
+      if (sql.includes("blast_pnl_period")) {
+        counts.period++;
+        return { rows: [{ first_checkpoint: "100" }] as unknown as Row[], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+      }
+      counts.activity++;
+      const [keys, addresses, kinds, limit] = values as [string[], string[], string[], number];
+      const rows = keys.flatMap((owner_key, index) => history
+        .filter((row) => row.actor === addresses[index] && kinds.includes(row.kind))
+        .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.part - b.part)
+        .slice(0, limit)
+        .map((row) => ({ owner_key, ...row })));
+      rows.sort((a, b) => a.owner_key.localeCompare(b.owner_key) || a.timestamp_ms - b.timestamp_ms || a.part - b.part);
+      return { rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
+    },
+  };
+  return { db, counts: () => ({ ...counts }) };
+}
+
+test("one statement reads every account's ledger, and each account gets the rows its own read returns", async () => {
+  const history = [
+    activity("wallet-a", 3), activity("wallet-a", 1), activity("wallet-b", 2),
+    activity("wallet-c", 4), activity("wallet-c", 5, { presale_id: null }),
+    activity("wallet-d", 6),
+  ];
+  const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", []]]);
+  const batched = indexedActivity(history);
+  const together = await readPnlLedgers(batched.db, owners);
+  assert.deepEqual(batched.counts(), { period: 1, activity: 1 }, "one period read and one ledger read for the whole page");
+
+  for (const [id, wallets] of owners) {
+    const alone = indexedActivity(history);
+    assert.deepEqual(together.get(id), await readPnlLedger(alone.db, wallets), `${id} reads the same ledger alone`);
+  }
+  // `CostBasisRow` names only the columns the accounting reads; the chain order it is read in carries the rest.
+  const chainOrder = (ledger: CostBasisLedger) => ledger.rows.map((row) => [row.actor, (row as unknown as StoredRow).timestamp_ms]);
+  assert.deepEqual(chainOrder(together.get("nova")!),
+    [["wallet-a", 1], ["wallet-b", 2], ["wallet-a", 3]], "an account's wallets stay interleaved in chain order");
+  assert.deepEqual(chainOrder(together.get("ember")!), [["wallet-c", 4]],
+    "a row with no recognized origin is dropped after it is counted");
+  assert.deepEqual(together.get("quiet"), { rows: [], truncated: false });
+  assert.equal(together.size, 3, "every account on the page gets an answer, including one with no wallet");
+});
+
+test("truncation stays a per-wallet fact and marks only the account whose wallet is over the bound", async () => {
+  const many = (actor: string, count: number) => Array.from({ length: count }, (_, part) => activity(actor, 1, { part }));
+  const history = [...many("wallet-a", COST_BASIS_ROWS_PER_WALLET), ...many("wallet-b", COST_BASIS_ROWS_PER_WALLET),
+    ...many("wallet-c", COST_BASIS_ROWS_PER_WALLET + 1)];
+  const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-b", "wallet-c"]]]);
+  const together = await readPnlLedgers(indexedActivity(history).db, owners);
+  assert.equal(together.get("nova")!.truncated, false, "two wallets at the bound are not one wallet over it");
+  assert.equal(together.get("nova")!.rows.length, 2 * COST_BASIS_ROWS_PER_WALLET);
+  assert.equal(together.get("ember")!.truncated, true);
+  for (const [id, wallets] of owners) {
+    const alone = indexedActivity(history);
+    assert.equal(together.get(id)!.truncated, (await readPnlLedger(alone.db, wallets)).truncated, `${id} agrees with its own read`);
+  }
+});
+
+test("a repeated wallet is read once for an account and the period guard still runs before any address", async () => {
+  const batched = indexedActivity([activity("wallet-a", 1)]);
+  const read = await readPnlLedgers(batched.db, new Map([["nova", ["wallet-a", "wallet-a"]]]));
+  assert.equal(read.get("nova")!.rows.length, 1, "a duplicate address is not read twice");
+  const inactive = { async read() { return { rows: [] }; } } as unknown as ReadableDatabase;
+  await assert.rejects(readPnlLedgers(inactive, new Map()), { code: "service_unavailable" });
+});
