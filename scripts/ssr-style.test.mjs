@@ -104,12 +104,15 @@ test('ledgerGrowth names every new or larger allowance', () => {
 // On a pull request, CI checks out the merge commit at depth 2, so its first parent is the target branch as GitHub merged it
 // (the react-doctor step in contributor.yml reads it the same way); `origin/<base>` is not fetched there. Locally, set
 // SSR_STYLE_BASE to a ref to compare. Once a baseline is configured, an unreadable one fails the test: it never skips.
+// A merge queue run (`merge_group`) checks out the queued merge too, so its first parent is the branch it merges into: the
+// pull requests into `main` skip the unit tests (contributor.yml) and reach this check there.
+const MERGE_EVENTS = new Set(['pull_request', 'merge_group']);
 const LEDGER_PATH = 'scripts/eslint/ssr-style-legacy.json';
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 test('the ledger never grows against the target branch', (t) => {
-  const base = process.env.SSR_STYLE_BASE ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'HEAD^1' : '');
-  if (!base) return t.skip('not a pull request run, and no SSR_STYLE_BASE given');
+  const base = process.env.SSR_STYLE_BASE ?? (MERGE_EVENTS.has(process.env.GITHUB_EVENT_NAME) ? 'HEAD^1' : '');
+  if (!base) return t.skip('not a pull request or merge queue run, and no SSR_STYLE_BASE given');
   try {
     git('rev-parse', '--verify', '--quiet', `${base}^{commit}`);
   } catch {
