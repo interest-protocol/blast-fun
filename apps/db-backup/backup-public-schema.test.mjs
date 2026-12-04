@@ -48,7 +48,7 @@ function sql(database, statement) {
 }
 
 /** A PATH directory holding recorders for `aws` and `curl`. */
-function makeStubs(root, { awsExit = 0, headSize = null } = {}) {
+function makeStubs(root, { awsExit = 0, headSize = null, keyCount = 0 } = {}) {
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   execFileSync("mkdir", ["-p", bin]);
@@ -74,7 +74,10 @@ case " $* " in
       *latest.json) cp "$src" ${join(root, "uploaded-manifest.json")};;
     esac
     exit ${awsExit};;
-  *" s3 ls "*) exit 0;;
+  *" s3api list-objects-v2 "*) echo "${keyCount}"; exit 0;;
+  # The real CLI exits 1 when a prefix matches nothing, so anything that goes
+  # back to "s3 ls" for an absence check will fail its test.
+  *" s3 ls "*) exit 1;;
 esac
 exit 0
 `,
@@ -177,6 +180,10 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     sql("backup_ok", "CREATE INDEX social_whys_body_trgm ON social_whys USING gin (body gin_trgm_ops)");
     ensureRole("backup_ok", "backup_reader");
     sql("backup_ok", "GRANT pg_read_all_data TO backup_reader");
+    // Production grants on that view (migration 0055). The grant entry survives
+    // filtering the view itself out of the table of contents, so a restore that
+    // keeps grants fails on it unless it is moved out too.
+    sql("backup_ok", "GRANT SELECT ON social_feed_entries TO backup_reader");
   });
 
   after(() => {
@@ -279,6 +286,64 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       assert.equal(countTables("backup_restored"), countTables("backup_ok"), "every table should come back");
     } finally {
       sql("postgres", "DROP DATABASE IF EXISTS backup_restored");
+    }
+  });
+
+  it("restores over a database with owners and grants kept", () => {
+    const run = runBackup(root, { database: "backup_ok" });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    const archive = join(run.root, "uploaded.dump");
+    const manifest = JSON.parse(readFileSync(join(run.root, "uploaded-manifest.json"), "utf8"));
+
+    // The roles come from the manifest, not from a list typed into the runbook.
+    assert.match(manifest.roles, /backup_reader/);
+    assert.match(manifest.roles, /postgres/);
+    assert.match(manifest.crossSchemaViews, /social_feed_entries/);
+
+    sql("postgres", "DROP DATABASE IF EXISTS backup_owned");
+    sql("postgres", "CREATE DATABASE backup_owned");
+    try {
+      for (const role of manifest.roles.split(",")) ensureRole("backup_owned", role);
+      sql("backup_owned", "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public");
+
+      const listing = execFileSync("docker", [
+        "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
+        "pg_restore", "--list", "/restore.dump",
+      ], { encoding: "utf8" });
+      // The grant on the skipped view is a separate entry from the view.
+      assert.match(listing, /ACL public TABLE social_feed_entries/);
+
+      const skipped = manifest.crossSchemaViews.split(",");
+      const owned = (line) => {
+        if (/ SCHEMA - public /.test(line)) return "drop";
+        const tokens = line.split(/\s+/);
+        return skipped.some((view) => tokens.includes(view)) ? "views" : "keep";
+      };
+      const lines = listing.split("\n");
+      const toc = join(run.root, "toc-owned.txt");
+      writeFileSync(toc, lines.filter((l) => owned(l) === "keep").join("\n"));
+      // Everything about the skipped views, kept for a second pass.
+      const views = lines.filter((l) => owned(l) === "views");
+      assert.ok(views.some((l) => / VIEW public social_feed_entries /.test(l)));
+      assert.ok(views.some((l) => /ACL public TABLE social_feed_entries/.test(l)));
+
+      // No --no-owner and no --no-privileges: this is the recovery path.
+      execFileSync("docker", [
+        "run", "--rm", "--network", "host",
+        "-v", `${archive}:/restore.dump:ro`, "-v", `${toc}:/toc.txt:ro`,
+        image, "pg_restore",
+        "--dbname", `postgresql://postgres:testonly@127.0.0.1:${port}/backup_owned`,
+        "--single-transaction", "--use-list", "/toc.txt", "/restore.dump",
+      ], { encoding: "utf8" });
+
+      const before = sql("backup_ok", "SELECT count(*) FROM mission_control_profiles");
+      const after = sql("backup_owned", "SELECT count(*) FROM mission_control_profiles");
+      assert.equal(after, before);
+      // The grant really came back, which is the point of this path.
+      const granted = sql("backup_owned", "SELECT has_table_privilege('backup_reader', 'public.mission_control_profiles', 'SELECT')");
+      assert.equal(granted, "t");
+    } finally {
+      sql("postgres", "DROP DATABASE IF EXISTS backup_owned");
     }
   });
 

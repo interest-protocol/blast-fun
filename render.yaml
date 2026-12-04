@@ -433,6 +433,8 @@ projects:
                 sync: false
               - key: BACKUP_ALERT_WEBHOOK_URL
                 sync: false
+              - key: BACKUP_DATABASE_PASSWORD
+                sync: false
               - key: BACKUP_DATABASE_URL
                 sync: false
               - key: BACKUP_MIN_BYTES

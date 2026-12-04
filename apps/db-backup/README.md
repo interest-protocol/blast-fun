@@ -119,8 +119,9 @@ it will stop a restore if you meet them for the first time during an incident:
   in this archive. Restoring it fails, and under `--single-transaction` that one
   failure rolls back everything, leaving an empty database. Every such view is
   listed in `latest.json` as `crossSchemaViews`, computed from the live catalog
-  on the night of the dump, so the list cannot go stale. Skip them, and let the
-  migrations recreate them once `chain_read_v1` exists.
+  on the night of the dump, so the list cannot go stale. Its **grant** is a
+  separate entry (`ACL public TABLE social_feed_entries`) and fails the same
+  way, so everything naming the view has to move aside together.
 - Owners and grants are kept in the archive. `pg_restore` decides, so the
   choice is yours at restore time, and it differs for the two cases below.
 
@@ -146,12 +147,25 @@ Create each extension the manifest lists against `public`:
 psql "$TARGET_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public'
 ```
 
-Build a table of contents without `CREATE SCHEMA public` and without the
-cross-schema views, using the `crossSchemaViews` field:
+Split the table of contents in two: everything that can be restored now, and
+everything about the skipped views, for a second pass. `grep -w` matches whole
+words, so an index or constraint whose name merely contains a view's name is not
+caught.
 
 ```bash
-pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' | grep -v ' VIEW public social_feed_entries ' > ./toc.txt
+pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
 ```
+
+```bash
+grep -wE 'social_feed_entries' ./all.txt > ./views.txt
+```
+
+```bash
+grep -vwE 'social_feed_entries' ./all.txt > ./toc.txt
+```
+
+Use the `|`-joined `crossSchemaViews` field in place of `social_feed_entries`
+when there is more than one.
 
 ### Into a scratch database, to read the data
 
@@ -168,30 +182,40 @@ psql "$TARGET_DATABASE_URL" -c 'SELECT count(*) FROM mission_control_profiles'
 Different, and the difference matters. Do **not** use `--no-owner
 --no-privileges` here: the archive's owners and grants are what the app roles
 need, and the migrations will not re-apply them, because the archive also
-restores `mission_control_schema_migrations` and the migrator will see every
+restores `mission_control_schema_migrations` and the migrator sees every
 migration as already applied.
 
 1. Stop the writers: the backend API, the workers and anything holding the
    writer lock.
-2. Create the roles the archive refers to (`blast_app`, `blast_reader`,
-   `blast_watch`, `blast_public_read`) **before** restoring, or every `GRANT`
-   in the archive fails.
-3. Restore with owners and grants intact:
+2. The target must be an **empty** `public` schema. There is no `--clean` in
+   these commands, so anything already there collides.
+3. Create every role in the manifest's `roles` field first. A restore that
+   keeps owners and grants fails on the first role that does not exist, and
+   rolls everything back. The field is read from the catalog on the night of the
+   dump, so use it rather than a list from memory; at the time of writing it is
+   `blast_indexer`, `blast_replica`, `blast_social`, `blast_watcher`,
+   `blast_web` and `neondb_owner`.
+4. Restore everything except the skipped views, with owners and grants intact:
 
 ```bash
 pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./toc.txt ./restore.dump
 ```
 
-4. Recreate the skipped views once `chain_read_v1` is present, by running the
-   migrations that define them.
-5. Check row counts, then start the writers.
+5. Once `chain_read_v1` exists, restore the skipped views and their grants from
+   the second list:
+
+```bash
+pg_restore --dbname "$TARGET_DATABASE_URL" --use-list ./views.txt ./restore.dump
+```
+
+6. Check row counts against the manifest's `rowCounts`, then start the writers.
 
 ### Getting the right tools
 
 `pg_dump` and `pg_restore` must be PostgreSQL 18, matching Neon. An older
-`pg_dump` refuses a newer server outright. The stock image carries them, and
-the entrypoint has to be overridden because this directory's image runs the
-backup instead:
+`pg_dump` refuses a newer server outright. The stock Postgres image carries
+both. Do not reach for this directory's image: its entrypoint is the backup
+script, so arguments to it are read as the backup's, not `pg_restore`'s.
 
 ```bash
 docker run --rm -v "$PWD:/work" -w /work postgres:18-alpine pg_restore --version

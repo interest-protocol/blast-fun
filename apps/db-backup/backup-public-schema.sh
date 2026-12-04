@@ -7,8 +7,9 @@
 # bucket, so it does not replay from anywhere. `blast_infra` is excluded on
 # purpose: every journal payload is already in the checkpoint bucket.
 #
-# The run counts as a success only after the archive has been read back with
-# `pg_restore --list` and every table in `public` is present in it. A dump nobody
+# The run counts as a success only after the archive has been read back in full
+# with `pg_restore --file=/dev/null`, every table in `public` is present in it,
+# the object in R2 matches, and a completion marker is written. A dump nobody
 # checks is not a backup.
 #
 # POSIX sh on purpose: no pipes in the critical path, so no step can fail
@@ -69,16 +70,21 @@ aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
 # part of a malformed password back as a host name.
 PGPASSWORD="$BACKUP_DATABASE_PASSWORD"
 export PGPASSWORD
-# Only the userinfo part can hold a password. Testing the whole URL would trip
-# over the scheme's own colon and the port's.
-case "$BACKUP_DATABASE_URL" in
+# Cut the authority out first, so a colon in the scheme, the port or a query
+# parameter is not mistaken for a password, and an `@` in a query parameter does
+# not get the URL rejected. libpq also accepts `password=` as a query parameter
+# and in a keyword string, and prefers it over PGPASSWORD, so reject that too.
+authority=${BACKUP_DATABASE_URL#*://}
+authority=${authority%%[/?#]*}
+case "$authority" in
   *@*)
-    userinfo=${BACKUP_DATABASE_URL#*//}
-    userinfo=${userinfo%%@*}
-    case "$userinfo" in
+    case "${authority%%@*}" in
       *:*) fail 'BACKUP_DATABASE_URL must carry no password; use BACKUP_DATABASE_PASSWORD' ;;
     esac
     ;;
+esac
+case "$BACKUP_DATABASE_URL" in
+  *password=*) fail 'BACKUP_DATABASE_URL must carry no password=; use BACKUP_DATABASE_PASSWORD' ;;
 esac
 
 if [ -z "${BACKUP_ALERT_WEBHOOK_URL:-}" ]; then
@@ -126,16 +132,62 @@ log "extensions: $extensions"
 # live catalog each night rather than written down somewhere that can rot.
 cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
   --no-align --quiet --command \
-  "SELECT coalesce(string_agg(DISTINCT v.relname, ',' ORDER BY v.relname), '')
-     FROM pg_depend d
-     JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
-     JOIN pg_class v ON v.oid = r.ev_class
-     JOIN pg_namespace vn ON vn.oid = v.relnamespace
-     JOIN pg_class src ON src.oid = d.refobjid
-     JOIN pg_namespace sn ON sn.oid = src.relnamespace
-    WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm')
-      AND sn.nspname <> 'public' AND sn.nspname NOT LIKE 'pg\\_%';")
+  "WITH RECURSIVE outside AS (
+     SELECT DISTINCT v.oid
+       FROM pg_depend d
+       JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+       JOIN pg_class v ON v.oid = r.ev_class
+       JOIN pg_namespace vn ON vn.oid = v.relnamespace
+      WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm')
+        AND (
+          (d.refclassid = 'pg_class'::regclass AND EXISTS (
+             SELECT 1 FROM pg_class s JOIN pg_namespace sn ON sn.oid = s.relnamespace
+              WHERE s.oid = d.refobjid AND sn.nspname <> 'public'
+                AND sn.nspname NOT LIKE 'pg\\_%' AND sn.nspname <> 'information_schema'))
+       OR (d.refclassid = 'pg_proc'::regclass AND EXISTS (
+             SELECT 1 FROM pg_proc p JOIN pg_namespace sn ON sn.oid = p.pronamespace
+              WHERE p.oid = d.refobjid AND sn.nspname <> 'public'
+                AND sn.nspname NOT LIKE 'pg\\_%' AND sn.nspname <> 'information_schema'))
+       OR (d.refclassid = 'pg_type'::regclass AND EXISTS (
+             SELECT 1 FROM pg_type t JOIN pg_namespace sn ON sn.oid = t.typnamespace
+              WHERE t.oid = d.refobjid AND sn.nspname <> 'public'
+                AND sn.nspname NOT LIKE 'pg\\_%' AND sn.nspname <> 'information_schema'))
+        )
+   ), flagged AS (
+     SELECT oid FROM outside
+      UNION
+     SELECT v.oid
+       FROM pg_depend d
+       JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+       JOIN pg_class v ON v.oid = r.ev_class
+       JOIN pg_namespace vn ON vn.oid = v.relnamespace
+       JOIN flagged f ON f.oid = d.refobjid AND d.refclassid = 'pg_class'::regclass
+      WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm') AND v.oid <> f.oid
+   )
+   SELECT coalesce(string_agg(DISTINCT c.relname, ',' ORDER BY c.relname), '')
+     FROM flagged JOIN pg_class c ON c.oid = flagged.oid;") \
+  || fail 'could not list the views depending on another schema'
 log "views depending on another schema: ${cross_schema_views:-none}"
+
+# Every role the archive's ALTER OWNER and GRANT entries name. A restore that
+# keeps owners and grants fails on the first one that does not exist, so the
+# manifest carries the list instead of the runbook guessing at it.
+grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+  --quiet --command \
+  "SELECT coalesce(string_agg(DISTINCT x.role, ',' ORDER BY x.role), '') FROM (
+     SELECT pg_get_userbyid(c.relowner) AS role
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'S', 'p')
+      UNION
+     SELECT a.grantee::regrole::text AS role
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       CROSS JOIN aclexplode(c.relacl) a
+      WHERE n.nspname = 'public' AND c.relacl IS NOT NULL
+   ) x
+   WHERE x.role NOT IN ('-', '') AND x.role NOT LIKE 'pg\\_%';") \
+  || fail 'could not list the roles the archive refers to'
+log "roles the archive refers to: ${grant_roles:-none}"
 
 # ------------------------------------------------------------- 2. the dump
 # Owners and grants stay in the archive on purpose: a disaster restore wants
@@ -207,13 +259,15 @@ log 'every data block decompressed'
 # and say so loudly if one of them is empty.
 row_counts=''
 for required in mission_control_profiles social_notifications presale_allowlist_entries; do
+  # Recorded for the operator, not a gate: the archive has already verified, so
+  # a transient psql failure here must not throw it away.
   count=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
-    --quiet --command "SELECT count(*) FROM public.$required;") \
-    || fail "could not count $required"
+    --quiet --command "SELECT count(*) FROM public.$required;" 2>/dev/null) \
+    || count='unknown'
   case "$count" in
-    ''|*[!0-9]*) fail "unreadable row count for $required" ;;
+    ''|*[!0-9]*) count='unknown' ;;
+    0) alert "$required is empty in tonight's backup" ;;
   esac
-  [ "$count" -gt 0 ] || alert "$required is empty in tonight's backup"
   row_counts="${row_counts:+$row_counts,}$required=$count"
 done
 log "row counts: $row_counts"
@@ -254,9 +308,9 @@ fi
 # --------------------------------------------------------- 5. the manifest
 # What a restore needs to know, next to the archive.
 manifest="$workdir/latest.json"
-printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","rowCounts":"%s","schema":"public"}\n' \
+printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","rowCounts":"%s","roles":"%s","schema":"public"}\n' \
   "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" \
-  "$extensions" "$cross_schema_views" "$row_counts" \
+  "$extensions" "$cross_schema_views" "$row_counts" "$grant_roles" \
   > "$manifest"
 # shellcheck disable=SC2086
 aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
@@ -278,17 +332,21 @@ aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/completed/$day.json" \
 yesterday_epoch=$(( $(date -u '+%s') - 86400 ))
 yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y-%m-%d' 2>/dev/null \
   || date -u -r "$yesterday_epoch" '+%Y-%m-%d')
-listing_file="$workdir/yesterday.txt"
+# `aws s3 ls` exits 1 when a prefix matches nothing, which is precisely the
+# case this is looking for, so it cannot tell "absent" from "call failed".
+# list-objects-v2 exits 0 and prints the count.
 # shellcheck disable=SC2086
-if aws $aws_args s3 ls \
-     "s3://$BACKUP_R2_BUCKET/completed/$yesterday_day.json" \
-     > "$listing_file" 2>/dev/null; then
-  if [ ! -s "$listing_file" ]; then
-    alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)"
-  fi
+if key_count=$(aws $aws_args s3api list-objects-v2 \
+     --bucket "$BACKUP_R2_BUCKET" --prefix "completed/$yesterday_day.json" \
+     --query KeyCount --output text 2>/dev/null); then
+  case "$key_count" in
+    0) alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)" ;;
+    ''|*[!0-9]*) log "unreadable key count for yesterday's marker; not treating that as a missed night" ;;
+    *) log "yesterday's backup completed" ;;
+  esac
 else
-  # A failed listing is not evidence either way, so do not claim a missed night.
-  log "could not list yesterday's marker; not treating that as a missed night"
+  # A failed call is not evidence either way, so do not claim a missed night.
+  log "could not query yesterday's marker; not treating that as a missed night"
 fi
 
 trap - EXIT INT TERM
