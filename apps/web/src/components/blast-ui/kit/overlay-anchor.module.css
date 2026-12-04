@@ -4,10 +4,21 @@
  * `.k-pop` (`left: calc(100% + 14px)`, `top: calc(100% + 8px); right: 0`, the
  * `from-*` corners) place the popup 1:1 with no per-side glue here.
  */
-/* Base UI's positioner sets both sizes before it shows the popup. */
+/*
+ * Base UI's positioner sets both sizes before it shows the popup.
+ *
+ * It also writes an inline `transform`, which makes the positioner a stacking context of its
+ * own. Without a z-index here that context sits at level 0, and `.k-pop`'s own `z-index: 40`
+ * can only order popups against each other inside it -- so every piece of page chrome with a
+ * positive z-index painted over them: the dock (25) cut the bottom off the Sound and Quick buy
+ * popovers, and the search panel lost its last row. The layer therefore sits above all page
+ * chrome (`.hm-lhd` 6, `.bar` 20 or 40 open, `.k-dock` 25, `.pf-sheet` 36) and still below the
+ * modal scrim (50) and the sheets and toasts above it, which must cover a popover.
+ */
 .anchor {
   width: var(--anchor-width, 0px);
   height: var(--anchor-height, 0px);
+  z-index: 48;
   pointer-events: none;
 }
 
