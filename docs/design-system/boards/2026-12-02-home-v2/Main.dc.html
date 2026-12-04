@@ -342,6 +342,12 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 .hm-lhd::before{content:"";position:absolute;z-index:-1;inset:-8px -40px -20px;pointer-events:none;background:rgba(var(--c-bg-rgb,10,10,13),.78);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent);mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent)}
 .hm-srch{flex:1 1 200px;max-width:300px;min-width:0}
 .hm-lhd-r{flex:0 0 auto;margin-left:auto;padding-left:8px;display:flex;align-items:center;gap:8px}
+/* A tab's key is a reminder, not a label (Jose, 2026-12-04: shortcut keys may only show on
+   hover). It keeps its room while hidden, so no word moves when a hand arrives; it fades in for
+   the whole strip at once, since a reader looking for one key is looking for all four. */
+.hm-tabs>button>.k-key{opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1)}
+.hm-tabs:has(>button:focus-visible)>button>.k-key{opacity:1}
+@media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.k-key{opacity:1} }
 /* The Home search field opens its panel in place (V60); "/" (remappable) focuses it. */
 .hm-srch .k-key{margin-right:-2px}
 .hm-go{text-decoration:none;cursor:pointer}
@@ -1328,7 +1334,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
+@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear}.hm-tabs>button>.k-key{transition:none} }
 
 /* Wallet modal v2 */
 .ws-sr{--h:44px}
@@ -1687,7 +1693,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 <section aria-label="Lists" style="padding-top: 8px">
 <div class="hm-lhd">
-<div class="k-seg" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
+<div class="k-seg hm-tabs" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
 <span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
 <button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if><span class="k-key" aria-hidden="true">{{t.key}}</span></button>

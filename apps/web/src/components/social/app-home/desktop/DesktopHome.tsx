@@ -25,7 +25,7 @@ import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#we
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { DesktopFilterPopover, HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { DEFAULT_HOTKEYS, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { DEFAULT_HOTKEYS, keysInOrder, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
 import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -225,7 +225,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
-                onMove: (moved, to) => saveDesktopPrefs({ tabs: moveTab(tabs, moved, to) }),
+                onMove: (moved, to) => {
+                  // The keys move with the places, not with the tabs: see `keysInOrder`.
+                  const next = moveTab(tabs, moved, to);
+                  saveDesktopPrefs({ tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) } });
+                },
                 onKeyChange: keyChange,
                 // A tab key an action took meanwhile clashes: then every key goes back to the board's.
                 onReset: () => saveDesktopPrefs({ tabs: DEFAULT_DESKTOP_PREFS.tabs, keys: keysFrom({ ...keys, tabs: DEFAULT_HOTKEYS.tabs }) }),

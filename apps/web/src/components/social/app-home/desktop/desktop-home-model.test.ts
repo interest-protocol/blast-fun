@@ -4,7 +4,7 @@ import test from "node:test";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
@@ -72,6 +72,21 @@ test("a saved tab order holds only with each tab once; moves clamp", () => {
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, 1).slice(0, 2), [second, first]);
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, 99).at(-1), first);
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, -5), DESKTOP_TAB_ORDER);
+});
+
+test("a moved tab takes its new place's key, so the strip reads Q W E R left to right", () => {
+  const [first, second, third, fourth] = DESKTOP_TAB_ORDER;
+  const board = DEFAULT_HOTKEYS.tabs;
+  const next = moveTab(DESKTOP_TAB_ORDER, fourth!, 0);
+  const dealt = keysInOrder(DESKTOP_TAB_ORDER, next, board);
+  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "E", "R"], "the keys stay in the strip's order");
+  assert.equal(dealt[fourth!], "Q", "the tab that moved to the front answers to the first key");
+  assert.equal(dealt[first!], "W", "and the one it displaced takes the next");
+  // Keys a reader set themselves move the same way: by place, keeping the order they put them in.
+  const mine = { ...board, [first!]: "A", [second!]: "S", [third!]: "D", [fourth!]: "F" };
+  const turned = [...DESKTOP_TAB_ORDER].reverse();
+  assert.deepEqual(turned.map((tab) => keysInOrder(DESKTOP_TAB_ORDER, turned, mine)[tab]), ["A", "S", "D", "F"]);
+  assert.deepEqual(keysInOrder(DESKTOP_TAB_ORDER, DESKTOP_TAB_ORDER, board), board, "no move, no change");
 });
 
 test("market cap boxes read K, M and B", () => {

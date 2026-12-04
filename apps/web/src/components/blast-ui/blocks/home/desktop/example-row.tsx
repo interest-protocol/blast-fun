@@ -4,6 +4,7 @@
 import { useState } from "react";
 
 import styles from "./example-home.module.css";
+import { keysInOrder } from "./hotkeys.ts";
 import {
   DesktopFilterPopover,
   DesktopSearch,
@@ -46,7 +47,9 @@ export function TabsRowExample(start: TabsRowStart) {
   const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
   const [orderOpen, setOrderOpen] = useState(start.orderOpen ?? false);
   const [order, setOrder] = useState<readonly DesktopHomeTab[]>(start.order ?? DESKTOP_TAB_ORDER);
-  const [keys, setKeys] = useState(DESKTOP_TAB_KEYS);
+  // A frame that opens on a changed order opens with the keys that order would have: dealt by
+  // place, not carried by the tab.
+  const [keys, setKeys] = useState(() => keysInOrder(DESKTOP_TAB_ORDER, start.order ?? DESKTOP_TAB_ORDER, DESKTOP_TAB_KEYS));
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const trending = tab === "trending";
@@ -74,6 +77,8 @@ export function TabsRowExample(start: TabsRowStart) {
           onMove: (id, to) => setOrder((now) => {
             const next = now.filter((other) => other !== id);
             next.splice(to, 0, id);
+            // The screen deals the keys by place on a move; the frame has to show the same thing.
+            setKeys((held) => keysInOrder(now, next, held));
             return next;
           }),
           onKeyChange: (id, key) => {

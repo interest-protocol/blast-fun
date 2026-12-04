@@ -71,7 +71,7 @@ export type DesktopTabOrderProps = Readonly<{
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
     <div className="hm-lhd">
-      <SegTabs aria-label="Home lists" className={styles.tabs} onValueChange={onTab} value={tab}
+      <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
         items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], hotkey: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {search}
       <div className="hm-lhd-r">

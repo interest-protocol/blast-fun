@@ -33,6 +33,25 @@ export const DEFAULT_HOTKEYS: HomeHotkeys = {
   tabs: DESKTOP_TAB_KEYS,
 };
 
+/**
+ * The tab keys after a move: the same keys, dealt again left to right.
+ *
+ * A key belongs to a place in the strip, not to a tab. Carried by the tab, moving Posts to the
+ * front left the strip reading R Q W E, and a reader pressing Q to reach the first tab landed on
+ * the second. Dealt by place, the first tab is always the first key, whichever tab that now is,
+ * and a reader who set their own keys keeps them in the order they put them in.
+ */
+export function keysInOrder(
+  order: readonly DesktopHomeTab[],
+  next: readonly DesktopHomeTab[],
+  keys: Readonly<Record<DesktopHomeTab, string>>,
+): Readonly<Record<DesktopHomeTab, string>> {
+  const places = order.map((tab) => keys[tab]);
+  const dealt = { ...keys };
+  for (const [index, tab] of next.entries()) dealt[tab] = places[index] ?? keys[tab];
+  return dealt;
+}
+
 /** A row in the Hotkeys popover: `a:` an action, `t:` a tab. */
 export type HotkeyId = `a:${HomeAction}` | `t:${DesktopHomeTab}`;
 
