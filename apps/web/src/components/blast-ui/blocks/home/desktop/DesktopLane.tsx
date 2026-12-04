@@ -104,8 +104,9 @@ export type DesktopLaneProps = Readonly<{
 export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", showEmptyDance = false, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
+  const dancing = empty && !loading && showEmptyDance && !on;
   return (
-    <div className={styles.lane}>
+    <div className={dancing ? `${styles.lane} ${styles.danceLane}` : styles.lane}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
         <div className={styles.anchor}>
@@ -122,11 +123,11 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         </div>
       </div>
       {empty && !loading ? (
-        showEmptyDance && !on ? (
-          <>
+        dancing ? (
+          <div className={styles.danceBody}>
             <span className="sr-only">No graduating coins yet.</span>
             <BlastGirlDance />
-          </>
+          </div>
         ) : (
           <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
         )

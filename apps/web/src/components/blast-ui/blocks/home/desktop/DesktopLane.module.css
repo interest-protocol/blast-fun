@@ -1,6 +1,17 @@
 /* Glue for the board's inline styles on the lane (the CSP drops inline style attributes). The
    popover rules out-rank kit.css's `[data-blast-ui] .k-actions` as the board's inline style does. */
 .lane { min-width: 0; }
+.danceLane {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+.danceBody {
+  display: grid;
+  flex: 1;
+  min-block-size: 12rem;
+  place-items: center;
+}
 .anchor { position: relative; display: flex; }
 .empty { margin: 0; padding: 16px 10px; color: var(--c-muted, #98989F); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
