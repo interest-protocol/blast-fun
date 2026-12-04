@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { atomsGrouped, atomsText, atomsValue, bxPx, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
+import { atomsGrouped, atomsText, atomsValue, bxPx, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortCoinType, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
 
 test("UI-01: money formats build the prototype's strings (FEATURE-MAP §0.2)", () => {
   assert.equal(usd(2000), "$2,000");
@@ -88,6 +88,23 @@ test("UI-09/10: presale formats build the prototype's strings (FEATURE-MAP §0.2
   assert.equal(f.ago(now - 2 * 3_600_000, now), "2h");
   assert.equal(f.ago(now - 4 * 86_400_000, now), "4d");
   assert.equal(f.shortAddress(`0x1a2b${"0".repeat(56)}9f0e`), "0x1a2b…9f0e");
+});
+
+test("a coin type is shortened yet two coins in one package never read the same", () => {
+  const pkg = `0x1a2b${"0".repeat(56)}9f0e`;
+  // The usual shape: the module is the type's own name in lower case, so it adds nothing.
+  assert.equal(shortCoinType(`${pkg}::fluff::FLUFF`), "0x1a2b…9f0e::FLUFF");
+  assert.equal(shortCoinType("0x2::sui::SUI"), "0x2::SUI");
+  // Same package and type name, different modules: the module stays, so the rows differ.
+  assert.equal(shortCoinType(`${pkg}::alpha::TOKEN`), "0x1a2b…9f0e::alpha::TOKEN");
+  assert.equal(shortCoinType(`${pkg}::beta::TOKEN`), "0x1a2b…9f0e::beta::TOKEN");
+  // Same module, different type names, and a name that only differs in case from its module.
+  assert.equal(shortCoinType(`${pkg}::coins::A`), "0x1a2b…9f0e::coins::A");
+  assert.equal(shortCoinType(`${pkg}::fluff::Fluff`), "0x1a2b…9f0e::Fluff");
+  const types = ["fluff::FLUFF", "fluff::Fluff", "alpha::TOKEN", "beta::TOKEN", "coins::A", "coins::B", "a::A", "A::A"].map((rest) => `${pkg}::${rest}`);
+  assert.equal(new Set(types.map(shortCoinType)).size, types.length, "within a package every type reads differently");
+  // A bare address is just the address.
+  assert.equal(shortCoinType(pkg), "0x1a2b…9f0e");
 });
 
 test("UI-20: unit prices, UTC moments and field figures build the prototype's strings", () => {

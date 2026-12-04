@@ -213,7 +213,7 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   assert.equal(dom.querySelector("h1")?.textContent, "$SUI");
   assert.equal(dom.querySelector('h1 [aria-label="Known deployer"]'), null);
   assert.match(dom.textContent ?? "", /\$SUI/);
-  assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x0000…0002");
+  assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x0000…0002::SUI");
   assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
   const meta = await generateMetadata(params("0x2::sui::SUI"));
   const canonical = `/coin/${encodeURIComponent(SUI_COIN_TYPE)}`;
@@ -297,7 +297,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
     assert.match(chart?.querySelector('button[aria-label^="Chart range and interval"]')?.textContent ?? "", /All.*15m/);
-    assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}$/);
+    assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
     const heading = dom.querySelector("h1")!;
     const badge = heading.querySelector('[role="img"][aria-label="Known deployer"]');

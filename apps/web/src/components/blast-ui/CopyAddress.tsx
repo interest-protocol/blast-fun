@@ -1,6 +1,6 @@
 "use client";
 
-import { shortAddress } from "@blast/core/web/format.ts";
+import { shortCoinType } from "@blast/core/web/format.ts";
 
 import { CopyButton } from "./CopyButton";
 import styles from "./CopyAddress.module.css";
@@ -13,8 +13,8 @@ export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropa
   tabIndex?: number;
   stopPropagation?: boolean;
 }>) {
-  const [packageAddress = value] = value.split("::", 1);
-  const preview = packageAddress.length > 10 ? shortAddress(packageAddress) : packageAddress;
+  // A wallet reads as its short address; a coin type adds the part that tells it from other coins in its package.
+  const preview = shortCoinType(value);
   const prefix = label ? `${label} ` : "";
 
   return (

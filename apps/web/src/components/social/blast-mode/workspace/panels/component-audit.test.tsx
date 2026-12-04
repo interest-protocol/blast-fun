@@ -45,7 +45,7 @@ test("coin information compacts long participant counts while retaining exact co
     assert.equal(zero.window.document.querySelector("button"), null);
     assert.doesNotMatch(unknown.window.document.body.textContent!, /Decimals|Buyers|Sellers|Unavailable|All venues/);
     assert.equal(unknown.window.document.querySelector("[data-inspect-value]"), null);
-    assert.match(unknown.window.document.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}$/);
+    assert.match(unknown.window.document.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
   } finally { zero.window.close(); unknown.window.close(); }
 });
 
