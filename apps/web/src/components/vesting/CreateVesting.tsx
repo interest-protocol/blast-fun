@@ -686,7 +686,7 @@ function VestingCoinPicker({
       />
       <p>Select any coin from your wallet or search by its full type.</p>
       {open && owner && balances.isPending ? (
-        <CoinRowsLoading label="Loading your coins" count={2} />
+        <CoinRowsLoading label="Loading your coins" count={2} typeLine />
       ) : null}
       {balances.isError ? (
         <p role="alert">

@@ -171,7 +171,7 @@ function useCurveRoute(pair: SwapPair, request: SwapOpen, active: boolean, migra
 function waitingControls(pair: SwapPair): SwapControls {
   return {
     cta: { label: "", enabled: false, busy: false, action: "trade" }, successful: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
-    locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, usesExactBalance: false,
+    locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
 }
@@ -192,35 +192,8 @@ function AggregatorSwap({ state, ended, flipTo }: Readonly<{ state: ViewState; e
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
   const { active, onClose, markets, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
   const { amountsHidden } = useShellPrefs();
-  const [counting, setCounting] = useState<number | null>(null);
-  const query = useSettledQuery(picking?.query ?? "", active && picking !== null);
-
-  // Closing the dialog (Escape, backdrop, close) cancels a countdown still running: nothing trades unseen.
-  if (!active && counting !== null) setCounting(null);
-  const press = useEffectEvent(() => controls.press());
-  useEffect(() => {
-    if (counting === null || !active) return;
-    const timer = setTimeout(() => {
-      setCounting(counting > 1 ? counting - 1 : null);
-      if (counting === 1) press();
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [counting, active]);
-  useEffect(() => {
-    if (!controls.successful) return;
-    const timer = setTimeout(onClose, DONE_CLOSE_MS);
-    return () => clearTimeout(timer);
-  }, [controls.successful, onClose]);
-
-  const results = useQuery({
-    queryKey: queryKeys.tradeCoins(query, null),
-    queryFn: ({ signal }) => fetchListedTradeCoins({ q: query }, signal),
-    staleTime: 60_000,
-    retry: false,
-    enabled: active && query !== "",
-    select: (page) => page.coins.map(tradableCoinView),
-  }, useAppQueryClient());
-  const searchResults = query === "" ? [] : results.data ?? (results.isError ? [] : null);
+  const [counting, setCounting] = useCountdown(active, controls, onClose);
+  const searchResults = useSearchResults(useSettledQuery(picking?.query ?? "", active && picking !== null), active);
 
   const known = new Map([...held, ...recent, ...markets.map((market) => tradableCoinView(market.coin)), ...(searchResults ?? []), ...quickPicks(pair.pay, markets, held)].map((coin) => [coin.coinType, coin]));
   const choose = (key: string, side: SwapSide) => {
@@ -243,12 +216,12 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const market = pair.get ? markets.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
   const { action, line, announce } = actionView(pair, controls, counting);
-  const typed = field.typed !== "" && Number(field.typed.replace(/,/g, "")) > 0;
+  const typed = amountTyped(field.typed);
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
     price,
     picker: picking === null ? null : pickerView({ side: picking.side, query: picking.query, current: picking.side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null, recent, held, markets, results: searchResults, hidden: amountsHidden }),
-    pay: { coin: swapCoinOf(pair.pay), amount: field.typed, balance: payBalance(controls.inCoin, controls.inBalanceShown, amountsHidden), usd: usdFigure(controls.panels.inUsd, typed) },
+    pay: payView(pair, controls, field.typed, amountsHidden),
     get: getSide(pair, controls.panels, market, typed, quickPicks(pair.pay, markets, held)),
     flip: { off: pair.get === null || counting !== null || controls.locked, turns },
     presets: PRESETS.map(([label]) => label),
@@ -285,6 +258,56 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       view={view}
     />
   );
+}
+
+/** The trade countdown: it ticks once a second and presses at zero; closing cancels it, and a done trade closes the dialog. */
+function useCountdown(active: boolean, controls: SwapControls, onClose: () => void) {
+  const [counting, setCounting] = useState<number | null>(null);
+  // Closing the dialog (Escape, backdrop, close) cancels a countdown still running: nothing trades unseen.
+  if (!active && counting !== null) setCounting(null);
+  const press = useEffectEvent(() => controls.press());
+  useEffect(() => {
+    if (counting === null || !active) return;
+    const timer = setTimeout(() => {
+      setCounting(counting > 1 ? counting - 1 : null);
+      if (counting === 1) press();
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [counting, active]);
+  useEffect(() => {
+    if (!controls.successful) return;
+    const timer = setTimeout(onClose, DONE_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [controls.successful, onClose]);
+  return [counting, setCounting] as const;
+}
+
+/** The listed coins matching a settled search: empty with no search or on a failed read, null while it is asked. */
+function useSearchResults(query: string, active: boolean): readonly WalletCoinView[] | null {
+  const results = useQuery({
+    queryKey: queryKeys.tradeCoins(query, null),
+    queryFn: ({ signal }) => fetchListedTradeCoins({ q: query }, signal),
+    staleTime: 60_000,
+    retry: false,
+    enabled: active && query !== "",
+    select: (page) => page.coins.map(tradableCoinView),
+  }, useAppQueryClient());
+  return query === "" ? [] : results.data ?? (results.isError ? [] : null);
+}
+
+function amountTyped(text: string): boolean {
+  return text !== "" && Number(text.replace(/,/g, "")) > 0;
+}
+
+/** The pay line: what the trader typed, their balance (or a skeleton while it is read) and its dollar worth. */
+function payView(pair: SwapPair, controls: SwapControls, typed: string, hidden: boolean): SwapDialogView["pay"] {
+  return {
+    coin: swapCoinOf(pair.pay),
+    amount: typed,
+    balance: payBalance(controls.inCoin, controls.inBalanceShown, hidden),
+    balancePending: controls.inBalancePending,
+    usd: usdFigure(controls.panels.inUsd, amountTyped(typed)),
+  };
 }
 
 /** The search text once typing settles (250 ms), so a word asks the coins route once. */

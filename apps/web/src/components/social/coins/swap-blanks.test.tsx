@@ -169,7 +169,7 @@ test("a price the coin list brings after the estimate values it, with no new rou
   const answer = routes(() => 4_000_000_000n);
   const screen = await openSwap(t, [USDC, SUI], (request) => { asked += 1; return answer(request); });
   await screen.type("10");
-  assert.match(screen.panels()[1]!, /SUI—$/);
+  assert.match(screen.panels()[1]!, /SUI $/, "an unpriced dollar line is blank, never a dash");
   const before = asked;
 
   await screen.list([USDC, { ...SUI, price: 2 }]);
@@ -232,7 +232,7 @@ test("a balance read that fails after a good one shows nothing, never the old nu
   assert.equal(screen.max().disabled, true);
 });
 
-test("a failed balance read of the coin you receive shows no balance, an old price a dash, and Swap stays usable", async (t) => {
+test("a failed balance read of the coin you receive shows no balance, an old price no dollar figure, and Swap stays usable", async (t) => {
   const api = server(t, { balances: { [USDC.coinType]: "50000000" }, prices: { [SUI.coinType]: "2" }, priceAgeMs: 10 * 60_000 });
   api.state.failing.add(SUI.coinType);
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_000_000_000n));
@@ -240,7 +240,7 @@ test("a failed balance read of the coin you receive shows no balance, an old pri
 
   const [, receive] = screen.panels();
   assert.doesNotMatch(receive!, /Balance/);
-  assert.match(receive!, /SUI—$/, "the dollar value is a dash");
+  assert.match(receive!, /SUI $/, "the unknown dollar value is blank, never a dash");
   assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|could not load/);
   assert.equal(screen.swap().disabled, false);
 });
@@ -277,7 +277,7 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   await screen.settle();
   assert.match(screen.container.textContent!, /Review the payout before confirming\./);
 
-  await reprice(null, () => screen.panels()[1]!.endsWith("SUI—"));
+  await reprice(null, () => screen.panels()[1]!.endsWith("SUI "));
   // The balances are read again while the question is on screen.
   api.state.held = [];
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });

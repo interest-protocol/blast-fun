@@ -475,8 +475,10 @@ export function TokenPickerBody({
             loading={loading}
             failed={failed}
             message={remote?.message}
+            typeLine
           />
           <PickerMore
+            typeLine
             listHoldings={listHoldings}
             ownedReady={ownedReady}
             owned={owned}
@@ -529,9 +531,10 @@ function PickerStatus({
   loading,
   failed,
   message,
-}: Readonly<{ loading: boolean; failed: boolean; message?: string }>) {
+  typeLine,
+}: Readonly<{ loading: boolean; failed: boolean; message?: string; typeLine: boolean }>) {
   return loading ? (
-    <CoinRowsLoading label="Loading more coins" />
+    <CoinRowsLoading label="Loading more coins" typeLine={typeLine} />
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
@@ -595,7 +598,7 @@ function PickerCoin({
       </span>
       <span className={styles.v}>
         {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
-          <b className="num">{figures.value}</b>
+          {figures.value === null ? null : <b className="num">{figures.value}</b>}
           {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
         </>}
       </span>
@@ -734,6 +737,7 @@ function usePickerHoldings(
 }
 
 function PickerMore({
+  typeLine,
   listHoldings,
   ownedReady,
   owned,
@@ -747,6 +751,8 @@ function PickerMore({
   remote,
   setCursor,
 }: Readonly<{
+  /** The loaded rows can show a coin type line: the loading rows hold it. */
+  typeLine: boolean;
   listHoldings?: HoldingsLoader;
   ownedReady: boolean;
   owned: ReturnType<typeof usePickerHoldings>;
@@ -766,7 +772,7 @@ function PickerMore({
   return (
     <>
       {listHoldings && !ownedReady ? (
-        <CoinRowsLoading label="Loading your coins" />
+        <CoinRowsLoading label="Loading your coins" typeLine={typeLine} />
       ) : null}
       {ownedReady && owned?.error ? (
         <p className={styles.tpEmpty} role="alert">{owned.error}</p>

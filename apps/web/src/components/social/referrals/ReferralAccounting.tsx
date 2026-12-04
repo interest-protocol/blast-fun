@@ -6,7 +6,8 @@ import type {
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { shortCoinType, shortTicker } from "../coins/coin-display.ts";
+import { shortCoinType } from "@blast/core/web/format.ts";
+import { shortTicker } from "../coins/coin-display.ts";
 import styles from "./ReferralAccounting.module.css";
 
 function Amount({

@@ -162,11 +162,11 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   if (own) {
     const figures = pickerFigures(own, input.hidden);
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
-    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value}`, current };
+    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}`, current };
   }
-  const top = market?.marketCap ?? market?.price ?? (coin.price === null ? NO_VALUE : priceText(coin.price));
+  const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
-  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: `${coin.name}, ${coin.symbol}, ${what} ${top}`, current };
+  return { coin: swapCoin, top, sub: market?.change?.text ?? "", dir: market?.change?.dir ?? "flat", label: top === null ? `${coin.name}, ${coin.symbol}` : `${coin.name}, ${coin.symbol}, ${what} ${top}`, current };
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
@@ -202,10 +202,10 @@ export function quickPicks(pay: WalletCoinView, markets: readonly SwapMarket[], 
   return [SUI_COIN, USDC_COIN, ...trendingOf(markets, held).slice(0, 3).map(marketCoin)].filter((coin) => coin.coinType !== pay.coinType).slice(0, 5);
 }
 
-/** A V1 panel's dollars (`≈ $32.00`) as the board writes them (`$32.00`); nothing typed is `$0.00`. */
-export function usdFigure(text: string | null, amountTyped: boolean): string {
+/** A V1 panel's dollars (`≈ $32.00`) as the board writes them (`$32.00`); nothing typed is `$0.00`; no price is nothing. */
+export function usdFigure(text: string | null, amountTyped: boolean): string | null {
   if (!amountTyped) return "$0.00";
-  if (text === null) return NO_VALUE;
+  if (text === null || text === NO_VALUE) return null;
   return text.replace(/^≈\s*/, "");
 }
 
@@ -239,6 +239,8 @@ export type SwapControls = ControlsState & Readonly<{
   locked: boolean;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
+  /** The pay balance is still being read (a failed or missing read is not pending). */
+  inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
   press: () => void;
@@ -278,8 +280,8 @@ function readyAction(pair: SwapPair, controls: ControlsState, reason: string | n
   return idle(swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[swapKind(pair)][0]), !controls.cta.enabled);
 }
 
-/** The pay balance as the board shows it: hidden, unknown, or the amount. */
-export function payBalance(coin: WalletCoinView, known: boolean, hidden: boolean): string {
+/** The pay balance as the board shows it: hidden, the amount, or nothing while it is not read (never a dash). */
+export function payBalance(coin: WalletCoinView, known: boolean, hidden: boolean): string | null {
   if (hidden) return HIDDEN_AMOUNT;
-  return known ? coinQuantity(atomsValue(coin.atoms, coin.decimals) ?? 0) : NO_VALUE;
+  return known ? coinQuantity(atomsValue(coin.atoms, coin.decimals) ?? 0) : null;
 }

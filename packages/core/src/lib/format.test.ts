@@ -105,6 +105,10 @@ test("a coin type is shortened yet two coins in one package never read the same"
   assert.equal(new Set(types.map(shortCoinType)).size, types.length, "within a package every type reads differently");
   // A bare address is just the address.
   assert.equal(shortCoinType(pkg), "0x1a2b…9f0e");
+  // A module ID is not a wallet: its module stays.
+  assert.equal(shortCoinType(`${pkg}::alpha`), "0x1a2b…9f0e::alpha");
+  // A generic's inner address is shortened too, so the line stays short.
+  assert.equal(shortCoinType(`${pkg}::reserve::MarketCoin<${pkg}::coin::COIN>`), "0x1a2b…9f0e::reserve::MarketCoin<0x1a2b…9f0e::coin::COIN>");
 });
 
 test("UI-20: unit prices, UTC moments and field figures build the prototype's strings", () => {

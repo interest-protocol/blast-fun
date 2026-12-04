@@ -117,7 +117,7 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   // The ecosystem market link follows the detail (#765).
   assert.match(
     text(html),
-    /^Swap Pay Balance 412\.38 SUI SUI — 25% 50% 75% Max Receive Balance 860 USDC — USDC Enter an amount\. Swap$/,
+    /^Swap Pay Balance 412\.38 SUI SUI 25% 50% 75% Max Receive Balance 860 USDC — USDC Enter an amount\. Swap$/,
   );
   // The Buy/Sell segmented control and the old labels are gone.
   assert.doesNotMatch(html, /role="tablist"|You pay|Buy or sell|Trading opens soon/);

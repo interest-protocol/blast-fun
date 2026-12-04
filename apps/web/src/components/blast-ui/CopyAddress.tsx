@@ -7,7 +7,7 @@ import { shortCoinType } from "@blast/core/web/format.ts";
 import { CopyButton } from "./CopyButton";
 import styles from "./CopyAddress.module.css";
 
-/** A coin type that has to wrap breaks before a `::` first, so the address stays whole. */
+/** A coin type that has to wrap prefers to break before a `::`, so the address usually stays on one line. */
 function breakable(preview: string): ReactNode {
   const [head = preview, ...rest] = preview.split("::");
   let path = head;
