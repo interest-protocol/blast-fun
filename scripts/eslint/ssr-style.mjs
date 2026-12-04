@@ -15,6 +15,8 @@ const isUndefined = (node) => node?.type === 'Identifier' && node.name === 'unde
  * it creates in the browser goes through the CSSOM, which the policy allows. So an element that can be in the server's
  * HTML must not carry a `style` prop: its value is dropped and hydration never writes it again.
  *
+ * A server-rendered style attribute is not slow or ugly, it silently does nothing. A client-set one (the CSSOM) works.
+ *
  * A `style` prop on any element, a component included (it may forward the style to a node in the server's HTML), passes when it is `hydrated ? value : undefined`, where `hydrated` comes from
  * `useHydrated()` in the same file. Anything else (a node that only exists after an interaction, a list that renders
  * only once hydrated) needs a reason in `ssr-style-legacy.json`, counted per file and per kind (`style`, `dyn`, `write`), so
@@ -27,9 +29,9 @@ export const ssrStyle = {
   meta: {
     type: 'problem', schema: [],
     messages: {
-      style: 'A style prop on an element the server renders is dropped by the CSP when the element is server-rendered. Use `style={hydrated ? value : undefined}` with `useHydrated()`, or a data attribute and a CSS rule per value.',
-      dyn: 'A `{...dyn(…)}` spread only works under a mounted `<CspStyles />`. Prefer a data attribute, or `useHydrated()`.',
-      write: 'A style written as an attribute or as `cssText` is dropped by the CSP. Write properties one at a time through the CSSOM (`style.setProperty`).',
+      style: 'A style attribute in the server\'s HTML is not slow or ugly, the CSP silently drops it: `getAttribute("style")` still returns it, `style.length` is 0, and the value does nothing. A style React sets after mount (the CSSOM) works. Use `style={hydrated ? value : undefined}` with `useHydrated()`, or a data attribute and one CSS rule per value. Do not add a ledger entry to silence this.',
+      dyn: 'A `{...dyn(…)}` spread is written into the server\'s HTML as a style attribute, which the CSP silently drops; it works only where a mounted `<CspStyles />` copies it through the CSSOM afterwards. Use a data attribute and one CSS rule per value, or `useHydrated()`. Do not add a ledger entry to silence this.',
+      write: 'A style written as an attribute (`setAttribute("style", …)`) or as `cssText` is parsed as a style attribute, which the CSP silently drops. Set properties one at a time through the CSSOM (`style.setProperty`), which works.',
     },
   },
   create(context) {

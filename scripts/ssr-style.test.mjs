@@ -50,6 +50,11 @@ test('writing a style as an attribute or as cssText is flagged', () => {
   assert.deepEqual(lint('node.style.cssText = "width: 4px";', 'apps/web/src/components/presale-pages/csp-style.tsx'), []);
 });
 
+test('every message says what goes wrong: the CSP silently drops a server-rendered style attribute', () => {
+  for (const [id, text] of Object.entries(ssrStyle.meta.messages)) assert.match(text, /silently drops/, id);
+  assert.match(ssrStyle.meta.messages.style, /after mount/, 'and that a client-set style works');
+});
+
 test('plain TypeScript has no ledger', () => {
   const file = 'apps/web/src/components/social/post/PostCard.ts';
   assert.deepEqual(lint('node.style.cssText = "width: 4px";', file), ['write']);
