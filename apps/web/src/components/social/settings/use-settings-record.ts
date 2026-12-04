@@ -8,6 +8,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 import { settingsQuery } from "../queries";
+import { noteSettingsKept } from "./account-prefs";
 import { adoptAccountSettings, settingsMarks } from "./use-account-settings-sync";
 
 export type SettingsRecord =
@@ -52,6 +53,10 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
       // The save's answer is the account's settings now: the shared read takes it as is.
       client.setQueriesData({ queryKey: queryKeys.me.settings(accountId ?? undefined) }, settings);
       setDevicePref("explorer", settings.explorer);
+      // A save's answer says what the server keeps as plainly as a read does, so a tab
+      // that was loaded before the shell preferences shipped starts saving them again
+      // without waiting for its next load (0175).
+      noteSettingsKept(settings);
     },
     [accountId, client],
   );

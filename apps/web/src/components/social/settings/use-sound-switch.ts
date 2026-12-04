@@ -10,7 +10,8 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useSocialViewer } from "../SignInGate";
-import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
+import type { TokenSource } from "#web/components/social/social-api.ts";
+import { noteSettingsKept } from "./account-prefs";
 import { saveSettings } from "./settings-client";
 
 /**
@@ -37,8 +38,11 @@ let saves: Promise<unknown> = Promise.resolve();
  */
 export function saveAccountSound(getAccessToken: TokenSource, on: boolean, fetch?: typeof globalThis.fetch): Promise<string | null> {
   const saved = saves.then(async () => {
-    const result: ApiResult<unknown> = await saveSettings(fetch ? { getAccessToken, fetch } : { getAccessToken }, { sound: on });
+    const result = await saveSettings(fetch ? { getAccessToken, fetch } : { getAccessToken }, { sound: on });
     if (result.status !== "ok") return soundSaveFailureMessage(on, result);
+    // This save is never held back, so its answer is the one that tells a tab loaded
+    // before the shell preferences shipped that the server keeps them now (0175).
+    noteSettingsKept(result.body);
     markSoundSaved(on);
     return null;
   });

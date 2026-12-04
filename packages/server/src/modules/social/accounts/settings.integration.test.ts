@@ -533,7 +533,7 @@ test("0175: the account holds only what its reader chose, field by field, and ke
     assert.deepEqual(pinned.shell, { ...dark.shell, recap_pinned: true });
     // A preference chosen as false is a choice, not an absence.
     const unfolded = await settingsBody(await route.PUT(put(did, { shell: { rail_mini: false } }), testClient()));
-    assert.equal(unfolded.shell.rail_mini, false);
+    assert.equal(unfolded.shell?.rail_mini, false);
     // An empty shell changes nothing.
     assert.deepEqual((await settingsBody(await route.PUT(put(did, { shell: {} }), testClient()))).shell, unfolded.shell);
     // Another account has chosen nothing.

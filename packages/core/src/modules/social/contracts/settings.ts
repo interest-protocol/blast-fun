@@ -171,6 +171,19 @@ export const DEFAULT_TRADE_PRESETS: TradePresets = Object.freeze(
   tradePresetsSchema.parse({ buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] }),
 );
 
+/**
+ * The same two shapes as the answer reads them. A `GET` is read by a bundle
+ * that may be older than the server, so a field the server adds inside one of
+ * these must not break the tab that is open when it ships: the answer's copies
+ * ignore an unknown key and leave it out of the value, while every field rule
+ * still holds (Jose, 2026-12-04: "schemas should not throw with unknown fields
+ * only wrong fields to allow additive features to be shipped fast"). The
+ * request's copies above stay closed, because a `PUT` naming a field this
+ * server does not keep is the caller's mistake and is told so.
+ */
+const shellChoicesResponseSchema = shellChoicesSchema.strip();
+const tradePresetsResponseSchema = tradePresetsSchema.strip();
+
 export const SOCIAL_SETTINGS_ROUTE = "PUT /api/social/me/settings";
 export const SOCIAL_SETTINGS_READ_ROUTE = "GET /api/social/me/settings";
 export const SOCIAL_SETTINGS_PATH = "/api/social/me/settings";
@@ -215,12 +228,23 @@ export const socialSettingsResponseSchema = z.strictObject({
   explorer: socialExplorerSchema,
   sound: z.xor([z.null(), z.boolean()]),
   blast_mode_confirm_actions: z.boolean(),
-  shell: shellChoicesSchema,
-  trade_presets: z.xor([z.null(), tradePresetsSchema]),
+  /**
+   * Absent from a server that does not keep the shell preferences yet (before
+   * 0175): the device then keeps its own, exactly as it does for a field the
+   * account has never chosen. Present with nothing chosen is `{}`.
+   */
+  shell: shellChoicesResponseSchema.optional(),
+  /**
+   * Absent from a server that does not keep the amounts yet (before 0175),
+   * which is not `null`: `null` is an account that has not set them, and this
+   * device may hand its own up, while absent means there is nowhere to hand
+   * them to.
+   */
+  trade_presets: z.xor([z.null(), tradePresetsResponseSchema]).optional(),
   notifications: notificationPreferencesSchema,
 }).meta({
   title: "Social settings of the caller",
-  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout the account has chosen (a field it has never chosen is absent, and the device keeps its own), the trade preset amounts (null until the account sets them), the eight notification switches).",
+  description: "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout the account has chosen (a field it has never chosen is absent, and the device keeps its own), the trade preset amounts (null until the account sets them), the eight notification switches). shell and trade_presets are themselves absent from a server that does not keep them yet, and those two objects read an answer carrying a field this reader has never heard of; every other object here, notifications among them, still refuses one.",
 });
 
 export type SocialSettingsResponse = Readonly<z.infer<typeof socialSettingsResponseSchema>>;
