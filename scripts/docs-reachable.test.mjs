@@ -33,13 +33,14 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // and no Markdown parser is installed to hand the question to.
 //
 // Reads a link where CommonMark has none, which raises a false alarm and never hides one:
-// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, inside an
-// HTML comment, and inside a fence that is itself inside a blockquote or indented under a
-// list item — the fence line carries its container's prefix, so this walker does not see
-// it as a fence.
+// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, and inside a
+// fence that is itself inside a blockquote or indented under a list item — the fence line
+// carries its container's prefix, so this walker does not see it as a fence.
 //
 // Misses a link CommonMark has, which is the direction that can hide a broken link or
-// make a reachable document look like an orphan: an escaped bracket in link text
+// make a reachable document look like an orphan: a fence line inside an HTML comment,
+// which opens a block that nothing closes and drops every link after it
+// (`<!--\n```\n-->\n\n[b](docs/real.md)\n` reads as none); an escaped bracket in link text
 // (`[a \] b](x.md)`), an escaped parenthesis in a destination, three levels of balanced
 // parentheses, a `>` inside an unbracketed destination, a shortcut reference followed by a
 // colon in prose, and a definition that interrupts a paragraph — which CommonMark says is

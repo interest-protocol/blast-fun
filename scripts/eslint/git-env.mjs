@@ -19,7 +19,23 @@ export function gitEnv() {
   return env;
 }
 
+/**
+ * Throws unless a working directory was named.
+ *
+ * Stripping the environment is only half of it: the scan that asked for the tracked files
+ * with no `cwd` at all passed from `apps/web` having listed 35 files instead of 4,757, and
+ * a shorter list is exactly how one of these checks passes by reading the wrong tree. So
+ * `cwd` is required rather than defaulted — a default would make the quiet answer the easy
+ * one again.
+ */
+export function requireCwd(cwd) {
+  if (cwd) return cwd;
+  throw new Error('git needs a cwd: without one it reads whichever repository the process'
+    + ' happens to be sitting in, and answers about that one instead.');
+}
+
 /** `git`, reading the checkout at `cwd` whatever the environment says. */
 export function git(args, options = {}) {
+  requireCwd(options.cwd);
   return execFileSync('git', args, { encoding: 'utf8', ...options, env: gitEnv() });
 }

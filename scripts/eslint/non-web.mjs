@@ -144,6 +144,34 @@ export const fixedSleepSyntax = [
   { selector: "ImportExpression[source.value=/^(node:)?timers\\/promises$/]", message: sleepMessage },
   { selector: "ImportDeclaration[source.value=/^(node:)?timers\\/promises$/]", message: sleepMessage },
 ];
+// Git takes its repository from the environment before it takes it from `cwd`, so every
+// scan under `scripts/` asks Git through `eslint/git-env.mjs`, which strips those variables
+// and requires a `cwd`. A scan pointed at another checkout does not fail: it returns a
+// shorter list, which is how a check passes by reading the wrong tree.
+//
+// Asked of the parser rather than of the text, because the text version of this rule was
+// written first and a review walked six everyday shapes past it: `execSync('git ls-files')`,
+// a backtick `` `git` ``, `spawn('sh', ['-c', 'git ls-files'])`, a `const GIT = 'git'`, a
+// comment between the paren and the argument, and `/usr/bin/git`. Naming Git as a command
+// means writing its name as a string, so the string is what this matches, wherever it sits.
+// Prose that opens with "git " is matched too — the two tests below this rule had to be
+// retitled — and that is the trade: the alternative is deciding from the syntax around a
+// string whether it is a command, which is the guessing this rule exists to replace.
+// Reword the prose.
+const gitMessage = "Ask Git through { git } from scripts/eslint/git-env.mjs, which strips GIT_DIR and its relatives and requires a cwd. A raw git reads whichever repository the environment points at, and a scan pointed elsewhere returns a shorter list instead of failing.";
+const GIT_COMMAND = String.raw`/^(?:\S*\/)?git(?:\s|$)/`;
+export const gitCommandSyntax = [
+  { selector: `Literal[value=${GIT_COMMAND}]`, message: gitMessage },
+  { selector: `TemplateElement[value.cooked=${GIT_COMMAND}]`, message: gitMessage },
+];
+const gitThroughHelper = {
+  files: ["scripts/**/*.{js,mjs,cjs,ts}"],
+  // The helper itself, and the one script that builds its environment from nothing rather
+  // than inheriting one: PATH, LC_ALL and the GIT_CONFIG pins, so GIT_DIR cannot reach it.
+  ignores: ["scripts/eslint/git-env.mjs", "scripts/export-public-snapshot.mjs"],
+  rules: { "no-restricted-syntax": ["error", ...gitCommandSyntax] },
+};
+
 // Flat config replaces a rule's options, so web tests repeat the web boundary's syntax entries.
 const fixedSleeps = {
   files: ["apps/web/**/*.test.tsx"],
@@ -257,6 +285,7 @@ export default defineConfig([
   ...boundaries,
   ...backendLayout,
   fixedSleeps,
+  gitThroughHelper,
   globalIgnores([
     "**/.next/**",
     "**/.vercel/**",

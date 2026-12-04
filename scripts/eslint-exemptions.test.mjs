@@ -230,6 +230,11 @@ test('every shape a review walked past an earlier version is caught', async () =
 // is rare, silent and nothing to do with what this test is about. A killed run also left
 // the file behind, which `eslint .` then reported or, depending on the head last written,
 // suppressed.
+//
+// This comment is all that holds that rule: a text scan for the write calls could not
+// fail (nothing in the tree matches it, so its list is always empty), and the rule a
+// parser could state — "the path came from `mkdtemp`" — is not a question about syntax.
+// Every other test here already writes under `mkdtemp`, and this one writes nothing.
 test('the guard agrees with ESLint about every disable ESLint honours', async () => {
   const path = absolute('apps/web/src/components/zz-agreement-probe.tsx');
   const eslint = new ESLint({ cwd: ROOT });
@@ -382,13 +387,24 @@ test('a mis-based linter is a loud failure, not a file read as another file', as
     { blanket: true, named: [''] });
   // Outside it `verify` declines the file and returns before clearing the last source
   // code, so `getSourceCode()` hands back the file above — the directives of one document
-  // answered about another. The second text differs from the first on purpose: when the
-  // stale text is identical the stale answer is identical too, so there is nothing to
-  // catch and nothing to report.
+  // answered about another.
   const named = `// ${DISABLE}-next-line no-console\nexport const c = 3;\n`;
   await assert.rejects(
     () => ruleControls(absolute('packages/core/src/lib/zz-probe.ts'), named, { linter: engine }),
     /did not read .*packages\/core\/src\/lib\/zz-probe\.ts/);
+
+  // And the case that says why this is asked by identity rather than by text: the SAME
+  // text, where the stale answer is still the wrong answer. Read as `.tsx` the cast above
+  // is an element and holds no directive; declined as `.ts` it would have come back with
+  // that answer, while the truth for a `.ts` file is a blanket disable.
+  const cast = `type T = unknown;\ndeclare const b: T;\nexport const a = <T> /* ${DISABLE} */ b </T>/g;\n`;
+  assert.deepEqual(
+    await ruleControls(absolute('apps/web/src/components/zz-probe.tsx'), cast, { linter: engine }),
+    { blanket: false, named: [] }, 'as TSX the comment is element text');
+  await assert.rejects(
+    () => ruleControls(absolute('packages/core/src/lib/zz-probe.ts'), cast, { linter: engine }),
+    /did not read .*packages\/core\/src\/lib\/zz-probe\.ts/,
+    'the same text from another file is still another file');
 });
 
 test('a file linted through a processor is refused, not read raw', async () => {

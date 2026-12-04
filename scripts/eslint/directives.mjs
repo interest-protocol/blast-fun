@@ -105,6 +105,8 @@ export async function ruleControls(file, source, seam = {}) {
     throw new Error(`${file} is linted through a processor, so reading its raw text says`
       + ' nothing about what ESLint honours in it.');
   }
+  // Taken before the run, because the question below is whether THIS call parsed anything.
+  const previous = engine.getSourceCode();
   const messages = engine.verify(source, [{
     files: FILES,
     languageOptions: config.languageOptions,
@@ -123,11 +125,13 @@ export async function ruleControls(file, source, seam = {}) {
   // directory" test is what holds them together. This is here so that if they ever come
   // apart again the failure is loud instead of a file reading as another file.
   //
-  // Where the stale text is identical to this file's, so is the stale answer, so there is
-  // nothing to catch — and a byte-order mark is stripped from `SourceCode.text`, so it is
-  // stripped here too rather than reported as a file ESLint could not read.
+  // Asked by identity and not by text. Comparing the text looked equivalent and was not:
+  // two files can hold the same text and still be different questions — the same line is a
+  // cast in a `.ts` file and an element in a `.tsx` one — so a stale read of one would have
+  // answered about the other, and a byte-order mark, which `SourceCode.text` has stripped,
+  // read as a file ESLint could not read at all. A parse makes a new object every time.
   const code = engine.getSourceCode();
-  if (code?.text !== source.replace(/^\uFEFF/, '')) {
+  if (!code || code === previous) {
     const why = messages.map((message) => message.message).join('; ') || 'it read another file';
     throw new Error(`ESLint did not read ${file}: ${why}`);
   }

@@ -9,7 +9,7 @@
 // read the same way. The comparison is pure and unit-tested; only the base ref is I/O.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from './git-env.mjs';
+import { git, requireCwd } from './git-env.mjs';
 
 /** A count of n, as n separate allowances, so a comparison of sets reads it correctly. */
 const allowances = (name, count) =>
@@ -202,6 +202,9 @@ export function baseRef(cwd) {
  * `-M` is what finds the moves; without it a rename reads as a delete and an add.
  */
 export function renames(cwd, base) {
+  // Ahead of the try: these swallow a missing ref on purpose, and a missing `cwd`
+  // would be swallowed with it, leaving a silent fallback instead of an answer.
+  requireCwd(cwd);
   let status = '';
   try {
     status = git(['diff', '-M', '--name-status', base, '--'],
@@ -222,6 +225,9 @@ export function renames(cwd, base) {
 
 /** The ledger as it stands on `base`, or null when that ref does not carry one. */
 export function ledgerAt(cwd, base, path) {
+  // Ahead of the try: these swallow a missing ref on purpose, and a missing `cwd`
+  // would be swallowed with it, leaving a silent fallback instead of an answer.
+  requireCwd(cwd);
   try {
     return JSON.parse(git(['show', `${base}:${path}`],
       { cwd, stdio: ['ignore', 'pipe', 'ignore'] }));
