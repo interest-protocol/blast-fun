@@ -33,3 +33,6 @@
   animation: spin .7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* The spinner is the only sign that work is happening, so a reader who asked for less motion gets
+   it slower rather than not at all: the 1.4s the profile's spinner takes. */
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 1.4s; } }

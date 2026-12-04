@@ -60,16 +60,28 @@ function subject(selector: string): string {
 type Candidate = Readonly<{ key: string; selector: string; index: number; important: boolean }>;
 
 /**
- * Loops that still run under reduced motion, on pages this Home audit does not touch.
+ * The Create launch scene, which this reader cannot see is already stopped.
  *
- * They are listed rather than ignored so the count can only fall: a new one fails this test, and
- * removing one from the list is how the fix is recorded. The Create page's launch sequence is the
- * bulk of it, and it is a design question rather than a missing line — what a celebration looks
- * like for a reader who asked for stillness — so it is not something to settle inside a Home
- * change. The spinner and the skeleton are each one line, in their own page's stylesheet.
+ * `create.module.css` answers the whole scene in one rule: `.cr-launch * { animation: none
+ * !important }`. An `!important` declaration beats every normal one whatever its selector weighs,
+ * so the only question left is whether each of these elements sits inside `.cr-launch`, and each
+ * one does: `CreatePublishProgress.tsx` renders `CreateLaunchScene` as its child, and the scene is
+ * where the coins, the orbits, the sparks and the platform live. What this reader compares is
+ * subjects, and that stop's subject is `*`, which matches nothing by name — telling `*` apart
+ * from a class needs real elements, the same limit the note above describes.
+ *
+ * The rocket is the one outside `.cr-launch`, portalled elsewhere by `LaunchFlight.tsx`, and it is
+ * answered twice over: the same block sets `.cr-launch-flight { display: none }`, and an element
+ * with no box runs no animation at all, and the component returns null under reduced motion before
+ * either rule is reached.
+ *
+ * So this list reads "cannot be seen from a stylesheet", not "not done". It stays listed so the
+ * count can only fall: a new loop fails this test, and taking one off the list is how a fix is
+ * recorded. The three that were genuinely unanswered were fixed on 2026-12-04 — Create's `.spin`
+ * was dead CSS and went, Onboarding's spinner slows to 1.4s, and the Profile skeleton holds one
+ * shade.
  */
 const ELSEWHERE: readonly string[] = [
-  "social/create/create.module.css: :global([data-blast-ui]) .spin",
   "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-coin-volume",
   "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-orbit-one",
   "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-orbit-two",
@@ -79,8 +91,6 @@ const ELSEWHERE: readonly string[] = [
   'social/create/create.module.css: :global([data-blast-ui]) .cr-launch[data-stage="2"] .cr-launch-platform > span',
   'social/create/create.module.css: :global([data-blast-ui]) .cr-launch[data-stage="3"] .cr-launch-platform > span',
   'social/create/create.module.css: :global([data-blast-ui]) .cr-launch-rocket[data-flying="true"]::before',
-  "social/onboarding/Onboarding.module.css: .spin",
-  "social/profile/Profile.module.css: .skeleton",
 ];
 
 test("every looping animation is stopped or slowed under reduced motion, by a rule that wins the cascade", () => {
