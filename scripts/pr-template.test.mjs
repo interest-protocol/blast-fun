@@ -55,7 +55,11 @@ test('every template field still traces to a rule that asks for it', () => {
 test('the template does not narrow the rule it quotes', () => {
   // AGENTS.md asks for the rehearsal "Before opening a code PR", not only for a schema
   // change. A template that narrows a rule is worse than no template: it looks official.
-  const rehearsal = visible.slice(visible.indexOf('## Database migration rehearsal'));
+  // Read from the ORIGINAL template, not the comment-stripped copy. A template's HTML
+  // comments are the instructions whoever fills it in reads, so wording that narrows the
+  // rule narrows it just as much from inside a comment — and stripping them first meant
+  // this assertion could not see the only place the narrowing was likely to be written.
+  const rehearsal = template.slice(template.indexOf('## Database migration rehearsal'));
   assert.doesNotMatch(rehearsal, /for a schema change/i,
     'the template limits the rehearsal to schema changes; AGENTS.md asks for it every time');
 });

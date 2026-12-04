@@ -165,10 +165,22 @@ export function testOnlyTarget(target) {
       || /\.test(?:\.\w+)?$/.test(part));
 }
 
+// A string literal's escapes are part of its spelling, not its value: `"0xa\\u003a\\u003ajoey"`
+// is the same id as `"0xa::joey"` to everything that runs, and only the scanner saw a
+// difference. Decoding first means the census reads the VALUE, which is the thing the
+// house rule is about.
+const ESCAPE = /\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g;
+export const decodeEscapes = (source) =>
+  source.replace(ESCAPE, (whole, braced, four, two) => {
+    const code = Number.parseInt(braced ?? four ?? two, 16);
+    return Number.isNaN(code) || code > 0x10ffff ? whole : String.fromCodePoint(code);
+  });
+
 export function identityLiterals() {
   const counts = {};
   for (const file of literalFiles()) {
-    const found = readFileSync(join(ROOT, file), 'utf8').match(COIN_TYPE_LITERAL);
+    const source = decodeEscapes(readFileSync(join(ROOT, file), 'utf8'));
+    const found = source.match(COIN_TYPE_LITERAL);
     if (found) counts[file] = found.length;
   }
   return counts;
@@ -179,7 +191,7 @@ const OBJECT_ID = '0x[0-9a-fA-F]{20,}';
 // shape of an ASSET identity, as opposed to a package or config object id, which is why it
 // is narrower than OBJECT_ID — 19 files write one, where 153 write a bare long id.
 // The `0x` is optional because that is how a type name comes back from chain and from
-// several of our own APIs: `bcd73d\u2026::joey::JOEY` is the same special case written
+// several of our own APIs: `bcd73d…::joey::JOEY` is the same special case written
 // without it. The three colon-separated parts are what make this safe to loosen; the bare
 // id below keeps its `0x`, where dropping it would match any long hex run.
 const COIN_TYPE_ID = '(?:0x)?[0-9a-fA-F]{20,}';
@@ -244,8 +256,11 @@ const SYMBOL_FIELD = /\b(symbol|ticker)\b|\b(?:coin|asset|token|meme)\.name\b/;
 const SYMBOL_BRANCH = new RegExp(
   '(?:\\b(?:symbol|ticker)\\b|\\b(?:coin|asset|token|meme)\\.name\\b)[^\\n;=]{0,50}?'
   + '(?:[=!]==?\\s*|\\.(?:includes|has|startsWith|endsWith)\\s*\\(\\s*|\\bcase\\s+)'
-  + '["\'`]([A-Za-z][A-Za-z0-9_]{1,15})["\'`]'
-  + '|["\'`]([A-Za-z][A-Za-z0-9_]{1,15})["\'`]\\s*[=!]==?[^\\n;=]{0,50}?'
+  // A redundant bracket around the literal is still the same branch: `symbol === ("JOEY")`.
+  // The comparison scan above already allowed it; this one did not, and a formatter or a
+  // nested ternary puts one there without anyone deciding to.
+  + '\\(*\\s*["\'`]([A-Za-z][A-Za-z0-9_]{1,15})["\'`]'
+  + '|["\'`]([A-Za-z][A-Za-z0-9_]{1,15})["\'`]\\s*\\)*\\s*[=!]==?[^\\n;=]{0,50}?'
   + '(?:\\b(?:symbol|ticker)\\b|\\b(?:coin|asset|token|meme)\\.name\\b)',
   'g',
 );

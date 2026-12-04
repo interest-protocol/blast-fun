@@ -13,7 +13,11 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // Roots are the files something other than a link brings to an agent: the instruction
 // files, the top-level README, every SKILL.md (a skill is entered through the Skill tool)
 // and the pull request template, which GitHub and agents both reach by convention.
-const LINK = /\[[^\]]*\]\(\s*<?([^)>\s]+)/g;
+// A destination may hold balanced brackets (CommonMark 6.3) — `docs/plan(v2).md` — and
+// stopping at the first `)` read it as `docs/plan(v2`, so the real file was never checked
+// and a broken link went unseen. An angle-bracketed destination is taken whole, since
+// that is what the brackets are for.
+const LINK = /\[[^\]]*\]\(\s*(?:<([^>]*)>|((?:[^()\s>]|\([^()\s]*\))+))/g;
 // Reference-style links, whose target sits in a definition line of its own:
 //   [Guide][guide]
 //   [guide]: docs/new-guide.md
@@ -21,7 +25,11 @@ const LINK = /\[[^\]]*\]\(\s*<?([^)>\s]+)/g;
 // ledger entry it had not earned. The LABEL is captured as well as the target, because a
 // definition on its own renders nothing: `[unused]: docs/orphan.md` with no `[unused]`
 // anywhere would otherwise make an orphan look reachable and let it out of the ledger.
-const LINK_DEFINITION = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^>\s]+)>?/gm;
+// The destination may sit on the line after the label (CommonMark 4.7), and a definition
+// written that way matched nothing, so a document reached only through it looked
+// unreachable and wanted a ledger entry it had not earned.
+const LINK_DEFINITION =
+  /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?<?([^>\s]+)>?/gm;
 // A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
 // shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
 // label out: those are followed by `(` or `:`.
@@ -83,10 +91,19 @@ function documentLinks(file) {
   const targets = [];
   const text = read(file);
   const used = usedLabels(text);
-  const definitions = [...text.matchAll(LINK_DEFINITION)]
-    .filter(([, name]) => used.has(label(name)))
-    .map(([, , target]) => [null, target]);
-  for (const [, raw] of [...text.matchAll(LINK), ...definitions]) {
+  // Where a label is defined twice, the FIRST definition is the one that renders
+  // (CommonMark 4.7). Taking both counted a target the document does not actually reach,
+  // which could let an orphan out of the ledger.
+  const first = new Map();
+  for (const [, name, target] of text.matchAll(LINK_DEFINITION)) {
+    const key = label(name);
+    if (!first.has(key)) first.set(key, target);
+  }
+  const definitions = [...first]
+    .filter(([key]) => used.has(key))
+    .map(([, target]) => target);
+  const inline = [...text.matchAll(LINK)].map((match) => match[1] ?? match[2]);
+  for (const raw of [...inline, ...definitions]) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;

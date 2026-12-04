@@ -25,6 +25,7 @@ import { join, dirname } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { comments, directives, mentions } from './eslint/directives.mjs';
 import { PLUGIN_SOURCES } from './eslint/non-web.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,66 +66,9 @@ async function inOurScope() {
 
 // Built at run time, so this file does not match its own search — the same reason the
 // scanner builds its fixtures rather than exempting the file that holds them.
+// Built at run time, so this file does not match its own search — the same reason the
+// scanner builds its fixtures rather than exempting the file that holds them.
 const DISABLE = `eslint-${'disable'}`;
-const KIND = `${DISABLE}(?:-next-line|-line)?|eslint`;
-// A `//` directive ends at a line terminator; a `/*` one at `*/`, and may span lines.
-// JavaScript ends a line on CR, U+2028 and U+2029 as well as LF, and a guard that only
-// knows `\n` reads the next line as part of this directive.
-const EOL = '\\n\\r\\u2028\\u2029';
-const LINE = new RegExp(`//\\s*(${KIND})(?![\\w-])([^${EOL}]*)`, 'g');
-const BLOCK = new RegExp(`/\\*\\s*(${KIND})(?![\\w-])([\\s\\S]*?)\\*/`, 'g');
-
-// ESLint ends a directive's rule list at whitespace, two or more dashes, whitespace.
-// Cutting at any `--` instead hides a rule behind an option string that contains one.
-const REASON = /\s--+\s/;
-
-/**
- * The rules a directive body names, for deciding whether it names ANY.
- *
- * Quotes are stripped because ESLint strips them, and `rule: "off"` keeps only the rule,
- * because that is a config comment's shape. This is used only to tell a bare disable from
- * a targeted one — never to recognise one of our own rules, which is what `mentions`
- * below is for and why it does not read names at all.
- */
-export function ruleNames(body) {
-  return body.split(REASON)[0]
-    .split(',')
-    .map((part) => part.trim()
-      .replace(/^[{[]/, '')
-      .replace(/\s*:[\s\S]*$/, '')
-      .replace(/^['"`]|['"`]$/g, '')
-      .trim())
-    .filter(Boolean);
-}
-
-/**
- * Whether a directive body refers to one of our rules, asked WITHOUT parsing names.
- *
- * Parsing them is how this guard was walked past: `ruleNames` kept the quotes, so the
- * spelling ESLint's own documentation uses for a plugin rule in a config comment —
- * `/* eslint "example/rule": "off" *\/` — silenced our rule while the guard stayed quiet.
- * Single quotes, a JSON object body, and a quoted name on a later line went the same way.
- *
- * The lesson generalises past quoting: a guard that re-reads someone else's grammar has
- * to agree with it everywhere, and it only has to disagree once. So this asks the one
- * question that needs no grammar — does our plugin's prefix appear in this directive at
- * all — over the WHOLE body, reason included. A reason that names our rule is then
- * reported too, which is the right way for this to be wrong.
- */
-export function mentions(body, plugin) {
-  return new RegExp(`(?:^|[^\\w-])${plugin}/`).test(body);
-}
-
-/** Every rule-silencing directive in a file, as { kind, body, rules }. */
-export function directives(source) {
-  const found = [];
-  for (const pattern of [LINE, BLOCK]) {
-    for (const [, kind, body] of source.matchAll(pattern)) {
-      found.push({ kind, body: body ?? '', rules: ruleNames(body ?? '') });
-    }
-  }
-  return found;
-}
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 
@@ -213,13 +157,36 @@ test('every shape a review walked past the first version is caught', () => {
   assert.ok(!bare(`/* eslint-enable */`));
 });
 
-// This guard reads source as text, so a string that looks like a directive is read as
-// one. It fails CLOSED — a false report, never a missed one — and the tree has no such
-// string. Pinned so the behaviour is a known cost rather than a surprise, and so that
-// anyone who makes it worse sees this test rather than a confusing lint failure.
-test('a string that looks like a directive is reported, not ignored', () => {
+// Both reviewers found the same hole here, and it failed OPEN: a string containing
+// `/* eslint x` opened a comment that was not a comment, and the match ran to the next
+// `*/`, swallowing a REAL directive below it. Comments are scanned now rather than
+// matched, so a `/*` inside quotes is not a comment and the real one is still found.
+test('a directive is read from comments, not from text that looks like one', () => {
   const plugin = Object.keys(PLUGIN_SOURCES)[0];
-  const asString = `const note = "/* ${DISABLE} ${plugin}/ui-language */";`;
-  assert.ok(directives(asString).some(({ body }) => mentions(body, plugin)),
-    'a directive inside a string should still be reported; this guard fails closed');
+  const bare = (source) =>
+    directives(source).some(({ kind, rules }) => kind.startsWith(DISABLE) && rules.length === 0);
+
+  // The hole: the real directive must survive a string that opens a comment above it.
+  assert.ok(bare(`const note = "/* ${DISABLE} x";\n/* ${DISABLE} */\nconst y = 1;`),
+    'a string above a real blanket disable must not swallow it');
+  assert.ok(bare(`const t = \`a \${x["/*"]} b\`;\n/* ${DISABLE} */`));
+  assert.ok(bare(`const q = a / b; /* ${DISABLE} */`));
+  assert.ok(directives(`const r = /\\/\\*/; // ${DISABLE}-next-line ${plugin}/ui-language`)
+    .some(({ body }) => mentions(body, plugin)), 'a regex literal is not a comment');
+
+  // The mirror image: a directive quoted inside a string is not a directive.
+  assert.deepEqual(comments(`const s = "/* ${DISABLE} */";`), []);
+  assert.ok(!bare(`const s = "/* ${DISABLE} */";`));
+  assert.ok(!bare(`const s = '// ${DISABLE}-next-line';`));
+
+  // And an unterminated block comment still yields its directive rather than nothing.
+  assert.ok(bare(`/* ${DISABLE}`));
+
+  // A template hole is ordinary code, so a comment inside one is a real comment to
+  // ESLint. Jumping over the hole lost it, which fails open; the hole is walked.
+  assert.ok(bare('const t = `a ${/* ' + DISABLE + ' */ y} b`;'));
+  assert.ok(bare('const t = `a ${`b ${/* ' + DISABLE + ' */ z}`} c`;'));
+  assert.ok(bare('const t = `a ${// ' + DISABLE + '-next-line\ny} b`;'));
+  // ...while a string inside a hole is still a string.
+  assert.ok(!bare('const t = `a ${x["/* ' + DISABLE + ' */"]} b`;'));
 });

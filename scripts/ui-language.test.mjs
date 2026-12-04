@@ -157,7 +157,7 @@ test('a bare literal is judged on its own text, which is all a string ever is', 
   ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
 });
 
-// A string is rarely the prop's direct child. `label={busy ? 'Indexing\u2026' : 'Live'}` is
+// A string is rarely the prop's direct child. `label={busy ? 'Indexing…' : 'Live'}` is
 // the commonest way a status label is written in this tree, and testing only the direct
 // parent dropped every one of these to the word count, where a short label passes.
 test('copy keeps its position through whatever expression wraps it', () => {
@@ -227,6 +227,38 @@ test('one URL or one bracket does not switch off the sentence around it', () => 
     'const c = { style: "calc(100% - cursor)" };',
     'const c = { style: "1px solid var(--cursor)" };',
   ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+
+  // A real CSS declaration stays quiet, and the gate is which plumbing word is in it,
+  // not how short it is. `cursor` is the only word of ours that is also CSS.
+  for (const code of [
+    'const c = { style: "cursor: pointer" };',
+    'const c = { style: "transition: cursor 0s" };',
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+
+  // And a declaration-shaped string holding any OTHER word of ours is reported, which is
+  // the whole point of replacing the word count: `note: indexing delayed` is three words,
+  // so the old gate excused it.
+  for (const code of [
+    'const m = "note: indexing delayed";',
+    'const m = "fee: checkpoint soon";',
+    // A named grid line is the accepted cost. `grid-column: checkpoint` is valid CSS if a
+    // line is called `checkpoint`, and this reports it. That direction is the one to be
+    // wrong in: a grid line named after our plumbing is itself worth renaming, and the
+    // fix is free. The alternative was a list of CSS property names to keep current.
+    'const css = "grid-column: checkpoint";',
+  ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
+
+  // Neither operand carries the word; the value does.
+  for (const code of [
+    'const x = <Badge label={"check" + "point"} />;',
+    'const m = "check" + "po" + "int is behind now";',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+  for (const code of [
+    'const m = "check" + n + "point";',
+    'const m = "hello " + "world";',
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+  // One report for the chain, not one per operand that mentions it.
+  assert.equal(lint('const m = "the indexer" + " is behind";', 'apps/web/src/lib/copy.ts').length, 1);
 });
 
 // Between tags is a copy position for the same reason JSXText is: it renders. Leaving it
@@ -282,7 +314,6 @@ test('code is not copy, and the parser is why that needs no rules', () => {
   for (const code of [
     'const url = "https://blast-infra.invalid/v1/checkpoints";',
     'const path = "trades?cursor=abc&limit=20";',
-    'const css = "grid-column: checkpoint";',
     'const key = `m:${frame.cursor}`;',
   ]) assert.deepEqual(said(code, 'apps/web/src/lib/model.ts'), [], `false positive: ${code}`);
 

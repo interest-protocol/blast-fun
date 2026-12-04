@@ -69,14 +69,14 @@ const attributeName = (node) =>
     : null;
 
 // A string's position settles whether anyone reads it, but the string is often not the
-// prop's direct child: `label={busy ? 'Indexing\u2026' : 'Live'}` puts a conditional in
+// prop's direct child: `label={busy ? 'Indexing…' : 'Live'}` puts a conditional in
 // between, and that is the commonest way a status label is written. These node types hand
 // a string on to the reader unchanged, so the walk climbs them before asking where it
 // landed. Testing the direct parent alone dropped every wrapped label to the word count.
 const PASSES_THROUGH = new Set([
   'ConditionalExpression', 'LogicalExpression', 'TemplateLiteral',
   'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression',
-  // `function Badge({ label = 'Indexing…' })` \u2014 a default renders like any other value,
+  // `function Badge({ label = 'Indexing…' })` — a default renders like any other value,
   // and climbing it lands on the pattern's own property.
   'AssignmentPattern',
 ]);
@@ -96,7 +96,7 @@ function copyPosition(node) {
   const attribute = attributeName(holder);
   if (attribute) return COPY_KEY.has(attribute) ? 'jsx' : null;
   // `<p>{busy ? 'Indexing…' : 'Live'}</p>` renders between the tags, exactly as JSXText
-  // does, so it is copy by position for the same reason \u2014 no key needed. Leaving this
+  // does, so it is copy by position for the same reason — no key needed. Leaving this
   // out was the same shallowness as testing only a prop's direct child: the commonest
   // status label simply moved one node over and passed.
   if (holder?.type === 'JSXElement' || holder?.type === 'JSXFragment') return 'jsx';
@@ -125,17 +125,27 @@ export const plainText = (text) => text.replace(/\s+/g, ' ').trim();
 //
 // What is left are two shapes that really do appear inside a multi-word string and are
 // never trader copy. Both are matched by an unambiguous token, not by a fragment that
-// ordinary prose also contains \u2014 `100% indexed` must stay copy.
+// ordinary prose also contains — `100% indexed` must stay copy.
 // A package specifier was in this list too, until the same reachability question was
 // asked of it: it has no whitespace, so it can never get past the word count either. One
 // pattern that cannot fire is a comment pretending to be a check.
 const NOT_COPY = [
   /\bvar\(--/, /\bcalc\(/,            // a CSS value naming a custom property
 ];
-// A CSS declaration (`grid-column: span 2`) has whitespace by nature, so it is asked of
-// every string, gated on length because copy opens the same way \u2014 `note: indexing is
-// behind the chain` \u2014 and a declaration is short.
-const cssDeclaration = (text) => /^[a-z-]+:\s/.test(text) && letterWords(text) < 4;
+// A CSS declaration (`cursor: pointer`) has whitespace by nature, so it is asked of every
+// string. The gate used to be LENGTH, which called any short declaration-shaped string
+// CSS: `note: indexing delayed` is three words, so it was excused — failing open in the
+// one direction that matters.
+//
+// There is an exact gate available instead of a guess. Our vocabulary meets real CSS in
+// exactly one word: `cursor` is both a CSS property and a CSS value, and no other word of
+// ours is either. So a declaration is excused only when every plumbing word in it is
+// `cursor` — `cursor: pointer`, `transition: cursor 0s`. A declaration-shaped string
+// holding any other word of ours is a sentence with a label on the front.
+const ALL_WORDS = new RegExp(WORD.source, 'gi');
+const cssDeclaration = (text) =>
+  /^[a-z-]+:\s/.test(text)
+  && (text.match(ALL_WORDS) ?? []).every((word) => /^cursors?$/i.test(word));
 
 /**
  * A string reads as copy when it reads as a sentence or a label. This is for a string
@@ -147,6 +157,29 @@ export function readsAsCopy(text) {
   if (cssDeclaration(text)) return false;
   if (NOT_COPY.some((rule) => rule.test(text))) return false;
   return letterWords(text) >= 2 || LABEL_WORD.test(text);
+}
+
+/** The value of a fully static `+` chain, or null when any part is not a static string. */
+function staticConcat(node) {
+  if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : null;
+  if (node.type === 'TemplateLiteral') {
+    return node.expressions.length === 0 ? templateText(node) : null;
+  }
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    const left = staticConcat(node.left);
+    const right = staticConcat(node.right);
+    return left === null || right === null ? null : left + right;
+  }
+  return null;
+}
+
+/** The chain's own operand strings, to see whether one already carries the word alone. */
+function staticParts(node) {
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    return [...staticParts(node.left), ...staticParts(node.right)];
+  }
+  const text = staticConcat(node);
+  return text === null ? [] : [text];
 }
 
 /** The text of a template literal: its quasis only, because its expressions are not text. */
@@ -193,6 +226,18 @@ export const uiLanguage = {
       // Copy, by construction. No heuristic reaches this.
       JSXText(node) {
         report(node, node.value);
+      },
+      // `"check" + "point"` holds the word in neither operand and in the whole. A static
+      // `+` chain has one value, so it is asked about as one value, at the top of the
+      // chain. Where an operand carries the word alone it reports there instead, so this
+      // adds a report rather than doubling one.
+      BinaryExpression(node) {
+        if (node.operator !== '+') return;
+        if (node.parent?.type === 'BinaryExpression' && node.parent.operator === '+') return;
+        const text = staticConcat(node);
+        if (text === null) return;
+        if (staticParts(node).some((part) => WORD.test(part))) return;
+        reportString(node, text);
       },
       Literal(node) {
         if (typeof node.value !== 'string') return;
