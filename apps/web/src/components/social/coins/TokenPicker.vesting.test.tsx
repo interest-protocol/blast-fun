@@ -88,7 +88,7 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
   );
   // The twins differ by address, shown shortened on screen (a phone has no hover title) and copied in full.
   const copies = rows.map((row) => row.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]')!);
-  assert.deepEqual(copies.map((copy) => copy.textContent), ["Address 0xaaaa…aaaa", "Address 0xbbbb…bbbb"]);
+  assert.deepEqual(copies.map((copy) => copy.textContent), ["Address 0xaaaa…aaaa::coin::TOKEN", "Address 0xbbbb…bbbb::coin::TOKEN"]);
   assert.ok(copies.every((copy) => copy.tabIndex === -1), "the search input keeps the listbox's keyboard focus");
   const copied: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");

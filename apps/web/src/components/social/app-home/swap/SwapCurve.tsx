@@ -117,6 +117,7 @@ function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, chi
     ...base,
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
+    inBalancePending: balance === null && session.balancesPending === true,
     usesExactBalance: false,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: () => {

@@ -101,11 +101,11 @@ test("the presale header copies each full address when its shortened byline is p
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<SaleView detail={{ ...detail, presale: { ...detail.presale, sale_token: tag } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const address = container.querySelector(".sale-head .sale-meta [data-coin-type-tag]");
-  const coinButton = address?.querySelector('button[aria-label="Address 0xa4b2…33fc. Copy full coin address"]');
+  const coinButton = address?.querySelector('button[aria-label="Address 0xa4b2…33fc::meridian::MRDN. Copy full coin address"]');
   const creatorButton = address?.previousElementSibling?.querySelector('button[aria-label="Created by Luca Romano. Copy creator wallet address"]');
   assert.ok(coinButton?.querySelector("span code"));
   assert.ok(creatorButton);
-  assert.equal(coinButton?.textContent, "Address 0xa4b2…33fc");
+  assert.equal(coinButton?.textContent, "Address 0xa4b2…33fc::meridian::MRDN");
   assert.equal(creatorButton.textContent, "Created by Luca Romano");
   await act(async () => coinButton.querySelector<HTMLElement>("code")!.click());
   await act(async () => creatorButton.querySelector<HTMLElement>(":scope > span:last-child")!.click());

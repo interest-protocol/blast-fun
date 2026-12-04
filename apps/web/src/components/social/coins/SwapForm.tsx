@@ -2,6 +2,7 @@
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT_ARRAY, T2 } from "#web/components/blast-ui/motion-tokens.ts";
@@ -537,7 +538,7 @@ export function useSwapFormControls({
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
@@ -603,7 +604,7 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
             <CoinChip coin={inCoin} disabled={locked} label={`Change sell token (${inCoin.symbol})`} onPress={() => onPick("in")} side="in" />
           </div>
           <div className={styles.amtFoot}>
-            <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}>{panels.inUsd}</span>
+            <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>
             {/* The selected Max chip shows whole-balance mode; the field names it to screen readers only. */}
             {(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}
           </div>
@@ -630,11 +631,16 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
           </div>
           {panels.outUsd === null ? null : (
             <div className={styles.amtFoot}>
-              <span className={clsx(panels.out.pending && styles.pending)}>{panels.outUsd}</span>
+              <span className={clsx(panels.out.pending && styles.pending)}><UsdFigure text={panels.outUsd} /></span>
             </div>
           )}
         </div>
       </div></>;
+}
+
+/** A dollar line shows a value or nothing: an unknown one keeps the line's height and reads as blank, never a dash. */
+function UsdFigure({ text }: Readonly<{ text: string }>) {
+  return text === NO_VALUE ? <span aria-hidden>{"\u00a0"}</span> : text;
 }
 
 function showSwapRate(field: TradeAmount, inCoin: WalletCoinView, outCoin: WalletCoinView) {
@@ -656,7 +662,7 @@ function SwapDetails({ id, open, onDetail, rows, rate, rateState, showRate }: Re
 }>) {
   return <div className={styles.tx}>
     <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.txSum} onClick={() => onDetail(!open)} variant="ghost">
-      {showRate && rateState !== "failed" ? <span className={clsx("num", rateState === "asking" && styles.pending)}>{rate}</span> : "Trade details"}
+      {showRate && rateState !== "failed" && rate !== null ? <span className={clsx("num", rateState === "asking" && styles.pending)}>{rate}</span> : "Trade details"}
     </DisclosureButton>
     <Collapse id={id} open={open}><div className={styles.txDetailSpace}><dl className={clsx(styles.terms, styles.txDet)}>
       {rows.map((row) => (

@@ -475,8 +475,10 @@ export function TokenPickerBody({
             loading={loading}
             failed={failed}
             message={remote?.message}
+            typeLine
           />
           <PickerMore
+            typeLine
             listHoldings={listHoldings}
             ownedReady={ownedReady}
             owned={owned}
@@ -529,9 +531,10 @@ function PickerStatus({
   loading,
   failed,
   message,
-}: Readonly<{ loading: boolean; failed: boolean; message?: string }>) {
+  typeLine,
+}: Readonly<{ loading: boolean; failed: boolean; message?: string; typeLine: boolean }>) {
   return loading ? (
-    <CoinRowsLoading label="Loading more coins" />
+    <CoinRowsLoading label="Loading more coins" typeLine={typeLine} />
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
@@ -562,6 +565,7 @@ function PickerCoin({
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
+  const typed = purpose === "vesting" || !coreCoin(coin.coinType);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -570,6 +574,7 @@ function PickerCoin({
           styles.lrow,
           styles.coinRow,
           styles.tpRow,
+          typed && styles.typed,
           state.selected && styles.on,
           state.highlighted && styles.kb,
         )
@@ -585,9 +590,6 @@ function PickerCoin({
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}
         </CoinIdentity>
-        {(purpose === "vesting" || !coreCoin(coin.coinType)) ? (
-          <CoinTypeLine coinType={coin.coinType} />
-        ) : null}
         {purpose !== "vesting" && coreCoin(coin.coinType) ? (
           <span>{coreCoin(coin.coinType)!.category}</span>
         ) : null}
@@ -598,13 +600,15 @@ function PickerCoin({
       </span>
       <span className={styles.v}>
         {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
-          <b className="num">{figures.value}</b>
+          {figures.value === null ? null : <b className="num">{figures.value}</b>}
           {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
         </>}
       </span>
       <span className={styles.qtick}>
         {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
       </span>
+      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
+      {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}
     </Combobox.Item>
   );
 }
@@ -735,6 +739,7 @@ function usePickerHoldings(
 }
 
 function PickerMore({
+  typeLine,
   listHoldings,
   ownedReady,
   owned,
@@ -748,6 +753,8 @@ function PickerMore({
   remote,
   setCursor,
 }: Readonly<{
+  /** The loaded rows can show a coin type line: the loading rows hold it. */
+  typeLine: boolean;
   listHoldings?: HoldingsLoader;
   ownedReady: boolean;
   owned: ReturnType<typeof usePickerHoldings>;
@@ -767,7 +774,7 @@ function PickerMore({
   return (
     <>
       {listHoldings && !ownedReady ? (
-        <CoinRowsLoading label="Loading your coins" />
+        <CoinRowsLoading label="Loading your coins" typeLine={typeLine} />
       ) : null}
       {ownedReady && owned?.error ? (
         <p className={styles.tpEmpty} role="alert">{owned.error}</p>

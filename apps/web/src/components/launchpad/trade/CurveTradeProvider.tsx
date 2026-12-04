@@ -145,7 +145,11 @@ export function CurveTradeProvider({
       setCurve(read);
       setBalanceRead(null);
       const signer = signers.current();
-      if (!signer || read.status !== "ok") return;
+      // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
+      if (!signer || read.status !== "ok") {
+        setBalanceRead({ identity: balanceKey, value: null });
+        return;
+      }
       try {
         const [quote, coin] = await Promise.all([
           chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),

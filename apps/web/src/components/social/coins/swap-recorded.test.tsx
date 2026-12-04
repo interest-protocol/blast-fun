@@ -60,13 +60,13 @@ test("R3-33-AC-1: 0.1 SUI → BEE, every figure on screen is the recorded respon
 
 test("R3-33-AC-7: the same route for a wallet session reads `Paid by Blast` (owner ruling 2026-11-20), and a visitor's is priced but signs in", async () => {
   const { session, visitor } = await recordedQuotes();
-  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: session, walletFee: "sponsored" })[2]!.value, "Paid by Blast");
+  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: session, walletFee: "sponsored" }).find((row) => row.label === "Network fee")!.value, "Paid by Blast");
   assert.equal(txSummary({ inCoin: SUI, outCoin: RECORDED_BEE, quote: session, walletFee: "sponsored" }).gas, "Free");
   assert.equal(visitor.network_fee, null);
   assert.equal(visitor.offer_refused, "sign_in");
   const snapshot = answered(visitor, SUI, RECORDED_BEE);
   assert.equal(swapPanels({ inCoin: SUI, outCoin: RECORDED_BEE, snapshot, hidden: false }).out.text, "332,001,975", "a visitor sees the price");
-  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: visitor, walletFee: "sponsored" })[0]!.value, "—", "no dry run, no impact (OA-29 no_dry_run)");
+  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: visitor, walletFee: "sponsored" }).find((row) => row.label === "Price impact"), undefined, "no dry run, no impact row (OA-29 no_dry_run)");
   assert.equal(swapCta({ signedIn: true, inCoin: SUI, outCoin: RECORDED_BEE, atoms: 100_000_000n, snapshot, nowMs: visitor.quoted_at_ms, busy: false, failed: false }).label, "Sign in");
 });
 
@@ -76,12 +76,12 @@ test("R3-33-AC-5: a pair no pool reaches shows the quote's unavailable line, no 
   const aye = { ...RECORDED_BEE, key: "aye", coinType: noRoute.out_coin, symbol: "AYE" };
   const snapshot = answered(noRoute, SUI, aye);
   assert.deepEqual(swapPanels({ inCoin: SUI, outCoin: aye, snapshot, hidden: false }).out, { text: "—", muted: true, pending: false });
-  assert.deepEqual(txRows({ outCoin: aye, quote: noRoute, walletFee: "sponsored" }).map((row) => row.value), ["—", "Auto · 0.5%", "Paid by Blast", "—"]);
+  assert.deepEqual(txRows({ outCoin: aye, quote: noRoute, walletFee: "sponsored" }).map((row) => row.value), ["Auto · 0.5%", "Paid by Blast"]);
   assert.deepEqual(swapCta({ signedIn: true, inCoin: SUI, outCoin: aye, atoms: 100_000_000n, snapshot, nowMs: 0, busy: false, failed: false }), {
     label: "Swap", enabled: false, action: null, busy: false, reason: "No market for this trade yet. Choose a different token.",
   });
   // The recorded three-leg route keeps its own string.
-  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: threeLegs, walletFee: "sponsored" })[3]!.value, "USDC → SUI → BEE · Sui pools and Cetus");
+  assert.equal(txRows({ outCoin: RECORDED_BEE, quote: threeLegs, walletFee: "sponsored" }).find((row) => row.label === "Route")!.value, "USDC → SUI → BEE · Sui pools and Cetus");
 });
 
 test("the trade screen reads and renders a recorded quote through its requester", async (t) => {

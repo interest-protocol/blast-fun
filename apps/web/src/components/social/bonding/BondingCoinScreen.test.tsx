@@ -40,7 +40,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
-  assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c");
+  assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c::FROGGY");
   assert.match(tag?.parentElement?.textContent ?? "", /Address.*Created by.*Created.*Explorer.*Description/);
   assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
   const header = doc.querySelector("[data-coin-chart-header]")!;

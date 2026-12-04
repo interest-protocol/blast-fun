@@ -48,10 +48,9 @@ import {
   compactQuoteAmount,
   quoteSymbol,
 } from "#web/components/launchpad/discovery/discovery-model.ts";
-import { shortCoinType } from "../coins/coin-display.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSeededQuery } from "#web/lib/query/seed.ts";
-import { ago } from "@blast/core/web/format.ts";
+import { ago, shortCoinType } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type {
   DiscoveryMetrics,

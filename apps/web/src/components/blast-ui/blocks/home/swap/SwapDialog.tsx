@@ -12,6 +12,7 @@ import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import styles from "./SwapDialog.module.css";
 
@@ -33,7 +34,7 @@ export type SwapDir = "up" | "down" | "flat";
 export type SwapPickRow = Readonly<{
   coin: SwapCoin;
   /** What you hold in USD, else the market cap or price. */
-  top: string;
+  top: string | null;
   /** Your amount and ticker, else the day's change. */
   sub: string;
   dir: SwapDir;
@@ -65,12 +66,13 @@ export type SwapDialogView = Readonly<{
   /** The bought coin's live price and change, under the title. */
   price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
   picker: SwapPicker | null;
-  pay: Readonly<{ coin: SwapCoin; amount: string; balance: string; usd: string }>;
+  /** `balance` and `usd` are null when unknown: a skeleton while the balance is read, else nothing (never a dash). */
+  pay: Readonly<{ coin: SwapCoin; amount: string; balance: string | null; balancePending?: boolean; usd: string | null }>;
   get: Readonly<{
     coin: SwapCoin | null;
     /** The quoted amount as shown, "0" before one. */
     amount: string;
-    usd: string;
+    usd: string | null;
     /** With no coin picked: up to five one-tap picks, shown on hover. */
     quickPicks: readonly SwapCoin[];
   }>;
@@ -169,19 +171,8 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         onChange={(event) => on.onAmount(event.target.value)}
         readOnly={counting}
         ref={payRef}
-        sub={<span>{pay.usd}</span>}
-        top={(
-          <span className="bal" title="Balance">
-            <WalletIcon className={styles.wallet} />
-            <span className="vh">Balance </span>
-            {pay.balance}
-            {pay.coin.logo ? (
-              // The pay coin's own icon at the balance's size.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img alt={pay.coin.symbol} className="ps-coin" height={14} src={pay.coin.logo} width={14} />
-            ) : null}
-          </span>
-        )}
+        sub={<Dollars usd={pay.usd} />}
+        top={<PayBalance pay={pay} />}
         trailing={(
           <CoinButton coin={pay.coin} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
         )}
@@ -195,7 +186,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountOutput
         className="sw-get"
         label="You get"
-        sub={<span>{get.usd}</span>}
+        sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (
           <span aria-label="Quick picks" className="sw-hp" role="group">
             {get.quickPicks.map((coin) => (
@@ -312,4 +303,29 @@ function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
     return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
+}
+
+/** The pay balance: the amount, a skeleton while it is read, else nothing; the line keeps its height either way. */
+function PayBalance({ pay }: Readonly<{ pay: SwapDialogView["pay"] }>) {
+  if (pay.balance === null && !pay.balancePending) {
+    return <span aria-hidden="true" className={clsx("bal", styles.hold)}><WalletIcon className={styles.wallet} /></span>;
+  }
+  return (
+    <span aria-busy={pay.balance === null || undefined} className="bal" title="Balance">
+      <WalletIcon className={styles.wallet} />
+      <span className="vh">Balance </span>
+      {pay.balance ?? <SkeletonText>0.00</SkeletonText>}
+      {pay.coin.logo ? (
+        // The pay coin's own icon at the balance's size.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt={pay.coin.symbol} className="ps-coin" height={14} src={pay.coin.logo} width={14} />
+      ) : null}
+    </span>
+  );
+}
+
+/** An amount's dollars, or nothing when there is no price: the line keeps its height, so nothing moves when one arrives. */
+function Dollars({ usd }: Readonly<{ usd: string | null }>) {
+  // Unknown: a blank line that keeps its height, the same as the coin page's dollar line.
+  return usd === null ? <span aria-hidden="true">{"\u00a0"}</span> : <span>{usd}</span>;
 }
