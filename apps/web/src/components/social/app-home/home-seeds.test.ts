@@ -10,7 +10,7 @@ import { discoverQuery } from "../coin-home/home-client.ts";
 import { HOME_FEED_ENDPOINT } from "../feed-client.ts";
 import { feedQuery } from "../feed-query.ts";
 import { shownRows } from "./desktop/desktop-home-model.ts";
-import { homeSeedState, trendingSeedQuery } from "./home-seeds.ts";
+import { fillSeeds, followSeeds, homeSeedState, SEED_REPLAY_MS, trendingSeedQuery } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
 
 const AT = 1_800_000_000_000;
@@ -72,13 +72,73 @@ test("Posts is seeded as the feed's first page; nothing read seeds nothing", () 
   assert.equal(homeSeedState({ trending: null, posts: null }, AT), null);
 });
 
-test("a newer server read replaces older cached rows when Home is visited again", () => {
+/** A browser cache whose re-reads are recorded instead of sent. */
+function browser(): { client: QueryClient; rereads: unknown[] } {
+  const client = new QueryClient();
+  const rereads: unknown[] = [];
+  client.refetchQueries = (async (filters) => {
+    rereads.push(filters?.queryKey);
+  }) as QueryClient["refetchQueries"];
+  return { client, rereads };
+}
+
+const POSTS_KEY = feedQuery(HOME_FEED_ENDPOINT, null).queryKey;
+
+function posts(id: string): SocialFeedPage {
+  return { items: [{ id }], next_cursor: null } as unknown as SocialFeedPage;
+}
+
+test("a return to Home brings older Trending rows up to the newer server read, never back", () => {
   const query = trendingSeedQuery("24h", "volume");
-  const client = hydrated({ trending: { query, page: page([coin(1)]) }, posts: null }, AT);
-  hydrate(client, seedState({ trending: { query, page: page([coin(2)]) }, posts: null }, AT + 60_000));
   const key = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
-  assert.equal(client.getQueryData<HomeCoinsPage>(key)?.coins[0]?.coin_type, "0x2::c::C");
-  // An older one (a page replayed from the router cache) does not.
-  hydrate(client, seedState({ trending: { query, page: page([coin(3)]) }, posts: null }, AT));
-  assert.equal(client.getQueryData<HomeCoinsPage>(key)?.coins[0]?.coin_type, "0x2::c::C");
+  const { client, rereads } = browser();
+  const row = () => client.getQueryData<HomeCoinsPage>(key)?.coins[0]?.coin_type;
+  fillSeeds(client, seedState({ trending: { query, page: page([coin(1)]) }, posts: null }, AT), "render");
+  assert.equal(row(), "0x1::c::C");
+  // The cache holds the list, so the newer seed waits for mount, then lands through setQueryData.
+  const newer = seedState({ trending: { query, page: page([coin(2)]) }, posts: null }, AT + 60_000);
+  fillSeeds(client, newer, "render");
+  assert.equal(row(), "0x1::c::C");
+  followSeeds(client, newer, AT + 60_000, AT + 61_000);
+  assert.equal(row(), "0x2::c::C");
+  assert.equal(client.getQueryState(key)?.dataUpdatedAt, AT + 60_000);
+  // A replayed older page keeps the newer rows and reads nothing: they postdate it.
+  followSeeds(client, seedState({ trending: { query, page: page([coin(3)]) }, posts: null }, AT), AT, AT + 120_000);
+  assert.equal(row(), "0x2::c::C");
+  assert.deepEqual(rereads, []);
+});
+
+test("a return to Home keeps a reader's loaded Posts pages and place", () => {
+  const { client, rereads } = browser();
+  const reading = { pages: [{ page: posts("a"), answered: 0 }, { page: posts("b"), answered: 0 }, { page: posts("c"), answered: 0 }], pageParams: [null, "b", "c"] };
+  client.setQueryData(POSTS_KEY, reading, { updatedAt: AT });
+  const seed = seedState({ trending: null, posts: posts("new") }, AT + 60_000);
+  fillSeeds(client, seed, "render");
+  followSeeds(client, seed, AT + 60_000, AT + 61_000);
+  assert.equal(client.getQueryData(POSTS_KEY), reading);
+  // Replayed later, the reader's own pages are still theirs: not replaced, not read again.
+  followSeeds(client, seed, AT + 60_000, AT + 60_000 + SEED_REPLAY_MS + 1);
+  assert.equal(client.getQueryData(POSTS_KEY), reading);
+  assert.deepEqual(rereads, []);
+});
+
+test("a replayed page reads its lists again once; a page just served does not", () => {
+  const { client, rereads } = browser();
+  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: posts("a") }, AT);
+  fillSeeds(client, seed, "render");
+  followSeeds(client, seed, AT, AT + 5_000);
+  assert.deepEqual(rereads, []);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  assert.equal(rereads.length, 3, "the phone's and the desktop's Trending pages and Posts");
+  assert.ok(rereads.some((key) => JSON.stringify(key) === JSON.stringify(POSTS_KEY)));
+});
+
+test("render fills only lists the cache never built; mount fills one built without data", () => {
+  const { client } = browser();
+  client.getQueryCache().build(client, { queryKey: POSTS_KEY });
+  const seed = seedState({ trending: null, posts: posts("a") }, AT);
+  fillSeeds(client, seed, "render");
+  assert.equal(client.getQueryData(POSTS_KEY), undefined);
+  followSeeds(client, seed, AT, AT + 1_000);
+  assert.deepEqual(client.getQueryData(POSTS_KEY), { pages: [{ page: posts("a"), answered: 0 }], pageParams: [null] });
 });

@@ -12,9 +12,9 @@ function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
 }
 
-/** The page's element is the hydration boundary; the screen is its child. */
-function screen(page: { props: { children: { props: Record<string, unknown> } } }) {
-  return page.props.children.props;
+/** The page's element is the screen. */
+function screen(page: { props: Record<string, unknown> }) {
+  return page.props;
 }
 
 test("Home reads only the tab it reopens on, each on a budget, and paints without a read that fails or hangs", async () => {
@@ -88,7 +88,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     const hung = await Home();
     const waited = Date.now() - started;
     assert.ok(waited >= SEED_BUDGET_MS - 50 && waited < SEED_BUDGET_MS + 1_000, `waited ${waited} ms`);
-    assert.equal(hung.props.state, undefined, "nothing to hydrate");
+    assert.equal(screen(hung).seeds, null, "nothing to seed");
     assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "posts" }]]);
   } finally {
     hooks.deregister();

@@ -1,4 +1,4 @@
-import { dehydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
+import { dehydrate, hashKey, hydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -10,11 +10,57 @@ import type { TrendingWindow } from "./app-home-model";
 import { trendingQuery } from "./phone-home-model";
 
 /**
- * How long Home's first byte waits for a first-paint read. This limit is ours: a read past it paints the
- * tab's own loading, as before the server read it, where the relay alone would wait for the read's
+ * How long Home's first byte waits for a first-paint read. Ours, and not measured: a read past it paints
+ * the tab's own loading, as before the server read it, where the relay alone would wait for the read's
  * work budget plus 5 s.
  */
 export const SEED_BUDGET_MS = 1_000;
+
+/**
+ * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
+ * just served. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts
+ * within a few seconds of its read.
+ */
+export const SEED_REPLAY_MS = 60_000;
+
+const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
+
+/**
+ * Puts the seeds into the cache for lists it does not hold yet, so they paint in the first render on
+ * the server and at hydration. During render only lists the cache never built: changing one it has
+ * would update other components mid-render. After mount, also lists built without data (a failed read).
+ */
+export function fillSeeds(client: QueryClient, state: DehydratedState, during: "render" | "effect"): void {
+  const queries = state.queries.filter((seed) => {
+    const entry = client.getQueryState(seed.queryKey);
+    return during === "render" ? entry === undefined : entry?.data === undefined;
+  });
+  if (queries.length > 0) hydrate(client, { ...state, queries });
+}
+
+/**
+ * After mount, what the seeds do to lists the cache held:
+ * - a Trending page older than the seed takes it through `setQueryData`, so the list's own merge
+ *   keeps a figure the newer read lacks;
+ * - Posts is never replaced, so a reader's loaded pages and place stay;
+ * - on a replayed page, a list whose rows are the page's own (or older, for Trending) is read again
+ *   once, so Back never leaves old rows on screen as current.
+ */
+export function followSeeds(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
+  fillSeeds(client, state, "effect");
+  const replayed = nowMs - renderedAt > SEED_REPLAY_MS;
+  for (const seed of state.queries) {
+    const posts = seed.queryHash === POSTS_HASH;
+    const before = client.getQueryState(seed.queryKey);
+    if (!before) continue;
+    if (!posts && before.dataUpdatedAt < seed.state.dataUpdatedAt) {
+      client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
+    }
+    const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
+    const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
+    if (replayed && pageRows) void client.refetchQueries({ queryKey: seed.queryKey, exact: true, type: "active" });
+  }
+}
 
 /**
  * Trending's first read on each tree: the phone's ten rows and the desktop's first Show more step.
@@ -39,9 +85,9 @@ export type HomeSeeds = Readonly<{
 
 /**
  * What the server read for the tab Home reopens on, as the browser's own reads cache it, for
- * `HydrationBoundary`. That tab then paints its rows in the first frame instead of "Loading", and a
- * return to Home replaces older cached rows with the newer read (hydration keeps the newer of the
- * two by `updatedAt`). Trending gets each tree's first page: the phone's ten rows and the desktop's
+ * `useHomeSeeds`. That tab then paints its rows in the first frame instead of "Loading"
+ * (`fillSeeds`), and a return to Home brings older cached Trending rows up to the newer read
+ * (`followSeeds`). Trending gets each tree's first page: the phone's ten rows and the desktop's
  * twelve, each with test coins dropped from its own rows as its browser read drops them; the phone
  * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */

@@ -1,7 +1,6 @@
 import { referralPageMetadata } from "#web/lib/backend-api/referrals.ts";
 import type { ReferralSearchParams } from "#web/modules/social/referrals/share.ts";
 import type { Metadata } from "next";
-import { HydrationBoundary } from "@tanstack/react-query";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -28,9 +27,8 @@ const requestNow = cache((): number => Date.now());
  * it (Launches' columns, Trending's first page, Posts' first page), so it
  * paints rows, not "Loading"; Following is the viewer's own and stays a
  * browser read. Trending and Posts reach the screen through the browser's
- * own query cache (`HydrationBoundary`), so a return to Home also replaces
- * older cached rows. A read that fails or outlasts `SEED_BUDGET_MS` paints
- * the tab's own loading and retry.
+ * own query cache (`useHomeSeeds`). A read that fails or outlasts
+ * `SEED_BUDGET_MS` paints the tab's own loading and retry.
  */
 export default async function SocialHomePage() {
   await connection();
@@ -43,9 +41,7 @@ export default async function SocialHomePage() {
   const posts = prefs.tab !== "posts" ? null : await seedRead("posts", readHomePostsFromBackend);
   const at = requestNow();
   const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
-  return <HydrationBoundary state={seeds ?? undefined}>
-    <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} trading={trading} />
-  </HydrationBoundary>;
+  return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} seeds={seeds} trading={trading} />;
 }
 
 /** A first-paint read on the budget; one that fails, times out or answers nothing paints the tab's own loading and retry. */
