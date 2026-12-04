@@ -44,6 +44,29 @@ const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   graduating: "Coins past 40% land here live",
   graduated: "Graduations land here live",
 };
+
+/**
+ * The empty Graduating lane's line, with how far the closest curve has actually come.
+ *
+ * "Coins past 40% land here live" says the rule but not the answer: a reader looking at an empty
+ * column wants to know whether anything is near. Every live curve under the cut is in New, and its
+ * row carries its progress, so the figure is already on the page and costs nothing to read.
+ */
+function graduatingEmpty(board: Board["board"]): string {
+  const closest = (board?.new ?? []).reduce<number | null>(
+    (best, row) => row.progress_bps === null || (best !== null && row.progress_bps <= best) ? best : row.progress_bps,
+    null,
+  );
+  if (closest === null) return EMPTY_WORD.graduating;
+  return `${EMPTY_WORD.graduating}. The closest is at ${Math.floor(closest / 100)}%.`;
+}
+/** Why a lane is empty: the read failed, the filters match nothing, or nothing has landed yet. */
+function emptyWord(failed: boolean, board: Board["board"], column: AppHomeColumn): string {
+  if (failed) return "Home did not load";
+  if ((board?.[column].length ?? 0) > 0) return "No match";
+  return column === "graduating" ? graduatingEmpty(board) : EMPTY_WORD[column];
+}
+
 /** A parked mouse stops holding its lane after this long (the wide Home's rule). */
 const IDLE_RELEASE_MS = 3_000;
 /** Each lane's first rows stream on a relay without lanes: the pool cap shared by three lanes. */
@@ -172,7 +195,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
           onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
           <DesktopLane
             arrival={glow.lanes.has(column) ? glow.seq : undefined}
-            empty={failed ? "Home did not load" : (board?.[column].length ?? 0) > 0 ? "No match" : EMPTY_WORD[column]}
+            empty={emptyWord(failed, board, column)}
             filter={laneFilterOf(column, home.choice(column))}
             filtersOpen={filtersOpen === column}
             hidden={UNBACKED_FIELDS[column]}
