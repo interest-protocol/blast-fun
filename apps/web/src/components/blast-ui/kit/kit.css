@@ -1374,6 +1374,7 @@
 [data-blast-ui] .k-scrim.fixed{position:fixed}
 [data-blast-ui] .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 [data-blast-ui] .k-dialog{position:fixed;z-index:60;left:50%;top:50%;width:420px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);overflow:auto;padding:24px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:16px;opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .18s cubic-bezier(.23,1,.32,1),transform .22s cubic-bezier(.23,1,.32,1),visibility 0s}
+[data-blast-ui] .k-dialog[data-height-settling]{overflow:hidden}
 [data-blast-ui] .k-dialog.wide{width:520px}
 [data-blast-ui] .k-dialog[aria-hidden="true"]{opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(.96);transition:opacity .14s cubic-bezier(.23,1,.32,1),transform .14s cubic-bezier(.23,1,.32,1),visibility 0s linear .14s}
 [data-blast-ui] .k-dialog.static{position:relative;left:auto;top:auto;transform:none}

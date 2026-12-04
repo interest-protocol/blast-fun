@@ -5,7 +5,7 @@ import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 const { document, window } = installTestDom();
 const { act, useRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { useFeedbackReveal } = await import("./feedback-motion");
+const { HEIGHT_SETTLE_FLOOR, useFeedbackReveal, useHeightSettle } = await import("./feedback-motion");
 
 function Region({ value }: { value: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -39,4 +39,39 @@ test("content reveals once per change, preserves inputs, and skips keyboard and 
   t.mock.method(window, "matchMedia", () => ({ matches: true }));
   await act(async () => root.render(<Region value="buy" />));
   assert.equal(animations, 1);
+});
+
+let boxHeight = 0;
+
+function Panel({ tab }: { tab: string }) {
+  const ref = useHeightSettle<HTMLDivElement>(tab);
+  return <div ref={ref}>{tab}</div>;
+}
+
+test("a box whose height changes with the tab grows into it, and only when the move is worth seeing", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const frames: unknown[] = [];
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", () => ({ height: boxHeight }) as DOMRect);
+  t.mock.method(window.HTMLElement.prototype, "animate", (keyframes: unknown) => { frames.push(keyframes); return { cancel() {} }; });
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); delete document.documentElement.dataset.blastInput; });
+
+  boxHeight = 300;
+  await act(async () => root.render(<Panel tab="deposit" />));
+  assert.deepEqual(frames, [], "nothing moves on the first commit: there is no height to come from");
+
+  boxHeight = 390;
+  await act(async () => root.render(<Panel tab="withdraw" />));
+  assert.deepEqual(frames, [[{ height: "300px" }, { height: "390px" }]], "the box grows from the height it had");
+  assert.equal(container.firstElementChild!.getAttribute("data-height-settling"), "", "and says so while it moves");
+
+  boxHeight = 390 + HEIGHT_SETTLE_FLOOR - 1;
+  await act(async () => root.render(<Panel tab="bridge" />));
+  assert.equal(frames.length, 1, "a change under the floor is the content settling, not the box moving");
+
+  boxHeight = 300;
+  document.documentElement.dataset.blastInput = "keyboard";
+  await act(async () => root.render(<Panel tab="deposit" />));
+  assert.equal(frames.length, 1, "and from the keyboard the height lands at once");
 });
