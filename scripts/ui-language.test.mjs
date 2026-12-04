@@ -193,6 +193,46 @@ test('a concatenation is judged as the one value it has, and reported once', () 
   // And a concatenation with no plumbing word in it stays quiet.
   assert.deepEqual(unexempt('const m = "No holders" + " yet";', 'apps/web/src/lib/copy.ts'), []);
 
+  // A run-time operand is a gap in the text, not a reason to stop reading it. Judging
+  // only a chain that is static all through gave the word straight back: one `+ n`
+  // anywhere made the whole chain invisible, including between tags, where it is rendered.
+  assert.deepEqual(unexempt('const m = "checkpoint" + " is behind by " + n;', 'apps/web/src/lib/copy.ts'),
+    ['checkpoint is behind by']);
+  assert.deepEqual(unexempt('const a = <p>{"check" + "point is behind by " + n}</p>;', 'apps/web/src/components/P.tsx'),
+    ['checkpoint is behind by'],
+    'a word split across adjacent operands must survive a gap elsewhere in the chain');
+  assert.deepEqual(unexempt('const m = n + " blocks: " + "checkpoint" + " is behind";', 'apps/web/src/lib/copy.ts'),
+    ['blocks: checkpoint is behind'],
+    'a gap at the start does not hide what follows it');
+
+  // The gap goes where the run-time operand is, and nowhere else. Separating every
+  // operand instead read `"check" + "point…"` as `check point…`, losing the word.
+  assert.deepEqual(unexempt('const m = "check" + "point is behind";', 'apps/web/src/lib/copy.ts'),
+    ['checkpoint is behind']);
+
+  // A chain with nothing static in it has no text to judge.
+  assert.deepEqual(unexempt('const m = a + b;', 'apps/web/src/lib/copy.ts'), []);
+
+  // ...and the gap must be a gap, not nothing: gluing the text across a run-time operand
+  // invents a word nobody sees. `"check" + n + "point is behind"` renders as
+  // `check<n>point is behind`, which is not the word `checkpoint`.
+  assert.deepEqual(unexempt('const m = "check" + n + "point is behind";', 'apps/web/src/lib/copy.ts'), [],
+    'a run-time operand between two halves does not make them one word');
+
+  // A template literal is an operand like any other. With nothing to interpolate it has
+  // one static value, so the chain reads straight through it...
+  assert.deepEqual(unexempt('const m = `Checkpoint` + " is behind";', 'apps/web/src/lib/copy.ts'),
+    ['Checkpoint is behind'],
+    'a static template operand is part of the chain\u2019s one value');
+
+  // ...and with something to interpolate it is a gap, like any other run-time operand —
+  // but still an operand the chain has spoken for. Silencing only the STATIC operands
+  // let this report twice: once for the sentence, once for the template inside it.
+  assert.deepEqual(
+    unexempt('const m = "indexer is behind" + ` ${n} checkpoint ago`;', 'apps/web/src/lib/copy.ts'),
+    ['indexer is behind'],
+    'a reporting chain speaks for every operand, not only the static ones');
+
   // Where the WHOLE value is not copy but an operand is, the operand still reports: a
   // chain only speaks for its operands when it has something to say. `var(--…)` and
   // `calc(…)` are the shapes that make a value stop reading as a sentence, so they are

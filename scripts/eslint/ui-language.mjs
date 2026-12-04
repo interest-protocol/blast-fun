@@ -174,17 +174,39 @@ function staticConcat(node) {
 }
 
 /**
- * The leaf strings of a static `+` chain, as nodes.
+ * Every leaf operand of a `+` chain.
  *
- * The chain reports the whole value and these go quiet, so a sentence is quoted once and
- * in full. Judging the operands instead quoted a fragment: `"indexer is" + " behind"`
- * reported `indexer is`, which is not what anybody reads on screen.
+ * The chain reports the whole value and its operands go quiet, so a sentence is quoted
+ * once and in full. Judging the operands instead quoted a fragment:
+ * `"indexer is" + " behind"` reported `indexer is`, which is not what anybody reads.
+ *
+ * EVERY operand, not only the static ones. Silencing just the static leaves left a
+ * template with an expression in it free to report the same sentence a second time:
+ * a chain holding `"Updated "` and a template `${n} checkpoint ago` spoke once for the
+ * chain and once for the template, and a trader sees one sentence.
  */
-function staticNodes(node) {
+function chainParts(node) {
   if (node.type === 'BinaryExpression' && node.operator === '+') {
-    return [...staticNodes(node.left), ...staticNodes(node.right)];
+    return [...chainParts(node.left), ...chainParts(node.right)];
   }
-  return staticConcat(node) === null ? [] : [node];
+  return [node];
+}
+
+/**
+ * The text of a `+` chain: its static operands, with a space where a run-time one sits.
+ *
+ * A space is what a run-time operand contributes to the reading: it separates the text
+ * around it, exactly as a template literal's `${…}` does. Joining ALL the static operands
+ * with a space instead was wrong in the other direction — it separated two that are
+ * adjacent, so `"check" + "point is behind by " + n` read as `check point…` and the word
+ * was gone again. Only a real gap makes a gap.
+ */
+function chainText(node) {
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    return chainText(node.left) + chainText(node.right);
+  }
+  const text = staticConcat(node);
+  return text === null ? ' ' : text;
 }
 
 /** The text of a template literal: its quasis only, because its expressions are not text. */
@@ -204,19 +226,8 @@ export const uiLanguage = {
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
     const exempt = context.options[0]?.ledger !== false;
-    /**
-     * Whether this text in this position is a report, asked WITHOUT making one.
-     *
-     * Separate from making the report because the `+` chain below has to know what its
-     * operands will do before it decides. Asking "does the operand hold a banned word"
-     * instead was a hole: `'checkpoint' + ' reached'` holds one in the left operand, the
-     * operand alone is one lower-case word and so reports nowhere, and the chain
-     * suppressed itself on its account. Nothing reported at all.
-     */
-    const wouldReport = (node, raw) => {
-      const text = plainText(raw);
-      if (!WORD.test(text)) return false;
-      if (exempt && allowed.has(`${file}:${text}`)) return false;
+    /** Whether text holding a banned word is read by a trader in this position. */
+    const reads = (node, text) => {
       const position = copyPosition(node);
       // Under a JSX attribute, or between tags, the value is rendered, so a hyphen does
       // not make it a code: `label="re-indexing"` is still a word on screen. Under an
@@ -235,10 +246,21 @@ export const uiLanguage = {
     // The operands a reporting chain has already spoken for. One per file, because
     // `create` runs once per file, and a chain is always visited before its operands.
     const covered = new Set();
-    /** Reports if this is a report, and says whether it was — which the chain needs. */
+    /**
+     * Reports this text if a trader reads it, and says whether it did — which the chain
+     * needs: a chain speaks for its operands only when it has spoken.
+     *
+     * The chain needs that answer and not a guess at it. Asking instead "does the operand
+     * hold a banned word" was a hole: `'checkpoint' + ' reached'` holds one in the left
+     * operand, that operand alone is one lower-case word and so reports nowhere, and the
+     * chain stood down on its account. Nothing reported at all.
+     */
     const report = (node, raw) => {
-      if (!wouldReport(node, raw)) return false;
-      context.report({ node, messageId: 'plumbing', data: { text: plainText(raw) } });
+      const text = plainText(raw);
+      if (!WORD.test(text)) return false;
+      if (exempt && allowed.has(`${file}:${text}`)) return false;
+      if (!reads(node, text)) return false;
+      context.report({ node, messageId: 'plumbing', data: { text } });
       return true;
     };
     return {
@@ -246,23 +268,26 @@ export const uiLanguage = {
       JSXText(node) {
         report(node, node.value);
       },
-      // `"check" + "point"` holds the word in neither operand and in the whole. A static
-      // `+` chain has one value, so it is asked about as one value, at the top of the
-      // chain — `a + b + c` nests as `(a + b) + c`, and judging the inner pair too
-      // reports one sentence twice.
+      // `"check" + "point"` holds the word in neither operand and in the whole, so a `+`
+      // chain is asked about as one value, once, at the top — `a + b + c` nests as
+      // `(a + b) + c`, and judging the inner pair too reports one sentence twice.
       //
       // When the chain reports, its operands go quiet, because the value on screen is the
-      // whole sentence and that is what the message should quote. The first version had
+      // whole sentence and that is what the message should quote. A first version had
       // this the other way round and asked only whether an operand HELD a banned word:
       // `"checkpoint" + " is behind"` then reported nowhere, since the chain stood down
       // for an operand that was one lower-case word and never copy by itself.
+      //
+      // A second version judged only a chain that is static all through, and a review
+      // showed that gave the word back: one `+ n` anywhere made the whole chain invisible,
+      // so `"checkpoint" + " is behind by " + n` reported nothing — even rendered between
+      // tags. A run-time operand is not a reason to stop reading; it is a gap in the text,
+      // exactly like a template literal's `${…}`, and `chainText` treats it the same way.
       BinaryExpression(node) {
         if (node.operator !== '+') return;
         if (node.parent?.type === 'BinaryExpression' && node.parent.operator === '+') return;
-        const text = staticConcat(node);
-        if (text === null) return;
-        if (!report(node, text)) return;
-        for (const part of staticNodes(node)) covered.add(part);
+        if (!report(node, chainText(node))) return;
+        for (const part of chainParts(node)) covered.add(part);
       },
       Literal(node) {
         if (typeof node.value !== 'string') return;

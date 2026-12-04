@@ -14,8 +14,9 @@
 // everyday shapes past it: a `-- reason` after a bare disable (house style — 19 of the 41
 // disables in this tree carry one), a `/* eslint rule: "off" */` config comment, which
 // contains no "disable" at all, and a rule named on the second line of a block comment.
-// So the comments are PARSED now: find the directive, take its body whole, cut the reason
-// off, and read the rule list.
+// Three more versions each read the source in a different way and each disagreed with
+// ESLint somewhere. The directives come from ESLint itself now; `eslint/directives.mjs`
+// has that whole history, and the reason it ends there.
 import { ESLint } from 'eslint';
 
 import { strict as assert } from 'node:assert';
@@ -25,7 +26,7 @@ import { join, dirname } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { comments, directives, mentions } from './eslint/directives.mjs';
+import { mentions, ruleControls, SOURCE, SOURCE_EXTENSIONS } from './eslint/directives.mjs';
 import { PLUGIN_SOURCES } from './eslint/non-web.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,8 +35,8 @@ const tracked = (...paths) =>
     .split('\n')
     .filter(Boolean);
 
-const SOURCE = /\.(?:tsx?|mts|cts|mjs|cjs|jsx?)$/;
 const files = tracked('apps', 'packages', 'scripts').filter((file) => SOURCE.test(file));
+const absolute = (file) => join(ROOT, file);
 
 // Built from PLUGIN_SOURCES so a third plugin joins this scope with the rest, rather
 // than being watched by name while its files go unwatched.
@@ -70,33 +71,21 @@ const DISABLE = `eslint-${'disable'}`;
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 
-/**
- * The directives in one tracked file, named when it cannot be parsed.
- *
- * A parse failure is a real answer — see `comments` — but on its own it arrives as a
- * TSError about a column number, which is a mystery to whoever is adding the file. The
- * one shape the parser is configured to miss is a TypeScript `<T>x` cast, so the message
- * says so.
- */
-function directivesIn(file, source = read(file)) {
-  try {
-    return directives(source);
-  } catch (error) {
-    throw new Error(
-      `${file} does not parse, so this scan cannot tell whether it switches off one of our\n`
-      + 'rules. If it holds a TypeScript `<T>x` cast, write it as `x as T`, which this repo\n'
-      + `uses everywhere else. Otherwise fix the syntax error.\n\n${error.message}`,
-      { cause: error });
-  }
-}
+/** What one tracked file does to rules inline, by its repository-relative path. */
+const controlsIn = (file) => ruleControls(absolute(file), read(file));
 
-test('no file switches off one of our own rules inline', () => {
+/** A snippet, as if it were a file of that name. Used only by the shape tests below. */
+const controlsOf = (source, file = 'apps/web/src/components/Probe.tsx') =>
+  ruleControls(absolute(file), source);
+
+test('no file switches off one of our own rules inline', async () => {
   const plugins = Object.keys(PLUGIN_SOURCES);
   assert.ok(plugins.length > 0, 'no plugins found to check');
   const found = [];
   for (const file of files) {
-    for (const { body } of directivesIn(file)) {
-      const plugin = plugins.find((name) => mentions(body, name));
+    const { named } = await controlsIn(file);
+    for (const text of named) {
+      const plugin = plugins.find((name) => mentions(text, name));
       if (plugin) found.push(`${file} names ${plugin}/ in an eslint directive`);
     }
   }
@@ -112,128 +101,152 @@ test('no file our rules run on carries a disable that names no rule', async () =
   assert.ok(scope.length > 1000, `our rules run on only ${scope.length} files`);
   const found = [];
   for (const file of scope) {
-    for (const { kind, rules } of directivesIn(file)) {
-      if (kind.startsWith(DISABLE) && rules.length === 0) {
-        found.push(`${file} disables every rule, ours included`);
-      }
+    if ((await controlsIn(file)).blanket) {
+      found.push(`${file} disables every rule, ours included`);
     }
   }
   assert.deepEqual(found, [], `Name the rule being disabled:\n${found.join('\n')}`);
 });
 
-// Both searches above pass on an empty list, so the list must be real.
-test('the scan reads the tree, so it cannot pass by reading nothing', () => {
+// Both searches above pass on an empty list, so the list must be real — and ESLint must
+// actually be reading these files, not declining them for want of a `files` pattern.
+test('the scan reads the tree, so it cannot pass by reading nothing', async () => {
   assert.ok(files.length > 2000, `only ${files.length} files scanned`);
-  const seen = files.filter((file) => directivesIn(file).length > 0);
-  assert.ok(seen.length > 20, `only ${seen.length} files carry any directive at all`);
+  const extensions = new Set(files.map((file) => file.slice(file.lastIndexOf('.') + 1)));
+  const unmatched = [...extensions].filter((extension) => !SOURCE_EXTENSIONS.includes(extension));
+  assert.deepEqual(unmatched, [],
+    `ESLint is given no pattern for ${unmatched.join(', ')}, so those files are not read`);
+
+  let seen = 0;
+  for (const file of files) {
+    const { blanket, named } = await controlsIn(file);
+    if (blanket || named.length > 0) seen += 1;
+  }
+  assert.ok(seen > 20, `only ${seen} files carry any directive at all`);
 });
 
-test('every shape a review walked past the first version is caught', () => {
+test('every shape a review walked past an earlier version is caught', async () => {
   const plugin = Object.keys(PLUGIN_SOURCES)[0];
   const rule = `${plugin}/ui-language`;
-  const ours = (source) =>
-    directives(source).some(({ rules }) => rules.some((name) => name.startsWith(`${plugin}/`)));
-  const bare = (source) =>
-    directives(source).some(({ kind, rules }) => kind.startsWith(DISABLE) && rules.length === 0);
+  const ours = async (source, file) =>
+    (await controlsOf(source, file)).named.some((text) => mentions(text, plugin));
+  const bare = async (source, file) => (await controlsOf(source, file)).blanket;
 
   // Named, in every spelling. The quoted ones are the spelling ESLint's own "Configure
   // Rules" page uses for a plugin rule, and they walked past the version that read names.
-  assert.ok(ours(`/* eslint "${rule}": "off" */`));
-  assert.ok(ours(`/* eslint '${rule}': "off" */`));
-  assert.ok(ours(`/* eslint {"${rule}": "off"} */`));
-  assert.ok(ours(`// ${DISABLE}-next-line "${rule}" -- copy is fine here`));
-  assert.ok(ours(`/* eslint no-shadow: "error",\n   "${rule}": "off" */`));
-  // A rule hidden behind an option string that itself contains `--`. ESLint ends the rule
-  // list at whitespace-dashes-whitespace, so cutting at any `--` hid what followed.
-  assert.ok(ours(`/* eslint no-restricted-syntax: ["error", {"message": "a--b"}], ${rule}: "off" */`));
-  assert.ok(ours(`// ${DISABLE}-next-line ${rule}\n<p>Indexing</p>`));
-  assert.ok(ours(`/* ${DISABLE} ${rule} -- a reason */`));
-  assert.ok(ours(`// ${DISABLE}-line ${rule}`));
+  assert.ok(await ours(`/* eslint "${rule}": "off" */`));
+  assert.ok(await ours(`/* eslint '${rule}': "off" */`));
+  assert.ok(await ours(`/* eslint {"${rule}": "off"} */`));
+  assert.ok(await ours(`// ${DISABLE}-next-line "${rule}" -- copy is fine here`));
+  assert.ok(await ours(`/* eslint no-shadow: "error",\n   "${rule}": "off" */`));
+  // A rule hidden behind an option string that itself contains `--`.
+  assert.ok(await ours(`/* eslint no-restricted-syntax: ["error", {"message": "a--b"}], ${rule}: "off" */`));
+  assert.ok(await ours(`// ${DISABLE}-next-line ${rule}\n<p>Indexing</p>`));
+  assert.ok(await ours(`/* ${DISABLE} ${rule} -- a reason */`));
+  assert.ok(await ours(`// ${DISABLE}-line ${rule}`));
   // A rule on the second line of a block comment.
-  assert.ok(ours(`/* ${DISABLE} sonarjs/cognitive-complexity,\n   ${rule} */`));
+  assert.ok(await ours(`/* ${DISABLE} sonarjs/cognitive-complexity,\n   ${rule} */`));
   // A config comment, which holds no "disable" at all.
-  assert.ok(ours(`/* eslint ${rule}: "off" */`));
-  assert.ok(ours(`/* eslint\n  ${rule}: ["off"] */`));
+  assert.ok(await ours(`/* eslint ${rule}: "off" */`));
+  assert.ok(await ours(`/* eslint\n  ${rule}: ["off"] */`));
+  // ESLint parses a config comment's body as JSON, so an escape in the rule NAME still
+  // names the rule — and the comment's text then contains no `${plugin}/` at all. No
+  // amount of reading the text catches this; ESLint hands over the decoded name.
+  assert.ok(await ours(`/* eslint "${plugin}\\u002Fui-language": "off" */`),
+    'an escaped slash in a rule name is still that rule');
+  const escapedFirst = `\\u${plugin.codePointAt(0).toString(16).padStart(4, '0')}${plugin.slice(1)}`;
+  assert.ok(await ours(`/* eslint "${escapedFirst}/ui-language": "off" */`),
+    'an escaped letter in a rule name is still that rule');
 
   // Bare, including with the reason that defeated the first version.
-  assert.ok(bare(`// ${DISABLE}-next-line\nconst a = 1;`));
-  assert.ok(bare(`// ${DISABLE}-next-line -- copy is fine here`));
-  assert.ok(bare(`/* ${DISABLE} -- generated */`));
-  assert.ok(bare(`/* ${DISABLE} */`));
+  assert.ok(await bare(`// ${DISABLE}-next-line\nconst a = 1;`));
+  assert.ok(await bare(`// ${DISABLE}-next-line -- copy is fine here`));
+  assert.ok(await bare(`/* ${DISABLE} -- generated */`));
+  assert.ok(await bare(`/* ${DISABLE} */`));
   // JavaScript ends a line on more than LF, so these are bare too.
-  assert.ok(bare(`// ${DISABLE}-next-line\u2028react-hooks/exhaustive-deps`));
-  assert.ok(bare(`// ${DISABLE}-next-line\rreact-hooks/exhaustive-deps`));
+  assert.ok(await bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps`));
+  assert.ok(await bare(`// ${DISABLE}-next-line\rreact-hooks/exhaustive-deps`));
   // A quoted rule name is still a named rule, so this is NOT bare.
-  assert.ok(!bare(`// ${DISABLE}-next-line "react-hooks/exhaustive-deps"`));
+  assert.ok(!await bare(`// ${DISABLE}-next-line "react-hooks/exhaustive-deps"`));
 
   // And the shapes that must stay quiet: another plugin's rule, and no directive at all.
-  assert.ok(!ours(`// ${DISABLE}-next-line @next/next/no-img-element`));
-  assert.ok(!bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps`));
-  assert.ok(!bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps -- a reason`));
-  assert.ok(!ours('// a comment about eslint and our rules'));
-  assert.ok(!bare(`// eslint-env node`));
-  assert.ok(!bare(`/* eslint-enable */`));
+  assert.ok(!await ours(`// ${DISABLE}-next-line @next/next/no-img-element`));
+  assert.ok(!await bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps`));
+  assert.ok(!await bare(`// ${DISABLE}-next-line react-hooks/exhaustive-deps -- a reason`));
+  assert.ok(!await ours('// a comment about eslint and our rules'));
+  assert.ok(!await bare(`// eslint-env node`));
+  assert.ok(!await bare(`/* eslint-enable */`));
+  // A rule named only in a reason is not disabled by ESLint, so it is not reported here.
+  assert.ok(!await ours(`/* ${DISABLE} no-shadow -- and ${rule} too one day */`),
+    'ESLint cuts the rule list at the reason, and so must this');
+
+  // Another plugin whose name ENDS with ours is not ours. Without the left edge on the
+  // prefix test, every one of its rules would fail this check and block a pull request
+  // that has nothing to do with us.
+  assert.ok(!mentions(`x${plugin}/some-rule`, plugin), 'the prefix test has no left edge');
+  assert.ok(!await ours(`// ${DISABLE}-next-line x${plugin}/some-rule`));
+  // The plugin's name on its own names no rule of ours — there is no rule called
+  // `blast-text`, so ESLint disables nothing, and neither does this report anything.
+  assert.ok(!mentions(plugin, plugin), 'the prefix test does not require a rule after it');
+  assert.ok(mentions(`${plugin}/some-rule`, plugin), 'and ours is still ours');
+  assert.ok(mentions(`no-shadow, ${plugin}/some-rule`, plugin), 'second in a list');
 });
 
-// Both reviewers found the same hole here, and it failed OPEN: a string containing
-// `/* eslint x` opened a comment that was not a comment, and the match ran to the next
-// `*/`, swallowing a REAL directive below it. Comments are scanned now rather than
-// matched, so a `/*` inside quotes is not a comment and the real one is still found.
-// A parse failure must say which file and what to do. On its own it arrives as a TSError
-// about a column number, and a check nobody can act on is a check somebody switches off.
-test('a file that does not parse is named, with the one shape that causes it', () => {
-  assert.throws(
-    () => directivesIn('apps/web/src/example.ts', `/* ${DISABLE}`),
+// Every version of this that read the source had a shape that read as a comment and was
+// not one, or the reverse. The grammar is not the only input: the same text is a cast in
+// a `.ts` file and an element in a `.tsx` one, so the file's own configuration decides.
+// That is why nothing here reads the source.
+test('a directive is whatever ESLint honours in that file, not what the text looks like', async () => {
+  const plugin = Object.keys(PLUGIN_SOURCES)[0];
+  const bare = async (source, file) => (await controlsOf(source, file)).blanket;
+  const TS = 'apps/web/src/lib/zz-probe.ts';
+  const TSX = 'apps/web/src/components/zz-probe.tsx';
+
+  // The one that made importing the parser wrong. To ESLint this `.ts` file holds a cast
+  // and a real blanket disable; read as TSX it is a JSX element whose comment is text.
+  const cast = `type T = unknown;\ndeclare const b: T;\nexport const a = <T> /* ${DISABLE} */ b </T>/g;\n`;
+  assert.ok(await bare(cast, TS), 'a cast in a .ts file must not hide a blanket disable');
+  assert.ok(!await bare(cast, TSX), 'the same text in a .tsx file is an element, not a comment');
+
+  // A generic arrow does not parse as TSX at all, and 16 tracked `.ts` files hold one.
+  // Under the right config it is ordinary code.
+  const generic = 'const checked = <T>(run: () => T): T => run();\n// see the eslint docs\n';
+  assert.deepEqual(await controlsOf(generic, TS), { blanket: false, named: [] });
+
+  // The shapes the hand-written scanner got wrong, every one failing open.
+  assert.ok(await bare(`const t = \`a \${/[{]/.test(x) ? 1 : 2}\`;\n/* ${DISABLE} */`, TS));
+  assert.ok(await bare(`function f() { return /}"/; }\n/* ${DISABLE} */`, TS));
+  assert.ok(await bare(`const a = <p>ratio 1/*2</p>;\n/* ${DISABLE} */\nconst b = 1;`, TSX));
+  assert.ok(await bare(`const a = <p>at https://x.com/a</p>; /* ${DISABLE} */`, TSX));
+
+  // The shapes the regexes got wrong: a string that opens a comment that is not one.
+  assert.ok(await bare(`const note = "/* ${DISABLE} x";\n/* ${DISABLE} */\nconst y = 1;`, TS),
+    'a string above a real blanket disable must not swallow it');
+  assert.ok(await bare(`const t = \`a \${x["/*"]} b\`;\n/* ${DISABLE} */`, TS));
+  assert.ok(await bare(`const q = a / b; /* ${DISABLE} */`, TS));
+  assert.ok(await bare('const t = `a ${/* ' + DISABLE + ' */ y} b`;', TS));
+
+  // ...and the mirror image, which only ever failed closed.
+  assert.ok(!await bare(`const s = "/* ${DISABLE} */";`, TS));
+  assert.ok(!await bare(`const s = '// ${DISABLE}-next-line';`, TS));
+  assert.ok(!await bare('const t = `a ${x["/* ' + DISABLE + ' */"]} b`;', TS));
+
+  // A regex literal is not a comment, and the directive beside it is still read.
+  const beside = `const r = /\\/\\*/; // ${DISABLE}-next-line ${plugin}/ui-language`;
+  assert.ok((await controlsOf(beside, TS)).named.some((text) => mentions(text, plugin)));
+});
+
+// A file ESLint cannot read is not a file to pass over quietly: it must say which file and
+// why. A check nobody can act on is a check somebody switches off.
+test('a file ESLint cannot read is named, and does not read as clean', async () => {
+  const file = 'apps/web/src/lib/zz-probe.ts';
+  await assert.rejects(
+    () => controlsOf(`/* ${DISABLE}`, file),
     (error) => {
-      assert.match(error.message, /apps\/web\/src\/example\.ts/, 'the file is not named');
-      assert.match(error.message, /does not parse/);
-      assert.match(error.message, /x as T/, 'the message does not say how to fix the likely cause');
+      assert.match(error.message, /zz-probe\.ts/, 'the file is not named');
+      assert.match(error.message, /could not read/);
       return true;
     });
-  // ...and a file that parses still goes through unchanged.
-  assert.deepEqual(directivesIn('apps/web/src/example.ts', 'const a = 1;'), []);
-});
-
-test('a directive is read from comments, not from text that looks like one', () => {
-  const plugin = Object.keys(PLUGIN_SOURCES)[0];
-  const bare = (source) =>
-    directives(source).some(({ kind, rules }) => kind.startsWith(DISABLE) && rules.length === 0);
-
-  // The hole: the real directive must survive a string that opens a comment above it.
-  assert.ok(bare(`const note = "/* ${DISABLE} x";\n/* ${DISABLE} */\nconst y = 1;`),
-    'a string above a real blanket disable must not swallow it');
-  assert.ok(bare(`const t = \`a \${x["/*"]} b\`;\n/* ${DISABLE} */`));
-  assert.ok(bare(`const q = a / b; /* ${DISABLE} */`));
-  assert.ok(directives(`const r = /\\/\\*/; // ${DISABLE}-next-line ${plugin}/ui-language`)
-    .some(({ body }) => mentions(body, plugin)), 'a regex literal is not a comment');
-
-  // The mirror image: a directive quoted inside a string is not a directive.
-  assert.deepEqual(comments(`const s = "/* ${DISABLE} */";`), []);
-  assert.ok(!bare(`const s = "/* ${DISABLE} */";`));
-  assert.ok(!bare(`const s = '// ${DISABLE}-next-line';`));
-
-  // An unterminated block comment does not parse, and the scan says so rather than
-  // returning an empty list. ESLint reports a fatal error for such a file and runs no
-  // rules on it, so it cannot be hiding one of our findings — but a scan that passes
-  // quietly over a file it could not read is how a scan starts missing things.
-  assert.throws(() => bare(`/* ${DISABLE}`));
-
-  // A template hole is ordinary code, so a comment inside one is a real comment to
-  // ESLint. Jumping over the hole lost it, which fails open; the hole is walked.
-  assert.ok(bare('const t = `a ${/* ' + DISABLE + ' */ y} b`;'));
-  assert.ok(bare('const t = `a ${`b ${/* ' + DISABLE + ' */ z}`} c`;'));
-  assert.ok(bare('const t = `a ${// ' + DISABLE + '-next-line\ny} b`;'));
-  // ...while a string inside a hole is still a string.
-  assert.ok(!bare('const t = `a ${x["/* ' + DISABLE + ' */"]} b`;'));
-
-  // The three shapes the hand-written scanner disagreed with, every one of them failing
-  // open. Whether a `/` is division or the start of a regex is the parser's to know and
-  // not a character's: a regex inside a template hole miscounted the hole's braces, a
-  // regex after `return` was read as division, and JSX text holding `1/*2` opened a
-  // block comment that ran to the next `*/`, swallowing the real directive below it.
-  assert.ok(bare('const t = `a ${/[{]/.test(x) ? 1 : 2}`;\n/* ' + DISABLE + ' */'));
-  assert.ok(bare('function f() { return /}"/; }\n/* ' + DISABLE + ' */'));
-  assert.ok(bare('const a = <p>ratio 1/*2</p>;\n/* ' + DISABLE + ' */\nconst b = 1;'));
-  // A URL in JSX text is text, not a line comment swallowing the rest of its line.
-  assert.ok(bare('const a = <p>at https://x.com/a</p>; /* ' + DISABLE + ' */'));
+  // ...and a file it can read still goes through.
+  assert.deepEqual(await controlsOf('const a = 1;', file), { blanket: false, named: [] });
 });

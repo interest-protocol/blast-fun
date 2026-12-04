@@ -56,40 +56,38 @@ test('every template field still traces to a rule that asks for it', () => {
   }
 });
 
-test('the template asks for the rehearsal the rule asks for, and no less', () => {
+test('the template asks for the rehearsal the rule asks for, word for word', () => {
   // AGENTS.md asks for the rehearsal "Before opening a code PR", not only for a schema
   // change, and for the local target and result. A template that narrows a rule is worse
   // than no template: it looks official.
   //
-  // Read from the ORIGINAL template, not the comment-stripped copy. A template's HTML
-  // comments are the instructions whoever fills it in reads, so wording that narrows the
-  // rule narrows it just as much from inside a comment — and stripping them first meant
-  // this could not see the only place the narrowing was likely to be written.
+  // Asserted as the WHOLE section, word for word, after collapsing whitespace. Two
+  // weaker versions came first. One refused a single phrase, `for a schema change`. The
+  // second asked positively for "every code PR", "target" and "result" and still passed
+  // on three narrowings a review wrote in a minute — "unless it touches no migration",
+  // "when a migration changed, not every code PR" (the positive phrase matched inside its
+  // own negation) and a flat "Skip it for UI work." appended after. A blocklist of
+  // narrowing phrases cannot be finished, and a checklist of positive words can always
+  // have a sentence added underneath that takes them back.
   //
-  // Asked POSITIVELY, because the first version only refused one phrase: a section
-  // reworded to cover "database changes", or one that forgot to ask for the target and
-  // the result, passed a check whose whole subject was whether the template still says
-  // what the rule says. A blocklist of one phrase is not that check.
-  const rehearsal = template.slice(template.indexOf(REHEARSAL));
-  assert.ok(rehearsal, `the template has no ${REHEARSAL} section`);
+  // So the section is pinned entire. Rewording the template is then a deliberate change
+  // here, which is the whole point: the template must not drift from the rule quietly.
+  // Read from the ORIGINAL template, not the comment-stripped copy — a template's HTML
+  // comments are the instructions whoever fills it in reads, so wording that narrows the
+  // rule narrows it from inside a comment too, and that is the only place it was likely
+  // to be written.
+  const REQUIRED = `${REHEARSAL}
+<!-- Required by AGENTS.md "Database" before every code PR, whatever the change: the
+local target and the result. -->`;
 
-  // It must say what to write down. These two words are the rule's own.
-  assert.match(rehearsal, /\btarget\b/i,
-    'the rehearsal section does not ask for the local target that AGENTS.md requires');
-  assert.match(rehearsal, /\bresult\b/i,
-    'the rehearsal section does not ask for the result that AGENTS.md requires');
-
-  // ...and it must say the rehearsal is owed on every code PR. One of these phrasings,
-  // so rewording the template is a deliberate change here rather than a silent narrowing.
-  assert.match(rehearsal, /every code PR|all code PRs|whatever the change|every change/i,
-    'the rehearsal section no longer says it applies to every code PR');
-
-  // The positive words can sit beside a sentence that takes them back, so the narrowing
-  // shapes stay refused too.
-  assert.doesNotMatch(rehearsal, /only (?:for|if|when|where)|\bif (?:it|this|the PR|your PR|the change) /i,
-    'the template makes the rehearsal conditional; AGENTS.md asks for it every time');
-  assert.doesNotMatch(rehearsal, /for a (?:schema|database|migration) change|schema changes only/i,
-    'the template limits the rehearsal to a class of change; AGENTS.md asks for it every time');
+  assert.ok(template.includes(REHEARSAL), `the template has no ${REHEARSAL} section`);
+  const from = template.indexOf(REHEARSAL);
+  const next = template.indexOf('\n## ', from + 1);
+  const section = template.slice(from, next === -1 ? undefined : next);
+  const collapse = (text) => text.replace(/\s+/g, ' ').trim();
+  assert.equal(collapse(section), collapse(REQUIRED),
+    'the rehearsal section no longer matches the rule it quotes. If AGENTS.md changed,\n'
+    + 'change both and say so; if it did not, this is a narrowing.');
 });
 
 test('the template stays short enough to be read', () => {

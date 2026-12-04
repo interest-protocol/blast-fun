@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { countCoinTypeLiterals, decodeEscapes, declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
+import { decodeEscapes, declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
 
 const allowed = {
   names: ledger.quoteAndProtocol,
@@ -97,33 +97,53 @@ test('every file that writes a coin type as a literal is accounted for', () => {
   assert.ok(Object.keys(counts).length >= 15, 'the literal scan read almost no files');
 });
 
-// The census counts an id's VALUE, not the way it is spelled. Two spellings carry the
-// same id past a scan that reads the text: `\u003a` for a colon, and a backslash before
-// a real newline, which is a line continuation and contributes nothing at all to the
-// value. The second one was a live hole — the first version decoded escapes and left
-// continuations alone, so an id split across two lines was simply not counted, and this
-// census is the pin the other two checks lean on.
-test('a coin type is counted however its spelling is broken up', () => {
+// The census counts an id's VALUE, not the way it is spelled, and a review found the
+// first version of this test pinned only the counter beside it — the census itself went
+// on passing with the decoding taken back out, because no file in the tree needs it
+// today. So the REAL census runs here, over text the test controls.
+//
+// Four spellings carry the same id past a scan that reads text: `:` for a colon,
+// `\u{3a}` with any number of digits, `\x3a`, and `\:`, which is just a colon written
+// with a useless escape. A backslash before a real newline is the trick with no escape at
+// all. All five are the census's business, because it is the pin the other two asset
+// checks lean on.
+test('the census counts a coin type however its spelling is broken up', () => {
   const id = '0xbcd73d4ca2e1b0c9f3e5a7d8';
-  assert.equal(countCoinTypeLiterals(`const t = "${id}::joey::JOEY";`), 1,
-    'the plain shape must count');
-  assert.equal(countCoinTypeLiterals(`const t = "${id}\\u003a\\u003ajoey::JOEY";`), 1,
-    'an escaped colon is still a colon');
+  const census = (source) => identityLiterals(['probe.ts'], () => source);
+  const counted = (source) => census(source)['probe.ts'] ?? 0;
+
+  assert.equal(counted(`const t = "${id}::joey::JOEY";`), 1, 'the plain shape must count');
+  for (const [name, colon] of [
+    ['a four-digit escape', '\\u003a'],
+    ['a braced escape', '\\u{3a}'],
+    ['a braced escape with leading zeroes', '\\u{000003a}'],
+    ['a hex escape', '\\x3a'],
+    ['a useless escape', '\\:'],
+  ]) {
+    assert.equal(counted(`const t = "${id}${colon}${colon}joey::JOEY";`), 1,
+      `${name} is still a colon`);
+  }
 
   // Every line terminator JavaScript ends a line on, since a scan that knows only \n is
   // a scan with three ways past it.
-  for (const newline of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
+  for (const newline of ['\n', '\r\n', '\r', ' ', ' ']) {
     const split = `const t = "${id.slice(0, 14)}\\${newline}${id.slice(14)}::joey::JOEY";`;
-    assert.equal(countCoinTypeLiterals(split), 1,
+    assert.equal(counted(split), 1,
       `an id split by a line continuation must count (${JSON.stringify(newline)})`);
   }
 
-  // ...and an escaped backslash is a backslash, so what follows it is text, not an escape
-  // to decode. Asserted on the decoded text and not on a count, because a count cannot
-  // tell "left alone" from "rewritten into something that holds no id either".
+  // An escaped backslash is a backslash, so what follows it is text, not an escape.
+  // Asserted on the decoded text and not on a count, because a count cannot tell "left
+  // alone" from "rewritten into something that holds no id either".
   const literalBackslash = 'const s = "a\\\\u0041";';
   assert.equal(decodeEscapes(literalBackslash), literalBackslash);
-  assert.equal(countCoinTypeLiterals('const s = "nothing here";'), 0);
+  // ...and a code point past the last one there is stays as written.
+  assert.equal(decodeEscapes('const s = "\\u{110000}";'), 'const s = "\\u{110000}";');
+
+  // The census reports a file only when it finds something, and reads what it is given.
+  assert.deepEqual(census('const s = "nothing here";'), {});
+  assert.deepEqual(census(`const a = "${id}::joey::JOEY";\nconst b = "${id}::kares::KARES";`),
+    { 'probe.ts': 2 });
 });
 
 // The census excludes test files on their name, which is only a boundary while nothing

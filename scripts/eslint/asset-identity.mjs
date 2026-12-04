@@ -28,6 +28,17 @@
 //
 //     ["0x<64 hex>"].some((pkg) => coinType.startsWith(pkg))
 //
+// Two spellings of a colon the census still reads as text, both measured:
+//
+//     "0x…\72\72joey::JOEY"                 an octal escape, only in sloppy .js and .cjs
+//     <Coin type="0x…&#58;&#58;joey::JOEY" />  an HTML entity, decoded by the browser
+//
+// The first needs the string's VALUE rather than the file's text, which means reading
+// each literal from the AST; that is the right eventual shape for this census and a
+// larger change than it needs today. The second is not a string at all — it is JSX text
+// the browser decodes — so it needs the same treatment one level further out. Both are
+// written down here instead of half-done.
+//
 // A literal assembled from pieces, a module-and-type tail with no object id in front of it,
 // or a bare package id, defeats the literal census, because the census matches a written
 // id with all three of its parts. Closing the first needs constant folding across a
@@ -170,29 +181,56 @@ export function testOnlyTarget(target) {
 // difference. Decoding first means the census reads the VALUE, which is the thing the
 // house rule is about.
 //
-// A line continuation is the same trick with no escape at all: a backslash before a real
-// newline splits an id across two lines and contributes nothing to its value, so the
-// census stopped seeing it. It is removed here for the same reason the `\\u003a` is
-// decoded. An escaped backslash is matched first and so consumes itself, which leaves the
-// `u0041` in `"\\\\u0041"` as the text it is rather than an escape to decode; it needs no
-// branch here, because a match with no capture groups parses as NaN and comes back whole.
-const ESCAPE =
-  /\\\\|\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\n\r\u2028\u2029]))/g;
+// Four spellings, because a review found the first three were not enough. A line
+// continuation is the trick with no escape at all: a backslash before a real newline
+// splits an id across two lines and contributes nothing to its value. `\\u{3a}` may carry
+// more digits than a fixed four. And `\\:` is simply a colon — a useless escape, which
+// nothing in this repository lints against, so the last rule decodes any other escaped
+// character to that character, which is what the string holds.
+//
+// An escaped backslash is matched first and so consumes itself, which leaves the `u0041`
+// in `"\\\\u0041"` as the text it is rather than an escape to decode.
+//
+// This decodes the whole FILE, not each string literal, so a `\\d` in a regular
+// expression becomes `d`. That cannot invent a coin type — a decoded escape is shorter
+// than its spelling and never adds a hex digit or a colon that was not written — and the
+// alternative, reading each literal's value from the AST, is a bigger change than this
+// census needs. What it still cannot see is listed under WHAT IT CANNOT SEE above.
+const ESCAPE = new RegExp([
+  '\\\\\\\\',
+  '\\\\u\\{([0-9a-fA-F]{1,8})\\}',
+  '\\\\u([0-9a-fA-F]{4})',
+  '\\\\x([0-9a-fA-F]{2})',
+  '\\\\(\\r\\n|[\\n\\r\\u2028\\u2029])',
+  '\\\\([^\\dux])',
+].join('|'), 'g');
 export const decodeEscapes = (source) =>
-  source.replace(ESCAPE, (whole, braced, four, two, newline) => {
+  source.replace(ESCAPE, (whole, braced, four, two, newline, other) => {
     if (newline) return '';
+    if (other) return other;
     const code = Number.parseInt(braced ?? four ?? two, 16);
     return Number.isNaN(code) || code > 0x10ffff ? whole : String.fromCodePoint(code);
   });
 
 /** How many coin types a source writes as a literal, reading values and not spellings. */
-export const countCoinTypeLiterals = (source) =>
+const countCoinTypeLiterals = (source) =>
   (decodeEscapes(source).match(COIN_TYPE_LITERAL) ?? []).length;
 
-export function identityLiterals() {
+/**
+ * The census: how many coin-type literals each file writes.
+ *
+ * `files` and `read` are parameters so a test can run the REAL census over text it
+ * controls. Testing the counter alone left the census itself unpinned: a review changed
+ * it back to matching raw spellings and all fourteen tests stayed green, because no file
+ * in the tree needs decoding today.
+ */
+export function identityLiterals(
+  files = literalFiles(),
+  read = (file) => readFileSync(join(ROOT, file), 'utf8'),
+) {
   const counts = {};
-  for (const file of literalFiles()) {
-    const found = countCoinTypeLiterals(readFileSync(join(ROOT, file), 'utf8'));
+  for (const file of files) {
+    const found = countCoinTypeLiterals(read(file));
     if (found) counts[file] = found;
   }
   return counts;

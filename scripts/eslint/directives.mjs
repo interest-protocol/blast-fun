@@ -1,97 +1,100 @@
-// Finding the ESLint directives in a source file, which is how we know nobody has
-// switched one of our own rules off inline.
+// How we know nobody has switched one of our own ESLint rules off with an inline comment.
 //
-// Three versions of this read the source text themselves, and every one of them was
-// walked past. Two regexes let a string containing `/* eslint x` open a comment that was
-// not a comment, swallowing a REAL directive below it. A hand-written scanner that
-// tracked strings, templates and regexes fixed that and then disagreed with the grammar
-// in three more places: a regex inside a template hole (`${/[{]/.test(x)}`) miscounted
-// the hole's braces, a regex after `return` was read as division, and JSX text holding
-// `1/*2` opened a block comment that ran to the next `*/`. Each one failed OPEN.
+// Four versions of this read the source themselves, and a review walked past every one.
+// Two regexes let a string holding `/* eslint x` open a comment that was not a comment,
+// swallowing a REAL directive below it. A hand-written scanner that tracked strings,
+// templates and regexes fixed that and then disagreed with the grammar in three more
+// places: a regex inside a template hole miscounted the hole's braces, a regex after
+// `return` read as division, and JSX text holding `1/*2` opened a block comment. Calling
+// `@typescript-eslint/parser` directly fixed those and broke something worse: with no
+// file path the parser assumes TSX, while ESLint picks the grammar from the extension, so
+// in any of 670 `.ts` files `<T> /* eslint-disable */ b </T>/g` is a cast with a real
+// comment to ESLint and a JSX element with no comment to us. Every one failed OPEN.
 //
-// That is the lesson this PR keeps relearning, written down below in `mentions`: a guard
-// that re-reads someone else's grammar has to agree with it everywhere, and only has to
-// disagree once. JavaScript's grammar is not re-readable by hand — `/` alone needs the
-// parser's token context — so the comments come from the parser the repo already lints
-// with. It agrees with ESLint by construction, because it is what ESLint uses.
-import { parseForESLint } from '@typescript-eslint/parser';
+// The lesson is written down in `mentions` below, and it kept being true: a guard that
+// re-reads someone else's grammar has to agree with it everywhere, and only has to
+// disagree once. There is no amount of care that makes a copy of JavaScript's grammar
+// agree with ESLint's, because the grammar is not the only input — the file's own
+// configuration is.
+//
+// So nothing here reads the source. ESLint lints the file under its own config and hands
+// over what it found: `getDisableDirectives` for the disables, and `applyInlineConfig`
+// for `/* eslint rule: "off" */` config comments, whose rule names ESLint has already
+// decoded. That last part matters on its own: ESLint parses a config comment's body as
+// JSON, so `"blast-text/ui-language"` names our rule while the comment's text does
+// not contain `blast-text/` at all. Reading the text could never have caught it.
+import { ESLint, Linter } from 'eslint';
 
-// A directive's body always begins with the literal text `eslint`, and comment text is
-// never escape-processed, so a file without that substring anywhere cannot hold one. This
-// only ever skips files that provably have no directive; the parser decides every other
-// file. It is what keeps this cheap enough to run over the whole tree.
+// One list, because the extensions a file may have and the patterns ESLint needs to match
+// it are the same fact twice. Flat config applies a bare `**/*` only to the default
+// extensions, so every other one needs naming, and a pattern missing here is a file this
+// guard silently declines to read.
+export const SOURCE_EXTENSIONS = ['ts', 'tsx', 'mts', 'cts', 'mjs', 'cjs', 'js', 'jsx'];
+export const SOURCE = new RegExp(`\\.(?:${SOURCE_EXTENSIONS.join('|')})$`);
+const FILES = SOURCE_EXTENSIONS.map((extension) => `**/*.${extension}`);
+
+// A directive's keyword is `eslint` in every spelling ESLint honours, and ESLint reads
+// the keyword from raw comment text with no escape decoding, so a file whose text lacks
+// this substring cannot hold one. It only ever skips files that provably have none —
+// ESLint decides every other file — and it is what keeps this cheap enough to run over
+// the whole tree.
 const COULD_HOLD = 'eslint';
 
-// JSX on, because comments are lexical and this one setting parses every tracked source
-// file in the tree today. The exception it does not cover is a TypeScript `<T>x` cast,
-// which is an element in TSX and a cast in TS, so a file using one would throw here
-// rather than be read wrongly. A second mode for a file that does not exist is a branch
-// no test can reach, so it is not here; whoever adds the first such file sees the throw.
-const PARSE = { comment: true, jsx: true, sourceType: 'module', loc: false, range: false };
+const eslint = new ESLint();
+const linter = new Linter();
 
 /**
- * Every comment in a source file, as { body }: its text, with no delimiters around it.
+ * What a file does to rules inline: a blanket disable, and the rules it names.
  *
- * Throws when the source does not parse. A file ESLint cannot parse is a file it reports
- * a fatal error for and runs no rules on, so it cannot be hiding one of our findings —
- * but a scan that passes quietly over a file it could not read is how a scan starts
- * missing things, so this says so instead.
+ * `blanket` is ESLint's own answer — an empty rule list on a disable — and `named` is
+ * ESLint's own rule-list text for each directive plus the decoded rule names from each
+ * config comment. Nothing here parses a comment.
+ *
+ * Throws when ESLint cannot parse the file. Such a file gets a fatal error and no rules
+ * run on it, so it cannot be hiding one of our findings — but a scan that passes quietly
+ * over a file it could not read is how a scan starts missing things.
  */
-export function comments(source) {
-  if (!source.includes(COULD_HOLD)) return [];
-  const { ast } = parseForESLint(source, PARSE);
-  return ast.comments.map(({ value }) => ({ body: value }));
-}
-
-// ESLint ends a directive's rule list at whitespace, two or more dashes, whitespace.
-// Cutting at any `--` instead hides a rule behind an option string that contains one.
-const REASON = /\s--+\s/;
-const KIND = /^\s*(eslint-disable(?:-next-line|-line)?|eslint)(?![\w-])([\s\S]*)$/;
-
-/**
- * The rules a directive body names, for deciding whether it names ANY.
- *
- * Quotes are stripped because ESLint strips them, and `rule: "off"` keeps only the rule,
- * because that is a config comment's shape. This tells a bare disable from a targeted one
- * — never whether one of OUR rules is named, which is what `mentions` is for and why
- * that reads no names at all.
- */
-export function ruleNames(body) {
-  return body.split(REASON)[0]
-    .split(',')
-    .map((part) => part.trim()
-      .replace(/^[{[]/, '')
-      .replace(/\s*:[\s\S]*$/, '')
-      .replace(/^['"`]|['"`]$/g, '')
-      .trim())
-    .filter(Boolean);
-}
-
-/**
- * Whether a directive refers to one of our rules, asked WITHOUT parsing names.
- *
- * Parsing them is how this guard was walked past: the quotes were kept, so the spelling
- * ESLint's own documentation uses for a plugin rule in a config comment —
- * `/* eslint "example/rule": "off" *\/` — silenced our rule while the guard stayed
- * quiet. Single quotes, a JSON object body and a quoted name on a later line went the
- * same way.
- *
- * The lesson generalises past quoting: a guard that re-reads someone else's grammar has
- * to agree with it everywhere, and only has to disagree once. So this asks the one
- * question needing no grammar — does our plugin's prefix appear in this directive at
- * all — over the whole body, reason included. A reason that names our rule is then
- * reported too, which is the right way for this to be wrong.
- */
-export function mentions(body, plugin) {
-  return new RegExp(`(?:^|[^\\w-])${plugin}/`).test(body);
-}
-
-/** Every rule-silencing directive in a file, as { kind, body, rules }. */
-export function directives(source) {
-  const found = [];
-  for (const { body } of comments(source)) {
-    const match = KIND.exec(body);
-    if (match) found.push({ kind: match[1], body: match[2], rules: ruleNames(match[2]) });
+export async function ruleControls(file, source) {
+  if (!source.includes(COULD_HOLD)) return { blanket: false, named: [] };
+  const config = await eslint.calculateConfigForFile(file);
+  const messages = linter.verify(source, [{
+    files: FILES,
+    languageOptions: config.languageOptions,
+    // Off because an unused disable is somebody else's problem, and reporting it here
+    // would make this throw on files that lint cleanly.
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+  }], { filename: file });
+  const code = linter.getSourceCode();
+  if (!code) {
+    const why = messages.map((message) => message.message).join('; ');
+    throw new Error(`ESLint could not read ${file}: ${why}`);
   }
-  return found;
+  const { directives } = code.getDisableDirectives();
+  const { configs } = code.applyInlineConfig();
+  return {
+    blanket: directives.some(({ type, value }) => type.startsWith('disable') && value.trim() === ''),
+    named: [
+      ...directives.map(({ value }) => value),
+      ...configs.flatMap(({ config: inline }) => Object.keys(inline?.rules ?? {})),
+    ],
+  };
+}
+
+/**
+ * Whether a rule list or rule name refers to one of our rules, asked WITHOUT parsing it.
+ *
+ * Parsing names is how an earlier version of this guard was walked past: the quotes were
+ * kept, so the spelling ESLint's own "Configure Rules" page uses for a plugin rule —
+ * `/* eslint "example/rule": "off" *\/` — silenced our rule while the guard stayed quiet.
+ * Single quotes, a JSON object body and a quoted name on a later line went the same way.
+ *
+ * The lesson generalises past quoting, and this file is four versions of it: a guard that
+ * re-reads someone else's grammar has to agree with it everywhere, and only has to
+ * disagree once. So this asks the one question needing no grammar — does our plugin's
+ * prefix appear in this text at all — over whatever ESLint handed us whole. ESLint has
+ * already cut the `-- reason` off a rule list, so a rule named only in a reason is not
+ * reported, which matches what ESLint actually does.
+ */
+export function mentions(text, plugin) {
+  return new RegExp(`(?:^|[^\\w-])${plugin}/`).test(text);
 }

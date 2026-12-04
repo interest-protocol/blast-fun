@@ -19,10 +19,35 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // that is what the brackets are for.
 // The closing `)` is required, because `[a](docs/x.md` with none is not a link at all
 // (CommonMark 6.3) and asking for a file nobody linked to is a false alarm on prose that
-// merely looks like a link. An optional title sits between the destination and the `)`.
-const TITLE = String.raw`(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?`;
-const LINK = new RegExp(
-  String.raw`\[[^\]]*\]\(\s*(?:<([^>]*)>|((?:[^()\s>]|\([^()\s]*\))+))${TITLE}\s*\)`, 'g');
+// merely looks like a link. Requiring it also made this stricter than CommonMark in three
+// places, and a review found all three: every one turned a false alarm into a silent
+// miss, which is the worse half of the trade in a check for broken links.
+//
+// So the parts a link is made of are spelled out. A title may be quoted either way or
+// parenthesised, may hold an escaped delimiter, and may sit on the line after the
+// destination. Link TEXT may hold one level of brackets, which is how an image link
+// `[![badge](a.svg)](b.md)` is written — and the text is captured so its own links are
+// read too, since matching the outer link consumes the inner one.
+const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\)`;
+const TEXT = String.raw`(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)`;
+const DEST = String.raw`(?:<(?<angle>[^>]*)>|(?<plain>(?:[^()\s>]|\([^()\s]*\))+))`;
+const LINK = new RegExp(String.raw`\[${TEXT}\]\(\s*${DEST}(?:\s+(?:${QUOTED}))?\s*\)`, 'g');
+
+/** Every inline link's destination, including those inside another link's text. */
+function inlineLinks(markdown) {
+  const found = [];
+  for (const { groups } of markdown.matchAll(LINK)) {
+    found.push(groups.angle ?? groups.plain);
+    if (groups.text.includes('](')) found.push(...inlineLinks(groups.text));
+  }
+  return found;
+}
+
+// A fenced block is an example, not a link. Scanning it reported the paths inside our own
+// documentation of these very patterns, and let a definition written in an example reserve
+// a real label.
+const FENCE = /^[ \t]{0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}(?:`{3,}|~{3,})[^\n]*$|$)/gm;
+const withoutFences = (markdown) => markdown.replaceAll(FENCE, '');
 // Reference-style links, whose target sits in a definition line of its own:
 //   [Guide][guide]
 //   [guide]: docs/new-guide.md
@@ -38,8 +63,13 @@ const LINK = new RegExp(
 // it did real harm, because the FIRST definition of a label is the one that renders: a
 // sentence beginning `[guide]: see below` reserved the label, so the genuine
 // `[guide]: docs/guide.md` underneath it was dropped and its link went unchecked.
+// The destination itself is DEST, the same shape an inline link's is: CommonMark has one
+// grammar for both. Spelling out a looser one here (`<?[^>\s]+>?`) got the angle form
+// wrong in the way the brackets exist for — `[guide]: <docs/a b.md>` matched nothing, so
+// a document reached only through it looked unreachable.
 const LINK_DEFINITION = new RegExp(
-  String.raw`^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?<?([^>\s]+)>?${TITLE}[ \t]*$`, 'gm');
+  String.raw`^[ \t]{0,3}\[(?<label>[^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?${DEST}(?:[ \t]+(?:${QUOTED}))?[ \t]*$`,
+  'gm');
 // A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
 // shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
 // label out: those are followed by `(` or `:`.
@@ -102,21 +132,21 @@ function usedLabels(text) {
  * Takes the text rather than a path so the two patterns above can be tested on the
  * shapes they are meant to read, which is the only way to show either one still works.
  */
-function linkDestinations(text) {
+function linkDestinations(markdown) {
+  const text = withoutFences(markdown);
   const used = usedLabels(text);
   // Where a label is defined twice, the FIRST definition is the one that renders
   // (CommonMark 4.7). Taking both counted a target the document does not actually reach,
   // which could let an orphan out of the ledger.
   const first = new Map();
-  for (const [, name, target] of text.matchAll(LINK_DEFINITION)) {
-    const key = label(name);
-    if (!first.has(key)) first.set(key, target);
+  for (const { groups } of text.matchAll(LINK_DEFINITION)) {
+    const key = label(groups.label);
+    if (!first.has(key)) first.set(key, groups.angle ?? groups.plain);
   }
   const definitions = [...first]
     .filter(([key]) => used.has(key))
     .map(([, target]) => target);
-  const inline = [...text.matchAll(LINK)].map((match) => match[1] ?? match[2]);
-  return [...inline, ...definitions];
+  return [...inlineLinks(text), ...definitions];
 }
 
 function documentLinks(file) {
@@ -226,6 +256,50 @@ test('only a real link counts as one, and a real definition is not blocked by pr
     ['docs/guide.md']);
   // And one nothing uses is not a link.
   assert.deepEqual(linkDestinations('[guide]: docs/orphan.md'), []);
+
+  // Requiring the closing bracket made this stricter than CommonMark in three places, and
+  // every one turned a false alarm into a silent miss — the worse half of that trade in a
+  // check for broken links.
+  assert.deepEqual(linkDestinations('[the plan](docs/x.md "the \\"real\\" plan")'),
+    ['docs/x.md'], 'a title may hold an escaped delimiter');
+  assert.deepEqual(linkDestinations('[the plan](docs/x.md\n  "The plan")'),
+    ['docs/x.md'], 'a title may sit on the line after the destination');
+  assert.deepEqual(
+    linkDestinations('[Guide][guide]\n\n[guide]: docs/guide.md "the \\"real\\" plan"'),
+    ['docs/guide.md'], 'so may a definition’s title');
+
+  // The rest of what a definition may look like (CommonMark 4.7). Each of these read as
+  // no definition at all, so a document reached only through one looked unreachable and
+  // wanted a ledger entry it had not earned.
+  assert.deepEqual(linkDestinations('[Guide][guide]\n\n[guide]:\n  docs/guide.md'),
+    ['docs/guide.md'], 'the destination may sit on the line after the label');
+  assert.deepEqual(linkDestinations('[Guide][guide]\n\n[guide]: <docs/a b.md>'),
+    ['docs/a b.md'], 'and may be angle-bracketed, which is how a space is written');
+  assert.deepEqual(linkDestinations('[A Guide][the label]\n\n[The  Label]: docs/guide.md'),
+    ['docs/guide.md'], 'a definition matches its use with case folded and whitespace collapsed');
+  // Four spaces is an indented code block, not a definition (CommonMark 4.4), so this is
+  // an example of one and must not reserve the label.
+  assert.deepEqual(
+    linkDestinations('[Guide][guide]\n\n    [guide]: docs/example.md\n\n[guide]: docs/guide.md'),
+    ['docs/guide.md'], 'an indented definition is an example of one');
+
+  // Link text may hold one level of brackets, which is how an image link is written. Both
+  // destinations are read: matching the outer link consumes the inner one, so the text is
+  // scanned in its own right.
+  assert.deepEqual(linkDestinations('[![badge](docs/badge.svg)](docs/page.md)'),
+    ['docs/page.md', 'docs/badge.svg']);
+  assert.deepEqual(linkDestinations('[the [draft] plan](docs/x.md)'), ['docs/x.md']);
+
+  // A fenced block is an example, not a link — including an example of a definition,
+  // which would otherwise reserve a real label.
+  assert.deepEqual(linkDestinations('```\n[a](docs/example.md)\n```\n'), []);
+  assert.deepEqual(linkDestinations('~~~md\n[a](docs/example.md)\n~~~\n'), []);
+  assert.deepEqual(
+    linkDestinations('[Guide][guide]\n\n```\n[guide]: docs/example.md\n```\n\n[guide]: docs/guide.md'),
+    ['docs/guide.md'],
+    'a definition inside a fence must not reserve the label');
+  assert.deepEqual(linkDestinations('```\n[a](docs/example.md)\n```\n\n[b](docs/real.md)\n'),
+    ['docs/real.md'], 'and a real link after a fence is still read');
 });
 
 test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {
