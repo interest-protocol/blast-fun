@@ -114,7 +114,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         vestingEligibilitySchema,
       );
       if (response.status === "refused" && response.reasons?.includes("vesting_authority_unavailable"))
-        throw new VestingCapabilityUnavailable("Cancellation-key indexing is unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
+        throw new VestingCapabilityUnavailable("Cancellation keys are unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
       if (response.status !== "ok")
         throw new Error("Unable to check cancellation capability");
       return response.body.can_cancel;

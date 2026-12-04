@@ -1,4 +1,49 @@
 {
-  "quoteSymbols": ["SUI", "TSUI", "USDC"],
-  "comparisons": []
+  "comment": [
+    "quoteAndProtocol: names a branch may legitimately test. Two kinds only.",
+    "  Quote assets and curated quote lists: every price and every trade is denominated",
+    "  in one of these, so the venue has to know which it is holding.",
+    "  Protocol and package addresses: a Cetus package or a config object is not an",
+    "  asset, so special-casing it is not special-casing a coin.",
+    "quoteSymbols: the only symbols that may decide a branch.",
+    "quoteSchemas: generated schemas whose inline ids are the admitted quote allowlist,",
+    "  not a branch on one asset. They are generated, so they cannot name a constant.",
+    "comparisons: single-asset special cases that exist today. These are the ones",
+    "  AGENTS.md calls a lint failure. The list only shrinks; nothing may be added.",
+    "  It is empty: JOEY's bespoke X share card was the last one, removed 2026-12-04."
+  ],
+  "quoteAndProtocol": [
+    "CETUS_DEFAULT_AGGREGATOR_V3",
+    "CETUS_PACKAGE",
+    "COIN_TYPE",
+    "COMMIT_COIN_TYPES",
+    "CREATE_DEEP_QUOTE_TYPE",
+    "CREATE_HASHI_BTC_QUOTE_TYPE",
+    "CREATE_TEST_SUI_QUOTE_TYPE",
+    "CREATE_USDSUI_QUOTE_TYPE",
+    "CREATE_WAL_QUOTE_TYPE",
+    "GLOBAL_CONFIG_TYPE",
+    "NATIVE_CONTRACT",
+    "PAY_COIN_TYPES",
+    "PERMISSION_MANAGER_TYPE",
+    "PORTFOLIO_COIN_TYPES",
+    "SUI",
+    "SUI_COIN_TYPE",
+    "SUI_FAST_MCTP_PACKAGE",
+    "SUI_USDC_CURRENCY",
+    "SUI_USDT_COIN_TYPE",
+    "TEST_SUI_COIN_TYPES",
+    "USDC",
+    "USDC_COIN_TYPE"
+  ],
+  "quoteSymbols": [
+    "SUI",
+    "TEST_SUI",
+    "TSUI",
+    "USDC"
+  ],
+  "comparisons": [],
+  "quoteSchemas": [
+    "packages/core/src/modules/social/contracts/create.ts:476 inline object id"
+  ]
 }

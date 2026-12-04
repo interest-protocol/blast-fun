@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' };
 
 // A document an agent cannot reach is a document an agent will not read. It still rots,
@@ -17,12 +18,16 @@ const LINK = /\[[^\]]*\]\(\s*<?([^)>\s]+)/g;
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
 
-const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+// Anchored on the repo, not the shell's directory: run from apps/web, a check that
+// resolves paths against the working directory scans nothing and passes.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+  .split('\n').filter(Boolean);
 const docs = tracked.filter((file) => file.endsWith('.md'));
 
 function read(file) {
   try {
-    return readFileSync(file, 'utf8');
+    return readFileSync(join(ROOT, file), 'utf8');
   } catch {
     return '';
   }
@@ -51,13 +56,16 @@ function linksFrom(file) {
   const targets = [];
   for (const [, raw] of read(file).matchAll(LINK)) {
     const link = raw.split('#')[0].trim();
-    if (!link || link.startsWith('http') || link.startsWith('mailto:')) continue;
+    // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
+    if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;
     targets.push(normalize(join(base, link)));
   }
   return targets.filter((target) => docs.includes(target));
 }
 
+let cached;
 function reachable() {
+  if (cached) return cached;
   const seen = new Set();
   const queue = [...docs.filter(isRoot), ...namedBySource()];
   while (queue.length) {
@@ -66,6 +74,7 @@ function reachable() {
     seen.add(current);
     queue.push(...linksFrom(current));
   }
+  cached = seen;
   return seen;
 }
 
@@ -74,7 +83,7 @@ test('every document is reachable, or ledgered while it waits to be linked or de
   const orphans = docs.filter((file) => !seen.has(file) && !ledger.includes(file));
   assert.deepEqual(orphans, [],
     'unreachable document(s). Link them from a README or AGENTS.md, delete them, or add\n'
-    + `them to docs-unreachable-ledger.json with a plan:\n  ${orphans.join('\n  ')}`);
+    + `them to docs-unreachable-ledger.json:\n  ${orphans.join('\n  ')}`);
 });
 
 test('the ledger only shrinks: sorted, no duplicates, every entry still tracked and still unreachable', () => {

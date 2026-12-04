@@ -1,73 +1,64 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import legacy from './eslint/ui-language-legacy.json' with { type: 'json' };
+import ledger from './eslint/ui-language-legacy.json' with { type: 'json' };
+import { copyFiles, namesPlumbing, violations } from './eslint/ui-language.mjs';
 
-// The workspace rule: keep implementation detail out of the interface. Checkpoints,
-// cursors, indexer hints and internal replay controls belong in logs, operator tools and
-// test fixtures, not in words a trader reads. This was prose for weeks and the interface
-// drifted anyway ("Indexed holders" shipped on the coin page), so it is a check now.
-const INTERNAL = /\b(indexed|checkpoint|cursor|watermark|provenance|replay|backfill)\b/i;
+// What the ledger holds today, and why each kind is allowed to stay:
+//   - the privacy and terms pages, which name third-party indexers as infrastructure;
+//   - reason codes and query keys ("indexer-lag", "indexed-pool-trades"), which are
+//     identifiers on the wire, not words on a screen;
+//   - cache keys and API paths built from a cursor;
+//   - thrown invariants in the chart and stream models, which a trader never sees;
+//   - vesting checkpoints, which are a product concept and the user's own word.
+// It only shrinks. A new entry needs a reason in the commit that adds it.
 
-// Three unambiguous sources of copy a person reads. Deliberately narrow: TypeScript
-// generics and doc comments also sit between '>' and '<', so a loose scan reports them.
-const COPY_PROP = /\b(term|label|aria-label|title|placeholder|alt|heading|empty|caption|summary)="([^"]+)"/g;
-const SENTENCE = /"([A-Z][A-Za-z0-9 ,.:'’!?%$/()—-]{2,})"/g;
-// JSX text between two tags on one line. Punctuation is allowed, including colons,
-// slashes and brackets, so "No swaps indexed yet: refresh to check." is caught. What is
-// excluded is type syntax and expressions, which are the only other things that sit
-// between '>' and '<': they carry ';', '=', '{' or '}'.
-const JSX_TEXT = /> *([A-Za-z][^<>{}=;]*?) *</g;
-// Known gap: JSX text wrapped across several lines is not matched. Keep such copy short
-// enough to sit on one line, or name it in a copy-bearing prop.
-
-const files = execFileSync('git', ['ls-files', 'apps/web/src/**/*.tsx'], { encoding: 'utf8' })
-  .split('\n').filter((file) => file && !file.endsWith('.test.tsx'));
-
-function copyStrings(source) {
-  const found = [];
-  for (const [, , value] of source.matchAll(COPY_PROP)) found.push(value);
-  for (const [, value] of source.matchAll(SENTENCE)) found.push(value.trim());
-  for (const [, value] of source.matchAll(JSX_TEXT)) found.push(value.trim());
-  return [...new Set(found.filter(Boolean))];
-}
-
-test('the interface says nothing about indexers, checkpoints or cursors', () => {
-  const offences = [];
-  for (const file of files) {
-    for (const value of copyStrings(readFileSync(file, 'utf8'))) {
-      if (!INTERNAL.test(value)) continue;
-      if (legacy.includes(`${file}:${value}`)) continue;
-      offences.push(`${file}: ${JSON.stringify(value)}`);
-    }
-  }
-  assert.deepEqual(offences, [], `internal vocabulary in user-facing copy:\n  ${offences.join('\n  ')}`);
+test('no screen names a checkpoint, cursor, indexer, watermark, backfill or replay', () => {
+  const unledgered = violations().filter((hit) => !ledger.includes(hit));
+  assert.equal(unledgered.length, 0,
+    'copy naming our plumbing. Say what the trader gets instead ("Live data is behind"),\n'
+    + 'or add the entry to ui-language-legacy.json and say why in the commit:\n  '
+    + unledgered.join('\n  '));
 });
 
-test('this check can see a violation when there is one', () => {
-  assert.ok(copyStrings('<Stat term="Indexed holders">1</Stat>').some((value) => INTERNAL.test(value)));
-  assert.ok(copyStrings('<p aria-label="Replay controls">x</p>').some((value) => INTERNAL.test(value)));
-  assert.ok(copyStrings('<p>No swaps indexed yet</p>').some((value) => INTERNAL.test(value)));
-  // punctuation must not hide a violation
-  assert.ok(copyStrings('<p>No swaps indexed yet: refresh to check.</p>').some((v) => INTERNAL.test(v)));
-  assert.ok(copyStrings('<p>Holders (indexed) / total</p>').some((v) => INTERNAL.test(v)));
-  assert.ok(!copyStrings('<Stat term="Holders">1</Stat>').some((value) => INTERNAL.test(value)));
-  // type syntax and doc comments are not copy
-  assert.ok(!copyStrings('const x: ReadonlyMap<string, Checkpoint> = new Map();').some((v) => INTERNAL.test(v)));
-  assert.ok(!copyStrings('function f(): Promise<Checkpoint> { return g(); }').some((v) => INTERNAL.test(v)));
-  assert.ok(!copyStrings('type T = Map<string, Cursor>;').some((v) => INTERNAL.test(v)));
-  assert.ok(!copyStrings('/** a checkpoint the read must reach */').some((v) => INTERNAL.test(v)));
+test('the lint reads real files, so it cannot pass by scanning nothing', () => {
+  const files = copyFiles();
+  assert.ok(files.length > 500, `only ${files.length} copy files found; the pathspec is wrong`);
+  assert.ok(files.includes('apps/web/src/components/social/coin-home/sources.tsx'),
+    'a known screen is missing from the scan');
 });
 
-test('the allow list only shrinks: sorted, and every entry is still in its file', () => {
-  assert.deepEqual(legacy, [...legacy].sort(), 'keep ui-language-legacy.json sorted');
-  for (const entry of legacy) {
-    const file = entry.slice(0, entry.indexOf(':'));
-    const value = entry.slice(entry.indexOf(':') + 1);
-    assert.ok(
-      copyStrings(readFileSync(file, 'utf8')).includes(value),
-      `${entry} is gone: remove it from ui-language-legacy.json`,
-    );
-  }
+test('the ledger only shrinks: sorted, no duplicates, every entry still a real violation', () => {
+  assert.deepEqual(ledger, [...ledger].sort(), 'keep ui-language-legacy.json sorted');
+  assert.equal(new Set(ledger).size, ledger.length, 'no duplicate ledger entries');
+  const current = new Set(violations());
+  const gone = ledger.filter((entry) => !current.has(entry));
+  assert.equal(gone.length, 0,
+    `fixed already: remove from ui-language-legacy.json:\n  ${gone.join('\n  ')}`);
+});
+
+test('it catches the shapes copy actually takes', () => {
+  const cases = [
+    'const a = { empty: "No indexed holders" };',
+    '<p>Trade indexing is delayed; recent trades may be missing.</p>',
+    'const note = `Activity is delayed. Indexing is ${n} min behind, sorry.`;',
+    "const r = { reason: 'the indexer is behind the chain' };",
+    '<span>The index is catching up with this launch now</span>',
+    '<p>Showing the last indexed balances for you {count}</p>',
+    'const t = { label: "Checkpoint vesting" };',
+    'const h = "Choose 1–256 checkpoints.";',
+    '<p>Holders (indexed) / total</p>',
+  ];
+  for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
+});
+
+test('it leaves code, paths and loop counters alone', () => {
+  const cases = [
+    'function f(): Promise<Checkpoint> { return g(); }',
+    'type T = Map<string, Cursor>;',
+    'import { cursor } from "@blast/core/modules/launchpad-contract/cursor.ts";',
+    'const label = `Recipient ${index + 1}`;',
+    'el.style.zIndex = "75";',
+    'const n = items.findIndex((item) => item.id === id);',
+  ];
+  for (const line of cases) assert.ok(!namesPlumbing(line), `false positive on: ${line}`);
 });

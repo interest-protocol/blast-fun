@@ -90,10 +90,10 @@ test("an empty view says no matching Blast launch and offers the other views and
 });
 
 test("Unavailable shows no rows; Stale keeps the last verified rows with their provenance", () => {
-  const down = render({ status: "unavailable", reason: "the indexer is starting" });
+  const down = render({ status: "unavailable", reason: "live data is starting" });
   assert.match(text(down), /Unavailable Launches couldn’t load\./);
   assert.doesNotMatch(down, /<ol|href="\/coin/);
-  const stale = render({ status: "stale", value: { rows: [row("01")], nextCursor: null }, provenance, reason: "Refresh failed: the indexer did not answer" });
+  const stale = render({ status: "stale", value: { rows: [row("01")], nextCursor: null }, provenance, reason: "Refresh failed: live data did not answer" });
   assert.match(text(stale), /Delayed Launches may be out of date/);
   assert.match(stale, /href="\/coin\/0x0101/);
   assert.doesNotMatch(text(stale), /Checkpoint 130/);
@@ -104,7 +104,7 @@ test("the rail offers exactly New, Near graduation and Graduated, explains the o
   const views = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((match) => [match[2], match[1]]);
   assert.deepEqual(views, [["New", "true"], ["Near graduation", "false"], ["Graduated", "false"]]);
   assert.doesNotMatch(text(html), /\bHot\b|Trending/i);
-  assert.match(text(html), /Newest launch first, by creation checkpoint\./);
+  assert.match(text(html), /Newest launch first\./);
   assert.match(text(html), /Loading Fetching launches…/);
 });
 

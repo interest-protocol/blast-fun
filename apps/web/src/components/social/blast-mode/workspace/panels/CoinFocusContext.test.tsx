@@ -37,7 +37,7 @@ test("the holders' filters: With thesis keeps the holders with a why, Following 
   assert.deepEqual(shown(page, { follows: null, withThesis: true }), ["kenji", "theo"]);
   assert.deepEqual(shown(page, { follows, withThesis: false }), ["kenji", "ana"]);
   assert.deepEqual(shown(page, { follows, withThesis: true }), ["kenji"]);
-  assert.equal(shown([], { follows: null, withThesis: true }), "No indexed holders");
+  assert.equal(shown([], { follows: null, withThesis: true }), "No holders yet");
   assert.equal(shown([wallet, ana], { follows: null, withThesis: true }), "No holders with a thesis");
   assert.equal(shown([theo], { follows, withThesis: true }), "No one you follow holds this coin");
   assert.equal(shown([ana, theo], { follows, withThesis: true }), "None of the holders you follow has a thesis");

@@ -17,5 +17,5 @@ each limit was measured. Write "unchanged" when it adds none, or "unmeasured" an
 
 ## Database migration rehearsal
 
-<!-- Required by AGENTS.md "Database" for a schema change: the local target and the result.
-Write "no schema change" when there is none. -->
+<!-- Required by AGENTS.md "Database" before every code PR, whatever the change: the
+local target and the result. -->

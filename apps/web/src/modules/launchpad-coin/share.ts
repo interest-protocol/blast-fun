@@ -8,7 +8,6 @@ import type { readCoinRoute } from "./read.ts";
 
 export const COIN_SHARE_WIDTH = 1200;
 export const COIN_SHARE_HEIGHT = 630;
-const JOEY_COIN_TYPE = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
 
 export function coinShareIdentity(resolved: Awaited<ReturnType<typeof readCoinRoute>>) {
   if (resolved.kind === "generic") {
@@ -51,12 +50,6 @@ export function coinShareMetadata(coin: { coinType: string | null; name: string;
     description,
     alternates: { canonical },
     openGraph: { type: "website", title, description, url: pageUrl, siteName: SITE_NAME, images: [image] },
-    twitter: coin.coinType === JOEY_COIN_TYPE
-      ? {
-          ...twitter,
-          card: "summary",
-          images: [{ url: new URL("/share/joey-x.jpg", SITE_ORIGIN).href, alt: "JOEY coin icon" }],
-        }
-      : { ...twitter, card: "summary_large_image", images: [image] },
+    twitter: { ...twitter, card: "summary_large_image", images: [image] },
   };
 }

@@ -142,7 +142,7 @@ test("each refusal says what happened, that nothing was posted, and how to recov
     [refusal(413, "LAUNCHPAD_PAYLOAD_TOO_LARGE"), "refused", /too large.*Nothing was posted/s],
     [refusal(401, "LAUNCHPAD_AUTH_INVALID"), "unauthorized", /Sign in or prove.*again.*Nothing was posted/s],
     [refusal(403, "LAUNCHPAD_FORBIDDEN"), "refused", /wallet you post with.*Nothing was posted/s],
-    [refusal(404, "LAUNCHPAD_NOT_FOUND"), "refused", /not indexed.*Nothing was posted/s],
+    [refusal(404, "LAUNCHPAD_NOT_FOUND"), "refused", /does not have this launch yet.*Nothing was posted/s],
     [refusal(409, "LAUNCHPAD_CONFLICT"), "refused", /Reload.*Nothing was posted/s],
     [refusal(429, "LAUNCHPAD_RATE_LIMITED", { "Retry-After": "120" }), "unavailable", /Too many posts.*120 s.*Nothing was posted/s],
     [refusal(503, "LAUNCHPAD_UNAVAILABLE"), "unavailable", /unavailable.*Nothing was posted/s],

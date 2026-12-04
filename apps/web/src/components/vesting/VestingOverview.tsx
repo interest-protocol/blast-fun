@@ -299,7 +299,7 @@ function useWalletSchedules(viewer: ReturnType<typeof useSocialViewer>) {
         walletVestingSchedulesSchema,
       );
       if (result.status === "refused" && result.reasons?.includes("vesting_index_unavailable"))
-        throw new VestingCapabilityUnavailable("Vesting history is not indexed yet. Your wallet list is unavailable; public schedule links still work.");
+        throw new VestingCapabilityUnavailable("Vesting history is not ready yet. Your wallet list is unavailable; public schedule links still work.");
       if (result.status !== "ok")
         throw new Error("Your schedules are temporarily unavailable. You can still open a public schedule by ID below.");
       return result.body;

@@ -44,16 +44,16 @@ test("the coin page's bidder count follows the chart stream's newer rounds and i
   const text = () => container.textContent ?? "";
   try {
     await act(async () => root.render(routed(<OpeningRoundUnavailable round={round} bidders={bidders()} reason="x" />)));
-    assert.match(text(), /Bidders2 \(indexed\)/);
+    assert.match(text(), /Bidders2/);
     await act(async () => publishChartRound(pushed(12, 5)));
-    assert.match(text(), /Bidders5 \(indexed\)/);
+    assert.match(text(), /Bidders5/);
     await act(async () => publishChartRound(pushed(11, 4)));
-    assert.match(text(), /Bidders5 \(indexed\)/, "an older round never replaces a newer one");
+    assert.match(text(), /Bidders5/, "an older round never replaces a newer one");
     await act(async () => publishChartRound(pushed(13, 7, 20, "cd".repeat(32))));
-    assert.match(text(), /Bidders5 \(indexed\)/, "a foreign deployment's round is ignored");
+    assert.match(text(), /Bidders5/, "a foreign deployment's round is ignored");
     // A refreshed page at a later checkpoint is authoritative again.
     await act(async () => root.render(routed(<OpeningRoundUnavailable round={round} bidders={{ ...bidders(14), count: 6 }} reason="x" />)));
-    assert.match(text(), /Bidders6 \(indexed\)/);
+    assert.match(text(), /Bidders6/);
   } finally {
     await act(async () => root.unmount());
     container.remove();

@@ -55,7 +55,7 @@ export function railDisplayState(state: SectionState<ViewList>, now: number): Se
 export const VIEW_INFO: Readonly<Record<DiscoveryViewName, Readonly<{ label: string; order: string; empty: string }>>> = {
   new: {
     label: "New",
-    order: "Newest launch first, by creation checkpoint.",
+    order: "Newest launch first.",
     empty: "No Blast launch has been created yet.",
   },
   near_graduation: {
@@ -71,21 +71,21 @@ export const VIEW_INFO: Readonly<Record<DiscoveryViewName, Readonly<{ label: str
 };
 
 const REASONS: Readonly<Record<string, string>> = {
-  unreachable: "the indexer did not answer",
-  not_ready: "the indexer is starting",
-  no_checkpoint: "the indexer has not committed a checkpoint yet",
-  lagging: "the indexer is behind the chain",
+  unreachable: "live data did not answer",
+  not_ready: "live data is starting",
+  no_checkpoint: "live data is still catching up",
+  lagging: "live data is behind the chain",
   "contract-violation": "the answer did not pass validation",
   "provenance-invalid": "the answer did not name its source",
-  "network-mismatch": "the indexer serves another network",
-  "deployment-mismatch": "the indexer serves another deployment",
+  "network-mismatch": "live data is for another network",
+  "deployment-mismatch": "live data is for another deployment",
   unconfigured: "market data is not configured",
   request: "the request did not complete",
 };
 
 /** A degraded read's reason in words. */
 export function describeReason(reason: string): string {
-  return REASONS[reason] ?? `the indexer answered ${reason}`;
+  return REASONS[reason] ?? `live data answered ${reason}`;
 }
 
 function sentence(text: string): string {

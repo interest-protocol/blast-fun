@@ -300,7 +300,7 @@ export function nativeCoinChartReader(
           section.provenance.network !== asset.network,
       )
     )
-      throw new Error("Pool provenance does not match the selected network");
+      throw new Error("Pool data does not match the selected network");
     return {
       kind: "native",
       coin_type: asset.coin_type,

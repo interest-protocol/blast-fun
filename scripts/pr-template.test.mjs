@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 // Three AGENTS.md rules ask for a line in every pull request. In a 27-run measurement of
 // this repository, those lines appeared 1 time out of 18 runs that had the rules in
@@ -13,7 +15,11 @@ const REQUIRED = [
   { heading: '## Modern Web Guidance', rule: 'apps/web/AGENTS.md', asks: /Modern Web Guidance/ },
   { heading: '## Database migration rehearsal', rule: 'AGENTS.md', asks: /migration rehearsal/i },
 ];
-const template = readFileSync('.github/pull_request_template.md', 'utf8');
+// Anchored on the repo, not the shell's directory: run from apps/web, a check that
+// resolves paths against the working directory crashes or passes on the wrong file.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (path) => readFileSync(join(ROOT, path), 'utf8');
+const template = read('.github/pull_request_template.md');
 
 test('the pull request template asks for every line the instructions require', () => {
   for (const { heading } of REQUIRED) {
@@ -24,10 +30,18 @@ test('the pull request template asks for every line the instructions require', (
 test('every template field still traces to a rule that asks for it', () => {
   for (const { heading, rule, asks } of REQUIRED) {
     // The rules wrap across lines, so compare on collapsed whitespace.
-    const prose = readFileSync(rule, 'utf8').replace(/\s+/g, ' ');
+    const prose = read(rule).replace(/\s+/g, ' ');
     assert.match(prose, asks,
       `${rule} no longer asks for ${heading}: drop the field from the template too`);
   }
+});
+
+test('the template does not narrow the rule it quotes', () => {
+  // AGENTS.md asks for the rehearsal "Before opening a code PR", not only for a schema
+  // change. A template that narrows a rule is worse than no template: it looks official.
+  const rehearsal = template.slice(template.indexOf('## Database migration rehearsal'));
+  assert.doesNotMatch(rehearsal, /for a schema change/i,
+    'the template limits the rehearsal to schema changes; AGENTS.md asks for it every time');
 });
 
 test('the template stays short enough to be read', () => {

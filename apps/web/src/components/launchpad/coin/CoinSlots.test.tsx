@@ -98,7 +98,7 @@ test("the selected-coin header names the coin, its permanent launch ID, creator,
     "Bonding curve",
     "0.000002528… SUI",
     "$1.1K",
-    "Indexed holders 184",
+    "Holders 184",
   ]) {
     assert.ok(header.includes(fact), `header shows ${fact}: ${header}`);
   }
