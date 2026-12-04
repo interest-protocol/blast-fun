@@ -65,28 +65,26 @@ export function identityConstants() {
  * `allowed` holds the names and symbols a branch may legitimately test: the venue's own
  * quote assets, which every price and every trade is denominated in.
  */
+/** What one line decides from an asset's identity, or null if it decides nothing. */
+function identityHit(line, names, allowedSymbols) {
+  if (COMMENT.test(line) || !COMPARE.test(line)) return null;
+  if (INLINE_OBJECT_ID.test(line)) return 'inline object id';
+  const named = [...names].find((name) => new RegExp(`\\b${name}\\b`).test(line));
+  if (named) return named;
+  if (!SYMBOL_FIELD.test(line)) return null;
+  const symbols = [...line.matchAll(SYMBOL_BRANCH)].map(([, a, b]) => a ?? b)
+    .filter((symbol) => !allowedSymbols.includes(symbol));
+  return symbols.length > 0 ? `symbol ${symbols.join(',')}` : null;
+}
+
 export function violations(allowed = { names: [], symbols: [] }) {
-  const constants = identityConstants();
-  const names = new Set([...constants].filter((name) => !allowed.names.includes(name)));
+  const names = new Set([...identityConstants()].filter((name) => !allowed.names.includes(name)));
   const found = [];
   for (const file of sourceFiles()) {
     const lines = readFileSync(join(ROOT, file), 'utf8').split('\n');
     for (const [index, line] of lines.entries()) {
-      if (COMMENT.test(line) || !COMPARE.test(line)) continue;
-      const at = `${file}:${index + 1}`;
-      if (INLINE_OBJECT_ID.test(line)) {
-        found.push(`${at} inline object id`);
-        continue;
-      }
-      const named = [...names].find((name) => new RegExp(`\\b${name}\\b`).test(line));
-      if (named) {
-        found.push(`${at} ${named}`);
-        continue;
-      }
-      if (!SYMBOL_FIELD.test(line)) continue;
-      const symbols = [...line.matchAll(SYMBOL_BRANCH)].map(([, a, b]) => a ?? b)
-        .filter((symbol) => !allowed.symbols.includes(symbol));
-      if (symbols.length > 0) found.push(`${at} symbol ${symbols.join(',')}`);
+      const hit = identityHit(line, names, allowed.symbols);
+      if (hit !== null) found.push(`${file}:${index + 1} ${hit}`);
     }
   }
   return found.sort();
