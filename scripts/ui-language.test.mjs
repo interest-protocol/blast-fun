@@ -320,12 +320,59 @@ test('a class list is read by the style sheet, not by a trader', () => {
     ['Indexing\u2026'],
     'a copy prop on the same element still reports');
 
+  // The shapes the first version of this exemption did not reach. A review found all four
+  // still reporting, which is the same false alarm one node over — and the rule for an
+  // asset fix applies to a lint rule too: cover the class, not the line that was flagged.
+  for (const code of [
+    'const x = <List classes={{ row: "gap-2 cursor-pointer" }} />;',
+    'const x = <div className={cx({ "flex cursor-pointer": open })} />;',
+    'const x = <div className={clsx(["flex cursor-pointer"])} />;',
+    'const r = { className: "flex cursor-pointer" };',
+    'const r = { rowClassName: busy ? "cursor-wait" : "cursor-pointer" };',
+    'const x = <div className={cx("flex", ["gap-2 cursor-grab"], { "cursor-pointer": on })} />;',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
+
   // And it is only class lists: every other attribute outside COPY_KEY keeps the sentence
   // test, which is what catches a plumbing sentence nobody thought to name a copy prop.
   for (const code of [
     'const x = <Alert error="The indexer is behind the chain" />;',
     'const x = <Toast banner="Replaying your trades" />;',
   ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // The gate on the joiner's NAME was unpinned in the one direction that hides copy:
+  // exempting every call's arguments left all thirteen tests green while these four went
+  // silent. A call is not a class list because it is a call.
+  for (const code of [
+    'const x = toast("The indexer is behind the chain");',
+    'const x = setError("Indexing is behind");',
+    'const x = t("Replaying your trades");',
+    'const x = notify.error("The indexer is behind the chain");',
+    'const x = styles.cx("The indexer is behind the chain");',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // Where the walk STOPS is load-bearing, and a mutation that never stopped it left every
+  // other test green. Once it can pass a node that is not a container, a sentence anywhere
+  // under a joiner call or a class attribute is exempt however it got there.
+  for (const code of [
+    'const x = cx("flex", label("The indexer is behind the chain"));',
+    'const x = <div className={label("The indexer is behind the chain")} />;',
+    'const x = <div className={cx("flex", t("Replaying your trades"))} />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // And the end of the attribute name is where the question is asked, so a name that
+  // merely CONTAINS the letters is not a class list.
+  for (const code of [
+    'const x = <Row classifier="The indexer is behind the chain" />;',
+    'const x = <Row classroom="Replaying your trades" />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // The two endings that only appear in this tree a handful of times, so that narrowing
+  // the pattern to `className` alone is a red test rather than a free change.
+  for (const code of [
+    'const x = <List classes={{ row: "flex cursor-pointer" }} />;',
+    'const x = <Menu classNames={{ item: "flex cursor-pointer" }} />;',
+    'const x = <Item itemClass="flex cursor-grab" />;',
+  ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
 });
 
 // Each content pattern matches a FRAGMENT, so asking them of a whole string let one URL,

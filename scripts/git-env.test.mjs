@@ -27,6 +27,43 @@ test('Git refuses to run without a working directory', () => {
   assert.equal(requireCwd(ROOT), ROOT);
 });
 
+// And the environment chooses Git's CONFIGURATION as well as its tree, with `-c`-level
+// precedence that a repository's own config cannot beat. `core.quotePath=false` turns off
+// the escaping the `-z` work is about; `diff.renames=false` turns a rename into a delete
+// and an add, so every ledger entry on a moved file reads as a brand new allowance.
+test('Git answers with our settings, not the environment\u2019s', () => {
+  const vars = {
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'false',
+    GIT_CONFIG_KEY_1: 'diff.renames', GIT_CONFIG_VALUE_1: 'false',
+  };
+  const saved = Object.keys(vars).map((name) => [name, process.env[name]]);
+  try {
+    Object.assign(process.env, vars);
+    assert.ok(!Object.keys(gitEnv()).some((name) => name.startsWith('GIT_CONFIG')),
+      'gitEnv still carries a GIT_CONFIG override');
+    const dir = mkdtempSync(join(tmpdir(), 'blast-config-'));
+    try {
+      git(['init', '--quiet'], { cwd: dir });
+      const name = 'caf\u00e9.ts';
+      writeFileSync(join(dir, name), 'export const a = 1;\n');
+      git(['add', '--all'], { cwd: dir });
+      // The listing still comes back literal, which it would anyway; what the environment
+      // must not be able to do is decide that for us.
+      assert.deepEqual(trackedFiles(dir), [name]);
+      assert.notDeepEqual(quotedListing(dir).split('\n').filter(Boolean), [name],
+        'core.quotePath=false reached Git through the environment');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test('Git answers about the checkout at cwd, whatever the environment says', () => {
   // `GIT_DIR` pointed at something that is not a repository: a raw `git ls-files` fails
   // outright, and a raw `git` pointed at a real other repository answers about that one.
@@ -51,6 +88,10 @@ test('a tracked path outside ASCII is listed, not quoted away', () => {
   const dir = mkdtempSync(join(tmpdir(), 'blast-tracked-'));
   try {
     git(['init', '--quiet'], { cwd: dir });
+    // Repository-local, because the demonstration below needs the quoting it is about and
+    // `core.quotePath=false` in a developer's own config turns it off. A review ran this
+    // under that setting and watched it go red for the one reason it is not about.
+    git(['config', 'core.quotePath', 'true'], { cwd: dir });
     const name = 'caf\u00e9.ts';
     writeFileSync(join(dir, name), 'export const a = 1;\n');
     git(['add', '--all'], { cwd: dir });

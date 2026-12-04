@@ -78,11 +78,49 @@ const IDENTIFIER = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/;
 const CLASS_ATTRIBUTE = /class(?:es|name|names)?$/i;
 // The same words reach a class list through a joiner, and its arguments are class lists by
 // the function's contract wherever the call sits, so this does not depend on finding the
-// attribute above it. `cx` and `clsx` are the two this tree uses; the rest are the names
-// the same helper goes by elsewhere.
-const CLASS_JOINER = new Set(['cx', 'clsx', 'cn', 'classNames', 'twMerge', 'twJoin']);
+// attribute above it. These are the two this tree calls, 1,019 times between them. `cn`,
+// `twMerge` and `twJoin` were in this list on the strength of being what the same helper
+// is called elsewhere, and a review pointed out the obvious: with no call in the tree,
+// nothing could tell whether they worked, and this pull request has spent eleven rounds
+// deleting patterns that cannot fire. A new joiner is added here with a fixture.
+const CLASS_JOINER = new Set(['cx', 'clsx']);
 const joinsClasses = (node) => node?.type === 'CallExpression'
   && node.callee?.type === 'Identifier' && CLASS_JOINER.has(node.callee.name);
+
+// A class list reaches the reader through more than an attribute and a bare argument, and
+// the first version of this exemption reached only those two. These all still reported,
+// which is the same false alarm in the shapes the fix did not cover:
+//
+//     <List classes={{ row: "gap-2 cursor-pointer" }} />   an object under the attribute
+//     cx({ "flex cursor-pointer": open })                   the joiner's object form
+//     clsx(["flex cursor-pointer"])                         the joiner's array form
+//     { className: "flex cursor-pointer" }                  a plain object's class key
+//
+// So the question is asked of the whole chain above the string rather than of its holder:
+// does anything up there say these words are classes? The walk stops at the first node
+// that is not a container, so it cannot wander out of the expression it started in.
+const CARRIES_CLASSES = new Set([
+  'ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression',
+  'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'AssignmentPattern',
+  'ArrayExpression', 'ObjectExpression', 'Property', 'SpreadElement',
+  'JSXExpressionContainer',
+]);
+
+/** Whether anything above this string says its words are class names. */
+function insideClassList(node) {
+  for (let at = node.parent; at; at = at.parent) {
+    if (joinsClasses(at)) return true;
+    // An attribute is the end of the question either way: `label` is not a class list, and
+    // nothing above a JSX attribute can make it one.
+    if (at.type === 'JSXAttribute') return CLASS_ATTRIBUTE.test(attributeName(at) ?? '');
+    if (at.type === 'Property') {
+      const key = at.key?.name ?? at.key?.value;
+      if (typeof key === 'string' && CLASS_ATTRIBUTE.test(key)) return true;
+    }
+    if (!CARRIES_CLASSES.has(at.type)) return false;
+  }
+  return false;
+}
 
 const attributeName = (node) =>
   node?.type === 'JSXAttribute'
@@ -114,16 +152,13 @@ const climbs = (parent) =>
  * says nothing and the sentence test decides. Following that would need scope analysis.
  */
 function copyPosition(node) {
+  if (insideClassList(node)) return 'class';
   let child = node;
   while (child.parent && climbs(child.parent)) child = child.parent;
   const parent = child.parent;
   const holder = parent?.type === 'JSXExpressionContainer' ? parent.parent : parent;
   const attribute = attributeName(holder);
-  if (attribute) {
-    if (CLASS_ATTRIBUTE.test(attribute)) return 'class';
-    return COPY_KEY.has(attribute) ? 'jsx' : null;
-  }
-  if (joinsClasses(holder)) return 'class';
+  if (attribute) return COPY_KEY.has(attribute) ? 'jsx' : null;
   // `<p>{busy ? 'Indexing…' : 'Live'}</p>` renders between the tags, exactly as JSXText
   // does, so it is copy by position for the same reason — no key needed. Leaving this
   // out was the same shallowness as testing only a prop's direct child: the commonest

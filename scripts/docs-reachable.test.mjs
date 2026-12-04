@@ -191,10 +191,26 @@ const isRoot = (file) => /(^|\/)(AGENTS|CLAUDE)\.md$/.test(file)
 // leading `./` dropped because that is the same path written differently.
 //
 // The token ends where the path does. The lookahead has to let a sentence's full stop
-// through — most mentions in this repo are prose, `See docs/presale/foundation.md.` — while
-// still refusing a longer path: a `.` counts as part of the token only when a path
-// character follows it, so `docs/plan.md.bak` is its own token and names nothing.
-const PATH_TOKEN = /[\w./-]*\.md(?![\w-]|\.[\w-])/g;
+// through — most mentions in this repo are prose, `See docs/plan.md.` — while still
+// refusing a longer path: a `.` counts as part of the token only when a path character
+// follows it, so `docs/plan.md.bak` yields no token at all and names nothing. `/` and `~`
+// are refused for the same reason a letter is: `docs/plan.md/notes.txt` is a path under a
+// directory that happens to be named like the document, and `docs/plan.md~` is an editor's
+// backup of it. Both were counted as mentions until two reviews found them independently,
+// and both let an orphan out of the ledger — the direction that hides work.
+//
+// The LOOKBEHIND is for cost, and the cost was quadratic without it: `[\w./-]*` had to
+// retry from every position inside a run of path characters, measured at 1.1s for a 20,000
+// character run and 64.8s for 160,000. No tracked file holds a run over 2,000 today, so the
+// scan took 3 seconds and nothing looked wrong — one committed fixture holding a long hex
+// or base64 blob would have stalled the gate. Anchored, a million characters take 12ms.
+//
+// What it cannot see, and the direction matters: a path holding a character outside the
+// class — `docs/café.md`, `app/(group)/x.md`, `app/my plan.md` — yields only a tail token,
+// so a source naming it outright does not count and the document stays in the ledger until
+// it is linked. That fails closed. Zero tracked documents have such a path today, and this
+// commit's own `-z` fix is what makes one listable in the first place.
+const PATH_TOKEN = /(?<![\w./-])[\w./-]*\.md(?![\w/~-]|\.[\w-])/g;
 
 /** Every document path a text names, as whole paths. */
 function mentionedPaths(text) {
@@ -215,17 +231,30 @@ function namesDocs(text, candidates) {
   return candidates.filter((doc) => mentioned.has(doc));
 }
 
-/** Documents named outright by a tracked source file, CI job or package manifest. */
-function namedBySource() {
+/**
+ * Documents named outright by a tracked source file, CI job or package manifest.
+ *
+ * The three arguments are a seam, and they are here because the fixture below was not
+ * enough: it pinned `namesDocs`, so loosening the comparison INSIDE that function was a
+ * red test, while reverting this call site to `text.includes(doc)` — the exact line the
+ * review flagged — left all eight tests green. On today's tree the two answers differ by
+ * one document, and it is a root, so nothing failed. A pin on a function is not a pin on
+ * its caller.
+ */
+function namedBySource(candidates = docs, sources = sourceFiles(), readText = read) {
   const named = [];
-  const sources = tracked.filter((file) => !file.endsWith('.md') && file !== LEDGER_PATH);
   for (const file of sources) {
-    const text = read(file);
+    const text = readText(file);
     if (!text) continue;
-    named.push(...namesDocs(text, docs));
+    named.push(...namesDocs(text, candidates));
   }
   return named;
 }
+
+// The ledger names every orphan, so it is not a source: counting it would make each
+// ledgered document look reachable through the ledger itself.
+const sourceFiles = () =>
+  tracked.filter((file) => !file.endsWith('.md') && file !== LEDGER_PATH);
 
 /** Every reference label this document actually uses. */
 function usedLabels(text) {
@@ -330,6 +359,46 @@ test('a document is named by its whole path, not by a path that ends with it', (
   assert.ok(!names('see old/docs/plan.md', 'docs/plan.md'),
     'a retired copy is not the live document, and counting it let an orphan out of the ledger');
   assert.ok(!names('see docs/plan.md.bak', 'docs/plan.md'), 'nor is a backup of it');
+  // The other half of the lookahead. Without it `(?!\.[\w-])` alone, these three each
+  // named `docs/plan.md`, and a word character or a hyphen straight after `.md` is the
+  // commonest way a different file is spelled.
+  assert.ok(!names('see docs/plan.mdx', 'docs/plan.md'), 'a different extension');
+  assert.ok(!names('see docs/plan.md-old', 'docs/plan.md'), 'a hyphenated sibling');
+  assert.ok(!names('see docs/plan.md5', 'docs/plan.md'), 'a checksum beside it');
+  // A path UNDER something named like the document, and an editor's backup of it. Found by
+  // two reviews independently, and both counted as mentions.
+  assert.ok(!names('see docs/plan.md/notes.txt', 'docs/plan.md'), 'a path under it');
+  assert.ok(!names('see docs/plan.md~', 'docs/plan.md'), "an editor's backup");
+  // And the two spellings that must survive all of that.
+  assert.ok(names('See docs/plan.md.', 'docs/plan.md'), 'at the end of a sentence');
+  assert.ok(names('see ./docs/plan.md', 'docs/plan.md'), 'written with ./');
+});
+
+// The lookbehind changes no answer — it is there for cost, and a cost that was quadratic
+// is still a way for this scan to stop working. A timing assertion is usually a flake, so
+// this one is sized to be impossible to fail by accident: the anchored token reads 200,000
+// path characters in a few milliseconds and the unanchored one takes about a hundred
+// seconds, so a five-second bound has three orders of magnitude of headroom and still goes
+// red on the shape it is about.
+test('a long run of path characters does not stall the scan', () => {
+  const haystack = `see ${'a/b-c.d'.repeat(28000)} and nothing else`;
+  const started = Date.now();
+  assert.deepEqual(mentionedPaths(haystack).size, 0, 'the probe text should name nothing');
+  const took = Date.now() - started;
+  assert.ok(took < 5000, `${haystack.length} path characters took ${took}ms: the token is`
+    + ' retrying from every position inside the run again');
+});
+
+// `namesDocs` is pinned above, and that left the CALL SITE free: reverting it to
+// `text.includes(doc)` passed all eight tests, because on this tree the two answers differ
+// by one document and that one is a root. So the scan is asked about a text it cannot get
+// from the tree.
+test('the scan itself reads a mention as a whole path, not only the helper does', () => {
+  const named = (text) => namedBySource(['docs/plan.md'], ['probe.ts'], () => text);
+  assert.deepEqual(named('see docs/plan.md for the rest'), ['docs/plan.md']);
+  assert.deepEqual(named('see old/docs/plan.md'), [],
+    'the scan counted a path that merely ends with the document');
+  assert.deepEqual(named('see docs/plan.md.bak'), [], 'nor a backup of it');
 });
 
 test('a document this scan cannot read is refused, not quietly skipped', () => {

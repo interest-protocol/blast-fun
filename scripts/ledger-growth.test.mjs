@@ -234,7 +234,7 @@ for (const { path, fix, reword = false } of LEDGERS) {
   });
 }
 
-/** A throwaway repository, so these two can be asked about a tree this one is not. */
+/** A throwaway repository, so these can be asked about a tree this one is not. */
 function scratchRepo(build) {
   const dir = mkdtempSync(join(tmpdir(), 'blast-ledger-'));
   const run = (...args) => git(args, { cwd: dir, stdio: ['ignore', 'ignore', 'ignore'] });
@@ -242,21 +242,93 @@ function scratchRepo(build) {
     run('init', '--quiet');
     run('config', 'user.email', 'test@example.invalid');
     run('config', 'user.name', 'Ledger Test');
+    // Repository-local, so the developer's own Git settings cannot decide the result. A
+    // review ran these under three everyday globals and each one turned a test red:
+    // `commit.gpgsign` (no key in a throwaway repo), `merge.ff=only` (the merge below is
+    // the point of the test) and `core.quotePath=false` (a quoting demonstration needs the
+    // quoting). A test that passes on my machine and not on yours pins nothing.
+    run('config', 'commit.gpgsign', 'false');
+    run('config', 'merge.ff', 'false');
+    run('config', 'core.quotePath', 'true');
     return build(dir, run);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
+/** Runs `body` with these environment variables unset, then puts them back. */
+function without(names, body) {
+  const saved = names.map((name) => [name, process.env[name]]);
+  for (const [name] of saved) delete process.env[name];
+  try {
+    return body();
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+// `renames` had no pin at all: its only caller asked the live tree, which has no renames
+// against its base, so every one of four mutations — dropping `-z`, walking two fields
+// always, mapping the rename backwards, and not recording it — left the suite green. A
+// rename is what the rewriter is FOR, so it needs a tree that has one.
+//
+// Two renames, not one, and a modification between them. With one rename a walk that
+// always steps by two still lands on it by luck; with two it loses the second. And the
+// first rename lands on a path Git QUOTES unless asked for `-z`, which is the hole the
+// review found. The destinations have distinct contents on purpose: given two identical
+// files Git picks the rename itself, and an earlier version of this fixture pinned Git's
+// choice rather than our parsing.
+test('a ledger entry follows the file when this branch renames it', () => {
+  scratchRepo((dir, run) => {
+    writeFileSync(join(dir, 'one.ts'), 'export const one = 1;\n');
+    writeFileSync(join(dir, 'two.ts'), 'export const two = 2;\n');
+    writeFileSync(join(dir, 'kept.ts'), 'export const kept = 3;\n');
+    run('add', '--all');
+    run('commit', '--quiet', '-m', 'first');
+
+    run('mv', 'one.ts', 'caf\u00e9.ts');
+    run('mv', 'two.ts', 'moved.ts');
+    writeFileSync(join(dir, 'kept.ts'), 'export const kept = 33;\n');
+    run('add', '--all');
+    run('commit', '--quiet', '-m', 'two renames and a modification');
+
+    const rewrite = renames(dir, 'HEAD~1');
+    const says = (file) => rewrite(`${file}:a sentence a trader reads`);
+    assert.equal(says('one.ts'), 'caf\u00e9.ts:a sentence a trader reads',
+      'the entry did not follow a rename into a path Git quotes');
+    assert.equal(says('two.ts'), 'moved.ts:a sentence a trader reads',
+      'the second rename was lost: the field walk stepped over it');
+    assert.equal(says('kept.ts'), 'kept.ts:a sentence a trader reads',
+      'a modified file is not a rename');
+    // Direction: mapping it backwards rewrites nothing on this branch and reads as "no
+    // rename", which is the answer that lets an allowance in as a brand new one.
+    assert.equal(says('moved.ts'), 'moved.ts:a sentence a trader reads',
+      'the map is the wrong way round: it rewrote the destination');
+
+    // And what `-M` is actually for. Git finds renames by default, so dropping the flag
+    // changed nothing and the first version of this test called it green. `diff.renames`
+    // is a repository setting, and with it off a rename reads as a delete and an add —
+    // every entry on a moved file then reads as a brand new allowance. `-M` overrules it.
+    run('config', 'diff.renames', 'false');
+    assert.equal(renames(dir, 'HEAD~1')(`one.ts:a sentence a trader reads`),
+      'caf\u00e9.ts:a sentence a trader reads',
+      'diff.renames=false switched rename detection off: -M is meant to overrule it');
+  });
+});
+
 // A base that is this branch's own previous commit makes the comparison compare a ledger
 // with itself, which is a check that cannot fail. `HEAD^1` is the base only on a merge ref
 // GitHub built: a merge of main INTO this branch reverses the parents, so the old local
 // fallback picked exactly the wrong parent on exactly the branch most likely to have one.
 test('with no base to compare against, there is no base rather than this branch', () => {
-  const event = process.env.GITHUB_EVENT_NAME;
-  try {
-    delete process.env.GITHUB_EVENT_NAME;
-    const found = scratchRepo((dir, run) => {
+  // Both of them: `LEDGER_BASE` is read FIRST, and is the documented way to name a base by
+  // hand, so a developer who has one set watched this test fail for the one reason it is
+  // not about. A test that reads the ambient environment is testing the machine.
+  const found = without(['GITHUB_EVENT_NAME', 'LEDGER_BASE'], () => {
+    return scratchRepo((dir, run) => {
       writeFileSync(join(dir, 'a.txt'), 'one\n');
       run('add', '--all');
       run('commit', '--quiet', '-m', 'first');
@@ -269,15 +341,12 @@ test('with no base to compare against, there is no base rather than this branch'
       run('add', '--all');
       run('commit', '--quiet', '-m', 'ours');
       // The shape that matters: side merged INTO our branch, so HEAD^1 is OUR commit.
-      run('merge', '--no-edit', '--quiet', 'side');
+      run('merge', '--no-edit', '--quiet', '--no-ff', 'side');
       return baseRef(dir);
     });
-    assert.equal(found, null,
-      'a merge of another branch into this one is not a base: HEAD^1 is our own commit');
-  } finally {
-    if (event === undefined) delete process.env.GITHUB_EVENT_NAME;
-    else process.env.GITHUB_EVENT_NAME = event;
-  }
+  });
+  assert.equal(found, null,
+    'a merge of another branch into this one is not a base: HEAD^1 is our own commit');
 });
 
 // "The base does not carry this ledger yet" is a reason to skip. "We could not read it" is

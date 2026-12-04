@@ -12,10 +12,22 @@ const LOCATION = [
   'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
 ];
 
-/** The process environment with Git's repository-location variables removed. */
+// The environment also chooses Git's CONFIGURATION, and it outranks a repository's own:
+// `GIT_CONFIG_COUNT` with its key and value pairs is read as if each were given on the
+// command line, and `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM`
+// replace the files it would otherwise read. Two settings reached by that route change
+// every answer these scans take: `core.quotePath` decides whether a path comes back
+// escaped, and `diff.renames` decides whether a move is a move. Setting them in the
+// repository was the first fix and it is not enough — the environment beats it — so they
+// go the way `GIT_DIR` goes. Same reason, one layer along: a scan must read the tree, not
+// a configured view of it.
+const configures = (name) => name.startsWith('GIT_CONFIG');
+
+/** The process environment with the variables that choose Git's tree or settings removed. */
 export function gitEnv() {
   const env = { ...process.env };
   for (const name of LOCATION) delete env[name];
+  for (const name of Object.keys(env)) if (configures(name)) delete env[name];
   return env;
 }
 

@@ -9,7 +9,7 @@
 // read the same way. The comparison is pure and unit-tested; only the base ref is I/O.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git, requireCwd } from './git-env.mjs';
+import { git, requireCwd, requireNulSeparated } from './git-env.mjs';
 
 /** A count of n, as n separate allowances, so a comparison of sets reads it correctly. */
 const allowances = (name, count) =>
@@ -209,20 +209,31 @@ export function baseRef(cwd) {
 
 /**
  * A rewriter that maps a path in a base entry to where this branch has moved that file.
- * `-M` is what finds the moves; without it a rename reads as a delete and an add.
+ *
+ * `-M` is not what FINDS the moves — Git has detected renames by default for years, and a
+ * mutation dropping the flag left every test green, which is how that claim was caught. It
+ * is what keeps a repository's own `diff.renames` from switching detection off: set to
+ * `false`, a rename reads as a delete and an add, every ledger entry on a moved file reads
+ * as a brand new allowance, and `-M` on the command line overrules it. The test sets that
+ * config so the flag is pinned by what it is actually for.
  */
 export function renames(cwd, base) {
-  // Ahead of the try: these swallow a missing ref on purpose, and a missing `cwd`
-  // would be swallowed with it, leaving a silent fallback instead of an answer.
+  // `-z` for the same reason the tracked-file scans use it: without it Git quotes a path
+  // holding a byte outside ASCII, and a quoted name matches no ledger entry, so the rename
+  // goes unseen and the entry reads as a brand new allowance. With `-z` the fields are
+  // NUL-separated and a rename carries two of them.
+  const args = ['diff', '-M', '-z', '--name-status', base, '--'];
+  // Ahead of the try, all three of them: the catch below swallows a missing ref ON
+  // PURPOSE, so anything else thrown inside it is swallowed with it. A missing `cwd` was
+  // the first to be hoisted out; `git`'s own refusal of a listing without `-z` is the
+  // second, and it had to be — asked inside the try, dropping `-z` from these arguments
+  // left the guard silent and every test green. A refusal is only as loud as the nearest
+  // catch.
   requireCwd(cwd);
+  requireNulSeparated(args);
   let status = '';
   try {
-    // `-z` for the same reason the tracked-file scans use it: without it Git quotes a path
-    // holding a byte outside ASCII, and a quoted name matches no ledger entry, so the
-    // rename goes unseen and the entry reads as a brand new allowance. With `-z` the
-    // fields are NUL-separated and a rename carries two of them.
-    status = git(['diff', '-M', '-z', '--name-status', base, '--'],
-      { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    status = git(args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return (entry) => entry; }
   const moved = new Map();
   const fields = status.split('\0').filter(Boolean);
