@@ -11,8 +11,14 @@
 // `apps/node_modules` before the root, so these win while the borrowed third-party
 // dependencies keep working:
 //   mkdir -p apps/node_modules/@blast packages/node_modules/@blast
-//   for s in apps packages; do for p in core server; do
-//     ln -sfn "../../../packages/$p" "$s/node_modules/@blast/$p"; done; done
+//   for s in apps packages; do
+//     for p in packages/core packages/server apps/web apps/workers apps/backend-api; do
+//       ln -sfn "../../../$p" "$s/node_modules/@blast/$(basename "$p")"
+//     done
+//   done
+// Every @blast package needs a link, not only the two the app imports directly: the apps
+// are @blast packages too, and leaving them out is what made this check keep failing when
+// it was first written.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
