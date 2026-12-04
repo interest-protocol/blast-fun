@@ -11,6 +11,13 @@ import { fileURLToPath } from "node:url";
  * controls keep the gate's `.75`). The computed values need a browser; this
  * pins the source of every Blast UI stylesheet, so a new scaled press without
  * its fallback fails here rather than in a reader's hand.
+ *
+ * `kit/kit.css` is included, and holds every Home V2 control. It used to be skipped as "the board's
+ * own presses", which left this guard covering none of them: all 56 of its scaled presses cancelled
+ * the scale under reduced motion and dipped nothing, so a reader who asked for less motion pressed
+ * a control that answered with nothing at all. Being generated is a reason to read it here, not to
+ * skip it — a regression arrives through `port-kit.py`, where nothing else looks at presses. Fix one
+ * in `docs/design-system/boards/`, never in `kit.css`, and re-run the porter.
  */
 const COMPONENTS = fileURLToPath(new URL("..", import.meta.url));
 const ROOTS = ["blast-ui", "social", "presale-pages", "sign-in"].map((dir) => join(COMPONENTS, dir));
@@ -18,8 +25,7 @@ const ROOTS = ["blast-ui", "social", "presale-pages", "sign-in"].map((dir) => jo
 function cssFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    // `kit/` is the design board's stylesheet, generated value for value; its presses are the board's.
-    if (statSync(path).isDirectory()) return name === "kit" ? [] : cssFiles(path);
+    if (statSync(path).isDirectory()) return cssFiles(path);
     return name.endsWith(".css") ? [path] : [];
   });
 }

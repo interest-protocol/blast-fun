@@ -75,7 +75,7 @@ sc-for,sc-if{display:contents}
 }
 
 @media (prefers-reduced-motion:reduce){
-.press:active{transform:none}
+.press:active{transform:none;opacity:.7}
 .go .chv{transition:none}
 .swap{animation:none}
 .ct-open svg{transition:none}
@@ -197,7 +197,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 @keyframes tk-up-b{0%,20%{box-shadow:inset 0 0 0 1px rgba(63,211,139,.7),0 0 18px rgba(63,211,139,.45)} }
 @keyframes tk-gold-a{0%,25%{box-shadow:inset 0 0 0 1px rgba(244,192,99,.85),0 0 24px rgba(244,192,99,.55)} }
 @keyframes tk-gold-b{0%,25%{box-shadow:inset 0 0 0 1px rgba(244,192,99,.85),0 0 24px rgba(244,192,99,.55)} }
-@media (prefers-reduced-motion:reduce){.tk-a,.tk-b,.tk[data-fx]{animation:none}.tk{transition:none}.tk:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.tk-a,.tk-b,.tk[data-fx]{animation:none}.tk{transition:none}.tk:active{transform:none;opacity:.7} }
 /* Graduation ring: the curve fill runs clockwise round the coin icon from the top. */
 .lr-ring{position:relative;flex:0 0 32px;width:32px;height:32px;margin:0 2px;display:inline-flex}
 .lr-rsvg{position:absolute;left:-4px;top:-4px;width:40px;height:40px;overflow:visible;pointer-events:none}
@@ -218,7 +218,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .ps-nfy-sp{flex:0 0 84px;width:84px}
 .k-qb>.ps-nfy{position:absolute;z-index:2;top:50%;right:10px;width:84px;margin-top:-16px}
 .hm-pop .ps-coin.pop{margin:0 3px 0 4px}
-@media (prefers-reduced-motion:reduce){.ps-nfy:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.ps-nfy:active{transform:none;opacity:.7} }
 /* Ring colour by fill. One pink hue whose saturation rises with the fill: grey (no colour)
    at the start, punch pink by 90%. The row sets --ring. 70-90%: drifts slowly between punch
    pink and its neighbours (magenta, coral) with a soft glow. 90-100%: a gold gradient that shimmers. */
@@ -304,7 +304,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .wal-act:focus-visible,.wal-pf:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.wal-act:hover{background:rgba(var(--c-fg-rgb,255,255,255),.12)} }
 .wal-pf{align-self:center;padding:4px 8px;border-radius:var(--rd-s);font-size:14px;font-weight:600;color:var(--c-pink-text,#FF80B8);text-decoration:none}
-@media (prefers-reduced-motion:reduce){.mp:active,.wal-act:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.mp:active,.wal-act:active{transform:none;opacity:.7} }
 button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
 .bar.am-on{z-index:40!important}
 /* Lists header (Jose, 2026-11-22): tabs, then search; view, filters and reorder pushed to the right.
@@ -417,7 +417,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-k{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .tb-kb{min-width:32px;height:28px;margin:0;padding:0 8px;border:0;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:13px;font-weight:600;line-height:1;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .tb-kb:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-kb:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-kb:active{transform:none;opacity:.7} }
 .tb-kb[aria-pressed="true"]{font-family:inherit;font-weight:500;color:var(--c-ink,#F5F5F7);box-shadow:inset 0 0 0 1.5px var(--c-ink-3,#B4B4BB)}
 .tb-err{max-width:180px;font-size:13px;line-height:18px;text-align:right;color:var(--c-ink-3,#B4B4BB)}
 .tb-err:empty{display:none}
@@ -543,7 +543,7 @@ a.k-card:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 1px rg
 }
 @media (prefers-reduced-motion:reduce){
 .k-row,.k-card,.k-more,.k-chev,.k-more .k-chd{transition:none}
-a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none}
+a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none;opacity:.7}
 .k-chev{transform:none}
 .k-new{animation:k-fade .12s ease-out backwards}
 .k-spin{animation-duration:2.4s}
@@ -662,7 +662,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 @media (prefers-reduced-motion:reduce){
 .k-seg>.k-thumb{transition:none}
 .k-seg>button,.k-chip,.k-preset{transition:color .15s linear,background-color .15s linear}
-.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none}
+.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none;opacity:.7}
 .k-seg:has(>button[aria-selected="true"]:active)>.k-thumb,.k-seg:has(>button[aria-checked="true"]:active)>.k-thumb{transform:translateX(calc(var(--i) * 100%))}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -792,7 +792,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @media (prefers-reduced-motion:reduce){
 .k-btn,.k-ib{transition:none}
 .k-btn::before,.k-ib::before{transition:none}
-.k-btn:active,.k-ib:active{transform:none}
+.k-btn:active,.k-ib:active{transform:none;opacity:.7}
 .k-btn[aria-busy="true"] .k-spin,.k-ib[aria-busy="true"] .k-spin{animation-duration:2.4s}
 .k-btn.is-ok .k-ok{animation:none}
 }
@@ -887,7 +887,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-tip.data{transform:translateX(-50%)}
 .k-qbo,.k-qbuy{transition:opacity .12s linear}
 .k-qbuy{transform:none}
-.k-x:active,.k-toast-act:active,.k-qbuy:active{transform:none}
+.k-x:active,.k-toast-act:active,.k-qbuy:active{transform:none;opacity:.7}
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -1103,7 +1103,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .ct-sort{transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .ct-sort:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active),.tr-r:has(.tr-a:active),.ct-sort:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active),.tr-r:has(.tr-a:active),.ct-sort:active,.lr2-cp:active{transform:none;opacity:.7}}
 
 /* Swap (v59): either coin opens the picker; the get side shows five quick picks on hover; the arrow flips the two. */
 .sw-hd{display:flex;align-items:center;gap:6px;min-width:0}
@@ -1156,7 +1156,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .sw-pk{animation:none}
 .sw-flip svg,.sw-hpi{transition:opacity .2s ease}
 .sw-get .sw-hpi{transform:none!important}
-.sw-flip:active,.sw-hpi:active{transform:none}
+.sw-flip:active,.sw-hpi:active{transform:none;opacity:.7}
 }
 
 /* fx: HOT flame flickers (transform-only loop, no flashes); still under reduced motion. */
@@ -1248,7 +1248,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @keyframes ws-pulse{50%{box-shadow:0 0 0 7px rgba(255,128,184,0)} }
 .ws-ex{align-self:flex-start;margin-left:-4px;font-size:13px;line-height:18px}
 @media (prefers-reduced-motion:reduce){
-.wal-o:active,.ws-lk:active,.ws-ch:active{transform:none}
+.wal-o:active,.ws-lk:active,.ws-ch:active{transform:none;opacity:.7}
 .ws-bar>span{transition:none}
 .ws-steps>li[data-s="now"]>.ws-dot{animation:none}
 }
@@ -1288,7 +1288,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
+@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
 
 /* Wallet modal v2 */
 .ws-sr{--h:44px}
@@ -1352,7 +1352,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ws-rcp>.k-tile{--k-s:20px;--k-r:999px;font-size:12px}
 .ws-rcs{font-weight:600;color:var(--c-pink-text,#FF80B8)}
 .ws-rcs[data-s="done"]{color:var(--c-up,#3FD38B)}
-@media (prefers-reduced-motion:reduce){.ws-cr,.ws-cht,.ws-dt,.ws-dtl>svg{transition:none}.ws-cr:active,.ws-cht:active,.ws-dt:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.ws-cr,.ws-cht,.ws-dt,.ws-dtl>svg{transition:none}.ws-cr:active,.ws-cht:active,.ws-dt:active{transform:none;opacity:.7}}
 
 /* Posts v2 (Jose 2026-12-02: "a lot, a lot of work"). A feed of cards plus a rail.
    Each card answers: who, what they did in dollars, why, and the coin with Buy right there. Surfaces by tone, no hairlines. */
@@ -1445,7 +1445,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .hp-rv{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;font-size:14px;font-weight:600;line-height:20px}
 .hp-rv .k-delta{font-size:13px;line-height:18px;font-weight:500}
 .hp-mx{flex:0 0 auto;font-size:17px;font-weight:700;line-height:22px;color:var(--c-up,#3FD38B)}
-@media (prefers-reduced-motion:reduce){.hp,.hp-qa,.hp-rr,.hp-rk,.hp-rk svg,.hp-qb,.np{transition:none;animation:none}.hp:has(.hp-open:active),.hp-qa:active,.hp-rr:active,.hp-rk:active,.np:active,.hp-qb.k-qbuy:active{transform:none}.hp-rk[aria-pressed="true"] svg{transform:none} }
+@media (prefers-reduced-motion:reduce){.hp,.hp-qa,.hp-rr,.hp-rk,.hp-rk svg,.hp-qb,.np{transition:none;animation:none}.hp:has(.hp-open:active),.hp-qa:active,.hp-rr:active,.hp-rk:active,.np:active,.hp-qb.k-qbuy:active{transform:none;opacity:.7}.hp-rk[aria-pressed="true"] svg{transform:none} }
 
 /* Footer portfolio (Jose, 2026-12-03). The money lives in the footer on every page but Blast mode: total, today's
    change, Deposit / Withdraw / Bridge. Pressing the total (or P) raises the portfolio: every coin with Sell and Buy. */
@@ -1512,7 +1512,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
    sound control and every trading control survive to the 761px floor. */
 @media (max-width:880px){.bb-tools>a{display:none} }
 @media (max-width:840px){.bb-tools>div:nth-of-type(2){display:none} }
-@media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none}.pf-chev{transition:none} }
+@media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none;opacity:.7}.pf-chev{transition:none} }
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 </style>
 </helmet>
