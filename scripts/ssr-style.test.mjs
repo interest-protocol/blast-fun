@@ -101,15 +101,25 @@ test('ledgerGrowth names every new or larger allowance', () => {
   assert.deepEqual(ledgerGrowth(before, { 'b.tsx': { dyn: 1, why: 'x' } }), ['b.tsx dyn: 0 -> 1']);
 });
 
-// CI runs this on a pull request: GITHUB_BASE_REF names the target branch. Locally, set SSR_STYLE_BASE to a ref to compare.
+// On a pull request, CI checks out the merge commit at depth 2, so its first parent is the target branch as GitHub merged it
+// (the react-doctor step in contributor.yml reads it the same way); `origin/<base>` is not fetched there. Locally, set
+// SSR_STYLE_BASE to a ref to compare. Once a baseline is configured, an unreadable one fails the test: it never skips.
+const LEDGER_PATH = 'scripts/eslint/ssr-style-legacy.json';
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
 test('the ledger never grows against the target branch', (t) => {
-  const base = process.env.SSR_STYLE_BASE ?? (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : '');
-  if (!base) return t.skip('no target branch given');
-  let before;
+  const base = process.env.SSR_STYLE_BASE ?? (process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'HEAD^1' : '');
+  if (!base) return t.skip('not a pull request run, and no SSR_STYLE_BASE given');
   try {
-    before = JSON.parse(execFileSync('git', ['show', `${base}:scripts/eslint/ssr-style-legacy.json`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    git('rev-parse', '--verify', '--quiet', `${base}^{commit}`);
   } catch {
-    return t.skip(`${base} has no ledger yet, or is not fetched`);
+    assert.fail(`the baseline ${base} is not in this checkout: fetch it (a PR run needs fetch-depth 2) so the ledger can be compared`);
   }
-  assert.deepEqual(ledgerGrowth(before, ledger), [], 'a new site is fixed (a hydrated gate, or a data attribute and a CSS rule), not added to the ledger');
+  let text;
+  try {
+    text = git('cat-file', 'blob', `${base}:${LEDGER_PATH}`);
+  } catch {
+    return t.skip(`${base} has no ledger yet`);
+  }
+  assert.deepEqual(ledgerGrowth(JSON.parse(text), ledger), [], 'a new site is fixed (a hydrated gate, or a data attribute and a CSS rule), not added to the ledger');
 });
