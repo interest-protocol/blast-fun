@@ -24,6 +24,13 @@ export type PhoneCoin = Readonly<{
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("2m", "1h", "3d"). */
   age: string | null;
+  /**
+   * Launched inside the last 24 hours, so it has no 24-hour move to show yet: the missing
+   * change reads "New" rather than a dash. Optional here because the kit's fixtures are
+   * written by hand and absent means "not young", which is the safe reading; the mapper that
+   * feeds the real screens (`HomeCoinView`) must set it.
+   */
+  young?: boolean;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;

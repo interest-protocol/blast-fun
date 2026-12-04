@@ -56,9 +56,15 @@ export const GRADUATED_LANE: readonly DesktopCoin[] = [
 /** The footer's quick buy on the board: 2 SUI, enough in the wallet. */
 export const QUICK_BUY_2_SUI: QuickBuySetting = { amount: "2", coin: "SUI", enough: true };
 
-/** Worst cases the board does not draw: no price yet, a long name and ticker, no links. */
+/**
+ * Worst cases the board does not draw: no price yet, a long name and ticker, no links, and the
+ * two coins with nothing to put in the money column. They are not the same case and must not read
+ * the same: Fresh Launch has no 24-hour move because it launched a minute ago, which is "New";
+ * Dormant has none because nobody has traded it in a day, which is a dash and a reason.
+ */
 export const EDGE_COINS: readonly DesktopCoin[] = [
-  coin("FRESH", "Fresh Launch", { progress: 0, age: "now" }),
+  coin("FRESH", "Fresh Launch", { progress: 0, age: "now", young: true }),
+  coin("DORMANT", "Dormant", { progress: 38, priceUsd: "0.0000210", marketCap: "$21K", age: "3d" }),
   coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true }),
   coin("QUIET", "Quiet", { progress: 41, priceUsd: "0.0000410", marketCap: "$41K", change: { text: "0.0%", dir: "flat" }, age: "1d" }),
 ];

@@ -4335,6 +4335,10 @@ class Component extends DCLogic {
     // Lane filters: each lane filters on what it is for, using numbers every row carries.
     // Rows here have market cap, age and curve fill; holders, 1h volume, last trade, top 10 and dev share are steady demo values from the ticker.
     var laneF = this.state.laneF || {}, FLT_EMPTY = 'No coins match yet. Widen a filter for more.';
+    // An empty lane says what will fill it, so the wait reads as a lane working rather than a
+    // lane broken. One line for all three said "No verified coins here yet", which named a
+    // filter nobody had set and told a reader nothing about which lane they were looking at.
+    var LANE_EMPTY = { new: 'New launches land here live', almost: 'Coins past 40% land here live', grad: 'Graduations land here live' };
     var WIN = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '24h': 1440 };
     var numIn = function (v) { var m = /^\s*\$?([\d.]+)\s*([kmb])?/i.exec(String(v || '').replace(/,/g, '')); if (!m) { return NaN; } return parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1); };
     var facts = function (r) {
@@ -4378,7 +4382,7 @@ class Component extends DCLogic {
       rs = rs.filter(vkeep).filter(pskeep).filter(function (r) { return laneOk(r, lf); });
       // The title glows once (1 s) when a coin lands in this lane; a/b restarts it for the next landing.
       var glow = fOn && !fHold && rs.some(function (r) { return r.t === fst.newT; }) ? (fst.arr % 2 ? 'a' : 'b') : '';
-      return { title: c.title, rows: rs, empty: rs.length === 0, k: lk, glow: glow, fOn: !!lf, emptyText: lf ? FLT_EMPTY : 'No verified coins here yet.' };
+      return { title: c.title, rows: rs, empty: rs.length === 0, k: lk, glow: glow, fOn: !!lf, emptyText: lf ? FLT_EMPTY : LANE_EMPTY[lk] };
     });
     var coins = (tab === 'discover' ? L('discover', 'discover', d.discover) : L('following', 'following', d.following)).filter(vkeep);
     // Column sort: first click highest first, second click lowest first, third click back to the default order.

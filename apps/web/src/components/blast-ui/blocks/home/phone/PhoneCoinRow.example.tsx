@@ -20,7 +20,7 @@ const launches = (lane: number, name: string) => (
 );
 
 const STATES: readonly RowsExampleRow[] = [
-  { coin: { ...MOON, key: "fresh", symbol: "FRESH", name: "Fresh Launch", priceUsd: null, marketCap: null, change: null, progress: 0, age: "now", links: {} }, lane: "new" },
+  { coin: { ...MOON, key: "fresh", symbol: "FRESH", name: "Fresh Launch", priceUsd: null, marketCap: null, change: null, progress: 0, age: "now", young: true, links: {} }, lane: "new" },
   { coin: { ...EMBER, key: "long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new" },
   { coin: { ...RAD, key: "busy" }, lane: "new", busy: true },
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false } },

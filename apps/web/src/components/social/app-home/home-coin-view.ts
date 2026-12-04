@@ -26,6 +26,13 @@ export type HomeCoinView = Readonly<{
   marketCap: string | null;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   age: string | null;
+  /**
+   * Launched inside the last 24 hours, so it cannot have a 24-hour move yet. It is the difference
+   * between "nothing has happened" and "not enough time has passed", which a blank cell hides and
+   * a bare dash still does not say. Computed from the launch time rather than read off the
+   * formatted age, which is a display string and would break the moment its wording changed.
+   */
+  young: boolean;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -34,6 +41,9 @@ export type HomeCoinView = Readonly<{
 }>;
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
+
+/** The change window every Home figure is quoted over. */
+const CHANGE_WINDOW_MS = 86_400_000;
 
 /** "+1.8%", "−6.0%", "0.0%"; no window suffix. A zero move is flat (neutral colour). */
 export function changeView(bps: number | null): HomeCoinView["change"] {
@@ -87,6 +97,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     marketCap: shownCap === "—" ? null : shownCap,
     change: changeView(figures.changeBps),
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
+    young: row.launched_ms !== null && nowMs - row.launched_ms < CHANGE_WINDOW_MS,
     links: {
       ...(links.x ? { x: links.x } : {}),
       ...(links.website ? { web: links.website } : {}),

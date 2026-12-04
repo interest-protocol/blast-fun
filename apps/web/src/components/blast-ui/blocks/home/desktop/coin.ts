@@ -22,6 +22,13 @@ export type DesktopCoin = Readonly<{
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("3m", "2h", "1d"). */
   age: string | null;
+  /**
+   * Launched inside the last 24 hours, so it has no 24-hour move to show yet: the missing
+   * change reads "New" rather than a dash. Optional here because the kit's fixtures are
+   * written by hand and absent means "not young", which is the safe reading; the mapper that
+   * feeds the real screens (`HomeCoinView`) must set it.
+   */
+  young?: boolean;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -67,6 +74,34 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
   const tier = pop.side === "sell" ? "small" : pop.huge ? "huge" : pop.usd >= 100 ? "big" : "small";
   const amount = pop.usd >= 1000 ? `${Math.round(pop.usd / 100) / 10}K` : String(pop.usd);
   return { tier, text: `${pop.side === "sell" ? "−" : "+"}$${amount}` };
+}
+
+/**
+ * What a money cell shows where its figure is missing, as `NoFigure` props.
+ *
+ * No cell is ever left blank. A blank reads as zero — "nobody traded this" and "it did not move"
+ * look identical on a row, and on a launchpad the first is the common case. The dash says the
+ * figure is unknown, the tooltip says why, and a reason with a word of its own gets the word: a
+ * coin launched an hour ago has no 24-hour move because the day has not happened yet, which is
+ * "New", not an absence.
+ *
+ * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
+ * than being retyped in each row and card.
+ */
+export function missingChange(coin: Pick<DesktopCoin, "young">) {
+  return coin.young
+    ? { text: "New", note: "Launched less than a day ago, so it has no 24-hour move yet" }
+    : { note: "No trades in the last 24 hours" };
+}
+
+/** As `missingChange`, for a coin the read has not priced yet. */
+export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
+  return { note: `No market cap read for ${coin.name} yet` };
+}
+
+/** As `missingChange`, for a coin with no price on the read. */
+export function missingPrice(coin: Pick<DesktopCoin, "name">) {
+  return { note: `No price read for ${coin.name} yet` };
 }
 
 /** A lane row link's spoken summary (rich or line row), in the board's order. */

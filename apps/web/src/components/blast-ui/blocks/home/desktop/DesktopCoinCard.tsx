@@ -12,7 +12,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
-import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
+import { missingMarketCap, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 
 export type DesktopCoinCardProps = Readonly<{
@@ -84,7 +84,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
         <span className="gc-mc num">
           {coin.marketCap
             ? <b aria-hidden="true"><span>{coin.marketCap}</span></b>
-            : <NoFigure note={`No market cap read for ${coin.name} yet`} />}
+            : <NoFigure {...missingMarketCap(coin)} />}
           <span aria-hidden="true"> MC</span>
           {coin.age ? <span aria-hidden="true"> · <span>{coin.age}</span></span> : null}
         </span>

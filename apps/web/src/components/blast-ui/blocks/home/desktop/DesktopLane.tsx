@@ -89,8 +89,12 @@ export type DesktopLaneProps = Readonly<{
   loading?: boolean;
   /** Filter rows the screen cannot apply: left out of the popover. */
   hidden?: readonly ChipField[];
-  /** The line over an empty lane with no filter on (the board's words by default). */
-  empty?: string;
+  /**
+   * The line over an empty lane with no filter on. Required, and deliberately so: it used to
+   * default to one sentence shared by all three lanes, which named a filter nobody had set and
+   * told a reader nothing about which lane was empty. An empty lane should say what will fill it.
+   */
+  empty: string;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
 }>;
@@ -99,7 +103,7 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   return (

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { RollText } from "../../../kit/Delta.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
-import { popView, type TradePop } from "../desktop/coin.ts";
+import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -81,7 +82,7 @@ function CardMarketCap({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before
   return (
     <span className="lg-mcl num">
       {pop && bubble ? <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
-      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : null}
+      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : <NoFigure {...missingMarketCap(coin)} />}
       <span aria-hidden="true">{marketCap ? (age ? " MC · " : " MC") : null}{age ? <span>{age}</span> : null}</span>
       <span className="vh">
         {marketCap ? <>Market cap <span>{marketCap}</span></> : null}

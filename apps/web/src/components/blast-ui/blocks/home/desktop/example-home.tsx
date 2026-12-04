@@ -71,6 +71,13 @@ export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
   );
 }
 
+/** What each empty lane says, matching the words Home itself uses (`DesktopHomeLists`). */
+const LANE_EMPTY: Readonly<Record<DesktopLaneKey, string>> = {
+  new: "New launches land here live",
+  graduating: "Coins past 40% land here live",
+  graduated: "Graduations land here live",
+};
+
 /** A lane with its rows, filters held here, buying on press like `RowsExample`. */
 export function LaneExample({ lane, title, coins, initialFilter = {}, open = false, loading = false, arrival, hidden }: Readonly<{
   lane: DesktopLaneKey;
@@ -88,7 +95,7 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
   return (
     <div className={styles.lane}>
       <KitDefs />
-      <DesktopLane arrival={arrival} filter={filter} hidden={hidden} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
+      <DesktopLane arrival={arrival} empty={LANE_EMPTY[lane]} filter={filter} hidden={hidden} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
         onFilterChange={setFilter} onFiltersOpenChange={setFiltersOpen}>
         {coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}

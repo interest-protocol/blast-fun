@@ -6,13 +6,14 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
-import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -86,14 +87,18 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <span className="lr2-l2">
-          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : null}
+          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
           {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
           <CoinLinks coin={coin} />
         </span>
       </span>
       <span aria-hidden="true" className="num lr-end">
-        {coin.marketCap ? <span className="lr-mc"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
-        {coin.change ? <Delta before={before.change} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
+        {coin.marketCap
+          ? <span className="lr-mc"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span>
+          : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
+        {coin.change
+          ? <Delta before={before.change} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} />
+          : <NoFigure {...missingChange(coin)} />}
       </span>
     </div>
   );
@@ -118,8 +123,10 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
             <span aria-hidden="true"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span>
             <span className="vh"><span>{coin.marketCap}</span></span>
           </span>
-        ) : null}
-        {coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null}
+        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
+        {coin.change
+          ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} />
+          : <NoFigure {...missingChange(coin)} />}
       </span>
       {coin.change || coin.age ? (
         <span className="vh">

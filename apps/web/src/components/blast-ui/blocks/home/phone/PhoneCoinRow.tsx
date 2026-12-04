@@ -5,12 +5,13 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { popView, type TradePop } from "../desktop/coin.ts";
+import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
@@ -83,14 +84,14 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
-          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : null}
+          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
           <Links links={coin.links} />
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
       </span>
       <span className="num lr-end">
         <Pop pop={pop} />
-        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
+        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
         {change}
       </span>
       <RichLabel coin={coin} showAge={showAge} />
@@ -122,7 +123,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
             <span aria-hidden="true">{marketCap}</span>
             <span className="vh">{coin.marketCap}</span>
           </span>
-        ) : null}
+        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
         {change}
       </span>
       <LineLabel coin={coin} />
@@ -136,7 +137,7 @@ function useFigures(coin: PhoneCoin) {
   const tick = coin.tick ?? 0;
   return {
     marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
-    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : <NoFigure {...missingChange(coin)} />,
   };
 }
 
