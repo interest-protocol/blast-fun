@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
 
 const allowed = {
   names: ledger.quoteAndProtocol,
@@ -95,6 +95,17 @@ test('every file that writes a coin type as a literal is accounted for', () => {
     `${total} literals ledgered, over the ceiling of ${CEILING.identityLiterals}`);
   // It cannot pass by scanning nothing.
   assert.ok(Object.keys(counts).length >= 15, 'the literal scan read almost no files');
+});
+
+// The census excludes test files on their name, which is only a boundary while nothing
+// shipped imports one. A review planted a `.test.ts` holding a coin type and found that
+// nothing stopped production importing it, so the name alone was never the boundary it
+// read as.
+test('nothing that ships imports a test-only module', () => {
+  const found = testOnlyImports();
+  assert.deepEqual(found, [],
+    'a shipped module imports test-only code, so the literal census cannot see what it\n'
+    + `holds. Move what it needs into the module it belongs in:\n  ${found.join('\n  ')}`);
 });
 
 test('every name in the tree that holds an asset id is accounted for', () => {
@@ -286,7 +297,7 @@ test('an exemption covers only the declarations it was granted for', () => {
 // a uniqueness refinement, and the coin types beside it are never compared at all. The
 // line is 900 characters long, which is the only reason the two met.
 const CEILING = {
-  identityLiterals: 113,
+  identityLiterals: 116,
   identityDeclarations: 64,
   quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 11,
 };

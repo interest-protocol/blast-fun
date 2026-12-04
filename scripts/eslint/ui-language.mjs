@@ -33,12 +33,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const legacy = JSON.parse(readFileSync(join(HERE, 'ui-language-legacy.json'), 'utf8'));
 const allowed = new Set(legacy);
 
-/** Our plumbing, in the words a trader would see. */
+/**
+ * Our plumbing, in the words a trader would see.
+ *
+ * The boundaries look only at letters, not at `\b`'s word characters, because an
+ * underscore is not a boundary to `\b` and so `checkpoint_1` hid the word "checkpoint"
+ * from a check whose whole job is to find it. A reader sees the word either way.
+ */
 export const WORD = new RegExp(
-  '\\b(indexes|indexed|indexing|indexer|indexers|reindex|reindexes|reindexed|reindexing'
-  + '|checkpoint|checkpoints|checkpointed|cursor|cursors|watermark|watermarks|provenance'
-  + '|replay|replays|replayed|replaying|backfill|backfills|backfilled|backfilling)\\b'
-  + '|\\b(?:the|our) index\\b'
+  '(?<![A-Za-z])(indexes|indexed|indexing|indexer|indexers|reindex|reindexes|reindexed'
+  + '|reindexing|checkpoints|checkpointed|checkpoint|cursors|cursor|watermarks|watermark'
+  + '|provenance|replays|replayed|replaying|replay|backfills|backfilled|backfilling'
+  + '|backfill)(?![A-Za-z])'
+  + '|(?<![A-Za-z])(?:the|our) index(?![A-Za-z])'
   + '|blast[-_]infra',
   'i',
 );
@@ -64,15 +71,30 @@ const attributeName = (node) =>
     ? (node.name?.type === 'JSXNamespacedName' ? node.name.name?.name : node.name?.name)
     : null;
 
-/** The copy key this string sits under, or null when its position settles nothing. */
+// A string's position settles whether anyone reads it, but the string is often not the
+// prop's direct child: `label={busy ? 'Indexing\u2026' : 'Live'}` puts a conditional in
+// between, and that is the commonest way a status label is written. These node types hand
+// a string on to the reader unchanged, so the walk climbs them before asking where it
+// landed. Testing the direct parent alone dropped every wrapped label to the word count.
+const PASSES_THROUGH = new Set([
+  'ConditionalExpression', 'LogicalExpression', 'TemplateLiteral',
+  'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression',
+]);
+const climbs = (parent) =>
+  PASSES_THROUGH.has(parent.type)
+  || (parent.type === 'BinaryExpression' && parent.operator === '+');
+
+/** Where this string sits: 'jsx' for an attribute, 'prop' for an object key, else null. */
 function copyPosition(node) {
-  const parent = node.parent;
+  let child = node;
+  while (child.parent && climbs(child.parent)) child = child.parent;
+  const parent = child.parent;
   const holder = parent?.type === 'JSXExpressionContainer' ? parent.parent : parent;
   const attribute = attributeName(holder);
-  if (attribute) return COPY_KEY.has(attribute) ? attribute : null;
+  if (attribute) return COPY_KEY.has(attribute) ? 'jsx' : null;
   if (holder?.type === 'Property') {
     const key = holder.key?.name ?? holder.key?.value;
-    return typeof key === 'string' && COPY_KEY.has(key) ? key : null;
+    return typeof key === 'string' && COPY_KEY.has(key) ? 'prop' : null;
   }
   return null;
 }
@@ -84,13 +106,19 @@ export const letterWords = (text) =>
 
 export const plainText = (text) => text.replace(/\s+/g, ' ').trim();
 
-const NOT_COPY = [
+// About what the string IS \u2014 a path, a URL, a query string, a member chain, a call.
+// Every one of these matches a FRAGMENT, so they are asked only of a string with no
+// whitespace in it. Asked of any string they switched off whole sentences: one URL, one
+// `(` or one leading `#` was enough, and `'The indexer is behind, see https://status.x'`
+// read as not-copy because of its last word.
+const NOT_COPY_TOKEN = [
   /^[@./#]/, /\.(ts|tsx|css|svg|png|json|mjs)$/, /:\/\//, /[?&]\w+=/,
   /\b\w+\??\.\w+\??\.\w+/, /\w\(/,
-  // A CSS declaration (`grid-column: span 2`), gated on length because copy opens the same
-  // way — `note: indexing is behind the chain` — and a declaration is short.
-  (text) => /^[a-z-]+:\s/.test(text) && letterWords(text) < 4,
 ];
+// A CSS declaration (`grid-column: span 2`) has whitespace by nature, so it is asked of
+// every string, gated on length because copy opens the same way \u2014 `note: indexing is
+// behind the chain` \u2014 and a declaration is short.
+const cssDeclaration = (text) => /^[a-z-]+:\s/.test(text) && letterWords(text) < 4;
 
 /**
  * A string reads as copy when it reads as a sentence or a label. This is for a string
@@ -99,9 +127,8 @@ const NOT_COPY = [
  * 'indexer-lag'`). An identifier has no spaces in it; copy is capitalised or longer.
  */
 export function readsAsCopy(text) {
-  if (NOT_COPY.some((rule) => (rule instanceof RegExp ? rule.test(text) : rule(text)))) {
-    return false;
-  }
+  if (cssDeclaration(text)) return false;
+  if (!/\s/.test(text) && NOT_COPY_TOKEN.some((rule) => rule.test(text))) return false;
   return letterWords(text) >= 2 || LABEL_WORD.test(text);
 }
 
@@ -128,13 +155,17 @@ export const uiLanguage = {
       if (exempt && allowed.has(`${file}:${text}`)) return;
       context.report({ node, messageId: 'plumbing', data: { text } });
     };
-    // A copy prop is read by someone whatever it says, so only an identifier is excluded.
-    // Anywhere else the position settles nothing, and the sentence test decides.
+    // Where the position settles nothing, the sentence test decides.
     const reportString = (node, raw) => {
       const text = plainText(raw);
-      if (copyPosition(node)) {
-        if (!IDENTIFIER.test(text)) report(node, raw);
-      } else if (readsAsCopy(text)) report(node, raw);
+      const position = copyPosition(node);
+      // Under a JSX attribute the value is rendered, so there is nothing to subtract: a
+      // hyphenated `label="re-indexing"` is still a word on screen. Under an object key the
+      // same name also carries a code only the wire sees (`reason: 'indexer-lag'`), and
+      // only there does an identifier shape excuse it.
+      if (position === 'jsx') report(node, raw);
+      else if (position === 'prop') { if (!IDENTIFIER.test(text)) report(node, raw); }
+      else if (readsAsCopy(text)) report(node, raw);
     };
     return {
       // Copy, by construction. No heuristic reaches this.

@@ -1,9 +1,11 @@
 {
   "identityLiterals": {
+    "apps/web/analytics/public/dashboard.js": 2,
     "apps/web/analytics/src/overview.ts": 2,
     "apps/web/loadtest/social-coins-scale.ts": 1,
     "apps/web/loadtest/social-prices-scale.ts": 1,
     "apps/web/loadtest/social-transactions-scale.ts": 1,
+    "apps/web/scripts/live-probe/run.mjs": 1,
     "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
     "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
     "apps/workers/src/modules/blast-keeper/kares.ts": 3,

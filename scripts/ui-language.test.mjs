@@ -157,6 +157,57 @@ test('a bare literal is judged on its own text, which is all a string ever is', 
   ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
 });
 
+// A string is rarely the prop's direct child. `label={busy ? 'Indexing\u2026' : 'Live'}` is
+// the commonest way a status label is written in this tree, and testing only the direct
+// parent dropped every one of these to the word count, where a short label passes.
+test('copy keeps its position through whatever expression wraps it', () => {
+  for (const code of [
+    'const x = <Badge label={busy ? "indexing\u2026" : "live"} />;',
+    'const x = <Badge label={busy && "indexing\u2026"} />;',
+    'const x = <Badge label={fallback || "indexing\u2026"} />;',
+    'const x = <Badge label={"re" + "indexing"} />;',
+    'const x = <Badge label={("indexing\u2026") as string} />;',
+    'const x = <Badge label={`re-indexing`} />;',
+    'const r = { label: busy ? "Indexing\u2026" : "Live" };',
+    'const r = { detail: busy ? "cursor is behind" : "ok" };',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // Under a JSX attribute the value is rendered, so a hyphen does not make it a code.
+  for (const code of [
+    'const x = <Badge label="re-indexing" />;',
+    'const x = <Badge label="checkpoint_1" />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // The climb must not cost the wire-code exclusion under an object key.
+  for (const code of [
+    "const r = { reason: busy ? 'indexer-lag' : 'no-cursor' };",
+    "const r = { reason: fallback || 'indexer-lag' };",
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+});
+
+// Each content pattern matches a FRAGMENT, so asking them of a whole string let one URL,
+// one `(` or one leading `#` switch off a sentence around it.
+test('one URL or one bracket does not switch off the sentence around it', () => {
+  for (const code of [
+    'const m = "The indexer is behind, see https://status.example.com";',
+    'const m = "The indexer(s) are behind the chain";',
+    'const m = "Visit app.blast.fun while the indexer catches up";',
+    'const m = "#1 indexed coin today";',
+    'const m = "\u2026 still indexing your trades";',
+    'const m = "note: the indexer is behind the chain";',
+  ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
+
+  // A string with no whitespace in it is still judged on what it IS.
+  for (const code of [
+    'const p = "./lib/cursor.ts";',
+    'const k = "indexer.lag.count";',
+    'const u = "https://docs.example.com/checkpoint";',
+    'const q = "/api/trades?cursor=abc";',
+    'const f = "checkpoint.json";',
+    'const c = { style: "cursor: pointer" };',
+  ]) assert.deepEqual(said(code, 'apps/web/src/lib/codes.ts'), [], `false positive: ${code}`);
+});
+
 test('code is not copy, and the parser is why that needs no rules', () => {
   // The whole class of false positive the text versions had. A ternary between two angle
   // brackets, a type annotation, a member path: none of it is a string, so none of it is

@@ -24,12 +24,27 @@
 //     const PKG = "0x" + "bcd73dc8…";      coinType.startsWith(PKG)
 //     const TAIL = "::joey::JOEY";         coinType.endsWith(TAIL)
 //
-// A literal assembled from pieces, or a module-and-type tail with no object id in front of
-// it, defeats the literal census, because the census matches the written id. Closing the
-// first needs constant folding across a concatenation; the second means accepting
-// `::mod::TYPE` alone, which appears in generic code that is not about one asset. Neither
-// shape exists in the tree now. If a special case ever ships as one, these are the rules to
-// add.
+// A bare PACKAGE id used as a prefix, with no module and type after it:
+//
+//     ["0x<64 hex>"].some((pkg) => coinType.startsWith(pkg))
+//
+// A literal assembled from pieces, a module-and-type tail with no object id in front of it,
+// or a bare package id, defeats the literal census, because the census matches a written
+// id with all three of its parts. Closing the first needs constant folding across a
+// concatenation; the second means accepting `::mod::TYPE` alone, and the third a bare long
+// hex run, and both of those appear throughout generic code that is not about one asset —
+// 153 files write a bare long id, against 20 that write a full coin type. None of the three
+// shapes exists in the tree now. If a special case ever ships as one, these are the rules
+// to add.
+//
+// Two more limits, by construction rather than oversight. The census pins a COUNT per
+// file, so swapping one pinned coin for another leaves the count equal — the growth check
+// catches a new file or a raised count, not a substitution. And `0x2::sui::SUI` is under
+// the 20-hex floor on purpose: SUI is not a special case, it is the gas coin.
+//
+// Non-code files are out of scope. A SQL migration in this tree writes two coin types, and
+// seeding a row is data, not a branch on one asset's identity. If a migration ever carries
+// a special case, it will be in the code that reads the row.
 //
 // An earlier version of this header claimed the only gap was "a literal inline at its
 // single use, never compared", on the reasoning that an id must be bound to a name to be
@@ -86,10 +101,45 @@ export function sourceFiles() {
  * called `coin-fixture.ts` that production code imports is a special case like any other.
  * Test files are excluded, because a test naming a coin is how you test a coin.
  */
+const CODE_OR_DATA = /\.(?:tsx?|mts|cts|mjs|cjs|jsx?|json)$/;
+const TEST_FILE = /\.test\.(?:tsx?|mts|mjs|jsx?)$|\/test\/|\/tests\//;
+
 export function literalFiles() {
   return tracked('apps', 'packages', 'scripts')
-    .filter((file) => /\.(?:tsx?|json)$/.test(file))
-    .filter((file) => !/\.test\.tsx?$|\/test\/|\/tests\/|package-lock\.json$/.test(file));
+    .filter((file) => CODE_OR_DATA.test(file))
+    .filter((file) => !TEST_FILE.test(file) && !/package-lock\.json$/.test(file));
+}
+
+// What actually ships to a trader. A harness under `loadtest/` or `scripts/` importing a
+// fixture is the harness doing its job, and 34 of them do; none of that code reaches a
+// browser. So the boundary is `src/`, where it means something.
+const SHIPPED = /^(?:apps|packages)\/[^/]+\/src\/.*\.(?:tsx?|mts|cts|mjs|cjs|jsx?)$/;
+
+/**
+ * Every shipped module that imports a test-only module. Pinned at none.
+ *
+ * `literalFiles` excludes test files, which is only safe while nothing shipped imports
+ * one. Without this the exclusion is a hole wearing a filename: a review planted
+ * `zzp5.test.ts` returning a coin type, and the exclusion let it through on its name while
+ * nothing stopped production importing it. This is what makes the name a boundary.
+ *
+ * The limit this leaves: a fixture a HARNESS imports is still outside the census, so a
+ * special case could sit in one. It would not reach a trader, which is why that is a
+ * limit and not a hole.
+ */
+export function testOnlyImports() {
+  const from = /(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g;
+  const found = [];
+  for (const file of literalFiles()) {
+    if (!SHIPPED.test(file)) continue;
+    const source = readFileSync(join(ROOT, file), 'utf8');
+    for (const [, target] of source.matchAll(from)) {
+      if (TEST_FILE.test(target) || /\.test$|\.test\./.test(target)) {
+        found.push(`${file} imports ${target}`);
+      }
+    }
+  }
+  return found.sort();
 }
 
 export function identityLiterals() {
@@ -105,7 +155,12 @@ const OBJECT_ID = '0x[0-9a-fA-F]{20,}';
 // A coin type written out in full: an object id, a module and a type name. This is the
 // shape of an ASSET identity, as opposed to a package or config object id, which is why it
 // is narrower than OBJECT_ID — 19 files write one, where 153 write a bare long id.
-const COIN_TYPE_LITERAL = new RegExp(`${OBJECT_ID}::[A-Za-z_]\\w*::[A-Za-z_]\\w*`, 'g');
+// The `0x` is optional because that is how a type name comes back from chain and from
+// several of our own APIs: `bcd73d\u2026::joey::JOEY` is the same special case written
+// without it. The three colon-separated parts are what make this safe to loosen; the bare
+// id below keeps its `0x`, where dropping it would match any long hex run.
+const COIN_TYPE_ID = '(?:0x)?[0-9a-fA-F]{20,}';
+const COIN_TYPE_LITERAL = new RegExp(`${COIN_TYPE_ID}::[A-Za-z_]\\w*::[A-Za-z_]\\w*`, 'g');
 const IDENTITY_LITERAL = new RegExp(`["'\`]${OBJECT_ID}`, 'g');
 // An id written out AND tested on the same line. Merely appearing on the line is not
 // enough: `branchHits` joins a line with the next one to catch a comparison a formatter
