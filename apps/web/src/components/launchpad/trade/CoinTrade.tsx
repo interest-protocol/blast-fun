@@ -289,6 +289,7 @@ function useCurveRail(
       paymentNote={payment.note}
       payAsset={payment.payAsset}
       payBalance={payment.payBalance}
+      payPrice={payment.payPrice}
       paymentReady={payment.ready}
       estimate={(input, direction) => {
         if (!curve) return null;

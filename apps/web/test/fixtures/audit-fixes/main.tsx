@@ -12,7 +12,7 @@ import { CreateView } from "#web/components/social/create/CreateView.tsx";
 import { createStore, useCreateState } from "#web/components/social/create/create-store.ts";
 import { filledSample } from "../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts";
 import { CREATE_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES, } from "@blast/core/modules/social/contracts/settings.ts";
 import { PUBLIC_PREFERRED_COINS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { TokenPickerBody } from "#web/components/social/coins/TokenPicker.tsx";
 import { CreateVesting } from "#web/components/vesting/CreateVesting.tsx";
@@ -55,7 +55,7 @@ function Fixture() {
     <label>Fixture account <select value={account} onChange={event => { probe.account = event.target.value; setAccount(probe.account); }}><option>A</option><option>B</option><option>signed-out</option></select></label>
     <main className="fixture-main">
       {view === "settings" ? <SettingsView {...settings} /> : null}
-      {view === "settings-ready" ? <SettingsView {...settings} mode="account" settings={{ privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: false, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES }} /> : null}
+      {view === "settings-ready" ? <SettingsView {...settings} mode="account" settings={{ privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: false, blast_mode_confirm_actions: false, shell: {}, trade_presets: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES }} /> : null}
       {view === "portfolio" ? <PortfolioView data={portfolio} nowMs={nowMs} /> : null}
       {view === "create" ? <CreateView state={state} onLogo={noop} onList={noop} onPublish={noop} onRetry={noop} signIn={null} /> : null}
       {view === "vesting" ? <CreateVesting /> : null}

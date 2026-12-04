@@ -22,9 +22,18 @@ import {
  * writes storage, the root's attributes (which the CSS reads) and tells every
  * reader. The server snapshot is the defaults, so hydration matches the HTML
  * and the real values arrive in the next render.
+ *
+ * A signed-in account owns the preferences (0175). The social session hands
+ * this store a keeper (`keepShellPrefsOnAccount`) that saves each change to
+ * the account; nothing here waits on it, and without one — a visitor, or
+ * before the session loads — the change stays on this device.
  */
 
 const listeners = new Set<() => void>();
+/** What the social session does with a change, when there is an account to keep it on. */
+type ShellPrefKeeper = <K extends ShellPrefName>(name: K, value: ShellPrefs[K]) => void;
+let keeper: ShellPrefKeeper | null = null;
+let changes = 0;
 let cached: Readonly<{ key: string; prefs: ShellPrefs }> | null = null;
 
 /** The page root the boot script wrote to, or null outside a Blast UI page. */
@@ -54,6 +63,27 @@ function storage(): Storage | null {
   }
 }
 
+/**
+ * Saves every later change on the signed-in account, until the returned
+ * function gives the store back to this device alone (the session ended, or
+ * another account signed in).
+ */
+export function keepShellPrefsOnAccount(next: ShellPrefKeeper): () => void {
+  keeper = next;
+  return () => {
+    if (keeper === next) keeper = null;
+  };
+}
+
+/**
+ * How many preferences this device has changed. A read of the account's
+ * settings compares the mark it started with: a reader who flipped something
+ * while the read was in flight keeps their newer choice.
+ */
+export function shellPrefChangeMark(): number {
+  return changes;
+}
+
 /** Tells every reader the root's preferences changed (after `ShellPrefsBoot` applied them on the client). */
 export function notifyShellPrefs(): void {
   for (const listener of listeners) listener();
@@ -64,6 +94,30 @@ export function useShellPrefs(): ShellPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_SHELL_PREFS);
 }
 
+/**
+ * Puts the account's preferences on this device: the pre-paint cache, the page
+ * root's attributes (which the CSS reads) and every reader. Nothing is saved
+ * back — these values came from the account. `applied` is the subset the page
+ * acts on now: a phone remembers the wide window's columns without folding
+ * anything, and reads them from the cache when it next opens wide.
+ */
+export function adoptShellPrefs(prefs: Partial<ShellPrefs>, applied: Partial<ShellPrefs> = prefs): void {
+  const names = Object.keys(prefs) as ShellPrefName[];
+  if (names.length === 0) return;
+  for (const name of names) {
+    const value = prefs[name];
+    if (value !== undefined) writeShellPref(storage(), name, value as ShellPrefs[typeof name]);
+  }
+  const next = { ...snapshot(), ...applied };
+  const root = blastUiRoot();
+  for (const [attribute, value] of Object.entries(shellPrefAttributes(next))) {
+    if (value === null) root?.removeAttribute(attribute);
+    else root?.setAttribute(attribute, value);
+  }
+  if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
+  notifyShellPrefs();
+}
+
 /** How long a column toggle animates (`AppShell.module.css`: its longest delay plus duration). */
 const LAYOUT_MOTION_MS = 240;
 let shellTransition: ViewTransition | undefined;
@@ -71,7 +125,9 @@ let layoutMotionTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Changes one preference: remembered on this device and applied to the page at once. */
 export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
+  changes += 1;
   writeShellPref(storage(), name, value);
+  keeper?.(name, value);
   const root = blastUiRoot();
   // Inside a view transition the columns morph as snapshots (blast-ui.css), so the grid itself never animates.
   let snapshots = false;

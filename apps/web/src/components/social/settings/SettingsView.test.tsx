@@ -19,6 +19,7 @@ const SETTINGS: SocialSettingsResponse = {
   explorer: "suiscan",
   sound: true,
   blast_mode_confirm_actions: false,
+  shell: {}, trade_presets: null,
   notifications: { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false },
 };
 const WALLETS = [

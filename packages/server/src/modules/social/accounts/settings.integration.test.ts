@@ -193,7 +193,7 @@ async function settingsBody(response: Response): Promise<SocialSettingsResponse>
 
 /** A settings body with the settings UI-07 (and R3-12's sound switch, not chosen: OA-33) added at their defaults. */
 function withDefaults(core: Pick<SocialSettingsResponse, "privacy" | "sharing_since_ms">): SocialSettingsResponse {
-  return { ...core, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
+  return { ...core, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, shell: {}, trade_presets: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
 }
 
 async function refusal(response: Response, status: number, code: string): Promise<void> {
@@ -510,4 +510,50 @@ test("Blast Mode confirmation defaults off, persists per account across readers,
     assert.equal((await settingsBody(await route.GET(get(did), testClient()))).blast_mode_confirm_actions, true);
     const disabled = await settingsBody(await route.PUT(put(did, { blast_mode_confirm_actions: false }), testClient()));
     assert.deepEqual(disabled, { ...partial, blast_mode_confirm_actions: false });
+  }));
+
+test("0175: the account holds only what its reader chose, field by field, and keeps the rest", { skip }, () =>
+  withDatabase(async ({ route }) => {
+    const did = ACCOUNTS.onboarded.did;
+    const initial = await settingsBody(await route.GET(get(did), testClient()));
+    assert.deepEqual(initial.shell, {}, "nothing chosen: the device keeps its own");
+    assert.equal(initial.trade_presets, null);
+    const presets = { buy: ["10", "25", "1000", "max"], sell: ["10", "20", "30", "max"] } as const;
+    const dark = await settingsBody(
+      await route.PUT(put(did, { shell: { theme: "dark", rail_mini: true, hide_small_balances: false }, trade_presets: presets }), testClient()),
+    );
+    assert.deepEqual(dark.shell, { theme: "dark", rail_mini: true, hide_small_balances: false });
+    assert.deepEqual(dark.trade_presets, presets);
+    // A later write that names neither keeps both.
+    const other = await settingsBody(await route.PUT(put(did, { sound: false }), testClient()));
+    assert.deepEqual(other.shell, dark.shell);
+    assert.deepEqual(other.trade_presets, presets);
+    // One field at a time, leaving the rest of the look alone, chosen or not.
+    const pinned = await settingsBody(await route.PUT(put(did, { shell: { recap_pinned: true } }), testClient()));
+    assert.deepEqual(pinned.shell, { ...dark.shell, recap_pinned: true });
+    // A preference chosen as false is a choice, not an absence.
+    const unfolded = await settingsBody(await route.PUT(put(did, { shell: { rail_mini: false } }), testClient()));
+    assert.equal(unfolded.shell.rail_mini, false);
+    // An empty shell changes nothing.
+    assert.deepEqual((await settingsBody(await route.PUT(put(did, { shell: {} }), testClient()))).shell, unfolded.shell);
+    // Another account has chosen nothing.
+    const fresh = await settingsBody(await route.GET(get(ACCOUNTS.fresh.did), testClient()));
+    assert.deepEqual(fresh.shell, {});
+    assert.equal(fresh.trade_presets, null);
+    for (const shell of [{ theme: "midnight" }, { theme: null }, { rail_mini: "yes" }, { railMini: true }]) {
+      await refusal(await route.PUT(put(did, { shell }), testClient()), 400, "invalid_request");
+      assert.equal(validator.validate("settings-request", { shell }).valid, false);
+    }
+    for (const trade_presets of [
+      { buy: ["50", "100", "500"], sell: ["25", "50", "75", "max"] },
+      { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "200"] },
+      { buy: ["0", "100", "500", "max"], sell: ["25", "50", "75", "max"] },
+      { buy: ["050", "100", "500", "max"], sell: ["25", "50", "75", "max"] },
+      { buy: ["50", "100", "500", "max"] },
+    ]) {
+      await refusal(await route.PUT(put(did, { trade_presets }), testClient()), 400, "invalid_request");
+      assert.equal(validator.validate("settings-request", { trade_presets }).valid, false);
+    }
+    assert.deepEqual((await settingsBody(await route.GET(get(did), testClient()))).shell, unfolded.shell);
+    assert.deepEqual((await settingsBody(await route.GET(get(did), testClient()))).trade_presets, presets);
   }));

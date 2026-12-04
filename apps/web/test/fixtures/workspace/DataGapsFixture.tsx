@@ -11,7 +11,7 @@ import { SocialViewerProvider } from "../../../src/components/social/SignInGate.
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES, } from "@blast/core/modules/social/contracts/settings.ts";
 import type { SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import { filledSample } from "../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts";
 import { SaleMarketView } from "../../../src/components/presale-pages/SaleMarket.tsx";
@@ -106,7 +106,7 @@ function Surface({ surface, volume }: Readonly<{ surface: string; volume: string
       onCelebrate={noop} onBuyAlerts={noop} buyAlerts onCopy={noop} onExplorer={noop} onLinkWallet={noop}
       onLogOut={noop} onNotification={noop} onPrivate={noop} onPublicPortfolio={noop} onRetry={noop} onSignIn={noop}
       onBlastConfirmation={noop}
-      settings={{ privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: true, blast_mode_confirm_actions: false, notifications: { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false } }}
+      settings={{ privacy: "public", sharing_since_ms: 1, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: true, blast_mode_confirm_actions: false, shell: {}, trade_presets: null, notifications: { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false } }}
       wallets={[{ address: "0x88e1d0a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c35c907af", kind: "slush", linked_at_ms: NOW - 86_400_000 }]}
     />
   );

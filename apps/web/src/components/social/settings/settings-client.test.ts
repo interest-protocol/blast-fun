@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+} from "@blast/core/modules/social/contracts/settings.ts";
 
 import {
   fetchSettings,
@@ -15,6 +17,8 @@ const SETTINGS = {
   privacy: "public",
   sharing_since_ms: 1,
   commit_too_coin_type: null, blast_mode_confirm_actions: false,
+  shell: {},
+  trade_presets: null,
   public_portfolio: false,
   explorer: "suiscan",
   sound: true,

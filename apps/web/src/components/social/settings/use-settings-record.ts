@@ -2,14 +2,13 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { soundChangeMark } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 import { settingsQuery } from "../queries";
-import { adoptAccountSettings } from "./use-account-settings-sync";
+import { adoptAccountSettings, settingsMarks } from "./use-account-settings-sync";
 
 export type SettingsRecord =
   | Readonly<{ accountId: string; status: "ready"; settings: SocialSettingsResponse }>
@@ -32,14 +31,15 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     const source = tokens.current;
     if (!accountId || !source) return;
     const controller = new AbortController();
-    const mark = soundChangeMark();
+    const marks = settingsMarks();
     void freshSettings(client, source, accountId).then((settings) => {
       if (controller.signal.aborted) return;
       if (settings) {
         setLoaded({ accountId, status: "ready", settings });
-        // The account's explorer and sound choice, onto this device (its sound only if it has one and it
-        // was not changed here since; an account with none is handed this device's own choice).
-        adoptAccountSettings(settings, mark, source);
+        // The account's explorer, sound choice, shell preferences and amount presets, onto this
+        // device (sound and the shell only if they were not changed here since the read began; an
+        // account with no sound choice is handed this device's own).
+        adoptAccountSettings(settings, marks, source);
       } else setLoaded({ accountId, status: "error", message: publicErrorMessage(client.getQueryState(queryKeys.me.settings(accountId))?.error, "Your settings could not load. Try again.") });
     });
     return () => controller.abort();

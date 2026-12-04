@@ -187,7 +187,12 @@ export type FactsRow = Readonly<{
   /** A curve's quote reserve and graduation target in quote atoms; null for any other coin, or while unindexed. */
   quote_reserve: string | null;
   graduation_target: string | null;
-  /** When a migrated curve's first DEX pool was created; null otherwise. */
+  /**
+   * When the coin graduated on Blast and started trading on a DEX: its first
+   * DEX pool's creation, for a migrated curve and for a migrated sale alike (a
+   * sale falls back to its migration event when no pool row is indexed yet).
+   * Null for anything that has not graduated here.
+   */
   graduated_ms: string | null;
   /** A presale not trading yet, on a Trending read with presales (`social_presale_savers`): savers now and gained in the last hour and day; absent otherwise. */
   savers?: number | null;
@@ -242,9 +247,9 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     trim_scale(qp.usd_price)::text AS quote_price_usd,
     CASE WHEN p.presale_id IS NOT NULL THEN (${outstandingSaleTokensSql("p.presale_id")}) END AS escrowed,
     lp.lifecycle AS curve_lifecycle, trunc(lp.quote_reserve)::text AS quote_reserve, trunc(lp.graduation_target)::text AS graduation_target,
-    CASE WHEN lp.lifecycle = 'migrated' THEN (
+    CASE WHEN lp.lifecycle = 'migrated' OR (p.presale_id IS NOT NULL AND p.lifecycle = 'migrated') THEN coalesce((
       SELECT min(gp.created_at_ms) FROM chain_read_v1.pools gp WHERE gp.coin_type = p.sale_token AND gp.venue <> 'blast_curve'
-    )::text END AS graduated_ms${savers.columns}${recentlyTraded}
+    ), lc.migrated_ms)::text END AS graduated_ms${savers.columns}${recentlyTraded}
   FROM ${source} p
   LEFT JOIN LATERAL (
     SELECT max(l.timestamp_ms) FILTER (WHERE l.state = 'opened') AS opened_ms,

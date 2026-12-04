@@ -200,7 +200,7 @@
           ]
         },
         "graduated_ms": {
-          "description": "When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`.",
+          "description": "When the coin graduated on Blast: its first DEX pool's creation. A migrated curve and a migrated sale both carry it (a sale falls back to its migration event while no pool is indexed). Null when the time is not known: a curve still filling, a sale still raising, and a coin that graduated before Blast indexed it, such as a Blast V1 coin. Present only with `curve=1`.",
           "oneOf": [
             {
               "type": "null"
@@ -1140,6 +1140,10 @@
               "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
             }
           ]
+        },
+        "hot": {
+          "description": "The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot.",
+          "type": "boolean"
         }
       },
       "required": [

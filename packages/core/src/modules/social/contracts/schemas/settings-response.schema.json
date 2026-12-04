@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/settings-response.schema.json",
   "title": "Social settings of the caller",
-  "description": "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the seven notification switches).",
+  "description": "GET and PUT /api/social/me/settings 200: every stored setting (privacy, sharing start, hold pay coin (null: the sale's own coin), public portfolio, explorer, the Feel layer's sound switch (null until the account chooses), the shell's look and layout the account has chosen (a field it has never chosen is absent, and the device keeps its own), the trade preset amounts (null until the account sets them), the eight notification switches).",
   "type": "object",
   "properties": {
     "privacy": {
@@ -96,6 +96,74 @@
           "maxLength": 512
         }
       ]
+    },
+    "shell": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "rail_mini": {
+          "type": "boolean"
+        },
+        "aside_collapsed": {
+          "type": "boolean"
+        },
+        "amounts_hidden": {
+          "type": "boolean"
+        },
+        "hide_small_balances": {
+          "type": "boolean"
+        },
+        "recap_pinned": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "trade_presets": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "buy": {
+              "readOnly": true,
+              "minItems": 4,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 12,
+                "pattern": "^(?:max|(?=.*[1-9])(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,2})?)$"
+              }
+            },
+            "sell": {
+              "readOnly": true,
+              "minItems": 4,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 12,
+                "pattern": "^(?:max|100(?:\\.0{1,2})?|(?=.*[1-9])(?:0|[1-9]\\d?)(?:\\.\\d{1,2})?)$"
+              }
+            }
+          },
+          "required": [
+            "buy",
+            "sell"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "required": [
@@ -106,6 +174,8 @@
     "explorer",
     "sound",
     "blast_mode_confirm_actions",
+    "shell",
+    "trade_presets",
     "notifications"
   ],
   "additionalProperties": false

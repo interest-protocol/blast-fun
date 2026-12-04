@@ -29,8 +29,9 @@ export function fetchSettings(options: Options): Promise<ApiResult<SocialSetting
   return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, socialSettingsResponseSchema);
 }
 
-export function saveSettings(options: Options, patch: SettingsPatch): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, socialSettingsResponseSchema);
+/** `keepalive`: the write outlives the page, for a preference saved as the reader leaves. */
+export function saveSettings(options: Options, patch: SettingsPatch, keepalive = false): Promise<ApiResult<SocialSettingsResponse>> {
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch, keepalive }, socialSettingsResponseSchema);
 }
 
 export function requestWalletChallenge(options: Options, address: string): Promise<ApiResult<SocialWalletChallenge>> {
