@@ -312,6 +312,28 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     return;
   };
 
+  // Quantity held before launch, with no prelaunch acquisition cost or profit imported.
+  const openingBalance = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount);
+    if (tokens !== null && tokens > 0n) acquire(coin(row.asset_id), tokens, null);
+  };
+
+  const commitQuote = (row: CostBasisRow) => {
+    const key = walletKey(row);
+    const commit = commitments.get(key) ?? { quote: 0n, usd: 0n, unpriced: false };
+    const usd = usdOf(row.usd_value);
+    commit.quote += atomsOf(row.quote_amount) ?? 0n;
+    if (usd === null) commit.unpriced = true;
+    else commit.usd += usd;
+    commitments.set(key, commit);
+  };
+
+  const buyTokens = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount);
+    if (tokens === null || tokens === 0n) return;
+    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
+  };
+
   const sellTokens = (row: CostBasisRow) => {
     const sold = atomsOf(row.coin_amount);
     if (sold === null || sold === 0n) return;
@@ -354,9 +376,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         break;
       }
       case "pnl_opening_balance": {
-        // Quantity held before launch, with no prelaunch acquisition cost or profit imported.
-        const tokens = atomsOf(row.coin_amount);
-        if (tokens !== null && tokens > 0n) acquire(coin(row.asset_id), tokens, null);
+        openingBalance(row);
         break;
       }
       case "trade_unresolved": {
@@ -366,13 +386,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         break;
       }
       case "presale_commit": {
-        const key = walletKey(row);
-        const commit = commitments.get(key) ?? { quote: 0n, usd: 0n, unpriced: false };
-        const usd = usdOf(row.usd_value);
-        commit.quote += atomsOf(row.quote_amount) ?? 0n;
-        if (usd === null) commit.unpriced = true;
-        else commit.usd += usd;
-        commitments.set(key, commit);
+        commitQuote(row);
         break;
       }
       case "presale_claim": {
@@ -380,9 +394,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         break;
       }
       case "trade_buy": {
-        const tokens = atomsOf(row.coin_amount);
-        if (tokens === null || tokens === 0n) break;
-        acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
+        buyTokens(row);
         break;
       }
       case "trade_sell": {
