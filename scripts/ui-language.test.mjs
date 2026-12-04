@@ -439,6 +439,33 @@ test('a class list is read by the style sheet, not by a trader', () => {
   // than left in a comment: the same map reached through a plain object key reports.
   assert.ok(lint('const slots = { classNames: { title: "flex cursor-pointer" } };').length > 0);
 
+  // THE RULE, not the cases. What broke twice here was never a particular name: it was
+  // that the same word means different things in different POSITIONS. A class map's slot
+  // and a copy prop are spelt identically, so a narrowing by name went wrong in one
+  // direction and its fix went wrong in the other, and every per-case fixture above stayed
+  // green through both. A third narrowing will arrive as a word nobody listed.
+  //
+  // So this holds the name CONSTANT and varies only the position, asserting the answers
+  // differ. It cannot pass unless position is what decides. `"indexing"` is chosen because
+  // it reports ONLY by position — as a bare literal it is one lowercase word and the
+  // sentence test says nothing — so neither half can pass by accident.
+  for (const name of ['title', 'label', 'heading', 'content', 'summary', 'caption',
+    'legend', 'footer']) {
+    const slot = `const x = <Panel classes={{ ${name}: "flex cursor-pointer" }} />;`;
+    const key = `const d = { tier: { ${name}: "indexing" } };`;
+    const prop = `const x = <Alert ${name}="indexing" />;`;
+    assert.deepEqual(said(slot), [],
+      `a class map's ${name} slot is a class list, whatever a copy prop calls it: ${slot}`);
+    assert.ok(lint(key).length > 0,
+      `a ${name} key with nothing above it is read by someone: ${key}`);
+    assert.ok(lint(prop).length > 0,
+      `a ${name} attribute is read by someone: ${prop}`);
+  }
+  // And the control for that choice of string, without which both halves above could pass
+  // on a rule that ignores position entirely.
+  assert.deepEqual(said('const s = "indexing";'), [],
+    'a bare "indexing" must be silent, or the position pins above prove nothing');
+
   // Nine of the thirteen container types were unpinned, because the two fixtures that
   // covered them held ONE-TOKEN strings: `"cursor-wait"` has no whitespace, so the
   // sentence test could never report it and the fixture passed with the whole exemption
