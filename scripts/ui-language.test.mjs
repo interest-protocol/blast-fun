@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/ui-language-legacy.json' with { type: 'json' };
-import { copyFiles, namesPlumbing, violations } from './eslint/ui-language.mjs';
+import { copyFiles, isCopy, jsxText, namesPlumbing, violations, WORD } from './eslint/ui-language.mjs';
 
 // What the ledger holds today, and why each kind is allowed to stay:
 //   - the privacy and terms pages, which name third-party indexers as infrastructure;
@@ -10,14 +10,21 @@ import { copyFiles, namesPlumbing, violations } from './eslint/ui-language.mjs';
 //   - cache keys and API paths built from a cursor;
 //   - thrown invariants in the chart and stream models, which a trader never sees;
 //   - vesting checkpoints, which are a product concept and the user's own word.
-// It only shrinks. A new entry needs a reason in the commit that adds it.
+// It only shrinks, and CEILING is what makes that true rather than merely stated: without
+// a cap, an entry silenced a new violation exactly as easily as it recorded an old one.
+const CEILING = 27;
 
 test('no screen names a checkpoint, cursor, indexer, watermark, backfill or replay', () => {
   const unledgered = violations().filter((hit) => !ledger.includes(hit));
   assert.equal(unledgered.length, 0,
-    'copy naming our plumbing. Say what the trader gets instead ("Live data is behind"),\n'
-    + 'or add the entry to ui-language-legacy.json and say why in the commit:\n  '
+    'copy naming our plumbing. Say what the trader gets instead ("Live data is behind"):\n  '
     + unledgered.join('\n  '));
+});
+
+test('the ledger is capped, so an exception cannot be a parking space', () => {
+  assert.ok(ledger.length <= CEILING,
+    `the ledger holds ${ledger.length} entries, over its ceiling of ${CEILING}. Fix the copy,\n`
+    + 'or argue the ceiling up in review. Lower it when entries go; never raise it quietly.');
 });
 
 test('the lint reads real files, so it cannot pass by scanning nothing', () => {
@@ -51,8 +58,44 @@ test('it catches the shapes copy actually takes', () => {
     "const warning = 'The indexer isn\\'t ready.';",
     // JSX text is a copy surface, so one word on it is still copy.
     '<span>Checkpoint</span>',
+    // Words after an expression. Reading only what followed `>` missed every one of these.
+    '<p>{count} trades indexed</p>',
+    // A keyword mid-sentence. An unanchored `\b(return|let|await)\b` exempted all three.
+    '<p>Your return updates once indexing catches up.</p>',
+    'const m = "Please let the indexer catch up before trading.";',
+    'const m2 = "Trades await the next checkpoint";',
+    '<p>Waiting for a new Sui checkpoint</p>',
+    // A brace-wrapped copy prop, and a prop name outside the first fixed list.
+    '<Row label={"Checkpoint"} />',
+    'const r = { ariaLabel: "Checkpoint" };',
+    'const r2 = { subtitle: "Replay the last cursor" };',
+    // A label in a pair array, with no copy prop to mark it as a surface.
+    'const rows = [["Checkpoint", value]];',
+    // Vocabulary that was missing: the verb, and the indexer's own service name.
+    'const s = "the database indexes another deployment";',
+    'const f = "Reading the launch fees from blast-infra";',
   ];
   for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
+});
+
+test('it reads a sentence that spans lines, which is how most JSX copy is written', () => {
+  // The shape this check was blind to, and the reason it reported nothing for about two
+  // hundred lines of prose: JSX text between two tags, on its own line.
+  const screen = [
+    '      <p className="sr" id={about}>',
+    '        Bounded sample: the top {n} returned backers. Shares use the',
+    '        indexed raise; this is not a complete wallet list.',
+    '      </p>',
+  ].join('\n');
+  const hits = jsxText(screen).filter((run) => WORD.test(run) && isCopy(run, true));
+  assert.equal(hits.length, 1, `expected one hit across the lines, got ${hits.length}`);
+  // The line scan alone cannot see it: neither line carries the whole sentence.
+  assert.ok(screen.split('\n').every((line) => !namesPlumbing(line)),
+    'this fixture no longer tests the across-lines path');
+
+  // A comment is not copy, even when it spans lines the same way.
+  assert.deepEqual(jsxText('<p>\n  {/* the indexer is behind */}\n</p>')
+    .filter((run) => WORD.test(run)), []);
 });
 
 test('it leaves code, paths and loop counters alone', () => {
@@ -67,6 +110,12 @@ test('it leaves code, paths and loop counters alone', () => {
     'type T = Promise<X> extends Checkpoint ? Promise<Y> : never;',
     // A query string, not a sentence. Allowing escapes inside a literal exposed this.
     'const url = `${ENDPOINT}?${new URLSearchParams({ q, group, cursor })}`;',
+    // The shapes that appeared once a semicolon was allowed through the JSX run, so that
+    // real copy ("delayed; recent trades may be missing") could be read at all.
+    'type Props = { checkpoint: number; cues: ReadonlyMap<string, string> };',
+    'function f(at: number, cursor: string, outcome: PageOutcome) { return g(at); }',
+    'const v = state.view.snapshot.checkpoint ? view : state.newer;',
+    'export const BROWSER_V1_ORIGIN = "https://blast-infra.invalid";',
   ];
   for (const line of cases) assert.ok(!namesPlumbing(line), `false positive on: ${line}`);
 });

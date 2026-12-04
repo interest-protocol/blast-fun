@@ -27,7 +27,7 @@ const REASONS: Readonly<Record<string, string>> = {
   "social-unavailable": "live data did not answer",
   "no-checkpoint": "live data is still catching up",
   "network-mismatch": "live data is for another network",
-  "deployment-mismatch": "the database indexes another deployment",
+  "deployment-mismatch": "live data is for another Blast deployment",
   unconfigured: "thesis are not configured here",
   "contract-violation": "the answer did not pass validation",
 };

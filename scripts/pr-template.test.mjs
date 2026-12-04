@@ -20,11 +20,27 @@ const REQUIRED = [
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const template = read('.github/pull_request_template.md');
+// A heading inside an HTML comment is not a heading the writer sees, and `includes` on the
+// raw text counted one. The template's own instructions live in comments, so strip them.
+const visible = template.replace(/<!--[\s\S]*?-->/g, '');
+// Headings the template may carry that no rule asks for: the summary of the change itself.
+const UNRULED = ['## What changed', '## Checks run'];
 
 test('the pull request template asks for every line the instructions require', () => {
   for (const { heading } of REQUIRED) {
-    assert.ok(template.includes(heading), `the template is missing "${heading}"`);
+    assert.ok(visible.includes(heading), `the template is missing "${heading}"`);
   }
+});
+
+test('the template carries no field that no rule asks for', () => {
+  // Checking only the required headings let the template grow a field of its own, which
+  // then reads as official to every agent that fills it in.
+  const headings = [...visible.matchAll(/^##+ .*$/gm)].map(([line]) => line.trim());
+  const known = [...REQUIRED.map(({ heading }) => heading), ...UNRULED];
+  const extra = headings.filter((heading) => !known.includes(heading));
+  assert.deepEqual(extra, [],
+    'a template field with no rule behind it. Add the rule, or drop the field:\n  '
+    + extra.join('\n  '));
 });
 
 test('every template field still traces to a rule that asks for it', () => {
@@ -39,7 +55,7 @@ test('every template field still traces to a rule that asks for it', () => {
 test('the template does not narrow the rule it quotes', () => {
   // AGENTS.md asks for the rehearsal "Before opening a code PR", not only for a schema
   // change. A template that narrows a rule is worse than no template: it looks official.
-  const rehearsal = template.slice(template.indexOf('## Database migration rehearsal'));
+  const rehearsal = visible.slice(visible.indexOf('## Database migration rehearsal'));
   assert.doesNotMatch(rehearsal, /for a schema change/i,
     'the template limits the rehearsal to schema changes; AGENTS.md asks for it every time');
 });

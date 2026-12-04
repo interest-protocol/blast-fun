@@ -1,6 +1,6 @@
 "use client";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticFor } from "#web/lib/errors.ts";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -29,7 +29,7 @@ export function BuyerVestingCard({ detail }: Readonly<{ detail: SocialPresaleDet
       {pending ? <p aria-busy="true" aria-label="Loading buyer vesting" role="status"><SkeletonText>Buyer schedule and balances</SkeletonText></p> : null}
       <BuyerTiming terms={terms} pending={pending} />
       <BuyerBalances detail={detail} pending={pending} />
-      {query.isError ? <p className={cx("plain")} role="alert"><DiagnosticText message={publicErrorMessage(query.error, `Couldn’t refresh buyer vesting.${totals ? " Showing the last known balances." : " Try again in a moment."}`)} /></p> : null}
+      {query.isError ? <p className={cx("plain")} role="alert"><DiagnosticText message={diagnosticFor(`Couldn’t refresh buyer vesting.${totals ? " Showing the last known balances." : " Try again in a moment."}`, query.error)} /></p> : null}
       {(query.isError || !pending && (terms === undefined || terms !== null && !totals)) ? <Button className={cx("row-retry")} onClick={() => void query.refetch()} size="sm">Try again</Button> : null}
     </section>
   );

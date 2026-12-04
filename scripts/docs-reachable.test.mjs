@@ -23,6 +23,8 @@ const LINK_DEFINITION = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?([^>\s]+)>?/gm;
 // The ledger names every orphan, so counting it as a mention would make this check
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
+// What the ledger holds today. Lower it when entries go; never raise it quietly.
+const CEILING = 79;
 
 // Anchored on the repo, not the shell's directory: run from apps/web, a check that
 // resolves paths against the working directory scans nothing and passes.
@@ -57,7 +59,7 @@ function namedBySource() {
 }
 
 /** The documents one document links to. */
-function linksFrom(file) {
+function documentLinks(file) {
   const base = dirname(file);
   const targets = [];
   const text = read(file);
@@ -65,9 +67,18 @@ function linksFrom(file) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;
-    targets.push(normalize(join(base, link)));
+    // A root-absolute link does not resolve from the repository the way it reads: `/docs/x.md`
+    // is the filesystem root. It is kept here, rather than dropped, so it is reported.
+    targets.push({ link, target: normalize(join(base, link.replace(/^\//, ''))), rooted: link.startsWith('/') });
   }
-  return targets.filter((target) => docs.includes(target));
+  return targets;
+}
+
+/** The documents one document links to. */
+function linksFrom(file) {
+  return documentLinks(file)
+    .filter(({ target }) => docs.includes(target))
+    .map(({ target }) => target);
 }
 
 let cached;
@@ -89,8 +100,31 @@ test('every document is reachable, or ledgered while it waits to be linked or de
   const seen = reachable();
   const orphans = docs.filter((file) => !seen.has(file) && !ledger.includes(file));
   assert.deepEqual(orphans, [],
-    'unreachable document(s). Link them from a README or AGENTS.md, delete them, or add\n'
-    + `them to docs-unreachable-ledger.json:\n  ${orphans.join('\n  ')}`);
+    'unreachable document(s). Link them from a README or AGENTS.md, or delete them:\n  '
+    + orphans.join('\n  '));
+});
+
+test('every link to a document resolves, so this checks links and not only reachability', () => {
+  // Reachability alone passed while a link was broken: a target that does not exist was
+  // dropped before anything looked at it, and its document then showed up as an orphan
+  // somewhere else entirely, or sat in the ledger looking deliberate.
+  const broken = [];
+  for (const file of docs) {
+    for (const { link, target, rooted } of documentLinks(file)) {
+      if (!link.endsWith('.md') && !/\.md$/.test(target)) continue;
+      if (rooted) broken.push(`${file} -> ${link} (root-absolute: write it relative)`);
+      else if (!tracked.includes(target)) broken.push(`${file} -> ${link} (no such file)`);
+    }
+  }
+  assert.deepEqual(broken, [], `broken document link(s):\n  ${broken.join('\n  ')}`);
+});
+
+test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {
+  // 79 of 142 documents were ledgered, with nothing stopping the eightieth. A ceiling is
+  // what makes "only shrinks" true rather than merely written in a test name.
+  assert.ok(ledger.length <= CEILING,
+    `the ledger holds ${ledger.length} entries, over its ceiling of ${CEILING}. Link the`
+    + ' document or delete it; lower the ceiling when entries go, never raise it quietly.');
 });
 
 test('the ledger only shrinks: sorted, no duplicates, every entry still tracked and still unreachable', () => {

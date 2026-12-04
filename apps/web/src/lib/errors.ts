@@ -135,6 +135,21 @@ export function publicErrorMessage(error: unknown, fallback = "That action could
   return error instanceof PublicError ? error.message : diagnosticMessage(fallback, { code });
 }
 
+/**
+ * Our own sentence, carrying the error's diagnostic.
+ *
+ * `publicErrorMessage` prefers the error's message, which is right whenever the server's
+ * wording is the better one. It is wrong when our sentence states something the server
+ * cannot know — that the balances on screen are the last known ones, that nothing was
+ * sent — because a `PublicError` then replaces that assurance and the reader loses it.
+ * Use this where the sentence carries a local fact; use `publicErrorMessage` otherwise.
+ */
+export function diagnosticFor(message: string, error: unknown, code = "request_failed"): string {
+  return error instanceof PublicError
+    ? diagnosticMessage(message, { code: error.code, requestId: error.requestId })
+    : diagnosticMessage(message, { code });
+}
+
 export function responseError(payload: unknown, response: Response, fallback = "That action could not finish. Try again."): PublicError {
   const body = payload && typeof payload === "object" ? payload as { error?: unknown; code?: unknown } : null;
   const error = body?.error && typeof body.error === "object" ? body.error as { code?: unknown } : null;

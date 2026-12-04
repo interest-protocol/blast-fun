@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { declaredIdentities, identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
 const allowed = { names: ledger.quoteAndProtocol, symbols: ledger.quoteSymbols };
 
+// A ledger entry reads `path:line subject`. Matching on the line number too made the gate
+// fail whenever anything above the line moved, on pull requests that had nothing to do
+// with it, so an entry is matched by its file and subject and the line is kept only so a
+// reader can find it. Both lists are capped and tiny, which is what makes that safe.
+const withoutLine = (entry) => entry.replace(/:\d+ /, ' ');
+const exemptSet = (...lists) => new Set(lists.flat().map(withoutLine));
+
 test('no branch is decided by one asset’s identity', () => {
-  const exempt = [...ledger.comparisons, ...ledger.quoteSchemas];
-  const unledgered = violations(allowed).filter((hit) => !exempt.includes(hit));
+  const exempt = exemptSet(ledger.comparisons, ledger.quoteSchemas, ledger.assetRegistries);
+  const unledgered = violations(allowed).filter((hit) => !exempt.has(withoutLine(hit)));
   assert.equal(unledgered.length, 0,
     'a branch keyed to one asset. Fix the shared path so the fix reaches every asset and\n'
     + 'works for new ones from their existing data:\n  ' + unledgered.join('\n  '));
@@ -27,8 +34,11 @@ test('it resolves constants, which is how this codebase writes an identity branc
   for (const name of ['SUI_COIN_TYPE', 'USDC_COIN_TYPE', 'TEST_SUI_COIN_TYPES']) {
     assert.ok(constants.has(name), `${name} was not recognised as an identity constant`);
   }
-  // A local bound to the result of a call is not an identity constant.
-  assert.ok(!constants.has('lpType'), 'a lowercase local leaked into the constant set');
+  // A lower-case local bound to a coin type is an identity too. Requiring ALL_CAPS here
+  // is exactly what hid the keeper path keyed on `kares.object.objectId`, so `lpType`
+  // next to it must now be recognised.
+  assert.ok(constants.has('lpType'), 'a lower-case local bound to a coin type was missed');
+  assert.ok(constants.has('kares'), 'an object of on-chain bindings was missed');
 });
 
 test('a branch must test the identity, not merely mention it', () => {
@@ -54,10 +64,63 @@ test('a branch must test the identity, not merely mention it', () => {
   assert.equal(hit('if (coin.symbol === "SUI") price();', ['SUI']), null);
 });
 
-test('no single-asset special case is left to exempt', () => {
-  // JOEY's bespoke X share card was the last one. If this list grows, the fix belongs in
-  // the shared path, not here.
-  assert.deepEqual(ledger.comparisons, []);
+test('the shapes a special case is actually written in', () => {
+  // Every one of these passed the previous version of the check. They are the evasions a
+  // reviewer constructed against it, and each is a line someone would plausibly write.
+  const ID = '0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY';
+
+  // An identity bound to a property of a lower-case object: the keeper path's shape.
+  const asObject = `const joey = { object: { objectId: "${ID}" } };`;
+  assert.ok(declaredIdentities(asObject).has('joey'), 'an object binding was missed');
+  assert.ok(identityHit('if (sale.objectId === joey.object.objectId) migrate();', ['joey'], []),
+    'a branch on a property path was missed');
+
+  // A collection, however it is written, and a lookup into one.
+  for (const value of [`["${ID}"]`, `new Set(["${ID}"])`, `{ "${ID}": "/share/joey.jpg" }`]) {
+    assert.equal(declaredIdentities(`const PICKED = ${value};`).get('PICKED'), 'list',
+      `a collection written as ${value.slice(0, 12)}… was not read as a list`);
+  }
+  for (const line of ['if (PICKED.has(coin.coinType)) square();',
+    'const override = PICKED[coin.coinType];',
+    'const url = PICKED.get(coin.coinType);']) {
+    assert.ok(identityHit(line, ['PICKED'], []), `a lookup was missed: ${line}`);
+  }
+
+  // A symbol branch with the case folded first, and one on `name` rather than `symbol`.
+  assert.ok(identityHit('if (coin.symbol.toLowerCase() === "joey") boost();', [], []),
+    'a case-folded symbol branch was missed');
+  assert.ok(identityHit('if (coin.name === "JOEY") boost();', [], []),
+    'a branch on the coin name was missed');
+  // Without the fold, a lower-case literal is a word, not a ticker.
+  assert.equal(identityHit('if (coin.symbol === "buy") track();', [], []), null);
+  // An approved quote symbol stays allowed, folded or not.
+  assert.equal(identityHit('if (coin.symbol.toLowerCase() === "sui") price();', [], ['SUI']), null);
+});
+
+test('the single-asset special cases are only the two we have accepted', () => {
+  // This list was `[]` with a comment saying JOEY's share card had been the last one.
+  // That was false: the check could not see either of the two real ones, because one is
+  // keyed on an object property and the other is never compared, only passed to a query.
+  // Both are recorded here with their reason, and the list is capped so a third cannot be
+  // added quietly.
+  //
+  //  * The KARES keeper path (`apps/workers/.../blast-keeper`): one sale's migration,
+  //    already run on mainnet. Generalising it is its own change, tracked as an issue.
+  //  * `HOME_FEATURED_COINS`: Jose's editorial pick for Home's carousel, 2026-12-03.
+  const owners = ['apps/workers/src/modules/blast-keeper/', 'featured-coins.ts'];
+  for (const entry of ledger.comparisons) {
+    assert.ok(owners.some((owner) => entry.includes(owner)),
+      `${entry} is a new single-asset special case. Fix the shared path instead.`);
+  }
+});
+
+test('a coin data registry is not a branch, and stays a short list', () => {
+  // Every row of these tables is treated the same way, so they are data, not a special
+  // case. They are listed separately from `comparisons` so a reader can tell the two
+  // apart, and capped so a code path cannot hide in one.
+  for (const entry of ledger.assetRegistries) {
+    assert.ok(/core-coins\.ts/.test(entry), `${entry} is not one of the coin registries`);
+  }
 });
 
 test('the quote-symbol exception stays the venue\u2019s own quote assets', () => {
@@ -97,8 +160,21 @@ test('an exemption covers only the declarations it was granted for', () => {
   }
 });
 
+// Each list's size today. A ledger with no ceiling is not a ratchet: an entry silences a
+// NEW violation exactly as easily as it records an old one, which is what made every
+// "only shrinks" claim here untrue. Lower a number when entries go; never raise one.
+const CEILING = {
+  quoteAndProtocol: 21, quoteSymbols: 4, quoteSchemas: 1, assetRegistries: 2, comparisons: 11,
+};
+
 test('every ledger entry still applies, and the lists only shrink', () => {
-  for (const key of ['quoteAndProtocol', 'quoteSymbols', 'quoteSchemas', 'comparisons']) {
+  for (const [key, cap] of Object.entries(CEILING)) {
+    assert.ok(ledger[key].length <= cap,
+      `${key} has ${ledger[key].length} entries, over its ceiling of ${cap}. An exception is\n`
+      + 'not a parking space: fix the shared path, or argue the ceiling up in review.');
+  }
+  for (const key of ['quoteAndProtocol', 'quoteSymbols', 'quoteSchemas', 'assetRegistries',
+    'comparisons']) {
     assert.deepEqual(ledger[key], [...ledger[key]].sort(), `keep ${key} sorted`);
     assert.equal(new Set(ledger[key]).size, ledger[key].length, `no duplicates in ${key}`);
   }
@@ -106,11 +182,20 @@ test('every ledger entry still applies, and the lists only shrink', () => {
   for (const name of ledger.quoteAndProtocol) {
     assert.ok(constants.has(name), `${name} is gone: remove it from quoteAndProtocol`);
   }
-  const current = new Set(violations({ names: [], symbols: [] }).map((hit) => hit.split(' ')[0]));
+  // An exemption that exempts nothing is dead text. Twelve of these names exempted no hit
+  // at all, so the list read as a much bigger concession than it was.
+  const withoutNames = new Set(violations({ names: [], symbols: ledger.quoteSymbols })
+    .map((hit) => hit.replace(/^\S+\s/, '').replace(/ \(wrapped\)$/, '')));
+  for (const name of ledger.quoteAndProtocol) {
+    assert.ok(withoutNames.has(name) || withoutNames.has(`identity list ${name}`),
+      `${name} exempts nothing today: remove it from quoteAndProtocol and quoteDeclarations`);
+  }
+  const current = new Set(violations({ names: [], symbols: [] })
+    .map((hit) => withoutLine(hit).split(' ')[0]));
   for (const [key, entries] of [['comparisons', ledger.comparisons],
-    ['quoteSchemas', ledger.quoteSchemas]]) {
+    ['quoteSchemas', ledger.quoteSchemas], ['assetRegistries', ledger.assetRegistries]]) {
     for (const entry of entries) {
-      assert.ok(current.has(entry.split(' ')[0]),
+      assert.ok(current.has(withoutLine(entry).split(' ')[0]),
         `${entry} no longer matches: remove it from ${key}`);
     }
   }

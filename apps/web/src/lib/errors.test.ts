@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publicErrorCopy, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic } from "./errors.ts";
+import { publicErrorCopy, diagnosticFor, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic } from "./errors.ts";
 
 test("provider messages and arbitrary codes never reach public copy", () => {
   const response = new Response(null, { status: 503, headers: { "x-request-id": "support-123" } });
@@ -36,4 +36,24 @@ test("a diagnostic message splits into its sentence and the code line it keeps v
     detail: "Code: service_unavailable. Reference: ref-1.",
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
+});
+
+test("our own sentence survives a PublicError, and still carries its code", () => {
+  // `publicErrorMessage` hands back the error's message whenever it is a PublicError, so a
+  // caller's sentence is dropped exactly when the server answered. That is right for a
+  // generic fallback and wrong for a sentence stating something only we know: the buyer
+  // vesting card promised "Showing the last known balances" and the reader never saw it.
+  const sentence = "Couldn\u2019t refresh buyer vesting. Showing the last known balances.";
+  const error = responseError({ error: { code: "service_unavailable" } },
+    new Response(null, { status: 503, headers: { "x-request-id": "vest-9" } }));
+
+  assert.doesNotMatch(publicErrorMessage(error, sentence), /last known balances/);
+  const kept = diagnosticFor(sentence, error);
+  assert.match(kept, /Showing the last known balances/);
+  assert.match(kept, /Code: service_unavailable/);
+  assert.match(kept, /Reference: vest-9/);
+
+  // A plain Error carries no code of its own, so the caller's default is used.
+  assert.match(diagnosticFor(sentence, new Error("private token")), /Code: request_failed/);
+  assert.doesNotMatch(diagnosticFor(sentence, new Error("private token")), /private|token/);
 });

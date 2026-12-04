@@ -1,68 +1,36 @@
 {
-  "comment": [
-    "quoteAndProtocol: names a branch may legitimately test. Two kinds only.",
-    "  Quote assets and curated quote lists: every price and every trade is denominated",
-    "  in one of these, so the venue has to know which it is holding.",
-    "  Protocol and package addresses: a Cetus package or a config object is not an",
-    "  asset, so special-casing it is not special-casing a coin.",
-    "quoteSymbols: the only symbols that may decide a branch.",
-    "quoteSchemas: generated schemas whose inline ids are the admitted quote allowlist,",
-    "  not a branch on one asset. They are generated, so they cannot name a constant.",
-    "comparisons: single-asset special cases that exist today. These are the ones",
-    "  AGENTS.md calls a lint failure. The list only shrinks; nothing may be added.",
-    "  It is empty: JOEY's bespoke X share card was the last one, removed 2026-12-04."
-  ],
   "quoteAndProtocol": [
-    "CETUS_DEFAULT_AGGREGATOR_V3",
-    "CETUS_PACKAGE",
-    "COIN_TYPE",
+    "AFTERMATH_DAO",
+    "CETUS_CONFIRM_EVENTS",
     "COMMIT_COIN_TYPES",
-    "CREATE_DEEP_QUOTE_TYPE",
     "CREATE_HASHI_BTC_QUOTE_TYPE",
     "CREATE_TEST_SUI_QUOTE_TYPE",
-    "CREATE_USDSUI_QUOTE_TYPE",
-    "CREATE_WAL_QUOTE_TYPE",
     "GLOBAL_CONFIG_TYPE",
-    "NATIVE_CONTRACT",
+    "MAYAN_BRIDGE_NETWORKS",
     "PAY_COIN_TYPES",
     "PERMISSION_MANAGER_TYPE",
+    "POOL_TYPES",
     "PORTFOLIO_COIN_TYPES",
+    "SOURCE_SWAP_TARGETS",
+    "SOURCE_USDC_BURN_TOKEN",
+    "SPONSOR_FRAMEWORK_CALLS",
+    "SPONSOR_SWAP_CALLS",
     "SUI",
+    "SUI_CCTP_V2_MAINNET",
     "SUI_COIN_TYPE",
-    "SUI_FAST_MCTP_PACKAGE",
-    "SUI_USDC_CURRENCY",
-    "SUI_USDT_COIN_TYPE",
     "TEST_SUI_COIN_TYPES",
-    "USDC",
-    "USDC_COIN_TYPE"
-  ],
-  "quoteSymbols": [
-    "SUI",
-    "TEST_SUI",
-    "TSUI",
-    "USDC"
-  ],
-  "comparisons": [],
-  "quoteSchemas": [
-    "packages/core/src/modules/social/contracts/create.ts:476 inline object id"
+    "USDC_COIN_TYPE",
+    "publicCoins"
   ],
   "quoteDeclarations": {
-    "CETUS_DEFAULT_AGGREGATOR_V3": [
-      "packages/core/src/modules/social/trades/cetus-route.ts"
+    "AFTERMATH_DAO": [
+      "packages/core/src/modules/sponsor/aftermath-dao.ts"
     ],
-    "CETUS_PACKAGE": [
-      "packages/server/src/modules/social/create/cetus-chain.ts"
-    ],
-    "COIN_TYPE": [
-      "packages/core/src/lib/sui/ids.ts",
-      "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts",
-      "packages/server/src/modules/launchpad-search/query.ts"
+    "CETUS_CONFIRM_EVENTS": [
+      "packages/core/src/modules/defillama/frontend-fees.ts"
     ],
     "COMMIT_COIN_TYPES": [
       "apps/web/src/components/social/commit/commit-view.ts"
-    ],
-    "CREATE_DEEP_QUOTE_TYPE": [
-      "packages/core/src/modules/social/contracts/create.ts"
     ],
     "CREATE_HASHI_BTC_QUOTE_TYPE": [
       "packages/core/src/modules/social/contracts/create.ts"
@@ -70,16 +38,10 @@
     "CREATE_TEST_SUI_QUOTE_TYPE": [
       "packages/core/src/modules/social/contracts/create.ts"
     ],
-    "CREATE_USDSUI_QUOTE_TYPE": [
-      "packages/core/src/modules/social/contracts/create.ts"
-    ],
-    "CREATE_WAL_QUOTE_TYPE": [
-      "packages/core/src/modules/social/contracts/create.ts"
-    ],
     "GLOBAL_CONFIG_TYPE": [
       "packages/server/src/modules/social/create/bluefin-chain.ts"
     ],
-    "NATIVE_CONTRACT": [
+    "MAYAN_BRIDGE_NETWORKS": [
       "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts"
     ],
     "PAY_COIN_TYPES": [
@@ -88,34 +50,67 @@
     "PERMISSION_MANAGER_TYPE": [
       "packages/server/src/modules/social/create/cetus-chain.ts"
     ],
+    "POOL_TYPES": [
+      "packages/server/src/modules/launchpad-market/legacy-fdv.ts"
+    ],
     "PORTFOLIO_COIN_TYPES": [
       "packages/core/src/modules/social/portfolio/read.ts"
+    ],
+    "SOURCE_SWAP_TARGETS": [
+      "packages/server/src/modules/social/mayan-bridge-out/transaction.ts"
+    ],
+    "SOURCE_USDC_BURN_TOKEN": [
+      "packages/core/src/modules/presale/bridge/cctp-message.ts"
+    ],
+    "SPONSOR_FRAMEWORK_CALLS": [
+      "packages/core/src/modules/sponsor/framework-calls.ts"
+    ],
+    "SPONSOR_SWAP_CALLS": [
+      "packages/core/src/modules/sponsor/swap-calls.ts"
     ],
     "SUI": [
       "packages/server/scripts/bench-home-discover.ts"
     ],
+    "SUI_CCTP_V2_MAINNET": [
+      "packages/core/src/modules/presale/bridge/sui-burn.ts"
+    ],
     "SUI_COIN_TYPE": [
-      "packages/core/src/lib/sui/coin-types.ts"
-    ],
-    "SUI_FAST_MCTP_PACKAGE": [
-      "packages/server/src/modules/social/mayan-bridge-out/transaction.ts"
-    ],
-    "SUI_USDC_CURRENCY": [
-      "packages/core/src/modules/social/contracts/mayan-bridge-out.ts"
-    ],
-    "SUI_USDT_COIN_TYPE": [
       "packages/core/src/lib/sui/coin-types.ts"
     ],
     "TEST_SUI_COIN_TYPES": [
       "packages/core/src/modules/social/contracts/create.ts"
     ],
-    "USDC": [
-      "apps/web/loadtest/social-coins-scale.ts",
-      "apps/web/loadtest/social-prices-scale.ts",
-      "apps/web/loadtest/social-transactions-scale.ts"
-    ],
     "USDC_COIN_TYPE": [
       "packages/core/src/lib/sui/coin-types.ts"
+    ],
+    "publicCoins": [
+      "apps/web/analytics/src/overview.ts"
     ]
-  }
+  },
+  "quoteSymbols": [
+    "SUI",
+    "TEST_SUI",
+    "TSUI",
+    "USDC"
+  ],
+  "quoteSchemas": [
+    "packages/core/src/modules/social/contracts/create.ts:476 inline object id"
+  ],
+  "assetRegistries": [
+    "packages/core/src/modules/social/portfolio/core-coins.ts:17 identity list CORE_COINS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts:5 identity list BLAST_V1_COINS"
+  ],
+  "comparisons": [
+    "apps/web/src/components/social/coin-home/featured-coins.ts:7 identity list HOME_FEATURED_COINS",
+    "apps/workers/src/modules/blast-keeper/jobs.ts:176 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:16 identity list registry",
+    "apps/workers/src/modules/blast-keeper/kares.ts:19 identity list kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:27 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:28 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:29 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:34 product",
+    "apps/workers/src/modules/blast-keeper/kares.ts:35 identity list sdk",
+    "apps/workers/src/modules/blast-keeper/kares.ts:94 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:97 kares"
+  ]
 }
