@@ -15,18 +15,22 @@ that inserts the row, so those 39 GB replay from R2.
 | What | `pg_dump --format=custom --schema=public` of the production database |
 | Where | `s3://blast-public-backups-use/daily/YYYY/MM/blast-public-<stamp>.dump` |
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
+| Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 321 MiB compressed, measured, from 827 MB of live tables |
 | Kept | dailies 30 days, Sunday copies under `weekly/` 180 days |
 | Manifest | `s3://blast-public-backups-use/latest.json` |
 
 ## What a run checks before it reports success
 
-A dump nobody checks is not a backup, so the run fails, alerts and uploads
-nothing unless all of this holds:
+A dump nobody checks is not a backup. Checks 1 to 5 run before anything is
+uploaded, and a failure there uploads nothing. Check 6 runs after the upload,
+and removes the bad object before failing.
 
 1. Every required variable is set.
 2. The archive exists and is at least `BACKUP_MIN_BYTES` (200 MiB by default).
-3. `pg_restore --list` can read the archive.
+3. `pg_restore --list` can read the archive, and `pg_restore --file=/dev/null`
+   decompresses every data block in it. The first proves the index parses; the
+   second proves the bytes are readable.
 4. The archive holds data for **every** table in `public`, compared against a
    count read from the database in the same run. If the backup role loses read
    access to a table a migration adds later, `pg_dump` fails outright and this
@@ -85,69 +89,105 @@ without a card record version. It belongs in its own piece of work.
 
 ## Restore
 
-Three things make a `--schema=public` archive different from a whole-database
-one, and all three will stop a restore if you meet them for the first time
-during an incident:
+A `--schema=public` archive is not a whole-database dump, and four things about
+it will stop a restore if you meet them for the first time during an incident:
 
-- The archive contains `CREATE SCHEMA public`, which collides with the schema
-  every new database already has.
-- `pg_trgm` lives **in** `public` on production, and a `--schema` dump does not
-  recreate it, but the trigram indexes in the archive need it to already exist.
-- The archive keeps its `GRANT`s. They name production roles, so a restore
-  somewhere else needs `--no-privileges`.
+- It contains `CREATE SCHEMA public`, which collides with the schema every new
+  database already has.
+- `pg_trgm` lives **in** `public`, and a `--schema` dump does not recreate it,
+  but the trigram indexes in the archive need it to already exist.
+- `public.social_feed_entries` is a view over `chain_read_v1`, which is **not**
+  in this archive. Restoring it fails, and under `--single-transaction` that one
+  failure rolls back everything, leaving an empty database. Every such view is
+  listed in `latest.json` as `crossSchemaViews`, computed from the live catalog
+  on the night of the dump, so the list cannot go stale. Skip them, and let the
+  migrations recreate them once `chain_read_v1` exists.
+- Owners and grants are kept in the archive. `pg_restore` decides, so the
+  choice is yours at restore time, and it differs for the two cases below.
 
-So, to restore into a scratch database:
+Use the manifest; do not retype the names.
 
 ```bash
-aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp \
-  s3://blast-public-backups-use/latest.json -
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/latest.json -
 ```
 
 ```bash
-aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp \
-  "s3://blast-public-backups-use/<key from latest.json>" ./restore.dump
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "s3://blast-public-backups-use/<key from latest.json>" ./restore.dump
 ```
 
 ```bash
 sha256sum ./restore.dump
 ```
 
+Compare that against `sha256` in the manifest before going further.
+
+Create each extension the manifest lists against `public`:
+
 ```bash
 psql "$TARGET_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public'
 ```
 
-```bash
-pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./toc.txt
-```
+Build a table of contents without `CREATE SCHEMA public` and without the
+cross-schema views, using the `crossSchemaViews` field:
 
 ```bash
-pg_restore --dbname "$TARGET_DATABASE_URL" --no-owner --no-privileges \
-  --single-transaction --use-list ./toc.txt ./restore.dump
+pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' | grep -v ' VIEW public social_feed_entries ' > ./toc.txt
 ```
 
-Then check the row counts you care about before pointing anything at it:
+### Into a scratch database, to read the data
+
+```bash
+pg_restore --dbname "$TARGET_DATABASE_URL" --no-owner --no-privileges --single-transaction --use-list ./toc.txt ./restore.dump
+```
 
 ```bash
 psql "$TARGET_DATABASE_URL" -c 'SELECT count(*) FROM mission_control_profiles'
 ```
 
-`pg_restore` and `pg_dump` must be PostgreSQL 18, the same major version as
-Neon. An older `pg_dump` refuses a newer server outright. The image in this
-directory carries the right pair, so the simplest way to get them is
-`docker run --rm -v "$PWD:/work" -w /work <image> pg_restore ...`.
+### Back over production, to recover
 
-Restoring **over production** is a different operation: stop the writers first,
-and expect the grants to come from the migrations, not from the archive.
+Different, and the difference matters. Do **not** use `--no-owner
+--no-privileges` here: the archive's owners and grants are what the app roles
+need, and the migrations will not re-apply them, because the archive also
+restores `mission_control_schema_migrations` and the migrator will see every
+migration as already applied.
+
+1. Stop the writers: the backend API, the workers and anything holding the
+   writer lock.
+2. Create the roles the archive refers to (`blast_app`, `blast_reader`,
+   `blast_watch`, `blast_public_read`) **before** restoring, or every `GRANT`
+   in the archive fails.
+3. Restore with owners and grants intact:
+
+```bash
+pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./toc.txt ./restore.dump
+```
+
+4. Recreate the skipped views once `chain_read_v1` is present, by running the
+   migrations that define them.
+5. Check row counts, then start the writers.
+
+### Getting the right tools
+
+`pg_dump` and `pg_restore` must be PostgreSQL 18, matching Neon. An older
+`pg_dump` refuses a newer server outright. The stock image carries them, and
+the entrypoint has to be overridden because this directory's image runs the
+backup instead:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work postgres:18-alpine pg_restore --version
+```
 
 ## Configuration
 
 | Variable | Meaning |
 | --- | --- |
-| `BACKUP_DATABASE_URL` | `blast_backup` on the read replica's **direct** endpoint. Never the `-pooler` host: Neon's own guidance is that `pg_dump` must not run over a pooled connection. |
+| `BACKUP_DATABASE_URL` | `blast_backup` on the read replica's **direct** endpoint, **with no password in it**. Never the `-pooler` host: Neon's own guidance is that `pg_dump` must not run over a pooled connection. |
+| `BACKUP_DATABASE_PASSWORD` | the role's password. Separate so no secret ever reaches a command argument. |
 | `BACKUP_R2_BUCKET` | `blast-public-backups-use` |
 | `AWS_ENDPOINT_URL_S3` | the R2 S3 endpoint |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | an R2 token scoped to that bucket only |
-| `BACKUP_ALERT_WEBHOOK_URL` | where failures and missed nights go |
+| `BACKUP_ALERT_WEBHOOK_URL` | where failures and missed nights go. Optional, but without it the only signal is the cron's exit code, so set it. |
 | `BACKUP_MIN_BYTES` | size floor, default 209715200 (200 MiB) |
 | `BACKUP_WEEKLY_DOW` | ISO day kept on the weekly tail, default 7 (Sunday) |
 
@@ -163,6 +203,12 @@ CREATE ROLE blast_backup WITH LOGIN PASSWORD '<generated>'
 GRANT pg_read_all_data TO blast_backup;
 ALTER ROLE blast_backup SET statement_timeout = '3600s';
 ```
+
+This credential can read every schema, `blast_infra` included, so it lives in
+the `blast-public-backup` Render environment and nowhere else. Never in this
+repository, a local `.env`, a log line, a screenshot or another service's
+environment. The script passes it to `psql` and `pg_dump` as one argument and
+never echoes it.
 
 `pg_read_all_data` rather than `GRANT SELECT ON ALL TABLES IN SCHEMA public`
 on purpose. Per-table grants do not cover a table created later by another
@@ -191,8 +237,19 @@ Lifecycle rules to set on the bucket:
 node --test --test-concurrency=1 'apps/db-backup/*.test.mjs'
 ```
 
-The suite starts its own disposable Postgres 18 on loopback, runs the script
-against it, restores the archive it produced and compares row counts, and
-checks that a role which cannot read every table fails the run and uploads
-nothing. It skips when Docker is unavailable. It never reaches Cloudflare and
-never needs a credential.
+Seven checks. The suite starts its own disposable Postgres 18 on a port Docker
+assigns, in a container named after the running process, so two sessions on this
+host cannot delete each other's database. It then:
+
+- runs the script against that database and checks what it uploaded;
+- **restores the archive it just produced**, driving the whole procedure off the
+  manifest, including skipping the cross-schema view, and compares row counts;
+- checks that a role which cannot read every table fails the run and uploads
+  nothing;
+- checks that a short object in R2 is deleted rather than left looking like a
+  backup, and that a failed upload fails the run.
+
+The fixture carries an empty table, a view, a sequence, a `pg_trgm` extension
+and a view over another schema, because the verification depends on how
+`pg_dump` treats each. It skips when Docker is unavailable, never reaches
+Cloudflare and never needs a credential.

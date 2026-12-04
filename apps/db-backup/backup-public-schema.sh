@@ -48,8 +48,8 @@ fail() {
 trap 'fail "run aborted before it reported success"' EXIT INT TERM
 
 # ------------------------------------------------------------ configuration
-for name in BACKUP_DATABASE_URL BACKUP_R2_BUCKET AWS_ENDPOINT_URL_S3 \
-            AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+for name in BACKUP_DATABASE_URL BACKUP_DATABASE_PASSWORD BACKUP_R2_BUCKET \
+            AWS_ENDPOINT_URL_S3 AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
   eval "value=\${$name:-}"
   [ -n "$value" ] || fail "missing required variable $name"
 done
@@ -62,6 +62,28 @@ done
 min_bytes="${BACKUP_MIN_BYTES:-209715200}"
 weekly_dow="${BACKUP_WEEKLY_DOW:-7}"   # ISO day-of-week kept on the weekly tail
 aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
+
+# The workspace rule is to keep secrets out of command arguments. The password
+# therefore travels in the environment, and BACKUP_DATABASE_URL carries no
+# password, so nothing secret ever reaches argv. It also stops libpq echoing
+# part of a malformed password back as a host name.
+PGPASSWORD="$BACKUP_DATABASE_PASSWORD"
+export PGPASSWORD
+# Only the userinfo part can hold a password. Testing the whole URL would trip
+# over the scheme's own colon and the port's.
+case "$BACKUP_DATABASE_URL" in
+  *@*)
+    userinfo=${BACKUP_DATABASE_URL#*//}
+    userinfo=${userinfo%%@*}
+    case "$userinfo" in
+      *:*) fail 'BACKUP_DATABASE_URL must carry no password; use BACKUP_DATABASE_PASSWORD' ;;
+    esac
+    ;;
+esac
+
+if [ -z "${BACKUP_ALERT_WEBHOOK_URL:-}" ]; then
+  log 'warning: BACKUP_ALERT_WEBHOOK_URL is unset; the only failure signal is the exit code'
+fi
 
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-auto}"
 export AWS_EC2_METADATA_DISABLED=true
@@ -98,17 +120,34 @@ extensions=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
      FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace;")
 log "extensions: $extensions"
 
+# Views in `public` that read another schema cannot be recreated in a scratch
+# database, because `--schema=public` does not carry what they depend on. The
+# restore has to skip them, so the manifest records them, computed from the
+# live catalog each night rather than written down somewhere that can rot.
+cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
+  --no-align --quiet --command \
+  "SELECT coalesce(string_agg(DISTINCT v.relname, ',' ORDER BY v.relname), '')
+     FROM pg_depend d
+     JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+     JOIN pg_class v ON v.oid = r.ev_class
+     JOIN pg_namespace vn ON vn.oid = v.relnamespace
+     JOIN pg_class src ON src.oid = d.refobjid
+     JOIN pg_namespace sn ON sn.oid = src.relnamespace
+    WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm')
+      AND sn.nspname <> 'public' AND sn.nspname NOT LIKE 'pg\\_%';")
+log "views depending on another schema: ${cross_schema_views:-none}"
+
 # ------------------------------------------------------------- 2. the dump
-# --no-owner so a restore into a database with different role names does not
-# fail on ALTER OWNER. Privileges are kept in the archive: a disaster restore
-# wants the grants, and `pg_restore --no-privileges` can still drop them.
-# --schema=public excludes the 39 GB blast_infra schema.
+# Owners and grants stay in the archive on purpose: a disaster restore wants
+# them, and pg_restore decides at restore time with --no-owner and
+# --no-privileges. (pg_dump's own --no-owner does nothing for archive output,
+# so it is not passed here.) --schema=public excludes the 39 GB blast_infra
+# schema, which replays from the checkpoint bucket.
 log 'running pg_dump'
 pg_dump "$BACKUP_DATABASE_URL" \
   --format=custom \
   --compress=1 \
   --schema=public \
-  --no-owner \
   --lock-wait-timeout=20s \
   --file="$archive" \
   || fail 'pg_dump exited non-zero'
@@ -126,7 +165,9 @@ listing="$workdir/listing.txt"
 pg_restore --list "$archive" > "$listing" \
   || fail 'pg_restore --list could not read the archive'
 
-actual_tables=$(grep -c ' TABLE DATA ' "$listing" || true)
+# Anchored on the table-of-contents line shape, so a table that happens to be
+# named "TABLE DATA" cannot inflate the count.
+actual_tables=$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ TABLE DATA public ' "$listing" || true)
 case "$actual_tables" in
   ''|*[!0-9]*) actual_tables=0 ;;
 esac
@@ -143,6 +184,13 @@ for required in mission_control_profiles social_notifications presale_allowlist_
     || fail "archive is missing $required"
 done
 
+# --list only reads the table of contents. This decompresses every data block
+# and discards it, which is the difference between "the index parses" and "the
+# bytes are readable".
+pg_restore --file=/dev/null "$archive" \
+  || fail 'the archive could not be read back in full'
+log 'every data block decompressed'
+
 sha=$(sha256sum "$archive" | cut -d' ' -f1)
 log "sha256 $sha"
 
@@ -151,6 +199,7 @@ target="s3://$BACKUP_R2_BUCKET/$key_prefix/$object"
 log "uploading to $key_prefix/$object"
 # shellcheck disable=SC2086
 aws $aws_args s3 cp "$archive" "$target" --only-show-errors \
+  --metadata "sha256=$sha,tables=$actual_tables" \
   || fail 'upload to R2 failed'
 
 # shellcheck disable=SC2086
@@ -158,8 +207,12 @@ remote_size=$(aws $aws_args s3api head-object \
   --bucket "$BACKUP_R2_BUCKET" --key "$key_prefix/$object" \
   --query ContentLength --output text) \
   || fail 'uploaded object could not be read back'
-[ "$remote_size" = "$size" ] \
-  || fail "R2 holds $remote_size bytes but the archive is $size"
+if [ "$remote_size" != "$size" ]; then
+  # Do not leave a short object behind to be mistaken for a good backup.
+  # shellcheck disable=SC2086
+  aws $aws_args s3 rm "$target" --only-show-errors || log 'could not remove the bad object'
+  fail "R2 held $remote_size bytes but the archive is $size; the object was removed"
+fi
 log 'upload verified'
 
 # A second copy on the weekly tail, so the 30-day daily rule cannot take the
@@ -174,8 +227,9 @@ fi
 # --------------------------------------------------------- 5. the manifest
 # What a restore needs to know, next to the archive.
 manifest="$workdir/latest.json"
-printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","schema":"public"}\n' \
-  "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" "$extensions" \
+printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","schema":"public"}\n' \
+  "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" \
+  "$extensions" "$cross_schema_views" \
   > "$manifest"
 # shellcheck disable=SC2086
 aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
@@ -190,10 +244,17 @@ yesterday=$(date -u -d "@$yesterday_epoch" '+%Y/%m' 2>/dev/null \
   || date -u -r "$yesterday_epoch" '+%Y/%m')
 yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y%m%d' 2>/dev/null \
   || date -u -r "$yesterday_epoch" '+%Y%m%d')
+listing_file="$workdir/yesterday.txt"
 # shellcheck disable=SC2086
-found=$(aws $aws_args s3 ls "s3://$BACKUP_R2_BUCKET/daily/$yesterday/blast-public-$yesterday_day" 2>/dev/null | wc -l | tr -d ' ')
-if [ "${found:-0}" -eq 0 ]; then
-  alert "no backup object for $yesterday_day: a night was missed (today's run succeeded)"
+if aws $aws_args s3 ls \
+     "s3://$BACKUP_R2_BUCKET/daily/$yesterday/blast-public-$yesterday_day" \
+     > "$listing_file" 2>/dev/null; then
+  if [ ! -s "$listing_file" ]; then
+    alert "no backup object for $yesterday_day: a night was missed (today's run succeeded)"
+  fi
+else
+  # A failed listing is not evidence either way, so do not claim a missed night.
+  log "could not list yesterday's prefix; not treating that as a missed night"
 fi
 
 trap - EXIT INT TERM

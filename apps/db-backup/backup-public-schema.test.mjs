@@ -1,24 +1,27 @@
 // Checks the nightly `public` backup against a disposable local Postgres.
 //
-// The test that matters is `incomplete dump`: the real risk is a backup role
-// that cannot read a table added later, producing a dump that looks fine and
-// silently misses people's data. The script has to refuse that run.
+// The risk these tests exist for is a backup role that cannot read a table a
+// later migration added. In practice `pg_dump` refuses that table outright, so
+// the run dies at the dump; the archive's table count is the second line of
+// defence and is not reachable from here, which is why the assertion accepts
+// either failure.
 //
 // `aws` and `curl` are replaced by recorders on PATH, so the test never reaches
 // Cloudflare and never needs a credential.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-// The suite owns its database: it starts a disposable Postgres on loopback and
-// removes it afterwards, so it never touches another session's container and
-// never reads an inherited DATABASE_URL.
-const container = process.env.BACKUP_TEST_CONTAINER ?? "blast-db-backup-selftest";
+// The suite owns its database. The name carries this process's pid and the
+// port is assigned by Docker, because this host runs several sessions at once
+// and a fixed name and port would have one run delete another's database
+// mid-test. Only the container this run created is ever removed.
+const container = process.env.BACKUP_TEST_CONTAINER ?? `blast-db-backup-selftest-${process.pid}`;
 const script = new URL("./backup-public-schema.sh", import.meta.url).pathname;
-const port = process.env.BACKUP_TEST_PORT ?? "5456";
+let port = process.env.BACKUP_TEST_PORT ?? "";
 
 /** Docker is required: without it there is no Postgres 18 and no pg_dump 18. */
 function dockerAvailable() {
@@ -45,7 +48,7 @@ function sql(database, statement) {
 }
 
 /** A PATH directory holding recorders for `aws` and `curl`. */
-function makeStubs(root, { awsExit = 0 } = {}) {
+function makeStubs(root, { awsExit = 0, headSize = null } = {}) {
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   execFileSync("mkdir", ["-p", bin]);
@@ -58,13 +61,18 @@ echo "aws $*" >> ${log}
 for a in "$@"; do case "$a" in --query) q=1;; esac; done
 case " $* " in
   *" s3api head-object "*)
-    size=$(cat ${join(root, "last-upload-size")} 2>/dev/null || echo 0)
+    ${headSize === null
+      ? `size=$(cat ${join(root, "last-upload-size")} 2>/dev/null || echo 0)`
+      : `size=${headSize}`}
     echo "$size"; exit 0;;
   *" s3 cp "*)
     src=""
     for a in "$@"; do case "$a" in /*) [ -f "$a" ] && src="$a";; esac; done
     [ -n "$src" ] && wc -c < "$src" | tr -d ' ' > ${join(root, "last-upload-size")}
-    case "$src" in *.dump) cp "$src" ${join(root, "uploaded.dump")};; esac
+    case "$src" in
+      *.dump) cp "$src" ${join(root, "uploaded.dump")};;
+      *latest.json) cp "$src" ${join(root, "uploaded-manifest.json")};;
+    esac
     exit ${awsExit};;
   *" s3 ls "*) exit 0;;
 esac
@@ -81,11 +89,14 @@ exit 0
 // outright. `--network host` reaches the disposable database on loopback.
 const image = process.env.BACKUP_TEST_IMAGE ?? "postgres:18-alpine";
 
-function runBackup(parent, { database, user = "postgres", extraEnv = {} } = {}) {
+function runBackup(parent, { database, user = "postgres", extraEnv = {}, stubs = {} } = {}) {
   const root = mkdtempSync(join(parent, "run-"));
-  const { bin, log } = makeStubs(root);
+  const { bin, log } = makeStubs(root, stubs);
   const env = {
-    BACKUP_DATABASE_URL: `postgresql://${user}:testonly@127.0.0.1:${port}/${database}`,
+    // No password in the URL: the script refuses one, and the password travels
+    // in the environment so it never reaches argv.
+    BACKUP_DATABASE_URL: `postgresql://${user}@127.0.0.1:${port}/${database}`,
+    BACKUP_DATABASE_PASSWORD: "testonly",
     BACKUP_R2_BUCKET: "blast-public-backups-test",
     AWS_ENDPOINT_URL_S3: "https://example.invalid",
     AWS_ACCESS_KEY_ID: "test",
@@ -114,13 +125,17 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
   const root = mkdtempSync(join(tmpdir(), "blast-backup-test-"));
 
   before(() => {
-    spawnSync("docker", ["rm", "-f", container], { encoding: "utf8" });
     const started = spawnSync("docker", [
       "run", "-d", "--name", container,
       "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
-      "-p", `127.0.0.1:${port}:5432`, image,
+      "-p", "127.0.0.1::5432", image,
     ], { encoding: "utf8" });
     assert.equal(started.status, 0, `could not start the disposable database: ${started.stderr}`);
+    if (!port) {
+      const mapped = execFileSync("docker", ["port", container, "5432/tcp"], { encoding: "utf8" });
+      port = mapped.trim().split("\n")[0].split(":").pop();
+      assert.match(port, /^\d+$/, `could not read the mapped port from "${mapped}"`);
+    }
     // `pg_isready` answers yes to the temporary server initdb runs, which then
     // shuts down. Wait for a real query to succeed twice instead.
     let streak = 0;
@@ -144,6 +159,18 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
         `INSERT INTO ${table} (payload) SELECT repeat(md5(g::text), 20) FROM generate_series(1, 2000) g`,
       );
     }
+    // The whole verification rests on an empty table still producing a
+    // TABLE DATA entry, and on views and sequences producing none. Production
+    // has both, so the fixture carries both.
+    sql("backup_ok", "CREATE TABLE social_whys (id bigserial primary key, body text)");
+    sql("backup_ok", "CREATE VIEW social_why_counts AS SELECT count(*) AS n FROM social_whys");
+    // Production has `public.social_feed_entries` selecting from
+    // `chain_read_v1`. A --schema=public archive cannot recreate that, so the
+    // fixture reproduces the shape and the restore test has to cope with it.
+    sql("backup_ok", "CREATE SCHEMA IF NOT EXISTS chain_read_v1");
+    sql("backup_ok", "CREATE TABLE chain_read_v1.activity (id bigserial primary key, kind text)");
+    sql("backup_ok", "CREATE VIEW social_feed_entries AS SELECT id, kind FROM chain_read_v1.activity");
+    sql("backup_ok", "CREATE SEQUENCE social_why_seq");
     sql("backup_ok", "CREATE EXTENSION IF NOT EXISTS pg_trgm");
     ensureRole("backup_ok", "backup_reader");
     sql("backup_ok", "GRANT pg_read_all_data TO backup_reader");
@@ -151,6 +178,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
 
   after(() => {
     spawnSync("docker", ["rm", "-f", container], { encoding: "utf8" });
+    rmSync(root, { recursive: true, force: true });
   });
 
   it("dumps every public table, verifies the archive and uploads it", () => {
@@ -180,6 +208,10 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     const run = runBackup(root, { database: "backup_ok" });
     assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
     const archive = join(run.root, "uploaded.dump");
+    const sourceTableCount = sql(
+      "backup_ok",
+      "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'",
+    );
     assert.ok(existsSync(archive), "the stub should have captured the uploaded archive");
 
     sql("postgres", "DROP DATABASE IF EXISTS backup_restored");
@@ -190,15 +222,34 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       // exist before they are built. So: install the extension into the
       // existing public schema, then restore with that one schema entry
       // filtered out of the table of contents. The runbook says the same.
-      sql("backup_restored", "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public");
+      // Everything the restore needs comes out of the manifest, so this is
+      // the documented procedure rather than a copy of it.
+      const manifest = JSON.parse(readFileSync(join(run.root, "uploaded-manifest.json"), "utf8"));
+      assert.equal(manifest.schema, "public");
+      assert.equal(Number(manifest.tables), Number(sourceTableCount));
+      assert.match(manifest.extensions, /pg_trgm@public/);
+      // The cross-schema view must be reported, or an operator would not know
+      // to skip it and --single-transaction would roll the whole restore back.
+      assert.match(manifest.crossSchemaViews, /social_feed_entries/);
 
+      for (const extension of manifest.extensions.split(",")) {
+        const [name, schema] = extension.split("@");
+        if (schema === "public") sql("backup_restored", `CREATE EXTENSION IF NOT EXISTS ${name} WITH SCHEMA public`);
+      }
+
+      const skipped = manifest.crossSchemaViews ? manifest.crossSchemaViews.split(",") : [];
       const toc = join(run.root, "toc.txt");
       const listing = execFileSync("docker", [
         "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
         "pg_restore", "--list", "/restore.dump",
       ], { encoding: "utf8" });
       assert.match(listing, / SCHEMA - public /, "the archive should contain the schema entry");
-      writeFileSync(toc, listing.split("\n").filter((line) => !/ SCHEMA - public /.test(line)).join("\n"));
+      assert.match(listing, / VIEW public social_feed_entries /, "the cross-schema view should be in the archive");
+      const keep = listing.split("\n").filter((line) => {
+        if (/ SCHEMA - public /.test(line)) return false;
+        return !skipped.some((view) => line.includes(` VIEW public ${view} `));
+      });
+      writeFileSync(toc, keep.join("\n"));
 
       execFileSync("docker", [
         "run", "--rm", "--network", "host",
@@ -259,6 +310,24 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     } finally {
       sql("postgres", "DROP DATABASE IF EXISTS backup_partial");
     }
+  });
+
+  it("removes a short object from R2 rather than leaving it to look like a backup", () => {
+    const run = runBackup(root, { database: "backup_ok", stubs: { headSize: 123 } });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /R2 held 123 bytes but the archive is \d+; the object was removed/);
+    assert.match(run.calls, /s3 rm s3:\/\/blast-public-backups-test\/daily\//, "the bad object should be deleted");
+    // It never claimed success and never wrote the manifest.
+    assert.doesNotMatch(run.stdout, /backup complete/);
+    assert.doesNotMatch(run.calls, /latest\.json/);
+  });
+
+  it("fails when the upload itself fails", () => {
+    const run = runBackup(root, { database: "backup_ok", stubs: { awsExit: 3 } });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /FAILED: upload to R2 failed/);
+    assert.doesNotMatch(run.stdout, /upload verified/);
+    assert.match(run.calls, /hooks\.invalid/);
   });
 
   it("refuses a dump below the size floor", () => {

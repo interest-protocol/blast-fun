@@ -414,7 +414,12 @@ projects:
             runtime: docker
             branch: main
             region: virginia
-            plan: starter
+            # Cron jobs are billed by the second of running time, at
+            # $0.00058/minute for 1c-2g, with a $1 minimum per cron service per
+            # month. A nightly run of a few minutes costs well under that
+            # minimum on any plan, so the larger plan is free in practice and
+            # buys headroom for a 321 MiB archive.
+            plan: 1c-2g
             autoDeployTrigger: "off"
             schedule: 40 6 * * *
             dockerfilePath: ./apps/db-backup/Dockerfile
