@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderToString } from "react-dom/server";
 
 import { readFileSync } from "#web/test/css-design-px.ts";
+import { readFileSync as readSource } from "node:fs";
 
 import { QuoteMark } from "./QuotePicker";
 
@@ -11,14 +12,17 @@ import { QuoteMark } from "./QuotePicker";
 const css = readFileSync(new URL("./create.module.css", import.meta.url), "utf8");
 
 test("a quote mark's size is a data attribute with one rule per size, not a style attribute", () => {
-  for (const size of [18, 24, 28, 34] as const) {
+  // The sizes the component accepts, read from its type: a new one with no CSS rule would fall back to 24 without a sound.
+  const accepted = readSource(new URL("./QuotePicker.tsx", import.meta.url), "utf8").match(/size\?: ([\d |]+)\}/)![1]!.split("|").map((size) => Number(size.trim()));
+  assert.deepEqual(accepted, [18, 24, 28, 34]);
+  for (const size of accepted) {
+    if (size !== 24) assert.match(css, new RegExp(`\\.cr-qmark\\[data-size="${size}"\\] \\{ --qmark: ${size}px; \\}`));
+  }
+  for (const size of accepted) {
     const html = renderToString(<QuoteMark size={size} symbol="SUI" />);
     assert.match(html, new RegExp(`data-size="${size}"`));
     assert.doesNotMatch(html, / style="/);
   }
-  assert.match(css, /\.cr-qmark\[data-size="18"\] \{ --qmark: 18px; \}/);
-  assert.match(css, /\.cr-qmark\[data-size="28"\] \{ --qmark: 28px; \}/);
-  assert.match(css, /\.cr-qmark\[data-size="34"\] \{ --qmark: 34px; \}/);
   // 24px is the base rule's own fallback.
   assert.match(css, /\.cr-qmark \{[^}]*width: var\(--qmark, 24px\)/);
 });

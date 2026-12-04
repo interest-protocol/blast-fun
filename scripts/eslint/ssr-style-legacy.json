@@ -1,82 +1,83 @@
 {
   "apps/web/src/components/blast-ui/BlastMenu.tsx": {
-    "count": 1,
+    "style": 1,
     "why": "The popup is portaled and created in the browser, so React sets --menu-ox through the CSSOM (checked on dev.blast.fun under the real CSP). Base-ui's --transform-origin takes precedence anyway."
   },
   "apps/web/src/components/blast-ui/kit/KitToast.tsx": {
-    "count": 1,
+    "style": 1,
     "why": "sonner renders its dock only once a toast exists, on the client; the CSS defaults equal the props' defaults."
   },
   "apps/web/src/components/charts/PoolCandleChart.tsx": {
-    "count": 4,
+    "dyn": 4,
     "why": "Chart overlay labels placed from measured chart geometry, which only exists after mount."
   },
   "apps/web/src/components/charts/SparklinePlot.tsx": {
-    "count": 1,
+    "dyn": 1,
     "why": "Rendered inside ClientOnly (Sparkline.tsx), never in server HTML."
   },
   "apps/web/src/components/charts/WalletChartMarkers.tsx": {
-    "count": 1,
+    "dyn": 1,
     "why": "Markers come from client chart state after mount."
   },
   "apps/web/src/components/charts/kline/KLineCoinChart.tsx": {
-    "count": 2,
-    "why": "Chart overlays from measured geometry, after mount."
+    "dyn": 2,
+    "why": "ChartView loads it with dynamic(..., { ssr: false }) (ChartView.tsx), so it is never in server HTML."
   },
   "apps/web/src/components/charts/kline/PeopleBubbles.tsx": {
-    "count": 2,
+    "dyn": 2,
     "why": "Bubbles placed from measured chart geometry, after mount."
   },
   "apps/web/src/components/presale-pages/RaiseChartPlot.tsx": {
-    "count": 3,
+    "dyn": 3,
     "why": "Rendered inside ClientOnly (RaiseChart.tsx), never in server HTML."
   },
   "apps/web/src/components/presale-pages/SaleView.tsx": {
-    "count": 4,
+    "dyn": 3,
+    "style": 1,
     "why": "Three dyn spreads sit under the sale page's mounted CspStyles; the button style is held.style, set only while the user holds the button."
   },
   "apps/web/src/components/presale-pages/bits.tsx": {
-    "count": 1,
+    "dyn": 1,
     "why": "Used only under CspStyles on the presale pages (SalePage, SaleAside, PresalesList)."
   },
   "apps/web/src/components/social/FeedList.tsx": {
-    "count": 2,
+    "style": 2,
     "why": "Virtuoso rows render only after hydration; the server writes a plain list."
   },
   "apps/web/src/components/social/blast-mode/workspace/TrackedPanels.tsx": {
-    "count": 1,
+    "style": 1,
     "why": "The expanded panel starts closed: the style exists only after a click."
   },
   "apps/web/src/components/social/blast-mode/workspace/WorkspaceHost.tsx": {
-    "count": 1,
-    "why": "Blast mode workspace is client-rendered (WorkspaceRestoreCover)."
+    "dyn": 1,
+    "why": "BlastModeHost renders the workspace through createPortal and returns null without a document (BlastModeHost.tsx): never in server HTML."
   },
   "apps/web/src/components/social/blast-mode/workspace/panels/ChartTradeMarkers.tsx": {
-    "count": 1,
+    "dyn": 1,
     "why": "Markers from client chart state after mount."
   },
   "apps/web/src/components/social/blast-mode/workspace/panels/FlowCard.tsx": {
-    "count": 2,
+    "dyn": 2,
     "why": "Blast mode workspace panel, client-rendered."
   },
   "apps/web/src/components/social/blast-mode/workspace/panels/MarketCoinChart.tsx": {
-    "count": 1,
+    "style": 1,
     "why": "`style` is the chart's style option (candle or line), not CSS."
   },
   "apps/web/src/components/social/blast-mode/workspace/panels/NativeCoinChart.tsx": {
-    "count": 2,
+    "style": 2,
     "why": "`style` is the chart's style option (candle or line), not CSS."
   },
   "apps/web/src/components/social/blast-mode/workspace/panels/TradingViewPlot.tsx": {
-    "count": 1,
+    "dyn": 1,
     "why": "Blast mode workspace panel, client-rendered."
   },
   "apps/web/src/components/social/post/PostCard.tsx": {
-    "count": 1,
+    "style": 1,
     "why": "held.style is set only while the user holds the button (use-feel-hold.ts)."
   },
   "apps/web/src/components/vesting/SchedulePlot.tsx": {
-    "count": 1,
-    "why": "Rendered inside ClientOnly (DetailChart.tsx), never in server HTML."
+    "dyn": 1,
+    "why": "The overlay starts empty and fills from onProject after mount; DetailChart also wraps it in ClientOnly, VestingChart does not."
   }
 }

@@ -174,6 +174,13 @@ export default defineConfig([
     plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns, "ssr-style": ssrStyle } } },
     rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error", "blast-ui/ssr-style": "error" },
   },
+  {
+    // A style written as an attribute or as cssText is dropped by the CSP, in a hook as much as in a component.
+    files: ["apps/web/src/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/ssr-style": "error" },
+  },
   { settings: { next: { rootDir: "apps/web/" } } },
   {
     // Server code reads parsed settings, never the environment (U8, #779).
