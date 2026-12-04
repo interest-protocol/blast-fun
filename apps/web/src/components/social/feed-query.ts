@@ -36,6 +36,11 @@ export type FeedPages = InfiniteData<FeedRead, string | null>;
 let answers = 0;
 const answered = () => ++answers;
 
+/** A server-read first page as the feed's cached pages. */
+export function feedFirstPage(page: SocialFeedPage): FeedPages {
+  return { pages: [{ page, answered: 0 }], pageParams: [null] };
+}
+
 /** The query for `endpoint`'s pages; `initial` (the server's first page) is its data on the server, at hydration and on mount. */
 export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
   return infiniteQueryOptions({
@@ -43,7 +48,7 @@ export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
     queryFn: async ({ pageParam, signal }): Promise<FeedRead> => ({ page: await fetchFeedPage(endpoint, pageParam, fetch, signal), answered: answered() }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: FeedRead) => last.page.next_cursor,
-    initialData: initial === null ? undefined : { pages: [{ page: initial, answered: 0 }], pageParams: [null] },
+    initialData: initial === null ? undefined : feedFirstPage(initial),
     staleTime: endpoint === HOME_FEED_ENDPOINT ? "static" : PUBLIC_STALE_MS,
     gcTime: GC_MS,
     retry: false,
