@@ -427,7 +427,10 @@
 .dataHeading { flex-direction:row; align-items:center; min-width:0; }
 .dataActions { flex-direction:row; align-items:center; height:auto; gap:0.125rem; }
 .dataActions > button { width:auto; min-width:1.75rem; height:1.75rem; padding:0 0.375rem; border-radius:var(--r-button); }
-@media (pointer:coarse) { .dataActions > button { min-height:44px; } }
+/* The line above sets a 28px width, so the touch floor has to restate the width as well as the
+   height: a media query adds no weight, and the earlier `min-width:44px` further up this sheet
+   loses to it on order. A finger was getting a 28px target here. */
+@media (pointer:coarse) { .dataActions > button { min-width:44px; min-height:44px; } }
 
 /* Element audit: the frame already says where you are; "Blast mode" stays for assistive technology only. */
 .mode { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; padding:0; }

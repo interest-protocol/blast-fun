@@ -224,3 +224,58 @@ test("the dock's fit ladder is the one the dock sets", () => {
   assert.deepEqual(steps, [...DOCK_FIT_STEPS],
     `the sheet's fit steps are ${JSON.stringify(steps)}, the dock sets ${JSON.stringify(DOCK_FIT_STEPS)}`);
 });
+
+/** The declarations a rule makes, custom properties aside: those cascade on their own terms. */
+function declaredProps(body: string): string[] {
+  return body
+    .split(";")
+    .map((part) => part.split(":")[0]?.trim() ?? "")
+    .filter((name) => name.length > 0 && !name.startsWith("--"));
+}
+
+/**
+ * A stop written for a reader who asked for less motion, less transparency or more contrast is the
+ * easiest rule in the sheet to lose. A media query adds no weight, so a plain rule further down the
+ * file beats it with nothing to show for it: no warning, no failing pixel, and a diff that reads
+ * exactly like one that works. The reader simply keeps the animation they asked not to have.
+ *
+ * This found two in blast-mode's panels: the workspace tab's `transition:none` sat twenty lines
+ * above the transform transition it answered, so the tab went on animating, and the dock chip's
+ * said nothing a later rule did not already say. The dock's own transparency fallback was written
+ * the same way an hour before this was added, which is how often it happens.
+ *
+ * So: a preference rule has to be able to win. One is counted as answered when a later preference
+ * rule with the same query covers the same selector and property, which is how a sheet that states
+ * a stop twice stays honest.
+ */
+const PREFERENCE = /prefers-(reduced-motion|reduced-transparency|contrast)|pointer:\s*coarse/;
+
+/** The rules after `at` that could take this declaration away from the one that made it. */
+function rivalsBelow(rules: readonly Rule[], at: number, selector: string, property: string): Rule[] {
+  return rules.slice(at + 1).filter((other) =>
+    split(other.selector).includes(selector) &&
+    declaredProps(other.body).includes(property) &&
+    higher(specificity(other.selector), specificity(selector)) >= 0);
+}
+
+/** Every declaration in one sheet that a reader's preference asks for and does not get. */
+function lostFallbacks(sheet: Readonly<{ name: string; rules: readonly Rule[] }>): string[] {
+  const lost: string[] = [];
+  for (const [at, rule] of sheet.rules.entries()) {
+    if (!PREFERENCE.test(rule.media)) continue;
+    for (const selector of split(rule.selector)) {
+      for (const property of declaredProps(rule.body)) {
+        const rivals = rivalsBelow(sheet.rules, at, selector, property);
+        const beaten = rivals.some((other) => other.media === "");
+        const restated = rivals.some((other) => other.media === rule.media);
+        if (beaten && !restated) lost.push(`${sheet.name}: \`${selector} { ${property} }\` under \`${rule.media}\` is overruled further down the file`);
+      }
+    }
+  }
+  return lost;
+}
+
+test("every preference fallback can still win", () => {
+  const lost = blastSheets().flatMap(lostFallbacks);
+  assert.deepEqual(lost, [], `a reader's preference is being ignored:\n${lost.join("\n")}`);
+});

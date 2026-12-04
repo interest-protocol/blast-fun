@@ -25,8 +25,7 @@ button.selector { cursor:pointer; }
 .tab[aria-selected="true"] .tabLabel { display:inline; }
 @media (hover:hover) and (pointer:fine) { .tab:not([aria-selected="true"]):hover { color:var(--ink); background:color-mix(in srgb,var(--thumb) 55%,transparent); } }
 .tab:focus-visible { outline:0.125rem solid var(--workspace-focus); outline-offset:1px; }
-@media (pointer:coarse) { .tab { min-width:44px; height:40px; } .tabs { padding:2px; } }
-@media (prefers-reduced-motion:reduce) { .tab { transition:none; } }
+@media (pointer:coarse) { .tab { min-width:44px; height:40px; } }
 
 .stats { display:flex; gap:1.3125rem; flex:none; margin:0; }
 .stats > div { min-width:0; }
@@ -48,6 +47,9 @@ button.selector { cursor:pointer; }
 }
 
 .tab { transition:transform 140ms var(--ease-std),background var(--t1) ease-out,color var(--t1) ease-out; }
+/* The stop for a reader who asked for less motion belongs here, after the transition it answers.
+   Written earlier in the file, at the same weight, it lost on order and the tab kept animating. */
+@media (prefers-reduced-motion:reduce) { .tab { transition:none; } }
 @media (pointer:fine) { .tab,button.selector { min-width:0; min-height:0; } .tab { min-width:2rem; } }
 
 /* Scale pass: a quieter header with more air around it. */
