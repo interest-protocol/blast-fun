@@ -622,7 +622,7 @@ export function homeStatus(coin: HomeCoin, nowMs: number): HomeStatus {
   if (coin.curve) return curveStatus(coin, coin.curve, nowMs);
   if (coin.sale && coin.lifecycle !== "migrated") return saleStatus(coin, coin.sale, nowMs);
   // A sale that migrated graduated on Blast as much as a curve did, so Home says so, and when.
-  // Without that time (no indexed pool yet) the age already sits beside the ticker: the word alone.
+  // A read that did not ask for the curve fields carries no time: then the age beside the ticker is enough.
   if (coin.lifecycle === "migrated" && (coin.presale_id !== null || coin.launch_id !== null))
     return { text: coin.graduated_ms == null ? "Listed" : since("Graduated", coin.graduated_ms, nowMs) };
   return coin.venue ? { text: "", venue: coin.venue } : { text: "—" };
