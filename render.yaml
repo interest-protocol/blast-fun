@@ -409,6 +409,31 @@ projects:
                 sync: false
               - key: TZ
                 sync: false
+          - type: cron
+            name: blast-public-backup
+            runtime: docker
+            branch: main
+            region: virginia
+            plan: starter
+            autoDeployTrigger: "off"
+            schedule: 40 6 * * *
+            dockerfilePath: ./apps/db-backup/Dockerfile
+            dockerContext: .
+            envVars:
+              - key: AWS_ACCESS_KEY_ID
+                sync: false
+              - key: AWS_ENDPOINT_URL_S3
+                sync: false
+              - key: AWS_SECRET_ACCESS_KEY
+                sync: false
+              - key: BACKUP_ALERT_WEBHOOK_URL
+                sync: false
+              - key: BACKUP_DATABASE_URL
+                sync: false
+              - key: BACKUP_MIN_BYTES
+                sync: false
+              - key: BACKUP_R2_BUCKET
+                sync: false
           - type: keyvalue
             name: blast-read-cache
             region: virginia
