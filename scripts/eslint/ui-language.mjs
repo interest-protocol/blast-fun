@@ -116,6 +116,10 @@ const CODE_CONTINUATION = /^[,;:)\]}?|&.]/;
 // `(read: T, checkpoint: number)` does; `(indexed)` and `(as of the last checkpoint we
 // saw {n})` do not.
 const OPENS_GROUP = /^[([{]/;
+// A keyword that opens a call or a condition: the parenthesis is against it. Accepting a
+// parenthesis anywhere in the run instead would exempt `new holders (indexed) today`,
+// which is the very shape this check exists to read.
+const CALL_OPENING = /^(?:if|for|while|switch|return|new|await|typeof|catch|delete)\s*\(/;
 // Text that ENDS where code continues: a ternary arm, an operator, an open group. The
 // space matters — `current :` is a ternary, `Indexed:` is a label.
 const CODE_CONTINUES = /\s[?:|&.]$|[,;([{=]$/;
@@ -217,7 +221,7 @@ export function isCopy(text, kind) {
     // A keyword opening is code where the run carries a statement's punctuation, or where
     // it opens a call or a condition: `if (frame.checkpoint`. "Under three words" is not
     // evidence on its own — `in replay` and `new checkpoint` are two words and both copy.
-    if (CODE_START.test(plain) && (statement || plain.includes('('))) return false;
+    if (CODE_START.test(plain) && (statement || CALL_OPENING.test(plain))) return false;
     if (OPENS_GROUP.test(plain) && statement) return false;
   }
   // One word is copy only where it is written as copy: `Checkpoint`, not `indexer-lag`.

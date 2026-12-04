@@ -107,6 +107,9 @@ test('it catches the shapes copy actually takes', () => {
     // Capitals are words. The count only matched a lower-case tail, so a shouted label
     // counted as no words at all and never reached the copy bar.
     'const t = "INDEXER LAG";',
+    // A keyword opening with a parenthesis later in the sentence. Taking a parenthesis
+    // anywhere as evidence of a call exempted this.
+    '<p>new holders (indexed) today</p>',
   ];
   for (const line of cases) assert.ok(namesPlumbing(line), `missed: ${line}`);
 });
