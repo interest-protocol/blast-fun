@@ -1862,6 +1862,9 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     // NATIVE's Cetus pool opened two days ago: when it graduated.
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms)
       VALUES ($1,'cetus',$2,$3,'live',40000,$4)`, [`cetus:${hex("ca1")}`, native, QUOTE, now - 2 * DAY]);
+    // CROWD's sale settled five days ago and its Cetus pool opened four days ago: the pool is when it graduated.
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms)
+      VALUES ($1,'cetus',$2,$3,'live',40000,$4)`, [`cetus:${hex("ca2")}`, coinOf(P.crowd, "CROWD"), QUOTE, now - 4 * DAY]);
     // More traded curves than the list holds, each with a dust or unknown target: the rank would drop them, so none takes a slot.
     const junk = await Promise.all(Array.from({ length: HOME_CLOSEST_CURVES + 1 }, (_, i) => {
       const id = `b${i.toString(16).padStart(3, "0")}`;
@@ -1893,6 +1896,14 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
     assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
+    // A sale that migrated graduated here too, so it carries when: its own DEX pool, or its migration event while no pool is indexed.
+    assert.equal(graduated.coins.find((coin) => coin.symbol === "CROWD")?.graduated_ms, now - 4 * DAY, "the sale's pool, not its settlement");
+    assert.equal(graduated.coins.find((coin) => coin.symbol === "ORBIT")?.graduated_ms, now - 2 * DAY, "no pool row: its migration event");
+    // A sale still raising has not graduated, so it carries no time at all.
+    const raising = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
+    const halo = raising.coins.find((coin) => coin.symbol === "HALO");
+    assert.ok(halo, "the open sale is listed on Trending");
+    assert.equal(halo.graduated_ms, null);
     assert.equal(graduated.total, graduated.coins.length, "the count is taken after the ecosystem coins leave");
     const trending = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50"), "home-coins-page");
     const rest = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&limit=50&cursor=${encodeURIComponent(trending.next_cursor!)}`), "home-coins-page");

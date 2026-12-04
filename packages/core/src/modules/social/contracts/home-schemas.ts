@@ -178,7 +178,7 @@ export const homeCoinSchema = z.strictObject({
   graduated_ms: z
     .xor([z.null(), feedItemDefinitions.millis])
     .optional()
-    .describe("When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`."),
+    .describe("When the coin graduated on Blast: its first DEX pool's creation. A migrated curve and a migrated sale both carry it (a sale falls back to its migration event while no pool is indexed). Null when the time is not known: a curve still filling, a sale still raising, and a coin that graduated before Blast indexed it, such as a Blast V1 coin. Present only with `curve=1`."),
   quote: z.strictObject({
     type: z.string().min(1),
     symbol: z.string().min(1),

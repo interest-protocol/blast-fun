@@ -621,8 +621,10 @@ export type HomeStatus = Readonly<{ text: string; fill?: number; venue?: string;
 export function homeStatus(coin: HomeCoin, nowMs: number): HomeStatus {
   if (coin.curve) return curveStatus(coin, coin.curve, nowMs);
   if (coin.sale && coin.lifecycle !== "migrated") return saleStatus(coin, coin.sale, nowMs);
-  // The age already sits beside the ticker, so a listed coin's status is the word alone.
-  if (coin.lifecycle === "migrated" && (coin.presale_id !== null || coin.launch_id !== null)) return { text: "Listed" };
+  // A sale that migrated graduated on Blast as much as a curve did, so Home says so, and when.
+  // A read that did not ask for the curve fields carries no time: then the age beside the ticker is enough.
+  if (coin.lifecycle === "migrated" && (coin.presale_id !== null || coin.launch_id !== null))
+    return { text: coin.graduated_ms == null ? "Listed" : since("Graduated", coin.graduated_ms, nowMs) };
   return coin.venue ? { text: "", venue: coin.venue } : { text: "—" };
 }
 
