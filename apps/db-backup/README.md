@@ -52,20 +52,140 @@ A mismatch between the archive's table count and the schema's is re-checked
 against the database before it is blamed on the backup role: a migration running
 during the dump produces the same mismatch, and the two get different messages.
 
-### Before anyone shortens Neon instant-restore retention
-
-A green cron run is not sufficient evidence. `public` has no other copy, so
-before the history window is reduced, do a restore drill once: download the
-object named in `latest.json`, check its `sha256` against the manifest, restore
-it into a scratch database by the procedure below, and compare row counts
-against `rowCounts`. The nightly job checks the stored object's length, not its
-digest, and never restores it — only a drill proves the copy is usable.
-
 ### The gap this does not close
 
 A cron that never fires at all raises nothing until the next run that does. The
 follow-up is one check in blast-infra's watchdog Worker: read
 `latest.json` and alert when `day` is more than 48 hours old.
+
+## Provisioning: what has to exist before the first night
+
+Nothing in this directory runs until these five exist. They need the Cloudflare,
+Neon and Render consoles, so they cannot be done from the repository. Do them in
+this order; step 5 depends on 1 to 4.
+
+**1. A working Cloudflare API token.** The token in
+`~/.config/blast-mission-control/cloudflare.env` as `CLOUDFLARE_API_TOKEN` is
+expired — Cloudflare's own `/user/tokens/verify` answers "Invalid API Token", so
+nothing can create a bucket with it. Create an account-level token with R2
+permissions and replace that one variable's value in that file, leaving
+`CLOUDFLARE_ACCOUNT_ID` alone. Rotate it regardless of this work.
+
+**2. The bucket.** Create `blast-public-backups-use` in the same R2 account,
+with a location hint for eastern North America so it sits near the database and
+the Render region. Not the checkpoint bucket: a lifecycle rule there must never
+be able to expire the only copy of people's accounts.
+
+**3. Two lifecycle rules on that bucket.**
+
+| Prefix | Action |
+| --- | --- |
+| `daily/` | delete 30 days after creation |
+| `weekly/` | delete 180 days after creation |
+
+Leave `latest.json` and `completed/` alone: they are small and they are how a
+missed night is noticed.
+
+**4. An R2 API token scoped to that one bucket**, Object Read & Write. Its
+access key ID and secret become `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` on the cron service in step 5. A bucket-scoped token
+cannot touch the checkpoint bucket, which is the point.
+
+**5. The `blast_backup` role**, on the Neon `production` branch of project
+`blast-main`. Generate a password, keep it only in the Render environment:
+
+```sql
+CREATE ROLE blast_backup WITH LOGIN PASSWORD '<generate one>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+GRANT pg_read_all_data TO blast_backup;
+ALTER ROLE blast_backup SET statement_timeout = '3600s';
+```
+
+No role that existed before could do this job: `blast_reader` reads 20 of the
+161 tables and `blast_app` 111, because the worker, vault and presale tables
+belong to other roles. See [the backup role](#the-backup-role) for why this is
+`pg_read_all_data` and not per-table grants.
+
+**6. The Render cron service** `blast-public-backup`, as declared in
+[`render.yaml`](../../render.yaml): docker, Virginia, `1c-2g`, `40 6 * * *`,
+Dockerfile `./apps/db-backup/Dockerfile`, auto-deploy off. Creating it needs
+Jose's explicit permission. It costs about $1/month — Render bills cron jobs by
+the second, and a run of a few minutes falls under their $1 per-cron minimum.
+
+Set these environment variables on it:
+
+| Variable | Value |
+| --- | --- |
+| `BACKUP_DATABASE_URL` | the read replica's **direct** endpoint: the `DATABASE_REPLICA_URL` host from `production.env` with `-pooler` removed, user `blast_backup`, database `neondb`, **and no password in the string** |
+| `BACKUP_DATABASE_PASSWORD` | the password from step 5 |
+| `BACKUP_R2_BUCKET` | `blast-public-backups-use` |
+| `AWS_ENDPOINT_URL_S3` | the R2 S3 endpoint, the same value the indexer uses |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from step 4 |
+| `BACKUP_ALERT_WEBHOOK_URL` | the alert webhook. Without it the only signal is the exit code |
+
+### Proving it worked
+
+Trigger the job by hand in Render once, and check all four:
+
+1. Its log ends with `backup complete:` and a byte count of roughly 321 MiB. Any
+   other ending is a failure; the run alerts and exits non-zero.
+2. The manifest exists and its numbers look right:
+
+```bash
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/latest.json -
+```
+
+`tables` should be 161, `rowCounts` should show non-zero counts, and
+`crossSchemaViews` should say `social_feed_entries`.
+
+3. The completion marker for today exists:
+
+```bash
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/completed/
+```
+
+4. Then do the restore drill in [Restore](#restore) once, against a scratch
+   database. Until that has been done, this is an untested backup.
+
+## If `public` were lost tomorrow
+
+Plain version, for someone who has not read any of the above.
+
+The data lives in one file in R2, about 321 MiB, written nightly. Getting it
+back is four commands and no cleverness: read `latest.json` to learn which file
+is current, download it, build a restore list that skips the one view that
+cannot be rebuilt here, and run `pg_restore`. [Restore](#restore) has them in
+order, with the two variants — a scratch database to read the data, or back over
+production to recover it, which is the one that keeps owners and grants.
+
+Expect **15 to 45 minutes** end to end: a couple of minutes to download, and the
+rest spent rebuilding indexes, which is most of the work on 827 MB of tables.
+Add the writers being stopped for the production variant.
+
+**This timing is an estimate and the full-size restore is untested.** The
+procedure is tested on a small fixture on every run of the suite, including the
+path that keeps owners and grants, but nobody has yet restored a real 321 MiB
+archive. Doing that once is step 4 of "Proving it worked", and it is the thing
+that turns this from a dump into a backup.
+
+## Why Neon's history window is still 7 days
+
+Shortening Neon instant-restore retention from 7 days to 1 was the original
+reason this job was written, and it is **held, not merely postponed**:
+
+- Until a verified dump exists in R2, Neon's 7-day window is the only copy of
+  `public`, all 9,999 unrendered Season Zero cards included.
+- It is also the only rollback for a planned copy-and-swap of
+  `blast_infra.native_events` (29.3 GB), so it is gated on that work too.
+
+Both have to clear first, and the cut is a separate change from this one.
+
+And a green cron run is not sufficient evidence on its own. The job checks the
+stored object's length, not its digest, and never restores it, so before the
+window is reduced, do the restore drill once: download the object named in
+`latest.json`, check its `sha256` against the manifest, restore it into a
+scratch database, and compare against `rowCounts`. Only a drill proves the copy
+is usable.
 
 ## Why `mission_control_cards` stays in the nightly
 
