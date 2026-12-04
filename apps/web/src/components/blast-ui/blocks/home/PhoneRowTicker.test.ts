@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { higher, specificity } from "../../../../../test/fixtures/css-cascade.ts";
+
 /**
  * The two figures on a phone row that are allowed to shrink, as the cascade actually resolves them.
  *
@@ -18,21 +20,6 @@ import test from "node:test";
  * from the board, so a regression arrives through `port-kit.py`, where nothing else would catch it.
  */
 const CSS = readFileSync(new URL("../../kit/kit.css", import.meta.url), "utf8");
-
-/** (ids, classes/attributes/pseudo-classes, elements), compared as CSS compares it. */
-function specificity(selector: string): readonly [number, number, number] {
-  const ids = selector.match(/#[\w-]+/g)?.length ?? 0;
-  const classes = selector.match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g)?.length ?? 0;
-  const elements = selector.match(/(^|[\s>+~])[a-z][\w-]*/gi)?.length ?? 0;
-  return [ids, classes, elements];
-}
-
-function beats(a: readonly [number, number, number], b: readonly [number, number, number]): boolean {
-  for (let i = 0; i < 3; i += 1) {
-    if (a[i] !== b[i]) return a[i] > b[i];
-  }
-  return true; // equal specificity: the later rule wins, and these are read in order.
-}
 
 type Declaration = { selector: string; value: string };
 
@@ -51,9 +38,9 @@ function minWidths(ending: RegExp): readonly Declaration[] {
 
 /** The declaration the cascade picks: highest specificity, latest on a tie. */
 function winner(rules: readonly Declaration[]): Declaration {
-  let best = rules[0];
+  let best = rules[0]!;
   for (const rule of rules.slice(1)) {
-    if (beats(specificity(rule.selector), specificity(best.selector))) best = rule;
+    if (higher(specificity(rule.selector), specificity(best.selector)) >= 0) best = rule;
   }
   return best;
 }

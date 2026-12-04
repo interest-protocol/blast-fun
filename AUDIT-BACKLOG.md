@@ -54,9 +54,16 @@ Status: `todo`, `doing`, `done`, `skipped (reason)`, `decision needed`.
 - P3.4 todo - Reorder drag: lift on press (scale 1.02, shadow, raised), pointer capture, neighbours slide with a no-bounce spring ~0.25s, settle on drop, grab cursors, full keyboard support with announcements.
 - P3.5 todo - Grid cards: responsive 2-5 columns; square rounded image full width with only a small venue/stage badge over it; below it name + copy button, ticker - creator avatar + short address, "$MC" coloured by direction, % change, age; thin bonding bar or status once graduated; quick buy on hover (desktop) or always visible (touch). Sparkline below the image or dropped.
 - P3.6 todo - Tap targets >=44x44 (quick-buy 60x32, notifications/grid/filter 36x36 today).
-- P3.7 todo - Mobile tabs overflow below ~406px. Scroll sideways with a fade mask, grid and filter pinned right.
+- P3.7 DONE - Mobile tabs overflow below ~406px. Lane tabs keep their words and scroll sideways; the chosen tab is scrolled into view.
 - P3.8 todo - Breakpoints: settle on ~4 tokens (760, 1024, 1220, 1440), remove off-by-one duplicates.
-- P3.9 todo - Motion: stop lr-shine and hf-* loops under prefers-reduced-motion and pause them off-screen.
+- P3.9 PART DONE (stops land; off-screen pause to come) - Motion: stop lr-shine and hf-* loops under prefers-reduced-motion and pause them off-screen. Both stops existed and neither reached its target: the ring flame is coloured per tier so `[data-t]` outweighed `.lr-rsvg .fl`, and `.hf .hf-m`/`.hf .hf-c` outweighed `.hf path`. Fixed at matching specificity; spinners keep turning at 2.4s on purpose. Guarded by `reduced-motion-loops.test.ts`, with a ledger of 12 loops on Create, Onboarding and Profile that this branch does not touch.
+
+## Found while auditing (2026-12-04)
+- BU.1 DONE - A nine-figure balance pushed the notifications bell off a 320px screen and made the page scroll sideways. The money pill could never yield (`flex:0 0 auto` + `nowrap`). It now yields, day's move first, total last behind a 2.75rem floor, and a total of a million or more is written compactly through `short`.
+- BU.2 DONE - A 404 coin logo left the browser's broken-image icon at the picture's full size. `onError` never fires for an image that finished before React arrived (HTTP cache, or server-rendered markup). `Tile`'s `ref` guard now lives in `coin-images.ts` and every remote picture uses it. Swap's balance mark was drawn raw and now goes through the same policy.
+- BU.3 DONE - The press guard skipped `kit/`, so it covered none of Home's controls, and all 56 of their scaled presses cancelled the scale under reduced motion without dipping: a reader who asked for less motion got no answer at all. 28 board rules now dip to .7, the copy button gained the fallback it never had, and the guard reads `kit.css`.
+- BU.4 todo - 12 looping animations still run under reduced motion on Create, Onboarding and Profile. Ledgered in `reduced-motion-loops.test.ts`. Onboarding's spinner and Profile's skeleton are one line each; Create's launch sequence is a design question (what a celebration looks like for a reader who asked for stillness). Own PR, not this one.
+- BU.5 todo - `HotTag form="phone"` is read twice: `RichLabel` already says "hot". Make the tag aria-hidden.
 
 ## P4 added by Jose in conversation (2026-12-04)
 - P4.1 todo - Swap and Portfolio amount button looks weird; needs a look and a redesign.
