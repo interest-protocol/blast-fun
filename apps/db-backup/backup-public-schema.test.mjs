@@ -172,6 +172,9 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     sql("backup_ok", "CREATE VIEW social_feed_entries AS SELECT id, kind FROM chain_read_v1.activity");
     sql("backup_ok", "CREATE SEQUENCE social_why_seq");
     sql("backup_ok", "CREATE EXTENSION IF NOT EXISTS pg_trgm");
+    // A real trigram index, so the restore test proves why the extension has
+    // to exist before the archive's indexes are built.
+    sql("backup_ok", "CREATE INDEX social_whys_body_trgm ON social_whys USING gin (body gin_trgm_ops)");
     ensureRole("backup_ok", "backup_reader");
     sql("backup_ok", "GRANT pg_read_all_data TO backup_reader");
   });
@@ -231,6 +234,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       // The cross-schema view must be reported, or an operator would not know
       // to skip it and --single-transaction would roll the whole restore back.
       assert.match(manifest.crossSchemaViews, /social_feed_entries/);
+      assert.match(manifest.rowCounts, /mission_control_profiles=\d+/);
 
       for (const extension of manifest.extensions.split(",")) {
         const [name, schema] = extension.split("@");

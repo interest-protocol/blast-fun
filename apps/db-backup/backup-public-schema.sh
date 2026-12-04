@@ -191,6 +191,23 @@ pg_restore --file=/dev/null "$archive" \
   || fail 'the archive could not be read back in full'
 log 'every data block decompressed'
 
+# Bytes alone are a weak signal: mission_control_cards is most of the archive,
+# so every social table could be empty and the size floor would still pass.
+# Record the row counts of the tables the product cannot be rebuilt without,
+# and say so loudly if one of them is empty.
+row_counts=''
+for required in mission_control_profiles social_notifications presale_allowlist_entries; do
+  count=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+    --quiet --command "SELECT count(*) FROM public.$required;") \
+    || fail "could not count $required"
+  case "$count" in
+    ''|*[!0-9]*) fail "unreadable row count for $required" ;;
+  esac
+  [ "$count" -gt 0 ] || alert "$required is empty in tonight's backup"
+  row_counts="${row_counts:+$row_counts,}$required=$count"
+done
+log "row counts: $row_counts"
+
 sha=$(sha256sum "$archive" | cut -d' ' -f1)
 log "sha256 $sha"
 
@@ -227,9 +244,9 @@ fi
 # --------------------------------------------------------- 5. the manifest
 # What a restore needs to know, next to the archive.
 manifest="$workdir/latest.json"
-printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","schema":"public"}\n' \
+printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","rowCounts":"%s","schema":"public"}\n' \
   "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" \
-  "$extensions" "$cross_schema_views" \
+  "$extensions" "$cross_schema_views" "$row_counts" \
   > "$manifest"
 # shellcheck disable=SC2086
 aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \

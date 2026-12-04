@@ -18,7 +18,7 @@ that inserts the row, so those 39 GB replay from R2.
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 321 MiB compressed, measured, from 827 MB of live tables |
 | Kept | dailies 30 days, Sunday copies under `weekly/` 180 days |
-| Manifest | `s3://blast-public-backups-use/latest.json` |
+| Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and row counts |
 
 ## What a run checks before it reports success
 
@@ -36,7 +36,10 @@ and removes the bad object before failing.
    access to a table a migration adds later, `pg_dump` fails outright and this
    count is the second line of defence.
 5. `mission_control_profiles`, `social_notifications` and
-   `presale_allowlist_entries` are each present by name.
+   `presale_allowlist_entries` are each present by name, and their row counts
+   go into the manifest as `rowCounts`. Bytes alone are a weak signal, because
+   `mission_control_cards` is most of the archive: every social table could be
+   empty and the size floor would still pass. An empty one raises an alert.
 6. The object read back from R2 has the same byte count as the local archive.
 
 It then alerts, without failing, if yesterday's object is missing, which catches
