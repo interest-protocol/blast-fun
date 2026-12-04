@@ -157,6 +157,54 @@ test('a bare literal is judged on its own text, which is all a string ever is', 
   ]) assert.ok(lint(code, 'apps/web/src/lib/copy.ts').length > 0, `missed: ${code}`);
 });
 
+// A static `+` chain has one value and is judged as one. It had no test at all, which is
+// how a wrong guard survived: the chain used to fall silent whenever an operand merely
+// HELD a banned word, so `'checkpoint' + ' reached'` reported nowhere — the chain
+// suppressed itself for the operand's sake, and the operand, one lower-case word on its
+// own, was never copy. The question is whether the operand actually reports.
+test('a concatenation is judged as the one value it has, and reported once', () => {
+  // Split so that no operand holds the word, which is the shape the chain exists for.
+  assert.deepEqual(unexempt('const m = "check" + "point is behind";', 'apps/web/src/lib/copy.ts'),
+    ['checkpoint is behind']);
+
+  // The hole: the word is whole in an operand that is not copy by itself.
+  assert.deepEqual(unexempt('const m = "checkpoint" + " is behind";', 'apps/web/src/lib/copy.ts'),
+    ['checkpoint is behind']);
+
+  // Where the operand is copy on its own, the chain still wins: the message quotes the
+  // sentence on screen and not the fragment that happens to carry the word.
+  assert.deepEqual(unexempt('const m = "Checkpoint" + " is behind";', 'apps/web/src/lib/copy.ts'),
+    ['Checkpoint is behind']);
+
+  // A chain with a value only at run time has no one text to judge, and says nothing
+  // about it rather than guessing at half of one.
+  assert.deepEqual(unexempt('const m = "checkpoint " + n;', 'apps/web/src/lib/copy.ts'), []);
+
+  // Three operands, and still one report.
+  assert.deepEqual(unexempt('const m = "check" + "point" + " is behind";', 'apps/web/src/lib/copy.ts'),
+    ['checkpoint is behind']);
+
+  // `a + b + c` nests as `(a + b) + c`, so the inner pair is a static chain too and reads
+  // as copy on its own. The whole value is the one thing on screen, so only the top of a
+  // chain is judged — otherwise one sentence reports twice, once truncated.
+  assert.deepEqual(unexempt('const m = "indexer is" + " behind" + " now";', 'apps/web/src/lib/copy.ts'),
+    ['indexer is behind now']);
+
+  // And a concatenation with no plumbing word in it stays quiet.
+  assert.deepEqual(unexempt('const m = "No holders" + " yet";', 'apps/web/src/lib/copy.ts'), []);
+
+  // Where the WHOLE value is not copy but an operand is, the operand still reports: a
+  // chain only speaks for its operands when it has something to say. `var(--…)` and
+  // `calc(…)` are the shapes that make a value stop reading as a sentence, so they are
+  // what puts the chain and its operand on opposite sides of the question.
+  for (const css of ['var(--gap)', 'calc(1px)']) {
+    assert.deepEqual(
+      unexempt(`const s = "Indexing is behind" + " ${css}";`, 'apps/web/src/lib/copy.ts'),
+      ['Indexing is behind'],
+      `the operand must still report beside ${css}`);
+  }
+});
+
 // A string is rarely the prop's direct child. `label={busy ? 'Indexing…' : 'Live'}` is
 // the commonest way a status label is written in this tree, and testing only the direct
 // parent dropped every one of these to the word count, where a short label passes.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
+import { countCoinTypeLiterals, decodeEscapes, declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
 
 const allowed = {
   names: ledger.quoteAndProtocol,
@@ -95,6 +95,35 @@ test('every file that writes a coin type as a literal is accounted for', () => {
     `${total} literals ledgered, over the ceiling of ${CEILING.identityLiterals}`);
   // It cannot pass by scanning nothing.
   assert.ok(Object.keys(counts).length >= 15, 'the literal scan read almost no files');
+});
+
+// The census counts an id's VALUE, not the way it is spelled. Two spellings carry the
+// same id past a scan that reads the text: `\u003a` for a colon, and a backslash before
+// a real newline, which is a line continuation and contributes nothing at all to the
+// value. The second one was a live hole — the first version decoded escapes and left
+// continuations alone, so an id split across two lines was simply not counted, and this
+// census is the pin the other two checks lean on.
+test('a coin type is counted however its spelling is broken up', () => {
+  const id = '0xbcd73d4ca2e1b0c9f3e5a7d8';
+  assert.equal(countCoinTypeLiterals(`const t = "${id}::joey::JOEY";`), 1,
+    'the plain shape must count');
+  assert.equal(countCoinTypeLiterals(`const t = "${id}\\u003a\\u003ajoey::JOEY";`), 1,
+    'an escaped colon is still a colon');
+
+  // Every line terminator JavaScript ends a line on, since a scan that knows only \n is
+  // a scan with three ways past it.
+  for (const newline of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
+    const split = `const t = "${id.slice(0, 14)}\\${newline}${id.slice(14)}::joey::JOEY";`;
+    assert.equal(countCoinTypeLiterals(split), 1,
+      `an id split by a line continuation must count (${JSON.stringify(newline)})`);
+  }
+
+  // ...and an escaped backslash is a backslash, so what follows it is text, not an escape
+  // to decode. Asserted on the decoded text and not on a count, because a count cannot
+  // tell "left alone" from "rewritten into something that holds no id either".
+  const literalBackslash = 'const s = "a\\\\u0041";';
+  assert.equal(decodeEscapes(literalBackslash), literalBackslash);
+  assert.equal(countCoinTypeLiterals('const s = "nothing here";'), 0);
 });
 
 // The census excludes test files on their name, which is only a boundary while nothing

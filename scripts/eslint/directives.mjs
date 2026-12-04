@@ -1,143 +1,47 @@
 // Finding the ESLint directives in a source file, which is how we know nobody has
 // switched one of our own rules off inline.
 //
-// This used to be two regexes over the raw text, and both reviewers found the same hole:
-// a string containing `/* eslint x` opens a comment that is not a comment, and the match
-// then runs to the next `*/` — swallowing a REAL directive below it. That direction fails
-// OPEN, which is the one that matters. The mirror image, a directive quoted inside a
-// string being reported as real, only fails closed.
+// Three versions of this read the source text themselves, and every one of them was
+// walked past. Two regexes let a string containing `/* eslint x` open a comment that was
+// not a comment, swallowing a REAL directive below it. A hand-written scanner that
+// tracked strings, templates and regexes fixed that and then disagreed with the grammar
+// in three more places: a regex inside a template hole (`${/[{]/.test(x)}`) miscounted
+// the hole's braces, a regex after `return` was read as division, and JSX text holding
+// `1/*2` opened a block comment that ran to the next `*/`. Each one failed OPEN.
 //
-// So the comments are found by scanning once, in order, tracking what we are inside:
-// a string, a template, a line comment, a block comment, or code. That is the smallest
-// thing that knows a `/*` inside quotes is not a comment, and it is the same lesson as
-// the rest of this PR — read the construct, do not pattern-match its text.
-//
-// A regular-expression literal can also contain `/*`, and `/` is ambiguous in JavaScript
-// without a parser. We resolve it the way every lexer does: a `/` begins a regex only
-// where a value cannot already have ended, judged from the last significant character.
+// That is the lesson this PR keeps relearning, written down below in `mentions`: a guard
+// that re-reads someone else's grammar has to agree with it everywhere, and only has to
+// disagree once. JavaScript's grammar is not re-readable by hand — `/` alone needs the
+// parser's token context — so the comments come from the parser the repo already lints
+// with. It agrees with ESLint by construction, because it is what ESLint uses.
+import { parseForESLint } from '@typescript-eslint/parser';
 
-const LINE_ENDS = '\n\r\u2028\u2029';
-const QUOTE = /["'`]/;
-const SPACE = /\s/;
+// A directive's body always begins with the literal text `eslint`, and comment text is
+// never escape-processed, so a file without that substring anywhere cannot hold one. This
+// only ever skips files that provably have no directive; the parser decides every other
+// file. It is what keeps this cheap enough to run over the whole tree.
+const COULD_HOLD = 'eslint';
 
-/** Past the end of a line comment's text. */
-const lineEnd = (source, from) => {
-  let i = from;
-  while (i < source.length && !LINE_ENDS.includes(source[i])) i += 1;
-  return i;
-};
+// JSX on, because comments are lexical and this one setting parses every tracked source
+// file in the tree today. The exception it does not cover is a TypeScript `<T>x` cast,
+// which is an element in TSX and a cast in TS, so a file using one would throw here
+// rather than be read wrongly. A second mode for a file that does not exist is a branch
+// no test can reach, so it is not here; whoever adds the first such file sees the throw.
+const PARSE = { comment: true, jsx: true, sourceType: 'module', loc: false, range: false };
 
 /**
- * The comment starting at this position, with the index just past it, or null.
+ * Every comment in a source file, as { body }: its text, with no delimiters around it.
  *
- * An unterminated block comment runs to the end of the file, which is what a parser does
- * too — and returning nothing there would lose a directive rather than report it.
+ * Throws when the source does not parse. A file ESLint cannot parse is a file it reports
+ * a fatal error for and runs no rules on, so it cannot be hiding one of our findings —
+ * but a scan that passes quietly over a file it could not read is how a scan starts
+ * missing things, so this says so instead.
  */
-function commentAt(source, i) {
-  if (source[i] !== '/') return null;
-  if (source[i + 1] === '/') {
-    const end = lineEnd(source, i + 2);
-    return { comment: { block: false, body: source.slice(i + 2, end) }, next: end };
-  }
-  if (source[i + 1] !== '*') return null;
-  const found = source.indexOf('*/', i + 2);
-  const stop = found === -1 ? source.length : found;
-  return { comment: { block: true, body: source.slice(i + 2, stop) }, next: stop + 2 };
-}
-
-/** Every comment in a source file, as { block, body }. */
 export function comments(source) {
-  const found = [];
-  let i = 0;
-  let previous = '';
-  while (i < source.length) {
-    const char = source[i];
-    const here = commentAt(source, i);
-    if (here) {
-      found.push(here.comment);
-      i = here.next;
-    } else if (QUOTE.test(char)) {
-      i = skipQuoted(source, i, char, found);
-      previous = char;
-    } else if (char === '/' && regexCanStart(previous)) {
-      i = skipRegex(source, i);
-      previous = '/';
-    } else {
-      if (!SPACE.test(char)) previous = char;
-      i += 1;
-    }
-  }
-  return found;
+  if (!source.includes(COULD_HOLD)) return [];
+  const { ast } = parseForESLint(source, PARSE);
+  return ast.comments.map(({ value }) => ({ body: value }));
 }
-
-/**
- * Past the closing quote, honouring escapes and a template's `${ … }` holes.
- *
- * `found` is passed down because a hole is ordinary code: `` `a ${/* eslint-disable *\/ y}` ``
- * holds a comment that ESLint honours, and skipping the hole wholesale lost it. That
- * direction fails open, so the hole is walked rather than jumped.
- */
-function skipQuoted(source, start, quote, found) {
-  let i = start + 1;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\\') {
-      i += 2;
-    } else if (char === quote) {
-      return i + 1;
-    } else if (quote === '`' && char === '$' && source[i + 1] === '{') {
-      i = skipBraced(source, i + 1, found);
-    } else {
-      i += 1;
-    }
-  }
-  return i;
-}
-
-/** Past a template hole, which may itself hold strings, templates and comments. */
-function skipBraced(source, start, found) {
-  let depth = 0;
-  let i = start;
-  while (i < source.length) {
-    const char = source[i];
-    const here = commentAt(source, i);
-    if (QUOTE.test(char)) {
-      i = skipQuoted(source, i, char, found);
-    } else if (here) {
-      found.push(here.comment);
-      i = here.next;
-    } else {
-      if (char === '{') depth += 1;
-      if (char === '}') depth -= 1;
-      i += 1;
-      if (char === '}' && depth === 0) return i;
-    }
-  }
-  return i;
-}
-
-/** Past a regular-expression literal, including a character class holding `/`. */
-function skipRegex(source, start) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\\') {
-      i += 2;
-    } else if (LINE_ENDS.includes(char)) {
-      return i;
-    } else {
-      if (char === '[') inClass = true;
-      if (char === ']') inClass = false;
-      if (char === '/' && !inClass) return i + 1;
-      i += 1;
-    }
-  }
-  return i;
-}
-
-const VALUE_END = /[\w$)\]'"`]/;
-const regexCanStart = (previous) => previous === '' || !VALUE_END.test(previous);
 
 // ESLint ends a directive's rule list at whitespace, two or more dashes, whitespace.
 // Cutting at any `--` instead hides a rule behind an option string that contains one.

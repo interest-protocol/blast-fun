@@ -173,13 +173,18 @@ function staticConcat(node) {
   return null;
 }
 
-/** The chain's own operand strings, to see whether one already carries the word alone. */
-function staticParts(node) {
+/**
+ * The leaf strings of a static `+` chain, as nodes.
+ *
+ * The chain reports the whole value and these go quiet, so a sentence is quoted once and
+ * in full. Judging the operands instead quoted a fragment: `"indexer is" + " behind"`
+ * reported `indexer is`, which is not what anybody reads on screen.
+ */
+function staticNodes(node) {
   if (node.type === 'BinaryExpression' && node.operator === '+') {
-    return [...staticParts(node.left), ...staticParts(node.right)];
+    return [...staticNodes(node.left), ...staticNodes(node.right)];
   }
-  const text = staticConcat(node);
-  return text === null ? [] : [text];
+  return staticConcat(node) === null ? [] : [node];
 }
 
 /** The text of a template literal: its quasis only, because its expressions are not text. */
@@ -199,15 +204,19 @@ export const uiLanguage = {
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
     const exempt = context.options[0]?.ledger !== false;
-    const report = (node, raw) => {
+    /**
+     * Whether this text in this position is a report, asked WITHOUT making one.
+     *
+     * Separate from making the report because the `+` chain below has to know what its
+     * operands will do before it decides. Asking "does the operand hold a banned word"
+     * instead was a hole: `'checkpoint' + ' reached'` holds one in the left operand, the
+     * operand alone is one lower-case word and so reports nowhere, and the chain
+     * suppressed itself on its account. Nothing reported at all.
+     */
+    const wouldReport = (node, raw) => {
       const text = plainText(raw);
-      if (!WORD.test(text)) return;
-      if (exempt && allowed.has(`${file}:${text}`)) return;
-      context.report({ node, messageId: 'plumbing', data: { text } });
-    };
-    // Where the position settles nothing, the sentence test decides.
-    const reportString = (node, raw) => {
-      const text = plainText(raw);
+      if (!WORD.test(text)) return false;
+      if (exempt && allowed.has(`${file}:${text}`)) return false;
       const position = copyPosition(node);
       // Under a JSX attribute, or between tags, the value is rendered, so a hyphen does
       // not make it a code: `label="re-indexing"` is still a word on screen. Under an
@@ -218,33 +227,51 @@ export const uiLanguage = {
       // ATTRIBUTES in this tree do carry a code or an id (`reason={… 'guest_save_failed'}`,
       // `heading="pf-rewards"`). None holds a plumbing word, so none reports today. If one
       // ever does, the report is correct about the prop name and the fix is to rename it.
-      if (position === 'jsx') report(node, raw);
-      else if (position === 'prop') { if (!IDENTIFIER.test(text)) report(node, raw); }
-      else if (readsAsCopy(text)) report(node, raw);
+      if (position === 'jsx') return true;
+      if (position === 'prop') return !IDENTIFIER.test(text);
+      // Where the position settles nothing, the sentence test decides.
+      return readsAsCopy(text);
+    };
+    // The operands a reporting chain has already spoken for. One per file, because
+    // `create` runs once per file, and a chain is always visited before its operands.
+    const covered = new Set();
+    /** Reports if this is a report, and says whether it was — which the chain needs. */
+    const report = (node, raw) => {
+      if (!wouldReport(node, raw)) return false;
+      context.report({ node, messageId: 'plumbing', data: { text: plainText(raw) } });
+      return true;
     };
     return {
-      // Copy, by construction. No heuristic reaches this.
+      // Copy, by construction: its position decides it and no heuristic is consulted.
       JSXText(node) {
         report(node, node.value);
       },
       // `"check" + "point"` holds the word in neither operand and in the whole. A static
       // `+` chain has one value, so it is asked about as one value, at the top of the
-      // chain. Where an operand carries the word alone it reports there instead, so this
-      // adds a report rather than doubling one.
+      // chain — `a + b + c` nests as `(a + b) + c`, and judging the inner pair too
+      // reports one sentence twice.
+      //
+      // When the chain reports, its operands go quiet, because the value on screen is the
+      // whole sentence and that is what the message should quote. The first version had
+      // this the other way round and asked only whether an operand HELD a banned word:
+      // `"checkpoint" + " is behind"` then reported nowhere, since the chain stood down
+      // for an operand that was one lower-case word and never copy by itself.
       BinaryExpression(node) {
         if (node.operator !== '+') return;
         if (node.parent?.type === 'BinaryExpression' && node.parent.operator === '+') return;
         const text = staticConcat(node);
         if (text === null) return;
-        if (staticParts(node).some((part) => WORD.test(part))) return;
-        reportString(node, text);
+        if (!report(node, text)) return;
+        for (const part of staticNodes(node)) covered.add(part);
       },
       Literal(node) {
         if (typeof node.value !== 'string') return;
-        reportString(node, node.value);
+        if (covered.has(node)) return;
+        report(node, node.value);
       },
       TemplateLiteral(node) {
-        reportString(node, templateText(node));
+        if (covered.has(node)) return;
+        report(node, templateText(node));
       },
     };
   },

@@ -17,7 +17,12 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // stopping at the first `)` read it as `docs/plan(v2`, so the real file was never checked
 // and a broken link went unseen. An angle-bracketed destination is taken whole, since
 // that is what the brackets are for.
-const LINK = /\[[^\]]*\]\(\s*(?:<([^>]*)>|((?:[^()\s>]|\([^()\s]*\))+))/g;
+// The closing `)` is required, because `[a](docs/x.md` with none is not a link at all
+// (CommonMark 6.3) and asking for a file nobody linked to is a false alarm on prose that
+// merely looks like a link. An optional title sits between the destination and the `)`.
+const TITLE = String.raw`(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?`;
+const LINK = new RegExp(
+  String.raw`\[[^\]]*\]\(\s*(?:<([^>]*)>|((?:[^()\s>]|\([^()\s]*\))+))${TITLE}\s*\)`, 'g');
 // Reference-style links, whose target sits in a definition line of its own:
 //   [Guide][guide]
 //   [guide]: docs/new-guide.md
@@ -28,8 +33,13 @@ const LINK = /\[[^\]]*\]\(\s*(?:<([^>]*)>|((?:[^()\s>]|\([^()\s]*\))+))/g;
 // The destination may sit on the line after the label (CommonMark 4.7), and a definition
 // written that way matched nothing, so a document reached only through it looked
 // unreachable and wanted a ledger entry it had not earned.
-const LINK_DEFINITION =
-  /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?<?([^>\s]+)>?/gm;
+// The line must END after the destination and its optional title. Anything else is
+// ordinary prose that merely starts like a definition (CommonMark 4.7) — and accepting
+// it did real harm, because the FIRST definition of a label is the one that renders: a
+// sentence beginning `[guide]: see below` reserved the label, so the genuine
+// `[guide]: docs/guide.md` underneath it was dropped and its link went unchecked.
+const LINK_DEFINITION = new RegExp(
+  String.raw`^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?<?([^>\s]+)>?${TITLE}[ \t]*$`, 'gm');
 // A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
 // shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
 // label out: those are followed by `(` or `:`.
@@ -86,10 +96,13 @@ function usedLabels(text) {
 }
 
 /** The documents one document links to. */
-function documentLinks(file) {
-  const base = dirname(file);
-  const targets = [];
-  const text = read(file);
+/**
+ * Every destination a document links to: its inline links, and the definitions it uses.
+ *
+ * Takes the text rather than a path so the two patterns above can be tested on the
+ * shapes they are meant to read, which is the only way to show either one still works.
+ */
+function linkDestinations(text) {
   const used = usedLabels(text);
   // Where a label is defined twice, the FIRST definition is the one that renders
   // (CommonMark 4.7). Taking both counted a target the document does not actually reach,
@@ -103,7 +116,14 @@ function documentLinks(file) {
     .filter(([key]) => used.has(key))
     .map(([, target]) => target);
   const inline = [...text.matchAll(LINK)].map((match) => match[1] ?? match[2]);
-  for (const raw of [...inline, ...definitions]) {
+  return [...inline, ...definitions];
+}
+
+function documentLinks(file) {
+  const base = dirname(file);
+  const targets = [];
+  const text = read(file);
+  for (const raw of linkDestinations(text)) {
     const link = raw.split('#')[0].trim();
     // `http-cache.md` is a file, not a URL: test for a scheme, not a prefix.
     if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || link.startsWith('//')) continue;
@@ -168,6 +188,44 @@ test('a reference definition nothing uses is not a link', () => {
     'a label matches with its whitespace collapsed and its case folded');
   assert.deepEqual([...usedLabels('[Guide](docs/x.md)\n[unused]: docs/orphan.md')], [],
     'an inline link\u2019s text and a definition\u2019s own label are not uses');
+});
+
+// Both patterns above read somebody else's grammar, and each had a shape that read as a
+// link when CommonMark says it is not. Accepting one is not harmless in either
+// direction: a missing closing parenthesis made prose demand a file, and a sentence that
+// merely starts like a definition reserved its label, which dropped the real definition
+// below it and left a genuine broken link unchecked.
+test('only a real link counts as one, and a real definition is not blocked by prose', () => {
+  // Inline links, in the shapes that are links.
+  assert.deepEqual(linkDestinations('[a](docs/x.md)'), ['docs/x.md']);
+  assert.deepEqual(linkDestinations('[a](<docs/a b.md>)'), ['docs/a b.md']);
+  assert.deepEqual(linkDestinations('[a](docs/plan(v2).md)'), ['docs/plan(v2).md'],
+    'a destination may hold balanced brackets');
+  assert.deepEqual(linkDestinations('[a](docs/x.md "A title")'), ['docs/x.md']);
+  assert.deepEqual(linkDestinations("[a](docs/x.md 'A title')"), ['docs/x.md']);
+
+  // ...and the shapes that are not.
+  assert.deepEqual(linkDestinations('[a](docs/x.md'), [], 'no closing bracket, no link');
+  assert.deepEqual(linkDestinations('see [a]: docs/x.md in passing'), [],
+    'prose is not a definition');
+
+  // A definition, and then the same label claimed by prose above it. The first DEFINITION
+  // wins, which is not the same as the first line that looks like one.
+  assert.deepEqual(linkDestinations('[Guide][guide]\n\n[guide]: docs/guide.md'),
+    ['docs/guide.md']);
+  assert.deepEqual(
+    linkDestinations('[Guide][guide]\n\n[guide]: see below for the real one\n\n[guide]: docs/guide.md'),
+    ['docs/guide.md'],
+    'a line that only starts like a definition must not reserve the label');
+  // Two real definitions, and the first renders.
+  assert.deepEqual(
+    linkDestinations('[Guide][guide]\n\n[guide]: docs/first.md\n\n[guide]: docs/second.md'),
+    ['docs/first.md']);
+  // A definition with a title is still a definition.
+  assert.deepEqual(linkDestinations('[Guide][guide]\n\n[guide]: docs/guide.md "The guide"'),
+    ['docs/guide.md']);
+  // And one nothing uses is not a link.
+  assert.deepEqual(linkDestinations('[guide]: docs/orphan.md'), []);
 });
 
 test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {

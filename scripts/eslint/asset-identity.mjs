@@ -169,19 +169,31 @@ export function testOnlyTarget(target) {
 // is the same id as `"0xa::joey"` to everything that runs, and only the scanner saw a
 // difference. Decoding first means the census reads the VALUE, which is the thing the
 // house rule is about.
-const ESCAPE = /\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g;
+//
+// A line continuation is the same trick with no escape at all: a backslash before a real
+// newline splits an id across two lines and contributes nothing to its value, so the
+// census stopped seeing it. It is removed here for the same reason the `\\u003a` is
+// decoded. An escaped backslash is matched first and so consumes itself, which leaves the
+// `u0041` in `"\\\\u0041"` as the text it is rather than an escape to decode; it needs no
+// branch here, because a match with no capture groups parses as NaN and comes back whole.
+const ESCAPE =
+  /\\\\|\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\n\r\u2028\u2029]))/g;
 export const decodeEscapes = (source) =>
-  source.replace(ESCAPE, (whole, braced, four, two) => {
+  source.replace(ESCAPE, (whole, braced, four, two, newline) => {
+    if (newline) return '';
     const code = Number.parseInt(braced ?? four ?? two, 16);
     return Number.isNaN(code) || code > 0x10ffff ? whole : String.fromCodePoint(code);
   });
 
+/** How many coin types a source writes as a literal, reading values and not spellings. */
+export const countCoinTypeLiterals = (source) =>
+  (decodeEscapes(source).match(COIN_TYPE_LITERAL) ?? []).length;
+
 export function identityLiterals() {
   const counts = {};
   for (const file of literalFiles()) {
-    const source = decodeEscapes(readFileSync(join(ROOT, file), 'utf8'));
-    const found = source.match(COIN_TYPE_LITERAL);
-    if (found) counts[file] = found.length;
+    const found = countCoinTypeLiterals(readFileSync(join(ROOT, file), 'utf8'));
+    if (found) counts[file] = found;
   }
   return counts;
 }

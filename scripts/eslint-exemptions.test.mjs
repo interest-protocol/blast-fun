@@ -66,8 +66,6 @@ async function inOurScope() {
 
 // Built at run time, so this file does not match its own search — the same reason the
 // scanner builds its fixtures rather than exempting the file that holds them.
-// Built at run time, so this file does not match its own search — the same reason the
-// scanner builds its fixtures rather than exempting the file that holds them.
 const DISABLE = `eslint-${'disable'}`;
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
@@ -179,8 +177,11 @@ test('a directive is read from comments, not from text that looks like one', () 
   assert.ok(!bare(`const s = "/* ${DISABLE} */";`));
   assert.ok(!bare(`const s = '// ${DISABLE}-next-line';`));
 
-  // And an unterminated block comment still yields its directive rather than nothing.
-  assert.ok(bare(`/* ${DISABLE}`));
+  // An unterminated block comment does not parse, and the scan says so rather than
+  // returning an empty list. ESLint reports a fatal error for such a file and runs no
+  // rules on it, so it cannot be hiding one of our findings — but a scan that passes
+  // quietly over a file it could not read is how a scan starts missing things.
+  assert.throws(() => bare(`/* ${DISABLE}`));
 
   // A template hole is ordinary code, so a comment inside one is a real comment to
   // ESLint. Jumping over the hole lost it, which fails open; the hole is walked.
@@ -189,4 +190,15 @@ test('a directive is read from comments, not from text that looks like one', () 
   assert.ok(bare('const t = `a ${// ' + DISABLE + '-next-line\ny} b`;'));
   // ...while a string inside a hole is still a string.
   assert.ok(!bare('const t = `a ${x["/* ' + DISABLE + ' */"]} b`;'));
+
+  // The three shapes the hand-written scanner disagreed with, every one of them failing
+  // open. Whether a `/` is division or the start of a regex is the parser's to know and
+  // not a character's: a regex inside a template hole miscounted the hole's braces, a
+  // regex after `return` was read as division, and JSX text holding `1/*2` opened a
+  // block comment that ran to the next `*/`, swallowing the real directive below it.
+  assert.ok(bare('const t = `a ${/[{]/.test(x) ? 1 : 2}`;\n/* ' + DISABLE + ' */'));
+  assert.ok(bare('function f() { return /}"/; }\n/* ' + DISABLE + ' */'));
+  assert.ok(bare('const a = <p>ratio 1/*2</p>;\n/* ' + DISABLE + ' */\nconst b = 1;'));
+  // A URL in JSX text is text, not a line comment swallowing the rest of its line.
+  assert.ok(bare('const a = <p>at https://x.com/a</p>; /* ' + DISABLE + ' */'));
 });
