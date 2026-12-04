@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { dyn } from "./csp-style";
 import { IdentityGradient } from "./IdentityGradient";
 
 import styles from "./Avatar.module.css";
@@ -62,7 +61,7 @@ export function Avatar({
     </svg>
   );
   return ring ? (
-    <span aria-hidden="true" className={styles.ring} data-card-edition={ring.edition} {...dyn({ width: size, height: size })}>
+    <span aria-hidden="true" className={styles.ring} data-card-edition={ring.edition}>
       {avatar}
       {/* This ring is extracted from the approved card's frame gradient. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}

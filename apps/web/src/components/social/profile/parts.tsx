@@ -10,6 +10,7 @@ import type { ProfilePresale, ProfilePresaleStatus } from "@blast/core/web/contr
 
 import styles from "./Profile.module.css";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { STATUS_LABELS } from "./profile-model";
 
 /**
@@ -63,6 +64,8 @@ export function CoinMark({ coin }: Readonly<{ coin: "usdc" | "sui" }>) {
 
 /** The same reachable lifecycle as the sale page, without entrance motion in a list. */
 export function CompactStepper({ presale, nowMs }: Readonly<{ presale: ProfilePresale; nowMs: number }>) {
+  // The line's fill (`--p`) is set after hydration, through the CSSOM: the site's CSP drops a server-written style attribute.
+  const hydrated = useHydrated();
   const status = presale.status === "open" && nowMs >= presale.end_ms ? "closed" : presale.status;
   if (status === "cancelled") {
     return (
@@ -83,7 +86,7 @@ export function CompactStepper({ presale, nowMs }: Readonly<{ presale: ProfilePr
       {STEPS.map((label, index) => (
         <li aria-current={index === at ? "step" : undefined} aria-label={`${stepLabel(label, status)}: ${index < at ? "Complete" : index === at ? "Current" : "Upcoming"}`} className={index < at ? styles.done : index === at ? styles.now : undefined} key={label}>
           {index === at && progress > 0 && index < STEPS.length - 1 ? (
-            <span aria-hidden="true" className={styles.stBar} style={{ "--p": progress.toFixed(3) } as CSSProperties} />
+            <span aria-hidden="true" className={styles.stBar} style={hydrated ? ({ "--p": progress.toFixed(3) } as CSSProperties) : undefined} />
           ) : null}
           <span className={styles.stDot}>{index < at ? <CheckIcon /> : null}</span>
           <span className={styles.stL}>{stepLabel(label, status)}</span>

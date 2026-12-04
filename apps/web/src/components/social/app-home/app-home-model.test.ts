@@ -12,7 +12,6 @@ import {
   NO_TAB_FILTER,
   changeText,
   appHomePrefsCookieLine,
-  hotKeys,
   liveFigures,
   parseAppHomePrefs,
   quickAmountOf,
@@ -182,12 +181,6 @@ test("lane: the cookie key ignores v1 cookies", () => {
 test("quick amount: a comma decimal reads as a point", () => {
   assert.equal(quickAmountOf(" 2,5 "), "2.5");
   assert.equal(quickAmountOf("10"), "10");
-});
-
-test("HOT is the column's top three by priced volume, never a coin without volume", () => {
-  const rows = [coin("a", { volume_usd: "10.00" }), coin("b", { volume_usd: "500.00" }), coin("c"), coin("d", { volume_usd: "40.00" }), coin("e", { volume_usd: "90.00" })];
-  assert.deepEqual([...hotKeys(rows)].sort(), [rows[1], rows[3], rows[4]].map((row) => row.coin_type).sort());
-  assert.equal(hotKeys([coin("z")]).size, 0);
 });
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {

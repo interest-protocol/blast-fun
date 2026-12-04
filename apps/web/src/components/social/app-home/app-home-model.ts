@@ -8,7 +8,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
-import { homeCoinKey, type HomeBuyRoute } from "../coin-home/home-model.ts";
+import type { HomeBuyRoute } from "../coin-home/home-model.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 
@@ -277,17 +277,6 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
 }
 
 const DEFAULT_PREFS_VALUE = appHomePrefsValue(APP_HOME_DEFAULT_PREFS);
-
-const usd = (value: string | null): number => value === null ? 0 : Number(value);
-
-/** The column's three busiest coins in the window, by priced volume; none without volume. */
-export function hotKeys(rows: readonly AppHomeCoin[]): ReadonlySet<string> {
-  return new Set(rows
-    .filter((row) => usd(row.volume_usd) > 0)
-    .toSorted((a, b) => usd(b.volume_usd) - usd(a.volume_usd))
-    .slice(0, 3)
-    .map(homeCoinKey));
-}
 
 /** A row's figures as shown: the read's, replaced by a newer live observation. */
 export type LiveFigures = Readonly<{

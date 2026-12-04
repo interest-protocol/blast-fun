@@ -1,0 +1,26 @@
+# CodeRabbit has to agree before anything merges, so this file has to be readable from every
+# branch a pull request is cut from, not just the default one.
+#
+# Under the default `Auto` configuration source, CodeRabbit reads this file from the pull
+# request's own head when the author is trusted and the branch is in this repository, and from
+# the pull request's base commit for a fork or an untrusted author. The default branch is read
+# only for non-pull-request events, or if an org admin sets Configuration source to
+# "Default branch". So a copy on `main` alone does nothing for a branch cut from `dev`: that
+# branch's head has no config, and the review falls back to schema defaults. Verified on
+# 2026-12-04 — dev-based pull requests were reporting "No configuration file from this
+# repository applied", "Layers: defaults", "Review profile: CHILL", which is not the review we
+# gate merges on.
+#
+# Keep this file identical on `main` and `dev`. Deleting either copy silently downgrades half
+# our pull requests to a default review instead of failing loudly.
+#
+# `base_branches` is still needed so auto review fires at all for a `dev` target: auto reviews
+# otherwise run on the default branch only. Entries are regular expressions matched against the
+# target branch name without anchoring, so the anchors are deliberate — a bare `dev` would also
+# match `dev-2` and `development`. `main` is not listed because the default branch needs no entry.
+#
+# Reference: https://docs.coderabbit.ai/configuration/branch and .../configuration/resolution
+reviews:
+  auto_review:
+    base_branches:
+      - "^dev$"

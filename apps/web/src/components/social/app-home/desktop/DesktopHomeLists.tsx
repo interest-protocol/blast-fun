@@ -28,7 +28,7 @@ import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
 import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
-import { hotKeys, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, TRENDING_ORDER, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
@@ -140,12 +140,11 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
 
   const rowsOf = (column: AppHomeColumn, as: DesktopView) => {
-    const hot = board ? hotKeys(board[column]) : new Set<string>();
     return (shown[column] ?? []).slice(0, limit).map((row) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
-        ...ctx, column, figures: figuresOf(row), hot: hot.has(key), trail: live.trails.get(stat),
+        ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined,
       });
     });
