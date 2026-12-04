@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { DEFAULT_TRADE_PRESETS } from "@blast/core/modules/social/contracts/settings.ts";
+
+import {
+  adoptTradePresets,
+  readTradePresets,
+  TRADE_PRESETS_KEY,
+  tradePresetLabel,
+  tradePresetsChangeMark,
+  validateTradePresets,
+  writeDeviceTradePresets,
+} from "./trade-preset-amounts.ts";
+
+/**
+ * 0175: this device's copy of the account's amount presets. Anything stored
+ * that no longer fits the rules reads as the defaults, a browser that refuses
+ * to store them still lets the reader use and save them, and only the reader's
+ * own change moves the mark a settings read is compared against.
+ */
+
+const MINE = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+
+/** A device whose storage may refuse, as a private window's does. */
+function device(refuse = false) {
+  const values = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (refuse) throw new Error("quota");
+        values.set(key, value);
+      },
+    },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => true,
+    Event: class {
+      readonly type: string;
+      constructor(type: string) {
+        this.type = type;
+      }
+    },
+  };
+  return values;
+}
+
+test.after(() => {
+  delete (globalThis as { window?: unknown }).window;
+});
+
+test("0175: stored amounts outside the rules, or none at all, read as the defaults", () => {
+  assert.deepEqual(readTradePresets(null), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets("not json"), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["50"], sell: ["25"] })), DEFAULT_TRADE_PRESETS);
+  // An older browser may hold `050`: it means `50`, so the row is kept, not thrown away.
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["050", "01", "2", "max"], sell: MINE.sell })), {
+    buy: ["50", "1", "2", "max"],
+    sell: MINE.sell,
+  });
+  assert.deepEqual(readTradePresets(JSON.stringify({ buy: ["abc", "1", "2", "max"], sell: MINE.sell })), DEFAULT_TRADE_PRESETS);
+  assert.deepEqual(readTradePresets(JSON.stringify(MINE)), MINE);
+  // The same text reads back as the same object, so a render does not parse it again.
+  assert.equal(readTradePresets(JSON.stringify(MINE)), readTradePresets(JSON.stringify(MINE)));
+  assert.equal(validateTradePresets(MINE), true);
+  assert.equal(validateTradePresets({ buy: MINE.buy }), false);
+});
+
+test("0175: the reader's own change moves the mark; the account's does not", () => {
+  const values = device();
+  const before = tradePresetsChangeMark();
+  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), MINE);
+  assert.equal(tradePresetsChangeMark(), before + 1);
+  assert.equal(adoptTradePresets(DEFAULT_TRADE_PRESETS), true);
+  assert.equal(tradePresetsChangeMark(), before + 1, "adoption is not a change of this device's");
+  assert.equal(writeDeviceTradePresets({ buy: ["0", "1", "2", "max"], sell: MINE.sell }), false, "amounts outside the rules");
+});
+
+test("0175: a browser that refuses to store them still lets the reader use and save them", () => {
+  const values = device(true);
+  assert.equal(writeDeviceTradePresets(MINE), true, "the account save must not depend on storage");
+  assert.equal(values.has(TRADE_PRESETS_KEY), false);
+});
+
+test("0175: the words on a preset button", () => {
+  assert.equal(tradePresetLabel("buy", "50"), "$50");
+  assert.equal(tradePresetLabel("sell", "25"), "25%");
+  assert.equal(tradePresetLabel("buy", "max"), "Max");
+  assert.equal(tradePresetLabel("sell", "max"), "Max");
+});

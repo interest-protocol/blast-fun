@@ -108,17 +108,6 @@ export type ShellPreferenceName = keyof ShellPreferences;
 export const shellChoicesSchema = shellPreferencesSchema.partial();
 export type ShellChoices = Readonly<z.infer<typeof shellChoicesSchema>>;
 
-/** What a browser shows with nothing stored and no account choice (`prefs.ts`). */
-export const DEFAULT_SHELL_PREFERENCES: ShellPreferences = Object.freeze({
-  theme: "system",
-  rail_mini: false,
-  aside_collapsed: false,
-  amounts_hidden: false,
-  hide_small_balances: true,
-  recap_pinned: false,
-});
-
-
 /**
  * The four amount buttons of each trade side, account-owned since 0175: a buy
  * is a USD amount, a sell a percent of the holding, and `max` on either side

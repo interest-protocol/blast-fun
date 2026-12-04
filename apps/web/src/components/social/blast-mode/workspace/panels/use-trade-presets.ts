@@ -18,8 +18,9 @@ export { useTradePresets };
 /**
  * Keeps edited amount presets: on this device at once (so the editor closes
  * without waiting), and on a signed-in account, so the same amounts fill the
- * Buy sheet on the reader's phone. False when the amounts break the rules or
- * this browser refused to store them, which is what the editor reports.
+ * Buy sheet on the reader's phone. False only when the amounts break the
+ * rules, which is what the editor reports; a browser that refuses to store
+ * them does not stop the account save.
  */
 export function useSaveTradePresets(): (presets: TradePresets) => boolean {
   const viewer = useSocialViewer();
@@ -37,7 +38,8 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
       const { signedIn, hasAccount, getAccessToken } = latest.current;
       if (!signedIn || !hasAccount || !getAccessToken) return true;
       void saveAccountTradePresets(getAccessToken, presets).then((message) => {
-        if (message) toast(message);
+        // A failure stays until the reader dismisses it: the editor has already closed.
+        if (message) toast(message, { tone: "error" });
         // Saved: the account's settings read is out of date (the next one reads the new amounts).
         else void invalidateAfter(client, { kind: "settings" });
       });

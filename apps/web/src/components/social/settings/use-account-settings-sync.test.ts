@@ -17,8 +17,13 @@ import {
   writeDeviceTradePresets,
 } from "#web/components/social/trade/trade-preset-amounts.ts";
 
-import { adoptAccountSettings, deviceShellPrefs, settingsMarks } from "./use-account-settings-sync.ts";
-import { flushAccountShellPrefs, queueAccountShellPref } from "./account-prefs.ts";
+import {
+  adoptAccountSettings,
+  deviceShellPrefs,
+  settingsMarks,
+  withoutLayout,
+} from "./use-account-settings-sync.ts";
+import { dropQueuedShellPrefs, flushAccountShellPrefs, queueAccountShellPref } from "./account-prefs.ts";
 
 /**
  * OA-33 (amending OA-25 Q3a) at the point a signed-in session reads its
@@ -151,18 +156,18 @@ test("0175: the account's look and amounts are adopted, and the columns stay on 
   assert.deepEqual(readTradePresets(wide.values.get(TRADE_PRESETS_KEY) ?? null), presets);
   assert.deepEqual(wide.sent, [], "the account's own values are never sent back");
 
-  // A phone has no rail, side column or pinned recap: a folded desktop changes nothing there.
+  // A phone has no rail, side column or pinned recap: it remembers them and folds nothing.
   const phone = page();
   adoptAccountSettings({ ...adopted("suiscan", null), shell, trade_presets: presets }, marks(), token, true);
   await settled();
   assert.equal(phone.values.get(SHELL_PREF_KEYS.theme), '"dark"');
   assert.equal(phone.values.get(SHELL_PREF_KEYS.amountsHidden), "true");
   for (const name of ["railMini", "asideCollapsed", "recapPinned"] as const) {
-    assert.equal(phone.values.has(SHELL_PREF_KEYS[name]), false, name);
+    assert.equal(phone.values.get(SHELL_PREF_KEYS[name]), "true", `${name} is remembered for a wide window`);
   }
 });
 
-test("0175: a phone takes the look alone, and the wide window takes every preference", () => {
+test("0175: a phone remembers every chosen preference and acts on the look alone", () => {
   const shell = {
     theme: "light",
     rail_mini: true,
@@ -171,19 +176,17 @@ test("0175: a phone takes the look alone, and the wide window takes every prefer
     hide_small_balances: true,
     recap_pinned: true,
   } as const;
-  assert.deepEqual(deviceShellPrefs(shell, false), {
-    theme: "light",
+  const chosen = {
+    theme: "light" as const,
     railMini: true,
     asideCollapsed: true,
     amountsHidden: false,
     hideSmallBalances: true,
     recapPinned: true,
-  });
-  assert.deepEqual(deviceShellPrefs(shell, true), {
-    theme: "light",
-    amountsHidden: false,
-    hideSmallBalances: true,
-  });
+  };
+  assert.deepEqual(deviceShellPrefs(shell), chosen);
+  // A phone stores all of it and acts on the look alone.
+  assert.deepEqual(withoutLayout(chosen), { theme: "light", amountsHidden: false, hideSmallBalances: true });
 });
 
 test("0175: a theme chosen while the read was in flight stands, and the amounts still arrive", async () => {
@@ -220,23 +223,42 @@ test("0175: only the preferences the account chose are adopted; the rest stay th
   for (const name of ["asideCollapsed", "amountsHidden", "hideSmallBalances", "recapPinned"] as const) {
     assert.equal(values.has(SHELL_PREF_KEYS[name]), false, name);
   }
-  assert.deepEqual(deviceShellPrefs({ theme: "dark", rail_mini: true }, false), { theme: "dark", railMini: true });
-  assert.deepEqual(deviceShellPrefs({ theme: "dark", rail_mini: true }, true), { theme: "dark" });
+  assert.deepEqual(deviceShellPrefs({ theme: "dark", rail_mini: true }), { theme: "dark", railMini: true });
+  assert.deepEqual(withoutLayout({ theme: "dark", railMini: true }), { theme: "dark" });
 });
 
 test("0175: an answer that may predate this device's own save in flight is not adopted", async () => {
   const { values } = page();
   const quiet = { report: () => undefined, saved: () => undefined };
   // The reader flips the theme; the save is still waiting for the ones after it.
-  queueAccountShellPref(token, "theme", "light", quiet, (async () => new Response("{}", { status: 500 })) as unknown as typeof globalThis.fetch);
-  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false);
+  queueAccountShellPref("acc_1", token, "theme", "light", quiet, (async () => new Response("{}", { status: 500 })) as unknown as typeof globalThis.fetch);
+  const spanning = marks();
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, spanning, token, false), false, "the read is not counted as done");
   await settled();
   assert.equal(values.has(SHELL_PREF_KEYS.theme), false, "the read is older than the reader's flip");
   await flushAccountShellPrefs();
   // Once nothing is in flight, a later read is adopted as usual.
-  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false);
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false), true);
   await settled();
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"');
+  dropQueuedShellPrefs();
+});
+
+test("0175: an account with no amounts takes the ones this device's reader set", async () => {
+  const { values, sent } = page();
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  assert.equal(writeDeviceTradePresets(mine), true);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  await settled();
+  assert.deepEqual(sent.map((one) => one.body), [{ trade_presets: { buy: [...mine.buy], sell: [...mine.sell] } }]);
+  assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine, "the device keeps them either way");
+});
+
+test("0175: an account with no amounts and a device that never set any sends nothing", async () => {
+  const { sent } = page();
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  await settled();
+  assert.deepEqual(sent, []);
 });
 
 test("0175: amounts the reader saved during a read are not overwritten by its answer", async () => {

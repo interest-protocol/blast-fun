@@ -6,7 +6,11 @@ import {
   type ShellPrefName,
   type ShellPrefs,
 } from "#web/components/blast-ui/prefs.ts";
-import type { ShellChoices, TradePresets } from "@blast/core/web/contracts/settings.ts";
+import type {
+  ShellChoices,
+  SocialSettingsResponse,
+  TradePresets,
+} from "@blast/core/web/contracts/settings.ts";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
 import { saveSettings } from "./settings-client";
@@ -22,11 +26,14 @@ import { saveSettings } from "./settings-client";
  * A reader folding a column or cycling the theme makes several changes in a
  * second, and the settings route's bucket is shared with every other account
  * change (30 in ten minutes), so changes are **coalesced**: the latest value
- * of each preference goes in one `PUT` a moment later.
+ * of each preference goes in one `PUT` a moment later, and a burst that ends
+ * where the account already stands sends nothing at all.
  */
 
 /** How long a change waits for the ones after it, so a burst is one request. */
 export const SHELL_SAVE_DELAY_MS = 800;
+/** A save the server never answers must not block this device's reads for ever. */
+const SAVE_TIMEOUT_MS = 20_000;
 
 /** The toast when the account did not keep a change. This device keeps it either way. */
 export function prefSaveFailureMessage(what: string, diagnostic: ErrorDiagnostic = {}): string {
@@ -38,55 +45,93 @@ let saves: Promise<unknown> = Promise.resolve();
 /** Changes waiting for their request, and requests not yet answered. */
 let waiting = 0;
 let flight = 0;
+/** How many saves have settled: a read that spans one of them cannot be adopted. */
+let settled = 0;
 
 function ordered(run: () => Promise<string | null>): Promise<string | null> {
   flight += 1;
   const saved = saves.then(run).finally(() => {
     flight -= 1;
+    settled += 1;
   });
   saves = saved.catch(() => undefined);
   return saved;
 }
 
 /**
- * True while a change of this device's is on its way to the account. A read of
- * the account's settings that answers now may predate it, so the reader's own
- * choice stands and nothing is adopted (`use-account-settings-sync.ts`).
+ * Where this device's saves stand: how many have settled, and whether one is
+ * on its way. A read of the account's settings compares both, so an answer
+ * that may have been read before this device's change is never adopted
+ * (`use-account-settings-sync.ts`).
  */
+export function accountPrefSaveMark(): Readonly<{ settled: number; pending: boolean }> {
+  return { settled, pending: waiting > 0 || flight > 0 };
+}
+
+/** True while a change of this device's is on its way to the account. */
 export function accountPrefSavesPending(): boolean {
   return waiting > 0 || flight > 0;
 }
 
-/** What the caller wants to know: a refusal to show, and that the account took the change. */
-export type ShellSaveWatcher = Readonly<{ report: (message: string) => void; saved: () => void }>;
+/** What the caller wants to know: a refusal to show, and the account's settings as saved. */
+export type ShellSaveWatcher = Readonly<{
+  report: (message: string) => void;
+  saved: (settings: SocialSettingsResponse) => void;
+}>;
+
+type Queue = Readonly<{
+  accountId: string;
+  getAccessToken: TokenSource;
+  watcher: ShellSaveWatcher;
+  fetch?: typeof globalThis.fetch;
+}>;
 
 let queued: Record<string, unknown> = {};
 let queuedNames = new Set<ShellPrefName>();
-let sender: Readonly<{ getAccessToken: TokenSource; watcher: ShellSaveWatcher; fetch?: typeof globalThis.fetch }> | null = null;
+let sender: Queue | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** What the account last answered with, so a burst that changes nothing sends nothing. */
+let acknowledged: ShellChoices = {};
 
 /**
  * Keeps one shell preference on the account, together with the others the
  * reader changes in the same moment. Returns at once; a refusal is reported
- * through `report`, and this device keeps the change regardless.
+ * through the watcher, and this device keeps the change regardless.
  */
 export function queueAccountShellPref<Name extends ShellPrefName>(
+  accountId: string,
   getAccessToken: TokenSource,
   name: Name,
   value: ShellPrefs[Name],
   watcher: ShellSaveWatcher,
   fetch?: typeof globalThis.fetch,
 ): void {
+  // Another account signed in while a change waited: that change was theirs, not this one's.
+  if (sender && sender.accountId !== accountId) dropQueuedShellPrefs();
   queued[SHELL_PREF_FIELDS[name]] = value;
   queuedNames.add(name);
-  sender = { getAccessToken, watcher, fetch };
+  sender = { accountId, getAccessToken, watcher, fetch };
   waiting = 1;
   clearTimeout(timer);
   timer = setTimeout(() => void flushAccountShellPrefs(), SHELL_SAVE_DELAY_MS);
 }
 
-/** Sends the waiting changes now (the delay elapsed, or the page is going away). */
-export function flushAccountShellPrefs(): Promise<string | null> {
+/** Forgets what is waiting (another account signed in): the device keeps its own values. */
+export function dropQueuedShellPrefs(): void {
+  clearTimeout(timer);
+  timer = undefined;
+  queued = {};
+  queuedNames = new Set();
+  sender = null;
+  waiting = 0;
+  acknowledged = {};
+}
+
+/**
+ * Sends the waiting changes now (the delay elapsed, or the page is going
+ * away). `leaving` lets the request outlive the page.
+ */
+export function flushAccountShellPrefs(leaving = false): Promise<string | null> {
   clearTimeout(timer);
   timer = undefined;
   const shell = queued as ShellChoices;
@@ -96,13 +141,23 @@ export function flushAccountShellPrefs(): Promise<string | null> {
   queuedNames = new Set();
   waiting = 0;
   if (names.length === 0 || !source) return Promise.resolve(null);
+  // A fold and an unfold in the same moment leave the account where it already is.
+  if (names.every((name) => acknowledged[SHELL_PREF_FIELDS[name]] === shell[SHELL_PREF_FIELDS[name]])) {
+    return Promise.resolve(null);
+  }
   return ordered(async () => {
-    const result: ApiResult<unknown> = await saveSettings(
-      source.fetch ? { getAccessToken: source.getAccessToken, fetch: source.fetch } : { getAccessToken: source.getAccessToken },
+    const result: ApiResult<SocialSettingsResponse> = await saveSettings(
+      {
+        getAccessToken: source.getAccessToken,
+        ...(source.fetch ? { fetch: source.fetch } : {}),
+        ...(leaving ? {} : { signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) }),
+      },
       { shell },
+      leaving,
     );
     if (result.status === "ok") {
-      source.watcher.saved();
+      acknowledged = result.body.shell;
+      source.watcher.saved(result.body);
       return null;
     }
     const message = prefSaveFailureMessage(shellPrefsLabel(names), result);
@@ -132,9 +187,10 @@ export function saveAccountTradePresets(
   fetch?: typeof globalThis.fetch,
 ): Promise<string | null> {
   return ordered(async () => {
-    const result: ApiResult<unknown> = await saveSettings(fetch ? { getAccessToken, fetch } : { getAccessToken }, {
-      trade_presets: { buy: [...presets.buy], sell: [...presets.sell] },
-    });
+    const result: ApiResult<unknown> = await saveSettings(
+      { getAccessToken, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...(fetch ? { fetch } : {}) },
+      { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } },
+    );
     return result.status === "ok" ? null : prefSaveFailureMessage("Your amount presets", result);
   });
 }

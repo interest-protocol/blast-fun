@@ -97,16 +97,18 @@ export function useShellPrefs(): ShellPrefs {
 /**
  * Puts the account's preferences on this device: the pre-paint cache, the page
  * root's attributes (which the CSS reads) and every reader. Nothing is saved
- * back — these values came from the account.
+ * back — these values came from the account. `applied` is the subset the page
+ * acts on now: a phone remembers the wide window's columns without folding
+ * anything, and reads them from the cache when it next opens wide.
  */
-export function adoptShellPrefs(prefs: Partial<ShellPrefs>): void {
+export function adoptShellPrefs(prefs: Partial<ShellPrefs>, applied: Partial<ShellPrefs> = prefs): void {
   const names = Object.keys(prefs) as ShellPrefName[];
   if (names.length === 0) return;
   for (const name of names) {
     const value = prefs[name];
     if (value !== undefined) writeShellPref(storage(), name, value as ShellPrefs[typeof name]);
   }
-  const next = { ...snapshot(), ...prefs };
+  const next = { ...snapshot(), ...applied };
   const root = blastUiRoot();
   for (const [attribute, value] of Object.entries(shellPrefAttributes(next))) {
     if (value === null) root?.removeAttribute(attribute);

@@ -8,9 +8,20 @@ import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import { SHELL_LAYOUT_PREFS, SHELL_PREF_FIELDS, type ShellPrefName, type ShellPrefs } from "#web/components/blast-ui/prefs.ts";
 import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { adoptShellPrefs, keepShellPrefsOnAccount, shellPrefChangeMark } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { adoptTradePresets, tradePresetsChangeMark } from "#web/components/social/trade/trade-preset-amounts.ts";
-import { accountPrefSavesPending, flushAccountShellPrefs, queueAccountShellPref } from "./account-prefs";
-import { invalidateAfter } from "#web/lib/query/invalidate.ts";
+import {
+  adoptTradePresets,
+  readTradePresets,
+  TRADE_PRESETS_KEY,
+  tradePresetsChangeMark,
+} from "#web/components/social/trade/trade-preset-amounts.ts";
+import {
+  accountPrefSaveMark,
+  dropQueuedShellPrefs,
+  flushAccountShellPrefs,
+  queueAccountShellPref,
+  saveAccountTradePresets,
+} from "./account-prefs";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
@@ -35,11 +46,22 @@ function markSynced(accountId: string): void {
 }
 
 /** Where this device stood when a read began: a newer choice here wins over the answer. */
-export type SettingsMarks = Readonly<{ sound: number; shell: number; presets: number }>;
+export type SettingsMarks = Readonly<{
+  sound: number;
+  shell: number;
+  presets: number;
+  /** This device's saves then: a read that spans one of them may predate it. */
+  saves: Readonly<{ settled: number; pending: boolean }>;
+}>;
 
 /** What this device stands on now, for a read about to begin. */
 export function settingsMarks(): SettingsMarks {
-  return { sound: soundChangeMark(), shell: shellPrefChangeMark(), presets: tradePresetsChangeMark() };
+  return {
+    sound: soundChangeMark(),
+    shell: shellPrefChangeMark(),
+    presets: tradePresetsChangeMark(),
+    saves: accountPrefSaveMark(),
+  };
 }
 
 /**
@@ -73,16 +95,33 @@ export function adoptAccountSettings(
   marks: SettingsMarks,
   getAccessToken: TokenSource,
   phone = isPhone(),
-): void {
+): boolean {
   setDevicePref("explorer", settings.explorer);
   const unsaved = adoptAccountSound(settings.sound, marks.sound);
   if (unsaved !== null) void keepDeviceSound(getAccessToken, unsaved);
-  const stale = accountPrefSavesPending();
+  // A save of this device's that began before this answer, or is still on its
+  // way, may not be in it: the reader's own choice stands and this answer is
+  // left alone, so the read is not counted as done either.
+  const now = accountPrefSaveMark();
+  if (marks.saves.pending || now.pending || now.settled !== marks.saves.settled) return false;
   // A reader who changed something while the read was in flight keeps their newer choice.
-  if (!stale && shellPrefChangeMark() === marks.shell) adoptShellPrefs(deviceShellPrefs(settings.shell, phone));
-  if (!stale && settings.trade_presets && tradePresetsChangeMark() === marks.presets) {
-    adoptTradePresets(settings.trade_presets);
+  if (shellPrefChangeMark() === marks.shell) {
+    const chosen = deviceShellPrefs(settings.shell);
+    adoptShellPrefs(chosen, phone ? withoutLayout(chosen) : chosen);
   }
+  if (tradePresetsChangeMark() === marks.presets) {
+    const own = settings.trade_presets ? null : ownTradePresets();
+    if (settings.trade_presets) adoptTradePresets(settings.trade_presets);
+    // An account with no amounts takes this device's, if its reader ever set them (as sound does).
+    else if (own) void saveAccountTradePresets(getAccessToken, own);
+  }
+  return true;
+}
+
+/** The amounts this device's reader set themself, or null when they never did. */
+function ownTradePresets() {
+  const stored = typeof window === "undefined" ? null : readBrowserStorage("local", TRADE_PRESETS_KEY);
+  return stored === null ? null : readTradePresets(stored);
 }
 
 /** True on a phone-sized window, where the shell has no rail, side column or pinned recap. */
@@ -90,16 +129,25 @@ function isPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.(SHELL_PHONE_QUERY).matches === true;
 }
 
-/**
- * The account's chosen preferences as this device applies them: a phone takes
- * the look alone and leaves the wide window's columns stored but unused, so a
- * desktop's folded rail changes nothing on the phone.
- */
-export function deviceShellPrefs(shell: SocialSettingsResponse["shell"], phone: boolean): Partial<ShellPrefs> {
+/** The preferences the account has chosen, in this device's own names. */
+export function deviceShellPrefs(shell: SocialSettingsResponse["shell"]): Partial<ShellPrefs> {
   const names = (Object.keys(SHELL_PREF_FIELDS) as ShellPrefName[]).filter(
-    (name) => shell[SHELL_PREF_FIELDS[name]] !== undefined && (!phone || !SHELL_LAYOUT_PREFS.includes(name)),
+    (name) => shell[SHELL_PREF_FIELDS[name]] !== undefined,
   );
   return Object.fromEntries(names.map((name) => [name, shell[SHELL_PREF_FIELDS[name]]]));
+}
+
+/**
+ * The same preferences without the ones a phone has nowhere to put: a phone
+ * remembers the wide window's rail, side column and pinned recap — so the same
+ * device opens that way when it next opens wide — and folds nothing now.
+ */
+export function withoutLayout(prefs: Partial<ShellPrefs>): Partial<ShellPrefs> {
+  return Object.fromEntries(
+    (Object.keys(prefs) as ShellPrefName[])
+      .filter((name) => !SHELL_LAYOUT_PREFS.includes(name))
+      .map((name) => [name, prefs[name]]),
+  );
 }
 
 /**
@@ -122,8 +170,8 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
     void client.fetchQuery(settingsQuery(source, accountId)).then(
       (settings) => {
         if (controller.signal.aborted) return;
-        adoptAccountSettings(settings, marks, source);
-        markSynced(accountId);
+        // A read this device's own save overtook is not this account's state yet: read again later.
+        if (adoptAccountSettings(settings, marks, source)) markSynced(accountId);
       },
       () => undefined,
     );
@@ -135,17 +183,28 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
     if (!accountId || !source) return;
     const watcher = {
       report: (message: string) => console.warn(message),
-      // Saved: the shared settings read holds an older look, so the next one reads this back.
-      saved: () => void invalidateAfter(client, { kind: "settings" }),
+      // The answer is the account's settings now, so the shared read takes it instead of re-reading.
+      saved: (settings: SocialSettingsResponse) =>
+        void client.setQueriesData({ queryKey: queryKeys.me.settings(accountId) }, settings),
     };
-    const stop = keepShellPrefsOnAccount((name, value) => queueAccountShellPref(source, name, value, watcher));
-    // A reader who folds a column and closes the tab still has it saved.
-    const leaving = () => void flushAccountShellPrefs();
+    const stop = keepShellPrefsOnAccount((name, value) =>
+      queueAccountShellPref(accountId, source, name, value, watcher),
+    );
+    // A reader who folds a column and leaves still has it saved: the request outlives the page.
+    const leaving = () => void flushAccountShellPrefs(true);
+    const hiding = () => {
+      if (document.visibilityState === "hidden") leaving();
+    };
     window.addEventListener("pagehide", leaving);
+    // A phone often ends a page without `pagehide`.
+    document.addEventListener("visibilitychange", hiding);
     return () => {
       stop();
       window.removeEventListener("pagehide", leaving);
+      document.removeEventListener("visibilitychange", hiding);
       void flushAccountShellPrefs();
     };
   }, [accountId, client]);
+  // A different account signs in: what this one's reader changed a moment ago is not theirs.
+  useEffect(() => () => dropQueuedShellPrefs(), [accountId]);
 }

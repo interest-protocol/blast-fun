@@ -4,7 +4,7 @@ import test from "node:test";
 import { qty } from "@blast/core/lib/format.ts";
 
 import {
-  DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_SHELL_PREFERENCES, DEFAULT_TRADE_PRESETS,
+  DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_PREFERENCE_KEYS,
   type SocialSettingsResponse,
 } from "@blast/core/modules/social/contracts/settings.ts";
@@ -25,7 +25,7 @@ import {
 const SETTINGS: SocialSettingsResponse = {
   privacy: "public",
   sharing_since_ms: 1,
-  commit_too_coin_type: null, blast_mode_confirm_actions: false, shell: DEFAULT_SHELL_PREFERENCES, trade_presets: DEFAULT_TRADE_PRESETS,
+  commit_too_coin_type: null, blast_mode_confirm_actions: false, shell: {}, trade_presets: null,
   public_portfolio: false,
   explorer: "suiscan",
   sound: true,
@@ -100,9 +100,9 @@ test("0175: shell changes and amount presets merge and apply over the account's 
     trade_presets: presets,
   });
   const shown = applyPatch(SETTINGS, merged);
-  assert.deepEqual(shown.shell, { ...DEFAULT_SHELL_PREFERENCES, theme: "dark", recap_pinned: true });
+  assert.deepEqual(shown.shell, { theme: "dark", rail_mini: false, recap_pinned: true });
   assert.deepEqual(shown.trade_presets, presets);
-  assert.deepEqual(applyPatch(SETTINGS, {}).shell, DEFAULT_SHELL_PREFERENCES);
+  assert.deepEqual(applyPatch(SETTINGS, {}).shell, {});
   assert.equal(isEmptyPatch({ shell: {} }), true);
   assert.equal(isEmptyPatch({ shell: { theme: "light" } }), false);
   assert.equal(isEmptyPatch({ trade_presets: presets }), false);

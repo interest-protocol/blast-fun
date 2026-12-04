@@ -110,11 +110,17 @@ export function useCurvePayment(
   };
 }
 
-/** Dollars per unit of the coin a buy pays with, or null while no fresh rate is known. */
+/**
+ * Dollars per unit of the coin a buy pays with, or null while no fresh rate is
+ * known. Only the curve's own quote coin has one: its rate is read live and
+ * keeps ticking. A picked routed coin carries the price of the wallet read
+ * that listed it, which no one refreshes while the sheet is open, so it is not
+ * used — the percent buttons stand in rather than fill an amount from a price
+ * that has moved.
+ */
 export function payCoinPrice(selected: WalletCoinView | null, accepted: WalletCoinView | null, quoteUsd: string | null) {
-  if (!selected) return null;
-  const own = accepted !== null && selected.coinType === accepted.coinType;
-  const price = own ? Number(quoteUsd ?? Number.NaN) : selected.price ?? Number.NaN;
+  if (!selected || !accepted || selected.coinType !== accepted.coinType) return null;
+  const price = Number(quoteUsd ?? Number.NaN);
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 

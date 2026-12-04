@@ -48,11 +48,24 @@ export function readTradePresets(raw: string | null): TradePresets {
 
 function parseTradePresets(raw: string | null): TradePresets {
   try {
-    const result = tradePresetsSchema.safeParse(JSON.parse(raw ?? "null"));
+    const result = tradePresetsSchema.safeParse(canonical(JSON.parse(raw ?? "null")));
     return result.success ? result.data : DEFAULT_TRADE_PRESETS;
   } catch {
     return DEFAULT_TRADE_PRESETS;
   }
+}
+
+/**
+ * `050` is `50` written oddly. The rules take the plain form alone, and a
+ * browser may hold an older one, so a stored amount is read as what it means
+ * instead of throwing the whole row away.
+ */
+function canonical(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const row = (side: unknown) =>
+    Array.isArray(side) ? side.map((one) => (typeof one === "string" ? one.replace(/^0+(?=\d)/, "") : one)) : side;
+  const { buy, sell, ...rest } = value as Record<string, unknown>;
+  return { ...rest, buy: row(buy), sell: row(sell) };
 }
 
 function snapshot() {
@@ -73,19 +86,23 @@ function subscribe(notify: () => void) {
 
 /** This device's amounts (the defaults on the server and while hydrating). */
 export function useTradePresets(): TradePresets {
-  return readTradePresets(useSyncExternalStore(subscribe, snapshot, () => null));
+  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
+  return raw === null && memory !== null ? memory : readTradePresets(raw);
 }
 
 /**
- * Keeps the amounts on this device and tells every reader. False when the
- * amounts break the rules or the browser refused to store them; the account
- * save is separate (`saveAccountTradePresets`), so a reader signed in on a
- * private window still sees their account's amounts follow them.
+ * Keeps the amounts on this device and tells every reader. False only when the
+ * amounts break the rules: storage that refuses keeps them for this page
+ * instead, and the account save is separate (`saveAccountTradePresets`), so a
+ * reader in a private window still has their amounts follow them.
  */
 export function writeDeviceTradePresets(presets: TradePresets): boolean {
   changes += 1;
   return storeTradePresets(presets);
 }
+
+/** The amounts in use on this page when the browser refused to store them (private mode, quota). */
+let memory: TradePresets | null = null;
 
 /**
  * Puts the account's amounts on this device. Nothing is saved back and the
@@ -97,13 +114,21 @@ export function adoptTradePresets(presets: TradePresets): boolean {
 
 function storeTradePresets(presets: TradePresets): boolean {
   if (!validateTradePresets(presets)) return false;
+  let stored = false;
   try {
-    if (!writeBrowserStorage("local", TRADE_PRESETS_KEY, JSON.stringify(presets))) return false;
-    window.dispatchEvent(new window.Event(CHANGED));
-    return true;
+    stored = writeBrowserStorage("local", TRADE_PRESETS_KEY, JSON.stringify(presets));
   } catch {
-    return false;
+    stored = false;
   }
+  // Storage that refuses keeps the amounts for this page, so the buttons still change and the
+  // account save still goes: a reader in a private window keeps their own amounts.
+  memory = stored ? null : presets;
+  try {
+    window.dispatchEvent(new window.Event(CHANGED));
+  } catch {
+    // No window to tell (a server render): the next read sees the value.
+  }
+  return true;
 }
 
 /** The words on a preset button: `$50` to buy with, `25%` to sell, `Max` for everything. */

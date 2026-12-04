@@ -4,11 +4,14 @@ import test from "node:test";
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
 
 import {
+  accountPrefSaveMark,
   accountPrefSavesPending,
+  dropQueuedShellPrefs,
   flushAccountShellPrefs,
   prefSaveFailureMessage,
   queueAccountShellPref,
   saveAccountTradePresets,
+  SHELL_SAVE_DELAY_MS,
 } from "./account-prefs.ts";
 
 /**
@@ -44,27 +47,27 @@ function net(status = 200, body: unknown = ANSWER) {
 }
 
 const token = async () => "tok";
+const ACCOUNT = "acc_1";
 const quiet = { report: () => undefined, saved: () => undefined };
 
 test("0175: a burst of changes is one PUT carrying the latest value of each", async () => {
-  const { sent } = net();
-  const saved: number[] = [];
-  const watcher = { report: () => undefined, saved: () => saved.push(1) };
-  queueAccountShellPref(token, "theme", "light", watcher, sent.length === 0 ? undefined : undefined);
-  queueAccountShellPref(token, "railMini", true, watcher);
-  queueAccountShellPref(token, "theme", "dark", watcher, undefined);
-  assert.equal(accountPrefSavesPending(), true, "a change is waiting: no answer may be adopted");
-  assert.deepEqual(sent, [], "nothing is sent while the reader is still changing things");
-  // The flush uses the latest call's fetch; give it one.
+  dropQueuedShellPrefs();
+  const saved: unknown[] = [];
+  const watcher = { report: () => undefined, saved: (settings: unknown) => saved.push(settings) };
   const sender = net();
-  queueAccountShellPref(token, "amountsHidden", true, watcher, sender.fetch);
+  queueAccountShellPref(ACCOUNT, token, "theme", "light", watcher, sender.fetch);
+  queueAccountShellPref(ACCOUNT, token, "railMini", true, watcher, sender.fetch);
+  queueAccountShellPref(ACCOUNT, token, "theme", "dark", watcher, sender.fetch);
+  assert.equal(accountPrefSavesPending(), true, "a change is waiting: no answer may be adopted");
+  assert.equal(sender.sent.length, 0, "nothing is sent while the reader is still changing things");
+  queueAccountShellPref(ACCOUNT, token, "amountsHidden", true, watcher, sender.fetch);
   assert.equal(await flushAccountShellPrefs(), null);
   assert.equal(sender.sent.length, 1, "one request for the whole burst");
   assert.deepEqual(sender.sent[0]!.body, { shell: { theme: "dark", rail_mini: true, amounts_hidden: true } });
   assert.equal(sender.sent[0]!.method, "PUT");
   assert.deepEqual(sender.sent[0]!.headers, { authorization: "Bearer tok", "content-type": "application/json" });
   assert.equal(accountPrefSavesPending(), false, "settled: a later read may be adopted");
-  assert.deepEqual(saved, [1], "the reader's settings cache is told once");
+  assert.equal(saved.length, 1, "the reader's settings cache takes the answer once");
   assert.equal(await flushAccountShellPrefs(), null, "nothing waiting, nothing sent");
   assert.equal(sender.sent.length, 1);
 });
@@ -72,7 +75,7 @@ test("0175: a burst of changes is one PUT carrying the latest value of each", as
 test("0175: a refused save says so and names what changed; this device keeps it", async () => {
   const refused = net(429, { error: { code: "rate_limited", message: "x" } });
   const shown: string[] = [];
-  queueAccountShellPref(token, "theme", "dark", { report: (message) => shown.push(message), saved: () => shown.push("saved") }, refused.fetch);
+  queueAccountShellPref(ACCOUNT, token, "theme", "dark", { report: (message: string) => shown.push(message), saved: () => shown.push("saved") }, refused.fetch);
   const message = await flushAccountShellPrefs();
   assert.equal(message, "The theme changed on this device. Your account couldn’t save it, so your other devices keep theirs. Code: rate_limited.");
   assert.deepEqual(shown, [message]);
@@ -80,8 +83,8 @@ test("0175: a refused save says so and names what changed; this device keeps it"
 
   // Two preferences at once are named together.
   const second = net(500, { error: { code: "service_unavailable", message: "x" } });
-  queueAccountShellPref(token, "railMini", true, quiet, second.fetch);
-  queueAccountShellPref(token, "asideCollapsed", true, quiet, second.fetch);
+  queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, second.fetch);
+  queueAccountShellPref(ACCOUNT, token, "asideCollapsed", true, quiet, second.fetch);
   assert.match(String(await flushAccountShellPrefs()), /^Your display settings changed on this device\./);
   assert.match(prefSaveFailureMessage("The theme"), /^The theme changed on this device\. Your account couldn’t save it, so your other devices keep theirs\./);
 });
@@ -93,4 +96,55 @@ test("0175: amount presets go as both rows, and a refusal is reported to the edi
   assert.deepEqual(kept.sent[0]!.body, { trade_presets: { buy: [...presets.buy], sell: [...presets.sell] } });
   const refused = net(429, { error: { code: "rate_limited", message: "x" } });
   assert.match(String(await saveAccountTradePresets(token, presets, refused.fetch)), /^Your amount presets changed on this device\./);
+});
+
+test("0175: the burst goes on its own after the delay, with no flush of ours", async (t) => {
+  dropQueuedShellPrefs();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sender = net();
+  queueAccountShellPref(ACCOUNT, token, "theme", "dark", quiet, sender.fetch);
+  t.mock.timers.tick(SHELL_SAVE_DELAY_MS - 1);
+  assert.equal(sender.sent.length, 0, "still waiting for the changes after it");
+  t.mock.timers.tick(1);
+  t.mock.timers.reset();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sender.sent.length, 1);
+  assert.deepEqual(sender.sent[0]!.body, { shell: { theme: "dark" } });
+});
+
+test("0175: a burst that ends where the account already stands sends nothing", async () => {
+  dropQueuedShellPrefs();
+  const sender = net(200, { ...ANSWER, shell: { rail_mini: true } });
+  queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(), null);
+  assert.equal(sender.sent.length, 1);
+  // Folded and unfolded again, back to what the account answered with.
+  queueAccountShellPref(ACCOUNT, token, "railMini", false, quiet, sender.fetch);
+  queueAccountShellPref(ACCOUNT, token, "railMini", true, quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(), null);
+  assert.equal(sender.sent.length, 1, "nothing changed for the account");
+  assert.equal(accountPrefSavesPending(), false);
+});
+
+test("0175: a change waiting when another account signs in is theirs, not the new one's", async () => {
+  dropQueuedShellPrefs();
+  const sender = net();
+  queueAccountShellPref(ACCOUNT, token, "theme", "dark", quiet, sender.fetch);
+  queueAccountShellPref("acc_2", token, "railMini", true, quiet, sender.fetch);
+  assert.equal(await flushAccountShellPrefs(), null);
+  assert.deepEqual(sender.sent[0]!.body, { shell: { rail_mini: true } }, "the first account's change is dropped");
+  dropQueuedShellPrefs();
+});
+
+test("0175: the save mark moves with every settled save, so a read that spans one is not adopted", async () => {
+  dropQueuedShellPrefs();
+  const before = accountPrefSaveMark();
+  assert.equal(before.pending, false);
+  const sender = net();
+  queueAccountShellPref(ACCOUNT, token, "amountsHidden", true, quiet, sender.fetch);
+  assert.equal(accountPrefSaveMark().pending, true);
+  await flushAccountShellPrefs();
+  const after = accountPrefSaveMark();
+  assert.equal(after.pending, false);
+  assert.equal(after.settled, before.settled + 1);
 });

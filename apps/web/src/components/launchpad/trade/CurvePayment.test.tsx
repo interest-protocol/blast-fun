@@ -19,22 +19,25 @@ test("a routed payment above the balance is still priced from the refused quote"
 
 /**
  * 0175: the buy field's dollar presets need dollars per unit of the coin the
- * reader pays with. The curve's own quote coin carries no wallet price, so the
- * page's live quote rate prices it; a routed coin brings its own.
+ * reader pays with, and that figure has to be current. Only the curve's own
+ * quote coin has a live rate; a picked routed coin's listed price is frozen at
+ * the wallet read that listed it, so it buys nothing and the percent buttons
+ * stand in.
  */
 const coin = (coinType: string, price: number | null): WalletCoinView => ({
   key: coinType, coinType, symbol: "C", name: "C", decimals: 9, atoms: 0n, amount: 0,
   price, value: null, iconUrl: null, round: true, presale: null,
 });
 
-test("0175: the curve's own quote coin is priced by the page's rate, a routed coin by its own", () => {
+test("0175: the curve's own quote coin is priced by the page's live rate; a picked coin is not priced at all", () => {
   const accepted = coin("0x2::sui::SUI", null);
   const routed = coin("0xabc::usdc::USDC", 1);
   assert.equal(payCoinPrice(accepted, accepted, "3.5"), 3.5, "the default pay coin, from the live rate");
-  assert.equal(payCoinPrice(routed, accepted, "3.5"), 1, "a picked coin keeps its wallet price");
+  assert.equal(payCoinPrice(routed, accepted, "3.5"), null, "a picked coin's listed price is not refreshed: no dollars");
   assert.equal(payCoinPrice(accepted, accepted, null), null, "no rate read yet: the percent buttons stand in");
   assert.equal(payCoinPrice(accepted, accepted, "0"), null, "a zero rate buys nothing");
   assert.equal(payCoinPrice(accepted, accepted, "nope"), null);
   assert.equal(payCoinPrice(coin("0xdef::toad::TOAD", null), accepted, "3.5"), null, "a routed coin with no price");
+  assert.equal(payCoinPrice(accepted, null, "3.5"), null, "no curve read yet");
   assert.equal(payCoinPrice(null, accepted, "3.5"), null);
 });
