@@ -138,12 +138,14 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
 
   const webPool = createRuntimePool(urlAs(database.url, "blast_web"), POOL, "social-bridge-withdraw-web");
   let clock: number | null = null;
+  // One instant for both limiters: they count in the same table.
+  const limiterClock = frozenClock();
   try {
     const kit = createSocialRouteKit({
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString() }),
-      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: limiterClock, pool: webPool, subjectPepper: PEPPER }),
       accounts: new PostgresSocialAccounts(() => webPool),
       walletSessions: { live: async (token) => (token === SESSION_TOKEN ? { address: SESSION_WALLET } : null) },
       primary: () => webPool,
@@ -158,7 +160,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       ...options.chain,
     });
     const sponsorBudgetCalls: string[] = [];
-    const sponsorLimiter = new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER });
+    const sponsorLimiter = new PostgresRateLimitEnforcer({ clock: limiterClock, pool: webPool, subjectPepper: PEPPER });
     const real = createSponsorService({
       deployment: createPresaleDeploymentGate({ environment: identity({ cctp: SUI_CCTP_V2_IDENTITY }), node: async () => fixtureChainNode(SUI_MAINNET_CHAIN_IDENTIFIER) }),
       wallets: { async require(did) { return did === DID ? EMBEDDED : `0x${"0".repeat(64)}`; } },

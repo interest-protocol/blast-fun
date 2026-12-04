@@ -4,6 +4,7 @@ import test from "node:test";
 import { createRedisConnection } from "../redis.ts";
 import { DEFAULT_RATE_POLICIES, type RateBucket } from "./rate-limits.ts";
 import { GatewayReplayError, RedisRateLimitEnforcer } from "./redis-rate-limits.ts";
+import { awaitRedisWindowRoom } from "../../../test/fixtures/lib/web-security/redis-window-room.ts";
 
 const url = process.env.BLAST_TEST_REDIS_URL;
 const nonce = () => randomBytes(24).toString("base64url");
@@ -15,6 +16,8 @@ test("gateway nonce and first admission are atomic across connections, including
   const connections = [createRedisConnection(url, "quota"), createRedisConnection(url, "quota")];
   t.after(() => connections.forEach((connection) => connection.close()));
   const namespace = `gateway-test:${randomUUID()}`;
+  // Every count below must land in one minute window.
+  await awaitRedisWindowRoom(connections[0]!, 60, 15);
   const instances = connections.map((redis) => new RedisRateLimitEnforcer({ redis, namespace, subjectPepper: pepper }));
   const shared = nonce();
   const results = await Promise.allSettled(Array.from({ length: 40 }, (_, index) => instances[index % 2]!.consumeAll(["social_read_prices"], { ip: "198.51.100.7" }, shared)));

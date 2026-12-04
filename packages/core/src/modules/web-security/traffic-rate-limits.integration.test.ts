@@ -5,6 +5,7 @@ import test from "node:test";
 import { createRedisConnection } from "../../lib/redis.ts";
 import { DEFAULT_RATE_POLICIES } from "../../lib/web-security/rate-limits.ts";
 import { RedisRateLimitEnforcer } from "../../lib/web-security/redis-rate-limits.ts";
+import { awaitRedisWindowRoom } from "../../../test/fixtures/lib/web-security/redis-window-room.ts";
 
 test("first-party read windows are shared atomically across Redis connections and exclude money budgets", {
   skip: process.env.BLAST_TEST_REDIS_URL ? false : "BLAST_TEST_REDIS_URL is not set",
@@ -14,6 +15,8 @@ test("first-party read windows are shared atomically across Redis connections an
   const connections = [createRedisConnection(url, "quota"), createRedisConnection(url, "quota")];
   t.after(() => connections.forEach((connection) => connection.close()));
   const namespace = `test:${randomUUID()}`;
+  // Every count below must land in one minute window.
+  await awaitRedisWindowRoom(connections[0]!, 60, 15);
   const policies = { ...DEFAULT_RATE_POLICIES, social_read: {
     ...DEFAULT_RATE_POLICIES.social_read, windows: [{ limit: 3, windowSeconds: 60 }],
   } };

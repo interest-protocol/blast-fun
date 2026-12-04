@@ -6,6 +6,7 @@ import test from "node:test";
 import { createRedisConnection, verifyQuotaStorage } from "../redis.ts";
 import { DEFAULT_RATE_POLICIES } from "./rate-limits.ts";
 import { RedisRateLimitEnforcer } from "./redis-rate-limits.ts";
+import { awaitRedisWindowRoom } from "../../../test/fixtures/lib/web-security/redis-window-room.ts";
 
 const url = process.env.BLAST_TEST_REDIS_URL;
 const pepper = "synthetic-redis-test-pepper-01234567890123456789";
@@ -34,6 +35,8 @@ test("DefiLlama reads share and enforce their Redis allowance across instances",
   };
   const left = new RedisRateLimitEnforcer({ ...options, redis: first });
   const right = new RedisRateLimitEnforcer({ ...options, redis: second });
+  // Every count below must land in one minute window.
+  await awaitRedisWindowRoom(first, 60, 15);
   const subject = { ip: "198.18.0.1" };
   assert.equal((await left.consume("defillama_read", subject)).allowed, true);
   assert.equal((await right.consume("defillama_read", subject)).allowed, true);
