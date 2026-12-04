@@ -1,4 +1,26 @@
 {
+  "identityLiterals": {
+    "apps/web/analytics/src/overview.ts": 2,
+    "apps/web/loadtest/social-coins-scale.ts": 1,
+    "apps/web/loadtest/social-prices-scale.ts": 1,
+    "apps/web/loadtest/social-transactions-scale.ts": 1,
+    "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
+    "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
+    "apps/workers/src/modules/blast-keeper/kares.ts": 3,
+    "packages/core/src/lib/sui/coin-types.ts": 2,
+    "packages/core/src/modules/defillama/frontend-fees.ts": 2,
+    "packages/core/src/modules/social/contracts/create.ts": 20,
+    "packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json": 7,
+    "packages/core/src/modules/social/contracts/schemas/create-draft.schema.json": 7,
+    "packages/core/src/modules/social/portfolio/core-coins.ts": 46,
+    "packages/core/src/modules/sponsor/aftermath-dao.ts": 1,
+    "packages/core/src/modules/sponsor/framework-calls.ts": 4,
+    "packages/server/scripts/bench-home-discover.ts": 1,
+    "packages/server/src/modules/launchpad-market/legacy-fdv.ts": 2,
+    "packages/server/src/modules/social/create/bluefin-chain.ts": 1,
+    "packages/server/src/modules/social/create/cetus-chain.ts": 1,
+    "scripts/loadtest/social-claims-scale.ts": 1
+  },
   "identityDeclarations": [
     "apps/web/analytics/src/overview.ts publicCoins",
     "apps/web/loadtest/social-coins-scale.ts USDC",

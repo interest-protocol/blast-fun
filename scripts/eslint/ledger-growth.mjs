@@ -73,14 +73,19 @@ const prose = (entry) => {
  * a hundred and seventy of them — failed a required check with no way through but deleting
  * an entry the move did not fix.
  *
- * A SENTENCE whose wording changed while its file did not is a reword, not a new
- * allowance, so it is matched against a sentence that left the same file in the same list.
- * This is what makes editing a ledgered sentence possible: the privacy page's paragraphs
- * ARE the entry text, so every wording change read as growth. It cannot hide a new
- * violation, because an unmatched entry is only forgiven against one that disappeared —
- * the file's count never rises — and it reaches prose only, never a pinned name.
+ * `reword` is per-ledger and OFF by default. Where it is on, a SENTENCE whose wording
+ * changed while its file did not is matched against a sentence that left the same file in
+ * the same list, which is what makes editing a ledgered sentence possible: the privacy
+ * page's paragraphs ARE the entry text, so every wording change read as growth.
+ *
+ * It must be opt-in rather than inferred from shape. Inferring it from "two or more words
+ * after the path" reached the identity ledger, where `core-coins.ts identity list
+ * CORE_COINS` is also two words after a path — so one removed entry silently bought one
+ * new special case in the same file, which is the one thing that ledger exists to stop. A
+ * review caught that; a comment claiming the leniency never reached a pinned name did not
+ * make it so. Only the ledger whose entries ARE prose turns it on.
  */
-export function ledgerGrowth(before, after, rename = (entry) => entry) {
+export function ledgerGrowth(before, after, rename = (entry) => entry, { reword = false } = {}) {
   // The list NAME is renamed too: a `{ file: count }` ledger keeps the path as its key, so
   // mapping only the entry text left those ledgers reading a move as a whole new list.
   const was = Object.fromEntries(
@@ -95,12 +100,12 @@ export function ledgerGrowth(before, after, rename = (entry) => entry) {
     const vacated = new Map();
     for (const entry of had.filter((entry) => !kept.has(entry))) {
       const file = fileOf(entry);
-      if (file && prose(entry)) vacated.set(file, (vacated.get(file) ?? 0) + 1);
+      if (reword && file && prose(entry)) vacated.set(file, (vacated.get(file) ?? 0) + 1);
     }
     const gained = now.filter(([entry]) => {
       if (have.has(entry)) return false;
       const file = fileOf(entry);
-      const free = file && prose(entry) ? vacated.get(file) ?? 0 : 0;
+      const free = reword && file && prose(entry) ? vacated.get(file) ?? 0 : 0;
       if (free === 0) return true;
       vacated.set(file, free - 1);
       return false;

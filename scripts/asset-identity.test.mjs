@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
 const allowed = {
   names: ledger.quoteAndProtocol,
@@ -62,6 +62,39 @@ test('it resolves constants, which is how this codebase writes an identity branc
   assert.ok(!importable.has('sdk'), 'an unexported local must not be importable');
   // `kares` itself IS exported, which is why the keeper's own branches stay in the ledger.
   assert.ok(importable.has('kares'));
+});
+
+test('every file that writes a coin type as a literal is accounted for', () => {
+  // THE primary gate, and the one the other two lean on. A census of `const NAME = …`
+  // reads like a complete one and is not: a review walked fourteen ordinary shapes past it
+  // — a function return, a default parameter, a class field, an enum, destructuring, a
+  // late assignment, an `export default`, an inline lookup, a `.json` file, and a
+  // fixture-named file production imports. The tree disproved the claim without a probe:
+  // `social/create/chain.ts:119` holds an id in a `return [ … ]` and no name binds it.
+  //
+  // The unit here is the LITERAL. An id cannot be hard-coded without being written, and no
+  // wrapper, return or property can write one without this seeing it.
+  const counts = identityLiterals();
+  const pinned = ledger.identityLiterals;
+  const grew = Object.entries(counts)
+    .filter(([file, found]) => found > (pinned[file] ?? 0))
+    .map(([file, found]) => `${file}: ${found} coin-type literals, ${pinned[file] ?? 0} allowed`);
+  assert.deepEqual(grew, [],
+    'a file writes more coin-type literals than it is allowed. Read the identity from the\n'
+    + 'asset\u2019s own data instead of writing it down; never hard-code one to special-case a\n'
+    + `coin:\n  ${grew.join('\n  ')}`);
+
+  const fixed = Object.entries(pinned)
+    .filter(([file, allowed]) => (counts[file] ?? 0) < allowed)
+    .map(([file, allowed]) => `${file}: ${allowed} allowed, ${counts[file] ?? 0} left`);
+  assert.deepEqual(fixed, [],
+    `lower these in asset-identity-legacy.json; the ledger only shrinks:\n  ${fixed.join('\n  ')}`);
+
+  const total = Object.values(pinned).reduce((sum, count) => sum + count, 0);
+  assert.ok(total <= CEILING.identityLiterals,
+    `${total} literals ledgered, over the ceiling of ${CEILING.identityLiterals}`);
+  // It cannot pass by scanning nothing.
+  assert.ok(Object.keys(counts).length >= 15, 'the literal scan read almost no files');
 });
 
 test('every name in the tree that holds an asset id is accounted for', () => {
@@ -253,14 +286,20 @@ test('an exemption covers only the declarations it was granted for', () => {
 // a uniqueness refinement, and the coin types beside it are never compared at all. The
 // line is 900 characters long, which is the only reason the two met.
 const CEILING = {
+  identityLiterals: 113,
   identityDeclarations: 64,
   quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 11,
 };
 
 test('every ledger entry still applies, and the lists only shrink', () => {
   for (const [key, cap] of Object.entries(CEILING)) {
-    assert.ok(ledger[key].length <= cap,
-      `${key} has ${ledger[key].length} entries, over its ceiling of ${cap}. An exception is\n`
+    // A list is capped by its length; a `{ file: count }` list by the sum of its counts,
+    // because that is how many violations it allows.
+    const size = Array.isArray(ledger[key])
+      ? ledger[key].length
+      : Object.values(ledger[key]).reduce((sum, count) => sum + count, 0);
+    assert.ok(size <= cap,
+      `${key} allows ${size}, over its ceiling of ${cap}. An exception is\n`
       + 'not a parking space: fix the shared path, or argue the ceiling up in review.');
   }
   for (const key of ['identityDeclarations', 'quoteAndProtocol', 'quoteSymbols',

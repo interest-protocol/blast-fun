@@ -19,13 +19,23 @@
 //
 // A coin type written as a bare `::module::TYPE` tail with no object id in front of it.
 //
-// An id literal that is never bound to a name AND never compared. That is the one real
-// gap, and it is narrow because of the census below: an `0x…` literal has to be bound
-// somewhere to be used twice, and every binding in the tree is pinned by file and name. So
-// what survives is a literal written inline at its only use and not against an operator —
-// `applyBoost("0x…::joey::JOEY")`, or a set of them inside a schema enum
-// (`z.enum(["0x…::a::A", "0x…::b::B"])`). If a special case of that shape ever ships, this
-// is the rule to add, and the two paragraphs below say what it costs.
+// An id that is never written out in one piece. Both of these pass today, measured:
+//
+//     const PKG = "0x" + "bcd73dc8…";      coinType.startsWith(PKG)
+//     const TAIL = "::joey::JOEY";         coinType.endsWith(TAIL)
+//
+// A literal assembled from pieces, or a module-and-type tail with no object id in front of
+// it, defeats the literal census, because the census matches the written id. Closing the
+// first needs constant folding across a concatenation; the second means accepting
+// `::mod::TYPE` alone, which appears in generic code that is not about one asset. Neither
+// shape exists in the tree now. If a special case ever ships as one, these are the rules to
+// add.
+//
+// An earlier version of this header claimed the only gap was "a literal inline at its
+// single use, never compared", on the reasoning that an id must be bound to a name to be
+// used twice and every binding was pinned. That was wrong, and a review proved it with
+// fourteen ordinary shapes plus two lines already in the tree. The literal census above
+// replaced the binding census as the primary gate for exactly that reason.
 //
 // Two rules that would cover that gap were written on a scratch copy, measured against
 // this tree, and left out. Both are OUR limits, not the house rule's, and the reason is
@@ -61,7 +71,41 @@ export function sourceFiles() {
     .filter((file) => !/\.test\.tsx?$|\/test\/|\/tests\/|fixture/.test(file));
 }
 
+/**
+ * Every file that WRITES a coin type as a literal, and how many it writes.
+ *
+ * This is the primary gate, and the unit is the LITERAL, not the binding. A census of
+ * `const|let|var NAME = …` reads like a complete one and is not: a review walked fourteen
+ * ordinary shapes past it — a function return, a default parameter, a class field, an enum,
+ * destructuring, a late assignment, an `export default`, an inline lookup in a return, a
+ * `.json` file, and a `fixture`-named file that production imports. Every one of those
+ * writes the id somewhere. An id cannot be hard-coded without being written, and a
+ * literal's own text is regular, which is the one thing a regex is genuinely good at.
+ *
+ * `fixture` is deliberately NOT excluded here, though `sourceFiles` excludes it: a file
+ * called `coin-fixture.ts` that production code imports is a special case like any other.
+ * Test files are excluded, because a test naming a coin is how you test a coin.
+ */
+export function literalFiles() {
+  return tracked('apps', 'packages', 'scripts')
+    .filter((file) => /\.(?:tsx?|json)$/.test(file))
+    .filter((file) => !/\.test\.tsx?$|\/test\/|\/tests\/|package-lock\.json$/.test(file));
+}
+
+export function identityLiterals() {
+  const counts = {};
+  for (const file of literalFiles()) {
+    const found = readFileSync(join(ROOT, file), 'utf8').match(COIN_TYPE_LITERAL);
+    if (found) counts[file] = found.length;
+  }
+  return counts;
+}
+
 const OBJECT_ID = '0x[0-9a-fA-F]{20,}';
+// A coin type written out in full: an object id, a module and a type name. This is the
+// shape of an ASSET identity, as opposed to a package or config object id, which is why it
+// is narrower than OBJECT_ID — 19 files write one, where 153 write a bare long id.
+const COIN_TYPE_LITERAL = new RegExp(`${OBJECT_ID}::[A-Za-z_]\\w*::[A-Za-z_]\\w*`, 'g');
 const IDENTITY_LITERAL = new RegExp(`["'\`]${OBJECT_ID}`, 'g');
 // An id written out AND tested on the same line. Merely appearing on the line is not
 // enough: `branchHits` joins a line with the next one to catch a comparison a formatter

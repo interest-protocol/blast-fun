@@ -13,7 +13,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // own words that it only shrinks — "remove a file from the list when it is converted,
 // never add one" — and a rule nothing runs does not hold, which is this whole change.
 const LEDGERS = [
-  { path: 'scripts/eslint/ui-language-legacy.json',
+  // `reword` is on only here: these entries ARE the copy, so changing a ledgered sentence
+  // has to be possible. Everywhere else an entry names a subject, and a changed subject is
+  // a different violation.
+  { path: 'scripts/eslint/ui-language-legacy.json', reword: true,
     fix: 'say what the trader gets instead; do not ledger new copy' },
   { path: 'scripts/eslint/asset-identity-legacy.json',
     fix: 'fix the shared path so it reaches every asset; do not ledger a new special case' },
@@ -91,20 +94,36 @@ test('a moved file keeps its allowance, and a reworded entry is not a new one', 
     ['new/a.tsx: -> 3'], 'a move does not also raise the count');
 
   // A reword in place: the privacy page's paragraphs are the entry text itself.
-  assert.deepEqual(ledgerGrowth(['a.ts:indexers may be public'], ['a.ts:indexers can be public']),
+  const on = { reword: true };
+  assert.deepEqual(
+    ledgerGrowth(['a.ts:indexers may be public'], ['a.ts:indexers can be public'], undefined, on),
     []);
+  // Off by default, and off is what every ledger but ui-language gets.
+  assert.deepEqual(ledgerGrowth(['a.ts:indexers may be public'], ['a.ts:indexers can be public']),
+    ['allowed: a.ts:indexers can be public'], 'the leniency is opt-in');
+  // The shape that made it opt-in: an identity-ledger entry is also two words after a path,
+  // so inferring the leniency let one removed entry buy one new special case in that file.
+  assert.deepEqual(
+    ledgerGrowth({ comparisons: ['core-coins.ts identity list CORE_COINS'] },
+      { comparisons: ['core-coins.ts identity list JOEY_BOOSTED'] }),
+    ['comparisons: core-coins.ts identity list JOEY_BOOSTED'],
+    'swapping which list a file may hard-code is growth');
+  assert.deepEqual(ledgerGrowth({ comparisons: ['x.ts symbol WIF'] },
+    { comparisons: ['x.ts symbol JOEY'] }),
+  ['comparisons: x.ts symbol JOEY'], 'so is swapping which symbol it branches on');
   // Two sentences in for one out is growth, and the extra one is named.
   assert.deepEqual(ledgerGrowth(['a.ts:the indexer is behind'],
-    ['a.ts:the indexer is catching up', 'a.ts:trades are replayed later']),
+    ['a.ts:the indexer is catching up', 'a.ts:trades are replayed later'], undefined, on),
   ['allowed: a.ts:trades are replayed later']);
   // A different file gets no leniency from this one's removal.
-  assert.deepEqual(ledgerGrowth(['a.ts:the indexer is behind'], ['b.ts:the indexer is behind']),
+  assert.deepEqual(
+    ledgerGrowth(['a.ts:the indexer is behind'], ['b.ts:the indexer is behind'], undefined, on),
     ['allowed: b.ts:the indexer is behind']);
   // The leniency reaches prose only. A pinned name is one token, and swapping which id a
   // file may hard-code is exactly what that ledger exists to catch.
-  assert.deepEqual(ledgerGrowth({ pins: ['a.ts JOEY'] }, { pins: ['a.ts KARES'] }),
-    ['pins: a.ts KARES'], 'a swapped name is growth');
-  assert.deepEqual(ledgerGrowth(['f.ts:10 NAME'], ['f.ts:42 OTHER']),
+  assert.deepEqual(ledgerGrowth({ pins: ['a.ts JOEY'] }, { pins: ['a.ts KARES'] }, undefined, on),
+    ['pins: a.ts KARES'], 'a swapped name is growth even where reword is on');
+  assert.deepEqual(ledgerGrowth(['f.ts:10 NAME'], ['f.ts:42 OTHER'], undefined, on),
     ['allowed: f.ts:42 OTHER'], 'nor is a reason code prose');
   // Nor does a bare name, which has no file to be reworded in.
   assert.deepEqual(ledgerGrowth(['SUI'], ['JOEY']), ['allowed: JOEY'], 'a swap is still growth');
@@ -134,7 +153,7 @@ test('a base to compare against is always found in CI', () => {
   assert.ok(base, 'no base ref: every comparison below would have skipped, which is not a pass');
 });
 
-for (const { path, fix } of LEDGERS) {
+for (const { path, fix, reword = false } of LEDGERS) {
   test(`${path} does not grow against the branch it merges into`, (t) => {
     const base = baseRef(ROOT);
     if (!base) return t.skip('no base ref; the CI guard above is what keeps this honest');
@@ -146,7 +165,7 @@ for (const { path, fix } of LEDGERS) {
     assert.ok(now, `${base} has ${path} and this tree does not. A ledger cannot be renamed,
 `
       + 'deleted or left unparseable to escape this check: delete its entries instead.');
-    const grew = ledgerGrowth(before, now, renames(ROOT, base));
+    const grew = ledgerGrowth(before, now, renames(ROOT, base), { reword });
     assert.deepEqual(grew, [],
       `this branch adds an allowance to ${path}. An entry may record an old violation; it\n`
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);

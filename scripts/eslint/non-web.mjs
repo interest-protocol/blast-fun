@@ -6,6 +6,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
 import { sharedControls } from "./shared-controls.mjs";
 import { sharedPatterns } from "./shared-patterns.mjs";
+import { uiLanguage } from "./ui-language.mjs";
 import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 
 // Shared rules are identical for full-repository and scoped worker/core lint.
@@ -172,6 +173,19 @@ export default defineConfig([
     ignores: ["**/*.test.tsx"],
     plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns } } },
     rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error" },
+  },
+  {
+    // Keep implementation detail out of the interface. An ESLint rule rather than a text
+    // scan, because only the parser can tell JSX copy from the code beside it; four
+    // rounds of a regex version each closed the shapes a review cited and opened others.
+    // `.ts` as well as `.tsx`: the error maps that build a screen's copy are plain modules.
+    files: ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx",
+      "packages/core/src/lib/public-error-messages.ts",
+      "packages/core/src/modules/social/contracts/errors.ts",
+      "packages/core/src/modules/presale/contracts/errors.ts"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/tests/**", "**/*fixture*"],
+    plugins: { "blast-text": { meta: { name: "blast-text", version: blastUiVersion }, rules: { "ui-language": uiLanguage } } },
+    rules: { "blast-text/ui-language": "error" },
   },
   { settings: { next: { rootDir: "apps/web/" } } },
   {
