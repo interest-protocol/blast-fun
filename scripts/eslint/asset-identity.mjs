@@ -45,19 +45,31 @@ const SYMBOL_BRANCH = new RegExp(
 
 const COMMENT = /^\s*(\/\/|\/\*|\*)/;
 
-/** Every constant in the tree that holds a coin type or object id. */
-export function identityConstants() {
-  const names = new Set();
+/**
+ * Every constant in the tree that holds a coin type or object id, and the files that
+ * declare it. The files matter because an exemption is granted to a NAME: a generic one
+ * such as `COIN_TYPE` is declared in three places today, so a fourth file could declare
+ * `const COIN_TYPE = "0x…"` and compare against it under cover of the exemption. Pinning
+ * the declaring files makes that new declaration fail the ledger test by name.
+ */
+export function identityDeclarations() {
+  const where = new Map();
+  const note = (name, file) => where.set(name, (where.get(name) ?? new Set()).add(file));
   for (const file of sourceFiles()) {
     const text = readFileSync(join(ROOT, file), 'utf8');
     for (const line of text.split('\n')) {
       const bound = BINDS_IDENTITY.exec(line);
-      if (bound && /^[A-Z][A-Z0-9_]*$/.test(bound[1])) names.add(bound[1]);
+      if (bound && /^[A-Z][A-Z0-9_]*$/.test(bound[1])) note(bound[1], file);
       const declared = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
-      if (declared && NAMED_IDENTITY.test(declared[1])) names.add(declared[1]);
+      if (declared && NAMED_IDENTITY.test(declared[1])) note(declared[1], file);
     }
   }
-  return names;
+  return new Map([...where].map(([name, files]) => [name, [...files].sort()]));
+}
+
+/** Every constant in the tree that holds a coin type or object id. */
+export function identityConstants() {
+  return new Set(identityDeclarations().keys());
 }
 
 /**

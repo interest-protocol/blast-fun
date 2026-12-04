@@ -45,5 +45,77 @@
   "comparisons": [],
   "quoteSchemas": [
     "packages/core/src/modules/social/contracts/create.ts:476 inline object id"
-  ]
+  ],
+  "quoteDeclarations": {
+    "CETUS_DEFAULT_AGGREGATOR_V3": [
+      "packages/core/src/modules/social/trades/cetus-route.ts"
+    ],
+    "CETUS_PACKAGE": [
+      "packages/server/src/modules/social/create/cetus-chain.ts"
+    ],
+    "COIN_TYPE": [
+      "packages/core/src/lib/sui/ids.ts",
+      "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts",
+      "packages/server/src/modules/launchpad-search/query.ts"
+    ],
+    "COMMIT_COIN_TYPES": [
+      "apps/web/src/components/social/commit/commit-view.ts"
+    ],
+    "CREATE_DEEP_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_HASHI_BTC_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_TEST_SUI_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_USDSUI_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_WAL_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "GLOBAL_CONFIG_TYPE": [
+      "packages/server/src/modules/social/create/bluefin-chain.ts"
+    ],
+    "NATIVE_CONTRACT": [
+      "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts"
+    ],
+    "PAY_COIN_TYPES": [
+      "packages/server/src/modules/social/commit/route.ts"
+    ],
+    "PERMISSION_MANAGER_TYPE": [
+      "packages/server/src/modules/social/create/cetus-chain.ts"
+    ],
+    "PORTFOLIO_COIN_TYPES": [
+      "packages/core/src/modules/social/portfolio/read.ts"
+    ],
+    "SUI": [
+      "packages/server/scripts/bench-home-discover.ts"
+    ],
+    "SUI_COIN_TYPE": [
+      "packages/core/src/lib/sui/coin-types.ts"
+    ],
+    "SUI_FAST_MCTP_PACKAGE": [
+      "packages/server/src/modules/social/mayan-bridge-out/transaction.ts"
+    ],
+    "SUI_USDC_CURRENCY": [
+      "packages/core/src/modules/social/contracts/mayan-bridge-out.ts"
+    ],
+    "SUI_USDT_COIN_TYPE": [
+      "packages/core/src/lib/sui/coin-types.ts"
+    ],
+    "TEST_SUI_COIN_TYPES": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "USDC": [
+      "apps/web/loadtest/social-coins-scale.ts",
+      "apps/web/loadtest/social-prices-scale.ts",
+      "apps/web/loadtest/social-transactions-scale.ts"
+    ],
+    "USDC_COIN_TYPE": [
+      "packages/core/src/lib/sui/coin-types.ts"
+    ]
+  }
 }

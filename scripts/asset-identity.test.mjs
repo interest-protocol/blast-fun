@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
-import { identityConstants, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
+import { identityConstants, identityDeclarations, identityHit, sourceFiles, violations } from './eslint/asset-identity.mjs';
 
 const allowed = { names: ledger.quoteAndProtocol, symbols: ledger.quoteSymbols };
 
@@ -69,6 +69,32 @@ test('the quote-symbol exception stays the venue\u2019s own quote assets', () =>
   }
   assert.ok(ledger.quoteSymbols.length <= APPROVED.length,
     'the quote-symbol list only shrinks');
+});
+
+test('an exemption covers only the declarations it was granted for', () => {
+  // The exemption is granted to a name. `COIN_TYPE` is generic and declared in more than
+  // one place, so without this a new file could declare `const COIN_TYPE = "0x…"` and
+  // branch on it under cover of the exemption. The declaring files are pinned, so a new
+  // one fails here by name instead of passing silently.
+  const declared = identityDeclarations();
+  const unexpected = [];
+  for (const [name, files] of Object.entries(ledger.quoteDeclarations)) {
+    for (const file of declared.get(name) ?? []) {
+      if (!files.includes(file)) unexpected.push(`${file} declares ${name}`);
+    }
+  }
+  assert.deepEqual(unexpected, [],
+    'a new declaration of an exempt name. If it holds a quote asset, add the file to\n'
+    + 'quoteDeclarations and say why; if it special-cases one asset, fix the shared path:\n  '
+    + unexpected.join('\n  '));
+
+  for (const name of Object.keys(ledger.quoteDeclarations)) {
+    assert.ok(ledger.quoteAndProtocol.includes(name), `${name} is pinned but not exempt`);
+  }
+  for (const name of ledger.quoteAndProtocol) {
+    assert.ok(Object.hasOwn(ledger.quoteDeclarations, name),
+      `${name} is exempt with no pinned declaration; add it to quoteDeclarations`);
+  }
 });
 
 test('every ledger entry still applies, and the lists only shrink', () => {
