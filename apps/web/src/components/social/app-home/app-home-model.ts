@@ -261,7 +261,7 @@ export function appHomePrefsCookieLine(prefs: AppHomePrefs, secure: boolean): st
  * object comes from one construction path (the parser, the defaults, the controller's setters).
  */
 function appHomePrefsValue(prefs: AppHomePrefs): string {
-  // Each lane keeps only chips it offers that are set, and only while one is.
+  // Each lane keeps only the rows the phone sheet has, set to a number, and only while one is.
   const phone = Object.fromEntries(APP_HOME_COLUMNS.flatMap((column) => {
     const choice = storedLaneChoice(column, prefs.phone[column]);
     return choice === NO_CHOICE ? [] : [[column, choice]];

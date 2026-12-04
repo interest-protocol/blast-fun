@@ -14,6 +14,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { compactNumber } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -34,12 +35,10 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduated: ["volume1h"],
 };
 
-/** Whole dollars as a box shows them (5000 → "5K", 1200000 → "1.2M", 950 → "950"). */
+/** Whole dollars as a box shows them: short when that reads back exactly (5000 → "5K", 1200000 → "1.2M", 950 → "950"), else every digit (10004 → "10004"). */
 export function capText(value: number): string {
-  for (const [suffix, scale] of [["B", 1e9], ["M", 1e6], ["K", 1e3]] as const) {
-    if (value >= scale) return `${Number((value / scale).toFixed(2))}${suffix}`;
-  }
-  return String(value);
+  const short = compactNumber(value);
+  return capNumber(short) === value ? short : String(value);
 }
 
 function chip(choice: LaneChoice, key: string): number | undefined {

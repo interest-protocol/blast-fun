@@ -1,13 +1,13 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
+import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { ListGlyph, RowChevron } from "./phone-icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
 import { PHONE_TAB_NAME, type PhoneHomeTab } from "./PhoneTabs.tsx";
@@ -51,6 +51,10 @@ function chips(options: readonly LaneFilterOption[]) {
 export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, known, verified, onReset }: PhoneFilterSheetProps) {
   const sortLabel = useId();
   const verifiedLabel = useId();
+  // Each row's value when the sheet opened. A chip of its own stays while the sheet is open, so picking
+  // another chip does not slide the row under the finger, and the trader can pick it again.
+  const [opened, setOpened] = useState<Readonly<{ open: boolean; held: Readonly<Record<string, string>> }>>({ open: false, held: {} });
+  if (opened.open !== open) setOpened({ open, held: open ? Object.fromEntries(rows.map((row) => [row.key, row.value])) : {} });
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup>
@@ -79,7 +83,7 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
                 aria-label={row.label}
                 className="flt-opts"
                 onValueChange={(value) => onRow?.(row.key, value)}
-                options={chips(chipOptions(row, row.value))}
+                options={chips(chipOptions(row, [opened.held[row.key] ?? ANY, row.value]))}
                 value={row.value}
               />
             </div>

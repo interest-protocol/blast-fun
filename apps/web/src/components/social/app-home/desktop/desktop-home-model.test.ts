@@ -74,6 +74,9 @@ test("market cap boxes show K, M and B", () => {
   assert.equal(capText(5000), "5K");
   assert.equal(capText(1_200_000), "1.2M");
   assert.equal(capText(950), "950");
+  // A cap the short form cannot say exactly keeps every digit, so the next edit does not round it.
+  assert.equal(capText(10_004), "10004");
+  assert.equal(capText(999_999), "999999");
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {
