@@ -12,7 +12,7 @@ const RESERVATION = "5b0c2a52-8d4b-4c3e-9a51-0b1f4f0b8d11";
 const DETAILS = { effects: true, objectTypes: true };
 const CONFIRMED = { $kind: "Transaction", Transaction: { digest: DIGEST } };
 
-function fixture(sponsorAnswer: () => Response, execute: () => Promise<unknown> = async () => undefined, getTransaction?: () => Promise<unknown>) {
+function fixture(sponsorAnswer: () => Response, execute: () => Promise<unknown> = async () => CONFIRMED, getTransaction?: () => Promise<unknown>) {
   const calls: string[] = [];
   const client = {
     core: {
@@ -87,6 +87,18 @@ test("a step the creator pays for is submitted by the browser, with no sponsor c
   ]);
 });
 
+test("a creator-paid step the chain rejected is waited for, so its failure is read from Sui", async () => {
+  const flow = fixture(() => Response.json({}), async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest: DIGEST } }));
+
+  assert.deepEqual(await sendPublishTransaction(flow.send(), { bytes: toBase64(BYTES), digest: DIGEST }, flow.options), CONFIRMED);
+  assert.deepEqual(flow.calls, [
+    "sign",
+    "keep",
+    `execute ${toBase64(BYTES)} signature`,
+    `wait {"digest":"${DIGEST}","include":{"effects":true,"objectTypes":true}}`,
+  ]);
+});
+
 test("a creator-paid send that answered nothing readable is reconciled by digest, never sent again", async () => {
   const seen = fixture(() => Response.json({}), async () => {
     throw new Error("socket hung up");
@@ -103,7 +115,8 @@ test("a creator-paid send that answered nothing readable is reconciled by digest
     sendPublishTransaction(unseen.send(), { bytes: toBase64(BYTES), digest: DIGEST }, unseen.options),
     { message: "Not confirmed. Code: execution_unconfirmed." },
   );
-  // Nothing is dropped: the next try asks the server for fresh bytes.
+  // Nothing is dropped: the step keeps its saved bytes, and only the server
+  // deciding this plan failed swaps them, so nothing can be sent twice.
   assert.deepEqual(unseen.calls, ["sign", "keep", `execute ${toBase64(BYTES)} signature`, `read ${DIGEST}`]);
 });
 

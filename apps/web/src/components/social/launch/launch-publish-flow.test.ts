@@ -64,12 +64,16 @@ test("a wallet short of the launch's network fee is told the amount before anyth
 
 test("a refused launch step says what happened and what to do, and never credits Blast with the fee", () => {
   assert.equal(refusalMessage("insufficient_gas", {}), "Add SUI to your wallet, then launch again.");
-  assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch. Nothing was signed; retry in a moment.");
+  assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
   assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
   assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");
   // The creator pays launch gas (owner ruling 2026-12-05), so no launch copy offers a Blast-paid fee.
   for (const code of ["insufficient_gas", "dry_run_failed", "rate_limited", "budget_exceeded", "service_unavailable", "anything_else"]) {
     assert.doesNotMatch(refusalMessage(code, {}), /Blast-paid|Blast pays|we pay/i);
+  }
+  // A refusal the creator must act on never promises that waiting fixes it.
+  for (const code of ["insufficient_gas", "dry_run_failed"]) {
+    assert.doesNotMatch(refusalMessage(code, {}), /in a moment|shortly|try again later/i);
   }
 });
 
@@ -98,4 +102,30 @@ test("a resolved publish transaction survives the server's JSON round trip byte 
   assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
   // And the budget the shortfall is measured against survives it too.
   assert.equal(Transaction.from(json).getData().gasData.budget, "1080000000");
+});
+
+/**
+ * The shape mainnet actually returned on 2026-12-05 for a wallet holding its
+ * SUI as an address balance: the node takes the gas from the balance, so there
+ * are no payment refs and it pins a validity window instead. That is the common
+ * case (most senders hold SUI this way), and it must round trip too.
+ */
+test("so does the address-balance shape the node returns: no payment refs, a validity window", async () => {
+  const transaction = new Transaction();
+  transaction.setSender(CREATOR);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(1_099_526_800n);
+  transaction.setGasPayment([]);
+  transaction.setExpiration({ ValidDuring: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", nonce: 7 } });
+  const [cap] = transaction.publish({ modules: [toBase64(new Uint8Array([1, 2, 3, 4, 5]))], dependencies: [`0x${"0".repeat(63)}1`] });
+  transaction.moveCall({ target: "0x2::package::make_immutable", arguments: [cap!] });
+
+  const bytes = await transaction.build();
+  const json = await Transaction.from(bytes).toJSON();
+  const rebuilt = await Transaction.from(json).build();
+
+  assert.equal(toBase64(rebuilt), toBase64(bytes));
+  assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
+  // The window survives, so the server can still tell when these bytes died.
+  assert.deepEqual(Transaction.from(json).getData().expiration, transaction.getData().expiration);
 });

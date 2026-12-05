@@ -2,7 +2,7 @@ import { readCurrencyRegistration } from "@interest-protocol/blast-sdk";
 import { readLaunchCreation, readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
+import { MIST_PER_SUI, fromBase64, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 import { z } from "zod";
 
@@ -134,6 +134,11 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
   saveProgress(input, checkpoint);
   const confirmed = await findTransaction(input.client, prepared.digest);
   if (confirmed) return confirmed;
+  // Only now: a step that already landed has been paid for, so its budget says
+  // nothing about the wallet that has to cover the next one.
+  if (prepared.reservationId === undefined) {
+    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)));
+  }
 
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
@@ -157,7 +162,7 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
   if (code === "insufficient_gas") return "Add SUI to your wallet, then launch again.";
-  if (code === "dry_run_failed") return "Sui would reject this launch. Nothing was signed; retry in a moment.";
+  if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
@@ -220,13 +225,13 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
   const transaction = Transaction.from(planned.transaction);
   if (transaction.getData().sender !== input.creator) throw new PublicError("The launching wallet changed. Sign in with the original wallet.");
   const packages = { package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id };
-  if (input.fee === "wallet") {
-    // The server returned a fully resolved transaction, so its own bytes are what the wallet signs.
-    await assertGasCovered(input.client, input.creator, transaction);
+  if (!planned.sponsorship) {
+    // The creator pays this step, and the server returned a fully resolved
+    // transaction, so its own bytes are what the wallet signs. A draft part-published
+    // while Blast still paid keeps its sponsorship, so this follows the plan, not `input.fee`.
     const own = await transaction.build({ client: input.client });
     return { bytes: toBase64(own), digest: TransactionDataBuilder.getDigestFromBytes(own), ...packages };
   }
-  if (!planned.sponsorship) throw new PublicError("Blast did not sponsor this step. Nothing was signed.");
   const kind = await transaction.build({ client: input.client, onlyTransactionKind: true });
   const bytes = readSponsoredBytes(planned.sponsorship.transaction_bytes, kind, input.creator);
   if (!bytes) throw new PublicError("The sponsor changed the launch transaction. Nothing was signed.");

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
 import { isWalletRejection } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
-import { executeSponsored } from "#web/components/social/sponsored-transaction.ts";
+import { executeOnFullnode, executeSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 /**
@@ -154,15 +154,12 @@ export async function sendPublishTransaction(input: PublishSend, prepared: Saved
  * sending again: these bytes may already be on Sui.
  */
 async function submitSigned(input: PublishSend, prepared: SavedTransaction, signature: string, options: PublishSendOptions): Promise<TransactionResult | null> {
-  try {
-    await input.client.core.executeTransaction({ transaction: fromBase64(prepared.bytes), signatures: [signature] });
-    return null;
-  } catch (error) {
-    const receipt = await findTransaction(input.client, prepared.digest).catch(() => null);
-    if (receipt?.$kind === "Transaction" && receipt.Transaction.digest === prepared.digest) return receipt;
-    input.api.signal?.throwIfAborted();
-    throw new PublicError(options.unconfirmed, { code: error instanceof PublicError ? error.code : "execution_unconfirmed" });
-  }
+  const sent = await executeOnFullnode(input.client, fromBase64(prepared.bytes), signature);
+  if (sent.executed !== "unknown") return null;
+  const receipt = await findTransaction(input.client, prepared.digest).catch(() => null);
+  if (receipt?.$kind === "Transaction" && receipt.Transaction.digest === prepared.digest) return receipt;
+  input.api.signal?.throwIfAborted();
+  throw new PublicError(options.unconfirmed, { code: "execution_unconfirmed" });
 }
 
 /** Blast pays this step: the sponsor route owns its deadline, so a page closing cannot cancel a submitted step. */

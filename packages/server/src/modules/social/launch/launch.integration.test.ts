@@ -203,6 +203,11 @@ async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = na
 
 const commands = (plan: LaunchPublishPlan) => Transaction.from(plan.steps[0].transaction).getData();
 
+/** Stands in for `@protobuf-ts`'s `RpcError`, of which the route reads only `code`. */
+function rpcError(code: string, message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { name: "RpcError", code });
+}
+
 test("drafts save, resume and answer their issues against the deployed rules", { skip }, () =>
   withDatabase(async ({ admin, routes: make, logos, png }) => {
     const routes = make();
@@ -355,21 +360,51 @@ test("a refused build names itself instead of answering 503, and keeps the draft
       method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, ...(fee ? { fee } : {}) },
     }), testClient());
 
-    // The creator pays launch gas (owner ruling 2026-12-05): Sui refusing the build is the transaction's answer, not an outage.
+    // The creator pays launch gas (owner ruling 2026-12-05): the chain refusing
+    // the transaction is its own answer, not an outage. The node's gRPC resolver
+    // sets `executionError` only then (`grpc/core.mjs:571-574`).
     const aborting = make({
       preparePublication: async () => {
-        throw new SimulationError("Transaction resolution failed: MoveAbort");
+        throw new SimulationError("Transaction resolution failed: MoveAbort", { executionError: { message: "MoveAbort", $kind: "MoveAbort" } as never });
       },
     });
     await refusal(await publish(aborting), 422, "dry_run_failed");
 
-    // A wallet with no SUI to pay with: the SDK's own gas-payment failure.
+    // A wallet without the gas, as mainnet answered it on 2026-12-05: no
+    // `executionError`, an `RpcError` cause of `INVALID_ARGUMENT`.
     const broke = make({
       preparePublication: async () => {
-        throw new Error("No valid gas coins found for the transaction.");
+        throw new SimulationError("Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x7e", { cause: rpcError("INVALID_ARGUMENT", "Unable to perform gas selection due to insufficient SUI balance") });
       },
     });
     await refusal(await publish(broke), 409, "insufficient_gas");
+
+    // A first buy the chain cannot cover: it ran, and it says so.
+    const overBuy = make({
+      preparePublication: async () => {
+        throw new SimulationError("Transaction resolution failed: InsufficientCoinBalance", { executionError: { message: "InsufficientCoinBalance", $kind: "Unknown" } as never });
+      },
+    });
+    await refusal(await publish(overBuy), 409, "insufficient_gas");
+
+    // The node, not the creator: an outage must stay loud, with its 503 and
+    // `Retry-After`, or this fix hides the next one exactly as the last was hidden.
+    for (const code of ["UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED"]) {
+      const down = make({
+        preparePublication: async () => {
+          throw new SimulationError("fetch failed", { cause: rpcError(code, "fetch failed") });
+        },
+      });
+      await refusal(await publish(down), 503, "service_unavailable");
+    }
+
+    // A malformed transaction is our bug, so it is an outage too, not the creator's fault.
+    const malformed = make({
+      preparePublication: async () => {
+        throw new SimulationError("invalid transaction kind", { cause: rpcError("INVALID_ARGUMENT", "invalid transaction kind") });
+      },
+    });
+    await refusal(await publish(malformed), 503, "service_unavailable");
 
     // A sponsored step keeps the sponsor's reason rather than flattening it to 503.
     const refused = make({
@@ -381,18 +416,59 @@ test("a refused build names itself instead of answering 503, and keeps the draft
     assert.equal(body.reason, "gas_cap_exceeded");
     assert.equal(body.move_abort, null);
 
-    // Anything else is still an outage.
-    const down = make({
+    // So is anything that is not a simulation answer at all.
+    const broken = make({
       preparePublication: async () => {
-        throw new Error("fullnode unavailable");
+        throw new Error("the creation node is not configured");
       },
     });
-    await refusal(await publish(down), 503, "service_unavailable");
+    await refusal(await publish(broken), 503, "service_unavailable");
 
     // None of them saved a publication, so the draft is still the creator's to edit.
     const reloaded = await ok<LaunchDraftResponse>(await make().draft.GET(request(KAI.did, path(id)), testClient()));
     assert.equal(reloaded.publishing, false);
     assert.equal(reloaded.version, draft.version);
+  }));
+
+test("a draft part-published while Blast paid keeps its fee, so its creator is not locked out", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const sponsored: string[] = [];
+    const routes = make({
+      // Stands in for the sponsor, which resolves the handed commands against a
+      // node and co-signs them with Blast's gas. There is no node here, so it
+      // answers a gas-only transaction it can build offline: this test is about
+      // which fee a part-published draft keeps, not the sponsor's fidelity.
+      async sponsorCreation({ sender }) {
+        sponsored.push(sender);
+        const cosigned = new Transaction();
+        cosigned.setSender(sender);
+        cosigned.setGasOwner(MIRA.wallet);
+        cosigned.setGasPrice(1_000);
+        cosigned.setGasBudget(1_000_000n);
+        cosigned.setGasPayment([{ objectId: OBJECT("f1"), version: "7", digest: DIGEST }]);
+        return { reservation_id: uuid(0x7f), transaction_bytes: toBase64(await cosigned.build()) };
+      },
+    });
+    const id = uuid(0x112);
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: MIRA.wallet }));
+    const publish = (fee: "wallet" | "sponsored", step = "publish_coin", coin?: unknown) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step, creator: KAI.wallet, fee, ...(coin ? { coin } : {}) },
+    }), testClient());
+
+    // Blast paid for the coin, as it did before 2026-12-04.
+    const first = await ok<LaunchPublishPlan>(await publish("sponsored"));
+    assert.equal(first.steps[0].sponsorship?.reservation_id, uuid(0x7f));
+    assert.deepEqual(sponsored, [KAI.wallet]);
+
+    // The browser now always asks for wallet gas. The saved fee wins, so the
+    // retained step comes back instead of `draft_published`, and the remaining
+    // steps are still sponsored rather than refused.
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish("wallet")), first);
+    const next = await ok<LaunchPublishPlan>(await publish("wallet", "register_currency", {
+      coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST },
+    }));
+    assert.equal(next.steps[0].sponsorship?.reservation_id, uuid(0x7f));
+    assert.deepEqual(sponsored, [KAI.wallet, KAI.wallet]);
   }));
 
 test("cancelling a fresh launch reservation prevents submit and leaves an already-submitted reservation intact", { skip }, () =>
