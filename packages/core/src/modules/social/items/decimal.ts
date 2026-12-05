@@ -27,6 +27,7 @@ export function compareDecimal(a: string, b: string): -1 | 0 | 1 {
  * 4103430000000, ("100.000001", 0) is null. Used to read a typed amount with a K/M/B suffix exactly.
  */
 export function wholeNumberAt(value: string, places: number): number | null {
+  if (!Number.isInteger(places) || places < 0) throw new TypeError(`Not a count of places: ${places}.`);
   const exact = decimal(value);
   // Read from the digits: arithmetic (`times`) would round to Decimal's 20 significant digits first.
   if (exact.decimalPlaces() > places) return null;

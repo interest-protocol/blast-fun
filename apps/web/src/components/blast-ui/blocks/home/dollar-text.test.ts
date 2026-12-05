@@ -25,3 +25,14 @@ test("a paste longer than the box becomes its box text when that says it exactly
   assert.equal(boxText("1234567890123", true), null, "13 digits do not read");
   assert.equal(boxText("1K4K4K4K4", true), null);
 });
+
+test("a paste that is not an amount is refused, never stripped into another one", () => {
+  for (const text of ["1e9", "5e12", "-500000000", "1,5", "100 bananas", "1 bitcoin", "$1,00,000", "1KM"]) {
+    assert.equal(boxText(text, true), null, text);
+  }
+  assert.equal(boxText("$12,500", true), "12500");
+  assert.equal(boxText(" 1 000 000 ", true), "1000000");
+  assert.equal(boxText("$1 000 000.00", true), "1M");
+  assert.equal(boxText("$2.5M", true), "2.5M");
+  assert.equal(boxText("１０Ｋ", true), "10K");
+});

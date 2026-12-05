@@ -1,9 +1,9 @@
-import { wholeNumberAt } from "@blast/core/modules/social/items/decimal.ts";
-
 /*
  * Dollar amounts as Home writes them short, with K, M and B: the phone's filter chips and the
  * desktop's market cap boxes read and write the same text.
  */
+
+import { wholeNumberAt } from "@blast/core/modules/social/items/decimal.ts";
 
 export const SCALES = [["K", 1e3], ["M", 1e6], ["B", 1e9]] as const;
 
@@ -74,22 +74,32 @@ export function capText(value: number): string {
 /** Text on its way to a bound while it is typed ("1.", ".5", "2K"): K, M or B only after a digit. */
 const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 
+/**
+ * What a paste may hold: an amount with an optional "$", thousands grouped by commas or spaces, a
+ * decimal point and one K, M or B. Anything else ("1e9", "-500", "1,5", "100 bananas") is refused,
+ * since stripping what the box does not know would leave another amount ("19", "500", "15", "100B").
+ */
+const PASTE_TEXT = /^\s*\$?\s*(?:\d{1,3}(?:[,\s]\d{3})+|\d*)(?:\.\d*)?\s*[KMB]?\s*$/i;
+
 /** Full-width ASCII from an IME ("１０Ｋ") as plain ASCII; nothing else is rewritten. */
 const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
 
 /**
  * A market cap box's text after a keystroke, or a paste or drop (`pasted`): digits, a dot and K/M/B,
  * with full-width characters read as plain ones. Null refuses it, so the box and its bound stay: text
- * that cannot become a bound ("1K4", "1..5"), typing past `CAP_BOX_CHARS`, or a longer paste the box
+ * that cannot become a bound ("1K4", "1..5"), a paste that is not an amount (`PASTE_TEXT`), typing
+ * past `CAP_BOX_CHARS`, or a longer paste the box
  * cannot say exactly, which cutting or rounding would turn into another amount ("$1,000,000.49"). A
  * longer paste the box can say exactly ("$1,000,000.00") becomes that text ("1M").
  */
 export function boxText(raw: string, pasted = false): string | null {
-  const clean = halfWidth(raw).replace(/[^0-9.kmbKMB]/g, "");
+  const text = halfWidth(raw);
+  if (pasted && !PASTE_TEXT.test(text)) return null;
+  const clean = text.replace(/[^0-9.kmbKMB]/g, "");
   if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
   if (!pasted) return null;
   const value = exactDollars(clean);
   if (value === null) return null;
-  const text = capText(value);
-  return capNumber(text) === value ? text : null;
+  const short = capText(value);
+  return capNumber(short) === value ? short : null;
 }
