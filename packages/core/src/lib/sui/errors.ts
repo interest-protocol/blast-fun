@@ -9,8 +9,9 @@
  * plain `Error`s with fixed messages for a wallet that cannot fund the
  * transaction. `errorLabel` reports `code`, then `name`, so without this every
  * one of them reaches a log, a metric or a route boundary as `"Error"`, which
- * no one can trace. Naming is diagnostic only: it never changes control flow,
- * and a caller that wants to refuse on one reads the name it set here.
+ * no one can trace. Naming never changes what failed or hides it; a caller
+ * that refuses on one of these reads the name set here rather than matching
+ * the message again (`shortOfOwnCoin`).
  *
  * Ours, matched on the message, because the SDK publishes no code or class for
  * these. Delete it once `@mysten/sui` names them: check that
@@ -80,15 +81,25 @@ export function withNamedSuiErrors<T>(work: Promise<T>): Promise<T> {
   });
 }
 
+/** The coin and wallet in the SDK's balance wording, when it names them. */
+const SHORT_COIN = /^Insufficient balance of (?<coinType>[^ ]+) for owner (?<owner>0x[0-9a-fA-F]+)\./;
+
 /**
- * Whether `error` is the SDK saying the sender's own coins cannot cover an
- * amount the transaction spends. Names `error` first, so a caller that refuses
- * on this still logs a traceable cause.
+ * The sender's own coins the SDK says cannot cover an amount the transaction
+ * spends, or null when that is not what failed. `coinType` and `owner` are the
+ * coin and wallet named in the refusal, and null when the SDK named neither,
+ * so a caller that reports one wallet's shortfall checks them rather than
+ * assuming whose and which coin it was.
+ *
+ * Names `error` first, so a caller that rethrows or logs it after asking has
+ * a traceable name on it rather than `"Error"`.
  */
-export function shortOfOwnCoins(error: unknown): boolean {
+export function shortOfOwnCoin(error: unknown): Readonly<{ coinType: string | null; owner: string | null }> | null {
   let current: unknown = nameSuiError(error);
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1, current = current.cause) {
-    if (current.name === "SuiInsufficientBalance") return true;
+    if (current.name !== "SuiInsufficientBalance") continue;
+    const named = SHORT_COIN.exec(current.message)?.groups;
+    return { coinType: named?.coinType ?? null, owner: named?.owner ?? null };
   }
-  return false;
+  return null;
 }

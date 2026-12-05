@@ -155,7 +155,8 @@ function refusalMessage(code: string, error: Readonly<Record<string, unknown>>):
   if (code === "draft_conflict") return "This draft changed in another tab. Reload to see the latest version.";
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
-  if (code === "insufficient_launch_balance") return "Add SUI to your wallet to cover your first buy, then launch again.";
+  if (code === "insufficient_gas") return "Add SUI to your wallet, then launch again.";
+  if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
       ? "You’ve reached today’s limit for Blast-paid network fees. Try again after 00:00 UTC."

@@ -142,6 +142,22 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
           throw error;
         }
       },
+      /**
+       * What the creating wallet holds of one coin, or null when the node
+       * cannot say. Null never blocks a launch: the step's own build still
+       * refuses a wallet that is short.
+       */
+      async ownedBalance(owner, coinType, signal) {
+        const client = createNode();
+        if (!client) return null;
+        try {
+          const answer = await client.core.getBalance({ owner, coinType, signal });
+          const text = answer?.balance?.balance;
+          return /^(0|[1-9][0-9]*)$/.test(text ?? "") ? BigInt(text!) : null;
+        } catch {
+          return null;
+        }
+      },
       async preparePublication(transaction) {
         const client = createNode();
         if (!client) throw new LaunchStepError("launch_node_unconfigured");

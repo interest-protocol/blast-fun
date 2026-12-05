@@ -48,10 +48,14 @@ export const SOCIAL_ERRORS = {
   allowlist_not_found: { status: 422, retryAfter: false },
   invalid_logo: { status: 422, retryAfter: false },
   publish_unavailable: { status: 409, retryAfter: false },
-  // Launching a coin: the creating wallet's own SUI does not cover the
-  // launch's amounts, its first buy and the creation fee. The creator funds
-  // the wallet and retries, so this is not an outage and never answers 503.
-  insufficient_launch_balance: { status: 409, retryAfter: false },
+  // Launching a coin, paid by the creator (owner ruling 2026-12-05): the
+  // creating wallet's own SUI does not cover what the launch spends, its first
+  // buy, the creation fee and the network fee. The creator funds the wallet and
+  // retries, so this is not an outage and never answers 503.
+  insufficient_gas: { status: 409, retryAfter: false },
+  // The same shortfall in the coin the launch's first buy is made in, which is
+  // the draft's quote coin and not always SUI, so its wording names no coin.
+  insufficient_first_buy: { status: 409, retryAfter: false },
   creator_x_not_found: { status: 422, retryAfter: false },
   creator_x_unavailable: { status: 503, retryAfter: true },
   logo_upload_unavailable: { status: 503, retryAfter: true },
@@ -178,7 +182,8 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   allowlist_not_found: "That allowlist was not found. Upload it again.",
   invalid_logo: "Use a PNG, JPEG or WebP image from 64 to 4,096 pixels on each side, under 2 MB.",
   publish_unavailable: "Publishing is not available yet.",
-  insufficient_launch_balance: "Add SUI to this wallet to cover your first buy, then launch again.",
+  insufficient_gas: "Add SUI to this wallet to cover the network fee, then retry.",
+  insufficient_first_buy: "This wallet holds less than your first buy. Lower it or add funds, then launch again.",
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
   logo_upload_unavailable: "Logo uploads are not available right now.",
