@@ -23,7 +23,7 @@ import { selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { dismissToast, useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
@@ -127,12 +127,17 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
     : "Launching has started. These settings are saved; resume from Review.";
 }
 
+/** The undo belongs to the page that made it, so it is replaced, not stacked. */
+const START_AGAIN_TOAST = "launch-start-again";
+/** Long enough to catch a mis-press, short enough that it cannot be pressed against a coin typed later. */
+const START_AGAIN_UNDO_MS = 7000;
+
 /**
  * Starts the coin again from the page's own defaults: empty name, symbol and
- * description, the standard curve and fees, and the raise amounts refilled
- * from the raise coin's price. The undo in the toast puts the old one back, so
- * a mis-press costs nothing and the page asks nothing first (owner ruling
- * 2026-11-14: undo, not confirms).
+ * description, no pictures, the standard curve and fees, and the raise amounts
+ * refilled from the raise coin's price. The undo in the toast puts all of it
+ * back, the open step included, so a mis-press costs nothing and the page asks
+ * nothing first (owner ruling 2026-11-14: undo, not confirms).
  *
  * It shows only once the creator has typed or uploaded something of their own,
  * and never while the coin is launching, when every field but the first buy is
@@ -141,9 +146,11 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
   const toast = useToast();
   const start = useCallback(() => {
-    const previous = startLaunchAgain();
-    if (previous) toast("Fresh coin ready", { action: { label: "Undo", onClick: () => restoreLaunchDraft(previous) } });
+    const before = startLaunchAgain();
+    if (before) toast("Fresh coin ready", { id: START_AGAIN_TOAST, life: START_AGAIN_UNDO_MS, action: { label: "Undo", onClick: () => { restoreLaunchDraft(before); } } });
   }, [toast]);
+  // The undo edits a draft only this page saves, so leaving takes the offer with it.
+  useEffect(() => () => dismissToast(START_AGAIN_TOAST), []);
   if (state.phase !== "ready" || state.publishing || !launchDraftStarted(state)) return null;
   return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
 }

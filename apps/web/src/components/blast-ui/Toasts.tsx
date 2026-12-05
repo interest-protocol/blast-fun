@@ -29,9 +29,25 @@ export type ToastOptions = Readonly<{
   action?: Readonly<{ label: string; onClick: () => void }>;
   /** Mobile claim feedback occupies space beside its result instead of floating over it. */
   mobileTargetId?: string;
+  /**
+   * How long this toast lives, in milliseconds, over the life its parts would
+   * give it. An offer that only makes sense on the screen that made it, such
+   * as the launch page's undo, sets a short one instead of waiting for a
+   * dismiss that may never come.
+   */
+  life?: number;
 }>;
 
 export type ShowToast = (title: string, options?: ToastOptions) => void;
+
+/**
+ * Closes the toast with this `id`, for a screen taking back an offer it can no
+ * longer keep: the launch page's undo edits a draft only that page saves, so
+ * leaving the page closes it.
+ */
+export function dismissToast(id: string): void {
+  sonner.dismiss(id);
+}
 
 /**
  * Hands one toast to the shell's `<Toaster>`. `dismissible: false` turns off
@@ -54,12 +70,7 @@ const showToast: ShowToast = (title, options = {}) => {
 };
 
 const noop: ShowToast = () => undefined;
-/**
- * The gate the app's toasts go through. `ToastProvider` steps aside for an
- * outer one, so a surrounding context can take them instead: a test reads what
- * a screen would have shown without standing sonner up in jsdom.
- */
-export const ToastContext = createContext<ShowToast>(noop);
+const ToastContext = createContext<ShowToast>(noop);
 
 /** Shows a toast in the shell's live region (does nothing outside a shell). */
 export function useToast(): ShowToast {
@@ -71,7 +82,7 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-const toastDuration = (options: ToastOptions) => options.tone || options.action ? Infinity : options.href ? 7000 : 3600;
+const toastDuration = (options: ToastOptions) => options.life ?? (options.tone || options.action ? Infinity : options.href ? 7000 : 3600);
 
 const MOBILE_QUERY = "(max-width: 760px)";
 const mobileTargets = new Map<string, HTMLElement>();

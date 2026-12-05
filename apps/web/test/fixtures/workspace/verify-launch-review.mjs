@@ -71,3 +71,45 @@ for (const width of [1440, 1280]) {
     });
   }
 }
+
+/**
+ * The back row is shared with Create, and the phone Review step is budgeted to
+ * the pixel under it, so the row keeps its 28px while a 44px touch control
+ * overhangs it the way the Home link already does. A viewport alone does not
+ * catch this: the 44px comes from `pointer: coarse`, so this case brings its
+ * own touch context.
+ */
+test("390px with touch: New coin keeps its 44px target without growing the shared back row", async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false });
+  try {
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(60_000);
+    await phone.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await phone.waitForFunction(() => Boolean(globalThis.launchFixture));
+    await phone.evaluate(() => globalThis.launchFixture.store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" })));
+    await phone.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.includes("New coin")));
+
+    const measured = await phone.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find((element) => element.textContent?.includes("New coin"));
+      const bar = button.closest("[data-back-bar]");
+      const link = bar.querySelector("a");
+      const centre = button.getBoundingClientRect();
+      return {
+        coarse: matchMedia("(pointer: coarse)").matches,
+        row: Math.round(bar.getBoundingClientRect().height),
+        button: Math.round(centre.height),
+        link: Math.round(link.getBoundingClientRect().height),
+        gap: Math.round(centre.left - link.getBoundingClientRect().right),
+        pressable: button.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
+      };
+    });
+    assert.equal(measured.coarse, true, "the case only means anything on a coarse pointer");
+    assert.equal(measured.row, 28, `the shared back row grew to ${measured.row}px, which moves every phone layout under it`);
+    assert.ok(measured.button >= 44, `the touch target is ${measured.button}px`);
+    assert.ok(measured.link >= 44, `the Home link's touch target is ${measured.link}px`);
+    assert.ok(measured.gap >= 8, `the two controls are ${measured.gap}px apart`);
+    assert.equal(measured.pressable, true, "a touch at the button's centre reaches the button");
+  } finally {
+    await context.close();
+  }
+});

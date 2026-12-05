@@ -337,41 +337,83 @@ export function goToLaunchStep(step: LaunchStep): void {
   window.scrollTo({ top: 0 });
 }
 
+/** What a fresh coin replaced, so the undo can put all of it back. */
+export type LaunchDraftBefore = Readonly<{
+  draft: LaunchDraft;
+  draftId: string | null;
+  accountId: string | null;
+  amountsFor: string | null;
+  touched: ReadonlySet<string>;
+  reviewed: boolean;
+  step: LaunchStep;
+  logoUrl: string | null;
+  logoPreview: string | null;
+  cover: SocialSaleCover | null;
+  coverPreview: string | null;
+}>;
+
+type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "touched" | "logoUrl" | "logoPreview" | "cover" | "coverPreview">;
+
 /**
- * True while the creator has something of their own in the form: what
- * "Start over" would throw away. A picture counts, so a draft whose only mark
- * is its logo can still be started again.
+ * True while the creator has something of their own in the form: what a fresh
+ * coin would replace.
+ *
+ * The page fills the two raise amounts from the raise coin's price a moment
+ * after it loads (`fillLaunchAmounts`), so an untouched pair is still the
+ * page's own default whatever number it holds. Comparing them against the
+ * empty defaults put the control on a page nobody had typed into, a second
+ * after it opened.
  */
-export function launchDraftStarted(current: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "cover" | "coverPreview">): boolean {
-  return !sameLaunchDraft(current.draft, defaultLaunchDraft(current.rules))
+export function launchDraftStarted(current: LaunchDraftMarks): boolean {
+  const defaults = defaultLaunchDraft(current.rules);
+  const typed = DEFAULT_PATHS.some((path) => current.touched.has(path))
+    ? current.draft
+    : { ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target };
+  return !sameLaunchDraft(typed, defaults)
     || current.logoUrl !== null || current.logoPreview !== null || current.cover !== null || current.coverPreview !== null;
 }
 
 /**
- * Every field back to its default and the first step open, so the creator
- * starts the coin again. The draft keeps its place in the account, so putting
- * it back is one more edit, which is what the undo does. The pictures stay:
- * each has its own control, and a creator who starts over usually brings a new
- * one anyway.
+ * Every field and picture back to its default and the first step open, so the
+ * creator starts the coin again. The draft keeps its place in the account, so
+ * putting it back is one more edit, which is what the undo does.
  *
- * Returns the draft it replaced, for the undo, or null when there was nothing
- * to replace or the draft is already launching and refuses the edit.
+ * Returns what it replaced, for the undo, or null when there was nothing of
+ * the creator's to replace or the draft is already launching and refuses the
+ * edit.
  */
-export function startLaunchAgain(): LaunchDraft | null {
-  const previous = state.draft;
+export function startLaunchAgain(): LaunchDraftBefore | null {
+  if (!launchDraftStarted(state)) return null;
+  const before: LaunchDraftBefore = {
+    draft: state.draft, draftId: state.draftId, accountId: state.accountId, amountsFor: state.amountsFor,
+    touched: state.touched, reviewed: state.reviewed, step: state.step,
+    logoUrl: state.logoUrl, logoPreview: state.logoPreview, cover: state.cover, coverPreview: state.coverPreview,
+  };
   const next = defaultLaunchDraft(state.rules);
-  if (sameLaunchDraft(previous, next)) return null;
   launchStore.edit(() => next);
-  if (state.draft !== next) return null;
-  launchStore.set({ amountsFor: next.quote_type, touched: new Set(), reviewed: false });
+  // A launching draft refuses the edit, and a picture alone leaves the fields
+  // already equal, so the landing is judged by value, not by identity.
+  if (!sameLaunchDraft(state.draft, next)) return null;
+  launchStore.set({ amountsFor: next.quote_type, touched: new Set(), reviewed: false, logoUrl: null, logoPreview: null, cover: null, coverPreview: null });
   goToLaunchStep("coin");
-  return previous;
+  return before;
 }
 
-/** Puts back the draft `startLaunchAgain` replaced, with its own amounts. */
-export function restoreLaunchDraft(draft: LaunchDraft): void {
-  launchStore.edit(() => draft);
-  if (state.draft === draft) launchStore.set({ amountsFor: null });
+/**
+ * Puts back everything a fresh coin replaced, the step included, so a
+ * mis-press costs nothing. False when it could not: the offer belongs to the
+ * draft and the account it was made on, and a launching draft takes no edit.
+ */
+export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
+  if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing) return false;
+  launchStore.edit(() => before.draft);
+  if (!sameLaunchDraft(state.draft, before.draft)) return false;
+  launchStore.set({
+    amountsFor: before.amountsFor, touched: before.touched, reviewed: before.reviewed,
+    logoUrl: before.logoUrl, logoPreview: before.logoPreview, cover: before.cover, coverPreview: before.coverPreview,
+  });
+  goToLaunchStep(before.step);
+  return true;
 }
 
 /** Review: with issues, every error shows and the first one's step opens; without, Review opens. */
