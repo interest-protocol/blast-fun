@@ -217,9 +217,10 @@ test("after a failed re-read, Posts' retry reads again; rows written during the 
   fillSeeds(written.client, seed, "render");
   onScreen(written.client, POSTS_KEY, true);
   followSeeds(written.client, seed, AT, AT + SEED_REPLAY_MS + 1);
-  written.client.setQueryData(POSTS_KEY, { pages: [posts("new")], pageParams: [null] });
+  const shownNew = { pages: [{ page: posts("new"), answered: 0 }], pageParams: [null] };
+  written.client.setQueryData(POSTS_KEY, shownNew);
   await settled();
-  assert.deepEqual(written.client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")]);
+  assert.deepEqual(written.client.getQueryData(POSTS_KEY), shownNew);
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {
