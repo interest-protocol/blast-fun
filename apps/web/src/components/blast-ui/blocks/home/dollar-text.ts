@@ -75,11 +75,14 @@ export function capText(value: number): string {
 const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 
 /**
- * What a paste may hold: an amount with an optional "$", thousands grouped by commas or spaces, a
- * decimal point and one K, M or B. Anything else ("1e9", "-500", "1,5", "100 bananas") is refused,
- * since stripping what the box does not know would leave another amount ("19", "500", "15", "100B").
+ * What a paste may hold, once trimmed: an amount with an optional "+" and "$", thousands grouped by
+ * commas or spaces (plain, no-break, thin or ideographic, never a tab or newline, which split cells),
+ * a decimal point, one K, M or B and a trailing comma from a sentence. Anything else ("1e9", "-500",
+ * "1,5", "100 bananas") is refused, since stripping what the box does not know would leave another
+ * amount ("19", "500", "15", "100B"). A digit or dot anchors every optional part, so a long refused
+ * paste fails in linear time.
  */
-const PASTE_TEXT = /^\s*\$?\s*(?:\d{1,3}(?:[,\s]\d{3})+|\d*)(?:\.\d*)?\s*[KMB]?\s*$/i;
+const PASTE_TEXT = /^\+?\$?\s*(?:(?:\d{1,3}(?:[, \u00A0\u2009\u202F\u3000]\d{3})+|\d+)(?:\.\d*)?|\.\d*)\s*[KMB]?,?$/i;
 
 /** Full-width ASCII from an IME ("１０Ｋ") as plain ASCII; nothing else is rewritten. */
 const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
@@ -94,7 +97,7 @@ const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (ch
  */
 export function boxText(raw: string, pasted = false): string | null {
   const text = halfWidth(raw);
-  if (pasted && !PASTE_TEXT.test(text)) return null;
+  if (pasted && !PASTE_TEXT.test(text.trim())) return null;
   const clean = text.replace(/[^0-9.kmbKMB]/g, "");
   if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
   if (!pasted) return null;

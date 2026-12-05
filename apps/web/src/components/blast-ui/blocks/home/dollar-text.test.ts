@@ -27,7 +27,7 @@ test("a paste longer than the box becomes its box text when that says it exactly
 });
 
 test("a paste that is not an amount is refused, never stripped into another one", () => {
-  for (const text of ["1e9", "5e12", "-500000000", "1,5", "100 bananas", "1 bitcoin", "$1,00,000", "1KM"]) {
+  for (const text of ["1e9", "5e12", "-500000000", "1,5", "100 bananas", "1 bitcoin", "$1,00,000", "1KM", "1000,000", "1,0000", "12\t345", "1\n000", "US$5", "$", "K"]) {
     assert.equal(boxText(text, true), null, text);
   }
   assert.equal(boxText("$12,500", true), "12500");
@@ -35,4 +35,16 @@ test("a paste that is not an amount is refused, never stripped into another one"
   assert.equal(boxText("$1 000 000.00", true), "1M");
   assert.equal(boxText("$2.5M", true), "2.5M");
   assert.equal(boxText("１０Ｋ", true), "10K");
+  assert.equal(boxText("$ 1.5 M\n", true), "1.5M");
+  assert.equal(boxText("1.5m", true), "1.5m");
+  assert.equal(boxText("1\u00A0000\u202F000", true), "1000000", "no-break and narrow no-break spaces group thousands");
+  assert.equal(boxText("+500", true), "500");
+  assert.equal(boxText("1,000,", true), "1000", "a trailing comma from a sentence");
+});
+
+test("a long refused paste is refused at once, not after the check backtracks", () => {
+  const started = performance.now();
+  assert.equal(boxText(`${" ".repeat(5000)}x`, true), null);
+  assert.equal(boxText(`$${"\t".repeat(5000)}.`.padEnd(10_000, " ") + "q", true), null);
+  assert.ok(performance.now() - started < 200, "linear in the paste's length");
 });
