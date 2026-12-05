@@ -18,7 +18,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
   const root = createRoot(container);
   const router = { push() {}, replace() {}, prefetch() {} };
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
-    const top = this.matches("#main, #aside") ? 64 : this.matches("[data-page-surface]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
+    const top = this.matches("#main, #aside") ? 64 : this.matches("[data-expected-measure]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
     return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
   });
   t.after(async () => {
@@ -40,7 +40,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
           >
             <div data-sale-page={presale ? "" : undefined}>
               <div data-page-head="" />
-              <div className="card" data-page-surface="" />
+              <div className="card" data-expected-measure="" />
             </div>
           </AppShell>
         </PathnameContext>
@@ -79,10 +79,10 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
  * drawn across the card. Each shape below pins one line of the walk.
  */
 for (const [name, body] of [
-  ["a card is measured whole, not by a control inside it", () => <div><div data-page-head="" /><div className="card" data-page-surface=""><div className="seg" /></div></div>],
-  ["a hidden wrapper holding the earlier step's cards never stands in for the open step", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-page-surface="" /></div></div>],
-  ["a whole hidden step before the open one never stands in for it", () => <div><div data-page-head="" /><fieldset hidden><div className="card" /></fieldset><div className="card" data-page-surface="" /></div>],
-  ["a drawn block that is no surface is itself the measure", () => <div><div data-page-head="" /><p data-page-surface="" /><div className="card" /></div>],
+  ["a card is measured whole, not by a control inside it", () => <div><div data-page-head="" /><div className="card" data-expected-measure=""><div className="seg" /></div></div>],
+  ["a hidden wrapper holding the earlier step's cards never stands in for the open step", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-expected-measure="" /></div></div>],
+  ["an undrawn block after the header is walked past", () => <div><div data-page-head="" /><div className="card" hidden /><div className="card" data-expected-measure="" /></div>],
+  ["a drawn block that is no surface is itself the measure", () => <div><div data-page-head="" /><p data-expected-measure="" /><div className="card" /></div>],
 ] as const) {
   test(name, async (t) => {
     const container = document.createElement("div");
@@ -92,7 +92,7 @@ for (const [name, body] of [
     const router = { push() {}, replace() {}, prefetch() {} };
     t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
       if (this.closest("[hidden]")) return new window.DOMRect(0, 0, 0, 0);
-      const top = this.matches("#main, #aside") ? 64 : this.matches("[data-page-surface]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
+      const top = this.matches("#main, #aside") ? 64 : this.matches("[data-expected-measure]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
       return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
     });
     t.after(async () => {
@@ -115,7 +115,7 @@ for (const [name, body] of [
       </AppRouterContext>,
     ));
     const aside = document.getElementById("aside")!;
-    assert.equal(aside.style.marginTop, "856px", "the column lines up with the step the creator can see, not the hidden one");
+    assert.equal(aside.style.marginTop, "856px", "the column lines up with the surface the trader can see");
   });
 }
 
