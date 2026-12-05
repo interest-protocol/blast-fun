@@ -7,7 +7,7 @@ import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
-import { useLaunchSave } from "./use-launch-draft.ts";
+import { adoptLaunchDraft, useLaunchSave } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -41,11 +41,11 @@ const stored = (): LaunchDraftResponse => ({
  * refusal answers the save itself; a read after it answers the stored draft,
  * the way the server does.
  */
-async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>): Promise<() => Promise<void>> {
+async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>, readFails = false): Promise<() => Promise<void>> {
   const api = () => ({
     getAccessToken: () => Promise.resolve("token"),
     fetch: ((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(init?.method === "GET"
-      ? new Response(JSON.stringify(stored()), { status: 200, headers: { "content-type": "application/json" } })
+      ? new Response(readFails ? "" : JSON.stringify(stored()), { status: readFails ? 503 : 200, headers: { "content-type": "application/json" } })
       : new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } }))) as typeof fetch,
   });
   let save: (() => Promise<void>) | null = null;
@@ -82,5 +82,24 @@ test("a save the stored draft refuses outright is not retried, and the stored am
   // stored amount comes back, so Review never shows one nobody holds.
   await assert.rejects(save(), /already on chain/);
   assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().draft.first_buy, 100);
+  assert.equal(launchStore.get().staleDraft, false);
+});
+
+test("a refused draft whose stored version cannot be read holds the launch instead of showing amounts nobody saved", async (t) => {
+  launchStore.reset(launching());
+  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, true);
+
+  // The page is left showing the refused first buy, so the draft is marked
+  // unreadable: `runLaunch` stops on it rather than signing this amount, and
+  // only a fresh read of the stored draft clears it.
+  await assert.rejects(save(), /already on chain/);
+  assert.equal(launchStore.get().staleDraft, true);
+  assert.equal(launchStore.get().draft.first_buy, 1);
+  assert.equal(launchStore.get().dirty, false);
+
+  // Reading the stored draft is what clears it.
+  adoptLaunchDraft(stored(), false);
+  assert.equal(launchStore.get().staleDraft, false);
   assert.equal(launchStore.get().draft.first_buy, 100);
 });

@@ -31,6 +31,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean)
   const replaced = !(keepTyping && current.dirty);
   launchStore.set({
     phase: "ready",
+    staleDraft: false,
     draftId: body.draft_id,
     version: body.version,
     rules: body.rules,
@@ -115,8 +116,11 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (answer.status === "refused" && answer.code === "draft_published") {
         const stored = await fetchLaunchDraft(api(), current.draftId!);
         if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
+        // Until the stored amounts are back on screen the page shows an amount
+        // the server refused, so launching is held rather than left to sign it.
         if (stored.status === "ok") adoptLaunchDraft(stored.body, false);
-        toast("Your draft can’t change now", { tone: "error", sub: "Its coin is already on chain. Add funds to the launching wallet instead." });
+        else launchStore.set({ staleDraft: true });
+        toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
         throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
       }
       launchStore.set({ dirty: true });
@@ -202,6 +206,7 @@ async function runLaunch(
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
   const current = launchStore.get();
+  if (current.staleDraft) throw new PublicError("Your draft couldn’t be reloaded. Reload this page, then launch again.", { code: "draft_stale" });
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Resuming before a publication exists still starts a new launch.
   const issue = current.publishing ? undefined : issuesOf(current)[0];

@@ -114,6 +114,19 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
 }
 
 /**
+ * The notice above a publishing draft's fields: what is fixed, and what the
+ * creator can still do about it. A launch that finished is the last word:
+ * nothing here can be launched again, so it never invites another try.
+ */
+function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step">): string | null {
+  if (!state.publishing) return null;
+  if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
+  return state.step === "review"
+    ? "Launching has started. Everything here is fixed except your first buy: lower it if you can\u2019t fund it, then launch again."
+    : "Launching has started. These settings are saved; resume from Review.";
+}
+
+/**
  * `/launch` (a bonding-curve coin): the account's newest unpublished launch
  * draft, or a fresh one, saved after each pause in typing; four steps like
  * Create's, the right column in the shell's medium aside (folded under the
@@ -154,6 +167,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
   }, [account, context]);
 
+  const note = publishingNote(state);
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
@@ -168,9 +182,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
         {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
           <>
             <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
-            {state.publishing ? <p role="status">{state.step === "review"
-              ? "Launching has started. Everything here is fixed except your first buy: lower it if you can\u2019t fund it, then launch again."
-              : "Launching has started. These settings are saved; resume from Review."}</p> : null}
+            {note ? <p role="status">{note}</p> : null}
             <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
             </fieldset>
             <LaunchAside placement="page" state={state} />

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { toBase64 } from "@mysten/sui/utils";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { fetchLatestLaunchDraftId, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
@@ -103,4 +103,40 @@ test("saved bytes carried past a first-buy change are looked up, and a failed on
     // Either way the failed step is dropped, so nothing resends those bytes.
     assert.deepEqual(JSON.parse(written.at(-1)!).transactions, {});
   }
+});
+
+test("carried bytes this attempt signed and lost on chain are reported, not rebuilt again", async () => {
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${address}::example::call` });
+  const built = await transaction.build();
+  const digest = TransactionDataBuilder.getDigestFromBytes(built);
+  const saved = { bytes: toBase64(built), digest, package: address, corePackage: address, carried: true };
+  const plan = { draft_id: id, version: 1, launchpad_original_package_id: address, core_original_package_id: address,
+    deployment_fingerprint: "a".repeat(64), steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] };
+  // Never found by a lookup: the chain's answer to these bytes is the send's
+  // own, and it is a failure.
+  const client = { core: {
+    getTransaction: async () => { throw new TransactionError("notFound", digest); },
+    getBalance: async () => ({ balance: { balance: String(10n * MIST_PER_SUI) } }),
+    executeTransaction: async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest } }),
+    waitForTransaction: async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest } }),
+  } } as unknown as ClientWithCoreApi;
+
+  // These bytes failed for this attempt, carried or not: rebuilding the step
+  // here would ask the creator to sign and send the same launch a second time.
+  let signs = 0;
+  await assert.rejects(publishLaunch({
+    api: api(plan), client,
+    storage: { getItem: () => JSON.stringify({ version: 1, transactions: { publish_coin: saved } }), setItem: () => {}, removeItem: () => {} },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: async (bytes) => {
+      signs += 1;
+      return { bytes: toBase64(bytes), signature: "sig" };
+    },
+  }), /failed on-chain/);
+  assert.equal(signs, 1);
 });

@@ -255,11 +255,11 @@ function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
  * launch. A budget the step did not carry, and a balance the node would not
  * give us, never block a launch.
  */
-function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: string, held: ReadonlyMap<string, bigint | null>, draft: LaunchDraft, rules: LaunchRules): void {
+function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: string, held: ReadonlyMap<string, bigint | null>, draft: LaunchDraft, rules: LaunchRules, steps = stepsLeft(step)): void {
   const balance = held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null;
   const budget = Transaction.from(pinned).getData().gasData.budget;
   if (balance === null || !budget) return;
-  if (balance >= launchOwnSui(draft, rules) + BigInt(budget) * stepsLeft(step)) return;
+  if (balance >= launchOwnSui(draft, rules) + BigInt(budget) * steps) return;
   // Its own outcome, because this one is the deliberate overestimate: an
   // operator can see how often it fires without reading it as the fee check.
   recordMetric("social.launch", { operation: "publish", outcome: "insufficient_gas_reserve" });
@@ -501,14 +501,21 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return status === "pending" && stored.publication!.fee === "wallet";
   }
 
+  /**
+   * The step this draft already holds, if it is still good: bytes the creator
+   * can sign again instead of a second plan for the same step. `pending` says
+   * nobody has submitted them yet, which is what makes them worth re-pricing
+   * against the draft as it stands now.
+   */
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
-    if (!row.publication) return { saved: null, replaces: null };
+    if (!row.publication) return { saved: null, pending: false, replaces: null };
     if (row.publication.creator !== creator) throw new SocialRouteError("draft_published");
     const saved = row.publication.steps[step];
-    if (!saved) return { saved: null, replaces: null };
+    if (!saved) return { saved: null, pending: false, replaces: null };
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    if (await dependencies.publicationStatus(saved, creator, accountKey) !== "failed") return { saved: saved.plan, replaces: null };
-    return { saved: null, replaces: saved.digest };
+    const status = await dependencies.publicationStatus(saved, creator, accountKey);
+    if (status !== "failed") return { saved: saved.plan, pending: status === "pending", replaces: null };
+    return { saved: null, pending: false, replaces: saved.digest };
   }
 
   /**
@@ -543,17 +550,77 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return held;
   }
 
+  /** Refuses a step this deployment cannot build: a venue or fee tier it does not admit, or launching switched off. */
+  async function assertDeployable(deployment: BlastDeployment, draft: LaunchDraft, rules: LaunchRules): Promise<void> {
+    const tier = launchVenueTiers(rules, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee);
+    const route = deployment.routes.find((candidate) => candidate.venue === draft.venue);
+    if (!tier || !route?.tiers.some(({ tickSpacing, feeRate }) => tickSpacing === tier[0] && feeRate === String(tier[1]))) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["venue_not_admitted"] } });
+    }
+    if (!(await dependencies.canPublish(deployment, draft.venue))) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launch_config"] } });
+    }
+  }
+
+  /**
+   * The plan the draft already holds for this step, when the creator can still
+   * use it: built for this deployment, and — while it may still be unsent —
+   * affordable at the draft's amounts as they stand now, since the wallet can
+   * have been spent since these bytes were built.
+   *
+   * Only this step's own network fee is weighed, not the steps after it. A
+   * plan that reads as unsent may in fact have landed: a node that has pruned
+   * its history answers `notFound` for a transaction that did execute
+   * (`reconcile.ts`), so taking the forward reserve again here would ask a
+   * creator who already paid for their coin to hold that fee a second time,
+   * and refuse them the bytes they came back to sign. That reserve was taken
+   * where these bytes were built. A step the server can see on chain is handed
+   * back untouched.
+   */
+  async function reusablePlan(context: Context, retained: Awaited<ReturnType<typeof savedPlan>>, input: Readonly<{
+    step: (typeof LAUNCH_PUBLISH_STEPS)[number]; creator: string; draft: LaunchDraft; rules: LaunchRules;
+    fee: "wallet" | "sponsored"; deployment: BlastDeployment; fingerprint: string;
+  }>): Promise<LaunchPublishPlan | null> {
+    if (!retained.saved) return null;
+    const { step, creator, draft, rules, fee, deployment, fingerprint } = input;
+    if (retained.saved.deployment_fingerprint !== fingerprint ||
+      retained.saved.core_original_package_id !== deployment.packages.core.originalPackageId ||
+      retained.saved.launchpad_original_package_id !== deployment.packages.launchpad.originalPackageId) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
+    }
+    if (!retained.pending) return retained.saved;
+    const funds = await assertLaunchAffordable(context, draft, rules, creator, fee);
+    if (fee === "wallet") assertGasReserved(step, retained.saved.steps[0].transaction, funds, draft, rules, 1n);
+    return retained.saved;
+  }
+
+  /**
+   * Whether the draft holds these exact bytes for this step, as the row reads
+   * after a store that threw. A draft that is gone holds nothing; any other
+   * row that cannot be read counts as holding it, because an unspent
+   * reservation costs the day's budget until it expires while bytes whose
+   * reservation was dropped cost the creator the launch.
+   */
+  async function stepPersisted(context: Context, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<boolean> {
+    return ownedDraft(context).then(
+      (row) => row.publication?.steps[step]?.digest === proposed.digest,
+      (error: unknown) => !(error instanceof SocialRouteError && error.code === "not_found"));
+  }
+
   /**
    * Stores a built step and answers the plan the draft holds, which is this one
    * unless another request stored the step first.
    *
    * A plan that never becomes the draft's — one the version check rejects, one
    * that lost that race — gives its sponsor reservation back here, rather than
-   * holding the day's budget until it expires. A release that fails is counted
+   * holding the day's budget until it expires. A store that threw is the one
+   * case where that is not known from the error: a connection lost after the
+   * commit reads the same as a rollback, so the row is read back first and
+   * only a step it does not hold is released. A release that fails is counted
    * and nothing more: what the creator gets is the refusal, or the plan that
    * won, not this.
    */
-  async function storeStep(context: Context, store: () => Promise<LaunchStepPlan>, proposed: LaunchStepPlan, creator: string, fee: "wallet" | "sponsored"): Promise<LaunchStepPlan> {
+  async function storeStep(context: Context, store: () => Promise<LaunchStepPlan>, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number], creator: string, fee: "wallet" | "sponsored"): Promise<LaunchStepPlan> {
     const release = async (): Promise<void> => {
       if (fee !== "sponsored") return;
       const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
@@ -562,7 +629,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       });
     };
     const persisted = await store().catch(async (error: unknown) => {
-      await release();
+      if (fee === "sponsored" && !(await stepPersisted(context, proposed, step))) await release();
       throw error;
     });
     if (persisted.digest !== proposed.digest) await release();
@@ -802,25 +869,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (!(await dependencies.wallets(accountId)).map((wallet) => normalizeSuiAddress(wallet)).includes(creator)) throw new SocialRouteError("invalid_request", { extra: { field: "creator" } });
         const current = await rules();
         const draft = storedDraftOf(row.body, current);
-        const tier = launchVenueTiers(current, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee);
-        const route = deployment.routes.find((candidate) => candidate.venue === draft.venue);
-        if (!tier || !route?.tiers.some(({ tickSpacing, feeRate }) => tickSpacing === tier[0] && feeRate === String(tier[1]))) {
-          throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["venue_not_admitted"] } });
-        }
-        if (!(await dependencies.canPublish(deployment, draft.venue))) {
-          throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launch_config"] } });
-        }
+        await assertDeployable(deployment, draft, current);
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const retained = await savedPlan(context, row, creator, step);
-        if (retained.saved) {
-          if (retained.saved.deployment_fingerprint !== fingerprint ||
-            retained.saved.core_original_package_id !== deployment.packages.core.originalPackageId ||
-            retained.saved.launchpad_original_package_id !== deployment.packages.launchpad.originalPackageId) {
-            throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
-          }
-          return context.json(retained.saved);
-        }
+        const reusable = await reusablePlan(context, retained, { step, creator, draft, rules: current, fee, deployment, fingerprint });
+        if (reusable) return context.json(reusable);
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
         const held = await assertLaunchAffordable(context, draft, current, creator, fee);
@@ -834,7 +888,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
           core_original_package_id: deployment.packages.core.originalPackageId, steps: [executable.step] };
         const proposed = { digest: executable.digest, plan };
-        const persisted = await storeStep(context, () => context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, proposed, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" }), proposed, creator, fee);
+        const persisted = await storeStep(context, () => context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, proposed, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" }), proposed, step, creator, fee);
         if (persisted.plan.deployment_fingerprint !== fingerprint) {
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
         }

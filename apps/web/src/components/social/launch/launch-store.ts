@@ -45,6 +45,12 @@ export type LaunchState = Readonly<{
   amountsFor: string | null;
   /** Edited since the last save went out. */
   dirty: boolean;
+  /**
+   * The shown draft is an edit the server refused and could not be replaced
+   * with what it holds: no launch may sign these amounts, and only a fresh
+   * read clears it.
+   */
+  staleDraft: boolean;
   logoUrl: string | null;
   logoPreview: string | null;
   cover: SocialSaleCover | null;
@@ -85,6 +91,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     raiseMinimum: null,
     amountsFor: quote,
     dirty: false,
+    staleDraft: false,
     logoUrl: null,
     logoPreview: null,
     cover: null,

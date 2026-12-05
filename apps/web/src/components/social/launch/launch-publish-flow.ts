@@ -122,9 +122,11 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
     .with({ $kind: "FailedTransaction" }, async () => {
       delete checkpoint.transactions[step];
       saveProgress(input, checkpoint);
-      // Bytes from a version the draft moved past: that they failed is not news
-      // for this attempt, which builds its own step and goes on.
-      if (saved?.carried) return confirmStep(input, checkpoint, step, coin);
+      // Bytes from a version the draft moved past, found already failed on
+      // chain: that is not news for this attempt, which builds its own step and
+      // goes on. A step this attempt signed and lost is the creator's news,
+      // carried or not.
+      if (existing && saved?.carried) return confirmStep(input, checkpoint, step, coin);
       throw new PublicError(`${signLabelText(launchSignLabel(step, ""))} failed on-chain.`);
     })
     .exhaustive();

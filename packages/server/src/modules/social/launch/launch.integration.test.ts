@@ -1313,3 +1313,60 @@ test("a step that cannot be stored gives its sponsor reservation back", { skip }
     const stored = await admin.query<{ steps: Record<string, { digest: string }> }>("SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [raced]);
     assert.notEqual(released[0]!.digest, stored.rows[0]!.steps.publish_coin!.digest, "the released reservation is the losing one");
   }));
+
+test("a stored step is handed back only while the wallet can still fund it, and a later step prices itself", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const budget = 100_000_000n;
+    /** The node prices the step it builds; the fixture pins that price. */
+    const priced = (gas: bigint) => async (transaction: Transaction) => {
+      transaction.setGasBudget(gas);
+      return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST };
+    };
+    const wallet = (held: bigint, gas = budget, status: "pending" | "confirmed" = "pending") =>
+      make({ ownedBalance: async () => held, preparePublication: priced(gas), publicationStatus: async () => status });
+    const id = uuid(0x131);
+    const first = (routes: Routes, version: number) =>
+      routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step: "publish_coin", creator: KAI.wallet } }), testClient());
+
+    const funded = wallet(budget * 3n);
+    const draft = await finishedDraft(funded, png, id, named({ first_buy: 0 }));
+    const stored = await ok<LaunchPublishPlan>(await first(funded, draft.version));
+    // The same request again gets the bytes the draft holds, not a second plan.
+    assert.deepEqual(await ok<LaunchPublishPlan>(await first(funded, draft.version)), stored);
+
+    // Those bytes are nobody's promise: the wallet has spent its SUI elsewhere
+    // since and cannot pay even this step's own fee, so handing them back would
+    // send the creator to sign a launch that cannot land. Priced again against
+    // what the wallet holds now, it refuses.
+    await refusal(await first(wallet(budget / 2n), draft.version), 409, "insufficient_gas");
+
+    // A step the server can see on chain is history, and is handed back however
+    // empty the wallet is: asking its creator to fund it again would leave a
+    // published coin with no way back to its own launch.
+    await ok<LaunchPublishPlan>(await first(wallet(0n, budget, "confirmed"), draft.version));
+
+    // The registration prices itself five times higher than the publish. No
+    // reserve taken before the coin existed could have known that: this step's
+    // inputs are the publish's outputs. What is left is the creator's own
+    // refusal, at the step that is short, naming the coin to add — not a 503.
+    const later = (routes: Routes) =>
+      routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+        version: draft.version, step: "register_currency", creator: KAI.wallet,
+        coin: { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } },
+      } }), testClient());
+    await refusal(await later(wallet(budget * 3n, budget * 5n)), 409, "insufficient_gas");
+    await ok<LaunchPublishPlan>(await later(wallet(budget * 10n, budget * 5n)));
+
+    // The launch's own coins are priced again too, not only the fee: a held
+    // plan whose first buy the wallet no longer covers is refused in the coin
+    // that is short, at the publish, where nothing has been paid for yet.
+    const buying = uuid(0x132);
+    const buy = 100_000_000_000n;
+    const held = (balance: bigint) => make({ ownedBalance: async () => balance, preparePublication: priced(budget) });
+    const rich = held(buy + budget * 3n);
+    const buyer = await finishedDraft(rich, png, buying, named({ first_buy: 100 }));
+    const publish = (routes: Routes) =>
+      routes.publish.POST(request(KAI.did, path(buying, "/publish"), { method: "POST", json: { version: buyer.version, step: "publish_coin", creator: KAI.wallet } }), testClient());
+    await ok<LaunchPublishPlan>(await publish(rich));
+    await refusal(await publish(held(buy / 2n)), 409, "insufficient_first_buy");
+  }));
