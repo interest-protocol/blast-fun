@@ -173,7 +173,7 @@ test("a replayed seed stays on screen while it is read again, never empty, and t
   const shown: unknown[] = [];
   new InfiniteQueryObserver(client, { queryKey: POSTS_KEY, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined })
     .subscribe((result) => shown.push(result.data));
-  // StrictMode runs the mount effect twice: the second run joins the first read.
+  // A second run while the read is in flight (StrictMode's doubled effect, with the list still on screen) joins it.
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
   await settled();
@@ -198,6 +198,28 @@ test("a replayed seed whose re-read fails shows the list's own error, not its ol
   assert.equal(postsState?.data, undefined, "no old posts shown as current");
   // Trending keeps the rows the browser read itself: the replayed seed never replaces them, and its refresh failed.
   assert.equal(client.getQueryData<HomeCoinsPage>(phoneKey)?.coins[0]?.coin_type, "0x9::c::C");
+});
+
+test("after a failed re-read, Posts' retry reads again; rows written during the read stay", async () => {
+  const { client, reads } = browser(true);
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const observer = new InfiniteQueryObserver(client, { queryKey: POSTS_KEY, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined });
+  observer.subscribe(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  await settled();
+  assert.equal(observer.getCurrentResult().isError, true);
+  await observer.refetch();
+  assert.equal(reads.length, 2, "the error's retry sends a read");
+
+  // A write during the read (new posts shown) makes the rows the browser's own: a failed read keeps them.
+  const written = browser(true);
+  fillSeeds(written.client, seed, "render");
+  onScreen(written.client, POSTS_KEY, true);
+  followSeeds(written.client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  written.client.setQueryData(POSTS_KEY, { pages: [posts("new")], pageParams: [null] });
+  await settled();
+  assert.deepEqual(written.client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")]);
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {

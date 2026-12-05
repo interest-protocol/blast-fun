@@ -73,7 +73,8 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
  * observer has `staleTime: "static"`, which both seeded lists use. The rows stay on screen while
  * they refresh, so nothing on Home empties or moves on the way back. If the read fails, a list that
  * still holds only the replayed seed drops it and shows its own error and retry, as a first visit
- * does, never old rows as current; rows the browser read itself stay, as after any failed refresh.
+ * does. Rows the browser read itself, or wrote during the read, stay, as after any failed refresh.
+ * A read cancelled because the list left the cache is not a failure.
  */
 function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
   const query = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
@@ -82,7 +83,8 @@ function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
     return;
   }
   void query.fetch().catch(() => {
-    if (seedOnly && query.state.dataUpdatedAt === seed.state.dataUpdatedAt) query.setState({ data: undefined, dataUpdatedAt: 0 });
+    const { status, dataUpdatedAt } = query.state;
+    if (seedOnly && status === "error" && dataUpdatedAt === seed.state.dataUpdatedAt) query.setState({ data: undefined, dataUpdatedAt: 0 });
   });
 }
 
