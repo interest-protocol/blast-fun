@@ -173,7 +173,8 @@ test("a replayed seed stays on screen while it is read again, never empty, and t
   const shown: unknown[] = [];
   new InfiniteQueryObserver(client, { queryKey: POSTS_KEY, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined })
     .subscribe((result) => shown.push(result.data));
-  // A second run while the read is in flight (StrictMode's doubled effect, with the list still on screen) joins it.
+  // The effect running again while the read is in flight, with the list still on screen, joins the read.
+  // (React StrictMode unmounts between its two runs; that is the list leaving the screen, tested below.)
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
   await settled();
@@ -209,6 +210,7 @@ test("after a failed re-read, Posts' retry reads again; rows written during the 
   followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
   await settled();
   assert.equal(observer.getCurrentResult().isError, true);
+  assert.equal(observer.getCurrentResult().data, undefined, "no data, so Posts renders its Retry control");
   await observer.refetch();
   assert.equal(reads.length, 2, "the error's retry sends a read");
 
@@ -221,6 +223,72 @@ test("after a failed re-read, Posts' retry reads again; rows written during the 
   written.client.setQueryData(POSTS_KEY, shownNew);
   await settled();
   assert.deepEqual(written.client.getQueryData(POSTS_KEY), shownNew);
+});
+
+/** A browser whose list reads hang until the list leaves the screen (they honour the abort), or answer `posts("new")`. */
+function hanging(): { client: QueryClient; reads: unknown[]; answer: (now: boolean) => void } {
+  const client = new QueryClient();
+  const reads: unknown[] = [];
+  let answers = false;
+  client.setDefaultOptions({
+    queries: {
+      retry: false,
+      queryFn: ({ queryKey, signal }) => {
+        reads.push(queryKey);
+        if (answers) return Promise.resolve(posts("new"));
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+      },
+    },
+  });
+  return { client, reads, answer: (now) => { answers = now; } };
+}
+
+const postsObserver = (client: QueryClient) =>
+  new InfiniteQueryObserver(client, { queryKey: POSTS_KEY, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined });
+
+test("a list that leaves the screen during its re-read is read on its next mount, never shown old", async () => {
+  // Phone: the trader switches tab mid-read, so the read is aborted and TanStack puts the seed back.
+  const off = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(off.client, seed, "render");
+  const leave = postsObserver(off.client).subscribe(() => undefined);
+  followSeeds(off.client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  leave();
+  await settled();
+  assert.equal(off.client.getQueryState(POSTS_KEY), undefined, "the replayed seed is dropped off screen");
+  off.answer(true);
+  const back = postsObserver(off.client);
+  back.subscribe(() => undefined);
+  await settled();
+  assert.equal(off.reads.length, 2, "the next mount reads");
+  assert.deepEqual(off.client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")]);
+
+  // Back on Posts before the abort settles: the list is on screen again, so it is read again there.
+  const quick = hanging();
+  fillSeeds(quick.client, seed, "render");
+  const first = postsObserver(quick.client).subscribe(() => undefined);
+  followSeeds(quick.client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  first();
+  quick.answer(true);
+  const shown: unknown[] = [];
+  postsObserver(quick.client).subscribe((result) => shown.push(result.data));
+  await settled();
+  await settled();
+  assert.equal(quick.reads.length, 2);
+  assert.deepEqual(quick.client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")]);
+  assert.ok(shown.every((data) => data !== undefined), "never empty on screen");
+});
+
+test("a re-read cancelled because its list was removed is not a failure: the rows on screen stay", async () => {
+  const { client } = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const observer = postsObserver(client);
+  observer.subscribe(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  client.removeQueries({ queryKey: POSTS_KEY, exact: true });
+  await settled();
+  assert.notEqual(observer.getCurrentResult().data, undefined);
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {
