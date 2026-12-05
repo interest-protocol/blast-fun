@@ -15,6 +15,9 @@ test("a paste longer than the box becomes its box text when that says it exactly
   assert.equal(boxText("$1,000,000.00", true), "1M");
   assert.equal(boxText("1000000000", true), "1B");
   assert.equal(boxText("$1,000,000.49", true), null, "cents the box would round away are refused");
+  assert.equal(boxText("100.000001", true), null, "a millionth of a dollar is still part of a dollar");
+  assert.equal(boxText("4103.430B", true), "4103.43B", "a decimal that is whole dollars reads exactly, with no float noise");
+  assert.equal(boxText("9999999000000001", true), null, "past what a number holds exactly is refused, not rounded");
   assert.equal(boxText("10000012K", true), null, "a paste the box cannot say exactly is refused, not rounded to 10B");
   // Typing past the box is refused even when the amount has a short text: the box never rewrites a keystroke.
   assert.equal(boxText("100000000"), null);

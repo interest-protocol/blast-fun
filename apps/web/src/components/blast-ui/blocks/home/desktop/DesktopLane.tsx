@@ -147,6 +147,9 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
 
 type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: DesktopLaneProps["onFilterChange"] }>;
 
+/** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
+const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
+
 /** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
 function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   const id = useId();
@@ -161,7 +164,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       const input = event.target;
       const before = typing[box] ?? filter[box] ?? "";
       const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
-      const text = boxText(input.value, inputType.startsWith("insertFrom"));
+      const text = boxText(input.value, PASTE_INPUT.has(inputType));
       const shown = text ?? before;
       if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
       if (text === null) return;

@@ -1,3 +1,5 @@
+import { wholeNumberAt } from "@blast/core/modules/social/items/decimal.ts";
+
 /*
  * Dollar amounts as Home writes them short, with K, M and B: the phone's filter chips and the
  * desktop's market cap boxes read and write the same text.
@@ -29,18 +31,25 @@ export function compactNumber(n: number): string {
  */
 const DOLLAR_TEXT = /^(\d{1,12}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
 const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
-
-/** A dollar box's text as dollars, before rounding to whole ones; null when it does not read. */
-function dollarAmount(text: string | undefined): number | null {
-  const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
-  if (!match) return null;
-  return Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1);
-}
+const SCALE_DIGITS: Readonly<Record<string, number>> = { "": 0, K: 3, M: 6, B: 9 };
 
 /** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
 export function capNumber(text: string | undefined): number | null {
-  const amount = dollarAmount(text);
-  return amount === null ? null : Math.round(amount);
+  const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
+  if (!match) return null;
+  return Math.round(Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1));
+}
+
+/**
+ * A dollar box's text in whole dollars, read as an exact decimal rather than a float, so "4103.430B"
+ * is exactly 4103430000000 and "100.000001" is not 100. Null when it does not read, names part of a
+ * dollar, or is past what a number holds exactly.
+ */
+function exactDollars(text: string): number | null {
+  const match = DOLLAR_TEXT.exec(text);
+  if (!match) return null;
+  const number = match[1]!.replace(/^\./, "0.").replace(/\.$/, "");
+  return wholeNumberAt(number, SCALE_DIGITS[(match[2] ?? "").toUpperCase()]!);
 }
 
 /** The largest whole-billion text a market cap box holds. */
@@ -79,9 +88,8 @@ export function boxText(raw: string, pasted = false): string | null {
   const clean = halfWidth(raw).replace(/[^0-9.kmbKMB]/g, "");
   if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
   if (!pasted) return null;
-  const amount = dollarAmount(clean);
-  if (amount === null || Math.abs(amount - Math.round(amount)) > 1e-6) return null;
-  const value = Math.round(amount);
+  const value = exactDollars(clean);
+  if (value === null) return null;
   const text = capText(value);
   return capNumber(text) === value ? text : null;
 }

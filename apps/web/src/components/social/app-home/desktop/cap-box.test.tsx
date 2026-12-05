@@ -106,6 +106,10 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await key("$1,000,000.00", "insertFromPaste");
   assert.equal(box().value, "1M");
   assert.equal(saved.choice.rows.mcMin, "1000000");
+  // An IME's commit is typing: past the box it is refused, not rewritten as a paste would be.
+  await key("1000000000", "insertFromComposition");
+  assert.equal(box().value, "1M");
+  assert.equal(saved.choice.rows.mcMin, "1000000");
 
   // Reset clears the box and the filter.
   const reset = [...window.document.querySelectorAll("button")].find((button) => button.textContent === "Reset")!;
