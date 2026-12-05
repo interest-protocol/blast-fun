@@ -345,13 +345,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * nothing else (owner ruling 2026-12-05): the rest is on chain. Answers the
    * new draft, or null when this save changes more than the first buy.
    *
-   * A stored `create_launch` plan is built around the old amount, so it is
-   * dropped with the change — but only once it cannot execute, the discipline
-   * `editAfterFailure` uses for the first step: a plan that may yet launch the
-   * coin is never discarded under a creator. An unsubmitted sponsored plan is
-   * revoked here, on the creator's own action. A wallet-fee plan the creator
-   * still holds signed bytes for is neither failed nor revocable, so that save
-   * is refused until those bytes can no longer execute.
+   * A stored `create_launch` plan is built around the old amount, so it goes
+   * with the change, and the creator builds the next one. A sponsored plan
+   * that was never sent is revoked here first. A wallet-fee plan cannot be
+   * revoked — the creator holds bytes only they can submit — so the guard is
+   * the launchpad itself: it consumes the coin's ticket, so whichever of the
+   * two transactions lands first is the only one that can, and the chain, not
+   * this row, decides which launch exists. A plan already confirmed is a
+   * launch: there is nothing left to edit, and the save is refused.
    */
   async function changedFirstBuy(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft): Promise<LaunchDraftResponse | null> {
     const rulesNow = await rules();
@@ -361,12 +362,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (!sameLaunchDraft({ ...current, first_buy: draft.first_buy }, draft)) return null;
     const creation = stored.publication.steps.create_launch;
     if (creation) {
-      // The creator's own action, so an unsubmitted plan is revoked here rather
-      // than waited out: `editAfterFailure` revokes the first step the same way.
-      // Without this a creator who cannot afford their stored plan would wait
-      // for a verdict that only arrives when the plan expires.
+      // The creator's own action, so an unsubmitted sponsored plan is revoked
+      // here rather than waited out, the way `editAfterFailure` revokes the
+      // first step. A confirmed plan means the launch already exists and there
+      // is nothing left to change; anything else is dropped with the amount it
+      // was built around, because the launchpad consumes the coin's ticket, so
+      // the first of these transactions to land is the only one that can.
       const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-      if (await dependencies.publicationStatus(creation, stored.publication.creator, accountKey, true) !== "failed") return null;
+      if (await dependencies.publicationStatus(creation, stored.publication.creator, accountKey, true) === "confirmed") return null;
     }
     const issues = launchIssues(draft, { rules: rulesNow, logoUrl: stored.logoUrl });
     if (issues.some((issue) => issue.section === "buy")) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });

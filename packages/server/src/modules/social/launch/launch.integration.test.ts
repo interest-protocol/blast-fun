@@ -786,28 +786,34 @@ test("a creator stranded with a published coin can lower their first buy, and no
     const resumed = await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: lowered.version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
     assert.deepEqual(resumed, published);
 
-    // A creation plan pinned to the old amount is dropped with the change, and
-    // only once it is known to have failed: one that may still execute keeps
-    // the draft as it is.
+    // A creation plan pinned to the old amount is dropped with the change, on
+    // either fee: the launchpad consumes the coin's ticket, so only the first
+    // of those transactions to land can create a launch. An unsubmitted
+    // sponsored plan is revoked on this action with the flag
+    // `editAfterFailure` uses, rather than waited out.
     await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
       version: lowered.version, step: "create_launch", creator: KAI.wallet,
       coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } },
     } }), testClient()));
     const pinned = await admin.query<{ steps: Record<string, unknown> }>("SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [id]);
     assert.deepEqual(Object.keys(pinned.rows[0]!.steps).sort(), ["create_launch", "publish_coin"]);
-    await refusal(await save(routes, lowered.version, { first_buy: 2 }), 409, "draft_published");
 
-    // A plan that was built and never sent must not trap the creator either:
-    // the revoke flag `editAfterFailure` uses is passed here too, so the
-    // reservation is released on this action instead of waiting for it to lapse.
     const revokes: boolean[] = [];
-    const failed = make({ publicationStatus: async (_plan, _creator, _key, revokeUnsubmitted = false) => {
+    const pending = make({ publicationStatus: async (_plan, _creator, _key, revokeUnsubmitted = false) => {
       revokes.push(revokeUnsubmitted);
-      return "failed";
+      return "pending";
     } });
-    const rescued = await ok<LaunchDraftResponse>(await save(failed, lowered.version, { first_buy: 2 }));
+    const rescued = await ok<LaunchDraftResponse>(await save(pending, lowered.version, { first_buy: 2 }));
     assert.equal(rescued.draft.first_buy, 2);
     assert.deepEqual(revokes, [true]);
     const left = await admin.query<{ steps: Record<string, unknown> }>("SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [id]);
     assert.deepEqual(Object.keys(left.rows[0]!.steps), ["publish_coin"]);
+
+    // A confirmed creation is a launch: there is nothing left to edit.
+    const launched = make({ publicationStatus: async () => "confirmed" });
+    await ok<LaunchPublishPlan>(await launched.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: rescued.version, step: "create_launch", creator: KAI.wallet,
+      coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } },
+    } }), testClient()));
+    await refusal(await save(launched, rescued.version, { first_buy: 3 }), 409, "draft_published");
   }));
