@@ -614,7 +614,7 @@ test("never-published recovery expires only atomically locked reserved bytes, re
         },
       } as unknown as ModuleTransaction<"presale-sponsor">;
       const expired = await expireUnsubmittedBridgeWithdrawal(sponsor, { reservationId: "11111111-1111-4111-8111-111111111111", privyDid: DID, sender: EMBEDDED }, at);
-      assert.equal(expired, !fresh && ["reserved", "expired"].includes(state), `${state} fresh=${fresh}`);
+      assert.equal(expired, state === "expired" || (!fresh && state === "reserved"), `${state} fresh=${fresh}`);
       assert.equal(writes, !fresh && state === "reserved" ? 1 : 0);
     }
   }
