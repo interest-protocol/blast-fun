@@ -17,9 +17,9 @@ that inserts the row, so those 39 GB replay from R2.
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 321 MiB compressed, measured, from 827 MB of live tables |
-| Kept | dailies 30 days, Sunday copies under `weekly/` 180 days |
-| Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written last. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means |
-| Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and row counts |
+| Kept | dailies 30 days, Sunday copies under `weekly/` 180 days, deleted by the job itself at the end of a successful run |
+| Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written once every check has passed and before the pointer below. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means. Markers are never deleted, so one older than the retention window names an archive that is gone — see [Restore](#restore) |
+| Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and live row counts. A shortcut, written **after** the marker; the marker for a given day is the authority, and it carries the same fields |
 
 ## What a run checks before it reports success
 
@@ -38,7 +38,9 @@ and removes the bad object before failing.
    count is the second line of defence.
 5. `mission_control_profiles`, `social_notifications` and
    `presale_allowlist_entries` are each present by name, and their row counts
-   go into the manifest as `rowCounts`. Bytes alone are a weak signal, because
+   go into the manifest as `liveRowCountsAfterDump` — read just after the dump
+   finishes, so they are live counts from a moment later, not a count of what
+   is in the archive. Bytes alone are a weak signal, because
    `mission_control_cards` is most of the archive: every social table could be
    empty and the size floor would still pass. An empty one raises an alert.
 6. The object read back from R2 has the same byte count as the local archive.
@@ -58,74 +60,86 @@ A cron that never fires at all raises nothing until the next run that does. The
 follow-up is one check in blast-infra's watchdog Worker: read
 `latest.json` and alert when `day` is more than 48 hours old.
 
-## Provisioning: what has to exist before the first night
+## Provisioning
 
-Nothing in this directory runs until these five exist. They need the Cloudflare,
-Neon and Render consoles, so they cannot be done from the repository. Do them in
-this order; step 5 depends on 1 to 4.
+**Everything below except the cron service already exists, as of 2026-12-05.**
+Checked, not assumed — each line says how it was checked, so a future reader can
+repeat it rather than trust this paragraph.
 
-**1. A working Cloudflare API token.** The token in
-`~/.config/blast-mission-control/cloudflare.env` as `CLOUDFLARE_API_TOKEN` is
-expired — Cloudflare's own `/user/tokens/verify` answers "Invalid API Token", so
-nothing can create a bucket with it. Create an account-level token with R2
-permissions and replace that one variable's value in that file, leaving
-`CLOUDFLARE_ACCOUNT_ID` alone. Rotate it regardless of this work.
-
-**2. The bucket.** Create `blast-public-backups-use` in the same R2 account,
-with a location hint for eastern North America so it sits near the database and
-the Render region. Not the checkpoint bucket: a lifecycle rule there must never
-be able to expire the only copy of people's accounts.
-
-**3. Two lifecycle rules on that bucket.**
-
-| Prefix | Action |
+| What | State |
 | --- | --- |
-| `daily/` | delete 30 days after creation |
-| `weekly/` | delete 180 days after creation |
+| The bucket `blast-public-backups-use` | Exists and is empty. `s3api list-objects-v2` against it returns no contents, where the same call on a bucket the token does not cover is refused |
+| An R2 token scoped to that one bucket | Exists, in `~/.config/blast-mission-control/blast-backup.env` as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It can list and write that bucket and nothing else |
+| The `blast_backup` role | Exists on the Neon `production` branch, holds `pg_read_all_data`, reads **161 of 161** tables in `public`, and has `statement_timeout = 1h`. Its password is in the same file as `BACKUP_DATABASE_PASSWORD`. Verified on both the primary and the replica's direct endpoint |
+| Retention | Enforced by the job, not by a bucket rule — see below |
+| The Render cron service | **Not created.** This is the one piece left |
 
-Leave `latest.json` and `completed/` alone: they are small and they are how a
-missed night is noticed.
+Two notes on what is deliberately not here.
 
-**4. An R2 API token scoped to that one bucket**, Object Read & Write. Its
-access key ID and secret become `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY` on the cron service in step 5. A bucket-scoped token
-cannot touch the checkpoint bucket, which is the point.
+**The job prunes its own objects, whatever the bucket does.** Jose created two
+lifecycle rules by hand in the Cloudflare dashboard on 2026-12-04, `daily/` at
+30 days and `weekly/` at 180. This job cannot see them and cannot set them: the
+bucket-scoped token it holds is refused for both
+`GetBucketLifecycleConfiguration` and `PutBucketLifecycleConfiguration`, which
+is right for a token scoped to object read and write. That refusal is not
+evidence either way about what rules exist — an earlier draft of this page read
+it as proof there were none, which it never was. Reading or changing them needs
+an account-level token, and the one in
+`~/.config/blast-mission-control/cloudflare.env` is expired: Cloudflare's own
+`/user/tokens/verify` answers 401. It wants rotating for its own sake, not for
+this.
 
-**5. The `blast_backup` role**, on the Neon `production` branch of project
-`blast-main`. Generate a password, keep it only in the Render environment:
+So retention does not depend on knowing: the job deletes its own old objects,
+30 days under `daily/` and 180 under `weekly/`, matching the dashboard rules. If
+both are in force they agree, and the same objects are already gone when the
+other looks. Ours only runs on a night the backup succeeded, so if the job stops
+running it deletes nothing — the safe direction.
+
+**The role is `pg_read_all_data`, and no role that already existed could do this
+job**: `blast_reader` reads 20 of the 161 tables and `blast_app` 111, because the
+worker, vault and presale tables belong to other roles. See
+[the backup role](#the-backup-role) for why this is not per-table grants. For the
+record, it was created as:
 
 ```sql
-CREATE ROLE blast_backup WITH LOGIN PASSWORD '<generate one>'
+CREATE ROLE blast_backup WITH LOGIN PASSWORD '<generated>'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
 GRANT pg_read_all_data TO blast_backup;
 ALTER ROLE blast_backup SET statement_timeout = '3600s';
 ```
 
-No role that existed before could do this job: `blast_reader` reads 20 of the
-161 tables and `blast_app` 111, because the worker, vault and presale tables
-belong to other roles. See [the backup role](#the-backup-role) for why this is
-`pg_read_all_data` and not per-table grants.
+### The one thing left: the Render cron service
 
-**6. The Render cron service** `blast-public-backup`, as declared in
+`blast-public-backup` is declared in
 [`render.yaml`](../../render.yaml): docker, Virginia, `1c-2g`, `40 6 * * *`,
-Dockerfile `./apps/db-backup/Dockerfile`, auto-deploy off. Creating it needs
-Jose's explicit permission. It costs about $1/month — Render bills cron jobs by
-the second, and a run of a few minutes falls under their $1 per-cron minimum.
+Dockerfile `./apps/db-backup/Dockerfile`, auto-deploy off. It costs about
+$1/month — Render bills cron jobs by the second, and a run of a few minutes
+falls under their $1 per-cron minimum.
 
-Set these environment variables on it:
+Render's CLI lists services but cannot create one, so this is a dashboard
+action: **New → Cron Job**, the `blast-fun` repository on `main`, Docker, that
+Dockerfile path, that schedule.
+
+Then set these seven environment variables on it. Every value already exists in
+`~/.config/blast-mission-control/`; none of them is written down here:
 
 | Variable | Value |
 | --- | --- |
 | `BACKUP_DATABASE_URL` | the read replica's **direct** endpoint: the `DATABASE_REPLICA_URL` host from `production.env` with `-pooler` removed, user `blast_backup`, database `neondb`, **and no password in the string** |
-| `BACKUP_DATABASE_PASSWORD` | the password from step 5 |
+| `BACKUP_DATABASE_PASSWORD` | `BACKUP_DATABASE_PASSWORD` in `~/.config/blast-mission-control/blast-backup.env` |
 | `BACKUP_R2_BUCKET` | `blast-public-backups-use` |
 | `AWS_ENDPOINT_URL_S3` | the R2 S3 endpoint, the same value the indexer uses |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from step 4 |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the two of the same name in `~/.config/blast-mission-control/blast-backup.env` |
 | `BACKUP_ALERT_WEBHOOK_URL` | the alert webhook. Without it the only signal is the exit code |
+
+`BACKUP_MIN_BYTES` is in the blueprint but can be left unset: it defaults to
+200 MiB, which is the right floor for a 321 MiB archive.
 
 ### Proving it worked
 
-Trigger the job by hand in Render once, and check all four:
+Trigger the job by hand in Render once, and check all five. The first run has
+already been done by hand from a workstation, against production, so these are
+here for the first run **on Render**:
 
 1. Its log ends with `backup complete:` and a byte count of roughly 321 MiB. Any
    other ending is a failure; the run alerts and exits non-zero.
@@ -135,9 +149,12 @@ Trigger the job by hand in Render once, and check all four:
 aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/latest.json -
 ```
 
-`tables` should be 161, `rowCounts` should show non-zero counts,
+`tables` should be 161, `liveRowCountsAfterDump` should show non-zero counts,
 `crossSchemaViews` should say `social_feed_entries`, and `roles` should list
-nine roles.
+eleven roles, `cloud_admin` among them. Measured against production on
+2026-12-05: eleven, and the archive taken that evening carried ten, because it
+predates the `defaclrole` half of the query. Count them rather than trusting
+this number — the count has moved three times.
 
 3. The log says either `yesterday's backup completed` or raises the
    missed-night alert. If it says it could not query the marker, the R2 token
@@ -156,9 +173,9 @@ aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/co
 Plain version, for someone who has not read any of the above.
 
 The data lives in one file in R2, about 321 MiB, written nightly. Getting it
-back is four commands and no cleverness: read `latest.json` to learn which file
-is current, download it, build a restore list that skips the one view that
-cannot be rebuilt here, and run `pg_restore`. [Restore](#restore) has them in
+back is a handful of commands and no cleverness: read the day's marker under
+`completed/` to learn which file to fetch, download it, build a restore list
+that skips the one view that cannot be rebuilt here, and run `pg_restore`. [Restore](#restore) has them in
 order, with the two variants — a scratch database to read the data, or back over
 production to recover it, which is the one that keeps owners and grants.
 
@@ -166,11 +183,13 @@ Expect **15 to 45 minutes** end to end: a couple of minutes to download, and the
 rest spent rebuilding indexes, which is most of the work on 827 MB of tables.
 Add the writers being stopped for the production variant.
 
-**This timing is an estimate and the full-size restore is untested.** The
-procedure is tested on a small fixture on every run of the suite, including the
-path that keeps owners and grants, but nobody has yet restored a real 321 MiB
-archive. Doing that once is step 4 of "Proving it worked", and it is the thing
-that turns this from a dump into a backup.
+**The full-size restore has now been done, and it found two things the small
+fixture could not.** On 2026-12-05 the real 342 MiB archive was restored into a
+disposable Postgres 18 in Docker. The timing above is still an estimate from
+that run. What it found is in
+[Restoring somewhere that is not Neon](#restoring-somewhere-that-is-not-neon),
+and it is the reason there are two procedures below rather than one. Read that
+section before an incident, not during one.
 
 ## Why Neon's history window is still 7 days
 
@@ -187,9 +206,9 @@ Both have to clear first, and the cut is a separate change from this one.
 And a green cron run is not sufficient evidence on its own. The job checks the
 stored object's length, not its digest, and never restores it, so before the
 window is reduced, do the restore drill once: download the object named in
-`latest.json`, check its `sha256` against the manifest, restore it into a
-scratch database, and compare against `rowCounts`. Only a drill proves the copy
-is usable.
+the day's completion marker, check its `sha256`, restore it into a scratch
+database, and compare against `liveRowCountsAfterDump`. Only a drill proves the
+copy is usable.
 
 ## Why `mission_control_cards` stays in the nightly
 
@@ -251,19 +270,46 @@ it will stop a restore if you meet them for the first time during an incident:
 
 Use the manifest; do not retype the names.
 
+Read the **completion marker** for the day you are recovering to, not
+`latest.json`. The marker is written only after every check has passed and it
+names the archive it vouches for, so it cannot point at an archive that never
+verified. `latest.json` is the same content for whichever day ran last, and is
+there for when you do not know which day to ask for.
+
 ```bash
-aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/latest.json -
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/completed/
+```
+
+Save it to a file. The commands further down read it with `jq`, so it has to be
+on disk and not just printed:
+
+```bash
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/completed/<YYYY-MM-DD>.json ./manifest.json && cat ./manifest.json
 ```
 
 ```bash
-aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "s3://blast-public-backups-use/<key from latest.json>" ./restore.dump
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "s3://blast-public-backups-use/$(jq -r .key ./manifest.json)" ./restore.dump
 ```
 
 ```bash
 sha256sum ./restore.dump
 ```
 
-Compare that against `sha256` in the manifest before going further.
+Compare that against `sha256` in the marker before going further.
+
+**For a production restore, compare it against the run log too.** The archive
+and the marker are both writable by this job's R2 credential, so on their own a
+matching digest proves only that the two agree: anyone holding that credential
+could replace both and the check would still pass, and a restore applies
+whatever SQL, data and grants the archive contains. The independent record is
+the run's own log line in Render — `backup complete: ... sha256 ...` — which
+that credential cannot reach. That witness lasts as long as Render keeps the
+log, so it covers a recent archive and not a 60-day-old one. Closing that
+properly means a copy the backup writer cannot overwrite: R2 has no object
+lock, so it would take a second bucket in a different account with its own
+credential, written by a separate job. That is a real gap, it is ours, and it
+is not built — for a restore from an old archive, treat the digest as a
+corruption check and not as proof of authenticity.
 
 Create each extension the manifest lists against `public`:
 
@@ -281,7 +327,7 @@ pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
 ```
 
 ```bash
-views=$(jq -r '.crossSchemaViews' latest.json | tr ',' '|')
+views=$(jq -r '.crossSchemaViews' ./manifest.json | tr ',' '|')
 ```
 
 `crossSchemaViews` is comma-separated and `grep -E` wants `|`, so convert it.
@@ -326,23 +372,154 @@ migration as already applied.
    `pg_`: those are predefined roles that already exist. At the time of writing
    the list is `blast_analytics_identity`, `blast_analytics_identity_owner`,
    `blast_indexer`, `blast_partner_verifier`, `blast_replica`, `blast_social`,
-   `blast_watcher`, `blast_web` and `neondb_owner` — nine, not the six that
-   owners and table grants alone would suggest, because production also has 96
-   column-level grants and 22 function grants.
+   `blast_watcher`, `blast_web`, `cloud_admin`, `neon_superuser` and
+   `neondb_owner` — **eleven**, where owners and table grants alone would
+   suggest six.
+
+   That number has been wrong three times, so it is worth knowing where the
+   other five hide. Measured on production: owners and table ACLs give 6;
+   `pg_shdepend` adds the 96 column grants and 22 function ACLs those miss,
+   giving 9; the **grantee** of an `ALTER DEFAULT PRIVILEGES` entry needs own
+   and be granted nothing else, giving 10 (`neon_superuser`); and the **owner**
+   of such an entry is recorded in no dependency row at all, giving 11
+   (`cloud_admin`). The job now reads `pg_default_acl.defaclrole` directly for
+   that last one.
+
+   Two of those names behave differently depending on where you restore:
+
+   - `neon_superuser` exists on every Neon database, so a restore onto Neon
+     never notices it; a scratch Postgres in Docker fails without it.
+   - `cloud_admin` is Neon's internal bootstrap role, and the archive contains
+     `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin ...`. On a scratch cluster,
+     `CREATE ROLE cloud_admin` is enough. **On Neon it is not**: the role
+     exists, but you restore as `neondb_owner`, and changing another role's
+     default privileges needs to be that role or a superuser, neither of which
+     Neon gives you. That statement will be refused, and under
+     `--single-transaction` it takes the whole restore with it. Drop those two
+     entries from the list before restoring onto Neon:
+
+```bash
+grep -v ' DEFAULT ACL ' ./toc.txt > ./toc-no-default-acl.txt
+```
+
+   Losing them is harmless here: default privileges only affect objects created
+   *later*, so they change nothing about the data being restored. Recreate them
+   afterwards if you want, as the role that owns them.
 4. Restore everything except the skipped views, with owners and grants intact:
 
 ```bash
 pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./toc.txt ./restore.dump
 ```
 
-5. Once `chain_read_v1` exists, restore the skipped views and their grants from
-   the second list:
+5. Once `chain_read_v1` exists, restore the skipped views and their grants
+   from the second list. `--single-transaction` here too: without it a failure
+   part-way can leave a view created and its grant missing, and rerunning the
+   pass is then not a clean retry, because the view already exists. With it,
+   the pass either lands whole or leaves nothing, so you can simply run it
+   again.
 
 ```bash
-pg_restore --dbname "$TARGET_DATABASE_URL" --use-list ./views.txt ./restore.dump
+pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./views.txt ./restore.dump
 ```
 
-6. Check row counts against the manifest's `rowCounts`, then start the writers.
+6. Verify the deferred objects before trusting the restore. Every name in the
+   marker's `crossSchemaViews` must exist and carry its grants; a row count
+   cannot tell a complete restore from one that stopped inside this pass:
+
+```bash
+psql "$TARGET_DATABASE_URL" -c "SELECT c.relname, pg_catalog.array_to_string(c.relacl, E'\n') AS grants FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = ANY (string_to_array('$(jq -r .crossSchemaViews ./manifest.json)', ','))"
+```
+
+   If a view is missing, or is there with no grants, the pass did not finish:
+   rerun step 5 and check again. Keep the writers stopped until this comes back
+   complete.
+
+7. Check the row counts, then start the writers. The marker's
+   `liveRowCountsAfterDump` was read moments after the dump, so it is the right
+   order of magnitude rather than an exact target; a restored count a few rows
+   below it is normal, and one at zero or an order of magnitude out is not.
+
+### Restoring somewhere that is not Neon
+
+A real 342 MiB archive was restored on 2026-12-05, into a disposable
+PostgreSQL 18 in Docker. It failed, twice, on things the small fixture cannot
+contain. Both are about Neon, not about the archive, and both have a fix.
+
+**1. `pg_attver`.** Neon registers a private per-column storage option, and
+`pg_dump` dumps it faithfully, so the archive contains 16 statements of the form
+`ALTER TABLE ONLY public.x ALTER COLUMN y SET (pg_attver=...)`. Stock PostgreSQL
+has never heard of it:
+
+```
+pg_restore: error: could not execute query: ERROR:  unrecognized parameter "pg_attver"
+```
+
+Those statements are inside table entries, so no table-of-contents filtering
+removes them. Restore by section instead, which lets the schema be rewritten
+while the data is never touched:
+
+```bash
+pg_restore --section=pre-data --use-list ./toc.txt -f - ./restore.dump > ./pre-data.sql
+```
+
+```bash
+sed -i -E '/^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);$/d' ./pre-data.sql
+```
+
+```bash
+psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f ./pre-data.sql
+```
+
+```bash
+pg_restore --dbname "$TARGET_DATABASE_URL" --section=data --use-list ./toc.txt ./restore.dump
+```
+
+```bash
+pg_restore --dbname "$TARGET_DATABASE_URL" --section=post-data --use-list ./toc.txt ./restore.dump
+```
+
+Why sections rather than one `sed` over the whole dump: the only text rewritten
+is the schema, which holds no row data, so no `sed` can ever touch a row that
+happens to contain that string. It is also the right order — foreign keys live
+in `post-data`, so the data loads before any constraint exists and the load
+order cannot violate one.
+
+**2. `cloud_admin`.** `post-data` then failed with
+`role "cloud_admin" does not exist`. Create every role the marker lists first,
+as step 3 above says; that is where the eleventh role came from.
+
+With both handled, the restore completed: 161 tables, all three row counts
+matching the marker exactly, owners preserved (`mission_control_profiles` came
+back owned by `neondb_owner`), grants preserved, and the deferred
+`social_feed_entries` view and its grant restored once `chain_read_v1` existed.
+
+**What this means.** Restoring onto Neon needs none of the above. Restoring
+anywhere else needs the section path. That matters precisely in the case this
+backup exists for — Neon itself being unavailable — so the section path is the
+one to rehearse, not the short one.
+
+### A recovery point older than the retention window
+
+Markers under `completed/` are never deleted, but the archive a marker names is
+a `daily/` object, and those are pruned after 30 days. So a marker from 60 days
+ago names a key that returns 404, and the top table's "there is a recovery point
+for that day" stops being true once the window passes.
+
+If the day you want is more than 30 days back, there is a copy only if it was a
+Sunday, under `weekly/` for 180 days. The marker gives you the file name; the
+prefix is the only difference:
+
+```bash
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp "s3://blast-public-backups-use/weekly/$(basename "$(jq -r .key ./manifest.json)")" ./restore.dump
+```
+
+Everything after that is identical — same digest to check, same procedure. If
+the day was not a Sunday, there is no copy, and the nearest Sunday within 180
+days is the answer.
+
+```bash
+aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/weekly/
+```
 
 ### Getting the right tools
 
@@ -367,6 +544,15 @@ docker run --rm -v "$PWD:/work" -w /work postgres:18-alpine pg_restore --version
 | `BACKUP_ALERT_WEBHOOK_URL` | where failures and missed nights go. Optional, but without it the only signal is the cron's exit code, so set it. |
 | `BACKUP_MIN_BYTES` | size floor, default 209715200 (200 MiB) |
 | `BACKUP_WEEKLY_DOW` | ISO day kept on the weekly tail, default 7 (Sunday) |
+| `BACKUP_DAILY_DAYS` | how long `daily/` objects are kept, default 30 |
+| `BACKUP_WEEKLY_DAYS` | how long `weekly/` objects are kept, default 180 |
+
+Both retention variables must be a plain number of days with no leading zero and
+at least 7, and the run refuses to start otherwise. That is not fussiness: in
+shell arithmetic a bare word reads as zero, which would put the cutoff at today
+and make every older backup a candidate for deletion, and `30d` is a syntax
+error that would abort the script part-way through a run. Leaving either blank
+is fine and means "use the default".
 
 ### The backup role
 
@@ -402,12 +588,33 @@ complete. The dump is still limited to `public` by `--schema=public`.
 people's accounts, the two have different retention, and a token scoped to one
 bucket cannot read or delete the other.
 
-Lifecycle rules to set on the bucket:
+Retention, which the job applies itself at the end of a successful run:
 
-| Prefix | Action |
-| --- | --- |
-| `daily/` | delete 30 days after creation |
-| `weekly/` | delete 180 days after creation |
+| Prefix | Action | Variable |
+| --- | --- | --- |
+| `daily/` | delete objects whose own name is older than 30 days | `BACKUP_DAILY_DAYS` |
+| `weekly/` | the same, at 180 days | `BACKUP_WEEKLY_DAYS` |
+
+`completed/` and `latest.json` are never deleted: they are tiny, and they are
+how a missed night is noticed. The prune only ever lists `daily/` and `weekly/`,
+so it cannot reach them. (The missed-night check does list one key under
+`completed/`, but it only reads.)
+
+This sits alongside the dashboard lifecycle rules rather than replacing them,
+and the two differ in a way worth knowing. A bucket rule keeps deleting whether
+or not the backup runs; the job prunes only on a night that produced a verified
+archive. So if the job breaks, storage grows under the job's rule and keeps
+shrinking under the bucket's. Neither can delete tonight's archive, and the
+missed-night alert is what catches a job that stopped. The job's own rule earns
+its keep by surviving a bucket rule being changed or dropped, which nothing in
+this repository would notice.
+
+Three things make the delete safe to have in a backup job. It runs only after
+tonight's archive has been verified and its marker written, so a known-good
+copy always exists and is never a candidate. The age comes from the timestamp in
+the object's own name, and a key whose name does not parse is left alone rather
+than guessed at. And a failure to prune does not fail the run: the backup is
+already safe by then, and the only cost of a skipped prune is storage.
 
 ## Checking it yourself
 
@@ -415,7 +622,7 @@ Lifecycle rules to set on the bucket:
 node --test --test-concurrency=1 'apps/db-backup/*.test.mjs'
 ```
 
-Seven checks. The suite starts its own disposable Postgres 18 on a port Docker
+Eleven checks. The suite starts its own disposable Postgres 18 on a port Docker
 assigns, in a container named after the running process, so two sessions on this
 host cannot delete each other's database. It then:
 

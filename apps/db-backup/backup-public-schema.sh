@@ -61,6 +61,23 @@ done
 # `card_record` into blob storage the dump drops to roughly 60 MiB: lower this
 # in the same change, deliberately, rather than letting the job fail at night.
 min_bytes="${BACKUP_MIN_BYTES:-209715200}"
+# Validated, not just defaulted. A bare word reads as 0 in POSIX arithmetic,
+# which makes the cutoff today and deletes every older backup; a leading zero is
+# read as octal; `30d` is an arithmetic syntax error, which under `set -e` aborts
+# the run after the marker is already written. So: digits only, no leading zero,
+# and never below a week, because no retention this job enforces should be able
+# to leave less than a week of history.
+daily_days="${BACKUP_DAILY_DAYS:-30}"
+weekly_days="${BACKUP_WEEKLY_DAYS:-180}"
+for pair in "BACKUP_DAILY_DAYS=$daily_days" "BACKUP_WEEKLY_DAYS=$weekly_days"; do
+  pair_name=${pair%%=*}
+  pair_value=${pair#*=}
+  case "$pair_value" in
+    ''|*[!0-9]*) fail "$pair_name must be a whole number of days, not '$pair_value'" ;;
+    0*) fail "$pair_name must not have a leading zero: '$pair_value' would read as octal" ;;
+  esac
+  [ "$pair_value" -ge 7 ] || fail "$pair_name must be at least 7 days, not $pair_value"
+done
 weekly_dow="${BACKUP_WEEKLY_DOW:-7}"   # ISO day-of-week kept on the weekly tail
 aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
 
@@ -129,8 +146,9 @@ log "public schema has $expected_tables tables"
 
 extensions=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
   --quiet --command \
-  "SELECT coalesce(string_agg(e.extname || '@' || n.nspname, ','), 'none')
-     FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace;")
+  "SELECT to_json(coalesce(string_agg(e.extname || '@' || n.nspname, ','), 'none'))
+     FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace;") \
+  || fail 'could not list the extensions'
 log "extensions: $extensions"
 
 # Views in `public` that read another schema cannot be recreated in a scratch
@@ -171,38 +189,60 @@ cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
        JOIN flagged f ON f.oid = d.refobjid AND d.refclassid = 'pg_class'::regclass
       WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm') AND v.oid <> f.oid
    )
-   SELECT coalesce(string_agg(DISTINCT c.relname, ',' ORDER BY c.relname), '')
+   SELECT to_json(coalesce(string_agg(DISTINCT c.relname, ',' ORDER BY c.relname), ''))
      FROM flagged JOIN pg_class c ON c.oid = flagged.oid;") \
   || fail 'could not list the views depending on another schema'
 log "views depending on another schema: ${cross_schema_views:-none}"
 
-# Every role any public object depends on. pg_shdepend is the only place that
-# records all of them at once: owners, table grants, and the column, function
-# and schema grants that reading pg_class.relacl alone misses. Production has
-# 96 column grants and 22 function ACLs, so that difference is real: the narrow
-# query returned 6 roles where this one returns 9. A restore that keeps owners
-# and grants dies on the first role that does not exist and rolls everything
-# back, so the manifest carries the list and the runbook never guesses.
+# Every role the archive refers to. A restore that keeps owners and grants dies
+# on the first role that does not exist and rolls everything back, so the
+# manifest carries the list and the runbook never guesses.
+#
+# This list has been wrong three times, each time because one catalog was
+# treated as the whole answer. Measured on production:
+#   * pg_class.relowner and relacl alone .............. 6 roles
+#   * + pg_shdepend, which also records the 96 column
+#     grants and 22 function ACLs those two miss ...... 9 roles
+#   * + the GRANTEES of ALTER DEFAULT PRIVILEGES, who
+#     need own and be granted nothing else ........... 10 roles (neon_superuser)
+#   * + the OWNER of each such entry, which pg_shdepend
+#     does not record at all, because on Neon it is the
+#     pinned bootstrap role ........................... 11 roles (cloud_admin)
+# The last one is why the UNION below reads pg_default_acl.defaclrole directly:
+# pg_dump writes `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin`, naming a role
+# no dependency row mentions. Scoped to `public` only, because a
+# `--schema=public` archive does not carry the globals.
 grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
   --quiet --command \
-  "SELECT coalesce(string_agg(DISTINCT d.refobjid::regrole::text, ','
-                              ORDER BY d.refobjid::regrole::text), '')
-     FROM pg_shdepend d
-    WHERE d.refclassid = 'pg_authid'::regclass
-      AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
-      AND (
-        (d.classid = 'pg_class'::regclass AND d.objid IN (
-           SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public'))
-     OR (d.classid = 'pg_proc'::regclass AND d.objid IN (
-           SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'public'))
-     OR (d.classid = 'pg_type'::regclass AND d.objid IN (
-           SELECT t.oid FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
-            WHERE n.nspname = 'public'))
-     OR (d.classid = 'pg_namespace'::regclass AND d.objid = (
-           SELECT oid FROM pg_namespace WHERE nspname = 'public'))
-      );") \
+  "WITH referenced AS (
+     SELECT DISTINCT d.refobjid::regrole::text AS role
+       FROM pg_shdepend d
+      WHERE d.refclassid = 'pg_authid'::regclass
+        AND d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+        AND (
+          (d.classid = 'pg_class'::regclass AND d.objid IN (
+             SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'))
+       OR (d.classid = 'pg_proc'::regclass AND d.objid IN (
+             SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public'))
+       OR (d.classid = 'pg_type'::regclass AND d.objid IN (
+             SELECT t.oid FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public'))
+       OR (d.classid = 'pg_namespace'::regclass AND d.objid = (
+             SELECT oid FROM pg_namespace WHERE nspname = 'public'))
+       OR (d.classid = 'pg_default_acl'::regclass AND d.objid IN (
+             SELECT a.oid FROM pg_default_acl a
+               JOIN pg_namespace n ON n.oid = a.defaclnamespace
+              WHERE n.nspname = 'public'))
+        )
+      UNION
+     SELECT DISTINCT a.defaclrole::regrole::text
+       FROM pg_default_acl a JOIN pg_namespace n ON n.oid = a.defaclnamespace
+      WHERE n.nspname = 'public'
+   )
+   SELECT to_json(coalesce(string_agg(role, ',' ORDER BY role), ''))
+     FROM referenced;") \
   || fail 'could not list the roles the archive refers to'
 log "roles the archive refers to: ${grant_roles:-none}"
 
@@ -274,7 +314,12 @@ log 'every data block decompressed'
 # so every social table could be empty and the size floor would still pass.
 # Record the row counts of the tables the product cannot be rebuilt without,
 # and say so loudly if one of them is empty.
-row_counts=''
+#
+# These are read after pg_dump has finished, so they are live counts taken
+# shortly afterwards, not counts of what is in the archive. On an unchanged
+# database they match; under writes they will not. The manifest name says which
+# of the two it is, and the runbook compares orders of magnitude, not equality.
+live_row_counts=''
 for required in mission_control_profiles social_notifications presale_allowlist_entries; do
   # Recorded for the operator, not a gate: the archive has already verified, so
   # a transient psql failure here must not throw it away.
@@ -285,11 +330,19 @@ for required in mission_control_profiles social_notifications presale_allowlist_
     ''|*[!0-9]*) count='unknown' ;;
     0) alert "$required is empty in tonight's backup" ;;
   esac
-  row_counts="${row_counts:+$row_counts,}$required=$count"
+  live_row_counts="${live_row_counts:+$live_row_counts,}$required=$count"
 done
-log "row counts: $row_counts"
+log "live row counts just after the dump: $live_row_counts"
 
 sha=$(sha256sum "$archive" | cut -d' ' -f1)
+# A pipeline reports the exit status of its last command, so a failed sha256sum
+# would hand `cut` nothing and leave an empty digest behind with no error. The
+# runbook now treats this digest as the thing to check an archive against before
+# restoring over production, so an empty or short one must stop the run.
+case "$sha" in
+  *[!0-9a-f]*) fail 'the archive digest is not hexadecimal' ;;
+esac
+[ "${#sha}" -eq 64 ] || fail "the archive digest is ${#sha} characters, not 64"
 log "sha256 $sha"
 
 # ------------------------------------------------------------- 4. upload
@@ -324,44 +377,168 @@ fi
 
 # --------------------------------------------------------- 5. the manifest
 # What a restore needs to know, next to the archive.
-manifest="$workdir/latest.json"
-printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":"%s","crossSchemaViews":"%s","rowCounts":"%s","roles":"%s","schema":"public"}\n' \
+#
+# `extensions`, `crossSchemaViews` and `roles` come back from psql already
+# encoded as JSON strings, quotes included, so they go in with %s: regrole
+# renders a name that needs quoting as "odd name", and that would otherwise
+# break the file. Every other field is built here from dates, digits and a hex
+# digest, so those are quoted with "%s".
+manifest="$workdir/manifest.json"
+printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":%s,"crossSchemaViews":%s,"liveRowCountsAfterDump":"%s","roles":%s,"schema":"public"}\n' \
   "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" \
-  "$extensions" "$cross_schema_views" "$row_counts" "$grant_roles" \
+  "$extensions" "$cross_schema_views" "$live_row_counts" "$grant_roles" \
   > "$manifest"
-# shellcheck disable=SC2086
-aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
-  --content-type application/json --only-show-errors \
-  || fail 'manifest upload failed'
 
-# Written last, and only once every other step has passed. A daily object on
-# its own proves an upload happened, not that the night finished: a run killed
-# after the upload leaves one behind. The marker is what "we have a recovery
-# point for that day" means, and it is what the check below looks for.
+# The completion marker, written once every other step has passed, and before
+# the pointer below. A daily object on its own proves an upload happened, not
+# that the night finished: a run killed after the upload leaves one behind. The
+# marker is what "we have a recovery point for that day" means. It names the
+# archive it acknowledges in its own `key` and `sha256`, so a same-day rerun
+# cannot leave a marker that vouches for a different archive, and it is what a
+# restore and the check below read.
 # shellcheck disable=SC2086
 aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/completed/$day.json" \
   --content-type application/json --only-show-errors \
   || fail 'completion marker upload failed'
 
-# ------------------------------------------------- 6. did a night go missing
+# A convenience pointer for an operator who does not know which day to ask for.
+# Written after the marker on purpose: if this upload dies the worst case is a
+# pointer one day stale, never a pointer at an archive that never verified.
+# The marker is the authority; this is the shortcut.
+# shellcheck disable=SC2086
+aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
+  --content-type application/json --only-show-errors \
+  || fail 'manifest upload failed'
+
+# ------------------------------------------------------------ 6. retention
+# R2 lifecycle rules would be the natural home for this. Creating them needs an
+# account-level Cloudflare token, which this job does not hold and should not;
+# the bucket-scoped token it does hold is refused for
+# PutBucketLifecycleConfiguration, which is right for a token scoped to object
+# read and write. So the job applies its own retention.
+#
+# This is the one step that destroys data, so it is fenced:
+#  - it runs only here, after tonight's archive verified and its marker landed,
+#    so a known-good copy always exists and is never itself a candidate;
+#  - the age comes from the timestamp in the object's own name, and a name that
+#    does not parse is left alone rather than guessed at;
+#  - only `daily/` and `weekly/` are ever listed, so `completed/` and
+#    `latest.json` cannot be reached;
+#  - nothing here fails the run. The backup is already safe; a skipped prune
+#    costs storage, and failing the run over it would turn a good night into a
+#    false alarm.
+# A normal night deletes one object. Anything near this many means the date
+# arithmetic is wrong or dozens of nights were missed, and either way a human
+# should look before the bucket empties. Bounds the damage any future bug here
+# can do in one run.
+prune_cap=40
+
+prune() {
+  prefix="$1"
+  keep_days="$2"
+  # `keep_days` is validated at the top of the script: digits, no leading zero,
+  # at least 7. Without that this arithmetic is where a bare word becomes 0 and
+  # the cutoff becomes today.
+  cutoff_epoch=$(( $(date -u '+%s') - keep_days * 86400 ))
+  if ! cutoff=$(date -u -d "@$cutoff_epoch" '+%Y%m%d' 2>/dev/null \
+       || date -u -r "$cutoff_epoch" '+%Y%m%d'); then
+    log "could not work out the $prefix cutoff date; pruning nothing there"
+    return 0
+  fi
+  case "$cutoff" in
+    ''|*[!0-9]*) log "the $prefix cutoff date came back as '$cutoff'; pruning nothing there"; return 0 ;;
+  esac
+
+  prune_listing="$workdir/prune-list.txt"
+  # shellcheck disable=SC2086
+  if ! aws $aws_args s3api list-objects-v2 --bucket "$BACKUP_R2_BUCKET" \
+       --prefix "$prefix" --query 'Contents[].Key' --output text \
+       > "$prune_listing" 2>/dev/null; then
+    log "could not list $prefix; pruning nothing there"
+    return 0
+  fi
+
+  prune_removed=0
+  prune_kept=0
+  # Keys are generated by this script, so they hold no whitespace and splitting
+  # the tab-separated list on IFS is safe. Globbing is off for the loop, so a
+  # key holding `*` or `?` cannot expand against the filesystem.
+  set -f
+  # shellcheck disable=SC2013
+  for key in $(tr '\t' '\n' < "$prune_listing"); do
+    # Only this job's own archives. Anything else under the prefix is not ours
+    # to delete: a sibling file, a hand-uploaded copy, or the literal `None`
+    # that aws prints for an empty listing. This is a separate judgement from
+    # the date below, and has to be, or an unparseable name would be the only
+    # thing standing between a foreign object and deletion.
+    case "$key" in
+      "$prefix"*"blast-public-"*.dump) ;;
+      *) prune_kept=$(( prune_kept + 1 )); continue ;;
+    esac
+    key_stamp=${key##*blast-public-}
+    key_stamp=${key_stamp%%T*}
+    case "$key_stamp" in
+      ''|*[!0-9]*) log "leaving $key alone: no date in its name"; prune_kept=$(( prune_kept + 1 )); continue ;;
+    esac
+    if [ "${#key_stamp}" -ne 8 ]; then
+      log "leaving $key alone: '$key_stamp' is not a YYYYMMDD date"
+      prune_kept=$(( prune_kept + 1 ))
+      continue
+    fi
+    # Unreachable while keep_days is at least 7, because tonight's stamp is
+    # today's. Kept as the last line of defence if that ever changes.
+    [ "$key" != "$key_prefix/$object" ] || continue
+    if [ "$key_stamp" -lt "$cutoff" ]; then
+      if [ "$prune_removed" -ge "$prune_cap" ]; then
+        alert "stopped pruning $prefix after $prune_cap deletions; something is wrong or many nights were missed"
+        break
+      fi
+      # shellcheck disable=SC2086
+      if aws $aws_args s3 rm "s3://$BACKUP_R2_BUCKET/$key" --only-show-errors; then
+        prune_removed=$(( prune_removed + 1 ))
+      else
+        log "could not remove $key"
+      fi
+    else
+      prune_kept=$(( prune_kept + 1 ))
+    fi
+  done
+  set +f
+  log "$prefix: removed $prune_removed, kept $prune_kept (cutoff $cutoff, $keep_days days)"
+}
+
+prune 'daily/' "$daily_days"
+prune 'weekly/' "$weekly_days"
+
+# ------------------------------------------------- 7. did a night go missing
 # Catches a run that never happened, or one that died after uploading.
 # Epoch arithmetic, so this works on busybox date as well as GNU date.
 yesterday_epoch=$(( $(date -u '+%s') - 86400 ))
 yesterday_day=$(date -u -d "@$yesterday_epoch" '+%Y-%m-%d' 2>/dev/null \
   || date -u -r "$yesterday_epoch" '+%Y-%m-%d')
-# `aws s3 ls` exits 1 when a prefix matches nothing, which is precisely the
-# case being detected, so it cannot tell "absent" from "call failed".
-# list-objects-v2 exits 0 either way. Look for the key itself rather than
-# KeyCount, which not every S3 implementation returns.
+# This check has now been wrong twice, both times by asking a question whose
+# answer could not be no.
+#
+# First: `aws s3 ls` exits 1 when a prefix matches nothing, which is precisely
+# the case being detected, so it could not tell "absent" from "call failed".
+#
+# Then: `list-objects-v2 --output text` with no --query prints the request's own
+# Prefix back as part of the row, so searching that output for the key always
+# found it. The first real run against an empty bucket reported "yesterday's
+# backup completed" on a bucket that held nothing at all. `--query
+# 'Contents[].Key'` prints keys and nothing else -- the literal `None` when
+# there are none -- so the comparison is against data rather than against the
+# question. Exact equality, because the prefix here is a whole key.
 marker_key="completed/$yesterday_day.json"
 # shellcheck disable=SC2086
 if marker=$(aws $aws_args s3api list-objects-v2 \
      --bucket "$BACKUP_R2_BUCKET" --prefix "$marker_key" \
-     --output text 2>/dev/null); then
-  case "$marker" in
-    *"$marker_key"*) log "yesterday's backup completed" ;;
-    *) alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)" ;;
-  esac
+     --query 'Contents[].Key' --output text 2>/dev/null); then
+  if [ "$marker" = "$marker_key" ]; then
+    log "yesterday's backup completed"
+  else
+    alert "no completed backup for $yesterday_day: a night was missed or a run died part-way (today's run succeeded)"
+  fi
 else
   # A failed call is not evidence either way, so do not claim a missed night.
   log "could not query yesterday's marker; not treating that as a missed night"
@@ -369,4 +546,10 @@ fi
 
 trap - EXIT INT TERM
 cleanup
-log "backup complete: $key_prefix/$object ($size bytes, $actual_tables tables)"
+# The digest goes in the closing line as well as the manifest. The manifest
+# and the archive are both writable by this job's R2 credential, so on its own
+# a matching digest only proves they agree. The run log is the one record that
+# credential cannot reach, which is why a production restore compares against
+# it. Its reach is the log's retention, so this is a witness for a recent
+# archive, not for an old one; see the README on what closing that gap costs.
+log "backup complete: $key_prefix/$object ($size bytes, $actual_tables tables, sha256 $sha)"

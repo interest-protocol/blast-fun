@@ -18,10 +18,21 @@ import { after, before, describe, it } from "node:test";
 // The suite owns its database. The name carries this process's pid and the
 // port is assigned by Docker, because this host runs several sessions at once
 // and a fixed name and port would have one run delete another's database
-// mid-test. Only the container this run created is ever removed.
-const container = process.env.BACKUP_TEST_CONTAINER ?? `blast-db-backup-selftest-${process.pid}`;
+// mid-test.
+//
+// Removal goes by the container id that `docker run` returned, never by name.
+// A name is a request; an id is proof this run created the thing it is about
+// to delete. If the name is already taken, `docker run` fails and there is no
+// id, so teardown touches nothing.
+const containerName = process.env.BACKUP_TEST_CONTAINER ?? `blast-db-backup-selftest-${process.pid}`;
 const script = new URL("./backup-public-schema.sh", import.meta.url).pathname;
+// Empty means "let Docker choose and read it back". A value means the caller
+// wants that host port, so it has to be published explicitly -- otherwise the
+// fixture listens on a random port and the script dials the configured one.
 let port = process.env.BACKUP_TEST_PORT ?? "";
+const publish = port ? `127.0.0.1:${port}:5432` : "127.0.0.1::5432";
+// Set by before() from the id docker returns; the only container ever removed.
+let containerId = "";
 
 /** Docker is required: without it there is no Postgres 18 and no pg_dump 18. */
 function dockerAvailable() {
@@ -30,17 +41,24 @@ function dockerAvailable() {
 }
 const required = ["mission_control_profiles", "social_notifications", "presale_allowlist_entries"];
 
-/** Roles live in the cluster, not the database, so creation must be idempotent. */
-function ensureRole(database, role, inContainer = container) {
+/**
+ * Roles live in the cluster, not the database, so creation must be idempotent.
+ * `role` is an identifier as the manifest gives it, which for a name needing
+ * quoting is `"Odd Role"` -- quotes included. That spelling is right for
+ * CREATE ROLE and wrong for a pg_roles lookup, so the lookup gets the bare
+ * name. The runbook has the operator paste the same list, so it has to work.
+ */
+function ensureRole(database, role, inContainer = containerId) {
+  const bare = role.startsWith('"') ? role.slice(1, -1).replace(/""/g, '"') : role;
   sql(
     database,
-    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}')
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${bare.replace(/'/g, "''")}')
        THEN CREATE ROLE ${role} LOGIN PASSWORD 'testonly'; END IF; END $$`,
     inContainer,
   );
 }
 
-function sql(database, statement, inContainer = container) {
+function sql(database, statement, inContainer = containerId) {
   return execFileSync(
     "docker",
     ["exec", "-i", inContainer, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", statement],
@@ -67,22 +85,64 @@ function waitForPostgres(name) {
  * that produced the dump can never catch an incomplete role list.
  */
 function withFreshCluster(run) {
-  const name = `blast-db-backup-restore-${process.pid}`;
-  spawnSync("docker", ["rm", "-f", name], { encoding: "utf8" });
   const started = spawnSync("docker", [
-    "run", "-d", "--name", name,
+    "run", "-d", "--name", `blast-db-backup-restore-${process.pid}`,
     "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
     "-p", "127.0.0.1::5432", image,
   ], { encoding: "utf8" });
   assert.equal(started.status, 0, `could not start the restore cluster: ${started.stderr}`);
+  const id = started.stdout.trim();
+  assert.match(id, /^[0-9a-f]{12,}$/, `docker did not return a container id: ${started.stdout}`);
   try {
-    assert.ok(waitForPostgres(name), "the restore cluster never became ready");
-    const mapped = execFileSync("docker", ["port", name, "5432/tcp"], { encoding: "utf8" });
-    return run({ name, port: mapped.trim().split("\n")[0].split(":").pop() });
+    assert.ok(waitForPostgres(id), "the restore cluster never became ready");
+    const mapped = execFileSync("docker", ["port", id, "5432/tcp"], { encoding: "utf8" });
+    return run({ name: id, port: mapped.trim().split("\n")[0].split(":").pop() });
   } finally {
-    spawnSync("docker", ["rm", "-f", name], { encoding: "utf8" });
+    spawnSync("docker", ["rm", "-f", id], { encoding: "utf8" });
   }
 }
+
+// Keys the prune has to judge. Each one exists to separate ONE guard from
+// every other guard, because a key that several guards reject cannot show
+// which of them is doing the work -- an earlier version of this fixture passed
+// with the ownership filter deleted, since its foreign key was also rejected
+// by the date parse.
+//
+//   old       far past any cutoff             -> deleted
+//   day31     one day past the 30-day line    -> deleted  (pins the arithmetic)
+//   day29     one day inside it               -> kept     (pins it from below)
+//   sibling   OUR name plus .sha256, old      -> kept     (pins the "*.dump"
+//                                                          filter on its own:
+//                                                          its date parses)
+//   shortDate all digits but four of them     -> kept     (pins the 8-digit
+//                                                          check: nothing else
+//                                                          rejects it)
+//   undated   our name, no date at all        -> kept
+//   foreign   not ours at all                 -> kept
+//   weekly180 100 days old, under weekly/     -> kept     (would die on a
+//                                                          30-day window, so
+//                                                          it pins weekly/ to
+//                                                          BACKUP_WEEKLY_DAYS)
+//   weekly400 400 days old, under weekly/     -> deleted  (so the weekly prune
+//                                                          is proved to run)
+const stamp = (date) =>
+  `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`;
+const daysAgo = (n) => new Date(Date.now() - n * 86400_000);
+const dailyKey = (n) => {
+  const d = daysAgo(n);
+  return `daily/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/blast-public-${stamp(d)}T000000Z.dump`;
+};
+const pruneKeys = {
+  old: "daily/2020/01/blast-public-20200101T000000Z.dump",
+  day31: dailyKey(31),
+  day29: dailyKey(29),
+  sibling: "daily/2020/01/blast-public-20200101T000000Z.dump.sha256",
+  shortDate: "daily/2020/01/blast-public-2020T000000Z.dump",
+  undated: "daily/2020/01/blast-public-whenever.dump",
+  foreign: "daily/2020/01/someone-elses-notes.txt",
+  weekly180: `weekly/blast-public-${stamp(daysAgo(100))}T000000Z.dump`,
+  weekly400: `weekly/blast-public-${stamp(daysAgo(400))}T000000Z.dump`,
+};
 
 /** A PATH directory holding recorders for `aws` and `curl`. */
 function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false } = {}) {
@@ -108,13 +168,36 @@ case " $* " in
     [ -n "$src" ] && wc -c < "$src" | tr -d ' ' > ${join(root, "last-upload-size")}
     case "$src" in
       *.dump) cp "$src" ${join(root, "uploaded.dump")};;
-      *latest.json) cp "$src" ${join(root, "uploaded-manifest.json")};;
+      *manifest.json) cp "$src" ${join(root, "uploaded-manifest.json")};;
     esac
     exit ${awsExit};;
   # The real call exits 0 whether or not the prefix matched, and prints the
   # matching keys. KeyCount is deliberately not used.
   *" s3api list-objects-v2 "*)
-    ${markerPresent ? 'echo "CONTENTS	completed/yesterday.json	123"' : 'true'}
+    prefix=""; want_query=0; prev=""
+    for a in "$@"; do
+      [ "$prev" = "--prefix" ] && prefix="$a"
+      [ "$a" = "--query" ] && want_query=1
+      prev="$a"
+    done
+    keys=""
+    case "$prefix" in
+      daily/) keys="${pruneKeys.old}	${pruneKeys.day31}	${pruneKeys.day29}	${pruneKeys.sibling}	${pruneKeys.shortDate}	${pruneKeys.undated}	${pruneKeys.foreign}";;
+      weekly/) keys="${pruneKeys.weekly180}	${pruneKeys.weekly400}";;
+      completed/*) ${markerPresent ? 'keys="$prefix"' : 'keys=""'};;
+    esac
+    if [ "$want_query" = 1 ]; then
+      # --query Contents[].Key prints keys and nothing else, and the literal
+      # "None" when there are none.
+      if [ -n "$keys" ]; then printf '%s\n' "$keys"; else echo "None"; fi
+    else
+      # Without --query the real CLI prints the request's own Prefix back as
+      # part of the row. Anything that searches this output for the key it
+      # asked about finds it whether or not the object exists -- which is
+      # exactly the bug the first real run hit. Reproduced here so that
+      # dropping --query fails the suite instead of shipping.
+      printf 'None\tNone\t%s\tNone\n' "$prefix"
+    fi
     exit 0;;
   # The real CLI exits 1 when a prefix matches nothing, so anything that goes
   # back to "s3 ls" for an absence check will fail its test.
@@ -170,17 +253,19 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
 
   before(() => {
     const started = spawnSync("docker", [
-      "run", "-d", "--name", container,
+      "run", "-d", "--name", containerName,
       "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
-      "-p", "127.0.0.1::5432", image,
+      "-p", publish, image,
     ], { encoding: "utf8" });
     assert.equal(started.status, 0, `could not start the disposable database: ${started.stderr}`);
+    containerId = started.stdout.trim();
+    assert.match(containerId, /^[0-9a-f]{12,}$/, `docker did not return a container id: ${started.stdout}`);
     if (!port) {
-      const mapped = execFileSync("docker", ["port", container, "5432/tcp"], { encoding: "utf8" });
+      const mapped = execFileSync("docker", ["port", containerId, "5432/tcp"], { encoding: "utf8" });
       port = mapped.trim().split("\n")[0].split(":").pop();
       assert.match(port, /^\d+$/, `could not read the mapped port from "${mapped}"`);
     }
-    assert.ok(waitForPostgres(container), "the disposable database never became ready");
+    assert.ok(waitForPostgres(containerId), "the disposable database never became ready");
 
     sql("postgres", "DROP DATABASE IF EXISTS backup_ok");
     sql("postgres", "CREATE DATABASE backup_ok");
@@ -220,10 +305,26 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // whether or not the grant came back.
     ensureRole("backup_ok", "feed_viewer");
     sql("backup_ok", "GRANT SELECT ON mission_control_profiles TO feed_viewer");
+
+    // A role that reaches public ONLY through ALTER DEFAULT PRIVILEGES: it
+    // owns nothing and is granted nothing, so it appears in pg_default_acl and
+    // nowhere else. pg_dump emits the statement, and the restore needs the role
+    // to exist. Production has exactly this shape -- it is how neon_superuser
+    // got in, and leaving it out took the real role count from 9 to 10.
+    ensureRole("backup_ok", "defacl_only");
+    sql(
+      "backup_ok",
+      "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO defacl_only",
+    );
+
+    // A name that needs quoting, so the manifest is only valid JSON if the
+    // values are encoded rather than pasted between quotes.
+    ensureRole("backup_ok", '"Odd Role"');
+    sql("backup_ok", 'GRANT SELECT ON social_accounts TO "Odd Role"');
   });
 
   after(() => {
-    spawnSync("docker", ["rm", "-f", container], { encoding: "utf8" });
+    if (containerId) spawnSync("docker", ["rm", "-f", containerId], { encoding: "utf8" });
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -245,11 +346,49 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // The archive, the manifest and nothing else.
     assert.match(run.calls, /s3 cp .*\.dump s3:\/\/blast-public-backups-test\/daily\//);
     assert.match(run.calls, /s3api head-object/);
-    assert.match(run.calls, /s3 cp .*latest\.json s3:\/\/blast-public-backups-test\/latest\.json/);
+    assert.match(run.calls, /s3 cp .*manifest\.json s3:\/\/blast-public-backups-test\/latest\.json/);
     // Nothing was there for yesterday, so it said a night was missed.
     assert.match(run.calls, /a night was missed or a run died part-way/);
-    // The completion marker is written last, after the manifest.
-    assert.match(run.calls, /s3 cp .*latest\.json s3:\/\/blast-public-backups-test\/completed\/\d{4}-\d{2}-\d{2}\.json/);
+
+    // The completion marker comes before the latest.json pointer. If the
+    // pointer went first, a run that died in between would leave latest.json
+    // naming an archive no marker vouches for -- which is the thing the marker
+    // exists to prevent. Order, not presence: presence passes either way.
+    const markerAt = run.calls.search(/s3 cp \S+ s3:\/\/blast-public-backups-test\/completed\//);
+    const pointerAt = run.calls.search(/s3 cp \S+ s3:\/\/blast-public-backups-test\/latest\.json/);
+    assert.ok(markerAt >= 0, `no completion marker was written:\n${run.calls}`);
+    assert.ok(pointerAt >= 0, `no latest.json pointer was written:\n${run.calls}`);
+    assert.ok(
+      markerAt < pointerAt,
+      `the marker must be written before the pointer, got:\n${run.calls}`,
+    );
+
+    // Retention. The job deletes its own old objects, because an R2 lifecycle
+    // rule needs a token it does not hold. This is the only step that destroys
+    // anything, so every case is asserted, the ones it must NOT touch included.
+    // `s3 rm` is matched to the end of the argument, so the key and its
+    // `.sha256` sibling cannot be confused for one another.
+    const removed = (key) =>
+      new RegExp(`s3 rm s3://blast-public-backups-test/${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(run.calls);
+    assert.ok(removed(pruneKeys.old), `the 2020 daily should have been pruned:\n${run.calls}`);
+    assert.ok(removed(pruneKeys.day31), "a daily one day past the window must go");
+    assert.ok(!removed(pruneKeys.day29), "a daily one day inside the window must stay");
+    assert.ok(!removed(pruneKeys.sibling), "a .sha256 sibling is not ours to delete, even dated 2020");
+    assert.ok(!removed(pruneKeys.shortDate), "a four-digit stamp is not a YYYYMMDD date");
+    assert.ok(!removed(pruneKeys.undated), "a key with no readable date must be left alone");
+    assert.ok(!removed(pruneKeys.foreign), "an object this job did not write must be left alone");
+    assert.ok(removed(pruneKeys.weekly400), "a 400-day-old weekly must go");
+    assert.ok(!removed(pruneKeys.weekly180), "a 100-day-old weekly is inside the 180-day window");
+    assert.ok(!/s3 rm \S*None/.test(run.calls), '"None" must not be treated as a key');
+    assert.match(run.calls, /s3api list-objects-v2 --bucket \S+ --prefix daily\//);
+    assert.match(run.calls, /s3api list-objects-v2 --bucket \S+ --prefix weekly\//);
+    // The marker and the pointer are the two objects a prune must never reach.
+    // The missed-night check does list completed/, so the property to hold is
+    // that nothing deletes them, not that nothing lists them.
+    assert.ok(
+      !/s3 rm \S*(completed\/|latest\.json)/.test(run.calls),
+      `nothing may delete the marker or the pointer:\n${run.calls}`,
+    );
   });
 
   it("produces an archive that really restores", () => {
@@ -279,7 +418,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       // The cross-schema view must be reported, or an operator would not know
       // to skip it and --single-transaction would roll the whole restore back.
       assert.match(manifest.crossSchemaViews, /social_feed_entries/);
-      assert.match(manifest.rowCounts, /mission_control_profiles=\d+/);
+      assert.match(manifest.liveRowCountsAfterDump, /mission_control_profiles=\d+/);
 
       for (const extension of manifest.extensions.split(",")) {
         const [name, schema] = extension.split("@");
@@ -335,6 +474,18 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // into the runbook. pg_read_all_data is a predefined role, not one to make.
     const roles = manifest.roles.split(",").filter((role) => !role.startsWith("pg_"));
     assert.ok(roles.includes("feed_viewer"), `roles should include feed_viewer, got ${manifest.roles}`);
+    // Granted nothing and owning nothing: it is in pg_default_acl alone, and
+    // the restore below fails on the ALTER DEFAULT PRIVILEGES without it.
+    assert.ok(
+      roles.includes("defacl_only"),
+      `roles should include the default-privileges grantee, got ${manifest.roles}`,
+    );
+    // And the quoted name came through intact. The manifest already parsed, so
+    // reaching this line at all is the JSON encoding working.
+    assert.ok(
+      roles.includes('"Odd Role"'),
+      `roles should keep a quoted name quoted, got ${manifest.roles}`,
+    );
     assert.match(manifest.crossSchemaViews, /social_feed_entries/);
 
     withFreshCluster(({ name, port: freshPort }) => {
@@ -466,5 +617,43 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_R2_BUCKET: "" } });
     assert.notEqual(run.status, 0);
     assert.match(run.stdout, /missing required variable BACKUP_R2_BUCKET/);
+  });
+
+  // A day count that is not a plain number is the shortest route to an empty
+  // bucket: in POSIX arithmetic a bare word reads as 0, which puts the cutoff
+  // at today and makes every older backup a candidate. `30d` is worse -- an
+  // arithmetic syntax error aborts the shell mid-prune, after the marker has
+  // been written. All of it is refused before the dump starts.
+  it("refuses a retention window that is not a plain number of days", () => {
+    // Empty is NOT in this list: `${BACKUP_DAILY_DAYS:-30}` treats empty as
+    // unset and uses the default, which is what a blank Render variable should
+    // do. The next test pins that.
+    for (const value of ["thirty", "0", "-1", "030", "30d", "1.5"]) {
+      const run = runBackup(root, {
+        database: "backup_ok",
+        extraEnv: { BACKUP_DAILY_DAYS: value },
+      });
+      assert.notEqual(run.status, 0, `BACKUP_DAILY_DAYS=${JSON.stringify(value)} should have been refused`);
+      assert.match(
+        run.stdout,
+        /BACKUP_DAILY_DAYS must (be a whole number of days|not have a leading zero|be at least 7 days)/,
+        `BACKUP_DAILY_DAYS=${JSON.stringify(value)} failed for the wrong reason:\n${run.stdout}`,
+      );
+      // Refused before anything was dumped or uploaded.
+      assert.doesNotMatch(run.calls, /s3 cp/);
+    }
+  });
+
+  it("treats a blank retention window as unset and uses the default", () => {
+    const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_DAILY_DAYS: "" } });
+    assert.equal(run.status, 0, `a blank value should fall back to 30 days:\n${run.stdout}`);
+    assert.match(run.stdout, /daily\/: removed \d+, kept \d+ \(cutoff \d{8}, 30 days\)/);
+  });
+
+  it("says nothing was missed when yesterday's marker is really there", () => {
+    const run = runBackup(root, { database: "backup_ok", stubs: { markerPresent: true } });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /yesterday's backup completed/);
+    assert.doesNotMatch(run.stdout, /a night was missed/);
   });
 });
