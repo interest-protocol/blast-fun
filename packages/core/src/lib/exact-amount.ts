@@ -107,8 +107,9 @@ export function wholeNumberAt(value: string, places: number): number | null {
   if (!Number.isInteger(places) || places < 0) throw new TypeError(`Not a count of places: ${places}.`);
   const exact = exactDecimal(value);
   if (!exact) return null;
+  if (exact.n === 0n) return 0;
   // At least 10^16 once shifted: past a safe integer, and not worth building as a BigInt.
-  if (exact.n !== 0n && exact.n.toString().length - exact.scale + places > 16) return null;
+  if (exact.n.toString().length - exact.scale + places > 16) return null;
   const shifted = shiftExact(exact, -places);
   const whole = unitsAt(shifted, 0, "floor");
   if (compareExact(shifted, { n: whole, scale: 0 }) !== 0 || whole > BigInt(Number.MAX_SAFE_INTEGER)) return null;

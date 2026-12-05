@@ -126,4 +126,5 @@ test("a decimal scaled to a whole number reads exactly, and one with a fraction 
   for (const places of [0, 2, 3, 6, 9]) assert.equal(wholeNumberAt("100.00000000000000000001", places), null, `places ${places}`);
   assert.equal(wholeNumberAt("1234.567890000000000000000000", 9), 1234567890000);
   for (const places of [-1, 1.5, Number.NaN]) assert.throws(() => wholeNumberAt("10", places), TypeError);
+  assert.equal(wholeNumberAt("0.000", 1e9), 0, "zero at any scale, without building the power of ten");
 });
