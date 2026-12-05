@@ -51,6 +51,11 @@ export const SOCIAL_ERRORS = {
   creator_x_not_found: { status: 422, retryAfter: false },
   creator_x_unavailable: { status: 503, retryAfter: true },
   logo_upload_unavailable: { status: 503, retryAfter: true },
+  // Launch publishing, paid by the creator (owner ruling 2026-12-05): Sui
+  // would reject the transaction, or the creating wallet holds no SUI for its
+  // network fee. Neither is an outage, so neither answers 503.
+  dry_run_failed: { status: 422, retryAfter: false },
+  insufficient_gas: { status: 409, retryAfter: false },
   // Coins (UI-14): withdrawals from the Blast wallet.
   blast_wallet_missing: { status: 409, retryAfter: false },
   invalid_recipient: { status: 422, retryAfter: false },
@@ -177,6 +182,8 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
   logo_upload_unavailable: "Logo uploads are not available right now.",
+  dry_run_failed: "This transaction would fail on Sui. Nothing was signed.",
+  insufficient_gas: "Add SUI to this wallet to cover the network fee, then retry.",
   blast_wallet_missing: "Your Blast wallet is not set up yet.",
   invalid_recipient: "Send to a Sui address other than your Blast wallet.",
   transfer_conflict: "This withdrawal was already recorded differently. The recorded one is attached.",

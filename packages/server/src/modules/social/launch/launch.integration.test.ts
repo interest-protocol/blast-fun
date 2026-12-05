@@ -6,7 +6,7 @@ import test from "node:test";
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { encodeCreatorClaimMessage, launchpadEventBcs, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { SimulationError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
 import { Transaction } from "@mysten/sui/transactions";
@@ -15,6 +15,7 @@ import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -344,6 +345,54 @@ test("a failed first wallet step can return a reloaded bonding draft to editing"
     } }), testClient()));
     assert.equal(revised.draft.name, "Pip Again");
     assert.equal(revised.draft.creator_fee_recipient, "");
+  }));
+
+test("a refused build names itself instead of answering 503, and keeps the draft editable", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const id = uuid(0x111);
+    const draft = await finishedDraft(make(), png, id, named({ creator_fee_recipient: MIRA.wallet }));
+    const publish = (routes: Routes, fee?: "wallet" | "sponsored") => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, ...(fee ? { fee } : {}) },
+    }), testClient());
+
+    // The creator pays launch gas (owner ruling 2026-12-05): Sui refusing the build is the transaction's answer, not an outage.
+    const aborting = make({
+      preparePublication: async () => {
+        throw new SimulationError("Transaction resolution failed: MoveAbort");
+      },
+    });
+    await refusal(await publish(aborting), 422, "dry_run_failed");
+
+    // A wallet with no SUI to pay with: the SDK's own gas-payment failure.
+    const broke = make({
+      preparePublication: async () => {
+        throw new Error("No valid gas coins found for the transaction.");
+      },
+    });
+    await refusal(await publish(broke), 409, "insufficient_gas");
+
+    // A sponsored step keeps the sponsor's reason rather than flattening it to 503.
+    const refused = make({
+      sponsorCreation: async () => {
+        throw new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "gas_cap_exceeded" } });
+      },
+    });
+    const body = await refusal(await publish(refused, "sponsored"), 422, "dry_run_failed");
+    assert.equal(body.reason, "gas_cap_exceeded");
+    assert.equal(body.move_abort, null);
+
+    // Anything else is still an outage.
+    const down = make({
+      preparePublication: async () => {
+        throw new Error("fullnode unavailable");
+      },
+    });
+    await refusal(await publish(down), 503, "service_unavailable");
+
+    // None of them saved a publication, so the draft is still the creator's to edit.
+    const reloaded = await ok<LaunchDraftResponse>(await make().draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(reloaded.publishing, false);
+    assert.equal(reloaded.version, draft.version);
   }));
 
 test("cancelling a fresh launch reservation prevents submit and leaves an already-submitted reservation intact", { skip }, () =>

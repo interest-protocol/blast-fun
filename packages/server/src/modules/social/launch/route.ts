@@ -10,6 +10,7 @@ import {
 } from "@blast/core/modules/backend-api/private/social-launch-contracts.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { deploymentFingerprint, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { SimulationError } from "@mysten/sui/client";
 import { TransactionDataBuilder, Transaction } from "@mysten/sui/transactions";
 import { fromBase64, isValidStructTag, isValidSuiObjectId, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
@@ -191,6 +192,21 @@ const storedCoinType = (coinType: string): string => {
   return [normalizeSuiAddress(address!), ...rest].join("::");
 };
 
+/** The SDK's own gas-payment failure: a bare `Error` with this fixed message (`setGasPayment`, @mysten/sui 3.0.1). */
+const NO_GAS_COIN_MESSAGE = "No valid gas coins found for the transaction.";
+
+/**
+ * Why a creator-paid step could not be built. Sui refusing the simulation is
+ * `dry_run_failed`; a wallet with no SUI to pay with is `insufficient_gas`.
+ * Both are the creator's own answer, so neither is an outage, and neither
+ * carries its cause into the body (docs/errors.md).
+ */
+function walletBuildRefusal(error: unknown): never {
+  if (error instanceof SimulationError) throw new SocialRouteError("dry_run_failed");
+  if (error instanceof Error && error.message === NO_GAS_COIN_MESSAGE) throw new SocialRouteError("insufficient_gas");
+  throw error;
+}
+
 /**
  * The Launch routes (contract in `contracts/launch.ts`): the signed-in
  * account's own drafts only, keyed by the account the kit resolved, every
@@ -352,15 +368,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     if (fee === "wallet") {
-      const pinned = await dependencies.preparePublication(transaction);
+      const pinned = await dependencies.preparePublication(transaction).catch(walletBuildRefusal);
       return { step: { kind: step, transaction: pinned.transaction }, digest: pinned.digest };
     }
     // A Privy account and an outside wallet's session alike (owner ruling 2026-11-20).
     if (!context.caller) throw new SocialRouteError("unauthorized");
     if (!dependencies.sponsorCreation) throw new SocialRouteError("service_unavailable");
     const sponsorship = await dependencies.sponsorCreation({ caller: context.caller, sender: creator, transaction, ip: context.client.rateKey, signal: context.request.signal }).catch((error: unknown) => {
-      if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
-        throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
+      if (error instanceof PresaleRouteError) {
+        if (error.code === "budget_exceeded" || error.code === "rate_limited") {
+          throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
+        }
+        // A refused simulation is the transaction's own answer, not an outage: keep its reason instead of flattening it to 503.
+        if (error.code === "dry_run_failed") throw new SocialRouteError("dry_run_failed", { extra: error.extra });
       }
       throw error;
     });
