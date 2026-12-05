@@ -431,7 +431,14 @@ aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
 # arithmetic is wrong or dozens of nights were missed, and either way a human
 # should look before the bucket empties. Bounds the damage any future bug here
 # can do in one run.
-prune_cap=40
+prune_cap="${BACKUP_PRUNE_CAP:-40}"
+case "$prune_cap" in
+  ''|*[!0-9]*) fail "BACKUP_PRUNE_CAP must be a whole number, not '$prune_cap'" ;;
+esac
+case "$prune_cap" in
+  0?*) fail "BACKUP_PRUNE_CAP must not have a leading zero: '$prune_cap' would read as octal" ;;
+esac
+[ "$prune_cap" -ge 1 ] || fail "BACKUP_PRUNE_CAP must be at least 1, not $prune_cap"
 
 prune() {
   prefix="$1"

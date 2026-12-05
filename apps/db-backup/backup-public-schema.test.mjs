@@ -110,6 +110,10 @@ function withFreshCluster(run) {
 //
 //   old       far past any cutoff             -> deleted
 //   day31     one day past the 30-day line    -> deleted  (pins the arithmetic)
+//   day30     exactly ON the cutoff date      -> kept     (pins `-lt` against
+//                                                          `-le`: 30 days
+//                                                          means the object 30
+//                                                          days old survives)
 //   day29     one day inside it               -> kept     (pins it from below)
 //   sibling   OUR name plus .sha256, old      -> kept     (pins the "*.dump"
 //                                                          filter on its own:
@@ -135,6 +139,7 @@ const dailyKey = (n) => {
 const pruneKeys = {
   old: "daily/2020/01/blast-public-20200101T000000Z.dump",
   day31: dailyKey(31),
+  day30: dailyKey(30),
   day29: dailyKey(29),
   sibling: "daily/2020/01/blast-public-20200101T000000Z.dump.sha256",
   shortDate: "daily/2020/01/blast-public-2020T000000Z.dump",
@@ -145,7 +150,7 @@ const pruneKeys = {
 };
 
 /** A PATH directory holding recorders for `aws` and `curl`. */
-function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false } = {}) {
+function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false, pruneOverflow = false } = {}) {
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   execFileSync("mkdir", ["-p", bin]);
@@ -182,7 +187,9 @@ case " $* " in
     done
     keys=""
     case "$prefix" in
-      daily/) keys="${pruneKeys.old}	${pruneKeys.day31}	${pruneKeys.day29}	${pruneKeys.sibling}	${pruneKeys.shortDate}	${pruneKeys.undated}	${pruneKeys.foreign}";;
+      daily/) ${pruneOverflow
+        ? 'keys="' + [1, 2, 3, 4, 5].map((n) => `daily/2020/0${n}/blast-public-20200${n}01T000000Z.dump`).join("	") + '"'
+        : 'keys="' + [pruneKeys.old, pruneKeys.day31, pruneKeys.day30, pruneKeys.day29, pruneKeys.sibling, pruneKeys.shortDate, pruneKeys.undated, pruneKeys.foreign].join("	") + '"'};;
       weekly/) keys="${pruneKeys.weekly180}	${pruneKeys.weekly400}";;
       completed/*) ${markerPresent ? 'keys="$prefix"' : 'keys=""'};;
     esac
@@ -372,6 +379,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       new RegExp(`s3 rm s3://blast-public-backups-test/${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(run.calls);
     assert.ok(removed(pruneKeys.old), `the 2020 daily should have been pruned:\n${run.calls}`);
     assert.ok(removed(pruneKeys.day31), "a daily one day past the window must go");
+    assert.ok(!removed(pruneKeys.day30), "a 30-day window keeps the object exactly 30 days old");
     assert.ok(!removed(pruneKeys.day29), "a daily one day inside the window must stay");
     assert.ok(!removed(pruneKeys.sibling), "a .sha256 sibling is not ours to delete, even dated 2020");
     assert.ok(!removed(pruneKeys.shortDate), "a four-digit stamp is not a YYYYMMDD date");
@@ -648,6 +656,25 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_DAILY_DAYS: "" } });
     assert.equal(run.status, 0, `a blank value should fall back to 30 days:\n${run.stdout}`);
     assert.match(run.stdout, /daily\/: removed \d+, kept \d+ \(cutoff \d{8}, 30 days\)/);
+  });
+
+  // The cap is the only thing bounding how much a future bug in the date
+  // arithmetic could delete in one run, so it is worth pinning. Counted from
+  // what the fake aws was actually asked to do, not from the script's own log
+  // line: a log line is the script's claim about itself, and two checks here
+  // have already been caught claiming something that was not so.
+  it("stops deleting at the cap, counted from the calls aws really received", () => {
+    const run = runBackup(root, {
+      database: "backup_ok",
+      extraEnv: { BACKUP_PRUNE_CAP: "3" },
+      stubs: { pruneOverflow: true },
+    });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    const deletes = (run.calls.match(/s3 rm s3:\/\/blast-public-backups-test\/daily\//g) || []).length;
+    assert.equal(deletes, 3, `the cap should have stopped it after 3 deletes:\n${run.calls}`);
+    assert.match(run.stdout, /stopped pruning daily\/ after 3 deletions/);
+    // Five keys were offered; the two it did not reach are still there.
+    assert.ok(run.stdout.includes("ALERT"), "hitting the cap must alert, not just log");
   });
 
   it("says nothing was missed when yesterday's marker is really there", () => {
