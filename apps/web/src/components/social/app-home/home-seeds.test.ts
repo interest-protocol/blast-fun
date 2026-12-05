@@ -10,7 +10,7 @@ import { discoverQuery } from "../coin-home/home-client.ts";
 import { HOME_FEED_ENDPOINT } from "../feed-client.ts";
 import { feedQuery } from "../feed-query.ts";
 import { shownRows } from "./desktop/desktop-home-model.ts";
-import { fillSeeds, followSeeds, homeSeedState, SEED_REPLAY_MS, trendingSeedQuery } from "./home-seeds.ts";
+import { fillSeeds, followSeeds, homeSeedState, reopenedListKey, SEED_REPLAY_MS, trendingSeedQuery } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
 
 const AT = 1_800_000_000_000;
@@ -72,6 +72,13 @@ test("Posts is seeded as the feed's first page; nothing read seeds nothing", () 
   assert.equal(homeSeedState({ trending: null, posts: null }, AT), null);
 });
 
+/**
+ * More reads than any test expects: past it a read never settles, so a re-read loop stops and its test
+ * fails on the read count instead of spinning on microtasks (which no test timeout interrupts).
+ */
+const READ_CAP = 5;
+const never = () => new Promise<never>(() => undefined);
+
 /** A browser cache; `reads` counts every list read its screens send, and `fail` makes them fail. */
 function browser(fail = false): { client: QueryClient; reads: unknown[] } {
   const client = new QueryClient();
@@ -81,6 +88,7 @@ function browser(fail = false): { client: QueryClient; reads: unknown[] } {
       retry: false,
       queryFn: async ({ queryKey }) => {
         reads.push(queryKey);
+        if (reads.length > READ_CAP) return never();
         if (fail) throw new Error("read failed");
         return null;
       },
@@ -167,7 +175,9 @@ test("a replayed page reads the lists on screen again once and drops the rest; a
 test("a replayed seed stays on screen while it is read again, never empty, and the fresh rows replace it", async () => {
   const client = new QueryClient();
   const reads: unknown[] = [];
-  client.setDefaultOptions({ queries: { retry: false, queryFn: async ({ queryKey }) => { reads.push(queryKey); return posts("new"); } } });
+  client.setDefaultOptions({
+    queries: { retry: false, queryFn: async ({ queryKey }) => { reads.push(queryKey); return reads.length > READ_CAP ? never() : posts("new"); } },
+  });
   const seed = seedState({ trending: null, posts: posts("old") }, AT);
   fillSeeds(client, seed, "render");
   const shown: unknown[] = [];
@@ -235,6 +245,7 @@ function hanging(): { client: QueryClient; reads: unknown[]; answer: (now: boole
       retry: false,
       queryFn: ({ queryKey, signal }) => {
         reads.push(queryKey);
+        if (reads.length > READ_CAP) return never();
         if (answers) return Promise.resolve(posts("new"));
         return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
       },
@@ -289,6 +300,149 @@ test("a re-read cancelled because its list was removed is not a failure: the row
   client.removeQueries({ queryKey: POSTS_KEY, exact: true });
   await settled();
   assert.notEqual(observer.getCurrentResult().data, undefined);
+});
+
+test("a cancelled re-read that joined a read already out still drops the list off screen", async () => {
+  const { client } = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const leave = postsObserver(client).subscribe(() => undefined);
+  // A read of the list is already out (its own mount, say): the replay joins it rather than starting one.
+  void client.getQueryCache().find({ queryKey: POSTS_KEY, exact: true })!.fetch().catch(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  leave();
+  await settled();
+  assert.equal(client.getQueryState(POSTS_KEY), undefined);
+});
+
+test("a list removed and built again by a new mount during the gap is never removed in its place", async () => {
+  const { client, answer } = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const leave = postsObserver(client).subscribe(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  leave();
+  // Before the cancelled read settles, the list is removed and a new mount builds and reads it again.
+  client.removeQueries({ queryKey: POSTS_KEY, exact: true });
+  answer(true);
+  const mount = postsObserver(client);
+  mount.subscribe(() => undefined);
+  await settled();
+  await settled();
+  assert.deepEqual(client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")], "the new mount's read lands");
+});
+
+const LATER = AT + SEED_REPLAY_MS + 1;
+const PREFS_TRENDING = { tab: "trending", trendingWindow: "24h", sort: "volume" } as const;
+const PHONE_TRENDING = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+const DESKTOP_TRENDING = discoverQuery(trendingQuery("24h", "volume", shownRows("trending", 0)), true).queryKey;
+const postsOnScreen = { shown: POSTS_KEY, hidden: null };
+const postsPages = (...ids: string[]) => ({ pages: ids.map((id) => ({ page: posts(id), answered: 0 })), pageParams: ids.map((_, i) => (i === 0 ? null : ids[i]!)) });
+
+test("the reopened list's key is the one each tree reads", () => {
+  assert.deepEqual(reopenedListKey(PREFS_TRENDING, "phone"), PHONE_TRENDING);
+  assert.deepEqual(reopenedListKey(PREFS_TRENDING, "desktop"), DESKTOP_TRENDING);
+  assert.deepEqual(reopenedListKey({ ...PREFS_TRENDING, tab: "posts" }, "phone"), POSTS_KEY);
+  assert.equal(reopenedListKey({ ...PREFS_TRENDING, tab: "launches" }, "desktop"), null);
+  assert.equal(reopenedListKey({ ...PREFS_TRENDING, tab: "following" }, "phone"), null);
+});
+
+test("a return to Home with no seed reads the reopened list once when its one page is old, rows on screen throughout", async () => {
+  const { client, reads } = browser();
+  client.setQueryData(POSTS_KEY, postsPages("old"), { updatedAt: AT });
+  const shown: unknown[] = [];
+  postsObserver(client).subscribe((result) => shown.push(result.data));
+  followSeeds(client, null, LATER, LATER, postsOnScreen);
+  await settled();
+  assert.equal(reads.length, 1);
+  assert.ok(shown.every((data) => data !== undefined), "never empty");
+  assert.notDeepEqual(client.getQueryData(POSTS_KEY), postsPages("old"), "the fresh read landed");
+
+  // Fresh rows, or a Posts list the reader paged: nothing is read.
+  for (const [data, at] of [[postsPages("new"), LATER - SEED_REPLAY_MS], [postsPages("a", "b"), AT]] as const) {
+    const quiet = browser();
+    quiet.client.setQueryData(POSTS_KEY, data, { updatedAt: at });
+    onScreen(quiet.client, POSTS_KEY, true);
+    followSeeds(quiet.client, null, LATER, LATER, postsOnScreen);
+    await settled();
+    assert.equal(quiet.reads.length, 0);
+  }
+});
+
+test("a seeded return whose list is also old is read exactly once, not once per rule", async () => {
+  const { client, reads } = browser();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  onScreen(client, POSTS_KEY, true);
+  followSeeds(client, seed, AT, LATER, postsOnScreen);
+  await settled();
+  assert.equal(reads.length, 1);
+});
+
+test("before the width is known both Trending trees observe; a phone return reads only the phone's list", async () => {
+  // Seeded and replayed: the phone's key is read, the desktop's dropped.
+  const seeded = browser();
+  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: null }, AT);
+  fillSeeds(seeded.client, seed, "render");
+  onScreen(seeded.client, PHONE_TRENDING);
+  onScreen(seeded.client, DESKTOP_TRENDING);
+  const phone = { shown: reopenedListKey(PREFS_TRENDING, "phone"), hidden: reopenedListKey(PREFS_TRENDING, "desktop") };
+  followSeeds(seeded.client, seed, AT, LATER, phone);
+  await settled();
+  assert.deepEqual(seeded.reads, [PHONE_TRENDING]);
+  assert.equal(seeded.client.getQueryState(DESKTOP_TRENDING), undefined);
+
+  // No seed, both cached and old: still one read, the phone's.
+  const cached = browser();
+  cached.client.setQueryData(PHONE_TRENDING, page([coin(2)]), { updatedAt: AT });
+  cached.client.setQueryData(DESKTOP_TRENDING, page([coin(2)]), { updatedAt: AT });
+  onScreen(cached.client, PHONE_TRENDING);
+  onScreen(cached.client, DESKTOP_TRENDING);
+  followSeeds(cached.client, null, LATER, LATER, phone);
+  await settled();
+  assert.deepEqual(cached.reads, [PHONE_TRENDING]);
+  assert.notEqual(cached.client.getQueryState(DESKTOP_TRENDING), undefined, "still observed: kept");
+
+  // A soft return mounts one tree: the other tree's old copy is dropped unread, so a resize reads it.
+  const soft = browser();
+  soft.client.setQueryData(PHONE_TRENDING, page([coin(3)]), { updatedAt: AT });
+  soft.client.setQueryData(DESKTOP_TRENDING, page([coin(3)]), { updatedAt: AT });
+  onScreen(soft.client, PHONE_TRENDING);
+  followSeeds(soft.client, null, LATER, LATER, phone);
+  await settled();
+  assert.deepEqual(soft.reads, [PHONE_TRENDING]);
+  assert.equal(soft.client.getQueryState(DESKTOP_TRENDING), undefined);
+});
+
+test("a replayed Posts seed is read again, not dropped, though both trees name the same Posts key", async () => {
+  const { client, reads } = browser();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const shown: unknown[] = [];
+  postsObserver(client).subscribe((result) => shown.push(result.data));
+  const both = { shown: reopenedListKey({ ...PREFS_TRENDING, tab: "posts" }, "phone"), hidden: reopenedListKey({ ...PREFS_TRENDING, tab: "posts" }, "desktop") };
+  followSeeds(client, seed, AT, LATER, both);
+  await settled();
+  assert.equal(reads.length, 1);
+  assert.ok(shown.every((data) => data !== undefined), "never empty");
+  assert.notEqual(client.getQueryState(POSTS_KEY), undefined);
+});
+
+test("an old list read again on return keeps the browser's rows if the read fails, and is dropped if it leaves the screen", async () => {
+  const failing = browser(true);
+  failing.client.setQueryData(POSTS_KEY, postsPages("mine"), { updatedAt: AT });
+  onScreen(failing.client, POSTS_KEY, true);
+  followSeeds(failing.client, null, LATER, LATER, postsOnScreen);
+  await settled();
+  assert.deepEqual(failing.client.getQueryData(POSTS_KEY), postsPages("mine"), "the browser's own rows stay, as after any failed refresh");
+
+  const leaving = hanging();
+  leaving.client.setQueryData(POSTS_KEY, postsPages("mine"), { updatedAt: AT });
+  const leave = postsObserver(leaving.client).subscribe(() => undefined);
+  followSeeds(leaving.client, null, LATER, LATER, postsOnScreen);
+  leave();
+  await settled();
+  assert.equal(leaving.client.getQueryState(POSTS_KEY), undefined, "off screen, old rows are dropped so the next mount reads");
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {
