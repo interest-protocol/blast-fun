@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -55,7 +55,7 @@ function StepBar({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 /** The open step, or the state card that stands in for it. */
-function StepBody({ state, onLogo, onCover, onCoverRemove }: Readonly<{ state: LaunchState; onLogo: (file: File) => void; onCover: (file: File) => void; onCoverRemove: () => void }>) {
+export function StepBody({ state, onLogo, onCover, onCoverRemove }: Readonly<{ state: LaunchState; onLogo: (file: File) => void; onCover: (file: File) => void; onCoverRemove: () => void }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
@@ -127,6 +127,26 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 }
 
 /**
+ * The page every step shares: the back link, the step bar beside (or under)
+ * the title, and the step's body. A layout fixture mounts this same frame, so
+ * what it measures is the page the creator sees.
+ */
+export function LaunchPageFrame({ state, off, children, before, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
+  return (
+    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
+      {before}
+      <div className={cx("backbar")} data-back-bar="">
+        <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
+      </div>
+      {off ? null : <StepBar state={state} />}
+      <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
+      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>{children}</div>
+      {after}
+    </div>
+  );
+}
+
+/**
  * `/launch` (a bonding-curve coin): the account's newest unpublished launch
  * draft, or a fresh one, saved after each pause in typing; four steps like
  * Create's, the right column in the shell's medium aside (folded under the
@@ -168,28 +188,20 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   }, [account, context]);
 
   const note = publishingNote(state);
+  // Neither draws anything: one reads the wallet, the other the price the page waits for.
+  const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
-      {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
-      {waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}
-      <div className={cx("backbar")} data-back-bar="">
-        <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
-      </div>
-      {off ? null : <StepBar state={state} />}
-      <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
-      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
-        {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
-          <>
-            <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
-            {note ? <p role="status">{note}</p> : null}
-            <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
-            </fieldset>
-            <LaunchAside placement="page" state={state} />
-          </>
-        )}
-      </div>
-      <LaunchSheet onLaunch={launch} state={state} />
-    </div>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} state={state}>
+      {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
+        <>
+          <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
+          {note ? <p role="status">{note}</p> : null}
+          <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
+          </fieldset>
+          <LaunchAside placement="page" state={state} />
+        </>
+      )}
+    </LaunchPageFrame>
   );
 }
