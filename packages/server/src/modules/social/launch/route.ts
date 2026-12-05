@@ -224,6 +224,39 @@ function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readon
   return [gas, { coinType: quote, amount: quote === sui ? fee + firstBuy : firstBuy, code: "insufficient_first_buy" }];
 }
 
+/** The steps from this one on, whose network fee the same wallet pays. */
+const stepsLeft = (step: (typeof LAUNCH_PUBLISH_STEPS)[number]): bigint =>
+  BigInt(LAUNCH_PUBLISH_STEPS.length - LAUNCH_PUBLISH_STEPS.indexOf(step));
+
+/** What the launch itself spends in SUI: the creation fee, and a first buy made in SUI. */
+function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
+  const sui = normalizeStructTag(SUI_COIN_TYPE);
+  return launchOwnNeeds(draft, rules).reduce((most, need) => need.coinType === sui && need.amount > most ? need.amount : most, 0n);
+}
+
+/**
+ * Refuses a wallet-funded step whose own network fee would leave the steps
+ * after it short. Without this a wallet holding just the launch's amounts
+ * passes every check, pays for the publication, and is refused at
+ * `create_launch` — a published coin that cannot launch, which is the whole
+ * failure this route is meant to prevent.
+ *
+ * The only gas figure we have is the one the node priced for the step in hand,
+ * so the steps after it are reserved at that same figure. Publishing the coin
+ * is the dearest of the three, so this overestimates the two after it, on
+ * purpose: the answer is "add SUI", which a creator can act on, while the
+ * other way round costs them a coin. A budget we cannot read, or a balance we
+ * could not, never blocks a launch.
+ */
+function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: string, held: ReadonlyMap<string, bigint | null>, draft: LaunchDraft, rules: LaunchRules): void {
+  const balance = held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null;
+  const budget = Transaction.from(pinned).getData().gasData.budget;
+  if (balance === null || !budget) return;
+  if (balance >= launchOwnSui(draft, rules) + BigInt(budget) * stepsLeft(step)) return;
+  recordMetric("social.launch", { operation: "publish", outcome: "insufficient_gas" });
+  throw new SocialRouteError("insufficient_gas");
+}
+
 /**
  * Why a launch step could not be built, when it is the creator's to fix. The
  * launch's own amounts above are spent from the creating wallet's coins, as
@@ -429,11 +462,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    *
    * One balance read per coin per committed step, the discipline the commit
    * and curve-buy routes use. A balance that cannot be read never blocks a
-   * launch — the build's own refusal still classifies it.
+   * launch — the build's own refusal still classifies it. Answers what was
+   * read, so the step's own gas is weighed against it without reading again.
    */
-  async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string): Promise<void> {
+  async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string): Promise<ReadonlyMap<string, bigint | null>> {
     const read = dependencies.ownedBalance;
-    if (!read) return;
+    if (!read) return new Map();
     const needs = launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
     const coins = [...new Set(needs.map(({ coinType }) => coinType))];
     const held = new Map(await Promise.all(coins.map(async (coinType) =>
@@ -444,6 +478,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       recordMetric("social.launch", { operation: "publish", outcome: code });
       throw new SocialRouteError(code);
     }
+    return held;
   }
 
   /**
@@ -525,10 +560,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return { creatorX, selection: { kind: "account", accountCommitment: creatorX.commitment } };
   }
 
-  async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
+  async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, error);
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction).catch(refusal);
+      // The creator pays this step's network fee as well as the launch's own
+      // amounts, and the steps after it the same way.
+      assertGasReserved(step, pinned.transaction, held, draft, rules);
       return { step: { kind: step, transaction: pinned.transaction }, digest: pinned.digest };
     }
     // A Privy account and an outside wallet's session alike (owner ruling 2026-11-20).
@@ -718,12 +756,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         }
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
-        await assertLaunchAffordable(context, draft, current, creator);
+        const held = await assertLaunchAffordable(context, draft, current, creator);
         const coin = await verifiedCoin(context, row, step, body.coin);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
           creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored" });
-        const executable = await executablePlan(context, transaction, step, fee, creator, draft, current);
+        const executable = await executablePlan(context, transaction, step, fee, creator, draft, current, held);
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,

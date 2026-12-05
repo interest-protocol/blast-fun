@@ -719,6 +719,50 @@ test("a creator who cannot cover their first buy is told which shortfall it is, 
     await ok<LaunchPublishPlan>(await unread.publish.POST(request(KAI.did, path(uuid(0x10b), "/publish"), { method: "POST", json: { version: (await finishedDraft(unread, png, uuid(0x10b))).version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
   }));
 
+test("a wallet-funded launch keeps gas for the steps after this one, or is refused before the coin", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    // 50 SUI to create, 100 SUI bought: 150 SUI of the launch's own, in SUI.
+    const charged = { ...RULES, creation_fee: "50000000000" };
+    const own = 150_000_000_000n;
+    const budget = 100_000_000n;
+    /** The node prices the step it builds; the fixture pins that price. */
+    const priced = async (transaction: Transaction) => {
+      transaction.setGasBudget(budget);
+      return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST };
+    };
+    const wallet = (held: bigint) => make({ rules: async () => charged, ownedBalance: async () => held, preparePublication: priced });
+    const first = (routes: Routes, id: string, version: number) =>
+      routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step: "publish_coin", creator: KAI.wallet } }), testClient());
+
+    // Enough for the launch and this step's fee, not for the two steps after
+    // it: publishing now would leave a coin that cannot launch, so it is
+    // refused here, where the creator has paid for nothing.
+    const thin = wallet(own + budget * 2n);
+    const id = uuid(0x11e);
+    const draft = await finishedDraft(thin, png, id);
+    await refusal(await first(thin, id, draft.version), 409, "insufficient_gas");
+    const { rows } = await admin.query<{ publication: unknown; coin_type: string | null }>("SELECT publication, coin_type FROM social_launch_drafts WHERE draft_id=$1", [id]);
+    assert.deepEqual(rows.map((row) => [row.publication, row.coin_type]), [[null, null]]);
+
+    // Enough for all three, and the step builds.
+    await ok<LaunchPublishPlan>(await first(wallet(own + budget * 3n), id, draft.version));
+
+    // Blast pays the network fee on a sponsored launch, so the same wallet is
+    // not asked to reserve one.
+    const sponsored = make({ rules: async () => charged, ownedBalance: async () => own, preparePublication: priced,
+      sponsorCreation: async () => {
+        const transaction = new Transaction();
+        transaction.setSender(KAI.wallet);
+        transaction.setGasBudget(budget);
+        transaction.setGasPrice(1_000n);
+        transaction.setGasPayment([{ objectId: OBJECT("ab"), version: "1", digest: DIGEST }]);
+        return { reservation_id: uuid(0x11f), transaction_bytes: toBase64(await transaction.build()) };
+      } });
+    const free = uuid(0x120);
+    const freeDraft = await finishedDraft(sponsored, png, free);
+    await ok<LaunchPublishPlan>(await sponsored.publish.POST(request(KAI.did, path(free, "/publish"), { method: "POST", json: { version: freeDraft.version, step: "publish_coin", creator: KAI.wallet, fee: "sponsored" } }), testClient()));
+  }));
+
 test("a launch whose first buy is not SUI is checked in both coins, each with its own answer", { skip }, () =>
   withDatabase(async ({ routes: make, png }) => {
     // A USDC-quoted draft: the first buy is USDC, the creation fee is SUI.
