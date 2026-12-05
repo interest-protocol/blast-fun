@@ -7,7 +7,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
-import { fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
+import { feedFirstPage, fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
 
 /**
  * A keyset feed as one TanStack infinite query (OA-38): Home's For You and a
@@ -43,7 +43,7 @@ export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
     queryFn: async ({ pageParam, signal }): Promise<FeedRead> => ({ page: await fetchFeedPage(endpoint, pageParam, fetch, signal), answered: answered() }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: FeedRead) => last.page.next_cursor,
-    initialData: initial === null ? undefined : { pages: [{ page: initial, answered: 0 }], pageParams: [null] },
+    initialData: initial === null ? undefined : feedFirstPage(initial),
     staleTime: endpoint === HOME_FEED_ENDPOINT ? "static" : PUBLIC_STALE_MS,
     gcTime: GC_MS,
     retry: false,

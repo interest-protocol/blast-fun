@@ -8,7 +8,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -30,7 +30,7 @@ import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows 
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
-import { rowBuy, TRENDING_ORDER, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
@@ -241,7 +241,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
-  const query = { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit };
+  const query = trendingQuery(window, sort, limit);
   const read = useQuery(discoverQuery(query, true), client);
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);

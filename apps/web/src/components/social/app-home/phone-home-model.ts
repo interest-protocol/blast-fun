@@ -4,7 +4,7 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeSort } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -18,7 +18,7 @@ import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-f
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay } from "./app-home-model";
+import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import type { HomeBuy } from "./use-home-board";
 
 /** Whole dollars from $100 ("$14,251"), cents under it ("$3.42"). */
@@ -132,6 +132,11 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
 
 export function trendingSort(sort: string): string {
   return Object.hasOwn(TRENDING_ORDER, sort) ? sort : "trending";
+}
+
+/** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
+export function trendingQuery(window: TrendingWindow, sort: string, limit: number): HomeQuery {
+  return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit };
 }
 
 /** Gainers: the read's coins by their move over the window, best first; the rest keep the read's order. */

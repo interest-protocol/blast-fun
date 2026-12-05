@@ -1,5 +1,6 @@
 "use client";
 
+import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 
@@ -9,12 +10,15 @@ import { PhoneHome } from "./PhoneHome";
 import { useOnPhone } from "./use-home-board";
 import { useHomeController } from "./use-home-controller";
 import { useHomePrefs } from "./use-home-prefs";
+import { useHomeSeeds } from "./use-home-seeds";
 import styles from "./AppHomeScreen.module.css";
 
 export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
   initialPrefs: AppHomePrefs;
   nowMs: number;
+  /** The server's first page for the tab Home reopens on, Trending or Posts (`homeSeedState`). */
+  seeds: DehydratedState | null;
   trading: boolean;
 }>;
 
@@ -25,7 +29,8 @@ export type AppHomeScreenProps = Readonly<{
  * choices (the tab, the lane, the view, the filters, the quick buy) live here and in one cookie, which the server reads, so
  * both trees paint the first frame as the reader left it.
  */
-export function AppHomeScreen({ initial, initialPrefs, nowMs, trading }: AppHomeScreenProps) {
+export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
+  useHomeSeeds(seeds, nowMs);
   const [prefs, update] = useHomePrefs(initialPrefs);
   const home = useHomeController(prefs, update);
   const onPhone = useOnPhone();
