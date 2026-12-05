@@ -54,7 +54,12 @@ const showToast: ShowToast = (title, options = {}) => {
 };
 
 const noop: ShowToast = () => undefined;
-const ToastContext = createContext<ShowToast>(noop);
+/**
+ * The gate the app's toasts go through. `ToastProvider` steps aside for an
+ * outer one, so a surrounding context can take them instead: a test reads what
+ * a screen would have shown without standing sonner up in jsdom.
+ */
+export const ToastContext = createContext<ShowToast>(noop);
 
 /** Shows a toast in the shell's live region (does nothing outside a shell). */
 export function useToast(): ShowToast {

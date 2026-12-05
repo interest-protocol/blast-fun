@@ -18,18 +18,19 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
-import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -127,9 +128,32 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 }
 
 /**
- * The page every step shares: the back link, the step bar beside (or under)
- * the title, and the step's body. A layout fixture mounts this same frame, so
- * what it measures is the page the creator sees.
+ * Starts the coin again from the page's own defaults: empty name, symbol and
+ * description, the standard curve and fees, and the raise amounts refilled
+ * from the raise coin's price. The undo in the toast puts the old one back, so
+ * a mis-press costs nothing and the page asks nothing first (owner ruling
+ * 2026-11-14: undo, not confirms).
+ *
+ * It shows only once the creator has typed or uploaded something of their own,
+ * and never while the coin is launching, when every field but the first buy is
+ * fixed.
+ */
+function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
+  const toast = useToast();
+  const start = useCallback(() => {
+    const previous = startLaunchAgain();
+    if (previous) toast("Fresh coin ready", { action: { label: "Undo", onClick: () => restoreLaunchDraft(previous) } });
+  }, [toast]);
+  if (state.phase !== "ready" || state.publishing || !launchDraftStarted(state)) return null;
+  return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
+}
+
+/**
+ * The page every step shares: the back link with "New coin" opposite it, the
+ * step bar beside (or under) the title, and the step's body. The action sits
+ * in the back row because at desktop width the step bar reaches across the
+ * title's own right side. A layout fixture mounts this same frame, so what it
+ * measures is the page the creator sees.
  */
 export function LaunchPageFrame({ state, off, children, before, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
   return (
@@ -137,6 +161,7 @@ export function LaunchPageFrame({ state, off, children, before, after }: Readonl
       {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
+        <StartAgain state={state} />
       </div>
       {off ? null : <StepBar state={state} />}
       <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />

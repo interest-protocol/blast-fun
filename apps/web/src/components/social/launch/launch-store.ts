@@ -76,10 +76,21 @@ const DEFAULT_QUOTE = SUI_COIN_TYPE;
 const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
-export function initialLaunchState(context: LaunchPageContext): LaunchState {
-  const quote = context.rules?.quotes[0] ?? DEFAULT_QUOTE;
+/**
+ * A coin as the page offers it before the creator types: empty name, symbol
+ * and description, the standard curve and fees, and a pool the venue admits.
+ * The raise target and starting liquidity are not here, because they come from
+ * the raise coin's price (`DefaultAmounts` fills them once `amountsFor` is set).
+ */
+export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
+  const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
   const draft = blankLaunchDraft(quote);
-  const pool = context.rules ? compatibleLaunchPool(draft, context.rules, quote) : {};
+  return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
+}
+
+export function initialLaunchState(context: LaunchPageContext): LaunchState {
+  const draft = defaultLaunchDraft(context.rules);
+  const quote = draft.quote_type;
   return {
     phase: context.publish.available ? "loading" : "off",
     errorMessage: null,
@@ -87,7 +98,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     rules: context.rules,
     draftId: null,
     version: 0,
-    draft: { ...draft, ...pool },
+    draft,
     raiseMinimum: null,
     amountsFor: quote,
     dirty: false,
@@ -324,6 +335,43 @@ export function goToLaunchStep(step: LaunchStep): void {
   if (location.hash !== `#${step}`) history.pushState(history.state, "", `#${step}`);
   focusNextFrame(() => document.querySelector<HTMLElement>("[data-launch-step]"), { preventScroll: true });
   window.scrollTo({ top: 0 });
+}
+
+/**
+ * True while the creator has something of their own in the form: what
+ * "Start over" would throw away. A picture counts, so a draft whose only mark
+ * is its logo can still be started again.
+ */
+export function launchDraftStarted(current: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "cover" | "coverPreview">): boolean {
+  return !sameLaunchDraft(current.draft, defaultLaunchDraft(current.rules))
+    || current.logoUrl !== null || current.logoPreview !== null || current.cover !== null || current.coverPreview !== null;
+}
+
+/**
+ * Every field back to its default and the first step open, so the creator
+ * starts the coin again. The draft keeps its place in the account, so putting
+ * it back is one more edit, which is what the undo does. The pictures stay:
+ * each has its own control, and a creator who starts over usually brings a new
+ * one anyway.
+ *
+ * Returns the draft it replaced, for the undo, or null when there was nothing
+ * to replace or the draft is already launching and refuses the edit.
+ */
+export function startLaunchAgain(): LaunchDraft | null {
+  const previous = state.draft;
+  const next = defaultLaunchDraft(state.rules);
+  if (sameLaunchDraft(previous, next)) return null;
+  launchStore.edit(() => next);
+  if (state.draft !== next) return null;
+  launchStore.set({ amountsFor: next.quote_type, touched: new Set(), reviewed: false });
+  goToLaunchStep("coin");
+  return previous;
+}
+
+/** Puts back the draft `startLaunchAgain` replaced, with its own amounts. */
+export function restoreLaunchDraft(draft: LaunchDraft): void {
+  launchStore.edit(() => draft);
+  if (state.draft === draft) launchStore.set({ amountsFor: null });
 }
 
 /** Review: with issues, every error shows and the first one's step opens; without, Review opens. */

@@ -10,7 +10,7 @@ import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { LaunchPageFrame, StepBody } from "../../../src/components/social/launch/LaunchScreen.tsx";
 import { LaunchAside, LaunchRail } from "../../../src/components/social/launch/LaunchReview.tsx";
 import { lcx } from "../../../src/components/social/launch/lcx.ts";
-import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
+import { defaultLaunchDraft, initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -49,7 +49,8 @@ function reviewState(): LaunchState {
 
 launchStore.reset(reviewState());
 // The runner walks the steps the way a creator does.
-Object.assign(globalThis, { launchFixture: { store: launchStore } });
+// `defaults` is how a check puts the page back to an untouched coin.
+Object.assign(globalThis, { launchFixture: { store: launchStore, defaults: defaultLaunchDraft } });
 
 /** The last step of making a coin, in the real shell: the step bar, the folds, and the launching card in the right column. */
 export function LaunchReviewFixture() {
