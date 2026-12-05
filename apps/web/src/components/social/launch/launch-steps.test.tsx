@@ -219,12 +219,21 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.match(html, /<dt>Blast’s share<\/dt><dd class="num"><span>15% of SUI · 50% of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   assert.match(html, /<dt>Curve trading fee<\/dt><dd class="num"><span>You get [^<]+<\/span><span class="[^"]*cr-detail[^"]*">[^<]+ of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   for (const cell of html.match(/<dd[^>]*>.*?<\/dd>/g)!.filter((dd) => dd.includes('class="ticker"'))) assert.match(cell, /^<dd[^>]*>(?:<span[^>]*>(?:[^<]|<span class="ticker">[^<]*<\/span>)*<\/span>)+<\/dd>$/, cell);
-  // The signatures fold names the coin by its ticker, and says who pays the network fees.
-  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "blast" }} />);
-  assert.match(signed, /<span>Network fees<\/span><b>Paid by Blast<\/b>/);
+  // The signatures fold names the coin by its ticker, and says who pays the
+  // network fees: the creator, for every launching wallet (owner ruling 2026-12-05).
+  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  assert.match(signed, /<span>Network fees<\/span><b>Paid from your wallet<\/b>/);
+  assert.doesNotMatch(signed, /Paid by Blast/);
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
   assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Other shares Holders \d+(?:\.\d+)?%/);
   const aside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review" }} />);
+  // A wallet fee goes in the money sentence, which is never folded: with no
+  // creation fee and no first buy the fold would otherwise be the only place
+  // the creator learns they pay before Launch.
+  const paid = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  assert.match(text(paid), /Network fees come from your wallet\./);
+  const blast = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "blast" }} />);
+  assert.doesNotMatch(text(blast), /Network fees come from your wallet/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // The rail card holds the money sentence and Launch only: the first buy is Review's row, and no estimate repeats the sentence.
   assert.doesNotMatch(aside, /First buy|≈|<input/);

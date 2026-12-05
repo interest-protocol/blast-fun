@@ -71,6 +71,19 @@ function holdingsOf(rows: readonly Row[]): WalletHoldings {
   return { holdings: [...holdings.values()], sync: walletSync(rows) };
 }
 
+/**
+ * The leaderboard shows only Blast coins (`traderHoldingsOf`: a presale id or
+ * launch id), so its batch sends icons for those alone. Icons can be whole
+ * base64 images, and the other coins' icons were most of the replica's
+ * network transfer. This must keep tracking that filter. The single-wallet
+ * read above feeds the profile page, which shows every coin's icon: keep
+ * `WALLET_HOLDINGS_SQL` itself unchanged.
+ */
+const LEADERBOARD_HOLDINGS_SQL = WALLET_HOLDINGS_SQL.replace(
+  "coalesce(m.icon_url,c.icon_url) AS icon_url",
+  "CASE WHEN c.presale_id IS NOT NULL OR c.launch_id IS NOT NULL THEN coalesce(m.icon_url,c.icon_url) END AS icon_url",
+).replace("$1::text[]", "selected.addresses");
+
 /** Bounded callers (Home uses four accounts) avoid one holdings round trip per account. */
 export async function readWalletHoldingsBatch(db: ReadableDatabase, accounts: ReadonlyMap<string, readonly string[]>): Promise<ReadonlyMap<string, WalletHoldings>> {
   const result = new Map<string, WalletHoldings>();
@@ -78,7 +91,7 @@ export async function readWalletHoldingsBatch(db: ReadableDatabase, accounts: Re
   const { rows } = await db.read<Row & { account_id: string }>(
     `SELECT selected.account_id, holding.*
      FROM jsonb_to_recordset($1::jsonb) AS selected(account_id text, addresses text[])
-     CROSS JOIN LATERAL (${WALLET_HOLDINGS_SQL.replace("$1::text[]", "selected.addresses")}) holding`,
+     CROSS JOIN LATERAL (${LEADERBOARD_HOLDINGS_SQL}) holding`,
     [JSON.stringify([...accounts].map(([account_id, addresses]) => ({ account_id, addresses }))), DISPLAY_QUOTE_TYPES],
   );
   const grouped = new Map<string, Row[]>([...accounts.keys()].map((id) => [id, []]));
