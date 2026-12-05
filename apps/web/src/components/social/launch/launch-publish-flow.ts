@@ -201,7 +201,9 @@ function loadProgress(input: LaunchPublishInput): Checkpoint {
   return readPublishProgress(raw, checkpointSchema, input.version, {
     invalid: "Saved launch progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after launching started. Resume the original saved settings.",
-  });
+  // A lowered first buy only rebuilds the launch itself; the coin and its
+  // currency are on chain and are found again by their saved digests.
+  }, ["publish_coin", "register_currency"]);
 }
 
 function saveProgress(input: LaunchPublishInput, checkpoint: Checkpoint): void {

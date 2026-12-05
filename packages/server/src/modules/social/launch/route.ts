@@ -203,24 +203,25 @@ const storedCoinType = (coinType: string): string => {
 
 /**
  * What the launch itself spends from the creating wallet, and the refusal for
- * each: the creator's first buy, in the draft's quote coin, and the creation
- * fee, always in SUI. The network fee is not here — a step's gas is not known
- * until the transaction is built — but it is SUI too, so a wallet short of it
- * is refused with the same code as the fee.
+ * each, in the order they are checked: the creation fee, always in SUI, then
+ * the creator's first buy on top of it, in the draft's quote coin. The network
+ * fee is not here — a step's gas is not known until the transaction is built —
+ * but it is SUI too, so a wallet short of it is refused with the fee's code.
  *
- * Two coins, so two codes: SUI's wording tells the creator to add SUI, which
- * is wrong for a first buy made in USDC or WAL.
+ * Two codes, because the two have different answers. A wallet that cannot
+ * cover the fee can only be funded; one that cannot cover the first buy can
+ * lower it instead, and the coin that buy is made in is USDC or WAL as often
+ * as SUI, so its wording names no coin.
  */
 function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readonly<{ coinType: string; amount: bigint; code: "insufficient_gas" | "insufficient_first_buy" }>[] {
   const quote = normalizeStructTag(draft.quote_type);
   const sui = normalizeStructTag(SUI_COIN_TYPE);
   const firstBuy = launchArguments(draft, rules).firstBuy;
   const fee = BigInt(rules.creation_fee);
-  if (quote === sui) return [{ coinType: sui, amount: firstBuy + fee, code: "insufficient_gas" }];
-  return [
-    { coinType: quote, amount: firstBuy, code: "insufficient_first_buy" },
-    { coinType: sui, amount: fee, code: "insufficient_gas" },
-  ];
+  const gas = { coinType: sui, amount: fee, code: "insufficient_gas" } as const;
+  if (firstBuy === 0n) return [gas];
+  // The same coin, so the first buy is checked on top of the fee, not instead.
+  return [gas, { coinType: quote, amount: quote === sui ? fee + firstBuy : firstBuy, code: "insufficient_first_buy" }];
 }
 
 /**
@@ -230,18 +231,24 @@ function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readon
  * creator's to fund, not an outage. The balance check before the step is what
  * normally reports this; this is the backstop for a wallet that empties
  * between the two. Only the creating wallet's own shortfall, in a coin this
- * launch spends, is theirs to fund: anything else is still ours or the node's.
- *
- * Everything else is ours or the node's and still answers 503 with a
- * `Retry-After` ([errors](../../../../../../docs/errors.md#backend-convention)).
- * No cause reaches the body.
+ * launch spends, is theirs: anything else, a refusal that names no coin
+ * included, is still ours or the node's and answers 503 with a `Retry-After`
+ * ([errors](../../../../../../docs/errors.md#backend-convention)). No cause
+ * reaches the body.
  */
 function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, error: unknown): never {
   const short = shortOfOwnCoin(error);
-  const mine = short !== null && (short.owner === null || normalizeSuiAddress(short.owner) === creator);
-  const need = mine && launchOwnNeeds(draft, rules).find(({ coinType }) => short!.coinType === null || coinType === normalizeStructTag(short!.coinType));
-  if (need) throw new SocialRouteError(need.code);
-  throw error;
+  if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) throw error;
+  const coinType = normalizeStructTag(short.coinType);
+  // The last need in this coin is the one that includes the first buy, so a
+  // creator who could lower it is told that rather than only to add funds.
+  const need = launchOwnNeeds(draft, rules).filter((candidate) => candidate.coinType === coinType && candidate.amount > 0n).at(-1);
+  // SUI with nothing of the launch's own left to blame is the network fee,
+  // which the creator now pays and can only fund.
+  const code = need?.code ?? (coinType === normalizeStructTag(SUI_COIN_TYPE) ? "insufficient_gas" : null);
+  if (!code) throw error;
+  recordMetric("social.launch", { operation: "publish", outcome: code });
+  throw new SocialRouteError(code);
 }
 
 /**
@@ -346,13 +353,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * new draft, or null when this save changes more than the first buy.
    *
    * A stored `create_launch` plan is built around the old amount, so it goes
-   * with the change, and the creator builds the next one. A sponsored plan
-   * that was never sent is revoked here first. A wallet-fee plan cannot be
-   * revoked — the creator holds bytes only they can submit — so the guard is
-   * the launchpad itself: it consumes the coin's ticket, so whichever of the
-   * two transactions lands first is the only one that can, and the chain, not
-   * this row, decides which launch exists. A plan already confirmed is a
-   * launch: there is nothing left to edit, and the save is refused.
+   * with the change when it can (`creationSpent`), and the creator builds the
+   * next one. The steps that stay are restamped to the new version by the same
+   * statement, so the coin's own step still resumes.
    */
   async function changedFirstBuy(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft): Promise<LaunchDraftResponse | null> {
     const rulesNow = await rules();
@@ -360,26 +363,42 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (!stored.publication || stored.publishedLaunchId !== null) return null;
     if (stored.version !== version || draft.first_buy === current.first_buy) return null;
     if (!sameLaunchDraft({ ...current, first_buy: draft.first_buy }, draft)) return null;
-    const creation = stored.publication.steps.create_launch;
-    if (creation) {
-      // The creator's own action, so an unsubmitted sponsored plan is revoked
-      // here rather than waited out, the way `editAfterFailure` revokes the
-      // first step. A confirmed plan means the launch already exists and there
-      // is nothing left to change; anything else is dropped with the amount it
-      // was built around, because the launchpad consumes the coin's ticket, so
-      // the first of these transactions to land is the only one that can.
-      const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-      if (await dependencies.publicationStatus(creation, stored.publication.creator, accountKey, true) === "confirmed") return null;
-    }
     const issues = launchIssues(draft, { rules: rulesNow, logoUrl: stored.logoUrl });
     if (issues.some((issue) => issue.section === "buy")) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
+    const creation = stored.publication.steps.create_launch ?? null;
+    if (creation && !(await creationSpent(context, stored, creation))) return null;
     const changed = await context.transaction(
-      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy),
+      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation),
       { label: "social.launch_first_buy" },
     );
     if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
     recordMetric("social.launch", { operation: "save", outcome: "first_buy_changed" });
     return respond(changed, rulesNow);
+  }
+
+  /**
+   * Whether a stored creation plan can be dropped with the amount it was built
+   * around. The creator's own action, so an unsubmitted sponsored plan is
+   * revoked here rather than waited out, the way `editAfterFailure` revokes the
+   * first step.
+   *
+   * A plan the node reports failed is spent. A sponsored plan that is still
+   * live is not: the sponsor may yet submit it. A wallet-fee plan cannot be
+   * revoked at all — the creator holds bytes only they can send, and nothing
+   * expires them — so refusing would hold them with no end date, and the guard
+   * is the launchpad instead: `create_launch` consumes the coin's ticket, so
+   * whichever transaction lands first is the only one that can.
+   *
+   * A draft with an X fee assignment is the exception, because recording its
+   * launch and its claim both read the creation plan's own digest: dropping a
+   * live one would leave that creator unable to claim. They keep the plan, and
+   * fund the wallet instead.
+   */
+  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
+    const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+    const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, true);
+    if (status === "failed") return true;
+    return status === "pending" && stored.publication!.fee === "wallet" && stored.creatorX === null;
   }
 
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, fee: "wallet" | "sponsored", step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
@@ -405,10 +424,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string): Promise<void> {
     const read = dependencies.ownedBalance;
     if (!read) return;
-    for (const { coinType, amount, code } of launchOwnNeeds(draft, rules)) {
-      if (amount === 0n) continue;
-      const held = await read(creator, coinType, context.request.signal).catch(() => null);
-      if (held === null || held >= amount) continue;
+    const needs = launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
+    const coins = [...new Set(needs.map(({ coinType }) => coinType))];
+    const held = new Map(await Promise.all(coins.map(async (coinType) =>
+      [coinType, await read(creator, coinType, context.request.signal).catch(() => null)] as const)));
+    for (const { coinType, amount, code } of needs) {
+      const balance = held.get(coinType) ?? null;
+      if (balance === null || balance >= amount) continue;
       recordMetric("social.launch", { operation: "publish", outcome: code });
       throw new SocialRouteError(code);
     }

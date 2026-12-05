@@ -93,7 +93,10 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Draft versions share one save queue; each caller must wait for the current write before reading its version.
     while (saving.current) await saving.current;
     const current = launchStore.get();
-    if (current.publishing || !current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
+    if (!current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
+    // A publishing draft sends only the first buy it was allowed to change, and
+    // never an unchanged draft: the server refuses anything else as published.
+    if (current.publishing && (current.publishedLaunchId !== null || !current.dirty)) return;
     saving.current = (async () => {
       launchStore.set({ dirty: false });
       const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);

@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -140,8 +140,13 @@ export const launchStore = Object.freeze({
     emit();
   },
   edit(change: (draft: LaunchDraft) => LaunchDraft): void {
-    if (state.publishing) return;
-    state = { ...state, draft: change(state.draft), dirty: true };
+    if (state.publishedLaunchId !== null) return;
+    const draft = change(state.draft);
+    // A publishing draft's coin is on chain: only the creator's own first buy
+    // can still change (owner ruling 2026-12-05), which is how a creator who
+    // cannot fund the one they picked still finishes launching.
+    if (state.publishing && !sameLaunchDraft({ ...state.draft, first_buy: draft.first_buy }, draft)) return;
+    state = { ...state, draft, dirty: true };
     emit();
   },
   touch(path: string): void {

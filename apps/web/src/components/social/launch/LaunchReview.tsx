@@ -213,7 +213,9 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
   const form: LaunchForm = { state, issues, rules };
   return (
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
-      <fieldset className={lcx("lc-fields")} disabled={state.publishing}>
+      {/* The one field a publishing draft keeps: a creator who cannot fund the
+          buy they picked lowers it here instead of being stuck. */}
+      <fieldset className={lcx("lc-fields")} disabled={state.publishedLaunchId !== null}>
         <CrField error={<CrErr message={shownIssue(state, issues, "first_buy")} path="first_buy" />} htmlFor={`${id}-buy`} label="Amount">
           <LaunchField form={form} id={`${id}-buy`} label="First buy amount" path="first_buy" suf={unit} type="money" />
         </CrField>
