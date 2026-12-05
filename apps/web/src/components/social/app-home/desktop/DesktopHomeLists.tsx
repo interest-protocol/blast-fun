@@ -33,7 +33,7 @@ import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
+import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
 import { useRowFigures } from "../use-home-rows";
 import styles from "./DesktopHome.module.css";
@@ -186,7 +186,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
             lane={column}
             loading={board === null && !read.isError}
             showEmptyDance={column === "graduating" && board?.[column].length === 0}
-            onFilterChange={(next) => home.setChoice(column, laneChoiceOf(column, next))}
+            onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
             onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
             title={LANE_WORD[column]}
           >

@@ -5,17 +5,17 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { CAP_BOX_CHARS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
-import { capNumber, liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
-  capText,
   desktopBuyOf,
   dockFigures,
   hotkeyTarget,
   laneChoiceOf,
+  nextLaneChoice,
   laneFilterOf,
   moveTab,
   nextTableSort,
@@ -80,13 +80,35 @@ test("market cap boxes show K, M and B", () => {
   assert.equal(capText(999_999), "999999");
   assert.equal(capText(1_000_001_000), "1000001K");
   assert.equal(capText(1_000_001_000_000), "1000001M");
-  // No exact text fits: short, as before.
+  // No exact text fits: short, as before, and whole billions once short does not fit either.
   assert.equal(capText(1_000_001_001), "1B");
-  for (const value of [10_004, 999_999, 1_000_001_000, 1_000_001_000_000, 123_456_789]) {
+  assert.equal(capText(123_456_789), "123.46M");
+  assert.equal(capText(12_345_670_000_000), "12346B");
+  assert.equal(capText(1e21), "9999999B");
+  for (const value of [10_004, 999_999, 1_000_001_000, 1_000_001_000_000]) {
     const text = capText(value);
     assert.ok(text.length <= CAP_BOX_CHARS, text);
-    assert.notEqual(capNumber(text), null, `${text} reads back`);
+    assert.equal(capNumber(text), value, `${text} reads back exactly`);
   }
+  for (const value of [1_000_001_001, 123_456_789, 12_345_670_000_000, 1e21]) {
+    const text = capText(value);
+    assert.ok(text.length <= CAP_BOX_CHARS, text);
+    assert.notEqual(capNumber(text), null, `${text} reads`);
+  }
+});
+
+test("a change to one filter keeps a market cap bound the trader did not edit", () => {
+  // 995,001,001 shows as "995M" in its box; Holders changes.
+  const saved = { rows: { mcMax: "995001001", hold: "10" }, known: false };
+  const shown = laneFilterOf("new", saved);
+  assert.equal(shown.mcMax, "995M");
+  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, holders: 50 }, ["holders"]).rows, { mcMax: "995001001", hold: "50" });
+  // The other box changes: still kept.
+  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, mcMin: "5K" }, ["mcMin"]).rows, { mcMin: "5000", mcMax: "995001001", hold: "10" });
+  // The box itself is edited or cleared: the new text wins, even when it reads the same as the old label.
+  assert.equal(nextLaneChoice("new", saved, { ...shown, mcMax: "996M" }, ["mcMax"]).rows.mcMax, "996000000");
+  assert.equal(nextLaneChoice("new", saved, { ...shown, mcMax: "995M" }, ["mcMax"]).rows.mcMax, "995000000");
+  assert.equal(nextLaneChoice("new", saved, { holders: 10 }, ["mcMax"]).rows.mcMax, undefined);
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {

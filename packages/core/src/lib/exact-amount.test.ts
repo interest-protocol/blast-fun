@@ -15,6 +15,7 @@ import {
   qtyExact,
   subtractExact,
   type Exact,
+  wholeNumberAt,
 } from "./exact-amount.ts";
 
 /**
@@ -111,4 +112,19 @@ test("insertDecimal: only the typed or pasted text is read; the field's grouping
   assert.equal(paste("1.000", "1,000"), "1000");
   assert.equal(paste("", "1,000.5"), "1000.5");
   assert.equal(paste("", "12,50"), "12.50");
+});
+
+test("a decimal scaled to a whole number reads exactly, and one with a fraction left or past a safe integer does not", () => {
+  assert.equal(wholeNumberAt("4103.430", 9), 4103430000000);
+  assert.equal(wholeNumberAt("0.5", 3), 500);
+  assert.equal(wholeNumberAt("1000000.00", 0), 1000000);
+  assert.equal(wholeNumberAt("100.000001", 0), null);
+  assert.equal(wholeNumberAt("1.0000001", 6), null);
+  assert.equal(wholeNumberAt("9007199254740991", 0), Number.MAX_SAFE_INTEGER);
+  assert.equal(wholeNumberAt("9007199254740992", 0), null);
+  // Long decimals: a fraction left far down is still refused at every scale, and a whole long value still reads.
+  for (const places of [0, 2, 3, 6, 9]) assert.equal(wholeNumberAt("100.00000000000000000001", places), null, `places ${places}`);
+  assert.equal(wholeNumberAt("1234.567890000000000000000000", 9), 1234567890000);
+  for (const places of [-1, 1.5, Number.NaN]) assert.throws(() => wholeNumberAt("10", places), TypeError);
+  assert.equal(wholeNumberAt("0.000", 1e9), 0, "zero at any scale, without building the power of ten");
 });
