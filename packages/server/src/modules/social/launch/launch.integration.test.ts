@@ -844,12 +844,22 @@ test("a creator stranded with a published coin can lower their first buy, and no
     // An amount the rules refuse is still refused, by its own answer.
     await refusal(await save(routes, draft.version, { first_buy: -1 }), 400, "invalid_request");
 
+    // The draft it already holds is answered, not refused: a retry or a second
+    // tab asking for the same thing must not loop on a 409.
+    const unchanged = await ok<LaunchDraftResponse>(await save(routes, draft.version, {}));
+    assert.equal(unchanged.version, draft.version);
+
     // The creator's own first buy may change, down to zero: the contract adds
     // no buy at all then, so a creator who cannot fund one still launches.
     const lowered = await ok<LaunchDraftResponse>(await save(routes, draft.version, { first_buy: 0 }));
     assert.equal(lowered.draft.first_buy, 0);
     assert.equal(lowered.version, draft.version + 1);
     assert.deepEqual(lowered.issues, []);
+
+    // A tab on the old version is told the draft moved on, with the draft, so
+    // it adopts it instead of asking for the stale version again.
+    const stale = await refusal(await save(routes, draft.version, { first_buy: 5 }), 409, "draft_conflict");
+    assert.equal((stale.draft as LaunchDraftResponse).version, lowered.version);
 
     // The coin's own step is kept, so it is never published twice, and it is
     // restamped to the new version, which is what the browser resumes against.

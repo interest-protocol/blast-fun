@@ -76,7 +76,10 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  return !ready || state.phase !== "ready" || state.publishing || state.logoPreview !== null || state.coverPreview !== null;
+  // Launching again is how a publishing draft resumes, which is what a creator
+  // who just lowered their first buy presses: `runLaunch` resumes from the
+  // steps already on chain. Only a launch that exists ends the action.
+  return !ready || state.phase !== "ready" || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**

@@ -146,6 +146,12 @@ test("a publishing draft keeps only its first buy editable, so a stranded creato
   assert.equal(launchStore.get().draft.first_buy, 0);
   assert.equal(launchStore.get().dirty, true);
 
+  // Retyping the stored amount is not an edit, so nothing is queued to save:
+  // that write would change nothing and a publishing draft refuses it.
+  launchStore.set({ dirty: false });
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().dirty, false);
+
   // Once the launch exists, nothing changes at all.
   launchStore.reset(fresh({ version: 4, publishing: true, publishedLaunchId: "0x1", draft: { ...launchStore.get().draft, first_buy: 100 } }));
   launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));

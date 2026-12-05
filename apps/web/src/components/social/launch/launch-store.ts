@@ -146,6 +146,9 @@ export const launchStore = Object.freeze({
     // can still change (owner ruling 2026-12-05), which is how a creator who
     // cannot fund the one they picked still finishes launching.
     if (state.publishing && !sameLaunchDraft({ ...state.draft, first_buy: draft.first_buy }, draft)) return;
+    // Typing the stored value again is not an edit: a save it would queue
+    // writes nothing, and on a publishing draft it is refused and retried.
+    if (sameLaunchDraft(state.draft, draft)) return;
     state = { ...state, draft, dirty: true };
     emit();
   },
@@ -230,6 +233,17 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
     return;
   }
   launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+}
+
+/**
+ * Whether the step's fields are closed to editing. Launching freezes the
+ * draft, because its coin is on chain — except on Review, which holds the one
+ * field a publishing draft keeps: the creator's own first buy, which a creator
+ * who cannot fund the amount they picked lowers there to finish launching.
+ * Review's own fieldset closes that field once the launch exists.
+ */
+export function launchFieldsLocked(state: Pick<LaunchState, "publishing" | "step">): boolean {
+  return state.publishing && state.step !== "review";
 }
 
 /** What is left to fix before publishing from the form. */

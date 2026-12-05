@@ -363,8 +363,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (!stored.publication || stored.publishedLaunchId !== null) return null;
     if (stored.version !== version || draft.first_buy === current.first_buy) return null;
     if (!sameLaunchDraft({ ...current, first_buy: draft.first_buy }, draft)) return null;
-    const issues = launchIssues(draft, { rules: rulesNow, logoUrl: stored.logoUrl });
-    if (issues.some((issue) => issue.section === "buy")) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
+    // An amount the rules refuse is stored and answered with its issue, the
+    // way every other save is; publishing is what refuses to build on it.
     const creation = stored.publication.steps.create_launch ?? null;
     if (creation && !(await creationSpent(context, stored, creation))) return null;
     const changed = await context.transaction(
@@ -395,10 +395,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * fund the wallet instead.
    */
   async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
+    if (stored.creatorX !== null) return false;
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, true);
     if (status === "failed") return true;
-    return status === "pending" && stored.publication!.fee === "wallet" && stored.creatorX === null;
+    return status === "pending" && stored.publication!.fee === "wallet";
   }
 
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, fee: "wallet" | "sponsored", step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
@@ -542,12 +543,21 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
           if (outcome.kind === "conflict") {
-            if ((outcome.stored.coinType !== null || outcome.stored.publication !== null)) {
+            // The stored draft is already what was asked for, whether it is
+            // publishing or not: answering it keeps a retry or a second tab
+            // from asking again for a write that would change nothing.
+            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, body: await respond(outcome.stored) };
+            if (outcome.stored.coinType !== null || outcome.stored.publication !== null) {
               const rescued = await changedFirstBuy(context, outcome.stored, version, draft);
               if (rescued) return { status: 200, body: rescued };
+              // A draft that moved on is a conflict, so the tab adopts it
+              // rather than asking for the same stale version again.
+              if (outcome.stored.version !== version && outcome.stored.publishedLaunchId === null) {
+                recordMetric("social.launch", { operation: "save", outcome: "conflict" });
+                throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
+              }
               throw new SocialRouteError("draft_published");
             }
-            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, body: await respond(outcome.stored) };
             recordMetric("social.launch", { operation: "save", outcome: "conflict" });
             throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
           }

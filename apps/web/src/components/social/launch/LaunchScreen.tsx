@@ -29,7 +29,7 @@ import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -164,8 +164,10 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
           <>
-            <fieldset disabled={state.publishing} className={lcx("lc-fields")}>
-            {state.publishing ? <p role="status">Launching has started. These settings are saved; resume from Review.</p> : null}
+            <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
+            {state.publishing ? <p role="status">{state.step === "review"
+              ? "Launching has started. Everything here is fixed except your first buy: lower it if you can\u2019t fund it, then launch again."
+              : "Launching has started. These settings are saved; resume from Review."}</p> : null}
             <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
             </fieldset>
             <LaunchAside placement="page" state={state} />
