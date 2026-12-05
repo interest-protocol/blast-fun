@@ -131,9 +131,10 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
  * the title, and the step's body. A layout fixture mounts this same frame, so
  * what it measures is the page the creator sees.
  */
-export function LaunchPageFrame({ state, off, children, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; after?: ReactNode }>) {
+export function LaunchPageFrame({ state, off, children, before, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
+      {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
       </div>
@@ -187,11 +188,11 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   }, [account, context]);
 
   const note = publishingNote(state);
+  // Neither draws anything: one reads the wallet, the other the price the page waits for.
+  const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} off={off !== null} state={state}>
-      {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
-      {waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>

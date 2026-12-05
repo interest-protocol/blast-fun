@@ -125,7 +125,7 @@ function pageIdentity(pathname: string | null): string {
 }
 
 /** A page's first surface: the right column's first card lines up with it. */
-const SURFACE = "[data-surface], .card, .sbox, .seg";
+const SURFACE = "[data-surface], .card, .seg";
 
 /** Only a drawn element can be measured: a step a page keeps mounted but hides reports an empty box at the page's origin. */
 function drawn(node: Element | null | undefined): node is HTMLElement {
@@ -141,13 +141,13 @@ function drawn(node: Element | null | undefined): node is HTMLElement {
  * under the step bar.
  */
 function firstSurface(head: Element | null | undefined): HTMLElement | null {
-  const token = document.getElementById("cr-token")?.querySelector<HTMLElement>(".sbox");
-  if (drawn(token)) return token;
-  const next = head?.nextElementSibling;
-  if (!drawn(next)) return null;
-  if (next.matches(SURFACE)) return next;
-  for (const surface of next.querySelectorAll<HTMLElement>(SURFACE)) if (drawn(surface)) return surface;
-  return next;
+  for (let node = head?.nextElementSibling; node; node = node.nextElementSibling) {
+    if (drawn(node) && node.matches(SURFACE)) return node;
+    // A block of the page can be a box-less or hidden wrapper, so look inside it either way.
+    for (const surface of node.querySelectorAll<HTMLElement>(SURFACE)) if (drawn(surface)) return surface;
+    if (drawn(node)) return node;
+  }
+  return null;
 }
 
 function isEditable(target: EventTarget | null): target is HTMLElement {

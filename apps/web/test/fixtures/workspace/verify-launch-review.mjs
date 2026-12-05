@@ -31,7 +31,7 @@ after(async () => {
 
 /** The step's own first card: what the column's first card lines up with. */
 const stepSurface = () => page.locator("[data-launch-step]").evaluate((body) => {
-  const drawn = [...body.querySelectorAll("[data-surface], .card, .sbox, .seg")].find((element) => { const box = element.getBoundingClientRect(); return box.width > 0 || box.height > 0; });
+  const drawn = [...body.querySelectorAll("[data-surface], .card, .seg")].find((element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 || rect.height > 0; });
   return drawn ? Math.round(drawn.getBoundingClientRect().top) : null;
 });
 
@@ -40,13 +40,27 @@ const box = (selector) => page.locator(selector).evaluate((element) => {
   return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
 });
 
+/** Walk to the step the way a creator does: Curve leaves its own step mounted and hidden behind the later ones. */
+async function walkTo(step) {
+  for (const name of ["coin", "curve", "details", "review"]) {
+    await page.evaluate((value) => globalThis.launchFixture.store.set({ step: value }), name);
+    await page.waitForFunction((value) => document.querySelector("[data-launch-page]")?.dataset.step === value, name);
+    await settle();
+    if (name === step) return;
+  }
+}
+
+/** The column is placed from a resize observation, a frame after the step changes. */
+const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
 for (const width of [1440, 1280]) {
   for (const step of ["coin", "curve", "details", "review"]) {
     test(`${width}px, ${step}: the launching column clears the step bar`, async () => {
       await page.setViewportSize({ width, height: 900 });
-      await page.evaluate((name) => globalThis.launchFixture.store.set({ step: name }), step);
-      await page.waitForFunction((name) => document.querySelector("[data-launch-page]")?.dataset.step === name, step);
+      await settle();
+      await walkTo(step);
       await page.waitForFunction(() => Boolean(document.querySelector("#aside [data-aside-card]")));
+      await settle();
       const steps = await box("[data-create-steps] > *");
       const card = await box("#aside [data-aside-card]");
       const surface = await stepSurface();

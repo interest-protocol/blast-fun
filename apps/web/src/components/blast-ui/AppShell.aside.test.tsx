@@ -71,46 +71,50 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
   assert.equal(aside.style.marginTop, "856px", "other pages retain their surface alignment after leaving a presale");
 });
 
-test("a step the page keeps mounted but hides never stands in for the page's first card", async (t) => {
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  const router = { push() {}, replace() {}, prefetch() {} };
-  // Create and Launch keep a visited step mounted and hidden; a hidden element has no box.
-  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
-    if (this.closest("[hidden]")) return new window.DOMRect(0, 0, 0, 0);
-    const top = this.matches("#main, #aside") ? 64 : this.matches("[data-page-surface]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
-    return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
+/**
+ * Create and Launch keep a step the creator has visited mounted and `hidden`,
+ * so its state survives. A hidden element has no box, and the column used to
+ * line up with it: the page's own step bar was then drawn across the card.
+ */
+for (const [name, body] of [
+  ["a hidden card before the open one", () => <div><div data-page-head="" /><div><div className="card" hidden /><div className="card" data-page-surface="" /></div></div>],
+  ["a hidden wrapper holding the earlier step's cards", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-page-surface="" /></div></div>],
+  ["a whole hidden step before the open one", () => <div><div data-page-head="" /><fieldset hidden><div className="card" /></fieldset><div className="card" data-page-surface="" /></div>],
+] as const) {
+  test(`${name} never stands in for the page's first card`, async (t) => {
+    const container = document.createElement("div");
+    container.setAttribute("data-blast-ui", "");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const router = { push() {}, replace() {}, prefetch() {} };
+    t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+      if (this.closest("[hidden]")) return new window.DOMRect(0, 0, 0, 0);
+      const top = this.matches("#main, #aside") ? 64 : this.matches("[data-page-surface]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
+      return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
+    });
+    t.after(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    });
+    await act(async () => root.render(
+      <AppRouterContext value={router as never}>
+        <PathnameContext value="/launch">
+          <AppShell
+            aside={<div className="card" data-aside-card="" />}
+            portfolio={{ status: "unavailable" }}
+            signInHref="/sign-in"
+            signedIn={false}
+            viewer={null}
+          >
+            {body()}
+          </AppShell>
+        </PathnameContext>
+      </AppRouterContext>,
+    ));
+    const aside = document.getElementById("aside")!;
+    assert.equal(aside.style.marginTop, "856px", "the column lines up with the step the creator can see, not the hidden one");
   });
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
-  await act(async () => root.render(
-    <AppRouterContext value={router as never}>
-      <PathnameContext value="/launch">
-        <AppShell
-          aside={<div className="card" data-aside-card="" />}
-          portfolio={{ status: "unavailable" }}
-          signInHref="/sign-in"
-          signedIn={false}
-          viewer={null}
-        >
-          <div>
-            <div data-page-head="" />
-            <div>
-              <div className="card" hidden />
-              <div className="card" data-page-surface="" />
-            </div>
-          </div>
-        </AppShell>
-      </PathnameContext>
-    </AppRouterContext>,
-  ));
-  const aside = document.getElementById("aside")!;
-  assert.equal(aside.style.marginTop, "856px", "the column lines up with the step the creator can see, not the hidden one");
-});
+}
 
 test("sticky offsets follow header growth and shrinkage, then stop observing on unmount", async (t) => {
   let height = 104;

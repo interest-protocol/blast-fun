@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
-
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
@@ -10,7 +8,6 @@ import { BlastUiRoot } from "../../../src/components/blast-ui/BlastUiRoot.tsx";
 import { PORTFOLIO_UNAVAILABLE } from "../../../src/components/blast-ui/portfolio.ts";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { LaunchPageFrame, StepBody } from "../../../src/components/social/launch/LaunchScreen.tsx";
-import { LaunchLoading } from "../../../src/components/social/launch/LaunchLoading.tsx";
 import { LaunchAside, LaunchRail } from "../../../src/components/social/launch/LaunchReview.tsx";
 import { lcx } from "../../../src/components/social/launch/lcx.ts";
 import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
@@ -50,11 +47,9 @@ function reviewState(): LaunchState {
   };
 }
 
-const arriving = typeof location !== "undefined" && location.search.includes("loading");
-
-launchStore.reset(arriving ? { ...reviewState(), phase: "loading", step: "coin" } : reviewState());
-// The runner drives the steps the way a creator does.
-Object.assign(globalThis, { launchFixture: { store: launchStore, review: reviewState } });
+launchStore.reset(reviewState());
+// The runner walks the steps the way a creator does.
+Object.assign(globalThis, { launchFixture: { store: launchStore } });
 
 /** The last step of making a coin, in the real shell: the step bar, the folds, and the launching card in the right column. */
 export function LaunchReviewFixture() {
@@ -78,12 +73,6 @@ export function LaunchReviewFixture() {
 
 function FixturePage() {
   const state = useLaunchState();
-  useEffect(() => {
-    if (state.phase !== "loading") return;
-    const timer = setTimeout(() => launchStore.reset(reviewState()), 700);
-    return () => clearTimeout(timer);
-  }, [state.phase]);
-  if (state.phase === "loading") return <LaunchLoading />;
   return (
     <LaunchPageFrame state={state}>
       <fieldset className={lcx("lc-fields")}><StepBody onCover={noop} onCoverRemove={noop} onLogo={noop} state={state} /></fieldset>
