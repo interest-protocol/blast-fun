@@ -382,7 +382,10 @@ test("a failed schedule read leaves loading for an actionable error rather than 
     finish(Response.json({ error: { code: "service_unavailable", reasons: ["vesting_index_unavailable"] } }, { status: 503 }));
     await settleQueries(client);
   });
-  assert.match(host.querySelector('[role="alert"]')?.textContent ?? "", /Vesting history is not indexed yet/);
+  const alert = host.querySelector('[role="alert"]')?.textContent ?? "";
+  assert.match(alert, /Vesting history is not ready yet/);
+  // Every error shown carries its code, so a report can be matched to its cause.
+  assert.match(alert, /Code: vesting_index_unavailable\./);
   assert.equal([...host.querySelectorAll("button")].some(button => button.textContent === "Retry"), false, "an indexing gap cannot recover through repeated wallet reads");
   assert.doesNotMatch(host.textContent!, /Sign in|No vesting schedules/);
   assert.equal(host.querySelector('[aria-label="Loading vesting schedules"]'), null);

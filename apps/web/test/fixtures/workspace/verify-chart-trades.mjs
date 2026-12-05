@@ -108,7 +108,7 @@ try{
   await page.evaluate(async()=>{window.discoveryFixture.pnlState='error';await window.holderFixture.refreshPnl()});await page.getByRole('button',{name:'Retry rankings',exact:true}).waitFor();assert.equal(await markers().count(),0);
   await page.evaluate(()=>window.discoveryFixture.pnlState='ready');await page.getByRole('button',{name:'Retry rankings',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-chart-trade-marker]').length>0);
   await page.evaluate(()=>window.tradingFixture.state('A','trades-partial'));await page.getByText('Trades · 24h · partial history',{exact:true}).waitFor();
-  await page.evaluate(()=>window.tradingFixture.state('A','trades-delayed'));await page.getByText('Trade indexing is delayed; recent trades may be missing.',{exact:true}).waitFor();
+  await page.evaluate(()=>window.tradingFixture.state('A','trades-delayed'));await page.getByText('Trade data is delayed; recent trades may be missing.',{exact:true}).waitFor();
   await page.evaluate(()=>window.tradingFixture.state('A','ready'));
  });
  await check('Both themes at five widths fit chart controls, popovers, holdings and grouped markers',async()=>{

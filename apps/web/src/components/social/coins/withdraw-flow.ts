@@ -1,4 +1,4 @@
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticFor, diagnosticMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { coinWithBalance, Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
@@ -251,9 +251,9 @@ function walletUnsignedMessage(unsigned: Unsigned): string {
     case "mismatch":
       return diagnosticMessage("Your wallet returned a different transaction. Nothing was submitted.", { code: "invalid_response" });
     case "rejected":
-      return publicErrorMessage(unsigned.error, "Withdrawal cancelled. Nothing was sent.", "wallet_rejected");
+      return diagnosticFor("Withdrawal cancelled. Nothing was sent.", unsigned.error, "wallet_rejected");
     case "sign_failed":
-      return publicErrorMessage(unsigned.error, "Your wallet could not sign. Reconnect it and try again. Nothing was sent.", "sign_failed");
+      return diagnosticFor("Your wallet could not sign. Reconnect it and try again. Nothing was sent.", unsigned.error, "sign_failed");
   }
 }
 

@@ -1,0 +1,234 @@
+{
+  "identityLiterals": {
+    "apps/web/analytics/public/dashboard.js": 2,
+    "apps/web/analytics/src/overview.ts": 2,
+    "apps/web/loadtest/social-coins-scale.ts": 1,
+    "apps/web/loadtest/social-prices-scale.ts": 1,
+    "apps/web/loadtest/social-transactions-scale.ts": 1,
+    "apps/web/scripts/live-probe/run.mjs": 1,
+    "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
+    "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
+    "apps/workers/src/modules/blast-keeper/kares.ts": 3,
+    "packages/core/src/lib/sui/coin-types.ts": 2,
+    "packages/core/src/modules/defillama/frontend-fees.ts": 2,
+    "packages/core/src/modules/social/contracts/create.ts": 20,
+    "packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json": 7,
+    "packages/core/src/modules/social/contracts/schemas/create-draft.schema.json": 7,
+    "packages/core/src/modules/social/portfolio/core-coins.ts": 46,
+    "packages/core/src/modules/sponsor/aftermath-dao.ts": 1,
+    "packages/core/src/modules/sponsor/framework-calls.ts": 4,
+    "packages/server/scripts/bench-home-discover.ts": 1,
+    "packages/server/src/modules/launchpad-market/legacy-fdv.ts": 2,
+    "packages/server/src/modules/social/create/bluefin-chain.ts": 1,
+    "packages/server/src/modules/social/create/cetus-chain.ts": 1,
+    "scripts/loadtest/social-claims-scale.ts": 1
+  },
+  "identityDeclarations": [
+    "apps/web/analytics/src/overview.ts publicCoins",
+    "apps/web/loadtest/social-coins-scale.ts USDC",
+    "apps/web/loadtest/social-prices-scale.ts USDC",
+    "apps/web/loadtest/social-scale.ts migratedCommit",
+    "apps/web/loadtest/social-transactions-scale.ts USDC",
+    "apps/web/src/components/launchpad/migration/migration-adapter.ts SUI",
+    "apps/web/src/components/launchpad/opening/OpeningRoundFacts.tsx SUI_TYPE",
+    "apps/web/src/components/social/coin-home/featured-coins.ts HOME_FEATURED_COINS",
+    "apps/web/src/components/social/commit/commit-view.ts COMMIT_COIN_TYPES",
+    "apps/web/src/components/social/launch/launch-store.ts DEFAULT_QUOTE",
+    "apps/web/src/modules/launchpad-coin/share-image.ts builtInLogos",
+    "apps/workers/src/modules/blast-keeper/kares.ts ares",
+    "apps/workers/src/modules/blast-keeper/kares.ts blast",
+    "apps/workers/src/modules/blast-keeper/kares.ts core",
+    "apps/workers/src/modules/blast-keeper/kares.ts kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts lpType",
+    "apps/workers/src/modules/blast-keeper/kares.ts product",
+    "apps/workers/src/modules/blast-keeper/kares.ts registry",
+    "apps/workers/src/modules/blast-keeper/kares.ts sdk",
+    "apps/workers/src/modules/blast-keeper/kares.ts vendor",
+    "apps/workers/src/modules/fee-claims/value.ts SUI_TYPE",
+    "apps/workers/src/modules/worker-runtime/address-balance.ts SUI",
+    "packages/core/src/lib/sui/coin-types.ts SUI_COIN_TYPE",
+    "packages/core/src/lib/sui/coin-types.ts SUI_USDT_COIN_TYPE",
+    "packages/core/src/lib/sui/coin-types.ts USDC_COIN_TYPE",
+    "packages/core/src/lib/sui/ids.ts COIN_TYPE",
+    "packages/core/src/modules/defillama/accounting.ts SUI",
+    "packages/core/src/modules/defillama/frontend-fees.ts CETUS_CONFIRM_EVENTS",
+    "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts COIN_TYPE",
+    "packages/core/src/modules/presale/bridge/cctp-message.ts SOURCE_USDC_BURN_TOKEN",
+    "packages/core/src/modules/presale/bridge/sui-burn.ts SUI_CCTP_V2_MAINNET",
+    "packages/core/src/modules/presale/bridge/sui-burn.ts SUI_CCTP_V2_MAINNET_MESSAGE_TRANSMITTER",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_DEEP_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_HASHI_BTC_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_SUI_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_TEST_SUI_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_USDSUI_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts CREATE_WAL_QUOTE_TYPE",
+    "packages/core/src/modules/social/contracts/create.ts TEST_SUI_COIN_TYPES",
+    "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts MAYAN_BRIDGE_NETWORKS",
+    "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts NATIVE_CONTRACT",
+    "packages/core/src/modules/social/contracts/mayan-bridge-out.ts SUI_USDC_CURRENCY",
+    "packages/core/src/modules/social/create/model.ts dollars",
+    "packages/core/src/modules/social/portfolio/core-coins.ts BLAST_V1_COINS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts CORE_COINS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts MAJOR_POOL_KEYS",
+    "packages/core/src/modules/social/portfolio/read.ts PORTFOLIO_COIN_TYPES",
+    "packages/core/src/modules/social/trades/cetus-route.ts CETUS_DEFAULT_AGGREGATOR_V3",
+    "packages/core/src/modules/social/trades/route-quote.ts symbols",
+    "packages/core/src/modules/sponsor/aftermath-dao.ts AFTERMATH_DAO",
+    "packages/core/src/modules/sponsor/framework-calls.ts SPONSOR_FRAMEWORK_CALLS",
+    "packages/core/src/modules/sponsor/swap-calls.ts SPONSOR_SWAP_CALLS",
+    "packages/server/scripts/bench-home-discover.ts SUI",
+    "packages/server/src/modules/launchpad-market/legacy-fdv.ts POOL_TYPES",
+    "packages/server/src/modules/launchpad-search/query.ts COIN_TYPE",
+    "packages/server/src/modules/presale/bridge/activation.ts CIRCLE_FORWARD_HOOK_DATA",
+    "packages/server/src/modules/social/commit/route.ts PAY_COIN_TYPES",
+    "packages/server/src/modules/social/create/bluefin-chain.ts GLOBAL_CONFIG_TYPE",
+    "packages/server/src/modules/social/create/cetus-chain.ts CETUS_PACKAGE",
+    "packages/server/src/modules/social/create/cetus-chain.ts PERMISSION_MANAGER_TYPE",
+    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts EVM_FAST_MCTP",
+    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts SOURCE_SWAP_TARGETS",
+    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts SUI_FAST_MCTP_PACKAGE"
+  ],
+  "quoteAndProtocol": [
+    "AFTERMATH_DAO",
+    "CETUS_CONFIRM_EVENTS",
+    "COMMIT_COIN_TYPES",
+    "CREATE_HASHI_BTC_QUOTE_TYPE",
+    "CREATE_QUOTE_TYPE",
+    "CREATE_SUI_QUOTE_TYPE",
+    "CREATE_TEST_SUI_QUOTE_TYPE",
+    "GLOBAL_CONFIG_TYPE",
+    "MAYAN_BRIDGE_NETWORKS",
+    "PAY_COIN_TYPES",
+    "PERMISSION_MANAGER_TYPE",
+    "POOL_TYPES",
+    "PORTFOLIO_COIN_TYPES",
+    "SOURCE_SWAP_TARGETS",
+    "SOURCE_USDC_BURN_TOKEN",
+    "SPONSOR_FRAMEWORK_CALLS",
+    "SPONSOR_SWAP_CALLS",
+    "SUI",
+    "SUI_CCTP_V2_MAINNET",
+    "SUI_COIN_TYPE",
+    "SUI_TYPE",
+    "TEST_SUI_COIN_TYPES",
+    "USDC_COIN_TYPE",
+    "builtInLogos",
+    "dollars",
+    "publicCoins",
+    "symbols"
+  ],
+  "quoteDeclarations": {
+    "AFTERMATH_DAO": [
+      "packages/core/src/modules/sponsor/aftermath-dao.ts"
+    ],
+    "CETUS_CONFIRM_EVENTS": [
+      "packages/core/src/modules/defillama/frontend-fees.ts"
+    ],
+    "COMMIT_COIN_TYPES": [
+      "apps/web/src/components/social/commit/commit-view.ts"
+    ],
+    "CREATE_HASHI_BTC_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_SUI_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "CREATE_TEST_SUI_QUOTE_TYPE": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "GLOBAL_CONFIG_TYPE": [
+      "packages/server/src/modules/social/create/bluefin-chain.ts"
+    ],
+    "MAYAN_BRIDGE_NETWORKS": [
+      "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts"
+    ],
+    "PAY_COIN_TYPES": [
+      "packages/server/src/modules/social/commit/route.ts"
+    ],
+    "PERMISSION_MANAGER_TYPE": [
+      "packages/server/src/modules/social/create/cetus-chain.ts"
+    ],
+    "POOL_TYPES": [
+      "packages/server/src/modules/launchpad-market/legacy-fdv.ts"
+    ],
+    "PORTFOLIO_COIN_TYPES": [
+      "packages/core/src/modules/social/portfolio/read.ts"
+    ],
+    "SOURCE_SWAP_TARGETS": [
+      "packages/server/src/modules/social/mayan-bridge-out/transaction.ts"
+    ],
+    "SOURCE_USDC_BURN_TOKEN": [
+      "packages/core/src/modules/presale/bridge/cctp-message.ts"
+    ],
+    "SPONSOR_FRAMEWORK_CALLS": [
+      "packages/core/src/modules/sponsor/framework-calls.ts"
+    ],
+    "SPONSOR_SWAP_CALLS": [
+      "packages/core/src/modules/sponsor/swap-calls.ts"
+    ],
+    "SUI": [
+      "apps/web/src/components/launchpad/migration/migration-adapter.ts",
+      "apps/workers/src/modules/worker-runtime/address-balance.ts",
+      "packages/core/src/modules/defillama/accounting.ts",
+      "packages/server/scripts/bench-home-discover.ts"
+    ],
+    "SUI_CCTP_V2_MAINNET": [
+      "packages/core/src/modules/presale/bridge/sui-burn.ts"
+    ],
+    "SUI_COIN_TYPE": [
+      "packages/core/src/lib/sui/coin-types.ts"
+    ],
+    "SUI_TYPE": [
+      "apps/web/src/components/launchpad/opening/OpeningRoundFacts.tsx",
+      "apps/workers/src/modules/fee-claims/value.ts"
+    ],
+    "TEST_SUI_COIN_TYPES": [
+      "packages/core/src/modules/social/contracts/create.ts"
+    ],
+    "USDC_COIN_TYPE": [
+      "packages/core/src/lib/sui/coin-types.ts"
+    ],
+    "builtInLogos": [
+      "apps/web/src/modules/launchpad-coin/share-image.ts"
+    ],
+    "dollars": [
+      "packages/core/src/modules/social/create/model.ts"
+    ],
+    "publicCoins": [
+      "apps/web/analytics/src/overview.ts"
+    ],
+    "symbols": [
+      "packages/core/src/modules/social/trades/route-quote.ts"
+    ]
+  },
+  "quoteSymbols": [
+    "SUI",
+    "TEST_SUI",
+    "TSUI",
+    "USDC"
+  ],
+  "quoteSchemas": [],
+  "assetRegistries": [
+    "packages/core/src/modules/social/portfolio/core-coins.ts:114 MAJOR_POOL_KEYS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts:17 identity list CORE_COINS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts:5 identity list BLAST_V1_COINS",
+    "packages/core/src/modules/social/portfolio/core-coins.ts:94 identity list MAJOR_POOL_KEYS"
+  ],
+  "comparisons": [
+    "apps/web/src/components/social/coin-home/featured-coins.ts:7 identity list HOME_FEATURED_COINS",
+    "apps/workers/src/modules/blast-keeper/jobs.ts:176 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:16 identity list registry",
+    "apps/workers/src/modules/blast-keeper/kares.ts:19 identity list kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:27 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:28 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:29 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:34 product",
+    "apps/workers/src/modules/blast-keeper/kares.ts:35 identity list sdk",
+    "apps/workers/src/modules/blast-keeper/kares.ts:94 kares",
+    "apps/workers/src/modules/blast-keeper/kares.ts:97 kares"
+  ]
+}

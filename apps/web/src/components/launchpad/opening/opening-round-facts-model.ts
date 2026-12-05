@@ -13,7 +13,9 @@ export function liveBidderCount(bidders: BidderCount, pushed: ChartRoundUpdate |
   const checkpoint = pushed?.provenance.checkpoint ?? null;
   if (!pushed || !bidders.live || pushed.poolKey !== bidders.live.poolKey || checkpoint === null || checkpoint <= (bidders.live.checkpoint ?? -1)) return bidders;
   const { lagMs } = pushed.provenance;
-  return { count: pushed.openingRound.bidderCount, stale: lagMs !== null && lagMs > WORKLOAD_ROUTES.market.maxLagMs };
+  // A pushed round with no lag reported has unknown freshness, which is not the same as
+  // fresh: say it may be behind rather than presenting it as current.
+  return { count: pushed.openingRound.bidderCount, stale: lagMs === null || lagMs > WORKLOAD_ROUTES.market.maxLagMs };
 }
 
 /**

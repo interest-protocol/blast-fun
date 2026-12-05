@@ -66,7 +66,7 @@ const READ_ONLY_THESES: ThesesSlot = ({ launchId, symbol }) => (
 function thesesSlot(page: CoinPage, theses: ThesesSlot) {
   if (!page.confirmed) {
     return (
-      <DataState state={{ status: "unavailable", reason: "neither blast-infra nor the node confirms this launch" }} subject="thesis" recovery="">
+      <DataState state={{ status: "unavailable", reason: "neither live data nor the node confirms this launch" }} subject="thesis" recovery="">
         {() => null}
       </DataState>
     );
@@ -77,8 +77,8 @@ function thesesSlot(page: CoinPage, theses: ThesesSlot) {
 
 /** Where the browser reads the launch's activity, or why it cannot. */
 function activitySource(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string): ActivitySource | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   return {
     launchId: page.launchId,
@@ -124,8 +124,8 @@ function activitySlot(page: CoinPage, market: BrowserMarket | null, options: Act
 /** Where the browser reads the coin's holder snapshot, or why it cannot. */
 function holdersSource(page: CoinPage, market: BrowserMarket | null): HoldersSource | string {
   // Null when the origin or the expected deployment is not configured (`runtime.ts`).
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   if (!identity.coinType) return describeReason("coin type unknown");
   return {
@@ -139,8 +139,8 @@ function holdersSource(page: CoinPage, market: BrowserMarket | null): HoldersSou
 
 /** Where the browser reads the launch's fees, or why it cannot. */
 function feesSource(page: CoinPage, market: BrowserMarket | null, quoteLabel?: string): FeesSource | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   return {
     launchId: page.launchId,
@@ -191,8 +191,8 @@ function CoinHoldersSlot({ page, market, compact }: Readonly<{ page: CoinPage; m
 
 /** Where the browser reads the coin's chart, or why it cannot. */
 function chartSource(page: CoinPage, market: BrowserMarket | null): (ChartSource & { coinType: string }) | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   if (!identity.coinType) return describeReason("coin type unknown");
   const curve = sectionData(page.curve);

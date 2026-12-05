@@ -5,7 +5,7 @@ import { describeProvenance, formatLag } from "./provenance.ts";
 
 const DEPLOYMENT = "0x5b1a0c9e4f7d2a36b8c1e0f9a7d6c5b4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8";
 
-test("provenance names network, deployment, checkpoint, observation time and lag", () => {
+test("provenance names network, deployment, observation time and lag", () => {
   assert.deepEqual(
     describeProvenance({
       network: "mainnet",
@@ -17,7 +17,6 @@ test("provenance names network, deployment, checkpoint, observation time and lag
     [
       { term: "Network", value: "Sui mainnet" },
       { term: "Deployment", value: "0x5b1a…a9b8", full: DEPLOYMENT },
-      { term: "Checkpoint", value: "182,734,455" },
       { term: "Observed", value: "2026-09-30 14:02:11 UTC", dateTime: "2026-09-30T14:02:11.000Z" },
       { term: "Lag", value: "2.4 s behind" },
     ],
@@ -36,7 +35,6 @@ test("unreported provenance reads Unknown instead of zero", () => {
     [
       ["Network", "Unknown"],
       ["Deployment", "Unknown"],
-      ["Checkpoint", "Unknown"],
       ["Observed", "Unknown"],
       ["Lag", "Unknown"],
     ],

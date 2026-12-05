@@ -554,12 +554,12 @@ function activityFreshness(
     asOf.lag_ms < 0
   )
     return { warning: "Activity freshness unavailable.", note: "Activity freshness unavailable." };
-  const indexed = `Indexed ${at.toISOString()}.`;
+  const updated = `Updated ${at.toISOString()}.`;
   if (asOf.lag_ms > SOCIAL_FEED_DELAYED_LAG_MS) {
-    const warning = `Activity is delayed. Indexing is ${Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing.`;
-    return { warning, note: `${warning} ${indexed}` };
+    const warning = `Activity is delayed. Live data is ${Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing.`;
+    return { warning, note: `${warning} ${updated}` };
   }
-  return { warning: null, note: `Activity is current within 1 min. ${indexed}` };
+  return { warning: null, note: `Activity is current within 1 min. ${updated}` };
 }
 
 /** A list's supporting facts for assistive technology only: coverage and freshness, read as the list's description. */

@@ -226,7 +226,14 @@ test("wallet signing failures stay distinct from cancellation and never execute 
     assert.equal(result.status, "failed");
     assert.ok(result.status === "failed");
     assert.equal(result.code, "sign_failed");
-    assert.equal(result.message, error instanceof PublicError ? error.message : "Your wallet could not sign. Reconnect it and retry. Nothing was sent. Code: sign_failed.");
+    // Our sentence either way: "Nothing was sent" is true at every unsigned point and the
+    // server cannot say it, so a PublicError contributes its diagnostic, not its wording.
+    // This used to assert `error.message` for a PublicError, which is the echo of a server
+    // message that this change exists to stop.
+    const unsigned = "Your wallet could not sign. Reconnect it and retry. Nothing was sent.";
+    assert.equal(result.message, error instanceof PublicError
+      ? `${unsigned} Code: sign_failed. Reference: wallet-sign-reference.`
+      : `${unsigned} Code: sign_failed.`);
     assert.doesNotMatch(result.message, /private wallet provider token|You didn’t confirm/);
     assert.deepEqual(result.trade, trade(), "the original trade and digest remain available");
     assert.deepEqual(calls.map((call) => call.url), [SOCIAL_TRADES_PATH], "no sponsor execute or settle runs before signing succeeds");

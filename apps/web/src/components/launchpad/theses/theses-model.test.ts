@@ -81,7 +81,7 @@ test("pages load newest first; a failed refresh keeps the shown theses Stale and
 
   const stale = afterRead(ready, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "unavailable", reason: "social-unavailable" } });
   assert.ok(stale.section.status === "stale");
-  assert.match(stale.section.reason, /primary database did not answer/);
+  assert.match(stale.section.reason, /live data did not answer/);
   assert.deepEqual(afterRead(INITIAL_THESES, null).section, { status: "unavailable", reason: "the request did not complete" });
   assert.deepEqual(afterRead(INITIAL_THESES, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "empty", provenance: PROVENANCE } }).section.status, "empty");
 });
